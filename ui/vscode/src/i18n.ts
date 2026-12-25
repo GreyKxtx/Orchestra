@@ -67,6 +67,20 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "notice.memory_failed": "Memory: could not write — {detail}",
     "memory.source.model": "the model's own summary",
     "memory.source.digest": "the turn digest",
+    "refuse.trust":
+      "Only the files of this project say where {name} is, and the project is not trusted yet. Trusting it also turns on its other settings: programs it starts, addresses, keys.",
+    "refuse.fallback":
+      "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet. Trusting it also turns on its other settings: programs it starts, addresses, keys.",
+    "refuse.trust_and_send":
+      "Trust the project and send",
+    "refuse.trust_and_continue":
+      "Trust the project and continue",
+    "refuse.moved":
+      "This project has changed the address of {name}. If you trust the new address, choose the model again and send the message.",
+    "refuse.no_model":
+      "No model is chosen for {name}.",
+    "refuse.provider":
+      "{name} cannot be used now.",
     "model.set": "Orchestra model: {model}",
     "model.set_saved": "Orchestra model: {model} (saved to .orchestra.yml)",
   },
@@ -119,6 +133,20 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "notice.memory_failed": "Память: запись не удалась — {detail}",
     "memory.source.model": "сводка модели",
     "memory.source.digest": "из дайджеста хода",
+    "refuse.trust":
+      "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют. С доверием заработают и другие его настройки: программы, которые он запускает, адреса, ключи.",
+    "refuse.fallback":
+      "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют. С доверием заработают и другие его настройки: программы, которые он запускает, адреса, ключи.",
+    "refuse.trust_and_send":
+      "Доверять проекту и отправить",
+    "refuse.trust_and_continue":
+      "Доверять проекту и продолжить",
+    "refuse.moved":
+      "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз и отправьте сообщение.",
+    "refuse.no_model":
+      "Для {name} не выбрана модель.",
+    "refuse.provider":
+      "Сейчас {name} использовать нельзя.",
     "model.set": "Модель Orchestra: {model}",
     "model.set_saved": "Модель Orchestra: {model} (сохранено в .orchestra.yml)",
   },

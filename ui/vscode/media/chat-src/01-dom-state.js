@@ -57,6 +57,16 @@
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
+  /** How much the model reasons before it answers, in the core's words (reasoning_effort); "" is as the project has it. */
+  const REASONING = [
+    ["", "reasoning.project"],
+    ["low", "reasoning.low"],
+    ["medium", "reasoning.medium"],
+    ["high", "reasoning.high"],
+    ["max", "reasoning.max"],
+  ];
+  /** The two the core knows beside them, set from elsewhere. */
+  const REASONING_BETWEEN = { minimal: "low", xhigh: "high" };
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -311,6 +321,8 @@
   /** @type {{ roles: any[]; defaultTier: string } | null} Orchestra tier map for the footer pill. */
   let orchestraRolesInfo = null;
   let effortId = "medium";
+  /** What the host says of the open chat's own model: whether it has one, and its effort. */
+  let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
   /** Accumulated session spend in USD (provider-reported). */

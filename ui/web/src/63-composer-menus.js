@@ -31,15 +31,18 @@
       // Read aloud also where a narrow row leaves only the icon.
       modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
       contextBtn.setAttribute("aria-label", contextBtn.title);
-      const llm = peekProjectState(currentProjectId)?.llm;
+      const llm = chatModel.here();
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
       if (key !== logoOf) {
         logoOf = key;
         pillLogo.replaceChildren(...(key ? [providerLogo({ key }, "cp-logo-img")] : []));
       }
       const effort = EFFORTS.find((e) => e.id === effortId);
-      putText(pillEffort, effort && effort.id !== "medium" ? i18n(effort.labelKey) : "");
-      modelPill.title = [modelLabelEl?.title || "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
+      const reasons = modeId === "orchestra" || !llm || llm.reasoning === false ? "" : llm.effort;
+      const level = REASONING.find(([id]) => id === (REASONING_BETWEEN[reasons] || reasons));
+      const said = [reasons && level ? i18n(level[1]) : "", effort && effort.id !== "medium" ? i18n(effort.labelKey) : ""];
+      putText(pillEffort, said.filter(Boolean).join(" · "));
+      modelPill.title = [modelLabelEl?.title || "", said[0] ? `${i18n("reasoning.head")}: ${said[0]}` : "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
     }
 
     // ---- one popup at a time --------------------------------------------------

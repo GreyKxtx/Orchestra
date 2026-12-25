@@ -85,6 +85,8 @@ export type MemoryNotePayload = MemoryNote;
 
 export interface ContextInfoPayload {
   contextLimit?: number;
+  /** False: nobody has said how much the model holds, and the limit is a guess. */
+  limitKnown?: boolean;
   maxResponseTokens?: number;
   model?: string;
 }
@@ -243,6 +245,10 @@ export type HostToWebview =
       title: string;
       model: string;
       provider?: string;
+      /** The chat has a model of its own, and it is not the project's. */
+      ownModel?: boolean;
+      /** The chat's own effort; "" is as the project has it. */
+      reasoning?: string;
       /** Accumulated session spend in USD; resets the webview cost chip on session switch. */
       sessionCost?: number;
       /** Whether the core knows the three levels of access; left out while nothing is known. */
@@ -285,6 +291,8 @@ export type HostToWebview =
   /** echoId: what userIndex calls the message once the core has given it a place. */
   | { type: "userEcho"; text: string; echoId?: string; files?: ChatFileRef[] }
   | { type: "userIndex"; echoId: string; uiIndex: number }
+  /** The message drawn under this name was refused, and is not in the chat. */
+  | { type: "echoGone"; echoId: string }
   | { type: "turnNamed"; turnId: string }
   /** A message sent during the turn reached the model here. */
   | { type: "userInterjection"; text: string }
@@ -467,7 +475,10 @@ export type WebviewToHost =
   | { type: "listModels" }
   | { type: "listProviderModels" }
   | { type: "listOrchestraRoles" }
-  | { type: "setModel"; model: string; provider?: string }
+  /** The chat's model from its next message on, "" for the project's; with `project` the project's own. */
+  | { type: "setModel"; model: string; provider?: string; project?: boolean }
+  /** The chat's effort (reasoning_effort) from its next message on; "" is as the project has it. */
+  | { type: "setReasoning"; effort: string }
   | { type: "applyPending"; sessionId?: string; paths?: string[]; ops?: unknown[]; auto?: boolean }
   | { type: "discardPending"; sessionId?: string; paths?: string[] }
   | { type: "togglePendingDiff" }

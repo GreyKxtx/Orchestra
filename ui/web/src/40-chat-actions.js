@@ -195,6 +195,7 @@
     keepPending(projectId, sessionId, null);
     forgetTurnRecords(projectId, sessionId);
     chatAccess.forget(projectId, sessionId);
+    chatModel.forget(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }

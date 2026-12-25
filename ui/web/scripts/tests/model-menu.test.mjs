@@ -115,16 +115,11 @@ test("recent and pinned models come first", async () => {
   const list = [LMSTUDIO, ROUTER];
   const have = { lmstudio: models("a", "b", "qwen"), openrouter: models("x", "y", "z") };
   await openList(b, list, have);
-  // Picking y makes it recent once the core has taken it.
+  // Picking y makes it recent, and the chat's own.
   rowsOf(b).find((r) => r.id === "y").el.click();
   await settled();
   assert.equal(shown(b), undefined, "the list stays open after a pick");
-  const set = asked(b, "runtime.set_model")[0];
-  assert.deepEqual(set.params, { model: "y", persist: true, provider: "openrouter" });
-  reply(b, set, { model: "y", provider: "openrouter", persisted: true });
-  await settled();
-  reply(b, asked(b, "runtime.get_llm")[0], { model: "y", provider: "openrouter" });
-  await settled();
+  assert.equal(b.elementById("model-label").textContent, "y");
 
   await openList(b, list, have);
   const z = rowsOf(b).find((r) => r.id === "z").el;
@@ -232,7 +227,7 @@ test("a list refreshed while the search has text keeps the text, the caret's row
   assert.equal(box.getAttribute("aria-activedescendant"), node.id);
   press(box, "Enter");
   await settled();
-  assert.equal(asked(b, "runtime.set_model")[0].params.model, "gemma-2");
+  assert.equal(b.elementById("model-label").textContent, "gemma-2");
 });
 
 test("a model picked during a turn says the turn goes on with the old one, and the draft stays", async () => {
@@ -244,9 +239,7 @@ test("a model picked during a turn says the turn goes on with the old one, and t
   assert.match(byClass(shown(b), "mp-foot-note")[0].textContent, /running turn will finish on its own model/);
   rowsOf(b).find((r) => r.id === "gemma").el.click();
   await settled();
-  reply(b, asked(b, "runtime.set_model")[0], { model: "gemma", provider: "lmstudio", persisted: true });
-  await settled();
-  assert.ok(said(b).some((t) => /gemma/.test(t)));
+  assert.equal(b.elementById("model-label").textContent, "gemma");
   assert.equal(draft.value, "half a thought");
   menuItem(b, "mode-btn", "plan").click();
   await openChat(b, "s-2");

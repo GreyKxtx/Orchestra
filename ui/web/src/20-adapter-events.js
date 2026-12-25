@@ -376,6 +376,19 @@
         break;
       }
 
+      case "turn_started": {
+        const st = projectState(projectId);
+        if (!isChild && st.waking) {
+          st.waking = false;
+          show({ type: "status", status: "running" });
+        }
+        break;
+      }
+
+      case "provider_switched":
+        if (ev.data?.reason !== "untrusted") chatModel.noteReplaced(projectId, sessionId);
+        break;
+
       // The context gauge under the composer.
       case "step_usage":
       case "context_estimate": {

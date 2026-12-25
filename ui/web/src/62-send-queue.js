@@ -136,7 +136,8 @@
     postSendQueue(projectId);
     const here = turnRunsIn(projectId, item.sessionId);
     // session.interject carries text: a message with attachments waits too.
-    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    // A model picked since the turn began is for the next one.
+    item.waits = !here || behind || !turnSuits(st, msg) || chatModel.waits(projectId, item.sessionId) || item.files.length > 0 || !item.text.trim();
     if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });

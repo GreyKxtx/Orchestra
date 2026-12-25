@@ -239,6 +239,24 @@
       return;
     }
     effortMenu.innerHTML = "";
+    // The chat's own effort; a core before v29 has none for a chat.
+    if (coreLevels) {
+      const caption = document.createElement("div");
+      caption.className = "menu-section";
+      caption.textContent = i18n("reasoning.head");
+      effortMenu.appendChild(caption);
+      const row = (providerModelsCatalog?.providers || []).flatMap((p) => p.models || []).find((m) => m.id === currentModel);
+      const at = REASONING_BETWEEN[chatOwn.reasoning] || chatOwn.reasoning;
+      for (const [id, key] of REASONING) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item" + (id === at ? " selected" : "");
+        btn.dataset.reasoning = id;
+        btn.disabled = row?.reasoning === false;
+        btn.textContent = i18n(key);
+        effortMenu.appendChild(btn);
+      }
+    }
     const head = document.createElement("div");
     head.className = "menu-section";
     head.textContent = i18n("effort.head");
@@ -534,6 +552,17 @@
         modelMenuList.appendChild(btn);
       });
     });
+    // The project's model is changed by a line of its own, never by a pick.
+    if (coreLevels && chatOwn.model && !q) {
+      for (const [act, key] of [["project", "mp.for_project"], ["follow", "mp.follow_project"]]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.setAttribute("data-model-action", act);
+        btn.textContent = i18n(key);
+        modelMenuList.appendChild(btn);
+      }
+    }
     if (shown === 0 && q) {
       const empty = document.createElement("div");
       empty.className = "menu-hint";
@@ -808,6 +837,12 @@
   });
 
   effortMenu?.addEventListener("click", (e) => {
+    const reasons = e.target.closest("[data-reasoning]");
+    if (reasons && effortMenu.contains(reasons)) {
+      host.postMessage({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      closeMenus();
+      return;
+    }
     const effortItem = /** @type {HTMLElement | null} */ (e.target.closest("[data-effort]"));
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
@@ -1067,6 +1102,12 @@
     if (item.getAttribute("data-model-action") === "configure-orchestra") {
       closeMenus();
       host.postMessage({ type: "openOrchestraSettings" });
+      return;
+    }
+    const act = item.getAttribute("data-model-action");
+    if (act === "project" || act === "follow") {
+      closeMenus();
+      host.postMessage(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
       return;
     }
     const model = item.getAttribute("data-model");

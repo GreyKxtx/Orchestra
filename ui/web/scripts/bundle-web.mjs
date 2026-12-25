@@ -72,6 +72,7 @@ const order = [
   [webDir, "50-settings.js"],
   [settingsDir, "01c-provider-logos.js"],
   [webDir, "60-composer.js"],
+  [webDir, "61-chat-model.js"],
   [webDir, "61-model-menu.js"],
   [webDir, "62-send-queue.js"],
   [webDir, "63-stage-parts.js"],

@@ -5,6 +5,7 @@ import test from "node:test";
 import type { AgentEventParams, ExecChunkPayload, HostToWebview } from "../protocol/events";
 import type { RawUIMessage } from "./savedChat";
 import { TurnRecord } from "./turnRecord";
+import { EVENT_TYPES } from "../protocol/wire.generated";
 
 interface Fixture {
   turn_id: string;
@@ -120,4 +121,18 @@ test("the pictures a call left are drawn with it, live and again", () => {
     const done = list.find((m) => m.type === "toolBlock" && m.phase === "complete") as { attachments?: unknown };
     assert.deepEqual(done.attachments, attachments);
   }
+});
+
+test("every event the core sends is drawn or known to be shown elsewhere; another one is told as it stands", () => {
+  for (const type of EVENT_TYPES) {
+    const out = new TurnRecord(null, "").event({ type, data: {} } as never);
+    const told = out.filter((m) => m.type === "turnNotice").map((m) => (m as { text: string }).text);
+    assert.ok(!told.some((text) => text.startsWith(type)), type + " is told as one nobody knows");
+  }
+  const rec = new TurnRecord(null, "");
+  assert.deepEqual(rec.event({ type: "from_later", content: "words" } as never), [{ type: "turnNotice", kind: "info", text: "words" }]);
+  // Before the turn has its name, and again when it happens again.
+  const moved = { type: "provider_switched", data: { from: "a", to: "b", reason: "unreachable" } } as never;
+  assert.deepEqual(rec.event(moved), [{ type: "turnNotice", kind: "info", text: "provider: a → b (unreachable)" }]);
+  assert.equal(rec.event(moved).length, 1);
 });

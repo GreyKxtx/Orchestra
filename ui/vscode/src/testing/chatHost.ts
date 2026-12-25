@@ -16,8 +16,8 @@ export interface CoreCall {
   params: Params;
   /** Settles a call the script does not answer by itself. */
   resolve(result: unknown): void;
-  /** The core answers with an error. */
-  reject(message: string): void;
+  /** The core answers with an error; `data` as it is nested on the wire. */
+  reject(message: string, data?: unknown): void;
   /** The core is gone before it answered. */
   lost(): void;
 }
@@ -29,6 +29,7 @@ export interface FakeView {
   pending?: unknown;
   running_turn_id?: string;
   cost_usd?: number;
+  model_choice?: { provider?: string; model?: string; reasoning_effort?: string };
 }
 
 const settled = (): Promise<void> => new Promise((r) => setImmediate(r));
@@ -80,7 +81,7 @@ export class ChatHost {
         method,
         params: structuredClone(params),
         resolve,
-        reject: (message) => reject(new RpcError(-32000, message)),
+        reject: (message, data) => reject(new RpcError(-32000, message, message, data)),
         lost: () => reject(new Error("orchestra core exited (code=2, signal=null)")),
       });
       const answer = this.answer(method, params);

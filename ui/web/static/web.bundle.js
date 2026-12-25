@@ -128,6 +128,37 @@
       "mp.unpin": "Unpin {model}",
       "mp.window": "Holds up to {n} tokens",
       "mp.saved": "The choice is saved for this project.",
+      "mp.this_chat": "The choice is for this chat.",
+      "mp.for_project": "Make this the project's model",
+      "mp.follow_project": "Use the project's model",
+      "reasoning.head": "Reasoning",
+      "reasoning.project": "As in the project",
+      "reasoning.low": "Low",
+      "reasoning.medium": "Medium",
+      "reasoning.high": "High",
+      "reasoning.max": "Maximum",
+      "reasoning.none": "{model} answers without separate reasoning",
+      "turn.model_starting": "Starting {model}…",
+      "notice.provider_silent": "{from} does not answer: {to} answers instead.",
+      "notice.provider_untrusted": "This project names a helper on {from}, and nobody has trusted the project yet. {to} did its work, so the chat's text did not go there.",
+      "refuse.trust": "Only the files of this project say where {name} is, and the project is not trusted yet.",
+      "refuse.fallback": "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet.",
+      "refuse.moved": "This project has changed the address of {name}. If you trust the new address, choose the model again.",
+      "refuse.no_model": "No model is chosen for {name}.",
+      "refuse.provider": "{name} cannot be used now.",
+      "refuse.not_sent": "The message was not sent.",
+      "refuse.trust_more": "These settings of the project will work too: {keys}",
+      "refuse.trust_all": "The project's other settings will work too: programs it starts, addresses, keys.",
+      "refuse.back": "Put the message back",
+      "refuse.choose": "Choose a model",
+      "refuse.send": "Send",
+      "refuse.continue": "Continue",
+      "refuse.compact": "Compact",
+      "refuse.trust_and_send": "Trust the project and send",
+      "refuse.trust_and_continue": "Trust the project and continue",
+      "refuse.trust_and_compact": "Trust the project and compact",
+      "refuse.trusting": "One moment…",
+      "refuse.trust_only": "Trust the project",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
@@ -141,7 +172,7 @@
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available with “Quick” thoroughness.",
       "access.browser.on": "{hint} · browser on",
       "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
@@ -730,11 +761,11 @@
       "orch.failover_n": "{id} (failover {n})",
       "orch.configure": "Configure tiers…",
 
-      "effort.head": "Effort",
+      "effort.head": "Thoroughness",
       "effort.options": "Options",
-      "effort.low": "Low",
-      "effort.medium": "Medium",
-      "effort.high": "High",
+      "effort.low": "Quick",
+      "effort.medium": "Normal",
+      "effort.high": "Thorough",
       // The core names these roles; the catalogue names them again so the panel
       // can read in the reader's language. A role the core adds later falls
       // back to whatever label it sends.
@@ -2119,6 +2150,37 @@
       "mp.unpin": "Открепить {model}",
       "mp.window": "Вмещает до {n} токенов",
       "mp.saved": "Выбор сохранится для этого проекта.",
+      "mp.this_chat": "Выбор действует для этого чата.",
+      "mp.for_project": "Сделать моделью проекта",
+      "mp.follow_project": "Вернуть модель проекта",
+      "reasoning.head": "Рассуждение",
+      "reasoning.project": "Как в проекте",
+      "reasoning.low": "Низкое",
+      "reasoning.medium": "Среднее",
+      "reasoning.high": "Высокое",
+      "reasoning.max": "Максимум",
+      "reasoning.none": "{model} отвечает без отдельного рассуждения",
+      "turn.model_starting": "Запускаю {model}…",
+      "notice.provider_silent": "{from} не отвечает: вместо него отвечает {to}.",
+      "notice.provider_untrusted": "Этот проект назначил помощника на {from}, но проекту ещё не доверяют. Его работу сделал {to}, и текст чата туда не ушёл.",
+      "refuse.trust": "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют.",
+      "refuse.fallback": "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют.",
+      "refuse.moved": "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз.",
+      "refuse.no_model": "Для {name} не выбрана модель.",
+      "refuse.provider": "Сейчас {name} использовать нельзя.",
+      "refuse.not_sent": "Сообщение не отправлено.",
+      "refuse.trust_more": "Заработают и другие настройки проекта: {keys}",
+      "refuse.trust_all": "Заработают и другие настройки проекта: программы, которые он запускает, адреса, ключи.",
+      "refuse.back": "Вернуть в поле",
+      "refuse.choose": "Выбрать модель",
+      "refuse.send": "Отправить",
+      "refuse.continue": "Продолжить",
+      "refuse.compact": "Сжать",
+      "refuse.trust_and_send": "Доверять проекту и отправить",
+      "refuse.trust_and_continue": "Доверять проекту и продолжить",
+      "refuse.trust_and_compact": "Доверять проекту и сжать",
+      "refuse.trusting": "Минуту…",
+      "refuse.trust_only": "Доверять проекту",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
@@ -2132,7 +2194,7 @@
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при тщательности «Быстро».",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
@@ -2749,11 +2811,11 @@
       "orch.failover_n": "{id} (подмена {n})",
       "orch.configure": "Настроить уровни…",
 
-      "effort.head": "Усилие",
+      "effort.head": "Тщательность",
       "effort.options": "Параметры",
-      "effort.low": "Низкое",
-      "effort.medium": "Среднее",
-      "effort.high": "Высокое",
+      "effort.low": "Быстро",
+      "effort.medium": "Обычно",
+      "effort.high": "Тщательно",
       "orch.role.planner": "Оркестратор",
       "orch.role.lead": "Руководители направлений",
       "orch.role.complex": "Исполнитель · сложные",
@@ -5727,6 +5789,16 @@
   /** How the core begins to tell of an answer cut off on its way (uimodel.CutOffNotice). */
   const CUT_OFF = "LLM stream cut off mid-answer";
 
+  /**
+   * What the core sends of a turn that says nothing about it in the chat: other
+   * parts of the window show it. An event in neither this list nor event() is of a
+   * later core, and is told as it stands.
+   */
+  const NOT_IN_CHAT = new Set([
+    "tool_call_ready", "pending_ops", "done", "error", "todos_updated", "step_usage", "context_estimate",
+    "child_started", "child_queued", "child_done", "agent_message", "workorders_relayed", "integration_verify",
+  ]);
+
   let turnEchoes = 0;
   let unnamedCalls = 0;
 
@@ -5751,6 +5823,8 @@
       this.echoId = echoId ?? `e${++turnEchoes}`;
       /** The core's name for the turn, once it has begun there. */
       this.turnId = "";
+      /** @private Kinds of event this window does not know, told once each. @type {Set<string>} */
+      this.unknown = new Set();
       /** @private @type {TurnPart[]} */
       this.parts = [];
       /** @private */
@@ -5887,8 +5961,19 @@
         case "user_message":
           this.parts.push({ kind: "user", at: this.at, text: ev.content || "" });
           return [{ type: "userInterjection", text: ev.content || "" }];
-        default:
-          return [];
+        case "provider_switched": {
+          const d = /** @type {{from?: string, to?: string, reason?: string}} */ (ev.data || {});
+          return this.notice("info", `provider: ${d.from || "?"} → ${d.to || "?"} (${d.reason || "unreachable"})`);
+        }
+        default: {
+          if (!ev.type || NOT_IN_CHAT.has(ev.type)) return [];
+          const words = String(ev.content || "").trim();
+          if (words) return this.notice("info", words);
+          // One without words is named once: it may come many times a second.
+          if (this.unknown.has(ev.type)) return [];
+          this.unknown.add(ev.type);
+          return this.notice("info", ev.type + (ev.data ? " " + JSON.stringify(ev.data).slice(0, 300) : ""));
+        }
       }
     }
 
@@ -7241,6 +7326,16 @@
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
+  /** How much the model reasons before it answers, in the core's words (reasoning_effort); "" is as the project has it. */
+  const REASONING = [
+    ["", "reasoning.project"],
+    ["low", "reasoning.low"],
+    ["medium", "reasoning.medium"],
+    ["high", "reasoning.high"],
+    ["max", "reasoning.max"],
+  ];
+  /** The two the core knows beside them, set from elsewhere. */
+  const REASONING_BETWEEN = { minimal: "low", xhigh: "high" };
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -7495,6 +7590,8 @@
   /** @type {{ roles: any[]; defaultTier: string } | null} Orchestra tier map for the footer pill. */
   let orchestraRolesInfo = null;
   let effortId = "medium";
+  /** What the host says of the open chat's own model: whether it has one, and its effort. */
+  let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
   /** Accumulated session spend in USD (provider-reported). */
@@ -9611,10 +9708,32 @@
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
+    const provider = /^provider: (.*) → (.*) \((\w+)\)$/.exec(text);
+    if (provider) return drawProviderSwitch(provider[1], provider[2], provider[3]);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /**
+   * Another provider answers than the one that was asked: its server is silent,
+   * or a helper was named only by a project nobody has trusted.
+   * @param {string} from @param {string} to @param {string} reason
+   */
+  function drawProviderSwitch(from, to, reason) {
+    if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
+    const el = appendMsg("system", i18n("notice.provider_untrusted", { from, to }));
+    if (!el) return;
+    const trust = document.createElement("button");
+    trust.type = "button";
+    trust.className = "notice-act";
+    trust.textContent = i18n("refuse.trust_only");
+    trust.addEventListener("click", () => {
+      trust.disabled = true;
+      host.postMessage({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+    });
+    el.append(" ", trust);
   }
 
   /**
@@ -15365,6 +15484,24 @@
       return;
     }
     effortMenu.innerHTML = "";
+    // The chat's own effort; a core before v29 has none for a chat.
+    if (coreLevels) {
+      const caption = document.createElement("div");
+      caption.className = "menu-section";
+      caption.textContent = i18n("reasoning.head");
+      effortMenu.appendChild(caption);
+      const row = (providerModelsCatalog?.providers || []).flatMap((p) => p.models || []).find((m) => m.id === currentModel);
+      const at = REASONING_BETWEEN[chatOwn.reasoning] || chatOwn.reasoning;
+      for (const [id, key] of REASONING) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item" + (id === at ? " selected" : "");
+        btn.dataset.reasoning = id;
+        btn.disabled = row?.reasoning === false;
+        btn.textContent = i18n(key);
+        effortMenu.appendChild(btn);
+      }
+    }
     const head = document.createElement("div");
     head.className = "menu-section";
     head.textContent = i18n("effort.head");
@@ -15660,6 +15797,17 @@
         modelMenuList.appendChild(btn);
       });
     });
+    // The project's model is changed by a line of its own, never by a pick.
+    if (coreLevels && chatOwn.model && !q) {
+      for (const [act, key] of [["project", "mp.for_project"], ["follow", "mp.follow_project"]]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.setAttribute("data-model-action", act);
+        btn.textContent = i18n(key);
+        modelMenuList.appendChild(btn);
+      }
+    }
     if (shown === 0 && q) {
       const empty = document.createElement("div");
       empty.className = "menu-hint";
@@ -15934,6 +16082,12 @@
   });
 
   effortMenu?.addEventListener("click", (e) => {
+    const reasons = e.target.closest("[data-reasoning]");
+    if (reasons && effortMenu.contains(reasons)) {
+      host.postMessage({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      closeMenus();
+      return;
+    }
     const effortItem = /** @type {HTMLElement | null} */ (e.target.closest("[data-effort]"));
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
@@ -16195,6 +16349,12 @@
       host.postMessage({ type: "openOrchestraSettings" });
       return;
     }
+    const act = item.getAttribute("data-model-action");
+    if (act === "project" || act === "follow") {
+      closeMenus();
+      host.postMessage(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      return;
+    }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
@@ -16249,6 +16409,11 @@
         if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
         if (msg.fresh === true) showChatLevel(true);
+        if (typeof msg.ownModel === "boolean") {
+          chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
+          initEffortMenu();
+          syncEffortUi();
+        }
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
@@ -16618,6 +16783,12 @@
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
+        break;
+      }
+      case "echoGone": {
+        // The core took no such message: the host keeps its words.
+        echoedMessages.get(msg.echoId)?.remove();
+        echoedMessages.delete(msg.echoId);
         break;
       }
       case "userIndex": {
@@ -17282,19 +17453,25 @@
     }
     try {
       const c = (await conn.send("runtime.credits", {})) || {};
-      if (projectId !== currentProjectId) {
-        return;
-      }
-      toRenderer({
-        type: "credits",
+      projectState(projectId).credits = {
         supported: !!c.supported,
         provider: String(c.provider || ""),
         balance: Number(c.balance) || 0,
-      });
+      };
+      if (projectId === currentProjectId) postCredits(projectId);
     } catch (err) {
       // No balance API, no key, or an endpoint that is down: the popover
       // simply keeps showing spend without a balance row.
     }
+  }
+
+  /** The balance is the project's provider's: it says nothing of a chat that pays another. @param {string} projectId */
+  function postCredits(projectId) {
+    const st = projectState(projectId);
+    if (!st.credits) return;
+    const now = chatModel.of(projectId, st.sessionId);
+    const other = Boolean(now && st.llm && now.provider !== st.llm.provider);
+    toRenderer({ type: "credits", ...st.credits, supported: st.credits.supported && !other });
   }
 
   /**
@@ -17327,28 +17504,36 @@
     });
   }
 
-  /** The composer's model and window, from the last answer. @param {string} projectId */
+  /**
+   * The composer's model and window: the open chat's own, or the project's from
+   * the last answer. How much a chat's own model holds is what its provider
+   * last listed; the turn finds out for itself.
+   * @param {string} projectId
+   */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
-    if (!st.llm) {
+    const now = chatModel.of(projectId, st.sessionId);
+    if (!now) {
       return;
     }
+    const own = now.own && !now.same;
     toRenderer({
       type: "header",
       sessionId: st.sessionId,
       title: sessionTitleFor(projectId, st.sessionId),
-      model: st.llm.model,
-      provider: st.llm.provider,
+      model: now.model,
+      provider: now.provider,
     });
     toRenderer({
       type: "contextInfo",
       info: {
-        contextLimit: st.llm.contextLimit,
-        limitKnown: st.llm.limitKnown,
-        maxResponseTokens: st.llm.maxResponseTokens,
-        model: st.llm.model,
+        contextLimit: own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit,
+        limitKnown: own ? now.window > 0 : st.llm.limitKnown,
+        maxResponseTokens: st.llm?.maxResponseTokens || 4096,
+        model: now.model,
       },
     });
+    postCredits(projectId);
   }
 
   /**
@@ -17520,6 +17705,7 @@
     noteResumable(st, started);
     st.ready = true;
     if (!wanted) chatAccess.born(projectId, st.sessionId);
+    chatModel.born(projectId, st.sessionId);
     if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
     chatAccess.show();
     composerMenus?.connected(projectId);
@@ -17715,6 +17901,9 @@
       }
     }
     postSessionHeader(projectId, view || undefined);
+    // While a turn runs, the core may not have written down what it began with.
+    if (view && !running) chatModel.saved(projectId, sessionId, view.model_choice);
+    else postLLMInfo(projectId);
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
@@ -17924,10 +18113,11 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, offer?: any}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
    *   canResume: the core has a checkpoint to go on from;
-   *   refused: why it did not go on just now, though it can
+   *   refused: why it did not go on just now, though it can;
+   *   offer: what the person can do about the provider (offerOf)
    */
 
   /** What the core says of a turn it will never go on with. Any other refusal passes. */
@@ -17991,6 +18181,9 @@
    * @returns {TurnHalt | null}
    */
   function haltOf(st, sessionId, view) {
+    const seen = st.halts.get(sessionId);
+    // Nothing of it is in the chat: only this page knows of it.
+    if (seen?.offer && (seen.offer.msg || seen.offer.compact !== undefined)) return seen;
     if (view.external_turn || view.running_turn_id) return null;
     const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
     const last = rows[rows.length - 1];
@@ -17998,7 +18191,6 @@
     const end = lastNotice(last);
     // Another window may have gone on with the turn since, to its end.
     const stands = (end && end.kind === "error") || last.role === "user";
-    const seen = st.halts.get(sessionId);
     if (seen && seen.turnId === last.turn_id && stands) return seen;
     const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     if (end && end.kind === "error") {
@@ -18217,6 +18409,9 @@
     const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
     beginTurnTrace(projectId, sessionId);
     noteHalt(projectId, sessionId, null);
+    // Another message was typed over one that was refused: that one is not lost.
+    const unsent = haltedBefore?.offer?.msg;
+    if (unsent) toRenderer({ type: "restoreDraft", text: String(unsent.text || ""), files: unsent.files || [] });
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
@@ -18259,6 +18454,8 @@
       // The level the message was typed with, on a turn that goes on as well:
       // the core holds one that names none at Ask.
       ...chatAccess.words(projectId, access),
+      // Only what the person has just picked: the core remembers the rest.
+      ...chatModel.take(projectId, sessionId),
       // Writing to disk without a backup is not a decision this host gets to
       // make quietly: the same call in VS Code asks for one, and .orchestra.bak
       // is the only way back for a user whose files are not in git.
@@ -18284,6 +18481,13 @@
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
     const onScreen = () => sessionOnScreen(projectId, sessionId);
+    // Its provider is asked how much a model holds before the turn has a name.
+    setTimeout(() => {
+      const model = chatModel.of(projectId, sessionId)?.model;
+      if (record.turnId || st.inFlightTurnId !== turn.id || !model || !onScreen()) return;
+      st.waking = true;
+      toRenderer({ type: "status", status: "connecting", detail: i18n("turn.model_starting", { model }) });
+    }, 400)?.unref?.();
     // turnComplete's contract is `{ ok: boolean }`, and the renderer treats a
     // missing `ok` as failure — so this must report the truth, not a constant.
     let failed = false;
@@ -18294,7 +18498,16 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
-      if (failed && err && err.rpcCode !== undefined) {
+      const offer = failed ? offerOf(err) : null;
+      if (offer) offer.pick = chatModel.picked(projectId, sessionId);
+      if (offer && !record.turnId && !resume) {
+        offer.msg = { ...msg, files };
+        offer.before = haltedBefore?.offer ? haltedBefore.offer.before : haltedBefore;
+        if (onScreen()) toRenderer({ type: "echoGone", echoId });
+      }
+      if (offer) {
+        noteHalt(projectId, sessionId, { turnId: record.turnId || resume, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false, offer });
+      } else if (failed && err && err.rpcCode !== undefined) {
         // The core says whether it can go on; one before v29 does not, and has
         // the turn once it has named it.
         const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
@@ -18309,7 +18522,7 @@
           ...record.interrupt(),
           ...record.notice(failed ? "error" : "info", failed ? message : "the turn was stopped"),
         ]);
-      } else {
+      } else if (!offer) {
         // It never began, or the connection is gone and the chat is read anew.
         tell(
           projectId,
@@ -18321,6 +18534,8 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      st.waking = false;
+      chatModel.settle(projectId, sessionId, Boolean(record.turnId || turnResult));
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
@@ -18385,6 +18600,7 @@
       noteResumable(st, started);
       st.ready = true;
       if (!sessionId) chatAccess.born(projectId, st.sessionId);
+      chatModel.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
         if (!sessionId) browserSettings.startChat();
         chatAccess.show();
@@ -18783,6 +18999,19 @@
         }
         break;
       }
+
+      case "turn_started": {
+        const st = projectState(projectId);
+        if (!isChild && st.waking) {
+          st.waking = false;
+          show({ type: "status", status: "running" });
+        }
+        break;
+      }
+
+      case "provider_switched":
+        if (ev.data?.reason !== "untrusted") chatModel.noteReplaced(projectId, sessionId);
+        break;
 
       // The context gauge under the composer.
       case "step_usage":
@@ -19823,6 +20052,7 @@
       });
       // Not before: a project that stays keeps what its chats may do.
       chatAccess.forget(projectId);
+      chatModel.forget(projectId);
     } catch (err) {
       toRenderer({
         type: "systemNote",
@@ -20037,6 +20267,7 @@
     keepPending(projectId, sessionId, null);
     forgetTurnRecords(projectId, sessionId);
     chatAccess.forget(projectId, sessionId);
+    chatModel.forget(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }
@@ -24616,7 +24847,7 @@
   const MODELS_KEPT_MAX = 100 * 1024;
 
   /**
-   * @typedef {{ id: string, owner: string, window: number }} ModelRow
+   * @typedef {{ id: string, owner: string, window: number, reasoning?: boolean }} ModelRow
    * @typedef {{ base: string, models: ModelRow[] }} KnownModels
    * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
    *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<boolean> | null }} ModelCatalogue
@@ -24674,7 +24905,9 @@
       const id = String((m && m.id) || "");
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      rows.push({ id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 });
+      const row = { id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 };
+      // Whether it takes an effort; absent where nobody has said.
+      rows.push(typeof m.reasoning === "boolean" ? { ...row, reasoning: m.reasoning } : row);
     }
     return rows;
   }
@@ -24707,7 +24940,7 @@
     }
     for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
       if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
-      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2] }));
+      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2], reasoning: m[3] }));
       cat.known.set(key, { base: String(one.base || ""), models: modelRows(models) });
     }
     dropMovedModels(cat);
@@ -24731,7 +24964,7 @@
     // The short lists first: a very long one is what is left out.
     const known = [...cat.known].filter(([key]) => key).sort((a, b) => a[1].models.length - b[1].models.length);
     for (const [key, one] of known) {
-      const models = one.models.map((m) => [m.id, m.owner, m.window]);
+      const models = one.models.map((m) => [m.id, m.owner, m.window, ...(m.reasoning === undefined ? [] : [m.reasoning])]);
       room -= JSON.stringify(models).length + one.base.length + key.length + 24;
       if (room < 0) break;
       kept[key] = { base: one.base, models };
@@ -24882,7 +25115,15 @@
     composerMenus?.redraw();
   }
 
-  /** @param {string} model @param {string} [provider] */
+  /** The model of the chat on screen, from its next message on. @param {string} model @param {string} provider */
+  function chooseModel(model, provider) {
+    // A core before v29 has one model for the whole project.
+    if (!chatModel.hasOwn(currentProjectId)) return void applyModel(model, provider);
+    chatModel.pick({ provider, model });
+    void setModelRef("recent", [provider, model], true);
+  }
+
+  /** The project's model, for every chat that has none of its own. @param {string} model @param {string} [provider] */
   async function applyModel(model, provider) {
     if (!model) {
       return;
@@ -24928,7 +25169,18 @@
     const say = chatNow();
     compacting.add(sessionId);
     composerMenus?.redraw();
-    const r = await composerRpc("session.compact", { session_id: sessionId, query: query || "" }, i18n("web.do_compact"), projectId);
+    let r = null;
+    try {
+      r = await liveConn(projectId).send("session.compact", { session_id: sessionId, query: query || "" });
+    } catch (err) {
+      const offer = offerOf(err);
+      const before = projectState(projectId).halts.get(sessionId);
+      if (offer) {
+        noteHalt(projectId, sessionId, {
+          turnId: "", raw: reasonOf(err), interrupted: false, canResume: false, offer: { ...offer, pick: chatModel.picked(projectId, sessionId), compact: query || "", before: before?.offer ? null : before },
+        });
+      } else say({ type: "systemNote", text: actionFailed(i18n("web.do_compact"), err) });
+    }
     compacting.delete(sessionId);
     if (r) {
       say({ type: "systemNote", text: i18n("web.compacted") });
@@ -25364,6 +25616,7 @@
       return;
     }
     chatAccess.branch(projectId, from, branchId);
+    chatModel.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
@@ -25506,6 +25759,229 @@
         : i18n(apply ? "web.changes_applied" : "web.changes_discarded"),
     });
   }
+  // The model and the effort a chat has of its own.
+  //
+  // The core keeps them with the chat (protocol 29) and tells them in
+  // session.get. What the person picks here is sent once, with the next
+  // message: a named provider also asks the core to try it anew. Until the core
+  // has begun a turn with it, the pick stays and goes with the message after a
+  // refused one. A chat that chose nothing follows the project's model.
+
+  function createChatModel() {
+    /** What the core holds for a chat. @type {Map<string, {provider?: string, model?: string, effort?: string}>} */
+    const held = new Map();
+    /** Picked, and not begun with yet. Never changed in place: `flying` compares. @type {Map<string, any>} */
+    const picks = new Map();
+    /** The pick a message under way carries. @type {Map<string, any>} */
+    const flying = new Map();
+    /** Chats whose provider was replaced: their model can be picked again to try it anew. */
+    const replaced = new Set();
+
+    const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
+    const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+
+    /** What a chat's next turn runs on; null until the project's own model is known. */
+    function of(projectId, sessionId) {
+      const st = peekProjectState(projectId);
+      const key = chatKey(projectId, sessionId);
+      const chosen = { ...held.get(key), ...picks.get(key) };
+      const own = Boolean(chosen.provider || chosen.model);
+      if (!st || (!own && !st.llm)) return null;
+      const provider = (own && chosen.provider) || st.llm?.provider || "";
+      const model = own ? chosen.model || "" : st.llm.model;
+      const row = st.models?.known.get(provider)?.models.find((m) => m.id === model);
+      const same = provider === (st.llm?.provider || "") && model === st.llm?.model;
+      return { provider, model, own, same, effort: chosen.effort || "", window: row?.window || 0, reasoning: row?.reasoning };
+    }
+    const here = () => of(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+
+    /** @param {{provider?: string, model?: string, effort?: string}} change */
+    function pick(change) {
+      const key = hereKey();
+      picks.set(key, { ...picks.get(key), ...change });
+      if (change.model !== undefined) replaced.delete(key);
+      postLLMInfo(currentProjectId);
+      composerMenus?.redraw();
+    }
+
+    /** What the core said of a chat it was asked for. @param {any} choice session.get's model_choice */
+    function saved(projectId, sessionId, choice) {
+      const key = chatKey(projectId, sessionId);
+      if (!choice) held.delete(key);
+      else {
+        held.set(key, { provider: String(choice.provider || ""), model: String(choice.model || ""), effort: String(choice.reasoning_effort || "") });
+        // How much it holds and whether it reasons, from what is remembered.
+        void absorbKeptModels(projectId).then(() => projectId === currentProjectId && postLLMInfo(projectId));
+      }
+      if (projectId === currentProjectId) postLLMInfo(projectId);
+    }
+
+    /** What a message about to be sent says of the model. */
+    function take(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      const p = hasOwn(projectId) ? picks.get(key) : undefined;
+      if (!p) return {};
+      flying.set(key, p);
+      return {
+        ...(p.model !== undefined ? { provider: p.provider, model: p.model } : {}),
+        ...(p.effort !== undefined ? { reasoning_effort: p.effort } : {}),
+      };
+    }
+
+    /** That message was answered. @param {boolean} begun whether the core began a turn with it */
+    function settle(projectId, sessionId, begun) {
+      const key = chatKey(projectId, sessionId);
+      const p = flying.get(key);
+      flying.delete(key);
+      if (!p || !begun) return;
+      held.set(key, { ...held.get(key), ...p });
+      // What was picked since goes with the next message.
+      if (picks.get(key) === p) picks.delete(key);
+    }
+
+    /** Whether something was picked that the turn under way does not have. */
+    function waits(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      return hasOwn(projectId) && picks.has(key) && picks.get(key) !== flying.get(key);
+    }
+
+    /** What was picked and not begun with, to compare. */
+    const picked = (projectId, sessionId) => picks.get(chatKey(projectId, sessionId));
+
+    /** What was picked before there was a chat is for the one made now. */
+    function born(projectId, sessionId) {
+      const before = chatKey(projectId, "");
+      if (sessionId && picks.has(before)) picks.set(chatKey(projectId, sessionId), picks.get(before));
+      picks.delete(before);
+    }
+
+    /** The core gives a branch what it holds; what is only picked goes from here. */
+    function branch(projectId, from, to) {
+      const p = picks.get(chatKey(projectId, from));
+      if (p) picks.set(chatKey(projectId, to), p);
+    }
+
+    /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+    function forget(projectId, sessionId) {
+      const gone = chatKey(projectId, sessionId || "");
+      for (const map of [held, picks, flying, replaced]) {
+        for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
+      }
+    }
+
+    return {
+      of, here, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
+      /** The core works with another provider than the chat's. */
+      noteReplaced: (projectId, sessionId) => replaced.add(chatKey(projectId, sessionId)),
+      isReplaced: () => replaced.has(hereKey()),
+    };
+  }
+
+  const chatModel = createChatModel();
+
+  // ---- what the core refuses because of the provider ----
+  //
+  // A refusal before the turn leaves nothing in the chat: the message is kept
+  // with the reason (TurnHalt.offer), and goes out again or back into the
+  // field, never both. After the turn has begun it is in the chat, and the turn
+  // is gone on with.
+
+  /**
+   * What the person can do about a refusal, or null when it is of another kind.
+   * @param {any} err
+   * @returns {{act: "trust" | "model", provider: string, fallback: string, moved: boolean, unset: boolean, msg?: any, pick?: any, compact?: string, before?: any, trusted?: boolean, busy?: boolean} | null}
+   */
+  function offerOf(err) {
+    const d = err?.rpcData?.data;
+    if (!d || typeof d !== "object") return null;
+    if (d.needs_trust !== true && d.reason !== "provider_unavailable" && d.reason !== "no_model") return null;
+    return {
+      act: d.needs_trust === true ? "trust" : "model",
+      provider: String(d.provider || ""),
+      fallback: String(d.fallback || ""),
+      moved: d.address_changed === true,
+      unset: d.reason === "no_model",
+    };
+  }
+
+  /** The words over the message field for such a refusal. @param {any} offer */
+  function offerWords(offer) {
+    const name = offer.provider || i18n("mp.unnamed");
+    const why = offer.fallback
+      ? i18n("refuse.fallback", { name, spare: offer.fallback })
+      : offer.act === "trust"
+        ? i18n("refuse.trust", { name })
+        : i18n(offer.moved ? "refuse.moved" : offer.unset ? "refuse.no_model" : "refuse.provider", { name });
+    return offer.msg ? why + " " + i18n("refuse.not_sent") : why;
+  }
+
+  /** Why the chat on screen stopped, with what can be done about it. */
+  function haltHere() {
+    const st = projectState(currentProjectId);
+    const halt = st.halts.get(st.sessionId);
+    return halt?.offer ? { projectId: currentProjectId, sessionId: st.sessionId, halt } : null;
+  }
+
+  /** Whether what was refused can go again: the project is trusted by now, or another model was picked. */
+  function offerReady() {
+    const at = haltHere();
+    if (!at) return false;
+    const { offer, turnId, canResume } = at.halt;
+    if (!offer.msg && offer.compact === undefined && !(turnId && canResume)) return false;
+    const now = chatModel.picked(at.projectId, at.sessionId);
+    return offer.trusted === true || Boolean(now && now !== offer.pick);
+  }
+
+  /** The message goes back into the field, and what stood before it stands again. */
+  function haltBack() {
+    const at = haltHere();
+    if (!at?.halt.offer.msg) return;
+    const { msg, before } = at.halt.offer;
+    noteHalt(at.projectId, at.sessionId, before || null);
+    toRenderer({ type: "restoreDraft", text: String(msg.text || ""), files: msg.files || [] });
+    inputEl?.focus();
+  }
+
+  /** Do again what was refused, with what the chat has now. */
+  function haltAgain() {
+    const at = haltHere();
+    if (!at) return;
+    const { offer, turnId } = at.halt;
+    const now = accessFlags();
+    if (offer.msg) {
+      const msg = { ...offer.msg, access: lowerAccess(offer.msg.access || "ask", now.access) };
+      for (const flag of BROWSER_FLAGS) msg[flag] = offer.msg[flag] === true && now[flag] === true;
+      // Its words are on their way again: they are not to be given back too.
+      noteHalt(at.projectId, at.sessionId, offer.before || null);
+      void sendTurn(msg);
+    } else if (offer.compact !== undefined) {
+      noteHalt(at.projectId, at.sessionId, offer.before || null);
+      void compactChat(offer.compact);
+    } else {
+      void sendTurn({ type: "send", text: "", mode: "", profile: "", files: [], resume: turnId, ...now });
+    }
+  }
+
+  /** Trust the project, and go on where it was refused. */
+  async function haltTrust() {
+    const at = haltHere();
+    if (!at || at.halt.offer.busy) return;
+    const { projectId, sessionId, halt } = at;
+    const { offer } = halt;
+    noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, busy: true } });
+    let refused = "";
+    try {
+      await liveConn(projectId).send("workspace.trust", {});
+    } catch (err) {
+      refused = reasonOf(err);
+    }
+    if (!peekProjectState(projectId)?.halts.get(sessionId)?.offer?.busy) return;
+    noteHalt(projectId, sessionId, { ...halt, refused, offer: { ...offer, trusted: !refused } });
+    if (refused) return;
+    void refreshTrustStatus(projectId);
+    // In another chat by now: the button there says to send it.
+    if (sessionOnScreen(projectId, sessionId)) haltAgain();
+  }
   // One list with the models of every provider the project can reach: found by
   // name, by owner or by provider, the recent and the pinned ones first. It is
   // drawn from what 60-composer.js knows and drawn again when that changes.
@@ -25584,9 +26060,9 @@
         const text = texts.join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       };
-      // What this project's own core said, never the composer every project
-      // shares: one that has not answered has no model in use.
-      const llm = projectState(currentProjectId).llm;
+      // The chat's own or what this project's core said, never the composer
+      // every project shares: one that has not answered has no model in use.
+      const llm = chatModel.here();
       const model = llm?.model || "";
       // A provider's key in either case names it, as in the core.
       const named = (key) => cat.providers.find((c) => c.key === key)?.key ??
@@ -25853,18 +26329,30 @@
       if (reveal) el.scrollIntoView?.({ block: "nearest" });
     }
 
+    const reasoning = reasoningSwitch();
+    const effort = effortSwitch();
+    const footNote = UI.el("p", "mp-foot-note");
+    // The project's model is changed by a line of its own, never by a pick.
+    const forProject = button("mp-link", "", () => {
+      const now = chatModel.here();
+      if (now?.model) void applyModel(now.model, now.provider);
+    });
+    const follow = button("mp-link", "", () => chatModel.pick({ provider: "", model: "" }));
+    const providers = button("mp-link", "", () => openProviders());
+    foot.append(reasoning, effort, footNote, forProject, follow, providers);
+
     function drawFoot() {
-      const note = [busy ? i18n("mp.busy") : "", i18n("mp.saved")].filter(Boolean).join(" ");
-      if (!foot.firstChild) {
-        foot.append(
-          effortSwitch(),
-          UI.el("p", "mp-foot-note"),
-          button("mp-link", "", () => openProviders())
-        );
-      }
-      foot.children[0].redraw();
-      say(foot.children[1], note);
-      say(foot.children[2], i18n("mp.providers"));
+      const now = chatModel.here();
+      const own = chatModel.hasOwn(currentProjectId);
+      reasoning.redraw(now, own);
+      effort.redraw();
+      say(footNote, [busy ? i18n("mp.busy") : "", i18n(own ? "mp.this_chat" : "mp.saved")].filter(Boolean).join(" "));
+      const differs = Boolean(own && now?.own && !now.same);
+      forProject.hidden = !differs || !now.model;
+      follow.hidden = !(own && now?.own);
+      say(forProject, i18n("mp.for_project"));
+      say(follow, i18n("mp.follow_project"));
+      say(providers, i18n("mp.providers"));
     }
 
     // ---- what the person does ------------------------------------------------
@@ -25883,7 +26371,8 @@
       if (subject !== currentProjectId) return close();
       if (item.kind !== "model") return openProviders(item.provider?.key);
       close();
-      if (!item.now) void applyModel(item.model.id, item.provider.key);
+      // The one in use is picked again to have its provider asked anew.
+      if (!item.now || chatModel.isReplaced() || haltHere()) chooseModel(item.model.id, item.provider.key);
       document.getElementById("input")?.focus();
     }
 
@@ -25993,8 +26482,43 @@
     return img;
   }
 
-  /** How hard the model works, as one switch: the same setting for the models'
-   * menu and the roles'. */
+  /** The chat's own effort. A model known to have none says so in its place. */
+  function reasoningSwitch() {
+    const node = UI.el("div", "mp-effort");
+    const caption = UI.el("span", "mp-effort-name");
+    const group = UI.el("div", "mp-seg");
+    group.setAttribute("role", "group");
+    const without = UI.el("span", "mp-effort-name");
+    node.append(caption, group, without);
+    for (const [id] of REASONING) {
+      const b = UI.el("button", "mp-seg-item");
+      b.type = "button";
+      b.dataset.reasoning = id;
+      b.addEventListener("click", () => chatModel.pick({ effort: id }));
+      group.append(b);
+    }
+    node.redraw = (now, able) => {
+      node.hidden = !able || !now;
+      if (node.hidden) return;
+      const none = now.reasoning === false;
+      putText(caption, i18n("reasoning.head"));
+      group.setAttribute("aria-label", caption.textContent);
+      group.hidden = caption.hidden = none;
+      without.hidden = !none;
+      putText(without, none ? i18n("reasoning.none", { model: now.model }) : "");
+      const at = REASONING_BETWEEN[now.effort] || now.effort;
+      REASONING.forEach(([id, key], i) => {
+        const b = group.children[i];
+        putText(b, i18n(key));
+        b.disabled = none;
+        b.setAttribute("aria-pressed", String(at === id));
+      });
+    };
+    return node;
+  }
+
+  /** How thoroughly a turn is worked through, as one switch: the same setting for
+   * the models' menu and the roles'. */
   function effortSwitch() {
     const node = UI.el("div", "mp-effort");
     const caption = UI.el("span", "mp-effort-name");
@@ -26157,7 +26681,8 @@
     postSendQueue(projectId);
     const here = turnRunsIn(projectId, item.sessionId);
     // session.interject carries text: a message with attachments waits too.
-    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    // A model picked since the turn began is for the next one.
+    item.waits = !here || behind || !turnSuits(st, msg) || chatModel.waits(projectId, item.sessionId) || item.files.length > 0 || !item.text.trim();
     if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
@@ -26602,8 +27127,9 @@
     [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
-  /** @param {{raw: string, interrupted: boolean}} halt */
+  /** @param {{raw: string, interrupted: boolean, offer?: any}} halt */
   function haltReason(halt) {
+    if (halt.offer) return offerWords(halt.offer);
     if (halt.interrupted) return i18n("stage.halt.interrupted");
     const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
     return i18n("stage.halt." + (known ? known[1] : "other"));
@@ -26774,6 +27300,10 @@
         more.append(el("summary", "", i18n("stage.details")), pre);
         box.append(more);
       }
+      if (halt.offer) {
+        box.append(offerRow(halt.offer));
+        return box;
+      }
       // One turn at a time in a project: another chat's has to end first.
       const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
       const goes = halt.canResume && !elsewhere;
@@ -26797,6 +27327,28 @@
       );
       box.append(foot);
       return box;
+    }
+
+    /** What can be done about the provider: trust the project, pick a model, send again. */
+    function offerRow(offer) {
+      const foot = el("div", "sg-row");
+      const goOn = offer.msg ? "send" : offer.compact !== undefined ? "compact" : "continue";
+      const back = offer.msg ? button("", i18n("refuse.back"), haltBack) : null;
+      const again = button("sg-main", i18n("refuse." + goOn), haltAgain);
+      const ready = offerReady();
+      if (offer.act === "trust" && !ready) {
+        const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
+        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
+        yes.disabled = offer.busy === true;
+        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(back, yes));
+        return foot;
+      }
+      const choose = button(ready ? "" : "sg-main", i18n("refuse.choose"), (e) => {
+        e?.stopPropagation?.();
+        modelPill?.click();
+      });
+      foot.append(el("span", "sg-dim", ""), acts(back, choose, ready ? again : null));
+      return foot;
     }
 
     // ---- the edits -------------------------------------------------------------------
@@ -26935,11 +27487,13 @@
     let watcher = 0;
     let filesShown = "";
 
+    const offerKey = (o) => JSON.stringify([o.act, o.provider, o.trusted, o.busy, modelLabelEl?.textContent, offerReady(), peekProjectState(currentProjectId)?.ignoredSettings]);
+
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 
@@ -27111,15 +27665,18 @@
       // Read aloud also where a narrow row leaves only the icon.
       modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
       contextBtn.setAttribute("aria-label", contextBtn.title);
-      const llm = peekProjectState(currentProjectId)?.llm;
+      const llm = chatModel.here();
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
       if (key !== logoOf) {
         logoOf = key;
         pillLogo.replaceChildren(...(key ? [providerLogo({ key }, "cp-logo-img")] : []));
       }
       const effort = EFFORTS.find((e) => e.id === effortId);
-      putText(pillEffort, effort && effort.id !== "medium" ? i18n(effort.labelKey) : "");
-      modelPill.title = [modelLabelEl?.title || "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
+      const reasons = modeId === "orchestra" || !llm || llm.reasoning === false ? "" : llm.effort;
+      const level = REASONING.find(([id]) => id === (REASONING_BETWEEN[reasons] || reasons));
+      const said = [reasons && level ? i18n(level[1]) : "", effort && effort.id !== "medium" ? i18n(effort.labelKey) : ""];
+      putText(pillEffort, said.filter(Boolean).join(" · "));
+      modelPill.title = [modelLabelEl?.title || "", said[0] ? `${i18n("reasoning.head")}: ${said[0]}` : "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
     }
 
     // ---- one popup at a time --------------------------------------------------

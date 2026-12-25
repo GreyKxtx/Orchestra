@@ -34,8 +34,9 @@
     [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
-  /** @param {{raw: string, interrupted: boolean}} halt */
+  /** @param {{raw: string, interrupted: boolean, offer?: any}} halt */
   function haltReason(halt) {
+    if (halt.offer) return offerWords(halt.offer);
     if (halt.interrupted) return i18n("stage.halt.interrupted");
     const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
     return i18n("stage.halt." + (known ? known[1] : "other"));
@@ -206,6 +207,10 @@
         more.append(el("summary", "", i18n("stage.details")), pre);
         box.append(more);
       }
+      if (halt.offer) {
+        box.append(offerRow(halt.offer));
+        return box;
+      }
       // One turn at a time in a project: another chat's has to end first.
       const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
       const goes = halt.canResume && !elsewhere;
@@ -229,6 +234,28 @@
       );
       box.append(foot);
       return box;
+    }
+
+    /** What can be done about the provider: trust the project, pick a model, send again. */
+    function offerRow(offer) {
+      const foot = el("div", "sg-row");
+      const goOn = offer.msg ? "send" : offer.compact !== undefined ? "compact" : "continue";
+      const back = offer.msg ? button("", i18n("refuse.back"), haltBack) : null;
+      const again = button("sg-main", i18n("refuse." + goOn), haltAgain);
+      const ready = offerReady();
+      if (offer.act === "trust" && !ready) {
+        const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
+        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
+        yes.disabled = offer.busy === true;
+        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(back, yes));
+        return foot;
+      }
+      const choose = button(ready ? "" : "sg-main", i18n("refuse.choose"), (e) => {
+        e?.stopPropagation?.();
+        modelPill?.click();
+      });
+      foot.append(el("span", "sg-dim", ""), acts(back, choose, ready ? again : null));
+      return foot;
     }
 
     // ---- the edits -------------------------------------------------------------------
@@ -367,11 +394,13 @@
     let watcher = 0;
     let filesShown = "";
 
+    const offerKey = (o) => JSON.stringify([o.act, o.provider, o.trusted, o.busy, modelLabelEl?.textContent, offerReady(), peekProjectState(currentProjectId)?.ignoredSettings]);
+
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 

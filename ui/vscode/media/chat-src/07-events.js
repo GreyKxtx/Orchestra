@@ -38,6 +38,11 @@
         if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
         if (msg.fresh === true) showChatLevel(true);
+        if (typeof msg.ownModel === "boolean") {
+          chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
+          initEffortMenu();
+          syncEffortUi();
+        }
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
@@ -407,6 +412,12 @@
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
+        break;
+      }
+      case "echoGone": {
+        // The core took no such message: the host keeps its words.
+        echoedMessages.get(msg.echoId)?.remove();
+        echoedMessages.delete(msg.echoId);
         break;
       }
       case "userIndex": {

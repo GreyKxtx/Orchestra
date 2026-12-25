@@ -151,19 +151,25 @@
     }
     try {
       const c = (await conn.send("runtime.credits", {})) || {};
-      if (projectId !== currentProjectId) {
-        return;
-      }
-      toRenderer({
-        type: "credits",
+      projectState(projectId).credits = {
         supported: !!c.supported,
         provider: String(c.provider || ""),
         balance: Number(c.balance) || 0,
-      });
+      };
+      if (projectId === currentProjectId) postCredits(projectId);
     } catch (err) {
       // No balance API, no key, or an endpoint that is down: the popover
       // simply keeps showing spend without a balance row.
     }
+  }
+
+  /** The balance is the project's provider's: it says nothing of a chat that pays another. @param {string} projectId */
+  function postCredits(projectId) {
+    const st = projectState(projectId);
+    if (!st.credits) return;
+    const now = chatModel.of(projectId, st.sessionId);
+    const other = Boolean(now && st.llm && now.provider !== st.llm.provider);
+    toRenderer({ type: "credits", ...st.credits, supported: st.credits.supported && !other });
   }
 
   /**
@@ -196,28 +202,36 @@
     });
   }
 
-  /** The composer's model and window, from the last answer. @param {string} projectId */
+  /**
+   * The composer's model and window: the open chat's own, or the project's from
+   * the last answer. How much a chat's own model holds is what its provider
+   * last listed; the turn finds out for itself.
+   * @param {string} projectId
+   */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
-    if (!st.llm) {
+    const now = chatModel.of(projectId, st.sessionId);
+    if (!now) {
       return;
     }
+    const own = now.own && !now.same;
     toRenderer({
       type: "header",
       sessionId: st.sessionId,
       title: sessionTitleFor(projectId, st.sessionId),
-      model: st.llm.model,
-      provider: st.llm.provider,
+      model: now.model,
+      provider: now.provider,
     });
     toRenderer({
       type: "contextInfo",
       info: {
-        contextLimit: st.llm.contextLimit,
-        limitKnown: st.llm.limitKnown,
-        maxResponseTokens: st.llm.maxResponseTokens,
-        model: st.llm.model,
+        contextLimit: own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit,
+        limitKnown: own ? now.window > 0 : st.llm.limitKnown,
+        maxResponseTokens: st.llm?.maxResponseTokens || 4096,
+        model: now.model,
       },
     });
+    postCredits(projectId);
   }
 
   /**
@@ -389,6 +403,7 @@
     noteResumable(st, started);
     st.ready = true;
     if (!wanted) chatAccess.born(projectId, st.sessionId);
+    chatModel.born(projectId, st.sessionId);
     if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
     chatAccess.show();
     composerMenus?.connected(projectId);
@@ -584,6 +599,9 @@
       }
     }
     postSessionHeader(projectId, view || undefined);
+    // While a turn runs, the core may not have written down what it began with.
+    if (view && !running) chatModel.saved(projectId, sessionId, view.model_choice);
+    else postLLMInfo(projectId);
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
@@ -793,10 +811,11 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, offer?: any}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
    *   canResume: the core has a checkpoint to go on from;
-   *   refused: why it did not go on just now, though it can
+   *   refused: why it did not go on just now, though it can;
+   *   offer: what the person can do about the provider (offerOf)
    */
 
   /** What the core says of a turn it will never go on with. Any other refusal passes. */
@@ -860,6 +879,9 @@
    * @returns {TurnHalt | null}
    */
   function haltOf(st, sessionId, view) {
+    const seen = st.halts.get(sessionId);
+    // Nothing of it is in the chat: only this page knows of it.
+    if (seen?.offer && (seen.offer.msg || seen.offer.compact !== undefined)) return seen;
     if (view.external_turn || view.running_turn_id) return null;
     const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
     const last = rows[rows.length - 1];
@@ -867,7 +889,6 @@
     const end = lastNotice(last);
     // Another window may have gone on with the turn since, to its end.
     const stands = (end && end.kind === "error") || last.role === "user";
-    const seen = st.halts.get(sessionId);
     if (seen && seen.turnId === last.turn_id && stands) return seen;
     const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     if (end && end.kind === "error") {
@@ -1086,6 +1107,9 @@
     const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
     beginTurnTrace(projectId, sessionId);
     noteHalt(projectId, sessionId, null);
+    // Another message was typed over one that was refused: that one is not lost.
+    const unsent = haltedBefore?.offer?.msg;
+    if (unsent) toRenderer({ type: "restoreDraft", text: String(unsent.text || ""), files: unsent.files || [] });
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
@@ -1128,6 +1152,8 @@
       // The level the message was typed with, on a turn that goes on as well:
       // the core holds one that names none at Ask.
       ...chatAccess.words(projectId, access),
+      // Only what the person has just picked: the core remembers the rest.
+      ...chatModel.take(projectId, sessionId),
       // Writing to disk without a backup is not a decision this host gets to
       // make quietly: the same call in VS Code asks for one, and .orchestra.bak
       // is the only way back for a user whose files are not in git.
@@ -1153,6 +1179,13 @@
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
     const onScreen = () => sessionOnScreen(projectId, sessionId);
+    // Its provider is asked how much a model holds before the turn has a name.
+    setTimeout(() => {
+      const model = chatModel.of(projectId, sessionId)?.model;
+      if (record.turnId || st.inFlightTurnId !== turn.id || !model || !onScreen()) return;
+      st.waking = true;
+      toRenderer({ type: "status", status: "connecting", detail: i18n("turn.model_starting", { model }) });
+    }, 400)?.unref?.();
     // turnComplete's contract is `{ ok: boolean }`, and the renderer treats a
     // missing `ok` as failure — so this must report the truth, not a constant.
     let failed = false;
@@ -1163,7 +1196,16 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
-      if (failed && err && err.rpcCode !== undefined) {
+      const offer = failed ? offerOf(err) : null;
+      if (offer) offer.pick = chatModel.picked(projectId, sessionId);
+      if (offer && !record.turnId && !resume) {
+        offer.msg = { ...msg, files };
+        offer.before = haltedBefore?.offer ? haltedBefore.offer.before : haltedBefore;
+        if (onScreen()) toRenderer({ type: "echoGone", echoId });
+      }
+      if (offer) {
+        noteHalt(projectId, sessionId, { turnId: record.turnId || resume, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false, offer });
+      } else if (failed && err && err.rpcCode !== undefined) {
         // The core says whether it can go on; one before v29 does not, and has
         // the turn once it has named it.
         const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
@@ -1178,7 +1220,7 @@
           ...record.interrupt(),
           ...record.notice(failed ? "error" : "info", failed ? message : "the turn was stopped"),
         ]);
-      } else {
+      } else if (!offer) {
         // It never began, or the connection is gone and the chat is read anew.
         tell(
           projectId,
@@ -1190,6 +1232,8 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      st.waking = false;
+      chatModel.settle(projectId, sessionId, Boolean(record.turnId || turnResult));
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
@@ -1254,6 +1298,7 @@
       noteResumable(st, started);
       st.ready = true;
       if (!sessionId) chatAccess.born(projectId, st.sessionId);
+      chatModel.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
         if (!sessionId) browserSettings.startChat();
         chatAccess.show();

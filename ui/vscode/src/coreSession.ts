@@ -32,6 +32,7 @@ import {
   TOOLS_VERSION,
 } from "./protocol/wire.generated";
 import { RpcClient } from "./rpc/client";
+import type { ModelChoice } from "./protocol/wire.generated";
 import { t } from "./i18n";
 
 
@@ -76,6 +77,8 @@ export interface SessionView {
   hasPending: boolean;
   /** Which ones, as a pending_ops event says it; an older core does not say. */
   pending?: unknown;
+  /** The model the chat has of its own; absent while it follows the project's. */
+  modelChoice?: ModelChoice;
 }
 
 /** A question the core waits on. sessionId is the chat whose turn asks, "" when it names none. */
@@ -450,6 +453,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       interrupted?: boolean;
       has_pending?: boolean;
       pending?: unknown;
+      model_choice?: ModelChoice;
     };
     return {
       sessionId: result.session_id || id,
@@ -461,6 +465,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       interrupted: result.interrupted === true,
       hasPending: result.has_pending === true,
       pending: result.pending,
+      modelChoice: result.model_choice,
     };
   }
 
@@ -649,6 +654,10 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       sessionId?: string;
       /** The level the message was typed with; left out it asks. */
       access?: AccessLevel;
+      /** What the person has just picked for the chat; the core remembers the rest. */
+      choice?: ModelChoice;
+      /** The turn to go on with, in place of a message. */
+      resume?: string;
       mode?: string;
       profile?: string;
       allowBrowser?: boolean;
@@ -672,7 +681,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
           name: f.name,
           mime: f.kind === "image" ? mimeForExt(f.ext || f.name) : undefined,
         })) ?? [];
-    if (!text && attachments.length === 0) {
+    if (!text && attachments.length === 0 && !options?.resume) {
       throw new Error("empty message");
     }
     const openId = await this.startSession();
@@ -699,6 +708,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
         // With a level the core reads neither of the older words. A core before
         // v29 has only those, and so no middle level.
         ...(this.hasLevels ? { access } : { apply: access === "full", allow_exec: access === "full" }),
+        ...(this.hasLevels ? options?.choice : {}),
+        ...(options?.resume ? { resume: options.resume } : {}),
       };
       if (options?.allowBrowser) {
         params.allow_browser = true;

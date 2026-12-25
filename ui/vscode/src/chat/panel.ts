@@ -23,6 +23,7 @@ import type {
   WebviewToHost,
   WorkflowStagePayload,
 } from "../protocol/events";
+import type { ModelChoice } from "../protocol/wire.generated";
 import { SettingsView } from "./settings";
 import { matchSkillCommand, skillSlashNames } from "./skillCommands";
 import { memoryNoticeText } from "./memoryNotice";
@@ -54,6 +55,22 @@ interface PendingSend {
   allowBrowserDrive?: boolean;
   allowBrowserEval?: boolean;
   files?: ChatFileRef[];
+  /** The turn to go on with; there is no message then. */
+  resume?: string;
+}
+
+/** What the core says of a refusal because of the provider (docs/PROTOCOL.md, session.message). */
+interface ProviderRefusal {
+  reason?: string;
+  provider?: string;
+  fallback?: string;
+  needs_trust?: boolean;
+  address_changed?: boolean;
+}
+
+function providerRefusal(err: unknown): ProviderRefusal | undefined {
+  const d = err instanceof RpcError ? (err.data as { data?: ProviderRefusal } | undefined)?.data : undefined;
+  return d && (d.needs_trust === true || d.reason === "provider_unavailable" || d.reason === "no_model") ? d : undefined;
 }
 
 const LEVELS: AccessLevel[] = ["ask", "auto", "full"];
@@ -101,6 +118,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly sendQueue: PendingSend[] = [];
   /** The level of each chat, as the page last named it. */
   private readonly levels = new Map<string, AccessLevel>();
+  /** The model picked for a chat, until the core has begun a turn with it. */
+  private readonly picks = new Map<string, ModelChoice>();
+  /** How much each model holds, by provider and id, from the last list. */
+  private readonly windows = new Map<string, number>();
+  /** The open chat's own model and the project's, as last read. */
+  private known?: { sessionId: string; own?: ModelChoice; model: string; provider: string; title: string };
   /** The browser switches as they were last heard of; undefined before that. They are the panel's, not a chat's. */
   private browserAccess: BrowserAccess | undefined;
   /** What the running turn was sent with; its chat is turnSessionId. */
@@ -657,14 +680,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.drawnSessionId = id;
     const title = view.title || "New chat";
     // "" is a project whose model is not chosen yet; the chip says so.
-    const model = health.model || view.model || "";
+    this.known = { sessionId: id, own: view.modelChoice, model: health.model || view.model || "", provider: health.provider, title };
+    const own = this.chatModel();
     this.post({ type: "ready", sessionId: id });
     this.post({
       type: "header",
       sessionId: id,
       title,
-      model,
-      provider: health.provider,
+      ...own,
       sessionCost: view.costUSD,
       levels: this.session.hasLevels,
       fresh: view.uiMessages.length === 0 && this.turnSessionId !== id,
@@ -681,9 +704,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.post({
       type: "contextInfo",
       info: {
-        contextLimit: contextLimitOf(llm),
+        ...(own.ownModel ? this.windowOf(own) : { contextLimit: contextLimitOf(llm) }),
         maxResponseTokens: llm.maxTokens > 0 ? llm.maxTokens : 4096,
-        model: health.model || llm.model,
+        model: own.model || llm.model,
       },
     });
     this.post({ type: "clearMessages" });
@@ -1072,6 +1095,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         }
         case "listProviderModels": {
           const catalog = await this.session.settings.listProviders({ probe: true });
+          for (const p of catalog.providers) {
+            for (const m of p.models ?? []) this.windows.set(p.key + "\n" + m.id, m.context_tokens || 0);
+          }
           this.post({
             type: "providerModels",
             activeProvider: catalog.activeProvider,
@@ -1090,7 +1116,15 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           });
           return;
         }
+        case "setReasoning": {
+          this.pick({ reasoning_effort: msg.effort });
+          return;
+        }
         case "setModel": {
+          if (this.session.hasLevels && !msg.project) {
+            this.pick({ provider: msg.provider || "", model: msg.model });
+            return;
+          }
           const res = await this.session.setModel(msg.model, {
             persist: true,
             provider: msg.provider,
@@ -1327,6 +1361,15 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             await this.refreshHeaderAndHistory();
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
+            const why = providerRefusal(err);
+            if (why?.needs_trust) {
+              const name = why.provider || "?";
+              const text = why.fallback ? t("refuse.fallback", { name, spare: why.fallback }) : t("refuse.trust", { name });
+              if (await this.askTrust(this.openChat(), text, t("trust.action"))) {
+                await this.onWebviewMessage({ type: "compactSession", query: msg.query });
+                return;
+              }
+            }
             this.post({ type: "error", message });
           }
           return;
@@ -1451,6 +1494,60 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     await run;
   }
 
+  /** What the open chat's next turn runs on. */
+  private chatModel(): { model: string; provider: string; ownModel: boolean; reasoning: string } {
+    const project = { model: this.known?.model || "", provider: this.known?.provider || "" };
+    const chosen = { ...this.known?.own, ...this.picks.get(this.openChat()) };
+    const own = Boolean(chosen.provider || chosen.model);
+    const now = own ? { model: chosen.model || "", provider: chosen.provider || project.provider } : project;
+    return { ...now, ownModel: now.model !== project.model || now.provider !== project.provider, reasoning: chosen.reasoning_effort || "" };
+  }
+
+  private windowOf(own: { provider: string; model: string }): { contextLimit: number; limitKnown: boolean } {
+    const tokens = this.windows.get(own.provider + "\n" + own.model) || 0;
+    return { contextLimit: contextLimitOf({ numCtx: 0, contextTokens: tokens }), limitKnown: tokens > 0 };
+  }
+
+  /** The person chose a model or an effort for the open chat; its next message says so. */
+  private pick(change: ModelChoice): void {
+    const id = this.openChat();
+    this.picks.set(id, { ...this.picks.get(id), ...change });
+    const own = this.chatModel();
+    this.post({ type: "header", sessionId: id, title: this.known?.title || "New chat", ...own });
+    if (own.ownModel) {
+      this.post({ type: "contextInfo", info: { ...this.windowOf(own), maxResponseTokens: 4096, model: own.model } });
+    }
+  }
+
+  /** Trust the project if the person says so. @returns whether it is trusted now */
+  private async askTrust(sessionId: string, text: string, yes: string): Promise<boolean> {
+    try {
+      if ((await vscode.window.showWarningMessage(text, yes)) !== yes) return false;
+      await this.session.trustWorkspace(false);
+      return true;
+    } catch (err) {
+      this.tell(sessionId, { type: "error", message: err instanceof Error ? err.message : String(err) });
+      return false;
+    }
+  }
+
+  /**
+   * The provider cannot be used before the project is trusted: offer it, and go
+   * on where it was refused. A message the core did not take comes back into the
+   * field when the answer is no.
+   */
+  private async offerTrust(item: PendingSend, turnId: string, why: ProviderRefusal): Promise<void> {
+    const name = why.provider || "?";
+    const text = why.fallback ? t("refuse.fallback", { name, spare: why.fallback }) : t("refuse.trust", { name });
+    const yes = t(turnId ? "refuse.trust_and_continue" : "refuse.trust_and_send");
+    if (await this.askTrust(item.sessionId, text, yes)) {
+      const level = lowerLevel(item.access, this.levels.get(item.sessionId) ?? item.access);
+      await this.handleSendRequest({ ...item, access: level, ...(turnId ? { text: "", files: undefined, resume: turnId } : {}) });
+    } else if (!turnId) {
+      this.tell(item.sessionId, { type: "restoreDraft", text: item.text, files: item.files });
+    }
+  }
+
   private noteAccess(msg: BrowserAccess & { access?: AccessLevel }): void {
     this.browserAccess = msg;
     this.levels.set(this.openChat(), msg.access ?? "ask");
@@ -1491,7 +1588,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private async handleSendRequest(item: PendingSend): Promise<void> {
     const userText = item.text.trim();
     const hasFiles = Boolean(item.files && item.files.length > 0);
-    if (!userText && !hasFiles) {
+    if (!userText && !hasFiles && !item.resume) {
       return;
     }
     if (this.sendInFlight) {
@@ -1566,6 +1663,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       for (const it of [item, ...this.sendQueue]) {
         it.sessionId ||= openId;
       }
+      const early = this.picks.get("");
+      if (early) {
+        // Picked before the core had given the panel a chat.
+        this.picks.delete("");
+        this.picks.set(openId, { ...early, ...this.picks.get(openId) });
+      }
       this.turnSessionId = item.sessionId;
       if (item.files && item.files.length > 0) {
         prepared = await Promise.all(item.files.map((f) => this.prepareAttachmentForSend(f)));
@@ -1580,7 +1683,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       return false;
     }
     const sid = item.sessionId;
-    const turn = new TurnRecord({ text: userText, files: echoFiles });
+    // A turn that goes on has its message already.
+    const turn = new TurnRecord(item.resume ? null : { text: userText, files: echoFiles });
     this.turn = turn;
     this.flushText(false);
     this.turnAccess = {
@@ -1591,9 +1695,17 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     };
     this.postTurnAccess();
     show({ type: "turnStart" });
-    show(turn.echo());
+    if (!item.resume) show(turn.echo());
     show({ type: "status", status: "running" });
     let ok = true;
+    let again: (() => Promise<void>) | undefined;
+    const pick = this.picks.get(sid);
+    /** The core has begun a turn with what was picked; what was picked since waits. */
+    const taken = (): void => {
+      if (!pick) return;
+      if (this.picks.get(sid) === pick) this.picks.delete(sid);
+      if (this.known?.sessionId === sid) this.known.own = { ...this.known.own, ...pick };
+    };
     try {
       // Clear any leftover busy turn from a previous Stop that didn't unwind.
       try {
@@ -1608,6 +1720,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       const turnResult = (await this.session.sendMessage(userText, {
         sessionId: sid,
         access: item.access,
+        choice: pick,
+        resume: item.resume,
         allowBrowser: item.allowBrowser === true,
         allowBrowserDrive: item.allowBrowserDrive === true,
         allowBrowserEval: item.allowBrowserEval === true,
@@ -1619,6 +1733,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         session_cost_usd?: number;
         memory?: MemoryNotePayload;
       } | null;
+      taken();
       this.draw(sid, turn.interrupt());
       if (turnResult && turnResult.usage) {
         show({
@@ -1642,7 +1757,25 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       const message = err instanceof RpcError ? err.reason : err instanceof Error ? err.message : String(err);
       // Whatever cancelled work says last: a stopped turn did not fail.
       ok = this.turnStopped && saysCancelled(message);
-      if (turn.turnId && (ok || err instanceof RpcError)) {
+      if (turn.turnId) taken();
+      const refusal = ok ? undefined : providerRefusal(err);
+      const begun = turn.turnId || item.resume || "";
+      // Already in the chat: the turn is gone on with, and nothing is sent twice.
+      if (refusal?.needs_trust && begun && (err as { data?: { can_resume?: boolean } }).data?.can_resume !== false) {
+        again = () => this.offerTrust(item, begun, refusal);
+      }
+      if (refusal && !turn.turnId && !item.resume) {
+        // Nothing of it is in the chat: the message goes again, or back into the field.
+        show({ type: "echoGone", echoId: turn.echoId });
+        if (refusal.needs_trust) {
+          again = () => this.offerTrust(item, "", refusal);
+        } else {
+          const name = refusal.provider || "?";
+          const key = refusal.address_changed ? "refuse.moved" : refusal.reason === "no_model" ? "refuse.no_model" : "refuse.provider";
+          this.tell(sid, { type: "error", message: t(key, { name }) + (refusal.address_changed ? "" : " " + message) });
+          this.tell(sid, { type: "restoreDraft", text: item.text, files: item.files });
+        }
+      } else if (turn.turnId && (ok || err instanceof RpcError)) {
         // The core has written why into the chat; this is the same line, live.
         this.draw(sid, [...turn.interrupt(), ...turn.notice(ok ? "info" : "error", ok ? "the turn was stopped" : message)]);
       } else {
@@ -1650,6 +1783,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         this.tell(sid, ok ? { type: "systemNote", text: t("notice.turn_stopped") } : { type: "error", message });
       }
     }
+    if (again) setTimeout(() => void again(), 0);
     this.flushText();
     // Nobody waits for the answers any more.
     this.session.dropAsks("the turn ended", sid);
@@ -1679,12 +1813,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     if (!this.isOnScreen(sessionId)) {
       return;
     }
+    const title = view.title || "New chat";
+    this.known = { sessionId, own: view.modelChoice, model: health.model || view.model || "", provider: health.provider, title };
     this.post({
       type: "header",
       sessionId,
-      title: view.title || "New chat",
-      model: health.model || view.model || "",
-      provider: health.provider,
+      title,
+      ...this.chatModel(),
       sessionCost: view.costUSD,
     });
   }

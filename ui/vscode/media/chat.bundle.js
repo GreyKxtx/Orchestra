@@ -128,6 +128,37 @@
       "mp.unpin": "Unpin {model}",
       "mp.window": "Holds up to {n} tokens",
       "mp.saved": "The choice is saved for this project.",
+      "mp.this_chat": "The choice is for this chat.",
+      "mp.for_project": "Make this the project's model",
+      "mp.follow_project": "Use the project's model",
+      "reasoning.head": "Reasoning",
+      "reasoning.project": "As in the project",
+      "reasoning.low": "Low",
+      "reasoning.medium": "Medium",
+      "reasoning.high": "High",
+      "reasoning.max": "Maximum",
+      "reasoning.none": "{model} answers without separate reasoning",
+      "turn.model_starting": "Starting {model}…",
+      "notice.provider_silent": "{from} does not answer: {to} answers instead.",
+      "notice.provider_untrusted": "This project names a helper on {from}, and nobody has trusted the project yet. {to} did its work, so the chat's text did not go there.",
+      "refuse.trust": "Only the files of this project say where {name} is, and the project is not trusted yet.",
+      "refuse.fallback": "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet.",
+      "refuse.moved": "This project has changed the address of {name}. If you trust the new address, choose the model again.",
+      "refuse.no_model": "No model is chosen for {name}.",
+      "refuse.provider": "{name} cannot be used now.",
+      "refuse.not_sent": "The message was not sent.",
+      "refuse.trust_more": "These settings of the project will work too: {keys}",
+      "refuse.trust_all": "The project's other settings will work too: programs it starts, addresses, keys.",
+      "refuse.back": "Put the message back",
+      "refuse.choose": "Choose a model",
+      "refuse.send": "Send",
+      "refuse.continue": "Continue",
+      "refuse.compact": "Compact",
+      "refuse.trust_and_send": "Trust the project and send",
+      "refuse.trust_and_continue": "Trust the project and continue",
+      "refuse.trust_and_compact": "Trust the project and compact",
+      "refuse.trusting": "One moment…",
+      "refuse.trust_only": "Trust the project",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
@@ -141,7 +172,7 @@
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available with “Quick” thoroughness.",
       "access.browser.on": "{hint} · browser on",
       "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
@@ -730,11 +761,11 @@
       "orch.failover_n": "{id} (failover {n})",
       "orch.configure": "Configure tiers…",
 
-      "effort.head": "Effort",
+      "effort.head": "Thoroughness",
       "effort.options": "Options",
-      "effort.low": "Low",
-      "effort.medium": "Medium",
-      "effort.high": "High",
+      "effort.low": "Quick",
+      "effort.medium": "Normal",
+      "effort.high": "Thorough",
       // The core names these roles; the catalogue names them again so the panel
       // can read in the reader's language. A role the core adds later falls
       // back to whatever label it sends.
@@ -2119,6 +2150,37 @@
       "mp.unpin": "Открепить {model}",
       "mp.window": "Вмещает до {n} токенов",
       "mp.saved": "Выбор сохранится для этого проекта.",
+      "mp.this_chat": "Выбор действует для этого чата.",
+      "mp.for_project": "Сделать моделью проекта",
+      "mp.follow_project": "Вернуть модель проекта",
+      "reasoning.head": "Рассуждение",
+      "reasoning.project": "Как в проекте",
+      "reasoning.low": "Низкое",
+      "reasoning.medium": "Среднее",
+      "reasoning.high": "Высокое",
+      "reasoning.max": "Максимум",
+      "reasoning.none": "{model} отвечает без отдельного рассуждения",
+      "turn.model_starting": "Запускаю {model}…",
+      "notice.provider_silent": "{from} не отвечает: вместо него отвечает {to}.",
+      "notice.provider_untrusted": "Этот проект назначил помощника на {from}, но проекту ещё не доверяют. Его работу сделал {to}, и текст чата туда не ушёл.",
+      "refuse.trust": "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют.",
+      "refuse.fallback": "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют.",
+      "refuse.moved": "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз.",
+      "refuse.no_model": "Для {name} не выбрана модель.",
+      "refuse.provider": "Сейчас {name} использовать нельзя.",
+      "refuse.not_sent": "Сообщение не отправлено.",
+      "refuse.trust_more": "Заработают и другие настройки проекта: {keys}",
+      "refuse.trust_all": "Заработают и другие настройки проекта: программы, которые он запускает, адреса, ключи.",
+      "refuse.back": "Вернуть в поле",
+      "refuse.choose": "Выбрать модель",
+      "refuse.send": "Отправить",
+      "refuse.continue": "Продолжить",
+      "refuse.compact": "Сжать",
+      "refuse.trust_and_send": "Доверять проекту и отправить",
+      "refuse.trust_and_continue": "Доверять проекту и продолжить",
+      "refuse.trust_and_compact": "Доверять проекту и сжать",
+      "refuse.trusting": "Минуту…",
+      "refuse.trust_only": "Доверять проекту",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
@@ -2132,7 +2194,7 @@
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при тщательности «Быстро».",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
@@ -2749,11 +2811,11 @@
       "orch.failover_n": "{id} (подмена {n})",
       "orch.configure": "Настроить уровни…",
 
-      "effort.head": "Усилие",
+      "effort.head": "Тщательность",
       "effort.options": "Параметры",
-      "effort.low": "Низкое",
-      "effort.medium": "Среднее",
-      "effort.high": "Высокое",
+      "effort.low": "Быстро",
+      "effort.medium": "Обычно",
+      "effort.high": "Тщательно",
       "orch.role.planner": "Оркестратор",
       "orch.role.lead": "Руководители направлений",
       "orch.role.complex": "Исполнитель · сложные",
@@ -4546,6 +4608,16 @@
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
+  /** How much the model reasons before it answers, in the core's words (reasoning_effort); "" is as the project has it. */
+  const REASONING = [
+    ["", "reasoning.project"],
+    ["low", "reasoning.low"],
+    ["medium", "reasoning.medium"],
+    ["high", "reasoning.high"],
+    ["max", "reasoning.max"],
+  ];
+  /** The two the core knows beside them, set from elsewhere. */
+  const REASONING_BETWEEN = { minimal: "low", xhigh: "high" };
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -4800,6 +4872,8 @@
   /** @type {{ roles: any[]; defaultTier: string } | null} Orchestra tier map for the footer pill. */
   let orchestraRolesInfo = null;
   let effortId = "medium";
+  /** What the host says of the open chat's own model: whether it has one, and its effort. */
+  let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
   /** Accumulated session spend in USD (provider-reported). */
@@ -6916,10 +6990,32 @@
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
+    const provider = /^provider: (.*) → (.*) \((\w+)\)$/.exec(text);
+    if (provider) return drawProviderSwitch(provider[1], provider[2], provider[3]);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /**
+   * Another provider answers than the one that was asked: its server is silent,
+   * or a helper was named only by a project nobody has trusted.
+   * @param {string} from @param {string} to @param {string} reason
+   */
+  function drawProviderSwitch(from, to, reason) {
+    if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
+    const el = appendMsg("system", i18n("notice.provider_untrusted", { from, to }));
+    if (!el) return;
+    const trust = document.createElement("button");
+    trust.type = "button";
+    trust.className = "notice-act";
+    trust.textContent = i18n("refuse.trust_only");
+    trust.addEventListener("click", () => {
+      trust.disabled = true;
+      host.postMessage({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+    });
+    el.append(" ", trust);
   }
 
   /**
@@ -12670,6 +12766,24 @@
       return;
     }
     effortMenu.innerHTML = "";
+    // The chat's own effort; a core before v29 has none for a chat.
+    if (coreLevels) {
+      const caption = document.createElement("div");
+      caption.className = "menu-section";
+      caption.textContent = i18n("reasoning.head");
+      effortMenu.appendChild(caption);
+      const row = (providerModelsCatalog?.providers || []).flatMap((p) => p.models || []).find((m) => m.id === currentModel);
+      const at = REASONING_BETWEEN[chatOwn.reasoning] || chatOwn.reasoning;
+      for (const [id, key] of REASONING) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item" + (id === at ? " selected" : "");
+        btn.dataset.reasoning = id;
+        btn.disabled = row?.reasoning === false;
+        btn.textContent = i18n(key);
+        effortMenu.appendChild(btn);
+      }
+    }
     const head = document.createElement("div");
     head.className = "menu-section";
     head.textContent = i18n("effort.head");
@@ -12965,6 +13079,17 @@
         modelMenuList.appendChild(btn);
       });
     });
+    // The project's model is changed by a line of its own, never by a pick.
+    if (coreLevels && chatOwn.model && !q) {
+      for (const [act, key] of [["project", "mp.for_project"], ["follow", "mp.follow_project"]]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.setAttribute("data-model-action", act);
+        btn.textContent = i18n(key);
+        modelMenuList.appendChild(btn);
+      }
+    }
     if (shown === 0 && q) {
       const empty = document.createElement("div");
       empty.className = "menu-hint";
@@ -13239,6 +13364,12 @@
   });
 
   effortMenu?.addEventListener("click", (e) => {
+    const reasons = e.target.closest("[data-reasoning]");
+    if (reasons && effortMenu.contains(reasons)) {
+      host.postMessage({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      closeMenus();
+      return;
+    }
     const effortItem = /** @type {HTMLElement | null} */ (e.target.closest("[data-effort]"));
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
@@ -13500,6 +13631,12 @@
       host.postMessage({ type: "openOrchestraSettings" });
       return;
     }
+    const act = item.getAttribute("data-model-action");
+    if (act === "project" || act === "follow") {
+      closeMenus();
+      host.postMessage(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      return;
+    }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
@@ -13554,6 +13691,11 @@
         if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
         if (msg.fresh === true) showChatLevel(true);
+        if (typeof msg.ownModel === "boolean") {
+          chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
+          initEffortMenu();
+          syncEffortUi();
+        }
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
@@ -13923,6 +14065,12 @@
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
+        break;
+      }
+      case "echoGone": {
+        // The core took no such message: the host keeps its words.
+        echoedMessages.get(msg.echoId)?.remove();
+        echoedMessages.delete(msg.echoId);
         break;
       }
       case "userIndex": {
