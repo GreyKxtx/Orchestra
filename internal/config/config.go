@@ -622,6 +622,9 @@ type ProjectConfig struct {
 	// searchLeftOut is the variable of another search service that the search
 	// key was read from (keepSearchKey).
 	searchLeftOut string
+	// searchUnnamedIn is the person's own file with a search key for no
+	// service they named; searchNote what the last save says of the old one.
+	searchUnnamedIn, searchNote string
 	// addedDenies are the exec.deny entries Load took from the layers the
 	// project's list would have replaced (keepDenies); not the project's, so
 	// Save leaves them out.
@@ -1192,6 +1195,9 @@ func CheckSave(path string, cfg *ProjectConfig) error {
 	cfg.configDir = filepath.Dir(path)
 	data, err := planSave(path, existing, cfg)
 	if err != nil {
+		return err
+	}
+	if _, err := keepOldSearchKey(path, existing, data); err != nil {
 		return err
 	}
 	layers, err := readLayers(path)

@@ -375,6 +375,16 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 			deletePath(base, p)
 		}
 	}
+	// A search key says beside it which service it is for, also where another
+	// file says the same today.
+	if at := append(slices.Clone(searchPath), "provider"); next.search.Provider != "" && next.writesKey(searchKeyField) && slices.Contains(keysAtStake(was, next), searchKeyField) {
+		setPath(want, at, next.search.Provider)
+		if v, there := getPath(disk, at); there {
+			setPath(base, at, cloneValue(v))
+		} else {
+			deletePath(base, at)
+		}
+	}
 	global, err := readGlobalConfigMap()
 	if err != nil {
 		return nil, err

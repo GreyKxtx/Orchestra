@@ -1,9 +1,11 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -90,7 +92,7 @@ func searchProvider(layers ...map[string]any) string {
 // foreignSearchRef is the layer's search key when it reads another variable
 // than a service's: that would send the user's secret of the repository's
 // choice. Whether the service is the right one is for all layers together to
-// say (searchSlice, keepSearchKey).
+// say (searchUse).
 func foreignSearchRef(m map[string]any) string {
 	if key := textOf(blockMap(m, searchPath), "api_key"); strings.Contains(key, "${") && (key != "${"+EnvRefName(key)+"}" || searchVariableOf(EnvRefName(key)) == "") {
 		return key
@@ -98,60 +100,197 @@ func foreignSearchRef(m map[string]any) string {
 	return ""
 }
 
-// searchSlice is what of the search key needs trust: which variable is read,
-// and for which service. Empty for a key that is spelled out or read from the
-// variable of the service it goes to.
-func (l configLayers) searchSlice() map[string]any {
-	out := map[string]any{}
-	provider := searchProvider(l.global, l.project, l.local)
-	add := func(name string, ref any) { out[name], out["provider"] = ref, provider }
-	for name, layer := range map[string]map[string]any{"project": l.project, "local": l.local} {
-		if ref := foreignSearchRef(layer); ref != "" {
-			add(name, ref)
-		}
-	}
-	// Another service's variable counts where it is the key in effect.
-	for _, in := range []struct {
-		name string
-		m    map[string]any
-	}{{"local", l.local}, {"project", l.project}} {
-		if key, there := blockMap(in.m, searchPath)["api_key"]; there {
-			if text, _ := key.(string); ofAnotherSearch(text, provider) != "" {
-				add(in.name, text)
-			}
-			break
-		}
-	}
-	return out
+// searchUse is the search key the layers give, and whose it is.
+type searchUse struct {
+	text     string // the key as it is written
+	provider string // the service it would go to
+	given    string // the one it was given for, "" when nobody says
+	layer    string // "project" and "local" as in the trust slice, "" for the user's
+	// file is the person's own one that holds it, "" for the project's.
+	file string
 }
 
-// keepSearchKey takes the search key out when a file over the one that holds it
-// names another service than it was given for, or when it reads the variable of
-// another service, trusted or not.
-func (c *ProjectConfig) keepSearchKey(l configLayers) {
-	project, local := l.project, l.local
-	if !c.trust.Trusted {
-		project, local = cloneMap(project), cloneMap(local)
-		stripUntrusted(project)
-		stripUntrusted(local)
-	}
-	layers := []map[string]any{l.global, project, local}
-	given := ""
-	for i, layer := range layers {
-		if _, there := blockMap(layer, searchPath)["api_key"]; there {
-			given = searchProvider(layers[:i+1]...)
+// searchUse finds the key in effect. Whose it is say the files of whoever wrote
+// it: the project's file may be another one after the next pull, so it says
+// nothing of a key in the person's own files. Of those two the one with the key
+// comes first.
+func (l configLayers) searchUse() searchUse {
+	u := searchUse{provider: searchProvider(l.global, l.project, l.local)}
+	for _, in := range []struct {
+		m                  map[string]any
+		given, layer, file string
+	}{
+		{l.global, cmp.Or(searchProvider(l.global), searchProvider(l.local)), "", usersFile},
+		{l.project, cmp.Or(searchProvider(l.project), searchProvider(l.global)), "project", ""},
+		{l.local, cmp.Or(searchProvider(l.local), searchProvider(l.global)), "local", LocalOverlayName},
+	} {
+		if key, there := blockMap(in.m, searchPath)["api_key"]; there {
+			u.text, u.given, u.layer, u.file = "", in.given, in.layer, in.file
+			if key != nil {
+				u.text = strings.TrimSpace(fmt.Sprint(key))
+			}
 		}
 	}
-	s := &c.Web.Search
-	if name := ofAnotherSearch(s.APIKey, s.Provider); name != "" {
-		c.searchLeftOut, s.APIKey = name, ""
-	} else if anotherSearch(given, s.Provider) && !(s.APIKey != "" && s.APIKey == "${"+SearchVariable(s.Provider)+"}") {
-		s.APIKey = ""
+	return u
+}
+
+// ownVariable reports whether the key is read from the variable of the service
+// it goes to: then the name says whose it is.
+func (u searchUse) ownVariable() bool {
+	name := SearchVariable(u.provider)
+	return name != "" && u.text == "${"+name+"}"
+}
+
+// unnamed: the person's own key, for no service they named.
+func (u searchUse) unnamed() bool {
+	return u.text != "" && u.file != "" && u.given == "" && !u.ownVariable()
+}
+
+// neverSent reports whether the key is not for the service in use, which no
+// trust changes.
+func (u searchUse) neverSent() bool {
+	if u.ownVariable() {
+		return false
 	}
+	return ofAnotherSearch(u.text, u.provider) != "" ||
+		u.given != "" && searchChanged(u.given, u.provider) || u.unnamed() && u.provider != ""
+}
+
+// searchSlice is what of the search key needs trust: which variable is read,
+// and for which service. Empty for a key that is spelled out, read from the
+// variable of the service it goes to, or never sent at all.
+func (l configLayers) searchSlice() map[string]any {
+	u := l.searchUse()
+	if u.layer == "" || u.neverSent() || foreignSearchRef(map[string]map[string]any{"project": l.project, "local": l.local}[u.layer]) == "" {
+		return nil
+	}
+	return map[string]any{u.layer: u.text, "provider": u.provider}
+}
+
+// keepSearchKey takes the search key out when it is not for the service in use,
+// trusted or not, and keeps what Warnings has to say of it.
+func (c *ProjectConfig) keepSearchKey(l configLayers) {
+	if !c.trust.Trusted {
+		l.project, l.local = cloneMap(l.project), cloneMap(l.local)
+		stripUntrusted(l.project)
+		stripUntrusted(l.local)
+	}
+	u := l.searchUse()
+	if u.unnamed() {
+		c.searchUnnamedIn = u.file
+	}
+	if u.neverSent() {
+		c.searchLeftOut = ofAnotherSearch(u.text, u.provider)
+		c.Web.Search.APIKey = ""
+	}
+}
+
+// leaveOutUnnamed is keepSearchKey for a config that was saved with a service
+// chosen: the project's file names one now, and the person's key does not.
+func (c *ProjectConfig) leaveOutUnnamed() {
+	s := &c.Web.Search
+	if c.searchUnnamedIn != "" && strings.TrimSpace(s.Provider) != "" && c.base != nil && c.base.keys[searchKeyField] == s.APIKey {
+		s.APIKey = ""
+		c.dropSearchRef()
+	}
+}
+
+func (c *ProjectConfig) dropSearchRef() {
+	c.envRefs = maps.Clone(c.envRefs)
+	delete(c.envRefs, searchKeyField)
+}
+
+// searchWarning says why there is no search key though a file has one.
+func (c *ProjectConfig) searchWarning() string {
+	s := c.Web.Search
+	service := strings.TrimSpace(s.Provider)
+	switch {
+	case s.APIKey != "" || service == "":
+		return ""
+	case c.searchLeftOut != "" && ofAnotherSearch("${"+c.searchLeftOut+"}", service) != "":
+		return fmt.Sprintf("web.search.api_key reads %s, the key of %s, and web.search.provider is %q: the key is not sent there. Name the service it is for, or give the key of this one.",
+			c.searchLeftOut, searchVariableOf(c.searchLeftOut), service)
+	case c.searchUnnamedIn != "":
+		// Both lines, not the one of the service in use: a pull may have
+		// changed that one, and the key is not its.
+		var lines []string
+		for _, name := range slices.Sorted(maps.Keys(searchAddresses)) {
+			lines = append(lines, "`provider: "+name+"`")
+		}
+		return fmt.Sprintf("web.search.api_key in %s does not say which service it is for, so it is not sent to %q, which is the project's choice. Add the service that gave you the key beside it, under web.search in %s: %s.",
+			c.searchUnnamedIn, service, c.searchUnnamedIn, strings.Join(lines, " or "))
+	}
+	return ""
+}
+
+// oldSearchKey is what a save that changes the service does with the key the
+// project's file had for the service before.
+type oldSearchKey struct{ name, value, note string }
+
+// keepOldSearchKey says where the key goes that existing, the project's file,
+// has for a service that data, the file after the save, has no more: to that
+// service's variable, so that going back finds it. Nothing is written here. One
+// that comes from the environment is nobody's to write down.
+func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err error) {
+	was, err := decodeYAMLMap(existing)
+	if err != nil {
+		return old, err
+	}
+	now, err := decodeYAMLMap(data)
+	if err != nil {
+		return old, err
+	}
+	global, err := readGlobalConfigMap()
+	if err != nil {
+		return old, err
+	}
+	u := configLayers{global: global, project: was}.searchUse()
+	name := SearchVariable(u.given)
+	if u.layer != "project" || u.text == "" || name == "" || u.text == "${"+name+"}" || ofAnotherSearch(u.text, u.given) != "" ||
+		!searchChanged(u.given, searchProvider(global, now)) {
+		return old, nil
+	}
+	file := readEnvFile(filepath.Join(filepath.Dir(path), EnvFileName))
+	value, elsewhere := u.text, ""
+	if strings.Contains(u.text, "${") {
+		value = envRefPattern.ReplaceAllStringFunc(u.text, func(m string) string {
+			ref := EnvRefName(m)
+			if v, set := os.LookupEnv(ref); file[ref] == "" || set && v != file[ref] {
+				elsewhere = ref
+			}
+			return file[ref]
+		})
+	}
+	if elsewhere != "" {
+		return oldSearchKey{note: fmt.Sprintf("%s was read from %s for %s, and that is not in %s: nothing was stored. To go back to %s, set the reference again.",
+			searchKeyField, elsewhere, u.given, EnvFileName, u.given)}, nil
+	}
+	held, set := os.LookupEnv(name)
+	if held = strings.TrimSpace(held); !set {
+		held = strings.TrimSpace(file[name])
+	}
+	// The value alone in the environment is not in the file, so it is stored.
+	if value = strings.TrimSpace(value); held != "" && held != value || set && held == "" || file[name] != "" && strings.TrimSpace(file[name]) != value {
+		return old, fmt.Errorf("config not saved: %s has a key of %s that would be lost, and %s holds another one already: keep the right one of the two under that name and take the other out first",
+			filepath.Base(path), u.given, name)
+	}
+	if file[name] != "" {
+		return old, nil
+	}
+	return oldSearchKey{name: name, value: value}, nil
+}
+
+// SaveNotes is what the last save has to tell the person beside its success.
+func (c *ProjectConfig) SaveNotes() []string {
+	if c.searchNote == "" {
+		return nil
+	}
+	return []string{c.searchNote}
 }
 
 // anotherSearch reports whether a key given for one service would go to
-// another. One given for none may go to whichever is chosen.
+// another. One given for a service that is not known may go to whichever is
+// chosen in the settings.
 func anotherSearch(given, now string) bool {
 	return SearchAddress(given) != "" && searchChanged(given, now)
 }
@@ -176,7 +315,12 @@ func (c *ProjectConfig) takeStoredSearchKey() {
 		was = c.behind // the service may have been tried without being saved
 	}
 	f := c.searchKey()
-	if was == nil || strings.TrimSpace(*f.value) != "" || f.newName == "" || !searchChanged(was.search.Provider, c.Web.Search.Provider) {
+	if was == nil || strings.TrimSpace(*f.value) != "" || !searchChanged(was.search.Provider, c.Web.Search.Provider) {
+		return
+	}
+	// A reference to a variable that is not set does not go along either.
+	c.dropSearchRef()
+	if f.newName == "" {
 		return
 	}
 	if slices.ContainsFunc(c.userKeys, func(u userKey) bool { return u.field == f.name && u.base == f.base }) {
@@ -192,19 +336,24 @@ func searchChanged(was, now string) bool {
 	return !strings.EqualFold(strings.TrimSpace(was), strings.TrimSpace(now))
 }
 
-// noteUserSearchKey is noteUserKeys for the search key of m, the last of the
-// user's layers.
-func (c *ProjectConfig) noteUserSearchKey(m map[string]any, local bool, layers []map[string]any) {
-	key := textOf(blockMap(m, searchPath), "api_key")
-	if key == "" {
+// noteUserSearchKey is noteUserKeys for the search key of one of the user's
+// files.
+func (c *ProjectConfig) noteUserSearchKey(l configLayers, local bool) {
+	own := configLayers{global: l.global, local: l.local}
+	if !local {
+		own = configLayers{global: l.global}
+	}
+	u := own.searchUse()
+	if u.text == "" || local != (u.layer == "local") {
 		return
 	}
 	if local {
 		c.localKeys = append(c.localKeys, searchKeyField)
+	} else {
+		u.given = cmp.Or(u.given, searchProvider(l.local))
 	}
-	if !strings.Contains(key, "${") {
-		provider := searchProvider(layers...)
-		c.userKeys = append(c.userKeys, userKey{searchKeyField, key, searchHolder(provider), SearchAddress(provider)})
+	if !strings.Contains(u.text, "${") {
+		c.userKeys = append(c.userKeys, userKey{searchKeyField, u.text, searchHolder(u.given), SearchAddress(u.given)})
 	}
 }
 

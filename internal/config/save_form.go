@@ -68,6 +68,7 @@ func (c *ProjectConfig) NotSaved(failed bool) {
 // config does not make the first one's change again.
 func (c *ProjectConfig) saved(path string, whole bool) error {
 	c.standIn() // as a restart would
+	c.leaveOutUnnamed()
 	c.takeKeysForAddress()
 	c.borrow()
 	form, err := c.form(path)

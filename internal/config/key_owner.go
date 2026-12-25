@@ -93,7 +93,7 @@ func (c *ProjectConfig) noteUserKeys(l configLayers) error {
 		local  bool
 		layers []map[string]any
 	}{{l.global, false, []map[string]any{l.global}}, {l.local, true, []map[string]any{l.global, l.local}}} {
-		c.noteUserSearchKey(owner.m, owner.local, owner.layers)
+		c.noteUserSearchKey(l, owner.local)
 		keys := map[string]string{}
 		for _, pat := range endpointBlocks {
 			for _, p := range expandPath(owner.m, pat) {
@@ -408,9 +408,14 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 	// for a file another save is replacing cannot be read for a moment.
 	unlock := acquireFileLock(path)
 	existing, err := readSavable(path)
+	var old oldSearchKey
+	cfg.searchNote = ""
 	if err == nil {
 		cfg.takeStoredSearchKey()
-		_, err = planSave(path, existing, cfg.Clone())
+		var data []byte
+		if data, err = planSave(path, existing, cfg.Clone()); err == nil {
+			old, err = keepOldSearchKey(path, existing, data)
+		}
 	}
 	unlock()
 	if err != nil {
@@ -420,7 +425,17 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 	if err := cfg.moveKeys(cfg.savesWhole(path, existing)); err != nil {
 		return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
 	}
-	return save(path, cfg, noNewLiteralKey)
+	// Before the file loses it, after the new one was taken.
+	if old.name != "" {
+		if err := UpsertEnvVar(cfg.configDir, old.name, old.value); err != nil {
+			return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
+		}
+	}
+	if err := save(path, cfg, noNewLiteralKey); err != nil {
+		return err
+	}
+	cfg.searchNote = old.note
+	return nil
 }
 
 // noNewLiteralKey refuses a file with an API key spelled out in it that was not

@@ -33,9 +33,8 @@ func (c *ProjectConfig) Warnings() []string {
 		}
 	}
 
-	if s := c.Web.Search; c.searchLeftOut != "" && s.APIKey == "" && ofAnotherSearch("${"+c.searchLeftOut+"}", s.Provider) != "" {
-		out = append(out, fmt.Sprintf("web.search.api_key reads %s, the key of %s, and web.search.provider is %q: the key is not sent there. Name the service it is for, or give the key of this one.",
-			c.searchLeftOut, searchVariableOf(c.searchLeftOut), strings.TrimSpace(s.Provider)))
+	if why := c.searchWarning(); why != "" {
+		out = append(out, why)
 	}
 
 	return out
