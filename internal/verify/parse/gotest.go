@@ -47,9 +47,10 @@ type TestRun struct {
 	Failures                          []TestFailure
 	NotBuilt                          []Diagnostic
 	// Unfinished is the tests that began and never ended, 500 at most. They are
-	// in none of the numbers. One of them may have ended its package, but the
-	// output does not say which; where it does, that one is in Failures. A
-	// benchmark is not here: it has no end in a good run either.
+	// in none of the numbers. One of them may have ended its package; where the
+	// output points to one, that one is in Failures. That is a reading of what
+	// the tests wrote, not a word of the go command. A benchmark is not here:
+	// it has no end in a good run either.
 	Unfinished []TestFailure
 	// Truncated: this is not the whole of it. The output was cut or tells
 	// nothing, there was more than is kept, a test never ended, or the command
@@ -63,9 +64,13 @@ type TestRun struct {
 // with the error.
 //
 // exit gives the exit code of the command, not 0 also when it was stopped. It
-// is called once, after r has ended. A run is good only when the code is 0 and
-// Truncated is not set. What the go command writes beside the stream, to its
-// standard error, is for Go to read: a broken go.mod is told only there.
+// is called once, after r has ended or failed. When it waits for the command
+// and r may stop before the command does, by an error or a limit, it has to
+// stop the command first: one that writes to a full pipe never ends.
+//
+// A run is good only when the code is 0 and Truncated is not set. When the
+// command failed and neither Failures nor NotBuilt says why, give its standard
+// error to Go with the same code: a broken go.mod is told only there.
 func GoTest(r io.Reader, root string, exit func() int) (TestRun, error) {
 	p := newTestParser(root)
 	err := readLines(r, p.line)
@@ -332,12 +337,14 @@ func (p *testParser) write(pk *testPackage, t *test, out string) bool {
 }
 
 func (p *testParser) place(pk *testPackage, t *test, line string) {
-	stack := t.crash != ""
-	t.stack = t.stack || stack && strings.HasPrefix(line, "goroutine ")
-	if !stack && (strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ")) {
+	// The last one: a test may print a panic it caught, and end by another.
+	if strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ") {
 		t.crash = strings.Clone(strings.TrimSpace(clean(head(line, 256))))
+		t.stack, t.framed = false, false
 		return
 	}
+	stack := t.crash != ""
+	t.stack = t.stack || stack && strings.HasPrefix(line, "goroutine ")
 	if t.framed || !strings.Contains(line, ".go:") {
 		return
 	}
@@ -574,7 +581,12 @@ func (p *testParser) end(bad bool) TestRun {
 		p.run.NotBuilt = p.run.NotBuilt[:min(len(p.run.NotBuilt), MaxDiagnostics)]
 		p.run.Truncated = true
 	}
-	if len(p.run.NotBuilt) == 0 && (p.run.Packages == 0 || bad && p.run.Failed == 0) {
+	// The command failed, and no test and no build says why: what stands in
+	// NotBuilt then is only what the go command said beside the packages.
+	if bad && p.run.Failed == 0 && p.run.Packages > 0 && len(p.notBuilt) == 0 && len(p.broken) == 0 {
+		p.run.Truncated = true
+	}
+	if len(p.run.NotBuilt) == 0 && p.run.Packages == 0 {
 		p.run.Truncated = true
 	}
 	return p.run

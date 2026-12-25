@@ -41,6 +41,9 @@ func TestGoTest_TestsThatNeverEndedAreTold(t *testing.T) {
 		{"one has caught a panic with its stack", ev("run", "p", "TestA", "") + ev("output", "p", "TestA", "panic: caught\n") +
 			ev("output", "p", "TestA", "goroutine 7 [running]:\n") + ev("run", "p", "TestB", "") + ev("output", "p", "TestB", "bye\n") + ev("fail", "p", "", ""),
 			"", "TestA TestB"},
+		{"one has caught a panic, and time runs out", ev("run", "p", "TestA", "") + ev("run", "p", "TestB", "") + ev("output", "p", "TestA", "panic: caught\n") +
+			ev("output", "p", "TestA", "panic: test timed out after 2s\n") + ev("output", "p", "TestA", "goroutine 7 [running]:\n") + ev("fail", "p", "", ""),
+			"", "TestA TestB"},
 	} {
 		run := goTest(t, tc.out, "")
 		var failed []string
@@ -148,6 +151,11 @@ func TestGoTest_TheExitCodeHasTheLastWord(t *testing.T) {
 	// Then what the go command said beside the events is the answer.
 	run := read("go: updates to go.mod needed\n"+good, 1)
 	same(t, "not built", run.NotBuilt, []Diagnostic{{Message: "updates to go.mod needed"}})
+
+	// But a warning may be all it said, and the reason is not known.
+	if run := read("# example.com/c\nx.c:12:5: warning: unused variable\n"+good, 1); !run.Truncated {
+		t.Errorf("a warning is taken for the reason: %+v", run)
+	}
 
 	// The code is asked for when the stream has ended, and once.
 	in, asked := strings.NewReader(good), 0
