@@ -1,13 +1,13 @@
 package core
 
 import (
-	"os"
-	"path/filepath"
+	"errors"
+	"fmt"
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/lessons"
 	"github.com/orchestra/orchestra/internal/memory"
-	"github.com/orchestra/orchestra/patch/fsutil"
+	"github.com/orchestra/orchestra/internal/projectdoc"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -29,49 +29,52 @@ func ruleSuggestionPayload(s *agent.RuleSuggestion) *RuleSuggestionPayload {
 
 // --- lesson.rule_respond ---
 
-// RuleSuggestionRespond is the human's answer to a RuleSuggestion: accept
-// appends RuleLine to the project's instructions file (whichever file
-// actually backs the orchestra layer today — memory.FindProjectInstructions,
-// the same fallback lookup A2 already uses — defaulting to ORCHESTRA.md so a
-// project with none yet gets one); decline does nothing to any file. Either
-// way the (dept, file, verify) signal is cleared so the same combination
-// needs three fresh occurrences before asking again.
+// RuleSuggestionRespond is the human's answer to a RuleSuggestion: accept puts
+// RuleLine where the model reads the project's rules (projectdoc.AddRule: the
+// topic "Code rules" of a document Orchestra made, the end of any other
+// instructions file); decline does nothing to any file. An answer that was
+// carried out clears the (dept, file, verify) signal, so the same combination
+// needs three fresh occurrences before asking again. A rule that could not be
+// written keeps it, and is suggested again.
 func (c *Core) RuleSuggestionRespond(params RuleSuggestionRespondParams) (*RuleSuggestionRespondResult, error) {
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
 	root := c.workspaceRoot
-	key := lessons.FileAntiPatternKey(params.File, params.Verify, "")
-	lessons.ClearRuleSignal(root, params.Dept, key)
-
-	if !params.Accept {
-		return &RuleSuggestionRespondResult{Applied: false}, nil
+	if params.Accept {
+		if err := appendProjectInstructionsLine(root, params.RuleLine); err != nil {
+			return nil, ruleError(err)
+		}
 	}
-	if err := appendProjectInstructionsLine(root, params.RuleLine); err != nil {
-		return nil, err
-	}
-	return &RuleSuggestionRespondResult{Applied: true}, nil
+	lessons.ClearRuleSignal(root, params.Dept, lessons.FileAntiPatternKey(params.File, params.Verify, ""))
+	return &RuleSuggestionRespondResult{Applied: params.Accept}, nil
 }
 
-// appendProjectInstructionsLine appends line as a new bullet to whichever
-// file backs the orchestra layer, creating ORCHESTRA.md if none exists yet.
+// appendProjectInstructionsLine adds line as a new bullet to whichever file
+// backs the orchestra layer, creating ORCHESTRA.md if none exists yet.
 func appendProjectInstructionsLine(root, line string) error {
+	// Memory knows one file more than the document's store: ORCHESTRA.local.md
+	// on its own.
 	_, name := memory.FindProjectInstructions(root)
-	if name == "" {
-		name = "ORCHESTRA.md"
+	return projectdoc.Open(root).AddRule(line, name)
+}
+
+// ruleError says what the person can do about a rule that was not written.
+func ruleError(err error) error {
+	var over *projectdoc.OverLimitError
+	switch {
+	case errors.As(err, &over):
+		topic, _ := projectdoc.TopicByID(over.Topic)
+		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf(
+			"the rule does not fit into %q: with it the topic takes %d tokens of %d. Shorten the topic in the \"Document\" tab; the rule will be suggested again.",
+			topic.Title("en"), over.Tokens, over.Limit),
+			map[string]any{"topic": string(over.Topic), "tokens": over.Tokens, "limit": over.Limit})
+	case errors.Is(err, projectdoc.ErrStale):
+		return protocol.NewError(protocol.StaleContent,
+			"the project's instructions file kept changing while the rule was being written, so the rule was not added. It will be suggested again.", nil)
+	case errors.Is(err, projectdoc.ErrBadLine), errors.Is(err, projectdoc.ErrBreaksTopics):
+		return protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
-	path := filepath.Join(root, name)
-	// A linked file that leads out of the project counts as absent above, so
-	// the default name may be that very link.
-	if err := fsutil.CheckWriteInWorkspace(root, path); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = f.WriteString("\n- " + line + "\n")
 	return err
 }
 

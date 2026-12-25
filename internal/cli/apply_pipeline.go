@@ -53,6 +53,7 @@ func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
 		return err
 	}
 	defer runner.Close()
+	keepRecords(runner, cfg)
 	runner.SetAppliesAtEnd(!r.dryRun)
 
 	// No consent is passed on: --allow-exec and --allow-web are the direct

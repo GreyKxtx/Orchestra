@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/diskrun"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/ops"
@@ -33,6 +35,9 @@ type Turn struct {
 	memoryCfg              memory.Config
 	deptLessonWrites       int
 	mayEmbed               func(config.EmbedConfig) bool
+	// What Changes says beside the files.
+	commandsOnDisk, resumed bool
+	began                   time.Time // zero while no turn runs
 }
 
 // TurnOptions says how a turn runs.
@@ -64,7 +69,8 @@ func WithTurn(ctx context.Context, t *Turn) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return fs.WithOverlay(context.WithValue(ctx, turnKey{}, t), t.overlay)
+	ctx = diskrun.WithMark(context.WithValue(ctx, turnKey{}, t), t.CommandOnDisk)
+	return fs.WithOverlay(ctx, t.overlay)
 }
 
 // TurnFrom returns the turn ctx runs in, or nil.
@@ -80,7 +86,9 @@ func TurnFrom(ctx context.Context) *Turn {
 // Close it when it is over.
 func (r *Runner) NewTurn(opts TurnOptions) *Turn {
 	overlay := fs.NewOverlay(r.workspaceRoot, fs.OverlayOptions{DryRun: opts.DryRun, ASTGate: r.astGate})
+	overlay.RecordFiles(r.excludeDirs)
 	t := newTurn(r, overlay, opts)
+	t.began = time.Now()
 	r.turnsMu.Lock()
 	r.turns[t] = struct{}{}
 	r.turnsMu.Unlock()
@@ -153,21 +161,25 @@ func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config, mayEmbed f
 	t.memoryCfg = cfg
 	t.mayEmbed = mayEmbed
 	t.deptLessonWrites = 0
+	t.commandsOnDisk, t.resumed, t.began = false, false, time.Now()
 	t.mu.Unlock()
 	t.overlay.SetCommitsToDisk(apply)
 }
 
 // End is the counterpart of Begin: the turn previews again until the next
 // message says otherwise. The staged edits the disk does not have stay for
-// session.apply_pending; what the turn wrote is settled.
+// session.apply_pending; what the turn wrote is settled. What it changed
+// (Changes) is released.
 func (t *Turn) End() {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	t.allowExecDespiteDryRun = false
+	t.commandsOnDisk, t.resumed, t.began = false, false, time.Time{}
 	t.mu.Unlock()
 	t.overlay.SetCommitsToDisk(false)
+	t.overlay.StopFiles()
 	t.overlay.DropSettled()
 }
 
@@ -180,6 +192,7 @@ func (t *Turn) Close() {
 	t.r.turnsMu.Lock()
 	delete(t.r.turns, t)
 	t.r.turnsMu.Unlock()
+	t.overlay.StopFiles()
 	t.ClearStaged()
 	t.r.closeShadowOf(t.overlay)
 }
@@ -369,7 +382,7 @@ func (t *Turn) DropStaged(paths []string) {
 		return
 	}
 	for _, p := range paths {
-		t.overlay.UnstagePath(p)
+		t.overlay.DropStaged(p)
 	}
 	t.closeDocuments(paths)
 }
@@ -480,4 +493,65 @@ func (t *Turn) consumeDeptLessonWrite() error {
 	}
 	t.deptLessonWrites++
 	return nil
+}
+
+// TurnFile is a file a turn changed (fs.TurnFile).
+type TurnFile = fs.TurnFile
+
+// TurnChanges is what one turn did to the files of the project.
+type TurnChanges struct {
+	// Files are the ones its tools changed and left changed, by path, tasks'
+	// edits that were merged into the turn among them. Folders under .orchestra
+	// are not looked at, and an excluded one that was deleted or moved whole is
+	// left out.
+	Files []TurnFile
+	// CommandsOnDisk: something the program cannot look into ran on the
+	// workspace itself — a command, git with the repository's hooks, a tool of an
+	// MCP server, a hook of the project, a check of a worker's work outside the
+	// shadow — and may have changed files that are not in Files. A command left
+	// running counts in every turn it lives in, whichever chat started it.
+	CommandsOnDisk bool
+	// Resumed: the turn goes on from one its core never finished. What that one
+	// had written to the disk already is not in Files, unless this one changed the
+	// file again: then it is there with Known false, as is every file whose former
+	// text only the disk could tell.
+	Resumed bool
+}
+
+// Changes is what the turn has changed so far, from memory. It is the turn's
+// while it runs: End and Close release it, so take it before them. A turn
+// started with NewTurn or Begin has one; the runner's default turn never ends,
+// and remembers no files.
+func (t *Turn) Changes() TurnChanges {
+	if t == nil {
+		return TurnChanges{}
+	}
+	files := t.overlay.TurnFiles()
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	onDisk := t.commandsOnDisk || !t.began.IsZero() && t.r != nil && t.r.bg.RanSince(t.began)
+	return TurnChanges{Files: files, CommandsOnDisk: onDisk, Resumed: t.resumed}
+}
+
+// MarkResumed says that the turn goes on from one its core never finished.
+// After Begin, which starts anew, and before the turn changes anything.
+func (t *Turn) MarkResumed() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.resumed = true
+	t.mu.Unlock()
+	t.overlay.ResumeFiles()
+}
+
+// CommandOnDisk notes that something is about to run that may change any file
+// of the workspace: a command, a hook, a check of a worker's work.
+func (t *Turn) CommandOnDisk() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.commandsOnDisk = true
+	t.mu.Unlock()
 }

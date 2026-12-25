@@ -2,6 +2,7 @@ package ckg
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,6 +18,9 @@ type Orchestrator struct {
 	// afterScan, when set, runs between the scan and the writes of a pass:
 	// how a test makes the writes fail after the scan succeeded.
 	afterScan func()
+	// afterParse, when set, is told of every file Impact parses to look for names
+	// in it: how a test counts them.
+	afterParse func(file string)
 }
 
 // NewOrchestrator creates a new Orchestrator.
@@ -100,7 +104,7 @@ func (o *Orchestrator) afterPass(err error) {
 		o.store.noteDamage(err)
 		return
 	}
-	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 {
+	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 || st.Owed {
 		o.store.fireRefresh(st)
 	}
 }
@@ -157,6 +161,24 @@ type parsedFile struct {
 	nodes   []Node
 	edges   []Edge
 	imports []Import
+}
+
+// packageFQN is the node that stands for the file, or for the package it is
+// part of.
+func (f *parsedFile) packageFQN() sql.NullString {
+	for _, n := range f.nodes {
+		if n.Kind == "package" {
+			return sql.NullString{String: n.FQN, Valid: true}
+		}
+	}
+	return sql.NullString{}
+}
+
+// ofPackage reports an import that is its package's edge, not the file's
+// alone: the graph works it out from what all the package's files import.
+func (f *parsedFile) ofPackage(e Edge) bool {
+	pkg := f.packageFQN()
+	return e.Relation == "imports" && pkg.Valid && e.SourceFQN == pkg.String
 }
 
 // updateGraph is one pass, over what changed or, with only, over those paths
@@ -223,7 +245,24 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 		parsed = append(parsed, f)
 	}
 
-	if len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0 {
+	owed := false
+	unchanged := len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0
+	if unchanged {
+		// A pass cut short after its files were saved left their calls to
+		// this one, and nothing on the disk tells of them.
+		if !locked {
+			o.store.indexMu.RLock()
+		}
+		owed, err = o.store.owesLinks(ctx)
+		if !locked {
+			o.store.indexMu.RUnlock()
+		}
+		if err != nil {
+			return err
+		}
+		unchanged = !owed
+	}
+	if unchanged {
 		st.Elapsed = time.Since(start)
 		o.store.setLastRefresh(st)
 		changes.ack()
@@ -260,6 +299,8 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	if err := o.store.restampFiles(ctx, changes.Restamp); err != nil {
 		return err
 	}
+
+	st.Owed = owed
 
 	// Once everything is saved, so that a call to a name finds every symbol
 	// that has it.
@@ -330,22 +371,39 @@ func (o *Orchestrator) pagesLinking(ctx context.Context, changes *ScanResult) []
 	}
 	var out []string
 	for _, sheet := range sheets {
-		rows, err := o.store.db.QueryContext(ctx, `
-			SELECT DISTINCT f.path FROM edges e
-			JOIN nodes n ON n.id = e.source_id
-			JOIN files f ON f.id = n.file_id
-			WHERE e.relation = 'imports' AND e.target_fqn = ?`, sheet)
+		pages, err := pagesWith(ctx, o.store.db, sheet)
 		if err != nil {
 			continue
 		}
-		for rows.Next() {
-			var page string
-			if rows.Scan(&page) == nil && !busy[page] {
+		for _, page := range pages {
+			if !busy[page] {
 				busy[page] = true
 				out = append(out, page)
 			}
 		}
-		rows.Close()
 	}
 	return out
+}
+
+// pagesWith returns the indexed files that link a stylesheet. The graph's own
+// tables are asked, also on an overlay's connection.
+func pagesWith(ctx context.Context, q queryer, sheet string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT f.path FROM main.edges e
+		JOIN main.nodes n ON n.id = e.source_id
+		JOIN main.files f ON f.id = n.file_id
+		WHERE e.relation = 'imports' AND e.target_fqn = ? ORDER BY f.path`, sheet)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var page string
+		if err := rows.Scan(&page); err != nil {
+			return nil, err
+		}
+		out = append(out, page)
+	}
+	return out, rows.Err()
 }

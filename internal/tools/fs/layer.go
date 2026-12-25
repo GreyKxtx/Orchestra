@@ -150,11 +150,12 @@ func (o *Overlay) Commit() ([]string, error) {
 		parent.mergeLocked(key, sf, o.base[key])
 		paths = append(paths, sf.path)
 	}
+	hashRoom := turnHashMaxBytes
 	for key, r := range o.removed {
 		if _, ok := parent.base[key]; !ok && parent.parent != nil {
 			parent.base[key] = o.base[key]
 		}
-		parent.removeLocked(key, r)
+		parent.removeLocked(key, r, &hashRoom)
 		paths = append(paths, r.path)
 	}
 	parent.removedDirs = append(parent.removedDirs, o.removedDirs...)
@@ -249,6 +250,7 @@ func (o *Overlay) currentHashLocked(relSlash string) string {
 // version further up. The owner's agent has not seen that version: it is
 // foreign to it.
 func (o *Overlay) mergeLocked(key string, child *stagedFile, childBase string) {
+	o.noteStagedLocked(key, child.path, child.content, child.hash, nil)
 	if sf, ok := o.staged[key]; ok {
 		sf.content = child.content
 		sf.hash = child.hash

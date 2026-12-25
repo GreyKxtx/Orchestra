@@ -141,3 +141,28 @@ func TestTryLockFile(t *testing.T) {
 		}
 	}
 }
+
+// AtomicWriteFileIf asks when the new file is ready; a refusal comes back as it
+// is and leaves the old file and nothing beside it.
+func TestAtomicWriteFileIf_ARefusalChangesNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused")
+	if err := AtomicWriteFileIf(path, []byte("new"), 0o644, func() error { return refused }); err != refused {
+		t.Errorf("err = %v", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "old" {
+		t.Errorf("the file is %q", data)
+	}
+	if left, _ := filepath.Glob(path + "*"); len(left) != 1 {
+		t.Errorf("left behind: %v", left)
+	}
+	if err := AtomicWriteFileIf(path, []byte("new"), 0o644, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "new" {
+		t.Errorf("the file is %q", data)
+	}
+}

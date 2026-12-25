@@ -3,7 +3,10 @@ package ckg
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -177,7 +180,7 @@ func (s *Store) traverseBFSUnlocked(ctx context.Context, startFQN string, dir Tr
 			break
 		}
 	}
-	return sg, nil
+	return sg, s.fillOthers(ctx, slices.Collect(maps.Values(sg.Nodes)))
 }
 
 func (sg *Subgraph) addEdge(e Edge) {
@@ -211,7 +214,7 @@ func (s *Store) neighbors(ctx context.Context, fqn string, downstream bool, rels
 	}
 	defer rows.Close()
 	var out []neighbor
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	for rows.Next() {
 		var n Node
 		var e Edge
@@ -223,10 +226,14 @@ func (s *Store) neighbors(ctx context.Context, fqn string, downstream bool, rels
 		}
 		e.IsExternal = ext != 0
 		key := n.FQN + "|" + e.Relation + "|" + e.SourceFQN + "->" + e.TargetFQN
-		if seen[key] {
+		// A name that several files declare is one neighbor, the first by path.
+		if i, ok := seen[key]; ok {
+			if had := out[i].node; had.Kind == "package" && n.Kind != "package" || (had.Kind == "package") == (n.Kind == "package") && n.RelPath < had.RelPath {
+				*had = n
+			}
 			continue
 		}
-		seen[key] = true
+		seen[key] = len(out)
 		cp := n
 		out = append(out, neighbor{node: &cp, edge: e})
 	}
@@ -239,10 +246,8 @@ func (s *Store) neighbors(ctx context.Context, fqn string, downstream bool, rels
 func neighborsQuery(downstream bool, relCount int) string {
 	placeholders := strings.TrimRight(strings.Repeat("?,", relCount), ",")
 	if downstream {
-		// The target row is the edge's resolved node, or the node whose FQN
-		// the edge names when it is not resolved; both lookups are indexed.
-		// The join used to say `n.id = e.target_id OR n.fqn = e.target_fqn`,
-		// which no index serves, so every hop walked the nodes table.
+		// The target rows are those of the name, resolved or not: the edge has
+		// it in full once it is.
 		return fmt.Sprintf(`
 			SELECT COALESCE(n.id, 0), COALESCE(n.file_id, 0), e.target_fqn,
 			       COALESCE(n.short_name, e.target_fqn), COALESCE(n.kind, CASE WHEN e.is_external = 1 THEN 'external' ELSE 'symbol' END),
@@ -251,7 +256,7 @@ func neighborsQuery(downstream bool, relCount int) string {
 			       src.fqn, e.target_fqn, e.relation, e.is_external
 			FROM edges e
 			JOIN nodes src ON src.id = e.source_id
-			LEFT JOIN nodes n ON n.id = COALESCE(e.target_id, (SELECT id FROM nodes WHERE fqn = e.target_fqn LIMIT 1))
+			LEFT JOIN nodes n ON n.fqn = e.target_fqn
 			LEFT JOIN files f ON f.id = n.file_id
 			WHERE src.fqn = ? AND e.relation IN (%s)`, placeholders)
 	}
@@ -276,7 +281,7 @@ func (s *Store) getNodeByFQN(ctx context.Context, fqn string) (*Node, error) {
 	err := s.q(ctx).QueryRowContext(ctx, `
 		SELECT n.id, n.file_id, n.fqn, n.short_name, n.kind, n.line_start, n.line_end, n.complexity, n.package, COALESCE(f.path, '')
 		FROM nodes n LEFT JOIN files f ON f.id = n.file_id
-		WHERE n.fqn = ?`, fqn).Scan(
+		WHERE n.fqn = ? ORDER BY n.kind = 'package', f.path LIMIT 1`, fqn).Scan(
 		&n.ID, &n.FileID, &n.FQN, &n.ShortName, &n.Kind, &n.LineStart, &n.LineEnd, &n.Complexity, &n.Package, &n.RelPath)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -286,6 +291,45 @@ func (s *Store) getNodeByFQN(ctx context.Context, fqn string) (*Node, error) {
 	}
 	return &n, nil
 }
+
+// fillOthers fills in where else the names of the nodes are declared.
+func (s *Store) fillOthers(ctx context.Context, nodes []*Node) error {
+	byFQN := make(map[string]*Node, len(nodes))
+	for _, n := range nodes {
+		if n.RelPath != "" && n.Kind != "package" {
+			byFQN[n.FQN] = n
+		}
+	}
+	if len(byFQN) == 0 {
+		return nil
+	}
+	names, err := json.Marshal(slices.Collect(maps.Keys(byFQN)))
+	if err != nil {
+		return err
+	}
+	rows, err := s.q(ctx).QueryContext(ctx, othersQuery, string(names))
+	if err != nil {
+		return fmt.Errorf("other files of a name: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var fqn string
+		var at NodePlace
+		if err := rows.Scan(&fqn, &at.RelPath, &at.LineStart, &at.LineEnd); err != nil {
+			return fmt.Errorf("other files of a name: %w", err)
+		}
+		if n := byFQN[fqn]; at.RelPath != n.RelPath {
+			n.Others = append(n.Others, at)
+		}
+	}
+	return rows.Err()
+}
+
+// othersQuery takes the names as a JSON list.
+const othersQuery = `
+	SELECT n.fqn, f.path, n.line_start, n.line_end
+	FROM json_each(?) j CROSS JOIN nodes n ON n.fqn = j.value CROSS JOIN files f ON f.id = n.file_id
+	WHERE n.kind <> 'package' ORDER BY f.path`
 
 // FindPath returns a callee-direction path from fromFQN to toFQN (BFS, cycle-safe).
 func (s *Store) FindPath(ctx context.Context, fromFQN, toFQN string, maxDepth int) (*GraphPath, error) {
@@ -312,7 +356,7 @@ func (s *Store) FindPath(ctx context.Context, fromFQN, toFQN string, maxDepth in
 		return nil, fmt.Errorf("node %q not found", fromFQN)
 	}
 	if fromFQN == toFQN {
-		return &GraphPath{Nodes: []*Node{src}}, nil
+		return &GraphPath{Nodes: []*Node{src}}, s.fillOthers(ctx, []*Node{src})
 	}
 
 	type frame struct {
@@ -381,7 +425,7 @@ func (s *Store) FindPath(ctx context.Context, fromFQN, toFQN string, maxDepth in
 			path.Edges = append(path.Edges, e)
 		}
 	}
-	return path, nil
+	return path, s.fillOthers(ctx, path.Nodes)
 }
 
 // TraverseDFS is a depth-first variant of TraverseBFS. First-discovery depth is
@@ -469,7 +513,7 @@ func (s *Store) TraverseDFS(ctx context.Context, startFQN string, dir TraversalD
 			}
 		}
 	}
-	return sg, nil
+	return sg, s.fillOthers(ctx, slices.Collect(maps.Values(sg.Nodes)))
 }
 
 func ParseTraversalDirection(s string) TraversalDirection {

@@ -30,6 +30,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Where the project is not trusted, the names of what is held back stand beside the offer to trust it**, in the window and in VS Code. Trusted in one place, it is not asked about again in the others. The trust is for the settings that were named: when others are held back by then, the new list is shown and asked about, and when it cannot be read nothing is trusted. The offer in the chat and `/trust` open the same list.
 - **The context gauge goes by the window of the model that answers**, also when that is the fallback. Where the core cannot name it, no percentage is shown.
 
+### Changed — secrets in logs (2026-12)
+
+- **Logs and telemetry recognise more kinds of secrets**: private keys, JSON web tokens, passwords in addresses, Basic headers, and the key forms of the known providers of models, clouds, code hosting, payments and messages.
+- **What is written stays readable.** A line of JSON is still JSON after it, and commit hashes and request ids stay.
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
@@ -180,7 +185,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Go modules below the project's root are linked.** Each file is named by the nearest `go.mod`, so calls between packages, and between the modules of one repository, are in the graph.
 - **A call is linked only to code it can reach.** A JavaScript call to `render` could be linked to a Go function of that name. Calls now stay within related languages and prefer the same file, the package and the imports; an ambiguous name is left unlinked.
 - **More of each language is in the graph.** Classes in plain JavaScript, Elixir modules and functions, Swift calls, Rust method calls and Kotlin packages were missing, and calls were credited to the class instead of the method. Existing graphs are read again once.
-- **A damaged `ckg.db` no longer stops Orchestra.** The file is set aside as `ckg.db.bad` and the graph is built again; if that fails, Orchestra works without it and says so. A database made by a newer version is left where it is: the older one keeps its own graph beside it, `ckg.v5.db`, and says so.
+- **A damaged `ckg.db` no longer stops Orchestra.** The file is set aside as `ckg.db.bad` and the graph is built again; if that fails, Orchestra works without it and says so. A database made by a newer version is left where it is: the older one keeps its own graph beside it, `ckg.v6.db`, and says so.
+- **A function declared once per system is known in each of its files.** Of `open_windows.go` and `open_linux.go` the code graph kept the one it read last. Now each has its own calls, `explore` shows all the bodies, and a call leads to every one of them. The graph is built again once; the traces you recorded stay. An older Orchestra that is running at that moment cannot refresh its graph until it is started again.
+- **A Go call on a field or a result is not taken for your own function of that name.** `c.in.Close()` was put down as a call of the package's own `Close`.
 - **The graph no longer goes stale quietly.** A file saved while it was being read is read again, a file locked for a moment keeps its symbols, and saving one file of a Go package keeps what the other files import.
 - **The file watcher closes cleanly on Windows** while folders are being created, and one folder it cannot follow no longer costs it the folders next to it.
 - **A project folder with `#` in its name** keeps its code graph inside the project.

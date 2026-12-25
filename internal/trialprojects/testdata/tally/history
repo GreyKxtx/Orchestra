@@ -1,0 +1,172 @@
+# 2024-02-11T19:20:00 author | A ledger in a text file: read it and add up
++ go.mod
++ .gitignore
++ LICENSE
++ README.md
++ main.go
++ cmd_report.go
++ ledger/amount.go
++ ledger/entry.go
++ ledger/parse.go
++ ledger/parse_test.go
++ ledger/testdata/sample.ledger
++ report/report.go
++ report/table.go
+# 2024-02-13T20:05:00 author | Test amounts
++ ledger/amount_test.go
+# 2024-02-17T18:44:00 author | tally add
++ cmd_add.go
+~ main.go
+<
+	"balance": {"what every account holds", runBalance},
+=
+	"add":     {"add an entry", runAdd},
+	"balance": {"what every account holds", runBalance},
+>
+~ README.md
+<
+    tally balance
+    tally balance expenses
+=
+    tally add "Market" expenses:food 34.15 assets:cash
+    tally balance
+    tally balance expenses
+>
+# 2024-02-18T17:30:00 author | Tests for reports and for the program itself
++ main_test.go
++ report/report_test.go
+# 2024-02-24T16:12:00 author | Test on three systems
++ .github/workflows/ci.yml
+# 2024-03-02T12:00:00 author | Release from a tag
++ .github/workflows/release.yml
++ scripts/build.sh
++ CHANGELOG.md
+~ main.go
+<
+	if flags.NArg() == 0 {
+=
+	if *showVersion {
+		fmt.Fprintln(out, "tally", version)
+		return nil
+	}
+	if flags.NArg() == 0 {
+>
+@ v1.0.0
+# 2024-03-19T21:10:00 author | Fix: a file with Windows line ends could not be read
+~ ledger/parse.go
+<
+		line := strings.TrimRight(scan.Text(), " \t")
+=
+		line := strings.TrimRight(scan.Text(), " \t\r")
+>
+~ ledger/parse_test.go
+<
+func TestParseMistakes(
+=
+func TestParseWindowsLineEnds(t *testing.T) {
+	entries, mistakes := Parse(strings.NewReader("2024-03-02 Market\r\n  a  1\r\n  b\r\n\r\n2024-03-03 Bus\r\n  a  2\r\n  b\r\n"))
+	if len(mistakes) > 0 || len(entries) != 2 {
+		t.Errorf("%v, %v", entries, mistakes)
+	}
+}
+
+func TestParseMistakes(
+>
+# 2024-03-23T15:48:00 author | check says all mistakes, not only the first
+~ cmd_report.go
+<
+	for _, m := range mistakes[:min(1, len(mistakes))] {
+=
+	for _, m := range mistakes {
+>
+~ main_test.go
+<
+func TestUnknownCommand(
+=
+func TestCheckSaysAllMistakes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "my.ledger")
+	text := "2024-03-01 One\n    a  1\n    b  2\n\n2024-13-01 Two\n    a  1\n    b\n"
+	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := tally(t, file, "check")
+	if err == nil || strings.Count(out, "\n") != 2 {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+func TestUnknownCommand(
+>
+~ CHANGELOG.md
+<
+## 1.0.0
+=
+## 1.1.0
+
+- `check` says all mistakes at once, not only the first.
+- Fixed: a file with Windows line ends could not be read.
+
+## 1.0.0
+>
+@ v1.1.0
+# 2024-04-07T19:02:00 author | Amounts with spaces between thousands
+~ ledger/amount.go
+<
+// ParseAmount reads "12", "12.5" and "-3.40".
+func ParseAmount(s string) (Amount, error) {
+	text := strings.TrimSpace(s)
+=
+// ParseAmount reads "12", "12.5", "-3.40" and "1 250.00".
+func ParseAmount(s string) (Amount, error) {
+	text := strings.ReplaceAll(strings.TrimSpace(s), " ", "")
+>
+~ ledger/testdata/sample.ledger
+<
+    assets:bank        1850.00
+=
+    assets:bank        1 850.00
+>
+~ ledger/amount_test.go
+<
+"0.07": 7, " 5 ": 500,
+=
+"0.07": 7, "1 250.00": 125000, " 5 ": 500,
+>
+# 2024-04-14T14:26:00 author | A bar beside each sum of a month
+~ report/table.go
+<
+		fmt.Fprintf(out, "%-*s  %*s", names, r.Account, sums, r.Sum)
+=
+		fmt.Fprintf(out, "%-*s  %*s", names, r.Account, sums, r.Sum)
+		if t.Bars && r.Sum > 0 {
+			fmt.Fprint(out, "  ", strings.Repeat("█", max(1, int(r.Sum*barWidth/most))))
+		}
+>
+~ CHANGELOG.md
+<
+## 1.1.0
+=
+## 1.2.0
+
+- `month` draws a bar beside each sum; `-plain` leaves it out.
+- An amount may have spaces between thousands: `1 250.00`.
+
+## 1.1.0
+>
+@ v1.2.0
+# 2024-05-05T11:15:00 author | Say what to do when there is no ledger yet
+~ cmd_report.go
+<
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+=
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("there is no %s yet, start with tally add", e.file)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+>

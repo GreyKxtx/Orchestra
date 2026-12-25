@@ -48,6 +48,7 @@ func (c *Core) SessionFork(params SessionForkParams) (*SessionForkResult, error)
 		UIMessages: sess.UIMessages(),
 		History:    sess.CopyHistory(),
 		TurnStarts: sess.TurnStarts(),
+		BacklogID:  sess.BacklogID(),
 	}
 
 	if choice := sess.ModelChoice(); choice != (sessionfile.ModelChoice{}) {

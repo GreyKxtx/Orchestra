@@ -62,6 +62,7 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 		}, nil
 	}
 
+	defer c.Overlay.changingDisk(relSlash, "")()
 	var removeErr error
 	if req.Recursive {
 		removeErr = os.RemoveAll(abs)
@@ -164,6 +165,7 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 			map[string]any{"new_path": relDst, "error": mkErr.Error()})
 	}
 
+	defer c.Overlay.changingDisk(relSrc, relDst)()
 	if renameErr := os.Rename(absSrc, absDst); renameErr != nil {
 		return nil, protocol.NewError(protocol.ExecFailed,
 			fmt.Sprintf("rename failed: %s", renameErr),

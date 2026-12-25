@@ -2,9 +2,15 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/orchestra/orchestra/internal/agent/guard"
 
@@ -112,57 +118,160 @@ func (a *Agent) leadScopeRefusal(spec roles.Spec) error {
 	return fmt.Errorf("%s: writes are allowed only to %s%s", label, scope, nextStep)
 }
 
-// runtimeOwnedCallRefusal refuses write, edit, delete and rename of the
-// runtime's own records (plan.IsRuntimeOwnedPath), in every mode.
+// runtimeOwnedCallRefusal refuses, in every mode, a call that would change one
+// of the records only their own tools change (tools.Runner.Records), or take
+// away or bring in a value of a file that is protected the same way. What write
+// and edit do to such a value is seen in the text they leave
+// (tools.ResultCheck).
 func (a *Agent) runtimeOwnedCallRefusal(name string, input json.RawMessage) error {
-	var req struct {
-		Path    string `json:"path"`
-		NewPath string `json:"new_path"`
-	}
 	switch name {
-	case "write", "edit":
-		return a.runtimeOwnedRefusal(guard.ExtractWriteOrEditPath(input), plan.IsRuntimeOwnedPath)
+	case "write", "edit", "ast_rename":
+		return a.runtimeOwnedWriteRefusal(guard.ExtractWriteOrEditPath(input))
 	case "fs.delete", "fs.rename":
-		_ = json.Unmarshal(input, &req)
-		if err := a.runtimeOwnedRefusal(req.Path, plan.HoldsRuntimeOwnedPath); err != nil {
+		a.tools.RefreshRecords() // in a turn that applies, the disk changes with this call
+		records, err := a.tools.PlacedRecords()
+		if err != nil {
 			return err
 		}
-		return a.runtimeOwnedRefusal(req.NewPath, plan.IsRuntimeOwnedPath)
+		var req struct {
+			Path    string `json:"path"`
+			NewPath string `json:"new_path"`
+		}
+		_ = json.Unmarshal(input, &req)
+		// A folder of records is a record's place, there yet or not: what is
+		// renamed onto it brings its files under their names.
+		for _, p := range []string{req.Path, req.NewPath} {
+			if err := a.runtimeOwnedRefusal(p, records.HoldsOwned); err != nil {
+				return err
+			}
+		}
+		return a.ownedValueMoveRefusal(records, req.Path, req.NewPath)
 	}
 	return nil
 }
 
+// runtimeOwnedWriteRefusal refuses a change to the text of a record.
+func (a *Agent) runtimeOwnedWriteRefusal(path string) error {
+	records, err := a.tools.PlacedRecords()
+	if err != nil {
+		return err
+	}
+	return a.runtimeOwnedRefusal(path, records.Owns)
+}
+
+// ownedValueMoveRefusal refuses to delete or rename a file with a protected
+// value in it, and to rename one that has such a value onto the file's name.
+func (a *Agent) ownedValueMoveRefusal(records plan.Records, src, dst string) error {
+	refuse := func(file, before, after string) error {
+		v, changed, err := records.ChangedValue(file, before, after)
+		if err != nil {
+			return err
+		}
+		if changed {
+			return fmt.Errorf("%s holds %s, which goes neither away nor in with the file: %s", file, strings.Join(v.Key, "."), v.Route)
+		}
+		return nil
+	}
+	for _, name := range a.namesOf(src) {
+		for _, v := range records.ValuesUnder(name) {
+			for _, file := range []string{path.Join(name, v.Below), v.File} {
+				text, err := a.textInView(file)
+				if err == nil {
+					err = refuse(v.File, text, "")
+				}
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
+	from, ok := a.projectRel(src)
+	if !ok {
+		return nil // outside the project: the runner refuses it
+	}
+	for _, name := range a.namesOf(dst) {
+		for _, v := range records.ValuesUnder(name) {
+			text, err := a.textInView(path.Join(from, v.Below))
+			if err == nil {
+				err = refuse(v.File, "", text)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// textInView is the file as the agent sees it, "" where there is none. A file
+// that cannot be read is an error: what is in it is unknown.
+func (a *Agent) textInView(rel string) (string, error) {
+	b, err := a.tools.View(a.staging()).ReadFile(rel)
+	if err == nil {
+		return string(b), nil
+	}
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return "", nil
+	}
+	if info, statErr := os.Stat(filepath.Join(a.tools.WorkspaceRoot(), filepath.FromSlash(rel))); statErr == nil && info.IsDir() {
+		return "", nil
+	}
+	return "", fmt.Errorf("%s may hold a protected setting and cannot be read: %w", rel, err)
+}
+
+// projectRel is a call's path relative to the project, spelled as the file tools
+// spell it; false for none and for one they refuse.
+func (a *Agent) projectRel(p string) (string, bool) {
+	if a.tools == nil || strings.TrimSpace(p) == "" {
+		return "", false
+	}
+	_, rel, err := toolpath.ResolveWorkspacePath(a.tools.WorkspaceRoot(), p)
+	return rel, err == nil
+}
+
+// namesOf is a call's path in the project by every name it may be known under:
+// as it is written, as the file tools spell it, and as the path of what it leads
+// to.
+func (a *Agent) namesOf(p string) []string {
+	written := strings.TrimSpace(p)
+	if written == "" {
+		return nil
+	}
+	if filepath.IsAbs(written) && a.tools != nil {
+		if r, err := filepath.Rel(a.tools.WorkspaceRoot(), written); err == nil {
+			written = r
+		}
+	}
+	names := []string{filepath.ToSlash(written)}
+	add := func(name string, ok bool) {
+		if ok && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	add(a.projectRel(p))
+	add(a.realPath(p))
+	return names
+}
+
 // runtimeOwnedRefusal refuses a change to a repository's .git, and to one of
-// the runtime's records. The records change only through the tools that keep
+// the records owned knows. The records change only through the tools that keep
 // their rules. state.md written with write skipped every one of them: the
 // phase-transition guard, and the
 // waivers and runtime fields kept from the file, so a Lead could grant itself
 // the user's waivers and walk the delivery gate. A decision log the model
 // writes is a user approval it gave itself (dept playbooks check it), and an
 // EPOCH.yaml it writes is a contract nobody froze.
-func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) bool) error {
-	rel := strings.TrimSpace(path)
-	if rel == "" {
-		return nil
+func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) (plan.Record, bool)) error {
+	names := a.namesOf(path)
+	if slices.ContainsFunc(names, fsutil.IsGitPath) {
+		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(names[0]))
 	}
-	if filepath.IsAbs(rel) {
-		r, err := filepath.Rel(a.tools.WorkspaceRoot(), rel)
-		if err != nil {
-			return nil // outside the project: the runner refuses it
+	for _, name := range names {
+		if rec, ok := owned(name); ok {
+			return fmt.Errorf("%s is the runtime's record, not a file to write: %s", plan.NormalizeRelPath(name), rec.Route)
 		}
-		rel = r
 	}
-	if a.leadsTo(rel, fsutil.IsGitPath) {
-		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(rel))
-	}
-	if !owned(rel) {
-		real, ok := a.realPath(rel)
-		if !ok || !owned(real) {
-			return nil
-		}
-		rel = real
-	}
-	return fmt.Errorf("%s is the runtime's record, not a file to write: %s", plan.NormalizeRelPath(rel), runtimeOwnedRoute(rel))
+	return nil
 }
 
 // leadsTo reports a path that is one of those, by the name it is given or by
@@ -184,24 +293,6 @@ func (a *Agent) realPath(path string) (string, bool) {
 	}
 	real, err := toolpath.RealRel(a.tools.WorkspaceRoot(), path)
 	return real, err == nil
-}
-
-// runtimeOwnedRoute says how a runtime record does change.
-func runtimeOwnedRoute(rel string) string {
-	p := fsutil.CanonicalPath(rel)
-	switch {
-	case p == plan.OrchestraStateRelPath:
-		return "the orchestra Lead changes it with update_working_state{content}, which checks the phase transition and asks the user for what is theirs to allow"
-	case strings.HasPrefix(p, plan.OrchestraDeptsRelDir):
-		return "the orchestra Lead changes a department scratchpad with update_working_state{content, dept}; the runtime appends worker results"
-	case strings.HasSuffix(p, "decisions.md"):
-		return "it records the user's answers, appended by the runtime; to ask the user, return open_questions in task_result or use the question tool"
-	case strings.HasSuffix(p, "epoch.yaml"):
-		return "the runtime maintains it: contract_freeze freezes the artifacts, and an owner's write to an artifact moves the epoch"
-	case strings.HasPrefix(p, ".orchestra/agency"):
-		return "agents talk through send_message and agent_post"
-	}
-	return "the runtime maintains it"
 }
 
 // ownedArtifactsScope lists, for a refusal, the contract artifacts owner may

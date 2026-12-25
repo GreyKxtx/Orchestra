@@ -49,8 +49,8 @@ func (r *Runner) navClient(ctx context.Context) *nav.Client {
 }
 
 // stagedFilesAt is the staged files of the view behind ctx — the task's
-// layer over the turn's overlay — and a reader of them, for the code graph
-// to answer from (LLM-11).
+// layer over the turn's overlay — with those deleted in it, and a reader of
+// them, for the code graph to answer from (LLM-11).
 func (r *Runner) stagedFilesAt(ctx context.Context) ([]ckg.StagedFile, func(string) ([]byte, bool)) {
 	o := r.overlayAt(ctx)
 	if o == nil {
@@ -61,6 +61,9 @@ func (r *Runner) stagedFilesAt(ctx context.Context) ([]ckg.StagedFile, func(stri
 		if c, ok := o.EffectiveContent(p); ok {
 			out = append(out, ckg.StagedFile{Path: p, Content: []byte(c)})
 		}
+	}
+	for _, p := range o.RemovedPaths() {
+		out = append(out, ckg.StagedFile{Path: p, Gone: true})
 	}
 	return out, func(rel string) ([]byte, bool) {
 		c, ok := o.EffectiveContent(filepath.ToSlash(rel))

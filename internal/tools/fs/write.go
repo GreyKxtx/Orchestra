@@ -111,7 +111,7 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		}
 
 		contentHash := fsutil.ComputeSHA256([]byte(req.Content))
-		if err := c.Overlay.stageFile(c, relSlash, req.Content, contentHash); err != nil {
+		if err := c.Overlay.stageFile(ctx, c, relSlash, req.Content, contentHash); err != nil {
 			return nil, err
 		}
 		var diags []ToolDiagnostic
@@ -161,11 +161,14 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		}
 	}
 
+	noted := c.writingDisk(ctx)
 	_, err = applier.ApplyAnyOps(c.Root, opsList, applier.ApplyOptions{
 		DryRun:       false,
 		Backup:       req.Backup,
 		BackupSuffix: ".orchestra.bak",
+		Check:        noted.check(c.applyCheck(ctx)),
 	})
+	noted.wrote(err)
 	if err != nil {
 		return nil, err
 	}

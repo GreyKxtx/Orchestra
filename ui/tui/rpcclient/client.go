@@ -399,7 +399,7 @@ func (c *Client) SessionMessage(ctx context.Context, sessionID, query, mode stri
 	}
 	c.stopped.Store(ctx.Err() != nil)
 	if err != nil {
-		c.send(Event{Kind: EventError, Err: failureText(err)})
+		c.send(Event{Kind: EventError, Err: FailureText(err)})
 	} else {
 		if result.Usage != nil {
 			c.send(Event{Kind: EventTurnUsage, Usage: result.Usage})
@@ -436,8 +436,9 @@ func (c *Client) turnStopping(err error) bool {
 	return c.stopped.Load() && errors.As(err, &re) && re.Message == "session is busy"
 }
 
-// failureText is why a turn failed, in the words the core records it with.
-func failureText(err error) string {
+// FailureText is why a call failed, in the words the core gives (and records a
+// failed turn with).
+func FailureText(err error) string {
 	var re *jsonrpc.RPCError
 	const internal = -32603
 	if errors.As(err, &re) && re.Code != internal && re.Message != "" {
@@ -447,9 +448,9 @@ func failureText(err error) string {
 }
 
 // RespondRuleSuggestion answers a RuleSuggestion via lesson.rule_respond:
-// accept appends s.RuleLine to the project's instructions file, decline
-// touches no file. Either way the (dept, file, verify) repeat signal is
-// cleared server-side.
+// accept puts s.RuleLine into the project's instructions, decline touches no
+// file. The core clears the (dept, file, verify) repeat signal once that is
+// done; after an error the rule is suggested again.
 func (c *Client) RespondRuleSuggestion(ctx context.Context, accept bool, s RuleSuggestion) error {
 	params := map[string]any{
 		"accept":    accept,

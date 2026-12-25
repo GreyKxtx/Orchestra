@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -36,13 +35,13 @@ type coreState struct {
 	// sides speak.
 	protocolVersion int
 
-	// cfgMu guards root.cfg, root.llmClient and the two times, for the moment
-	// it takes to read or replace them: never across file I/O, a network call or
+	// cfgMu guards root.cfg, root.llmClient, cfgFiles and trustMTime, for the
+	// moment it takes to read or replace them: never across file I/O, a network call or
 	// an MCP server's start. The config behind the pointer is immutable once
 	// published — a change is made to a clone (configEdit) — so a reader needs
 	// the lock only to pick the pointer up.
 	cfgMu    sync.RWMutex
-	cfgMTime time.Time
+	cfgFiles configFiles
 	// trustMTime is the trust store's when it was last found to say what cfg
 	// was loaded with.
 	trustMTime time.Time
@@ -92,6 +91,9 @@ type coreState struct {
 	chats chatModels
 
 	signIns signIns
+	// recordsMu is held while the list of protected records is put together
+	// and handed to the tools (refreshRecords).
+	recordsMu sync.Mutex
 
 	// sampling is the (client, model) an MCP server samples with: a published
 	// snapshot, read by an MCP goroutine outside every lock above. Writers
@@ -187,6 +189,7 @@ func (c *Core) enterTurn(ctx context.Context) (leave func(), err error) {
 		return nil, err
 	}
 	c.turns.Add(1)
+	c.refreshRecords()
 	return func() {
 		c.turns.Add(-1)
 		release()
@@ -226,10 +229,10 @@ type configEdit struct {
 	base   *config.ProjectConfig
 	client llm.Client
 	// rebased: the clone is of a config another program wrote while turns kept
-	// RefreshConfigIfChanged from taking it. reread is that file's time, until
-	// a save of our own replaces it.
+	// RefreshConfigIfChanged from taking it. reread is what the files were like
+	// when they were read for it.
 	rebased bool
-	reread  time.Time
+	reread  configFiles
 	was     *Core
 	close   func()
 }
@@ -274,10 +277,11 @@ func (c *Core) newConfigEdit() (*configEdit, error) {
 	// What another program wrote since is taken up with the change. A running
 	// turn is what keeps the reload from having happened already, or a mistake
 	// in the file: then the change begins from what is in effect, and the save
-	// writes the change alone.
-	if st, serr := os.Stat(c.configFilePath()); serr == nil && !st.ModTime().Equal(c.knownConfigMTime()) {
+	// writes the change alone. The other files of the settings are not written,
+	// so what changed in them waits for the reload.
+	if now := configFilesAt(c.configFilePath()); now.project != 0 && now.project != c.knownConfigFiles().project {
 		if fresh, lerr := config.Load(c.configFilePath()); lerr == nil {
-			base, e.rebased, e.reread = fresh, true, st.ModTime()
+			base, e.rebased, e.reread = fresh, true, now
 		}
 	}
 	next, err := base.Edit(c.configFilePath())
@@ -300,11 +304,17 @@ func (e *configEdit) save() (bool, error) {
 	if err := saveConfigKeysOut(path, e.cfg); err != nil {
 		return false, err
 	}
-	// A file with something in it the core has not read stays to be reloaded.
+	// Only the file that was written: another one that changed meanwhile is
+	// still to be read. So is this one with something in it the core has not
+	// read.
+	known := e.c.knownConfigFiles().project
 	if at, ok := e.cfg.SavedAt(); ok {
-		e.c.setConfigMTime(at)
+		known = at.UnixNano()
 	}
-	e.reread = time.Time{}
+	e.reread.project = known
+	e.c.cfgMu.Lock()
+	e.c.cfgFiles.project = known
+	e.c.cfgMu.Unlock()
 	return true, nil
 }
 
@@ -390,11 +400,12 @@ func (e *configEdit) publish() {
 	if e.client != nil {
 		c.root.llmClient = e.client
 	}
-	if !e.reread.IsZero() {
-		c.cfgMTime = e.reread
+	if e.rebased {
+		c.cfgFiles = e.reread
 	}
 	c.cfgMu.Unlock()
 	c.publishSamplingTarget()
+	c.refreshRecords()
 	if !reflect.DeepEqual(e.was.cfg.ExcludeDirs, e.cfg.ExcludeDirs) || !reflect.DeepEqual(e.was.cfg.ResolvedEmbed(), e.cfg.ResolvedEmbed()) {
 		c.indexStale.Store(true)
 	}

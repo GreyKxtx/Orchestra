@@ -58,6 +58,8 @@ type Overlay struct {
 	removedDirs []string
 
 	ended atomic.Bool
+	// files is what the turn changed, on a turn's overlay (turn_files.go).
+	files turnFiles
 }
 
 // End marks an overlay whose agent is done: nothing is made for it any more.
@@ -187,37 +189,63 @@ func (o *Overlay) foreignStaged(relSlash string) bool {
 	return staged
 }
 
-func (o *Overlay) stageFile(c *Client, relSlash, content, hash string) error {
-	return o.stageVersion(c, relSlash, content, hash, false)
+func (o *Overlay) stageFile(ctx context.Context, c *Client, relSlash, content, hash string) error {
+	return o.stageVersion(ctx, c, relSlash, content, hash, false)
 }
 
-func (o *Overlay) stageVersion(c *Client, relSlash, content, hash string, foreign bool) error {
+func (o *Overlay) stageVersion(ctx context.Context, c *Client, relSlash, content, hash string, foreign bool) error {
+	if err := o.checkResult(ctx, c, relSlash, content); err != nil {
+		return err
+	}
 	return o.stageChange(c, relSlash, content, hash, foreign, nil)
 }
 
+// checkResult asks the client's CheckResult about content in place of what
+// this overlay's agent sees at relSlash.
+func (o *Overlay) checkResult(ctx context.Context, c *Client, relSlash, content string) error {
+	if o == nil || c == nil || c.Hooks.CheckResult == nil {
+		return nil
+	}
+	relSlash = o.Spelling(relSlash)
+	before, _ := o.currentContent(c, relSlash)
+	return c.checkResult(ctx, relSlash, before, content)
+}
+
 // stageChange stages content as a change to the version from names by its hash,
-// "" for no file; nil is the version of this moment.
+// "" for no file; nil is the version of this moment. The caller has asked
+// checkResult about it.
 func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign bool, from *string) error {
 	if o == nil {
 		return nil
 	}
 	relSlash = o.Spelling(relSlash)
-	if o.ASTGate {
-		if err := ckg.ValidateSyntax(relSlash, []byte(content)); err != nil {
-			return err
-		}
+	if err := o.checkSyntax(relSlash, content); err != nil {
+		return err
 	}
+	o.putStaged(c, relSlash, content, hash, foreign, from)
+	return nil
+}
+
+func (o *Overlay) checkSyntax(relSlash, content string) error {
+	if !o.ASTGate {
+		return nil
+	}
+	return ckg.ValidateSyntax(relSlash, []byte(content))
+}
+
+// putStaged stages content that was checked.
+func (o *Overlay) putStaged(c *Client, relSlash, content, hash string, foreign bool, from *string) {
 	o.mu.Lock()
 	o.stageFileLocked(relSlash, content, hash, foreign, from)
 	o.mu.Unlock()
 	if c != nil && c.Hooks.OnStageSync != nil {
 		c.Hooks.OnStageSync(relSlash, content)
 	}
-	return nil
 }
 
 func (o *Overlay) stageFileLocked(relSlash, content, hash string, foreign bool, from *string) {
 	key := o.key(relSlash)
+	o.noteStagedLocked(key, relSlash, content, hash, from)
 	delete(o.removed, key)
 	if sf, ok := o.staged[key]; ok {
 		sf.content = content
@@ -474,11 +502,21 @@ func (o *Overlay) StagedFileContent() map[string]string {
 	return out
 }
 
-// ApplyPatchesToStaged applies external patches to the overlay.
-func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) error {
+// patchedFile is a file as the patches so far leave it, not staged yet.
+type patchedFile struct {
+	path, content, hash string
+	foreign             bool
+}
+
+// ApplyPatchesToStaged applies external patches to the overlay: all of them, or
+// none when one cannot be applied or is refused. A patch sees what the ones
+// before it left.
+func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList []patches.Patch) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
+	done := map[string]*patchedFile{}
+	var order []*patchedFile
 	for _, p := range patchList {
 		if strings.TrimSpace(p.Path) == "" {
 			return protocol.NewError(protocol.InvalidLLMOutput, "patch path is empty", nil)
@@ -488,9 +526,15 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 			return err
 		}
 
+		relSlash = o.Spelling(relSlash)
 		var currentContent []byte
-		exists := false
-		if content, _, ok := o.stagedContent(relSlash); ok {
+		exists, foreign := false, o.foreignStaged(relSlash)
+		currentHash := func() string { return o.currentHash(relSlash) }
+		earlier := done[o.key(relSlash)]
+		if earlier != nil {
+			relSlash, currentContent, exists, foreign = earlier.path, []byte(earlier.content), true, earlier.foreign
+			currentHash = func() string { return earlier.hash }
+		} else if content, _, ok := o.stagedContent(relSlash); ok {
 			currentContent = []byte(content)
 			exists = true
 		} else {
@@ -503,7 +547,7 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 		}
 
 		if p.FileHash != "" {
-			current := o.currentHash(relSlash)
+			current := currentHash()
 			if current != "" && current != p.FileHash {
 				return protocol.NewError(protocol.StaleContent, relSlash+" changed since the version this patch's file_hash names — read it again and patch the new version", map[string]any{
 					"path":     relSlash,
@@ -528,11 +572,11 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 				return protocol.NewError(protocol.InvalidLLMOutput, reason, map[string]any{"path": relSlash})
 			}
 			if p.Conditions != nil {
-				if p.Conditions.MustNotExist && (o.fileExistsOnDisk(relSlash) || o.foreignStaged(relSlash)) {
+				if p.Conditions.MustNotExist && (o.fileExistsOnDisk(relSlash) || foreign) {
 					return protocol.NewError(protocol.AlreadyExists, relSlash+" already exists — to replace it pass the file_hash read returns instead of must_not_exist, or change part of it with file.search_replace", map[string]any{"path": relSlash})
 				}
 				if p.Conditions.FileHash != "" {
-					current := o.currentHash(relSlash)
+					current := currentHash()
 					if current != "" && current != p.Conditions.FileHash {
 						return protocol.NewError(protocol.StaleContent, relSlash+" changed since the version this write's file_hash names — read it again and pass the new file_hash", map[string]any{
 							"path":     relSlash,
@@ -552,11 +596,28 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 			return err
 		}
 
-		newHash := fsutil.ComputeSHA256(newContent)
-		foreign := p.Type != patches.TypeFileWriteAtomic && o.foreignStaged(relSlash)
-		if err := o.stageVersion(c, relSlash, string(newContent), newHash, foreign); err != nil {
+		content := string(newContent)
+		if earlier != nil {
+			err = c.checkResult(ctx, relSlash, earlier.content, content)
+		} else {
+			err = o.checkResult(ctx, c, relSlash, content)
+		}
+		if err == nil {
+			err = o.checkSyntax(relSlash, content)
+		}
+		if err != nil {
 			return err
 		}
+		if earlier == nil {
+			earlier = &patchedFile{path: relSlash}
+			done[o.key(relSlash)] = earlier
+			order = append(order, earlier)
+		}
+		earlier.content, earlier.hash = content, fsutil.ComputeSHA256(newContent)
+		earlier.foreign = foreign && p.Type != patches.TypeFileWriteAtomic
+	}
+	for _, f := range order {
+		o.putStaged(c, f.path, f.content, f.hash, f.foreign, nil)
 	}
 	return nil
 }
@@ -574,6 +635,7 @@ func (o *Overlay) ClearStaged() {
 func (o *Overlay) clearLocked() {
 	o.staged = make(map[string]*stagedFile)
 	o.removed, o.removedDirs = nil, nil
+	o.files.allDropped()
 }
 
 // HasStagedChanges reports whether any files are staged.
@@ -603,7 +665,7 @@ func (c *Client) CommitStagedPath(ctx context.Context, path string, backup bool)
 	if !ok {
 		return nil, nil
 	}
-	resp, err := c.ApplyOps(ctx, FSApplyOpsRequest{
+	resp, err := c.ApplyStagedOps(ctx, FSApplyOpsRequest{
 		Ops:    []ops.AnyOp{op},
 		DryRun: false,
 		Backup: backup,
@@ -661,6 +723,9 @@ type StagedSnapshot struct {
 	Carried bool
 	// Waited: an earlier turn's edit is in it, touched by this one or not.
 	Waited bool
+	// Rewritten: what the file held before the turn is not the version the edit
+	// was made against, which is the turn's own or somebody else's since.
+	Rewritten bool
 }
 
 // SnapshotStaged returns the overlay's own staged files, sorted by path — not
@@ -673,7 +738,8 @@ func (o *Overlay) SnapshotStaged() []StagedSnapshot {
 	defer o.mu.RUnlock()
 	out := make([]StagedSnapshot, 0, len(o.staged))
 	for _, sf := range o.staged {
-		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried, Waited: sf.waited})
+		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried, Waited: sf.waited,
+			Rewritten: o.rewrittenLocked(sf)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
@@ -701,6 +767,9 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 			carried:  f.Carried,
 			waited:   f.Carried || f.Waited,
 		}
+		if sf := o.staged[o.key(f.Path)]; !f.Carried {
+			o.noteResumedLocked(f, textState(sf.content, sf.hash), false)
+		}
 	}
 }
 
@@ -708,13 +777,32 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 // workspace, as write would: the staged hash is the content's. A command that
 // touched another agent's file (a formatter) does not make it this agent's
 // draft. read is the hash of the version the command found, "" for none: the
-// change was made to that one, whatever the file has become since.
-func (o *Overlay) StageFromCommand(c *Client, relSlash, content, read string) error {
+// change was made to that one, whatever the file has become since. A result the
+// client's CheckResult refuses is a *RefusedResult.
+func (o *Overlay) StageFromCommand(ctx context.Context, c *Client, relSlash, content, read string) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
 	if _, _, err := resolveForWrite(o.root, relSlash); err != nil {
 		return err
 	}
+	if err := o.CheckFromCommand(ctx, c, relSlash, content); err != nil {
+		return err
+	}
 	return o.stageChange(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash), &read)
 }
+
+// CheckFromCommand is the client's CheckResult about a file a command wrote.
+func (o *Overlay) CheckFromCommand(ctx context.Context, c *Client, relSlash, content string) *RefusedResult {
+	if err := o.checkResult(ctx, c, relSlash, content); err != nil {
+		return &RefusedResult{Err: err}
+	}
+	return nil
+}
+
+// RefusedResult is what CheckResult said of a file a command wrote.
+type RefusedResult struct{ Err error }
+
+func (e *RefusedResult) Error() string { return e.Err.Error() }
+
+func (e *RefusedResult) Unwrap() error { return e.Err }

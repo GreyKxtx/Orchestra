@@ -1,0 +1,29 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment: &environment
+      THUMBS_REDIS_URL: redis://redis:6379/0
+    volumes:
+      - pictures:/data
+    depends_on:
+      - redis
+
+  worker:
+    build: .
+    command: ["python", "-m", "thumbs.worker"]
+    environment: *environment
+    volumes:
+      - pictures:/data
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - jobs:/data
+
+volumes:
+  pictures:
+  jobs:

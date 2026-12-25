@@ -321,7 +321,7 @@ func (c *Core) SessionApplyPending(ctx context.Context, params SessionApplyPendi
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.tools.FSApplyOps(tools.WithTurn(ctx, turn), tools.FSApplyOpsRequest{
+	resp, err := c.tools.FSApplyStagedOps(tools.WithTurn(ctx, turn), tools.FSApplyOpsRequest{
 		Ops:    chosen,
 		Backup: params.Backup,
 	})

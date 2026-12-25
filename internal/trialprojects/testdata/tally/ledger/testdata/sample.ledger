@@ -1,0 +1,21 @@
+# The first days of March.
+2024-03-01 Pay
+    assets:bank        1 850.00
+    income:work
+
+2024-03-01 Rent
+    expenses:home        620.00
+    assets:bank
+
+2024-03-02 Market
+    expenses:food         34.15
+    assets:cash
+
+2024-03-03 Cash
+    assets:cash          100
+    assets:bank
+
+2024-03-04 Pharmacy and market
+    expenses:health       12.80
+    expenses:food          7.20
+    assets:cash

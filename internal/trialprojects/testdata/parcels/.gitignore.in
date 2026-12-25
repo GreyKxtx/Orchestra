@@ -1,0 +1,6 @@
+/parcels
+/bin/
+*.db
+*.db-shm
+*.db-wal
+.env

@@ -748,7 +748,7 @@ func (t *sessionTurn) finish(ctx context.Context) {
 
 	// turn_end fires for failed turns too: an audit or notification hook that
 	// only ever hears about successes reports a quiet day when the turn died.
-	c.fireLifecycleHook(ctx, hooks.EventTurnEnd, t.params.SessionID, turnEndPayload(t.res, t.runErr))
+	c.fireLifecycleHook(tools.WithTurn(ctx, t.turn), hooks.EventTurnEnd, t.params.SessionID, turnEndPayload(t.res, t.runErr))
 }
 
 // result is the turn's answer.

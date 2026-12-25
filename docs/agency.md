@@ -261,8 +261,9 @@ Lead возвращает в `task_result` JSON с `batch_workorders[]`. Ран�
   под теми же id, а задачи прерванного Lead'а он запустит сам.
 - **Записи рантайма** (`state.md`, `depts/*.md`, `decisions.md`,
   `contract/EPOCH.yaml`, `agency/**`) меняются только своими инструментами.
-  `write`, `edit`, удаление, переименование и `final.patches` на них
-  отклоняются в любом режиме (`plan.IsRuntimeOwnedPath`).
+  `write`, `edit`, `ast_rename`, удаление, переименование и `final.patches` на
+  них отклоняются в любом режиме (`plan.BuiltinRecords`; что ещё в этом списке
+  и где его граница — `docs/security.md`).
 
 Чего пока нет:
 
@@ -299,7 +300,7 @@ Lead возвращает в `task_result` JSON с `batch_workorders[]`. Ран�
 | Сообщения, входящие, переписка, board, wait-many | `internal/tasks/agency_runner.go` |
 | Раздача `batch_workorders[]` | `internal/tasks/batch_relay.go` |
 | Проверка объединения правок | `internal/tasks/integration_verify.go` |
-| Проверка воркера в тени / через overlay | `internal/tasks/worker_verify.go` (`VerifyWorkerOutcome`, `verifyStagedGo`), `internal/tools/shadow.go` (`Runner.VerificationRoot`) |
+| Проверка воркера в тени / через overlay | `internal/tasks/worker_verify.go` (`VerifyWorkerOutcome`, `verifyStagedGo`), запуск самих проверок — `internal/verify`, `internal/tools/shadow.go` (`Runner.VerificationRoot`) |
 | Инструменты и блок `<available_agents>` в агенте | `internal/agent/agency.go` |
 | Схемы инструментов | `internal/tools/task/registry.go` |
 | Роль Scout | `internal/prompt/files/scout.txt` |

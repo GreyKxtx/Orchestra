@@ -1,0 +1,73 @@
+:root {
+  --ink: #1f2a22;
+  --paper: #f6f8f4;
+  --line: #c8d2c6;
+  --fine: #2f7d4a;
+  --warn: #a86a00;
+  --alarm: #b3261e;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 900px;
+  padding: 16px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 16px/1.4 system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+#sensors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.sensor {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--line);
+  border-left-width: 6px;
+  border-radius: 6px;
+}
+
+.sensor[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+}
+
+.sensor.fine {
+  border-left-color: var(--fine);
+}
+
+.sensor.warn {
+  border-left-color: var(--warn);
+}
+
+.sensor.alarm {
+  border-left-color: var(--alarm);
+}
+
+#chart {
+  width: 100%;
+  border: 1px solid var(--line);
+}
+
+#chart .line {
+  fill: none;
+  stroke: var(--fine);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}

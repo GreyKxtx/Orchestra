@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light dark;
+  --paper: #fffdf8;
+  --ink: #2b2620;
+  --muted: #6f675c;
+  --line: #ddd5c7;
+  --accent: #a8401f;
+  --accent-ink: #ffffff;
+  --radius: 8px;
+  --gap: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1d1a17;
+    --ink: #efe8dd;
+    --muted: #a89f92;
+    --line: #3b352e;
+    --accent: #e58a63;
+    --accent-ink: #1d1a17;
+  }
+}

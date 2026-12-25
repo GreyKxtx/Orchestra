@@ -1,0 +1,20 @@
+[project]
+name = "thumbs"
+version = "0.3.0"
+description = "Makes small copies of pictures"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0",
+    "gunicorn>=22.0",
+    "pillow>=10.3",
+    "redis>=5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

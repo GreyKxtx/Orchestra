@@ -34,6 +34,12 @@ func (m mcpWaits) Call(ctx context.Context, name string, input json.RawMessage) 
 	return out, err
 }
 
+// ReadOnly passes on what the server says of the tool, for Turn.Changes.
+func (m mcpWaits) ReadOnly(name string) bool {
+	ro, ok := m.next.(interface{ ReadOnly(string) bool })
+	return ok && ro.ReadOnly(name)
+}
+
 // mcpPrompt is a question of a server's before the person.
 type mcpPrompt struct {
 	cancel context.CancelFunc

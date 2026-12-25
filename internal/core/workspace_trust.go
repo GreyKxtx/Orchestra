@@ -70,8 +70,9 @@ func (c *Core) WorkspaceTrust(ctx context.Context, p WorkspaceTrustParams) (*Wor
 		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
 	}
 	c.publishSamplingTarget()
+	c.refreshRecords()
 	c.applyEmbedRuntime()
-	c.noteConfigMTime()
+	c.noteConfigFiles()
 	st, err := app.TrustStatus(path)
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)

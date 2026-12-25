@@ -1,0 +1,251 @@
+# 2025-02-03T10:12:00 backend | Parcels over HTTP, kept in SQLite
++ go.mod
++ go.sum
++ .gitignore
++ README.md
++ Makefile
++ cmd/parcels/main.go
++ internal/config/config.go
++ internal/parcel/parcel.go
++ internal/store/store.go
++ internal/store/migrate.go
++ internal/store/migrations/001_parcels.sql
++ internal/store/parcels.go
++ internal/api/server.go
++ internal/api/respond.go
++ internal/api/parcels.go
+# 2025-02-04T16:40:00 backend | Tests for the states of a parcel
++ internal/parcel/parcel_test.go
+# 2025-02-06T09:05:00 ops | Run the tests on every pull request
++ .github/workflows/test.yml
+# 2025-02-10T14:22:00 backend | Couriers
++ internal/store/couriers.go
++ internal/api/couriers.go
+~ internal/api/server.go
+<
+	return mux
+=
+	mux.HandleFunc("GET /couriers", s.listCouriers)
+	mux.HandleFunc("POST /couriers", s.addCourier)
+	return mux
+>
+# 2025-02-11T11:31:00 backend | Ask for a key, and log requests
++ internal/api/middleware.go
+~ internal/api/server.go
+<
+	return mux
+=
+	return logged(log, withKey(apiKey, mux))
+>
+~ internal/config/config.go
+<
+	return cfg, nil
+}
+
+func or
+=
+	if cfg.APIKey == "" {
+		return Config{}, errors.New("PARCELS_API_KEY is not set")
+	}
+	return cfg, nil
+}
+
+func or
+>
+# 2025-02-13T10:48:00 backend | Test the API from end to end
++ internal/api/api_test.go
+# 2025-02-19T15:10:00 backend | Keep the way of a parcel
++ internal/store/migrations/002_events.sql
+~ internal/store/parcels.go
+<
+		if p.ID, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		return nil
+=
+		if p.ID, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		return addEvent(ctx, tx, p)
+>
+~ internal/store/parcels.go
+<
+		return nil
+	})
+	return p, err
+}
+
+// Events
+=
+		return addEvent(ctx, tx, p)
+	})
+	return p, err
+}
+
+// Events
+>
+# 2025-02-24T13:02:00 backend | Fix: two parcels with one number gave a server error
+~ internal/store/parcels.go
+<
+		if err != nil {
+			return err
+		}
+		if p.ID
+=
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				return ErrDuplicate
+			}
+			return err
+		}
+		if p.ID
+>
+~ internal/api/respond.go
+<
+	case errors.Is(err, parcel.ErrState):
+=
+	case errors.Is(err, store.ErrDuplicate), errors.Is(err, parcel.ErrState):
+>
+# 2025-03-03T09:30:00 backend | Tell the shop about changes by a webhook
++ internal/notify/webhook.go
+~ cmd/parcels/main.go
+<
+	server := &http.Server{
+=
+	hook := notify.New(cfg.WebhookURL, log)
+	defer hook.Close()
+
+	server := &http.Server{
+>
+~ internal/config/config.go
+<
+	return cfg, nil
+}
+
+func or
+=
+	if cfg.WebhookURL != "" {
+		if u, err := url.Parse(cfg.WebhookURL); err != nil || u.Host == "" {
+			return Config{}, fmt.Errorf("PARCELS_WEBHOOK_URL is not an address: %q", cfg.WebhookURL)
+		}
+	}
+	return cfg, nil
+}
+
+func or
+>
+@ v0.1.0
+# 2025-03-05T17:44:00 backend | Fix: a slow shop held up every request
+~ internal/notify/webhook.go
+<
+// Changed puts a parcel into the queue.
+func (w *Webhook) Changed(p parcel.Parcel) {
+	if w.url == "" {
+		return
+	}
+	w.queue <- p
+}
+=
+// Changed puts a parcel into the queue. It does not wait: when the shop is too
+// slow the change is dropped and written to the log.
+func (w *Webhook) Changed(p parcel.Parcel) {
+	if w.url == "" {
+		return
+	}
+	select {
+	case w.queue <- p:
+	default:
+		w.log.Warn("webhook queue is full", "parcel", p.Number, "state", p.State)
+	}
+}
+>
+# 2025-03-06T10:15:00 backend | Test that the webhook tries again
++ internal/notify/webhook_test.go
+# 2025-03-12T12:20:00 ops | An example of the settings
++ config.example.env
+~ README.md
+<
+```bash
+make run
+```
+=
+```bash
+cp config.example.env .env
+make run
+```
+>
+# 2025-03-20T14:55:00 backend | Lists of parcels come in pages
+~ internal/store/parcels.go
+<
+	query := "SELECT "
+=
+	if f.Before != 0 {
+		where, args = append(where, "id < ?"), append(args, f.Before)
+	}
+	query := "SELECT "
+>
+~ internal/api/parcels.go
+<
+	list, err := s.db.Parcels(r.Context(), f)
+=
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "limit must be a positive number")
+			return
+		}
+		f.Limit = min(n, maxPage)
+	}
+	list, err := s.db.Parcels(r.Context(), f)
+>
+# 2025-03-21T09:12:00 backend | Describe the calls
++ docs/api.md
+~ README.md
+<
+make test
+```
+=
+make test
+```
+
+The calls are described in [docs/api.md](docs/api.md).
+>
+# 2025-04-02T11:03:00 backend | Fix: a parcel that came back kept its courier
+~ internal/parcel/parcel.go
+<
+			p.UpdatedAt = at
+=
+			p.UpdatedAt = at
+			if to == Sorted {
+				p.CourierID = 0
+			}
+>
+~ internal/parcel/parcel_test.go
+<
+func TestValidate(
+=
+func TestMoveBackToSortedDropsTheCourier(t *testing.T) {
+	got, err := Parcel{State: OnTheWay, CourierID: 7}.Move(Sorted, time.Now())
+	if err != nil || got.CourierID != 0 {
+		t.Errorf("courier %d, %v", got.CourierID, err)
+	}
+}
+
+func TestValidate(
+>
+@ v0.2.0
+# 2025-04-15T16:18:00 ops | Close connections that stay idle
+~ cmd/parcels/main.go
+<
+		ReadHeaderTimeout: 5 * time.Second,
+=
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       time.Minute,
+>
+# 2025-04-28T10:37:00 backend | Couriers show how many parcels they carry
+~ docs/api.md
+<
+| `GET /couriers` | Couriers |
+=
+| `GET /couriers` | Couriers, with the number of parcels each has with them |
+>

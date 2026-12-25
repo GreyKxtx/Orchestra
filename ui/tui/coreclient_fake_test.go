@@ -47,6 +47,7 @@ type fakeCore struct {
 	permAnswers           []fakePermAnswer
 	questionAnswers       []fakeQuestionAnswer
 	ruleSuggestionAnswers []fakeRuleSuggestionAnswer
+	ruleSuggestionErr     error
 
 	// resumableTurnID is what session.start of a reopened session names.
 	resumableTurnID string
@@ -284,7 +285,7 @@ func (f *fakeCore) RespondRuleSuggestion(_ context.Context, accept bool, s rpccl
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ruleSuggestionAnswers = append(f.ruleSuggestionAnswers, fakeRuleSuggestionAnswer{Accept: accept, Sug: s})
-	return nil
+	return f.ruleSuggestionErr
 }
 
 // snapshot helpers (lock once, copy out).
