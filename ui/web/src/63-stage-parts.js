@@ -178,7 +178,7 @@
     const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
 
     function statsInto(node, stats) {
-      const html = diffStatsHtml(stats);
+      const html = stats ? diffStatsHtml(stats) : "";
       if (node.dataset.html !== html) {
         node.dataset.html = html;
         node.innerHTML = html;

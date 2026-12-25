@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callOutcome, diffOn, diffRows, diffStats } from "./testing/diffTools";
+import { callOutcome, diffOn, diffRows, diffStats, wordMarks } from "./testing/diffTools";
 
 const a = { path: "src/a/same.txt", before: "", after: "a\n" };
 const b = { path: "src/b/same.txt", before: "", after: "b\n" };
@@ -63,4 +63,34 @@ test("how a call ended is read from its result", () => {
   assert.equal(callOutcome(""), "ok");
   // Output that merely starts with the word is not a failure.
   assert.equal(callOutcome("errors.go:12: return err"), "ok");
+});
+
+// Each line against each: twenty thousand rewritten lines took the window and
+// gigabytes of memory with them. diffTools.ts gives a call three seconds.
+test("a very long difference is aligned at a bounded cost, and loses no line", () => {
+  const lines = (n: number, word: string) => Array.from({ length: n }, (_, i) => (i % 500 === 250 ? "kept " + i : word + " " + i));
+  const [before, after] = [lines(20000, "old"), lines(20000, "new")];
+  const rows = diffRows(before.join("\n") + "\n", after.join("\n") + "\n");
+  assert.deepEqual(rows.filter((r) => r.type !== "add").map((r) => r.left), before);
+  assert.deepEqual(rows.filter((r) => r.type !== "del").map((r) => r.right), after);
+  assert.equal(rows.filter((r) => r.type === "same").length, 40, "the lines both sides have are found");
+});
+
+test("the rows of a small difference go as they always did: the old line, then the new", () => {
+  const types = (a: string, b: string) => diffRows(a, b).map((r) => r.type).join(" ");
+  assert.equal(types("a\nb\nc\n", "a\nB\nc\n"), "same del add same");
+  assert.equal(types("a\nb\nc\nd\n", "a\nc\nx\nd\n"), "same del same add same");
+  assert.equal(types("", ""), "");
+});
+
+test("inside a replaced line the changed words are marked, and only where that says something", () => {
+  const cut = (s: string, at: [number, number][]) => at.map(([from, to]) => s.slice(from, to));
+  const [a, b] = ["  const total = price * 2;", "  const total = cost * 2;"];
+  const m = wordMarks(a, b);
+  assert.deepEqual(cut(a, m!.left), ["price"]);
+  assert.deepEqual(cut(b, m!.right), ["cost"]);
+  const ru = wordMarks("Ждут решения: два файла", "Ждут решения: три файла");
+  assert.deepEqual(ru, { left: [[14, 17]], right: [[14, 17]] });
+  assert.equal(wordMarks("return nil", "for i := range list {"), null, "nothing in common");
+  assert.equal(wordMarks("a ".repeat(300), "a ".repeat(299) + "b"), null, "too long to compare");
 });

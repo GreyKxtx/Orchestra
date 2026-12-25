@@ -136,10 +136,10 @@
 .traj-panel:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
   .tool-block.st-done:not(.tool-failed) .tool-icon { animation:desk-settle .24s ease-out; }
   .tool-block.st-done .diff-preview-card { animation:desk-arrive .22s ease-out; }
-  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(-n+18) { animation:desk-diff .15s ease-out backwards; }
-  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(n+2):nth-child(-n+18) { animation-delay:30ms; }
-  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(n+5):nth-child(-n+18) { animation-delay:65ms; }
-  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(n+9):nth-child(-n+18) { animation-delay:100ms; }
+  .tool-block.st-done :is(.add,.del):nth-child(-n+18) { animation:desk-diff .15s ease-out backwards; }
+  .tool-block.st-done :is(.add,.del):nth-child(n+2):nth-child(-n+18) { animation-delay:30ms; }
+  .tool-block.st-done :is(.add,.del):nth-child(n+5):nth-child(-n+18) { animation-delay:65ms; }
+  .tool-block.st-done :is(.add,.del):nth-child(n+9):nth-child(-n+18) { animation-delay:100ms; }
   .tool-head { transition:background-color .14s,color .14s; }
 }
 #messages :is(.msg.user,.msg.assistant,.turn-text,.turn-text.md-body,.user-text,.md-body p) { font-size:15px; line-height:1.62; }
