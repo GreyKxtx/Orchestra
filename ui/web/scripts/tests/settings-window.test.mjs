@@ -1437,6 +1437,22 @@ test("the history is searched, opened, and forgotten row by row", () => {
   assert.match(w.one('[data-page="browser"]').textContent, /No pages/);
 });
 
+test("clearing the history asks once and gives the focus back, done or not", () => {
+  const w = browserWindow();
+  w.one('[data-act="browserHistory"]').click();
+  const go = () => w.one('[data-act="browserHistoryClear"]');
+  for (const ok of [true, false]) {
+    go().click();
+    w.one("[data-yes]").click();
+    const sent = w.last("browser");
+    assert.deepEqual(sent, { type: "browser", act: "clear", kinds: ["history"], hours: 0, rid: sent.rid });
+    assert.ok(go().disabled);
+    w.settle("browser", ok, "busy");
+    assert.ok(w.document.activeElement === go());
+  }
+  assert.match(w.one('[data-page="browser"]').textContent, /Could not clear.*busy/);
+});
+
 test("in a plain browser the page says what needs the application", () => {
   const w = browserWindow({ desktop: false, can: null });
   const page = w.one('[data-page="browser"]');
