@@ -99,11 +99,17 @@ func TestPlanExit_ApprovedPlanRunsTheBuildTurnAndTheChangeLands(t *testing.T) {
 	client := &planThenBuildLLM{}
 	asker := &approvingAsker{answer: "Yes, switch to build"}
 
+	var reported string
 	opts := Options{
 		Mode:          ModePlan,
 		MaxSteps:      8,
 		Apply:         true,
 		QuestionAsker: asker,
+		OnEvent: func(ev AgentEvent) {
+			if ev.Stream.Kind == llm.StreamEventToolCallCompleted && ev.Stream.ToolCallName == "plan_exit" {
+				reported = ev.Stream.Content
+			}
+		},
 	}
 	ag, err := New(client, v, tr, opts)
 	if err != nil {
@@ -118,6 +124,10 @@ func TestPlanExit_ApprovedPlanRunsTheBuildTurnAndTheChangeLands(t *testing.T) {
 	}
 	if asker.asked != 1 {
 		t.Errorf("plan_exit must ask exactly once, asked %d times", asker.asked)
+	}
+	// The chat shows from it what the person answered.
+	if !strings.Contains(reported, `"status":"switched"`) {
+		t.Errorf("the approved call is reported to the client as %q", reported)
 	}
 
 	_, merged, err := ContinueInSwitchedMode(context.Background(), client, v, tr, opts, hist, res, nil)

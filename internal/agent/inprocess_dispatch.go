@@ -130,7 +130,7 @@ func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, 
 	res := t.run(a, context.WithValue(ctx, taintHandoffKey{}, handoff), c)
 	content := res.reply
 	switch {
-	case res.early != nil:
+	case res.early != nil && res.early.SubtaskResult != "":
 		content = res.early.SubtaskResult
 	case content == "" && res.err != nil:
 		content = formatToolErrorJSON(c.name, c.input, res.err)
