@@ -329,6 +329,9 @@ func (in *inspection) manager(at place, name string, args []string, everywhere b
 			guess = guess || !given && !named
 		}
 	}
+	if !npm {
+		in.managerSetup(name, at.dir) // whatever it is told to do
+	}
 	if guess {
 		in.guessed(at, name, append(rest, extra...))
 		return
@@ -369,7 +372,7 @@ func (in *inspection) manager(at place, name string, args []string, everywhere b
 	case loadWords[first]:
 		in.refuse(Loads, name+" "+first)
 	case name == "bun" && (first == "test" || first == "build"):
-		in.managerSetup(name, at.dir) // its own, whatever the scripts are called
+		// Its own, whatever the scripts are called.
 	case ownScripts[first] != "" && (npm || name == "pnpm" || first[0] != 't' || first == "test"): // "yarn t" is a script t
 		in.script(at, name, ownScripts[first], after, everywhere, false)
 	case npm:
@@ -391,7 +394,6 @@ func (in *inspection) runScript(at place, manager, name string, extra []string, 
 	if manager != "npm" && !everywhere && !at.lost && !pattern && name != "" && !servesOrShips(name) {
 		p := in.t.readPackage(in.nearest(at.dir))
 		if strings.TrimSpace(p.Scripts[name]) == "" && in.hasTool(at, name) {
-			in.managerSetup(manager, at.dir)
 			in.program(at, programName(name), extra, nil)
 			return
 		}

@@ -39,7 +39,9 @@ func isCheck(kind projectdoc.CommandKind) bool {
 // row's name in either language or by its kind, one command a line. Only the
 // exit code of such a command is read. The cover run keeps the options of the
 // document's tests. The rows for work, a demo and production give nothing, and
-// what they name is taken off the list wherever else it stands.
+// what they name is taken off the list wherever else it stands. A check of the
+// table in known.go that leaves nothing behind stays, and LeftOut names the
+// rest of its line.
 //
 // A row that is written takes the place of the found ones also when it names
 // no command, or one that may not run as a check: that is said in LeftOut, and
@@ -114,6 +116,12 @@ func (t *tree) withDoc(found List, lines map[string]string) (List, error) {
 	for _, c := range list {
 		if why, ok := t.inspect(&c); ok {
 			out.Commands = append(out.Commands, c)
+			for _, rest := range t.rests[c.asWords()] {
+				l := LeftOut{Text: shown(rest), Note: Note{Reason: NotACheck}}
+				if !slices.Contains(out.LeftOut, l) {
+					out.LeftOut = append(out.LeftOut, l)
+				}
+			}
 		} else {
 			out.LeftOut = append(out.LeftOut, c.leftOut(why))
 		}

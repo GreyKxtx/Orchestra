@@ -189,11 +189,21 @@ func (in *inspection) call(dir, manager, name string, extra []string) {
 	if in.collect {
 		return
 	}
+	if in.active[id] {
+		in.doubt(RunsItself, name)
+		return
+	}
 	with := id + "\x00" + strings.Join(extra, "\x00")
 	if in.called[with] {
 		return
 	}
 	in.called[with] = true
+	in.active[id] = true
+	in.within = append(in.within, dir)
+	defer func() {
+		delete(in.active, id)
+		in.within = in.within[:len(in.within)-1]
+	}()
 	in.body(dir, "pre"+name, nil)
 	in.body(dir, name, extra)
 	in.body(dir, "post"+name, nil)

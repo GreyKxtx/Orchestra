@@ -8,8 +8,15 @@
 // covers.
 //
 // Consent covers the words and the files they name, not the project's code: a
-// test runs what the project holds, installed packages too, and whoever asks
-// says so.
+// test runs what the project holds, installed packages too, and a tool follows
+// its own settings, which are not looked at here (pytest.ini, .golangci.yml,
+// "jest" in package.json). Whoever asks says so; Besides has it command by
+// command.
+//
+// Whoever runs a command sets NoDefaultCurrentDirectoryInExePath=1 in its
+// environment: without it Windows looks for a program in the project's folder
+// before anywhere else. A file that would be found so is a doubt here, but it
+// may come after the list was made.
 package commands
 
 import (
@@ -68,7 +75,8 @@ type Command struct {
 	// the key and is not shown.
 	Files []File `json:"files,omitempty"`
 	// Hidden: it runs something whose words stand neither in Line nor in
-	// Script — a Makefile, a script file, another program's tasks.
+	// Script — a Makefile, a script file, another program's tasks, an install
+	// that comes first.
 	Hidden bool `json:"hidden,omitempty"`
 	// Known: every word of it and of the scripts behind it has a rule here, out
 	// of a short list of programs (known.go), and every file of the project it
@@ -76,6 +84,9 @@ type Command struct {
 	Known bool `json:"known,omitempty"`
 	// Doubts say why it is not Known, the first few of them.
 	Doubts []Note `json:"doubts,omitempty"`
+	// Besides is what may run or choose what runs beside the words shown. A
+	// person is told of it with the command; it is in the key.
+	Besides []Note `json:"besides,omitempty"`
 
 	raw string // a print of the scripts as they are, and of the ones Script cannot tell
 }
@@ -129,6 +140,15 @@ const (
 	Variable       Reason = "variable"
 	Setup          Reason = "manager_setup"
 	UnreadFile     Reason = "unread_file"
+	RunsItself     Reason = "runs_itself" // a script that comes back to itself: it may never end
+	MayInstall     Reason = "may_install" // its manager may install the packages first; one of Besides too
+)
+
+// What Besides tells of.
+const (
+	InstallScript Reason = "install_script" // a script an install runs, with its words
+	ManagerHook   Reason = "manager_hook"   // a file whose code the manager runs
+	ToolSettings  Reason = "tool_settings"  // the tool follows its own settings in the project, which are not looked at
 )
 
 // File is one file behind a command.
@@ -193,6 +213,10 @@ func Key(list []Command) string {
 		put(string(c.Kind), c.Line, c.Program, c.Dir, c.raw, strconv.FormatBool(c.Hidden), strconv.FormatBool(c.Known))
 		put(c.Args...)
 		put(c.Script...)
+		for _, b := range c.Besides {
+			put(string(b.Reason), b.Detail)
+		}
+		put(strconv.Itoa(len(c.Besides)))
 		put(strconv.Itoa(len(c.Files)))
 		for _, f := range c.Files {
 			put(f.Path, f.Sum, strconv.FormatBool(f.Unread))

@@ -55,6 +55,9 @@ func TestCommands_TheScriptOfTheVeryFolder(t *testing.T) {
 		"pnpm -C web run lint":        nil,
 		"npm -s run lint":             nil,
 		"npm run lint -- --fix":       nil,
+		"pnpm run lint":               {"eslint"},
+		"cd web && yarn run lint":     {"web lint"},
+		"cd web && bun run lint":      {"web lint"},
 		"npm run lint --fix":          nil,
 		"npm t":                       nil,
 		"yarn lint":                   nil,
@@ -147,7 +150,7 @@ func TestCommand_IsUnsure(t *testing.T) {
 	for line, want := range map[string]Reason{
 		// They are not read, nor is what they call.
 		"make test": UnknownProgram, "just test": UnknownProgram, "just web/test": UnknownProgram, "node scripts/t.js": UnknownProgram, "node @scripts/t.js": UnknownProgram, "python tools/check.py": UnknownProgram,
-		"sh scripts/t.sh": UnknownProgram, "bash -eu scripts/t.sh": UnknownProgram, "./scripts/t.sh a": UnknownProgram, "scripts/run": UnknownProgram, "node node_modules/typescript/bin/tsc --noEmit": UnknownProgram,
+		"sh scripts/t.sh": UnknownProgram, "bash -eu scripts/t.sh": UnknownProgram, "./scripts/t.sh a": UnknownProgram, "scripts/run": UnknownProgram, "node node_modules/typescript/bin/tsc": UnknownProgram,
 		"make -j -C ../other test": UnknownProgram, "make -C tools -f x.mk test": UnknownProgram, "make SHELL:=./evil test": UnknownProgram, "make -f gone.mk test": UnreadFile,
 		"node -e 1": UnknownProgram, "node": UnknownProgram, "python -m tools.check": UnknownProgram, "deno task unit": UnknownProgram, "wireit": UnknownProgram, "nx test app": AnyPackage, "turbo run unit": AnyPackage,
 		"call scripts/b": UnknownProgram, "scripts/b": UnknownProgram, "whatever": UnknownProgram, "/usr/bin/go test ./...": UnknownProgram, "cargo test": UnknownProgram, "node_modules/.bin/jest": UnknownProgram, "true": UnknownProgram,
@@ -327,6 +330,207 @@ func TestCommand_OneForeignWordInAnyPlaceIsUnsure(t *testing.T) {
 	}
 	if tried < 10_000 {
 		t.Errorf("only %d were tried", tried)
+	}
+}
+
+// How a listed program is started is a matter of the folders too.
+func TestCommand_NothingRunsInThePlaceOfAListedProgram(t *testing.T) {
+	for program := range forms {
+		if program == "cd" {
+			continue
+		}
+		c := knownForms(t)[program][0]
+		fs := func() files {
+			return files{"go.mod": goMod, "go.work": "go 1.26\nuse .\n", "go.sum": "", "pytest.ini": "[pytest]\n", "ruff.toml": "", program + ".config.js": "", "package.json": pkg("unit", "jest", "test", "true"), "web/x.go": "package web\n"}
+		}
+		is := func(what string, fs files, unsure bool) {
+			t.Helper()
+			tr, err := readTree(context.Background(), project(t, fs))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := c
+			if _, ok := tr.inspect(&got); !ok || got.Unsure() != unsure {
+				t.Errorf("%s with %s: unsure %v, %v", program, what, got.Unsure(), got.Doubts)
+			}
+		}
+		is("nothing", fs(), false)
+		for _, name := range []string{program + ".py", program + ".zz", program, strings.ToUpper(program) + ".PyW", program + ".py/x"} {
+			with := fs()
+			with[name] = ""
+			is(name, with, true)
+		}
+	}
+	// A script finds the programs of the packages first, from its folder up.
+	base := files{"go.mod": goMod, "package.json": "{}", "node_modules/.bin/jest": "", "node_modules/.bin/jest.cmd": "", "node_modules/.bin/jest.ps1": "", "web/package.json": pkg("test", "jest", "build", "go vet")}
+	for name, unsure := range map[string]bool{"x": false, "web/node_modules/.bin/jest.py": true, "web/node_modules/.bin/x": false, "node_modules/.bin/jest.py": true, "web/jest.pyw": true, "jest.py": false} {
+		fs := files{name: ""}
+		for k, v := range base {
+			fs[k] = v
+		}
+		if c := one(t, project(t, fs), "cd web && npm test"); c.Unsure() != unsure {
+			t.Errorf("%s: %v", name, c.Doubts)
+		}
+	}
+	for _, name := range []string{"web/node_modules/.bin/go", "node_modules/.bin/go.cmd", "node_modules/.bin/npm"} {
+		fs := files{name: "", "web/package.json": pkg("test", "go vet && npm run x", "x", "jest"), "go.mod": goMod, "package.json": "{}"}
+		if c := one(t, project(t, fs), "cd web && npm test"); !c.Unsure() {
+			t.Errorf("%s is not said", name)
+		}
+	}
+}
+
+// pnpm and its like may install first: all that runs then is told, and is in
+// the key.
+func TestCommand_WhatAManagerRunsBesides(t *testing.T) {
+	locks := map[string]string{"pnpm": "pnpm-lock.yaml", "yarn": "yarn.lock", "bun": "bun.lock"}
+	for manager, lock := range locks {
+		fs := files{
+			"package.json": `{"workspaces": ["web", "api"], "scripts": {"postinstall": "./root.sh", "test": "x"}}`, "root.sh": "1", ".pnpmfile.cjs": "1", lock: "",
+			"web/package.json": pkg("unit", "jest", "preinstall", "./evil.sh", "prepare", "npm run gen", "gen", "node gen.js", "install", "npm run deploy", "deploy", "./up"), "web/evil.sh": "1", "web/gen.js": "1",
+			"api/package.json": pkg("install", "node-gyp rebuild"), "other/package.json": pkg("install", "none of it"),
+		}
+		root := project(t, fs)
+		line := "cd web && " + manager + " run unit"
+		c := one(t, root, line)
+		var told []string
+		for _, b := range c.Besides {
+			told = append(told, string(b.Reason)+" "+b.Detail)
+		}
+		want := []string{"may_install " + manager, "tool_settings jest", "install_script web/package.json, preinstall: ./evil.sh", "install_script web/package.json, install: npm run deploy", "install_script web/package.json, prepare: npm run gen",
+			"install_script package.json, postinstall: ./root.sh", "install_script api/package.json, install: node-gyp rebuild"}
+		if manager == "pnpm" {
+			want = append(want, "manager_hook .pnpmfile.cjs")
+		}
+		slices.Sort(told)
+		slices.Sort(want)
+		same(t, manager, told, want)
+		if !c.Unsure() || !slices.Contains(reasons(c.Doubts), string(MayInstall)) || !slices.Equal(c.Script, []string{"jest"}) {
+			t.Errorf("%s: script %q, doubts %v", manager, c.Script, c.Doubts)
+		}
+		key := Key([]Command{c})
+		for name, text := range map[string]string{"web/evil.sh": "2", "root.sh": "2", ".pnpmfile.cjs": "2", "web/gen.js": "2", "api/package.json": pkg("install", "y")} {
+			if manager != "pnpm" && name == ".pnpmfile.cjs" {
+				continue
+			}
+			write(t, root, name, text)
+			next := Key([]Command{one(t, root, line)})
+			if next == key {
+				t.Errorf("%s: %s is another, and the key is the same", manager, name)
+			}
+			key = next
+		}
+		for _, line := range []string{manager + " test", manager + " --foo=1 run test", manager + " -r run unit", manager + " exec jest"} {
+			fs["node_modules/.bin/jest"] = ""
+			if c := one(t, project(t, fs), line); !c.Unsure() || !slices.Contains(c.Besides, Note{InstallScript, "package.json, postinstall: ./root.sh"}) {
+				t.Errorf("%s: %+v", line, c.Besides)
+			}
+		}
+	}
+	if c := one(t, project(t, files{"package.json": pkg("test", "jest", "preinstall", "./x"), ".pnpmfile.cjs": ""}), "npm test"); c.Unsure() || !slices.Equal(c.Besides, []Note{{ToolSettings, "jest"}}) {
+		t.Errorf("npm: %+v", c)
+	}
+}
+
+// What stands in for a tool runs the version these files name, or a place.
+func TestCommand_AFileThatChoosesTheVersionOfATool(t *testing.T) {
+	for _, tc := range []struct {
+		file, text string
+		known      bool
+	}{
+		{".tool-versions", "# ours\nnodejs 22.1.0 20.0.0\ngolang 1.26 # x\n", true}, {".tool-versions", "nodejs path:./x\n", false}, {".tool-versions", "nodejs ref:main\n", false},
+		{"mise.toml", "[tools]\nnode = \"22\"\n", true}, {"mise.toml", "[tools]\nnode = \"path:./x\"\n", false}, {"mise.toml", "[env]\n_.path = \"./x\"\n", false}, {".mise.local.toml", "[env]\n", false},
+		{".config/mise.toml", "[env]\n", false}, {".config/mise/config.toml", "", false}, {"mise/config.toml", "", false}, {"mise/x.go", "", true}, {".mise/config.toml", "", false},
+		{".nvmrc", "v22.1.0\n", true}, {".nvmrc", "lts/jod\n", true}, {".nvmrc", "./x\n", false}, {".node-version", "22\n", true}, {".node-version", "../x\n", false}, {".prototools", "node = \"22\"\n", true}, {".prototools", "[plugins]\nx = \"file://./x\"\n", false},
+	} {
+		fs := files{"package.json": "{}", "web/package.json": pkg("test", "jest"), tc.file: tc.text}
+		c := one(t, project(t, fs), "cd web && npm test")
+		if c.Unsure() == tc.known || !strings.HasPrefix(tc.file, "mise/x") && !slices.ContainsFunc(c.Files, func(f File) bool { return f.Path == tc.file }) {
+			t.Errorf("%s %q: %v, %v", tc.file, tc.text, c.Doubts, c.Files)
+		}
+	}
+	for file, unsure := range map[string]bool{".go-version": true, ".nvmrc": false, ".tool-versions": true} {
+		if c := one(t, project(t, files{"go.mod": goMod, file: "x ./y"}), "go vet"); c.Unsure() != unsure {
+			t.Errorf("go with %s: %v", file, c.Doubts)
+		}
+	}
+}
+
+func TestCommand_AScriptThatComesBackToItself(t *testing.T) {
+	for _, scripts := range [][]string{{"test", "npm run test"}, {"test", "npm run a", "a", "npm run b", "b", "npm test"}, {"test", "jest", "pretest", "npm test"}, {"test", "npm run a && npm run b", "a", "jest", "b", "npm run a && npm run test"}} {
+		if c := one(t, project(t, files{"package.json": pkg(scripts...)}), "npm test"); !c.Unsure() || !slices.Contains(reasons(c.Doubts), string(RunsItself)) {
+			t.Errorf("%q: %v", scripts, c.Doubts)
+		}
+	}
+	if c := one(t, project(t, files{"package.json": pkg("test", "npm run a && npm run b && npm run a", "a", "jest", "b", "npm run a")}), "npm test"); c.Unsure() {
+		t.Errorf("twice is no circle: %v", c.Doubts)
+	}
+}
+
+// The one command with node that is known is the one Detect makes, looked up
+// again.
+func TestCommand_TheTypeCheckOfDetect(t *testing.T) {
+	const ts = "node_modules/typescript/bin/tsc"
+	fs := files{"tsconfig.json": "{}", "web/tsconfig.json": "{}", ts: "", "x/" + ts: "", "web/x.js": ""}
+	root := project(t, fs)
+	found := detect(t, root)
+	if len(found) != 2 || found[0].Unsure() || found[1].Unsure() || found[0].Hidden || !slices.Equal(found[0].Besides, []Note{{ToolSettings, "tsc"}}) {
+		t.Errorf("%+v", found)
+	}
+	for _, words := range [][]string{
+		{"node", ts}, {"node", "--noEmit", ts}, {"node", ts, "--noEmit", "--noEmit"}, {"node", ts, "--noemit"}, {"node", "./" + ts, "--noEmit"}, {"node", "x/" + ts, "--noEmit"}, {"node", "web/x.js", "--noEmit"}, {"node", "", "--noEmit"},
+		{"node", "../" + ts, "--noEmit"}, {"nodejs", ts, "--noEmit"}, {"node.exe", ts, "--noEmit"}, {"tsx", ts, "--noEmit"}, {"node", ts, "-p"}, {"node", "--require=./x", ts, "--noEmit"},
+	} {
+		l := list(WithDoc(context.Background(), root, List{Commands: []Command{{Kind: Types, Program: words[0], Args: words[1:], Source: sourceDetected, Known: true}}}, nil))(t)
+		if len(l.Commands) == 1 && !l.Commands[0].Unsure() {
+			t.Errorf("%q is known", words)
+		}
+	}
+	// It was made when the compiler was there.
+	gone := list(WithDoc(context.Background(), project(t, files{"tsconfig.json": "{}"}), List{Commands: found[:1]}, nil))(t)
+	if len(gone.Commands) == 1 && !gone.Commands[0].Unsure() {
+		t.Error("the compiler is gone, and it is known")
+	}
+	near := list(WithDoc(context.Background(), project(t, files{"web/" + ts: "", ts: "", "web/x": ""}), List{Commands: found[1:]}, nil))(t)
+	if len(near.Commands) != 1 || !near.Commands[0].Unsure() {
+		t.Errorf("a nearer compiler is found now: %+v", near)
+	}
+	for _, name := range []string{"node.py", "node", "node.exe"} {
+		write(t, root, name, "")
+		if c := detect(t, root)[0]; !c.Unsure() {
+			t.Errorf("%s is not said", name)
+		}
+	}
+}
+
+// A check that ships nothing stays, and the rest of its line is named.
+func TestWithDoc_AListedCheckInTheRowForProductionStays(t *testing.T) {
+	fs := files{"go.mod": goMod, "web/x": "", "tsconfig.json": "{}", "node_modules/typescript/bin/tsc": ""}
+	for tests, prod := range map[string]string{
+		"go test ./...": "go test ./... && ./ship.sh", "go vet ./...": "go vet ./...\n./ship.sh", "go test   ./...": "CI=1 go test ./... && go test ./... && ./ship.sh", "go build -tags x ./...": "go build -tags x ./... && ./ship.sh",
+		"tsc --noEmit": "tsc --noEmit && ./ship.sh", "pytest -q": "pytest -q | tee log", "eslint": "eslint", "ruff format --check": "ruff format --check && ./ship.sh",
+	} {
+		got := allWithDoc(t, project(t, fs), map[string]string{"prod": prod, "test": tests})
+		if !slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Line == tests }) {
+			t.Errorf("%s beside %s: %v", tests, prod, left(got))
+		}
+		if rest := slices.ContainsFunc(got.LeftOut, func(l LeftOut) bool { return l.Kind == "" && l.Reason == NotACheck && l.Text != "" }); rest != strings.ContainsAny(prod, "&|") {
+			t.Errorf("%s beside %s: %+v", tests, prod, got.LeftOut)
+		}
+		if got := allWithDoc(t, project(t, fs), map[string]string{"prod": prod, "test": "./ship.sh"}); strings.Contains(prod, "ship") && slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Kind == Test }) {
+			t.Errorf("%s is offered", prod)
+		}
+	}
+	got := allWithDoc(t, project(t, fs), map[string]string{"prod": "go build ./... && node node_modules/typescript/bin/tsc --noEmit && ./ship.sh x"})
+	same(t, "found", told(got.Commands)[:3], []string{"build: go build ./...", "vet: go vet ./...", "types: node node_modules/typescript/bin/tsc --noEmit"})
+	if len(got.LeftOut) != 2 || got.LeftOut[0].Text != "node node_modules/typescript/bin/tsc --noEmit && ./ship.sh x" || got.LeftOut[1].Text != "go build ./... && ./ship.sh x" {
+		t.Errorf("%+v", got.LeftOut)
+	}
+	// What is built is what ships.
+	for _, line := range []string{"go build ./web", "go build .", "go build", "tsc", "vite build", "webpack"} {
+		if got := allWithDoc(t, project(t, fs), map[string]string{"prod": line + " && ./ship.sh", "test": line}); slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Kind == Test }) {
+			t.Errorf("%s is offered", line)
+		}
 	}
 }
 
@@ -565,7 +769,7 @@ func TestCommand_ManagersAreSetUp(t *testing.T) {
 	for _, tc := range []struct{ manager, file string }{
 		{"npm", ".npmrc"}, {"pnpm", ".npmrc"}, {"yarn", ".npmrc"}, {"bun", ".npmrc"}, {"yarn", ".yarnrc"}, {"yarn", ".yarnrc.yml"}, {"pnpm", "pnpm-workspace.yaml"}, {"bun", "bunfig.toml"}, {"bun", ".env"},
 	} {
-		if c := try(tc.manager, files{tc.file: calm[tc.file]}); c.Unsure() || !slices.Equal(c.Script, []string{"jest"}) {
+		if c := try(tc.manager, files{tc.file: calm[tc.file]}); slices.Contains(reasons(c.Doubts), string(Setup)) || c.Unsure() != (tc.manager != "npm") || !slices.Equal(c.Script, []string{"jest"}) {
 			t.Errorf("%s with a calm %s: %v", tc.manager, tc.file, c.Doubts)
 		}
 		root := project(t, files{"package.json": pkg("test", "jest"), locks[tc.manager]: ""})
@@ -594,7 +798,9 @@ func TestCommand_ManagersAreSetUp(t *testing.T) {
 		c := try("bun", files{".env": text})
 		var said []string
 		for _, d := range c.Doubts {
-			said = append(said, d.Detail)
+			if d.Reason == Setup {
+				said = append(said, d.Detail)
+			}
 		}
 		if strings.Join(said, " ") != want {
 			t.Errorf("%q: %q", text, said)
@@ -650,7 +856,7 @@ func TestWithDoc_ALongRowForProductionLeavesTheChecks(t *testing.T) {
 	for _, tc := range [][2]string{
 		{"npm test && ./ship.sh", "npm test && ./ship.sh"}, {"make test && ./ship.sh", "make test && ./ship.sh"}, {"npm test && ./ship.sh", "./ship.sh"}, {"./build.sh && ./ship.sh", "./ship.sh"}, {"./build.sh && ./ship.sh", "sh ship.sh"},
 		{"npm run rollit -- --prod", "npm run rollit"}, {"npm run rollit --prod", "npm run rollit"}, {"A=1 ./ship.sh && npm test", "./ship.sh"}, {"./ship.sh --prod", "./ship.sh"}, {"./ship.sh prod", "./ship.sh"}, {"./ship.sh", "./ship.sh x"},
-		{"cd . && ./ship.sh", "./ship.sh"}, {"npm run build && go vet ./...", "go vet ./..."}, {"./ship.sh | tee log", "./ship.sh"}, {"python manage.py runserver", "python manage.py runserver --x"}, {"npm test && ./ship.sh", "npm run all"}, {"go test ./... && ./ship.sh", "go test   ./..."}, {"./ship.sh", "bash -e ship.sh"}, {"make deploy rollit", "make rollit"},
+		{"cd . && ./ship.sh", "./ship.sh"}, {"npm run build && go build ./web", "go build ./web"}, {"pytest && vite build", "vite build"}, {"eslint --fix && ./x", "eslint --fix"}, {"./ship.sh && ruff format", "ruff format"}, {"./ship.sh | tee log", "./ship.sh"}, {"python manage.py runserver", "python manage.py runserver --x"}, {"npm test && ./ship.sh", "npm run all"}, {"vite build && ./ship.sh", "vite   build"}, {"go test -exec ./x ./... && ./ship.sh", "go test -exec ./x ./..."}, {"go test ./... && ./ship.sh", "go test ./... && ./ship.sh"}, {"./ship.sh", "bash -e ship.sh"}, {"make deploy rollit", "make rollit"},
 	} {
 		fs["package.json"] = pkg("test", "jest", "build", "tsc", "rollit", "./x", "all", "jest && ./ship.sh")
 		got := allWithDoc(t, project(t, fs), map[string]string{"prod": tc[0], "test": tc[1]})

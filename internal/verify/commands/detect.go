@@ -42,16 +42,20 @@ type tree struct {
 	sums     map[string]summed
 	dirs     map[string]folder
 	pins     map[string]goLines
-	there    map[string]bool // by path, of the installed packages
-	names    map[string]bool // of all scripts
-	envs     map[string][]string
-	texts    map[string]string // of the files that set a manager up
+	there    map[string]bool     // by path, of the installed packages
+	names    map[string]bool     // of all scripts
+	entries  map[string][]string // the names in a folder
+	alike    map[string][]string // the entries named as a program
+	texts    map[string]string   // of the files that set a manager up
 
 	// notRun are the lines the document names for work, a demo or production,
 	// and the steps of them; false: only as a command by itself, not as a step
 	// of another. notCalled are the scripts, targets and files they call.
 	notRun    map[string]bool
 	notCalled map[string]bool
+	// rests are, by the words of a check that stands in such a line and stays,
+	// what else the line has.
+	rests map[string][]string
 }
 
 type found struct {
@@ -65,7 +69,7 @@ func readTree(ctx context.Context, root string) (*tree, error) {
 	} else if !st.IsDir() {
 		return nil, fmt.Errorf("the project's folder: %s is a file", root)
 	}
-	t := &tree{ctx: ctx, root: root, maxLooks: maxLooks, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, pins: map[string]goLines{}, there: map[string]bool{}, envs: map[string][]string{}, texts: map[string]string{}, notRun: map[string]bool{}, notCalled: map[string]bool{}}
+	t := &tree{ctx: ctx, root: root, maxLooks: maxLooks, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, pins: map[string]goLines{}, there: map[string]bool{}, entries: map[string][]string{}, alike: map[string][]string{}, texts: map[string]string{}, notRun: map[string]bool{}, notCalled: map[string]bool{}, rests: map[string][]string{}}
 	seen, deeper := 0, false
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
@@ -231,7 +235,7 @@ func (t *tree) detect() List {
 		if projectdoc.IsFile(t.root, path.Join(dir, "tsconfig.json")) {
 			// The installed compiler by its file: nothing looks for it
 			// elsewhere, and nothing is loaded.
-			if tsc := t.installed(dir, "typescript/bin/tsc"); tsc != "" {
+			if tsc := t.installed(dir, compiler); tsc != "" {
 				add(Types, parserTSC, "node", tsc, "--noEmit")
 			} else {
 				list.LeftOut = append(list.LeftOut, LeftOut{Kind: Types, Dir: in, Note: Note{NotFound, "node_modules/typescript"}})

@@ -128,7 +128,7 @@ func TestDetect_GoModulesAndScripts(t *testing.T) {
 	}
 	web := list[len(list)-4]
 	same(t, "script", web.Script, []string{"vitest run"})
-	if web.Hidden || web.Parser != "" {
+	if !web.Hidden || !web.Unsure() || web.Parser != "" {
 		t.Errorf("%+v", web)
 	}
 }
@@ -340,6 +340,7 @@ func TestKey_ChangesWithAnyWord(t *testing.T) {
 		"a file's name":        func(l []Command) []Command { l[1].Files[0].Path = "makefile"; return l },
 		"a file nobody read":   func(l []Command) []Command { l[1].Files[0].Unread = true; return l },
 		"what is known":        func(l []Command) []Command { l[1].Known = true; return l },
+		"what runs besides":    func(l []Command) []Command { l[1].Besides = []Note{{ToolSettings, "x"}}; return l },
 		"what is hidden":       func(l []Command) []Command { l[1].Hidden = false; return l },
 	} {
 		key := Key(change(base()))
@@ -400,9 +401,14 @@ func TestKey_ChangesWithTheFilesBehindTheWords(t *testing.T) {
 		{"", "node scripts/t.js", "scripts/t.js", true},
 		{"", "jest --config=conf/jest.json", "conf/jest.json", false},
 		{"", "vitest run", ".npmrc", false},
-		{"", "vitest run", ".yarnrc.yml", false},
-		{"", "vitest run", "pnpm-workspace.yaml", false},
-		{"", "vitest run", "bunfig.toml", false},
+		{"", "vitest run", ".yarnrc.yml", true},
+		{"", "vitest run", "pnpm-workspace.yaml", true},
+		{"", "vitest run", "bunfig.toml", true},
+		{"", "vitest run", ".pnpmfile.cjs", true},
+		{"", "vitest run", ".tool-versions", false},
+		{"", "vitest run", ".nvmrc", false},
+		{"", "vitest run", "mise.toml", false},
+		{"", "vitest run", ".config/mise/config.toml", false},
 		{"", "$npm_package_config_tool run", "package.json", true},
 		// The manager's own set-up names a program to run in its place.
 		{"", "vitest run", "tools/shell.sh", true},
@@ -424,7 +430,7 @@ func TestKey_ChangesWithTheFilesBehindTheWords(t *testing.T) {
 		switch tc.file {
 		case ".yarnrc.yml":
 			fs["yarn.lock"] = ""
-		case "pnpm-workspace.yaml":
+		case "pnpm-workspace.yaml", ".pnpmfile.cjs":
 			fs["pnpm-lock.yaml"] = ""
 		case "bunfig.toml":
 			fs["bun.lock"] = ""

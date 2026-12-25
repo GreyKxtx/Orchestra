@@ -19,11 +19,14 @@ type call struct {
 type step struct {
 	words, bare string // bare: without the variables and wrappers in front
 	calls       []call
+	// These words are such a check.
+	wordsStay, bareStay bool
 }
 
 // never takes down a row. All it names is off the list, but for one thing: of
 // several commands one may test or build before the others ship, and a script
-// named as a check stays one there.
+// named as a check stays one there. So does a check of the table in known.go
+// that leaves nothing behind.
 func (t *tree) never(row []string) {
 	lines := make([][]step, len(row))
 	count := 0
@@ -39,17 +42,24 @@ func (t *tree) never(row []string) {
 	several := count > 1
 	for i, line := range row {
 		stays := false
-		for _, s := range lines[i] {
+		for j, s := range lines[i] {
 			check := several && len(s.calls) == 1 && isCheckName(s.calls[0].name)
-			stays = check && len(lines[i]) == 1
+			stays = (check || s.wordsStay) && len(lines[i]) == 1
+			if s.bareStay {
+				t.rests[s.bare] = append(t.rests[s.bare], others(lines[i], j)...)
+			}
 			if !check {
 				// go vet ./... before the others: whoever has it alone in
 				// another row has the command of this one. A script that
 				// begins with it ships nothing by that.
 				program := programName(strings.Fields(s.bare + " x")[0])
-				deep := !several || forms[program] == nil && !sayers[program] && program != "source" && program != "."
-				t.takeDown(s.words, deep)
-				t.takeDown(s.bare, deep)
+				deep := !several || forms[program] == nil && askedForms[program] == nil && !sayers[program] && program != "source" && program != "."
+				if !s.wordsStay {
+					t.takeDown(s.words, deep)
+				}
+				if !s.bareStay {
+					t.takeDown(s.bare, deep)
+				}
 			}
 			for _, c := range s.calls {
 				if !isCheckName(c.name) || !several && !c.extra {
@@ -67,6 +77,20 @@ func (t *tree) never(row []string) {
 	}
 }
 
+// others are the commands of a line but for one, in one text.
+func others(line []step, but int) []string {
+	var rest []string
+	for i, s := range line {
+		if i != but {
+			rest = append(rest, s.words)
+		}
+	}
+	if len(rest) == 0 {
+		return nil
+	}
+	return []string{strings.Join(rest, " && ")}
+}
+
 func (t *tree) takeDown(words string, deep bool) {
 	if words != "" {
 		t.notRun[words] = t.notRun[words] || deep
@@ -75,12 +99,16 @@ func (t *tree) takeDown(words string, deep bool) {
 
 // namedOff reports a command that stands in such a row as it is.
 func (t *tree) namedOff(c *Command) bool {
-	line := c.Line
-	if line == "" {
-		line = c.Text()
-	}
-	_, is := t.notRun[plainWords(line)]
+	_, is := t.notRun[c.asWords()]
 	return is
+}
+
+// asWords is the command as a line of the document is compared with it.
+func (c *Command) asWords() string {
+	if c.Line != "" {
+		return plainWords(c.Line)
+	}
+	return plainWords(c.Text())
 }
 
 // off reports a script or a target of such a row. Where the row itself is read,

@@ -3,10 +3,10 @@ package commands
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/projectdoc"
@@ -32,6 +32,8 @@ var setupFiles = []struct {
 	{".pnp.cjs", set("yarn"), nil}, {".pnp.loader.mjs", set("yarn"), nil},
 	// Read in the place of a package.json, or beside it: not here.
 	{"package.yaml", set("pnpm"), nil}, {"package.json5", set("pnpm"), nil},
+	// Code that runs with every command.
+	{".pnpmfile.cjs", set("pnpm"), nil}, {".pnpmfile.mjs", set("pnpm"), nil}, {".pnpmfile.js", set("pnpm"), nil},
 }
 
 var (
@@ -51,9 +53,18 @@ func (in *inspection) managerSetup(manager, dir string) {
 			return // and the folders above it
 		}
 		in.setUp[manager+"\x00"+dir] = true
+		if manager != "npm" {
+			in.beside(MayInstall, manager)
+			if !slices.Contains(in.installs, dir) {
+				in.installs = append(in.installs, dir)
+			}
+		}
 		for _, s := range setupFiles {
 			if s.of[manager] {
 				in.setting(dir, path.Join(dir, s.name), s.calm)
+				if file := path.Join(dir, s.name); strings.HasPrefix(s.name, ".pnp") && in.files[file] {
+					in.beside(ManagerHook, file)
+				}
 			}
 		}
 		names, ok := in.t.envFiles(manager, dir)
@@ -94,23 +105,133 @@ func (t *tree) envFiles(manager, dir string) ([]string, bool) {
 	default:
 		return nil, true
 	}
-	found, ok := t.envs[dir]
-	if !ok {
-		if !t.look() {
-			return nil, false
+	names, ok := t.list(dir)
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !strings.HasPrefix(n, ".env") }), ok
+}
+
+// installWords are the scripts an install runs, of the package and of others of
+// its workspace.
+var installWords = []string{"pnpm:devPreinstall", "preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare"}
+
+// installScripts tells of what may run where a manager installs first: the
+// scripts of the packages from its folder up, and of the packages a workspace
+// among them has. It comes last: what the command itself calls is shown as
+// that.
+func (in *inspection) installScripts() {
+	in.besides = true
+	in.quiet++
+	defer func() { in.besides = false; in.quiet-- }()
+	seen := map[string]bool{}
+	for i := 0; i < len(in.installs); i++ { // it grows while they are read
+		dir := in.installs[i]
+		in.ofInstall(dir, seen)
+		if !in.t.readPackage(dir).Workspaces {
+			continue
 		}
-		entries, err := os.ReadDir(filepath.Join(t.root, filepath.FromSlash(dir)))
-		if err != nil {
-			return nil, false
-		}
-		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), ".env") {
-				found = append(found, e.Name())
+		for _, d := range in.t.folders {
+			if in.refused || !in.works(1) {
+				return
+			}
+			rel := strings.TrimPrefix(d, dir+"/")
+			if (dir == "." && d != "." || rel != d) && in.t.readPackage(dir).Owns(rel) {
+				in.ofInstall(d, seen)
 			}
 		}
-		t.envs[dir] = found
 	}
-	return found, true
+}
+
+func (in *inspection) ofInstall(dir string, seen map[string]bool) {
+	if in.refused || seen[dir] || in.t.ctx.Err() != nil {
+		return
+	}
+	seen[dir] = true
+	p := in.t.readPackage(dir)
+	for _, name := range installWords {
+		text := p.Scripts[name]
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		file := path.Join(dir, "package.json")
+		in.beside(InstallScript, file+", "+name+": "+text)
+		in.pin(file+"#"+name, text)
+		in.within = append(in.within, dir)
+		in.line(place{dir: dir}, text)
+		in.within = in.within[:len(in.within)-1]
+	}
+}
+
+// versionFiles choose the version of a tool, for the programs that stand in for
+// it (asdf, mise, nvm and others). A line that names a version is harmless; one
+// that may name a place in the project, or anything else, is a doubt.
+var versionFiles = []struct {
+	name *regexp.Regexp
+	of   map[string]bool // nil: every program
+	calm *regexp.Regexp
+}{
+	{regexp.MustCompile(`^\.tool-versions$`), nil, regexp.MustCompile(`^([\w-]+([ \t]+(v?[0-9][\w.+-]*|latest|system))+([ \t]*#.*)?|#.*)$`)},
+	{regexp.MustCompile(`^\.?mise(\.[^.]+)*\.toml$`), nil, tomlVersions},
+	{regexp.MustCompile(`^\.prototools$`), nil, tomlVersions},
+	{regexp.MustCompile(`^\.(nvmrc|node-version|n-node-version)$`), ofNode, regexp.MustCompile(`^(v?[0-9][\w.+-]*|lts/[\w*-]+|node|stable|latest|lts|#.*)$`)},
+	{regexp.MustCompile(`^\.go-version$`), set("go", "golangci-lint"), aVersion},
+	{regexp.MustCompile(`^\.python-version$`), set("pytest", "ruff"), aVersion},
+}
+
+var (
+	aVersion     = regexp.MustCompile(`^(v?[0-9][\w.+-]*|#.*)$`)
+	tomlVersions = regexp.MustCompile(`^(\[tools\]|[\w-]+ *= *"(v?[0-9][\w.+-]*|latest|lts)"|#.*)$`)
+	ofNode       = set("node", "npm", "pnpm", "yarn", "yarnpkg", "bun", "tsc", "vue-tsc", "jest", "vitest", "mocha", "eslint", "vite", "webpack")
+	// miseFolders may hold more files of that kind than are named here.
+	miseFolders = []string{".mise", ".config/mise", "mise"}
+)
+
+// versions takes down the files that choose the version of a program, from a
+// folder up to the root.
+func (in *inspection) versions(dir, program string) {
+	for ; ; dir = path.Dir(dir) {
+		if in.setUp["version\x00"+program+"\x00"+dir] {
+			return // and the folders above it
+		}
+		in.setUp["version\x00"+program+"\x00"+dir] = true
+		names, ok := in.t.list(dir)
+		if !ok {
+			in.doubt(OverLimit, "names of files")
+		}
+		for _, name := range names {
+			lower := strings.ToLower(name)
+			for _, v := range versionFiles {
+				if (v.of == nil || v.of[program]) && v.name.MatchString(lower) {
+					in.setting(dir, path.Join(dir, name), v.calm)
+				}
+			}
+			if lower == ".config" {
+				in.setting(dir, path.Join(dir, name, "mise.toml"), tomlVersions)
+			}
+			for _, folder := range miseFolders {
+				if first, _, _ := strings.Cut(folder, "/"); first == lower {
+					in.miseFolder(path.Join(dir, folder), folder == "mise")
+				}
+			}
+		}
+		if dir == "." {
+			return
+		}
+	}
+}
+
+// miseFolder is a doubt when it holds settings. plain: its name may be of
+// anything, and only the one file makes it that.
+func (in *inspection) miseFolder(dir string, plain bool) {
+	names, ok := in.t.list(dir)
+	is := !ok || len(names) > 0 && !plain
+	for _, name := range names {
+		if strings.HasSuffix(name, ".toml") && strings.HasPrefix(name, "config.") {
+			in.addIfThere(path.Join(dir, name))
+			is = true
+		}
+	}
+	if is {
+		in.doubt(Setup, dir)
+	}
 }
 
 // setting reads one of the files: script-shell=./x.sh, yarnPath: x.cjs,

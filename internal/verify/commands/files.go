@@ -16,19 +16,100 @@ import (
 
 // The files and folders behind a command, and their prints.
 
-// shadowed looks for a file that cmd.exe, which npm gives its scripts to on
-// Windows, would run in place of the program: it looks in the folder before
-// anywhere else, and adds the endings itself.
-func (in *inspection) shadowed(dir, program string) {
+// ownNames are files a tool has beside the project's, named as it is.
+var ownNames = set("go.mod", "go.sum", "go.work", "pytest.ini", "ruff.toml", "yarn.lock", "bun.lock", "bun.lockb")
+
+// shadowed looks for what would run in place of the program: in the folder of
+// the command, where cmd.exe looks first and which PATH may name on any system,
+// and, for a script, in the node_modules on the way to the real one. Which
+// endings are a program's is a matter of the computer (PATHEXT), so any is one.
+func (in *inspection) shadowed(at place, program string) {
 	program = strings.ReplaceAll(program, `\`, "/")
-	if strings.ContainsAny(program, "$%*?:") || path.IsAbs(program) || !inside(path.Join(dir, program)) {
+	rel := path.Join(at.dir, program)
+	if strings.ContainsAny(program, "$%*?:") || path.IsAbs(program) || !inside(rel) {
 		return
 	}
-	for _, end := range []string{".com", ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msc"} {
-		if in.addIfThere(path.Join(dir, program+end)) {
-			in.doubt(UnknownProgram, program+end)
+	byPath := strings.Contains(program, "/")
+	for _, name := range in.alike(path.Dir(rel), path.Base(rel)) {
+		if byPath && strings.EqualFold(name, path.Base(rel)) || ofPackages(rel) {
+			continue // the program itself, or what is installed
+		}
+		in.addIfThere(path.Join(path.Dir(rel), name))
+		in.doubt(UnknownProgram, path.Join(path.Dir(rel), name))
+	}
+	if byPath || forms[program] == nil && askedForms[program] == nil && program != "node" || program == "cd" {
+		return
+	}
+	for i := len(in.within) - 1; i >= 0; i-- {
+		for dir := in.within[i]; ; dir = path.Dir(dir) {
+			real := false
+			bin := path.Join(dir, "node_modules/.bin")
+			for _, name := range in.alike(bin, program) {
+				switch end := strings.ToLower(name[len(program):]); {
+				case fromPackages[program] && (end == "" || end == ".cmd" || end == ".ps1" || end == ".exe" || end == ".bunx"):
+					real = true // with what the managers put beside it
+				default:
+					in.doubt(UnknownProgram, path.Join(bin, name))
+				}
+			}
+			if real {
+				return
+			}
+			if dir == "." {
+				break
+			}
 		}
 	}
+}
+
+// alike are the files and folders of a folder named as a program: as it is, or
+// with one ending.
+func (in *inspection) alike(dir, program string) []string {
+	key := dir + "\x00" + program
+	found, ok := in.t.alike[key]
+	if ok {
+		return found
+	}
+	entries, ok := in.t.list(dir)
+	if !ok {
+		in.doubt(OverLimit, "names of files")
+		return nil
+	}
+	for _, name := range entries {
+		if len(name) < len(program) || !strings.EqualFold(name[:len(program)], program) {
+			continue
+		}
+		end := name[len(program):]
+		if end == "" || end[0] == '.' && !strings.Contains(end[1:], ".") && !ownNames[strings.ToLower(name)] {
+			found = append(found, name)
+		}
+	}
+	in.t.alike[key] = found
+	return found
+}
+
+// list gives the names in a folder, none for one that is not there; false when
+// it cannot be read.
+func (t *tree) list(dir string) ([]string, bool) {
+	if names, ok := t.entries[dir]; ok {
+		return names, true
+	}
+	if !t.look() {
+		return nil, false
+	}
+	abs := filepath.Join(t.root, filepath.FromSlash(dir))
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		if st, gone := os.Stat(abs); gone == nil && st.IsDir() || gone != nil && !os.IsNotExist(gone) {
+			return nil, false
+		}
+	}
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	t.entries[dir] = names
+	return names, true
 }
 
 func inside(rel string) bool { return rel != ".." && !strings.HasPrefix(rel, "../") }

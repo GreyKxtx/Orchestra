@@ -28,17 +28,23 @@ const (
 // part has a rule in known.go. A part without one is followed all the same, but
 // nothing of that is shown: it may be another script that runs.
 type inspection struct {
-	t       *tree
-	c       *Command
-	bodies  map[string]bool // the scripts in the key; Script shows the ones that are sure
-	called  map[string]bool // the scripts followed, with what is given to them
-	files   map[string]bool
-	setUp   map[string]bool
-	text    int
-	nested  int
-	matched int  // the commands that have their rule
-	quiet   int  // what is followed now may not be what runs: it is not shown, and there is a doubt
-	every   bool // every package.json is taken down
+	t      *tree
+	c      *Command
+	bodies map[string]bool // the scripts in the key; Script shows the ones that are sure
+	called map[string]bool // the scripts followed, with what is given to them
+	files  map[string]bool
+	setUp  map[string]bool
+	active map[string]bool // the scripts that run now, each called by the one before
+	within []string        // the folders of their packages: the programs of these come first
+	// installs are the folders whose manager may install first, and besides is
+	// set while what runs there is read: nothing of it takes the command off.
+	installs []string
+	besides  bool
+	text     int
+	nested   int
+	matched  int  // the commands that have their rule
+	quiet    int  // what is followed now may not be what runs: it is not shown, and there is a doubt
+	every    bool // every package.json is taken down
 	// collect: this is a line that is not to be run, and only the scripts and
 	// targets it calls itself are wanted, by its steps.
 	collect bool
@@ -58,13 +64,13 @@ type place struct {
 }
 
 func (t *tree) inspection(c *Command) *inspection {
-	return &inspection{t: t, c: c, bodies: map[string]bool{}, called: map[string]bool{}, files: map[string]bool{}, setUp: map[string]bool{}}
+	return &inspection{t: t, c: c, bodies: map[string]bool{}, called: map[string]bool{}, files: map[string]bool{}, active: map[string]bool{}, setUp: map[string]bool{}}
 }
 
 // inspect fills in what stands behind a command's words and reports whether it
 // may be on the list.
 func (t *tree) inspect(c *Command) (Note, bool) {
-	c.Script, c.Files, c.Doubts, c.Hidden, c.Known, c.raw = nil, nil, nil, false, false, ""
+	c.Script, c.Files, c.Doubts, c.Besides, c.Hidden, c.Known, c.raw = nil, nil, nil, nil, false, false, ""
 	in := t.inspection(c)
 	at := place{dir: "."}
 	if c.Dir != "" {
@@ -84,6 +90,7 @@ func (t *tree) inspect(c *Command) (Note, bool) {
 		}
 		in.command(at, part{words: words})
 	}
+	in.installScripts()
 	if t.ctx.Err() != nil {
 		in.doubt(OverLimit, "")
 	}
@@ -97,6 +104,10 @@ func (t *tree) inspect(c *Command) (Note, bool) {
 
 func (in *inspection) refuse(why Reason, detail string) {
 	if in.refused || in.collect {
+		return
+	}
+	if in.besides {
+		in.doubt(why, detail)
 		return
 	}
 	in.refused, in.why = true, Note{why, shown(detail)}
@@ -113,6 +124,19 @@ func (in *inspection) doubt(why Reason, detail string) {
 	if len(in.c.Doubts) < maxDoubts && !slices.Contains(in.c.Doubts, note) {
 		in.c.Doubts = append(in.c.Doubts, note)
 	}
+}
+
+// beside tells of what may run or choose beside the words shown.
+func (in *inspection) beside(why Reason, detail string) {
+	note := Note{why, shown(detail)}
+	if slices.Contains(in.c.Besides, note) {
+		return
+	}
+	if len(in.c.Besides) >= maxScripts {
+		in.doubt(OverLimit, "what may run besides")
+		return
+	}
+	in.c.Besides = append(in.c.Besides, note)
 }
 
 // line reads what a shell would run.
@@ -190,9 +214,11 @@ func (in *inspection) command(at place, p part) place {
 	for i, w := range words {
 		plain[i] = w.text
 	}
-	prog := in.programOf(at.dir, words)
+	prog := in.programOf(at, words)
 	if why, ok := in.listed(at, plain); ok {
 		in.matched++
+	} else if why.Reason == MayInstall {
+		in.doubt(why.Reason, why.Detail) // and the script is sure
 	} else {
 		hidden := in.c.Hidden
 		in.doubt(why.Reason, why.Detail)
@@ -205,9 +231,13 @@ func (in *inspection) command(at place, p part) place {
 	if prog >= 0 {
 		if in.collect {
 			from, own := len(in.calls), in.nested
+			stays := func(words []string) bool {
+				_, ok := in.listed(at, words)
+				return ok && noEffect(words)
+			}
 			defer func() {
 				if own == 1 && words[prog].text != "cd" {
-					in.steps = append(in.steps, step{strings.Join(plain, " "), strings.Join(plain[prog:], " "), in.calls[from:]})
+					in.steps = append(in.steps, step{strings.Join(plain, " "), strings.Join(plain[prog:], " "), in.calls[from:], stays(plain), stays(plain[prog:])})
 				}
 			}()
 		} else if in.t.notRun[strings.Join(plain, " ")] || in.t.notRun[strings.Join(plain[prog:], " ")] {
@@ -253,14 +283,22 @@ func (in *inspection) command(at place, p part) place {
 			in.add(File{Path: program, Unread: true})
 		}
 	}
-	in.shadowed(at.dir, program)
+	in.shadowed(at, program)
+	in.versions(at.dir, program)
+	if in.isTypeCheck(at, plain) {
+		in.beside(ToolSettings, "tsc")
+		return at
+	}
+	if forms[program] != nil && program != "go" && program != "npm" {
+		in.beside(ToolSettings, program)
+	}
 	in.program(at, program, args, bases)
 	return at
 }
 
 // programOf is where the program stands among the words, after the variables
 // set for it and the programs that only run another; -1 for none.
-func (in *inspection) programOf(dir string, words []word) int {
+func (in *inspection) programOf(at place, words []word) int {
 	i := 0
 	for {
 		for ; i < len(words) && assignRe.MatchString(words[i].text); i++ {
@@ -275,7 +313,7 @@ func (in *inspection) programOf(dir string, words []word) int {
 		if !wrappers[name] {
 			return i
 		}
-		in.shadowed(dir, words[i].text)
+		in.shadowed(at, words[i].text)
 		i++
 		for ; i < len(words) && words[i].text != "--" && (strings.HasPrefix(words[i].text, "-") || numberRe.MatchString(words[i].text)); i++ {
 		}

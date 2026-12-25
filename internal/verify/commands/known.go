@@ -10,9 +10,12 @@ import (
 // A command is Known when each of its words was matched by a rule of its very
 // program, out of the table below, and so was each word of the scripts behind
 // it. Whatever is not matched is a doubt. The table is short on purpose: a row
-// is a promise that nothing else of the project chooses what runs. What is
-// installed and the project's own code are not the project's word on that; a
-// file or a folder named in an option is, and has no row here.
+// is a promise that no other program of the project runs in its place or before
+// it. It is no promise on what the program does then: that is up to the
+// project's code, to what is installed, and to the tool's own settings
+// (pytest.ini, .golangci.yml, .mocharc, "jest" in package.json), which are not
+// looked at; Besides says so to the person. A file or a folder named in an
+// option has no row here.
 
 // form is one way to call a program.
 type form struct {
@@ -73,8 +76,7 @@ var (
 			{sub: "vet", rest: someGo, flags: set("-v", "-json"), takes: values{"-p": number, "-tags": names}},
 			goTest,
 		},
-		// "bun test" is a program of its own, whatever the scripts are called.
-		"npm": {run, ownTest}, "pnpm": {run, ownTest}, "yarn": {run, ownTest}, "bun": {run},
+		"npm": {run, ownTest},
 
 		"tsc": {tsc}, "vue-tsc": {tsc},
 		"jest": {{flags: set("--ci", "--coverage", "--runInBand", "-i", "--silent", "--verbose", "--bail", "-b", "--passWithNoTests", "--no-cache", "--forceExit", "--detectOpenHandles", "--colors"),
@@ -91,6 +93,17 @@ var (
 		"golangci-lint": {{sub: "run", flags: set("--fix", "-v"), takes: values{"--timeout": duration}}},
 	}
 )
+
+// askedForms are read as the others, so that the script is shown for sure, and
+// are never Known: these managers may install the packages first, with all that
+// runs there. pnpm does. The others come into the table above only with a trial
+// that shows that nothing else runs. "bun test" is a program of its own,
+// whatever the scripts are called.
+var askedForms = map[string][]form{"pnpm": {run, ownTest}, "yarn": {run, ownTest}, "bun": {run}}
+
+// fromPackages are the programs of the table that node_modules has; the others
+// are of the system, and one of node_modules would run in their place.
+var fromPackages = set("tsc", "vue-tsc", "jest", "vitest", "mocha", "eslint", "vite", "webpack")
 
 // lineRe is a line every shell reads alike: plain words and "&&". More than two
 // blanks may move what follows out of sight.
@@ -122,7 +135,31 @@ func (in *inspection) listed(at place, words []string) (Note, bool) {
 	case slices.ContainsFunc(words, func(w string) bool { return strings.ContainsFunc(w, rightToLeft) }):
 		return Note{Unseen, strings.Join(words, " ")}, false
 	}
-	for _, f := range forms[name] {
+	if in.isTypeCheck(at, words) {
+		return Note{}, true
+	}
+	if asked := askedForms[name]; asked != nil {
+		if why, ok := in.matches(at, asked, words); !ok {
+			return why, false
+		}
+		return Note{MayInstall, name}, false
+	}
+	return in.matches(at, forms[name], words)
+}
+
+// isTypeCheck reports the type check that Detect makes: the installed compiler
+// by the very file that is found at this moment, whoever wrote the command.
+func (in *inspection) isTypeCheck(at place, words []string) bool {
+	return !at.lost && len(words) == 3 && words[0] == "node" && words[2] == "--noEmit" && words[1] != "" && words[1] == in.t.installed(at.dir, compiler)
+}
+
+// compiler is the file of TypeScript in node_modules.
+const compiler = "typescript/bin/tsc"
+
+// matches holds a command against the forms of its program.
+func (in *inspection) matches(at place, all []form, words []string) (Note, bool) {
+	name := words[0]
+	for _, f := range all {
 		args := words[1:]
 		if f.sub != "" {
 			if len(args) == 0 || args[0] != f.sub {
@@ -205,6 +242,33 @@ func (in *inspection) isScript(at place, name string) (Note, bool) {
 		return Note{UnknownProgram, name}, false
 	}
 	return Note{}, true
+}
+
+// noEffect reports a command of the table that tests or looks and leaves
+// nothing behind that ships: no script, and no build with an output. The words
+// are listed already.
+func noEffect(words []string) bool {
+	has := func(flags ...string) bool {
+		return slices.ContainsFunc(flags, func(f string) bool { return slices.Contains(words, f) })
+	}
+	switch words[0] {
+	case "go":
+		if words[1] != "build" {
+			return true
+		}
+		// One program by its folder is built into a file.
+		one := func(w string) bool { return strings.HasPrefix(w, ".") && !strings.HasSuffix(w, "/...") }
+		return strings.HasSuffix(words[len(words)-1], "/...") && !slices.ContainsFunc(words, one)
+	case "tsc", "vue-tsc", "node":
+		return has("--noEmit")
+	case "jest", "vitest", "mocha", "pytest":
+		return true
+	case "eslint", "golangci-lint":
+		return !has("--fix")
+	case "ruff":
+		return !has("--fix") && (words[1] == "check" || has("--check", "--diff"))
+	}
+	return false
 }
 
 // goTestFlags are the options of a go test that a cover run takes over: all
