@@ -3,6 +3,7 @@ package tasks
 import (
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/verify"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -39,7 +40,7 @@ func TestCollectEditedPaths(t *testing.T) {
 }
 
 func TestGoBuildPackages(t *testing.T) {
-	pkgs := goBuildPackages([]string{"internal/api/handler.go", "internal/api/util.go", "README.md"})
+	pkgs := verify.GoPackages([]string{"internal/api/handler.go", "internal/api/util.go", "README.md"})
 	if len(pkgs) != 1 || pkgs[0] != "./internal/api" {
 		t.Fatalf("pkgs=%v", pkgs)
 	}

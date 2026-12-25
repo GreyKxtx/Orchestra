@@ -2,11 +2,9 @@ package tasks
 
 import (
 	"context"
-	"fmt"
 	"strings"
-	"time"
 
-	"github.com/orchestra/orchestra/internal/tools/exec"
+	"github.com/orchestra/orchestra/internal/verify"
 )
 
 // Acceptance checks (spec §5.4, ADR-4): the machine-executable half of the
@@ -15,71 +13,34 @@ import (
 // --allow-exec (or exec.confirm: false) checks are skipped, not failed, and
 // the skip is visible in the report.
 
-const acceptanceCheckTimeout = 120 * time.Second
-
 // checkAcceptance is the WorkerVerifyCheck name for acceptance probes.
-const checkAcceptance = "acceptance_check"
+const checkAcceptance = verify.NameAcceptance
 
 // runAcceptanceChecks executes the WorkOrder's acceptance_checks sequentially
 // and returns them as verify-report entries.
-func runAcceptanceChecks(ctx context.Context, at place, checks []AcceptanceCheck, execAllowed, dryRun bool) []WorkerVerifyCheck {
+func runAcceptanceChecks(ctx context.Context, at verify.Place, checks []AcceptanceCheck, execAllowed, dryRun bool) []WorkerVerifyCheck {
 	out := make([]WorkerVerifyCheck, 0, len(checks))
 	for _, ac := range checks {
 		cmd := strings.TrimSpace(ac.Cmd)
-		c := WorkerVerifyCheck{Name: checkAcceptance, Path: cmd, OK: true}
-		switch {
-		case cmd == "":
-			c.Skip = true
-			c.Detail = "empty cmd"
-		case dryRun:
-			c.Skip = true
-			c.Detail = "skipped in dry-run (staged changes are not on disk)"
-		case !execAllowed:
-			c.Skip = true
-			c.Detail = "skipped: exec consent required (--allow-exec or exec.confirm: false)"
-		default:
-			evalAcceptanceCheck(ctx, at, ac, &c)
+		if why := acceptanceHeldBack(execAllowed, dryRun); cmd != "" && why != "" {
+			out = append(out, WorkerVerifyCheck{Name: checkAcceptance, Path: cmd, OK: true, Skip: true, Detail: why})
+			continue
 		}
-		out = append(out, c)
+		out = append(out, verify.RunAcceptance(ctx, at, ac))
 	}
 	return out
 }
 
-func evalAcceptanceCheck(ctx context.Context, at place, ac AcceptanceCheck, c *WorkerVerifyCheck) {
-	resp, err := at.run(ctx, acceptanceCheckTimeout, exec.RunRequest{
-		Command:   strings.TrimSpace(ac.Cmd),
-		TimeoutMS: int(acceptanceCheckTimeout / time.Millisecond),
-	})
-	if err != nil {
-		c.OK = false
-		c.Detail = err.Error()
-		return
+// acceptanceHeldBack says why the turn runs no acceptance check, "" when it
+// does.
+func acceptanceHeldBack(execAllowed, dryRun bool) string {
+	switch {
+	case dryRun:
+		return "skipped in dry-run (staged changes are not on disk)"
+	case !execAllowed:
+		return "skipped: exec consent required (--allow-exec or exec.confirm: false)"
 	}
-	if resp == nil {
-		c.OK = false
-		c.Detail = "no response from exec"
-		return
-	}
-	if resp.ExitCode != ac.ExpectExit {
-		c.OK = false
-		c.Detail = fmt.Sprintf("exit %d, want %d; %s", resp.ExitCode, ac.ExpectExit, compactOutput(resp.Stderr, resp.Stdout))
-		return
-	}
-	if want := strings.TrimSpace(ac.ExpectStdout); want != "" && !strings.Contains(resp.Stdout, want) {
-		c.OK = false
-		c.Detail = fmt.Sprintf("stdout does not contain %q; got: %s", want, compactOutput(resp.Stdout, ""))
-	}
-}
-
-func compactOutput(primary, fallback string) string {
-	out := strings.TrimSpace(primary)
-	if out == "" {
-		out = strings.TrimSpace(fallback)
-	}
-	if len(out) > 400 {
-		out = out[:400] + "..."
-	}
-	return out
+	return ""
 }
 
 // acceptanceOutcome summarizes executed acceptance checks: ran reports that at
