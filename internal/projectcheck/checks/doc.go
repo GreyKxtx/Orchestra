@@ -74,6 +74,8 @@
 //	}
 //
 // For Go it is f.Go() and f.Inspect. A Project check looks at its ctx itself.
+// What compares many things once every file was seen — Done, Holds, a Project
+// check — calls Project.Checkpoint in the loop.
 // To go over the children of one node, Walk it and return false for each of
 // them. A recursion over the types of go/ast by hand calls File.Checkpoint in
 // every step: the tests do not see one that forgot.

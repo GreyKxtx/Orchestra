@@ -170,6 +170,7 @@ func TestRun_TestsMakeNoCycle(t *testing.T) {
 func TestIsTestFile(t *testing.T) {
 	for f, want := range map[string]bool{
 		"a/b_test.go": true, "a/b.test.ts": true, "a/b.spec.tsx": true, "a/__tests__/x.ts": true, "tests/x.py": true, "a/test_x.py": true, "a/conftest.py": true,
+		"a/testdata/x.go": true, "a/fixtures/x.ts": true, "a/__fixtures__/x.ts": true, "a/fixtures.ts": false,
 		"a/b.go": false, "a/latest.ts": false, "a/contest.py": false, "a/testing.go": false,
 	} {
 		if got := isTestFile(f); got != want {

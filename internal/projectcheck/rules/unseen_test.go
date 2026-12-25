@@ -37,7 +37,7 @@ func TestRun_WhatWasNotLookedAtIsNamed(t *testing.T) {
 	files := map[string]string{
 		"a.go": "package a\n", "broken.go": "package {", "testdata/broken.go": "package {", "half.ts": "it('a', () => {\n",
 		"grown.go": big, "grown_test.go": big, "data.json": big, "wide.go": "\xff\xfep\x00a\x00", "wide.md": "\xff\xfe#\x00", "logo.png": "a\x00b",
-		"grown.pb.go": big,
+		"grown.pb.go": big, "web/fixtures/broken.go": "package {", "web/__fixtures__/broken.go": "package {",
 	}
 	p, _ := projectOf(files)
 	p.Files = append(p.Files, FileInfo{Path: "locked.go", Language: "go", Unreadable: true})
@@ -56,7 +56,7 @@ func TestRun_WhatWasNotLookedAtIsNamed(t *testing.T) {
 		Check{Sub: "ready.ci", Project: doneProject},
 	), p)
 	const large = "too large to look at: grown.go; not plain text: wide.go; not taken in by the graph: large.go"
-	byFile := []string{"broken.go", "grown.go", "grown_test.go", "half.ts", "large.go", "locked.go", "testdata/broken.go", "wide.go"}
+	byFile := []string{"broken.go", "grown.go", "grown_test.go", "half.ts", "large.go", "locked.go", "testdata/broken.go", "web/__fixtures__/broken.go", "web/fixtures/broken.go", "wide.go"}
 	for sub, want := range map[string]struct {
 		unseen  []string
 		partial string
@@ -277,7 +277,7 @@ func TestRun_EveryReasonAFileIsUnseenIsTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Unseen{
-		{"half.ts", "typescript", "it has syntax errors"}, {"left.go", "go", "the graph did not take it in"},
+		{"half.ts", "typescript", "it could not be parsed in full: a syntax error, or newer than the parser knows"}, {"left.go", "go", "the graph did not take it in, most often for being over 512 KiB"},
 		{"locked.go", "go", "it could not be read"}, {"stuck.go", "go", "it took too long"}, {"wide.go", "go", "it is not plain text"},
 	}
 	if !reflect.DeepEqual(told, want) {
@@ -337,10 +337,10 @@ func TestRun_ACheckIsLeftWhenItsTimeIsUp(t *testing.T) {
 	if found, ran := r.fileFindings(context.Background(), "a.go", "go", []byte("package a\n"), most); len(found) != 1 || !reflect.DeepEqual(ran, map[string]int{"tests.disabled": 1}) {
 		t.Errorf("of one file: %+v, %v", found, ran)
 	}
-	// Stuck on every file, it is the check that has failed.
+	// Stuck on every file, it is the check that has not run.
 	most.file, most.check = time.Minute, 20*time.Millisecond
 	res, err := runOnly(context.Background(), p, most, []Check{{Sub: "tests.empty", Rev: 1, File: forever}})
-	if err != nil || res[0].Outcome.State != StateFailed {
+	if err != nil || res[0].Outcome.State != StateNotRun {
 		t.Errorf("%+v, %v", res, err)
 	}
 }
@@ -582,7 +582,7 @@ func TestRun_AProjectCheckIsToldOfEveryUnseenFile(t *testing.T) {
 		}
 	}
 	p.Files = append(p.Files, FileInfo{Path: "go.mod", Unreadable: true}, FileInfo{Path: "locked.ts", Language: "typescript", Unreadable: true})
-	want := []Unseen{{"go.mod", "", "it could not be read"}, {"left.py", "python", "the graph did not take it in"}, {"locked.ts", "typescript", "it could not be read"}}
+	want := []Unseen{{"go.mod", "", "it could not be read"}, {"left.py", "python", "the graph did not take it in, most often for being over 512 KiB"}, {"locked.ts", "typescript", "it could not be read"}}
 	for partial, langs := range map[string][]string{"": nil, "files that could not be read: 1": Scripts} {
 		var told []Unseen
 		clear(reads)
@@ -675,10 +675,11 @@ func TestRun_ALineIsNotLeftOutForAFileNobodyLookedAt(t *testing.T) {
 		{"two sides", map[string]string{"c.ts": client, "s.go": "package s\n" + server}, StateDone, ""},
 		{"no server", map[string]string{"c.ts": client, "s.go": "package s\n"}, "", ""},
 		{"a server that does not parse", map[string]string{"c.ts": client, "s.go": "package {\n" + server}, StateNotRun, "s.go (it could not be parsed)"},
-		{"a server with syntax errors", map[string]string{"c.ts": client, "s.ts": "app.get('/a', () => {\n"}, StateNotRun, "s.ts (it has syntax errors)"},
+		{"a server with syntax errors", map[string]string{"c.ts": client, "s.ts": "app.get('/a', () => {\n"}, StateNotRun, "s.ts (it could not be parsed in full: a syntax error, or newer than the parser knows)"},
 		{"a server too large", map[string]string{"c.ts": client, "s.go": strings.Repeat("// x\n", MaxFileBytes/5+1)}, StateNotRun, "s.go (it is too large)"},
 		{"no server, and a file of another language", map[string]string{"c.ts": client, "locked.py": "", "locked.png": ""}, "", ""},
-		{"no server, and fixtures that do not parse", map[string]string{"c.ts": client, "testdata/a.go": "package {", "testdata/b.ts": "it('a', () => {\n"}, "", ""},
+		{"no server, and fixtures that do not parse", map[string]string{"c.ts": client, "testdata/a.go": "package {", "testdata/b.ts": "it('a', () => {\n",
+			"web/fixtures/c.ts": "it('a', () => {\n", "web/__fixtures__/d.go": "package {"}, "", ""},
 	} {
 		p, _ := projectOf(c.files)
 		for i, f := range p.Files {
@@ -746,7 +747,7 @@ func TestRun_ALineIsNotLeftOutForAFileTheGraphMisses(t *testing.T) {
 		r.registerCondition("db", Condition{Langs: c.langs, Holds: func(*Project, []Got) bool { return false }})
 		got := resultsOf(t, r, p)
 		for _, sub := range []string{"db.keys", "deps.unused"} {
-			if o := got[sub].Outcome; o.State != c.state || c.state != "" && !strings.Contains(o.Why, "could not look at "+c.left+" (the graph did not take it in)") {
+			if o := got[sub].Outcome; o.State != c.state || c.state != "" && !strings.Contains(o.Why, "could not look at "+c.left+" (the graph did not take it in, most often for being over 512 KiB)") {
 				t.Errorf("%s: %s: %+v", name, sub, o)
 			}
 		}
@@ -758,6 +759,96 @@ func TestIsCode(t *testing.T) {
 	for file, want := range map[string]bool{"core/b.go": true, "web/a.tsx": true, "go.sum": false, "package-lock.json": false, "logo.png": false} {
 		if IsCode(file) != want {
 			t.Errorf("%s: %v", file, !want)
+		}
+	}
+}
+
+// long is a loop that a Checkpoint has to end, and that ends by itself all the
+// same, for a test that fails and does not hang.
+func long(p *Project) {
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		p.Checkpoint()
+	}
+}
+
+func TestRun_TheLastStepHasTheTimeOfItsCheck(t *testing.T) {
+	p, _ := projectOf(map[string]string{"a.go": "package a\n"})
+	most := usual
+	most.check = 30 * time.Millisecond
+	collect := func(f *File) any { return f.Path }
+	join := func(before time.Duration, done func(*Project)) Check {
+		return Check{Sub: "tests.empty", Rev: 1, Join: &Join{
+			Collect: func(f *File) any { time.Sleep(before); return f.Path },
+			Done: func(p *Project, _ []Got) Outcome {
+				done(p)
+				return Outcome{State: StateDone, Findings: []arch.Finding{{ID: "x"}}}
+			},
+		}}
+	}
+	for name, c := range map[string]Check{
+		"a Join":               join(0, long),
+		"what Collect left it": join(20*time.Millisecond, func(p *Project) { time.Sleep(15 * time.Millisecond); p.Checkpoint() }),
+		"a check of the project": {Sub: "tests.empty", Rev: 1, Project: func(_ context.Context, p *Project) (Outcome, error) {
+			long(p)
+			return Outcome{State: StateDone, Findings: []arch.Finding{{ID: "x"}}}, nil
+		}},
+	} {
+		start := time.Now()
+		res, err := runOnly(context.Background(), p, most, []Check{c})
+		if o := res[0].Outcome; err != nil || o.State != StateNotRun || !strings.Contains(o.Why, "longer than 30ms") || len(o.Findings) != 0 {
+			t.Errorf("%s: %+v, %v", name, res, err)
+		}
+		if took := time.Since(start); took > time.Second {
+			t.Errorf("%s took %s", name, took)
+		}
+	}
+	// A condition is asked with every check off, too.
+	holds := func(p *Project, _ []Got) bool { long(p); return true }
+	r := registryOf()
+	r.registerCondition("sides", Condition{Langs: []string{"go"}, Collect: collect, Holds: holds})
+	start := time.Now()
+	list, err := r.run(context.Background(), p, most)
+	if took := time.Since(start); err != nil || took > time.Second {
+		t.Errorf("a condition took %s, %v", took, err)
+	}
+	shown := false
+	for _, res := range list {
+		shown = shown || res.Sub.ID == "contracts.missing" && res.Outcome.State == StateNotBuilt
+	}
+	if !shown {
+		t.Error("a line nobody can tell the use of is left out")
+	}
+	r = registryOf(Check{Sub: "contracts.missing", File: everyFile})
+	r.registerCondition("sides", Condition{Langs: []string{"go"}, Collect: collect, Holds: holds})
+	if list, err = r.run(context.Background(), p, most); err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range list {
+		if o := res.Outcome; res.Sub.ID == "contracts.missing" && (o.State != StateNotRun || !strings.Contains(o.Why, "longer than 30ms")) {
+			t.Errorf("%+v", o)
+		}
+	}
+}
+
+func TestRun_TheLastStepIsLeftWhenTheRunIsCancelled(t *testing.T) {
+	p, _ := projectOf(map[string]string{"a.go": "package a\n"})
+	ctx, cancel := context.WithCancel(context.Background())
+	c := Check{Sub: "tests.empty", Rev: 1, Join: &Join{Collect: func(*File) any { return 1 }, Done: func(p *Project, _ []Got) Outcome {
+		cancel()
+		long(p)
+		return Outcome{State: StateDone}
+	}}}
+	start := time.Now()
+	if _, err := RunOnly(ctx, p, c); !errors.Is(err, context.Canceled) || time.Since(start) > time.Second {
+		t.Errorf("%v after %s", err, time.Since(start))
+	}
+}
+
+// One word for what a fixture is: a folder of these names, in any case.
+func TestIsFixture_IsAFolderInAnyCase(t *testing.T) {
+	for file, want := range map[string]bool{"a/testdata/x.go": true, "a/TestData/x.go": true, "Fixtures/x.go": true, "a/fixtures": false, "a/x.go": false, "test/x.go": false} {
+		if got := isFixture(file); got != want || want && !IsTestFile(file) {
+			t.Errorf("%s: %v", file, got)
 		}
 	}
 }

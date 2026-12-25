@@ -63,7 +63,9 @@ type Got struct {
 type Condition struct {
 	// Langs are as in Check. Say them: when Holds says no and a file in them
 	// could not be looked at, the lines are shown and say that nobody can tell.
-	// Without them a Collect is doubted for any file that could not be read.
+	// Without them a Collect is doubted for any file that could not be read, and
+	// a condition with no Collect for none but those Holds asked for itself: its
+	// lines then vanish though the answer may lie in a file nobody could see.
 	Langs   []string
 	Collect func(*File) any                  // as in Join; nil when Project says enough
 	Holds   func(p *Project, got []Got) bool // got is in the order of the paths
@@ -105,6 +107,7 @@ type Outcome struct {
 	Findings []arch.Finding
 	Counts   map[string]int
 	Partial  string // what was not looked at; the category is then capped
+	Note     string // what cannot be read by its nature: said beside the mark, and costs nothing
 	// Unseen are the files that were not looked at, or not whole: they could
 	// not be read or parsed, are too large, or took too long. What was known of
 	// them is neither gone nor new. The run fills it in, with the files a check

@@ -260,7 +260,7 @@ func TestRun_APanickingCheckIsFailedAndAlone(t *testing.T) {
 	}
 }
 
-func TestRun_ACheckThatTakesTooLongIsFailed(t *testing.T) {
+func TestRun_ACheckThatTakesTooLongIsNotRun(t *testing.T) {
 	p, _ := projectOf(map[string]string{"a.go": "package a\n", "b.go": "package b\n"})
 	calls := 0
 	r := registryOf(
@@ -275,7 +275,7 @@ func TestRun_ACheckThatTakesTooLongIsFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, res := range list {
-		if res.Rev > 0 && (res.Outcome.State != StateFailed || !strings.Contains(res.Outcome.Why, "longer than 1ms")) {
+		if res.Rev > 0 && (res.Outcome.State != StateNotRun || !strings.Contains(res.Outcome.Why, "longer than 1ms")) {
 			t.Errorf("%s: %+v", res.Sub.ID, res.Outcome)
 		}
 	}
