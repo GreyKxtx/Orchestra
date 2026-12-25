@@ -69,6 +69,9 @@ func ruleError(err error) error {
 			"the rule does not fit into %q: with it the topic takes %d tokens of %d. Shorten the topic in the \"Document\" tab; the rule will be suggested again.",
 			topic.Title("en"), over.Tokens, over.Limit),
 			map[string]any{"topic": string(over.Topic), "tokens": over.Tokens, "limit": over.Limit})
+	case errors.Is(err, projectdoc.ErrStale):
+		return protocol.NewError(protocol.StaleContent,
+			"the project's instructions file kept changing while the rule was being written, so the rule was not added. It will be suggested again.", nil)
 	case errors.Is(err, projectdoc.ErrBadLine), errors.Is(err, projectdoc.ErrBreaksTopics):
 		return protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}

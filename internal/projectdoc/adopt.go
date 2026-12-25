@@ -26,12 +26,17 @@ type AdoptPreview struct {
 
 // PreviewAdopt shows what Adopt would write and writes nothing.
 func (s *Store) PreviewAdopt(r AdoptRequest) (AdoptPreview, error) {
-	for _, name := range []string{FileName, documentLock} {
-		if err := fsutil.CheckWriteInWorkspace(s.root, s.path(name)); err != nil {
-			return AdoptPreview{}, err
-		}
+	if err := fsutil.CheckWriteInWorkspace(s.root, s.path(FileName)); err != nil {
+		return AdoptPreview{}, err
 	}
-	_, p, err := s.planAdopt(r, false)
+	if err := s.checkLocks(); err != nil {
+		return AdoptPreview{}, err
+	}
+	own, exists, err := s.readOwn()
+	if err != nil {
+		return AdoptPreview{}, err
+	}
+	_, p, err := s.planAdopt(own, exists, r, false)
 	return p, err
 }
 
@@ -54,22 +59,22 @@ func (s *Store) Adopt(r AdoptRequest) (State, error) {
 		return State{}, err
 	}
 	defer release()
-	d, _, err := s.planAdopt(r, true)
+	own, exists, err := s.readOwn()
 	if err != nil {
 		return State{}, err
 	}
-	if err := s.write(d); err != nil {
+	d, _, err := s.planAdopt(own, exists, r, true)
+	if err != nil {
+		return State{}, err
+	}
+	if err := s.writeFile(FileName, own, d.Bytes()); err != nil {
 		return State{}, err
 	}
 	return s.Read()
 }
 
-func (s *Store) planAdopt(r AdoptRequest, checkHash bool) (Document, AdoptPreview, error) {
+func (s *Store) planAdopt(own []byte, exists bool, r AdoptRequest, checkHash bool) (Document, AdoptPreview, error) {
 	fail := func(err error) (Document, AdoptPreview, error) { return Document{}, AdoptPreview{}, err }
-	own, exists, err := s.readOwn()
-	if err != nil {
-		return fail(err)
-	}
 	others := s.fallbacks()
 	st := stateOf(own, exists, others)
 	ownHash := ""
@@ -107,6 +112,7 @@ func (s *Store) planAdopt(r AdoptRequest, checkHash bool) (Document, AdoptPrevie
 	}
 
 	var d Document
+	var err error
 	switch {
 	case r.From != "" && r.From != FileName || hasText:
 		if d, err = adoptText(from, r.Lang); err != nil {

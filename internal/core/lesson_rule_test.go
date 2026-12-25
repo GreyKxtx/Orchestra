@@ -327,3 +327,17 @@ func TestLessonRule_ManyAtOnceLoseNothing(t *testing.T) {
 		})
 	}
 }
+
+// A file that changed at every try is said in a sentence, not as an internal
+// error with the store's words.
+func TestLessonRule_AFileThatKeepsChangingIsExplained(t *testing.T) {
+	perr, ok := protocol.AsError(ruleError(fmt.Errorf("x: %w", projectdoc.ErrStale)))
+	if !ok || perr.Code != protocol.StaleContent {
+		t.Fatalf("%+v", perr)
+	}
+	for _, want := range []string{"not added", "suggested again"} {
+		if !strings.Contains(perr.Message, want) {
+			t.Errorf("%q does not say %q", perr.Message, want)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package projectdoc
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -87,6 +88,8 @@ type State struct {
 type Store struct {
 	root string
 	now  func() time.Time
+	// beforeReplace, in tests, runs when the new file is ready and about to take the old one's place.
+	beforeReplace func()
 }
 
 // Open gives the store of the project in root. It touches nothing.
@@ -177,21 +180,45 @@ func stateOf(own []byte, exists bool, others []source) State {
 	return st
 }
 
-// lock takes the one lock of the document and its proposals.
+// lock takes the two locks every change is made under, always in this order:
+// the document's own (the document and its proposals), then the project's,
+// which the applier holds while it writes the edits of a turn, ORCHESTRA.md
+// among them. The applier takes only the second and never calls the store, so
+// neither waits for the other in a circle.
 func (s *Store) lock() (release func(), err error) {
-	path := s.path(documentLock)
-	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
+	if err := s.checkLocks(); err != nil {
 		return nil, err
 	}
-	return fsutil.LockFile(path)
+	document, err := fsutil.LockFile(s.path(documentLock))
+	if err != nil {
+		return nil, err
+	}
+	project, err := fsutil.LockProject(s.root)
+	if err != nil {
+		document()
+		return nil, err
+	}
+	return func() {
+		project()
+		document()
+	}, nil
 }
 
-// write replaces ORCHESTRA.md.
-func (s *Store) write(d Document) error { return s.writeFile(FileName, d.Bytes()) }
+// checkLocks reports a lock file that would lie outside the project.
+func (s *Store) checkLocks() error {
+	for _, path := range []string{s.path(documentLock), fsutil.ProjectLockPath(s.root)} {
+		if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
-// writeFile replaces a file as a whole. A link to a file of the project stays a
-// link.
-func (s *Store) writeFile(name string, data []byte) error {
+// writeFile replaces a file as a whole; before is what the change was made
+// from, nil for no file. An editor takes no lock, so the file is compared once
+// more at the last moment: one that has changed stays, and is ErrStale. A link
+// to a file of the project stays a link.
+func (s *Store) writeFile(name string, before, data []byte) error {
 	path := s.path(name)
 	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
 		return err
@@ -205,7 +232,19 @@ func (s *Store) writeFile(name string, data []byte) error {
 			return fmt.Errorf("write %s: %w", name, err)
 		}
 	}
-	return fsutil.AtomicWriteFile(path, data, perm)
+	return fsutil.AtomicWriteFileIf(path, data, perm, func() error {
+		if s.beforeReplace != nil {
+			s.beforeReplace()
+		}
+		now, err := fsutil.ReadInWorkspace(s.root, s.path(name))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("read %s: %w", name, err)
+		}
+		if (err == nil) != (before != nil) || !bytes.Equal(now, before) {
+			return ErrStale
+		}
+		return nil
+	})
 }
 
 // Write is what a change rests on.
@@ -291,7 +330,7 @@ func (s *Store) change(id TopicID, w Write, edit func(old string) string) (State
 	if others := s.fallbacks(); before.Empty() && !after.Empty() && len(others) > 0 && w.Replaces != others[0].name {
 		return State{}, &ReplacesError{File: others[0].name}
 	}
-	if err := s.write(after); err != nil {
+	if err := s.writeFile(FileName, own, after.Bytes()); err != nil {
 		return State{}, err
 	}
 	return s.Read()
