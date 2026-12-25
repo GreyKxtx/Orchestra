@@ -1094,3 +1094,27 @@ test("the header is a button that says it renames, only for a chat that can be",
   assert.equal(bare.getAttribute("role"), null);
   assert.equal(bare.tabIndex, -1);
 });
+
+test("Escape closes a project's menu first, and the next one leads back to the chat", async () => {
+  const esc = { type: "keydown", key: "Escape", code: "Escape" };
+  for (const width of [1100, 760]) {
+    const t = await page();
+    const panel = t.b.globalFn("__orchPanel");
+    const rail = t.b.globalFn("document").getElementById("project-rail");
+    const input = t.b.elementById("messages");
+    t.b.resizeWindow(width);
+    await settled();
+    // What covers the chat: the panel beside it, or the menu in one column.
+    if (width === 1100) panel.open("changes");
+    else input.dispatchEvent({ type: "keydown", code: "KeyB", key: "b", ctrlKey: true });
+    const covering = () => (width === 1100 ? panel.current() === "changes" : rail.dataset.over === "true");
+    assert.ok(covering(), "nothing lies over the chat at " + width);
+    t.project("A").dispatchEvent({ type: "keydown", key: "F10", shiftKey: true });
+    assert.ok(t.menu(), "no menu at " + width);
+    input.dispatchEvent({ ...esc });
+    assert.equal(t.menu(), null, "the menu stayed at " + width);
+    assert.ok(covering(), "one Escape did two things at " + width);
+    input.dispatchEvent({ ...esc });
+    assert.ok(!covering(), "the second Escape did not lead back at " + width);
+  }
+});
