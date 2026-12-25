@@ -1,6 +1,7 @@
 package ckg
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,28 @@ func TestValidateSyntax_FormsOlderGrammarsLack(t *testing.T) {
 		if err := ValidateSyntax(file, []byte(src)); err == nil {
 			t.Errorf("%s went through", src)
 		}
+	}
+}
+
+func TestParseTree_TakesWhatTheGrammarLacks(t *testing.T) {
+	const forms = "export import k = require('./x')\nexport * from './x' with { type: 'json' }\n"
+	for file, sound := range map[string]bool{"a.ts": true, "a.tsx": true, "A.MTS": true, "a.cts": true, "a.mjs": false} {
+		tree, err := ParseTree(context.Background(), file, []byte(forms))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if root := tree.RootNode(); root.HasError() == sound || int(root.EndByte()) != len(forms) {
+			t.Errorf("%s: %s", file, root)
+		}
+		tree.Close()
+	}
+	if _, err := ParseTree(context.Background(), "a.txt", nil); err == nil {
+		t.Error("a.txt was parsed")
+	}
+	gone, stop := context.WithCancel(context.Background())
+	stop()
+	if _, err := ParseTree(gone, "a.ts", []byte(strings.Repeat(forms, 1000))); err == nil {
+		t.Error("parsed after the end")
 	}
 }
 

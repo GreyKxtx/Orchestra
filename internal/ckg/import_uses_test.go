@@ -43,11 +43,11 @@ func TestScriptImports_NoUseOfALoaderIsSilent(t *testing.T) {
 		{all, "import m from 'module'\nconst req = m.createRequire(import.meta.url)\nreq.resolve('./b')", []string{"1 module", "3 ./b lazy"}},
 		{all, "const require = createRequire(import.meta.url)\nrequire('./b')", []string{"2 ./b"}},
 		// Of another folder: what is relative there is not relative here.
-		{all, "const req = createRequire(elsewhere)\nreq('./b'); req('left-pad')", []string{"2 left-pad", "2 require('./b')"}},
-		{all, "const require = createRequire(elsewhere)\nrequire('./b')", []string{"2 require('./b')"}},
+		{all, "const req = createRequire(elsewhere)\nreq('./b'); req('left-pad')", []string{"2 left-pad", "2 require('./b') (from an unknown folder)"}},
+		{all, "const require = createRequire(elsewhere)\nrequire('./b')", []string{"2 require('./b') (from an unknown folder)"}},
 		{all, `run(createRequire)`, []string{"1 createRequire (as a value)"}},
 		{all, `run(createRequire(import.meta.url))`, []string{"1 require (as a value)"}},
-		{all, "import { createRequire as cr } from 'module'\nconst require = cr(elsewhere)\nrequire('./b')", []string{"1 module", "3 require('./b')"}},
+		{all, "import { createRequire as cr } from 'module'\nconst require = cr(elsewhere)\nrequire('./b')", []string{"1 module", "3 require('./b') (from an unknown folder)"}},
 		{all, "const u = import.meta.url, require = createRequire(u)\nrequire('./b')", []string{"2 ./b"}},
 		// Given to a name anywhere, in any order.
 		{all, "let load\nfunction init() { load = require }\nload('./b')", []string{"3 ./b"}},
@@ -70,14 +70,32 @@ func TestScriptImports_NoUseOfALoaderIsSilent(t *testing.T) {
 		{all, "let r;\n({ require: r } = module)\nfunction f() { r('./b') }", []string{"3 ./b lazy"}},
 		{all, "function f({ require: r = q }) { r('./b') }", []string{"1 ./b lazy"}},
 		{all, "let a = require\na = createRequire\na('./b')", []string{"3 require (as a value)"}},
+		// One name in two functions is two names.
+		{all, "function f() { const r = require; r('./b') }\nfunction g() { const r = require.resolve; r('./c') }", []string{"1 ./b lazy", "2 ./c lazy"}},
+		{all, "function f() { const r = require; r('./b') }\nfunction g() { const r = createRequire(import.meta.url); r('./c') }\nfunction h() { const r = import.meta.url; new URL('./d.js', r) }", []string{"1 ./b lazy", "2 ./c lazy", "3 ./d.js lazy"}},
+		{all, "function f(d) { const require = createRequire(d); require('./b') }\nrequire('./c')", []string{"1 require('./b') (from an unknown folder) lazy", "2 ./c"}},
+		{all, "const r = require\nfunction f() { const r = require.resolve; return () => r('./b') }\nr('./c')", []string{"2 ./b lazy", "3 ./c"}},
+		{all, "function f(r) { r = require; r('./b') }", []string{"1 ./b lazy"}},
+		// A parameter is another name.
+		{all, "const resolve = require.resolve\nnew Promise((resolve) => setTimeout(resolve, 10)); new Promise(resolve => resolve(1)); resolve('./b')", []string{"2 ./b lazy"}},
+		{all, "const meta = import.meta, url = import.meta.url\nconst f = ({ meta }) => meta.title(), g = function (url = 1) { new URL('./x', url) }", nil},
+		{all, "const r = require\nfunction f() { if (x) { let r = 1 } r('./b') }", []string{"2 ./b lazy"}},
+		{all, "((require) => require('./b'))(x)", []string{"1 ./b lazy"}},
+		{typed, "const r = require\ndeclare function f(r: any): void\ntype F = (r: any) => void\nr('./b')", []string{"4 ./b"}},
+		// Taken out of the main module.
+		{all, "const { require: r } = require.main; r('./b')", []string{"1 require('./b') (from an unknown folder)"}},
+		{all, "const { require } = require.main; require('./b')", []string{"1 require('./b') (from an unknown folder)"}},
+		{all, "let r; ({ require: r } = module.parent); r('./b')", []string{"1 require('./b') (from an unknown folder)"}},
+		{all, "const m = require.main, { require: r } = m; r('./b')", []string{"1 require('./b') (from an unknown folder)"}},
+		{all, "const { main: { require: r } } = require; r('./b')", []string{"1 require (as a value)", "1 require('./b') (from an unknown folder)"}},
 		// By a text.
 		{all, "module['require']('./b'); globalThis[\"require\"]('./c'); window[`require`]('./d')", []string{"1 ./b", "1 ./c", "1 ./d"}},
 		{all, "const { 'require': r } = module\nr('./b')", []string{"2 ./b"}},
 		{all, "require['resolve']('./b')", []string{"1 ./b lazy"}},
 		{all, "x['require']('./b'); f('require'); x = { 'require': 1 }", nil},
 		// Of another module, whose folder is not known.
-		{all, "module.parent.require('./b'); module.parent?.require('left-pad')", []string{"1 left-pad", "1 require('./b')"}},
-		{all, "const m = require.main; m.require('./b')", []string{"1 require('./b')"}},
+		{all, "module.parent.require('./b'); module.parent?.require('left-pad')", []string{"1 left-pad", "1 require('./b') (from an unknown folder)"}},
+		{all, "const m = require.main; m.require('./b')", []string{"1 require('./b') (from an unknown folder)"}},
 		{all, "(module).require('./b')", []string{"1 ./b"}},
 		// What import.meta has, under another name.
 		{all, "const r = import.meta.resolve; r('./b')", []string{"1 ./b lazy"}},

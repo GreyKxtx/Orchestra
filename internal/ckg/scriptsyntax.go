@@ -3,6 +3,7 @@ package ckg
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -11,6 +12,17 @@ import (
 
 	sitter "github.com/smacker/go-tree-sitter"
 )
+
+// ParseTree parses a file for others than the graph, as the graph reads it: by
+// its name, and with what the language has and the grammar has not. Whoever has
+// the tree closes it.
+func ParseTree(ctx context.Context, file string, src []byte) (*sitter.Tree, error) {
+	ext := grammarExt(file)
+	if sitterLanguageFor(ext) == nil {
+		return nil, fmt.Errorf("there is no grammar for %s", file)
+	}
+	return parseTree(ctx, ext, src)
+}
 
 // parseTree parses a file whose extension is one of grammarExt. What the
 // language has and the grammar has not is taken out first, when there are

@@ -181,7 +181,7 @@ func TestImpact_ThroughAnExportedImport(t *testing.T) {
 
 // An import nobody can tell the target of may be one of the changed file.
 func TestImpact_ImportsWithoutATarget(t *testing.T) {
-	for _, c := range []struct {
+	for n, c := range []struct {
 		user, src, changed string
 		untold             bool
 	}{
@@ -214,18 +214,79 @@ func TestImpact_ImportsWithoutATarget(t *testing.T) {
 		{"web/u.js", "import.meta.glob('./*.ts')", "web/t.ts", true},
 		{"web/u.ts", "import.meta.glob<any>('./lib/*.ts')", "web/t.ts", false},
 		{"web/u.js", "require.context('./lib', true)", "web/t.ts", false},
-		{"web/u.js", "import a from 'pkg/a'; import(`pkg/${l}`)", "web/t.ts", false},
+		{"web/u.js", "import a from 'pkg/a'; import(`pkg/${l}`)", "web/t.ts", true},
 		{"web/u.js", "import(`@/${l}`)", "web/t.ts", true},
-		{"web/u.js", "import(`https://x.y/${l}`)", "web/t.ts", false},
+		{"web/u.js", "import(`https://x.y/${l}`)", "web/t.ts", true},
+		// The folder is not this file's, or not surely.
+		{"web/u.js", "require.main.require('./src/' + x)", "src/t.ts", true},
+		{"web/u.js", "require.main.require('./src/' + x + '.css')", "src/t.ts", false},
+		{"web/u.js", "const r = createRequire(root); r('./src/' + x)", "src/t.ts", true},
+		{"web/u.js", "const r = createRequire(root); r(`./src/${x}`)", "src/t.ts", true},
+		{"web/u.js", "const r = createRequire(root); r.resolve('./src/' + x); f", "src/t.ts", true},
+		{"web/u.js", "const r = createRequire(root); r.context('./src', true)", "src/t.ts", true},
+		{"web/u.js", "const { require: r } = require.main; r('./src/' + x)", "src/t.ts", true},
+		{"web/u.js", "require.resolve('./src/' + x, { paths: [root] })", "src/t.ts", true},
+		{"web/u.js", "import.meta.resolve('./src/' + x, root)", "src/t.ts", true},
+		{"web/u.js", "new URL('./src/' + x, new URL('..', import.meta.url))", "src/t.ts", true},
+		{"web/u.js", "import.meta.glob('./src/*.ts', { base: '..' })", "src/t.ts", true},
+		{"web/u.js", "import.meta.glob('./src/*.ts', { eager: true })", "src/t.ts", false},
+		{"web/u.js", "let r = require; r = other; r('./src/' + x)", "src/t.ts", true},
+		{"web/u.js", "function f(require) { require('./src/' + x) }", "src/t.ts", true},
+		{"web/u.js", "const a = b, b = require; function f() { b = other }; a('./src/' + x)", "src/t.ts", true},
+		{"web/u.js", "window.require('./src/' + x)", "src/t.ts", true},
+		{"web/u.js", "require.other('./src/' + x)", "src/t.ts", true},
+		// And here it is.
+		{"web/u.js", "const r = require; r('./src/' + x)", "src/t.ts", false},
+		{"web/u.js", "const require = createRequire(import.meta.url); require('./src/' + x)", "src/t.ts", false},
+		{"web/u.js", "const u = import.meta.url; new URL('src/' + x + '.js', u)", "src/t.ts", false},
+		{"web/u.js", "new URL('src/' + x + '.js', import.meta.url)", "web/src/t.ts", true},
+		// With a query, or something else that is not so in the name.
+		{"web/u.js", "import(`./a.js?t=${Date.now()}`)", "web/a.js", true},
+		{"web/u.js", "import(`./a.js?t=${Date.now()}`)", "web/t.ts", false},
+		{"web/u.js", "import('./a.js?t=' + Date.now())", "web/a.js", true},
+		{"web/u.js", "import(`./a.js#${x}.js`)", "web/a.js", true},
+		{"web/u.js", "import(`./${x}?v=${y}.css`)", "web/t.ts", true},
+		{"web/u.js", "import(`#lib/${x}`)", "web/t.ts", true},
+		{"web/u.js", "import(`./my%20lib/${x}`)", "web/my lib/t.ts", true},
+		{"web/u.js", "import('./my  lib/' + x)", "web/my  lib/t.ts", true},
+		{"web/u.js", "import('./lib/' + '../t' + x)", "web/t.ts", true},
+		{"web/u.js", "import(`./${x}/../t.js`)", "web/t.ts", true},
+		{"web/u.js", "import(`${x}//t.js`)", "web/t.ts", true},
+		{"web/u.js", "import(`./${x}/../v.js`)", "web/t.ts", false},
+		{"web/u.js", "import.meta.glob('./lib/*/../../*.ts')", "web/t.ts", true},
+		{"web/u.js", "import(`./Lib/${x}`)", "web/lib/t.ts", true},
+		{"web/u.js", "import x from './t.ts?raw' foo bar", "web/t.ts", true},
+		// A bundler takes a file of any kind that is named with its ending.
+		{"web/u.js", "import(`./locales/${x}.mdx`)", "web/locales/a.mdx", true},
+		{"web/u.js", "import.meta.glob('./*.yaml')", "web/a.yaml", true},
+		{"web/u.js", "import.meta.glob('./*.yaml')", "web/lib/a.md", false},
+		{"web/u.js", "import a from './a.yaml' foo bar", "web/a.yaml", true},
 	} {
+		parsed, err := parseSource(context.Background(), "", ".", c.user, []byte(c.src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var links []ImportLink
+		for _, i := range parsed.imports {
+			links = append(links, ImportLink{Import: i, File: c.user, Language: "javascript", State: ImportUnresolved})
+		}
+		w := &impactWalk{diff: &impactDiff{imported: map[importedAs]bool{{false, c.changed}: true}, notFollowed: map[string]bool{}}}
+		w.noteUntold(links)
+		if got := w.untold; w.diff.notFollowed[NotFollowedUntoldImport] != c.untold || (got.Count > 0) != c.untold || (got.File == c.user) != c.untold {
+			t.Errorf("%s in %s, %s changed: %+v, want %v", c.src, c.user, c.changed, got, c.untold)
+		}
+		if ext := path.Ext(c.changed); n > 0 && (ext == ".ts" || ext == ".js") {
+			continue // the way through the graph is the same
+		}
 		of := map[string][2]string{
 			".ts": {"export const limit = 1\n", "export const limit = 2\n"}, ".py": {"limit = 1\n", "limit = 2\n"}, ".md": {"# a\n", "# b\n"},
 			".css": {".a { top: 1px }\n", ".a { top: 2px }\n"}, ".java": {"class A { void m() {} }\n", "class A { void m() { return; } }\n"},
 			".json": {"[1]\n", "[2]\n"}, ".vue": {"<script>let a = 1</script>\n", "<script>let a = 2</script>\n"},
+			".js": {"export const limit = 1\n", "export const limit = 2\n"}, ".mdx": {"# a\n", "# b\n"}, ".yaml": {"a: 1\n", "a: 2\n"},
 		}[path.Ext(c.changed)]
 		root, _, orch := indexTree(t, map[string]string{c.changed: of[0], c.user: c.src + "\n"})
 		got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.changed: of[1]})
-		if said := slices.Contains(got.NotFollowed, NotFollowedUntoldImport); said != c.untold || said != (got.Untold.Count == 1) || said != (got.Untold.File == c.user) {
+		if said := slices.Contains(got.NotFollowed, NotFollowedUntoldImport); said != c.untold || said != (got.Untold.Count > 0) || said != (got.Untold.File == c.user) {
 			t.Errorf("%s in %s, %s changed: %v, %+v, want %v", c.src, c.user, c.changed, got.NotFollowed, got.Untold, c.untold)
 		}
 	}
@@ -277,6 +338,12 @@ func TestScriptImports_TimeGrowsWithTheFile(t *testing.T) {
 		"comments":        func(n int) string { return "require(" + strings.Repeat("/**/", n) + "'./b')\n" },
 		"names in turn":   func(n int) string { return "var a0 = require\n" + turns(n/8) + "a0('./b')\n" },
 		"either":          func(n int) string { return "x = " + strings.Repeat("require || ", n) + "1\n" },
+		"in functions": func(n int) string {
+			return "const r = require\n" + strings.Repeat("function f() { const r = require; r('./b') }\n", n/4)
+		},
+		"in one another": func(n int) string {
+			return "function g() { const r = require }\nconst r = require\n" + strings.Repeat("function f() { r('./b')\n", n/40) + strings.Repeat("}", n/40)
+		},
 		"exports": func(n int) string {
 			return strings.Repeat("export { a }\n", n) + strings.Repeat("from\n", n) + "require('./b')\n"
 		},

@@ -25,19 +25,21 @@ import (
 // asked: AMD and bundles hand the loader in as a parameter called require.
 //
 // Not looked for, since they use none of the words as code: define([…]),
-// importScripts(…), jest.mock(…), Module._load(…), eval("require"), module[name], a word
-// written with escapes, a property that was given a loader (that it was is
-// told), import.meta or module handed on whole, import.meta.url kept in a
-// property, and in comments /// <reference/> and import(…).
+// importScripts(…), jest.mock(…), vi.mock(…), Module._load(…), eval("require"),
+// module[name], a word written with escapes, a property that was given a loader
+// (that it was is told), import.meta, module or module.parent handed on whole,
+// import.meta.url handed on or kept in a property, and in comments
+// /// <reference/> and import(…).
 func scriptImports(fc *fileCtx, root *sitter.Node, add func(line int, i Import)) {
-	s := &loaderSearch{fc: fc, names: map[string]loader{
-		"require":       {kind: loads, name: "require", here: true, to: len(fc.src)},
-		"createRequire": {kind: makes, name: "createRequire", to: len(fc.src)},
+	s := &loaderSearch{fc: fc, names: map[string]map[int]loader{
+		"require":       {wholeFile: {kind: loads, name: "require", here: true, sure: true}},
+		"createRequire": {wholeFile: {kind: makes, name: "createRequire", sure: true}},
 	}}
 	// Each round knows the names of the one before, until there is nothing new.
 	const most = 8
-	for range most {
-		s.rows, s.news, s.unread, s.export = nil, nil, -1, -1
+	for round := 1; round <= most; round++ {
+		s.rows, s.news, s.changed, s.unread, s.export = nil, nil, false, -1, -1
+		s.givenAt, s.loaderAt, s.last = map[nameIn]int{}, map[nameIn]int{}, round == most
 		eachWord(fc.src, root, func(w []byte) bool {
 			switch string(w) {
 			case "import", "from", "URL", "export":
@@ -46,7 +48,7 @@ func scriptImports(fc *fileCtx, root *sitter.Node, add func(line int, i Import))
 			_, ok := s.names[string(w)]
 			return ok
 		}, s.take)
-		if len(s.news) == 0 {
+		if !s.changed && !s.doubt() {
 			break
 		}
 	}
@@ -69,16 +71,27 @@ const (
 	mainModule                   // has a loader, as require.main
 	meta                         // import.meta
 	fileURL                      // import.meta.url
+	nothing                      // a parameter, whatever it is given
 )
 
 // loader is a value that loads files, or leads to one that does.
 type loader struct {
-	kind     loaderKind
-	name     string // how it is told
-	here     bool   // what is relative is so to this file's folder
-	mixed    bool   // its name is given values of several kinds
-	given    bool   // its name is given to it in this file
-	from, to int    // where its name is known: the function it is declared in, or the file
+	kind  loaderKind
+	name  string // how it is told
+	here  bool   // what is relative is taken for relative to this file's folder
+	sure  bool   // and that is so: it is this file's own, and its name is given nothing else
+	mixed bool   // its name is given values of several kinds
+	given bool   // its name is given to it in this file
+}
+
+// wholeFile is where a name is known that no function declares; the others are
+// told by where the function begins.
+const wholeFile = -1
+
+// nameIn is a name in a function.
+type nameIn struct {
+	name string
+	in   int
 }
 
 // idle reports a value that is no loader itself: handing it on is not told.
@@ -86,11 +99,16 @@ func (l loader) idle() bool { return l.kind >= mainModule }
 
 type loaderSearch struct {
 	fc     *fileCtx
-	names  map[string]loader
+	names  map[string]map[int]loader // by the function that declares it
 	rows   []Import
-	news   map[string]int // the names learnt something of in this round, and where
-	unread int            // where the last statement that could not be read begins
-	export int            // the last word export
+	unread int // where the last statement that could not be read begins
+	export int // the last word export
+
+	// Of this round:
+	changed           bool
+	last              bool
+	news              map[string]int // the names that were given a loader not known of before, and where
+	givenAt, loaderAt map[nameIn]int // how often a name is given something, and how often a loader
 }
 
 func (s *loaderSearch) text(n *sitter.Node) []byte { return s.fc.src[n.StartByte():n.EndByte()] }
@@ -103,17 +121,73 @@ func (s *loaderSearch) add(line int, i Import) {
 // tell tells of a loader that is handed on, by the node that is its value.
 func (s *loaderSearch) tell(at step, l loader) { s.add(at.line(), Import{Raw: asValue(l.name)}) }
 
-// bind gives a value to a name: at a declaration in the function it stands in,
-// or at an assignment to one that may be declared anywhere.
-func (s *loaderSearch) bind(name *sitter.Node, at step, declared bool, l loader) {
-	l.from, l.to, l.given = 0, len(s.fc.src), true
-	if declared {
-		l.from, l.to = at.from, at.to
+// in is where the function around p[k] begins, or wholeFile.
+func (p trail) in(k int) int {
+	if p[k].fn < 0 {
+		return wholeFile
 	}
-	key := string(s.text(name))
-	had, ok := s.names[key]
-	if ok {
-		l.from, l.to, l.here = min(had.from, l.from), max(had.to, l.to), had.here && l.here
+	return int(p[p[k].fn].node.StartByte())
+}
+
+// known is what a name stands for at p[k], as the innermost function that
+// declares it says, and which one that is.
+func (s *loaderSearch) known(p trail, k int, name string) (l loader, in int, ok bool) {
+	all := s.names[name]
+	l, ok = all[wholeFile]
+	if len(all) == 0 || len(all) == 1 && ok {
+		return l, wholeFile, ok
+	}
+	const most = 100 // functions in one another; deeper ones are told
+	at := p[k].fn
+	for range most {
+		if at < 0 {
+			return l, wholeFile, ok
+		}
+		if l, ok := all[p.in(at)]; ok {
+			return l, p.in(at), true
+		}
+		at = p[at-1].fn // the root is no function
+	}
+	return loader{kind: loads, name: "require", mixed: true}, wholeFile, true
+}
+
+// valueOf is what an expression beside p[k] is, if it is a name.
+func (s *loaderSearch) valueOf(p trail, k int, n *sitter.Node) (loader, bool) {
+	if n = unwrapped(n); n.Type() != "identifier" {
+		return loader{}, false
+	}
+	l, _, ok := s.known(p, k, string(s.text(n)))
+	return l, ok && !l.mixed
+}
+
+// doubt takes the names that are given anything but loaders for not surely one
+// of this file, once all of them are known, and reports whether there are new
+// ones.
+func (s *loaderSearch) doubt() bool {
+	for at, n := range s.givenAt {
+		if l := s.names[at.name][at.in]; l.sure && n != s.loaderAt[at] {
+			l.sure = false
+			s.names[at.name][at.in] = l
+			s.changed = true
+		}
+	}
+	return s.changed
+}
+
+// bind gives a value to a name, at p[k]: at a declaration in the function it
+// stands in, or at an assignment to one that may be declared anywhere.
+func (s *loaderSearch) bind(name *sitter.Node, p trail, k int, declared bool, l loader) {
+	key, in := string(s.text(name)), p.in(k)
+	if !declared {
+		_, in, _ = s.known(p, k, key)
+	}
+	l.given = true
+	s.loaderAt[nameIn{key, in}]++
+	had, ok := s.names[key][in]
+	if ok && had.kind == nothing {
+		l.sure = false
+	} else if ok {
+		l.here, l.sure = had.here && l.here, had.sure && l.sure
 		if l.mixed = l.mixed || had.mixed || had.kind != l.kind || had.name != l.name; l.mixed {
 			if had.kind < l.kind {
 				l.kind = had.kind
@@ -122,31 +196,29 @@ func (s *loaderSearch) bind(name *sitter.Node, at step, declared bool, l loader)
 		}
 	}
 	if !ok || had != l {
-		s.names[key] = l
+		s.set(key, in, l)
 		if s.news == nil {
 			s.news = map[string]int{}
 		}
-		s.news[key] = at.line()
+		s.news[key] = p[k].line()
 	}
 }
 
-// known is the loader an expression is the name of.
-func (s *loaderSearch) known(n *sitter.Node) (loader, bool) {
-	if n = unwrapped(n); n.Type() != "identifier" {
-		return loader{}, false
+func (s *loaderSearch) set(name string, in int, l loader) {
+	if s.names[name] == nil {
+		s.names[name] = map[int]loader{}
 	}
-	l, ok := s.names[string(s.text(n))]
-	at := int(n.StartByte())
-	return l, ok && !l.mixed && l.from <= at && at < l.to
+	s.names[name][in] = l
+	s.changed = true
 }
 
 // step is a node on the way from the root to a word, and trail the whole way.
 type step struct {
-	node     *sitter.Node
-	typ      string
-	field    string // what it is to the node above
-	lazy     bool   // it runs when a function around it does
-	from, to int    // that function, or the file
+	node  *sitter.Node
+	typ   string
+	field string // what it is to the node above
+	lazy  bool   // it runs when a function around it does
+	fn    int    // where in the trail that function is, or -1
 }
 
 type trail []step
@@ -235,9 +307,38 @@ func (s *loaderSearch) take(p trail, at int) {
 		}
 		s.newURL(p, p.outer(k))
 	}
-	if l, ok := s.names[word]; ok && l.from <= at && at < l.to {
-		s.word(p, word, l)
+	k := len(p) - 1
+	if p[k].typ != "property_identifier" && word != "require" && word != "createRequire" && p.parameter(k) {
+		if in := p.in(k); s.names[word] != nil {
+			if _, ok := s.names[word][in]; !ok {
+				s.set(word, in, loader{kind: nothing})
+			}
+		}
 	}
+	l, in, ok := s.known(p, k, word)
+	if !ok || l.kind == nothing {
+		return
+	}
+	// The name createRequire is imported before it is used.
+	if word != "createRequire" && strings.Contains(p[k].typ, "identifier") && p.declares(k) {
+		s.givenAt[nameIn{word, in}]++
+	}
+	l.sure = l.sure && !s.last
+	s.word(p, word, l)
+}
+
+// parameter reports the name of a parameter of the function around it, by
+// itself or in a pattern. AMD and bundles call the loader so, thus it is not
+// asked of require.
+func (p trail) parameter(k int) bool {
+	if !p.declares(k) {
+		return false
+	}
+	for k > 0 && (strings.HasSuffix(p[k-1].typ, "_pattern") || p[k-1].typ == "required_parameter" || p[k-1].typ == "optional_parameter") {
+		k--
+	}
+	fn := p[k].fn
+	return fn >= 0 && (p[k-1].typ == "formal_parameters" && fn == k-2 || p[k-1].typ == "arrow_function" && fn == k-1 && p[k].field == "parameter")
 }
 
 // property is the name of the property a member or a subscript asks for, or "".
@@ -255,14 +356,18 @@ func (s *loaderSearch) property(n *sitter.Node) string {
 
 // owner is x of x.name or x["name"], for the name p[k].
 func (s *loaderSearch) owner(p trail, k int) string {
-	const most = 60
 	if k == 0 || !(p[k-1].typ == "member_expression" && p[k].field == "property" || p[k-1].typ == "subscript_expression" && p[k].field == "index") {
 		return ""
 	}
-	x := p[k-1].node.ChildByFieldName("object")
-	if x == nil {
-		return ""
+	if x := p[k-1].node.ChildByFieldName("object"); x != nil {
+		return s.path(x)
 	}
+	return ""
+}
+
+// path is a.b.c as it is written, without types and the global object.
+func (s *loaderSearch) path(x *sitter.Node) string {
+	const most = 60
 	x = unwrapped(x)
 	text := string(s.text(x)[:min(most, x.EndByte()-x.StartByte())])
 	text = strings.NewReplacer("?.", ".", "!", "", " ", "").Replace(text)
@@ -270,6 +375,39 @@ func (s *loaderSearch) owner(p trail, k int) string {
 		text = strings.TrimPrefix(text, global)
 	}
 	return text
+}
+
+// ofModule reports whose require x.require is: of a module, and of this one.
+func (s *loaderSearch) ofModule(p trail, k int, x *sitter.Node) (here, ok bool) {
+	switch path := s.path(x); {
+	case slices.Contains([]string{"module", "globalThis", "window", "global", "self"}, path):
+		return true, true
+	case strings.HasPrefix(path, "module.") && path != "module.exports", strings.HasPrefix(path, "require.main"), strings.HasPrefix(path, "process.mainModule"):
+		return false, true
+	}
+	l, ok := s.valueOf(p, k, x)
+	return false, ok && l.kind == mainModule
+}
+
+// takenFrom says the same of a name taken out of something by the pattern p[k]
+// is in. Out of what is not known to be a module, it is taken for this one's.
+func (s *loaderSearch) takenFrom(p trail, k int) (here bool) {
+	i := k
+	for i > 0 && strings.HasSuffix(p[i-1].typ, "_pattern") {
+		i--
+	}
+	if i == 0 || i < k-1 {
+		return i > 0 && !strings.Contains(p[i-1].typ, "assignment_expression") && p[i-1].typ != "variable_declarator"
+	}
+	from := p[i-1].node.ChildByFieldName("value")
+	if from == nil {
+		from = p[i-1].node.ChildByFieldName("right")
+	}
+	if from == nil {
+		return true
+	}
+	here, ok := s.ofModule(p, i-1, from)
+	return here || !ok
 }
 
 // word takes a word that is a loader's name, if it is one here.
@@ -284,31 +422,35 @@ func (s *loaderSearch) word(p trail, word string, l loader) {
 	case property && word != "require" && word != "createRequire": // of another thing
 	case property && k > 0 && p[k-1].typ == "pair_pattern": // const { require: name } = module
 		if p[k].field == "key" {
+			l.sure, l.here = false, l.here && s.takenFrom(p, k-1)
 			s.give(p[k-1].node.ChildByFieldName("value"), p, k-1, l)
 		}
 	case property:
-		switch owner := s.owner(p, k); {
-		case owner == "":
+		if s.owner(p, k) == "" {
 			return
-		case slices.Contains([]string{"module", "globalThis", "window", "global", "self"}, owner):
-		case strings.HasPrefix(owner, "module.") && owner != "module.exports", strings.HasPrefix(owner, "require.main"), strings.HasPrefix(owner, "process.mainModule"):
-			l.here = false
-		default:
-			if x, ok := s.known(p[k-1].node.ChildByFieldName("object")); ok && x.kind == mainModule {
-				l.here = false
-			} else if word == "require" {
-				return
-			}
+		}
+		here, ok := s.ofModule(p, k, p[k-1].node.ChildByFieldName("object"))
+		if !ok && word == "require" {
+			return
+		}
+		if ok {
+			l.here = l.here && here
+		}
+		if word == "require" {
+			l.sure = false
 		}
 		s.use(p, k-1, l)
 	case p[k].typ == "identifier", p[k].typ == "shorthand_property_identifier", p[k].typ == "shorthand_property_identifier_pattern", p[k].typ == "ERROR":
 		switch {
 		case k > 0 && p[k-1].typ == "import_specifier" && l.kind == makes:
 			if name := p[k-1].node.ChildByFieldName("alias"); name != nil && p[k].field == "name" {
-				s.bind(name, p[0], true, l)
+				s.bind(name, p, 0, true, l)
 			}
 		case !p.declares(k):
 			s.use(p, k, l)
+		case p[k].typ == "shorthand_property_identifier_pattern" && l.kind == loads && word == "require" && l.here && !s.takenFrom(p, k):
+			l.here = false
+			s.bind(p[k].node, p, k, !p.assigned(k), l) // const { require } = require.main
 		case (l.given || p[k].typ == "shorthand_property_identifier_pattern") && !l.idle() && p.exported(k):
 			s.tell(p[k], l) // whoever imports it loads through it
 		}
@@ -327,16 +469,20 @@ func (s *loaderSearch) give(to *sitter.Node, p trail, k int, l loader) {
 		}
 		return
 	}
-	i := k
-	for i > 0 && strings.HasSuffix(p[i].typ, "_pattern") {
-		i--
+	s.bind(to, p, k, !p.assigned(k), l)
+}
+
+// assigned reports a pattern, or a name in one, that declares nothing.
+func (p trail) assigned(k int) bool {
+	for k > 0 && strings.HasSuffix(p[k].typ, "_pattern") {
+		k--
 	}
-	s.bind(to, p[k], p[i].typ != "assignment_expression" && p[i].typ != "for_in_statement", l)
+	return p[k].typ == "assignment_expression" || p[k].typ == "for_in_statement"
 }
 
 // ofMeta is what import.meta has under a name; false: nothing that loads.
 func ofMeta(name string) (loader, bool) {
-	l := loader{kind: otherwise, name: "import.meta." + name}
+	l := loader{kind: otherwise, name: "import.meta." + name, sure: true}
 	switch name {
 	case "url":
 		l.kind = fileURL
@@ -366,31 +512,33 @@ func (s *loaderSearch) use(p trail, k int, l loader) {
 	case p.called(k):
 		switch l.kind {
 		case loads:
-			s.load(up, l.name, l.here, up.lazy)
+			s.load(up, l, up.lazy)
 			return
-		case resolves:
-			s.load(up, l.name, l.here, true)
+		case resolves: // a second argument may name other folders
+			l.sure = l.sure && len(s.arguments(up.node, 2)) < 2
+			s.load(up, l, true)
 			return
 		case otherwise:
-			s.add(up.line(), Import{Raw: asCall(l.name, s.fc.src[p[k].node.EndByte():up.node.EndByte()]), Lazy: true})
+			s.add(up.line(), Import{Raw: l.told(asCall(l.name, s.fc.src[p[k].node.EndByte():up.node.EndByte()])), Lazy: true})
 			return
 		case makes:
-			here := false
+			made := loader{kind: loads, name: "require"}
 			if args := s.arguments(up.node, 1); len(args) > 0 {
-				here = s.isThisFile(args[0])
+				made.here, made.sure = s.isThisFile(p, k, args[0])
+				made.sure = made.sure && l.sure
 			}
-			s.use(p, k-1, loader{kind: loads, name: "require", here: here})
+			s.use(p, k-1, made)
 			return
 		}
 	case (up.typ == "member_expression" || up.typ == "subscript_expression") && p[k].field == "object":
 		s.member(p, k, l)
 		return
 	case up.typ == "variable_declarator" && p[k].field == "value":
-		if s.given(up.node.ChildByFieldName("name"), up, true, l) {
+		if s.given(up.node.ChildByFieldName("name"), p, k-1, true, l) {
 			return
 		}
 	case (up.typ == "assignment_expression" || up.typ == "augmented_assignment_expression") && p[k].field == "right":
-		if s.given(up.node.ChildByFieldName("left"), up, false, l) {
+		if s.given(up.node.ChildByFieldName("left"), p, k-1, false, l) {
 			s.use(p, k-1, l) // it is the assignment's value too
 			return
 		}
@@ -401,12 +549,12 @@ func (s *loaderSearch) use(p trail, k int, l loader) {
 }
 
 // given gives a value to a name, or the parts of import.meta to several.
-func (s *loaderSearch) given(to *sitter.Node, at step, declared bool, l loader) bool {
+func (s *loaderSearch) given(to *sitter.Node, p trail, k int, declared bool, l loader) bool {
 	if to == nil {
 		return false
 	}
 	if to.Type() == "identifier" {
-		s.bind(to, at, declared, l)
+		s.bind(to, p, k, declared, l)
 		return true
 	}
 	if to.Type() != "object_pattern" || l.kind != meta {
@@ -430,12 +578,13 @@ func (s *loaderSearch) given(to *sitter.Node, at step, declared bool, l loader) 
 			called = string(s.text(key))
 		}
 		part, ok := ofMeta(called)
+		part.sure = l.sure
 		switch {
 		case !ok:
 		case name.Type() == "identifier" || name.Type() == "shorthand_property_identifier_pattern":
-			s.bind(name, at, declared, part)
+			s.bind(name, p, k, declared, part)
 		case !part.idle():
-			s.tell(at, part)
+			s.tell(p[k], part)
 		}
 	}
 	return true
@@ -450,6 +599,7 @@ func (s *loaderSearch) member(p trail, k int, l loader) {
 		return
 	case meta:
 		if part, ok := ofMeta(name); ok {
+			part.sure = l.sure
 			s.use(p, k-1, part)
 		}
 		return
@@ -465,7 +615,7 @@ func (s *loaderSearch) member(p trail, k int, l loader) {
 			s.use(p, k-1, loader{kind: mainModule, name: "require.main"})
 			return
 		case "resolve":
-			s.use(p, k-1, loader{kind: resolves, name: "require.resolve", here: l.here})
+			s.use(p, k-1, loader{kind: resolves, name: "require.resolve", here: l.here, sure: l.sure})
 			return
 		}
 	}
@@ -474,7 +624,7 @@ func (s *loaderSearch) member(p trail, k int, l loader) {
 	} else if p.called(o) {
 		up = p[o-1]
 	}
-	s.add(p[k-1].line(), Import{Raw: asCall(l.name, s.fc.src[p[k].node.EndByte():up.node.EndByte()]), Lazy: up.lazy})
+	s.add(p[k-1].line(), Import{Raw: l.told(asCall(l.name, s.fc.src[p[k].node.EndByte():up.node.EndByte()])), Lazy: up.lazy})
 }
 
 // looked reports a value that is only looked at, or dropped: a condition, a
@@ -516,18 +666,19 @@ func (p trail) looked(k int) bool {
 	return false
 }
 
-// isThisFile reports the address of this file, or its name.
-func (s *loaderSearch) isThisFile(n *sitter.Node) bool {
+// isThisFile reports the address of this file, or its name, for an expression
+// in p[k-1], and whether it surely is that.
+func (s *loaderSearch) isThisFile(p trail, k int, n *sitter.Node) (is, sure bool) {
 	switch string(s.text(n)) {
 	case "import.meta.url", "import.meta.filename", "__filename":
-		return true
+		return true, true
 	}
 	if n.Type() == "member_expression" {
-		l, ok := s.known(n.ChildByFieldName("object"))
-		return ok && l.kind == meta && (s.property(n) == "url" || s.property(n) == "filename")
+		l, ok := s.valueOf(p, k, n.ChildByFieldName("object"))
+		return ok && l.kind == meta && (s.property(n) == "url" || s.property(n) == "filename"), l.sure
 	}
-	l, ok := s.known(n)
-	return ok && l.kind == fileURL
+	l, ok := s.valueOf(p, k, n)
+	return ok && l.kind == fileURL, l.sure
 }
 
 func (s *loaderSearch) importWord(p trail, at int) {
@@ -546,15 +697,15 @@ func (s *loaderSearch) importWord(p trail, at int) {
 	case up.typ == "import_statement":
 		s.statement(up, at)
 	case p.called(k):
-		s.load(up, "import", true, true)
+		s.load(up, loader{name: "import", here: true, sure: true}, true)
 	case up.typ == "member_expression":
 		name, o := s.property(up.node), p.outer(k-1)
 		switch {
 		case name == "meta":
-			s.use(p, k-1, loader{kind: meta, name: "import.meta"})
+			s.use(p, k-1, loader{kind: meta, name: "import.meta", sure: true})
 		case !p.called(o):
 		case name == "defer" || name == "source":
-			s.load(p[o-1], "import."+name, true, true)
+			s.load(p[o-1], loader{name: "import." + name, here: true, sure: true}, true)
 		default:
 			s.add(p[o-1].line(), Import{Raw: asCall("", s.text(p[o-1].node)), Lazy: true})
 		}
@@ -643,14 +794,14 @@ func (s *loaderSearch) statement(st step, at int) {
 }
 
 // load takes a call that loads what its first argument says.
-func (s *loaderSearch) load(call step, name string, here, lazy bool) {
+func (s *loaderSearch) load(call step, l loader, lazy bool) {
 	args := s.arguments(call.node, 1)
 	if len(args) == 0 {
 		return
 	}
 	raw, ok := s.literal(args[0])
-	if !ok || !here && strings.HasPrefix(raw, ".") {
-		raw = callOf(name, s.text(args[0]))
+	if !ok || !l.here && strings.HasPrefix(raw, ".") {
+		raw = l.told(callOf(l.name, s.text(args[0])))
 	}
 	s.add(call.line(), Import{Raw: raw, Lazy: lazy})
 }
@@ -663,7 +814,7 @@ func (s *loaderSearch) newURL(p trail, k int) {
 		return
 	}
 	args := s.arguments(p[k-1].node, 2)
-	if len(args) < 2 || !s.ofThisFile(args[1]) {
+	if len(args) < 2 || !s.ofThisFile(p, k, args[1]) {
 		return
 	}
 	raw, ok := s.literal(args[0])
@@ -686,12 +837,15 @@ func (s *loaderSearch) newURL(p trail, k int) {
 	}
 	if !ok {
 		raw = callOf("new URL", s.text(args[0]))
+		if is, sure := s.isThisFile(p, k, args[1]); !is || !sure {
+			raw += unknownFolder
+		}
 	}
 	s.add(p[k-1].line(), Import{Raw: raw, Lazy: true})
 }
 
 // ofThisFile reports what is put together from this file's address.
-func (s *loaderSearch) ofThisFile(n *sitter.Node) bool {
+func (s *loaderSearch) ofThisFile(p trail, k int, n *sitter.Node) bool {
 	const most = 100
 	if text := s.text(n); len(text) > most {
 		return false
@@ -700,7 +854,8 @@ func (s *loaderSearch) ofThisFile(n *sitter.Node) bool {
 	}
 	var in func(n *sitter.Node) bool
 	in = func(n *sitter.Node) bool {
-		return s.isThisFile(n) || slices.ContainsFunc(firstChildren(n, most), in)
+		is, _ := s.isThisFile(p, k, n)
+		return is || slices.ContainsFunc(firstChildren(n, most), in)
 	}
 	return in(n)
 }
@@ -793,6 +948,20 @@ func asCall(name string, rest []byte) string {
 
 func asValue(name string) string { return name + " (as a value)" }
 
+// unknownFolder ends what is told of a relative path that is of another
+// folder than the file's, or may be.
+const unknownFolder = " (from an unknown folder)"
+
+var relativeText = regexp.MustCompile("[\"'`]\\.")
+
+// told is a call to l as it is told.
+func (l loader) told(call string) string {
+	if l.sure || strings.HasSuffix(call, " (as a value)") || !relativeText.MatchString(call) {
+		return call
+	}
+	return call + unknownFolder
+}
+
 var (
 	callText      = regexp.MustCompile(`^(?:(?:require|createRequire)(?:[(.\[!]|\?\.| \()|import[(.]|new URL\().*\)$`)
 	statementText = regexp.MustCompile(`^(?:import|export)[ {*"']`)
@@ -845,10 +1014,10 @@ func eachWord(src []byte, root *sitter.Node, asked func([]byte) bool, fn func(p 
 	var visit func(up step)
 	visit = func(up step) {
 		n := cur.CurrentNode()
-		st := step{node: n, typ: n.Type(), field: cur.CurrentFieldName(), lazy: up.lazy, from: up.from, to: up.to}
+		st := step{node: n, typ: n.Type(), field: cur.CurrentFieldName(), lazy: up.lazy, fn: up.fn}
 		switch st.typ {
 		case "function_declaration", "function_expression", "arrow_function", "method_definition", "generator_function", "generator_function_declaration":
-			st.lazy, st.from, st.to = true, int(n.StartByte()), int(n.EndByte())
+			st.lazy, st.fn = true, len(p)
 		}
 		p = append(p, st)
 		// passed are the words before end that no child holds.
@@ -875,7 +1044,7 @@ func eachWord(src []byte, root *sitter.Node, asked func([]byte) bool, fn func(p 
 		passed(n.EndByte())
 		p = p[:len(p)-1]
 	}
-	visit(step{from: 0, to: len(src)})
+	visit(step{fn: -1})
 }
 
 // inWord is the length of the character text begins with, if a name can have it
