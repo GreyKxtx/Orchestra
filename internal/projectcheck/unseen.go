@@ -23,6 +23,9 @@ type unseen struct {
 type unseenBoundary struct {
 	arch.Boundary
 	why []string
+	// lost are the crossings that may be in a build's output, for a person;
+	// brief is the same for the model.
+	lost, brief string
 }
 
 // notedBoundary has folders under it that hold code nobody read, which git
@@ -66,29 +69,38 @@ func (u unseen) holds(k arch.Known) bool {
 // lose makes the boundaries these crossings were lost at ones not checked whole.
 func (u *unseen) lose(lost []arch.Known) {
 	for _, b := range u.noted {
-		var names, folders []string
+		var subjects, names, folders []string
 		for _, k := range lost {
 			if b.mayHide(k) {
+				subjects = append(subjects, k.Subject)
 				names = append(names, fmt.Sprintf("%s (%s)", k.Subject, k.ID))
 			}
 		}
 		if len(names) == 0 {
 			continue
 		}
-		if n := len(names) - maxWhy; n > 0 {
-			names = append(names[:maxWhy], fmt.Sprintf("%d more", n))
-		}
 		for _, f := range b.hiding {
 			folders = append(folders, fmt.Sprintf("%q", f))
 		}
-		why := fmt.Sprintf("%s: seen before, and the file is gone; it may be in %s now. If it was deleted, a person can say so with \"orchestra check --accept <id>\", or check once without all of these folders",
-			strings.Join(names, ", "), strings.Join(folders, ", "))
-		if i := slices.IndexFunc(u.boundaries, func(x unseenBoundary) bool { return x.ID() == b.ID() }); i >= 0 {
-			u.boundaries[i].why = append(u.boundaries[i].why, why)
-		} else {
-			u.boundaries = append(u.boundaries, unseenBoundary{b.Boundary, []string{why}})
-		}
+		const seen = "%s: seen before, and the file is gone; it may be in %s now. "
+		u.boundaries = append(u.boundaries, unseenBoundary{
+			Boundary: b.Boundary,
+			lost: fmt.Sprintf(seen+"If it was deleted, say so with \"orchestra check --accept <id>\", or check once without all of these folders",
+				firstOf(names, maxWhy), strings.Join(folders, ", ")),
+			brief: fmt.Sprintf(seen+"If it was deleted, only the person can accept that", firstOf(subjects, maxWhy), firstOf(folders, briefFolders)),
+		})
 	}
+}
+
+// briefFolders is the most folders the model is told of; a person needs all.
+const briefFolders = 5
+
+// firstOf lists the first few and counts the others.
+func firstOf(list []string, most int) string {
+	if n := len(list) - most; n > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(list[:most], ", "), n)
+	}
+	return strings.Join(list, ", ")
 }
 
 // crosses reports whether a crossing that was is one of these boundaries'.
@@ -103,8 +115,9 @@ func unitsOf(k arch.Known) (from, to string) {
 	return from, to
 }
 
-// text says it in a sentence for each boundary, or "".
-func (u unseen) text() string {
+// text says it in a sentence for each boundary, or "", to a person or, brief,
+// to the model.
+func (u unseen) text(brief bool) string {
 	const most = 3
 	var parts []string
 	for i, b := range u.boundaries {
@@ -115,6 +128,12 @@ func (u unseen) text() string {
 		why := b.why
 		if len(why) > maxWhy {
 			why = append(slices.Clone(why[:maxWhy]), fmt.Sprintf("and %d more", len(why)-maxWhy))
+		}
+		switch {
+		case b.lost != "" && brief:
+			why = append(slices.Clone(why), b.brief)
+		case b.lost != "":
+			why = append(slices.Clone(why), b.lost)
 		}
 		parts = append(parts, fmt.Sprintf("the boundary %q → %q was not checked whole: %s", b.From, b.To, strings.Join(why, ", ")))
 	}
@@ -201,7 +220,7 @@ func unseenOf(ctx context.Context, o Options, sources []source, links []ckg.Impo
 		}
 		why = append(why, whyUnread(unread, late)...)
 		if why = append(why, whyUnplaced(o.Root, b, links, folders)...); len(why) > 0 {
-			u.boundaries = append(u.boundaries, unseenBoundary{b, why})
+			u.boundaries = append(u.boundaries, unseenBoundary{Boundary: b, why: why})
 		}
 	}
 	return u, nil

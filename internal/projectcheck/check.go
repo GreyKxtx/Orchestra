@@ -46,6 +46,8 @@ type Criterion struct {
 	Accepted int    `json:"accepted,omitempty"` // not counted among the problems and the hints
 	// Why is what the check did not see. Beside "good" it is a note.
 	Why string `json:"why,omitempty"`
+
+	brief string // Why for the model; "" in a report that was read back
 }
 
 // Report is a project's state.
@@ -300,7 +302,8 @@ func (r *Report) judge() []Criterion {
 			}
 		}
 		if c.Name == arch.CriterionArch {
-			c.Why = strings.Join(slices.DeleteFunc([]string{r.unseen.stale, r.blind(), r.unseen.text()}, func(s string) bool { return s == "" }), "; ")
+			c.Why = sentences(r.unseen.stale, r.blind(), r.unseen.text(false))
+			c.brief = sentences(r.unseen.stale, r.blind(), r.unseen.text(true), r.unseen.note())
 		}
 		switch {
 		case c.Problems > 0:
@@ -310,14 +313,15 @@ func (r *Report) judge() []Criterion {
 		case c.Why != "":
 			c.State = StateUnchecked
 		}
-		if note := r.unseen.note(); note != "" && c.Name == arch.CriterionArch {
-			if c.Why != "" {
-				c.Why += "; "
-			}
-			c.Why += note
+		if c.Name == arch.CriterionArch {
+			c.Why = sentences(c.Why, r.unseen.note())
 		}
 	}
 	return out
+}
+
+func sentences(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "; ")
 }
 
 // blind says what of the project's structure the graph does not see, or "".

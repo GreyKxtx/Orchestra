@@ -45,6 +45,9 @@ func BriefOf(r *Report, criterion string, most int) *Brief {
 	b := &Brief{Coverage: coverageText(r), State: []string{}, Findings: []BriefFinding{}}
 	for _, c := range r.Criteria {
 		if criterion == "" || criterion == c.Name {
+			if c.brief != "" {
+				c.Why = c.brief
+			}
 			b.State = append(b.State, fmt.Sprintf("%s: %s", c.Name, stateText(c)))
 		}
 	}

@@ -152,3 +152,57 @@ func TestRun_NoAnswerInTimeIsSaid(t *testing.T) {
 		t.Errorf("%+v", r.Criteria)
 	}
 }
+
+// Which file a new name belongs to.
+func TestRun_ARenameIsMatchedToItsOwnFile(t *testing.T) {
+	t.Run("not across boundaries", func(t *testing.T) {
+		p := newRepository(t, map[string]string{"api/b.ts": "export {}"})
+		p.write("web/dist/o.js", "")
+		rules := arch.Rules{Deny: []arch.Boundary{{From: "web", To: "store"}, {From: "api", To: "store"}}}
+		p.runWith(rules)
+		p.move("web/a.ts", "web/build/a.ts")
+		p.write("api/c.ts", usesStore)
+		r := p.runWith(rules)
+		if why := r.of(t, arch.CriterionArch).Why; len(r.Fixed) != 0 || !strings.Contains(why, "web/a.ts → store/s.ts") {
+			t.Errorf("fixed %+v, %s", r.Fixed, why)
+		}
+	})
+	for name, uses := range map[string][2]string{
+		"by a like name":     {"web/k.ts", "web/k2.ts"},
+		"by the same name":   {"web/k.ts", "web/in/k.ts"},
+		"by the same folder": {"web/in/k.ts", "web/in/z.ts"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newRepository(t, map[string]string{uses[0]: `import "~store/s"`, "tsconfig.json": `{"compilerOptions":{"baseUrl":".","paths":{"~store/*":["store/*"]}}}`})
+			p.wantArch("before", StateProblems, 0)
+			p.move("web/a.ts", "web/build/a.ts")
+			p.move(uses[0], uses[1])
+			r := p.wantArch("after", StateProblems, 1, "web/a.ts → store/s.ts (")
+			if len(r.Fixed) == 1 && r.Fixed[0].Subject != uses[0]+" → store/s.ts" {
+				t.Errorf("%+v", r.Fixed)
+			}
+		})
+	}
+}
+
+// The model is told what is unchecked, but not at length, nor how to settle it.
+func TestBriefOf_AHeldCrossing(t *testing.T) {
+	p := newRepository(t, nil)
+	for _, d := range []string{"1", "2", "3", "4", "5", "6", "7"} {
+		p.write("web/"+d+"/dist/o.js", "")
+	}
+	p.wantArch("before", StateProblems, 0)
+	p.remove("web/a.ts")
+	r := p.wantArch("deleted", StateUnchecked, 0, `"web/1/dist"`, `"web/7/dist"`, "--accept")
+	said := BriefOf(r, arch.CriterionArch, 5).State[0]
+	for _, w := range []string{"web/a.ts → store/s.ts", `"web/5/dist"`, "and 2 more", "only the person"} {
+		if !strings.Contains(said, w) {
+			t.Errorf("no %s in %s", w, said)
+		}
+	}
+	for _, w := range []string{"--accept", "orchestra check", `"web/6/dist"`, p.idOf("web/a.ts", "store/s.ts")} {
+		if strings.Contains(said, w) {
+			t.Errorf("%s in %s", w, said)
+		}
+	}
+}
