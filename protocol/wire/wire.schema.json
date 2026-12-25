@@ -1816,6 +1816,13 @@
           },
           "type": "array"
         },
+        "tiers": {
+          "description": "Tiers are the worker tiers the config has, empty when it has none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "worker_llm_verify_enabled": {
           "type": "boolean"
         },

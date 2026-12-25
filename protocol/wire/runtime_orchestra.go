@@ -28,8 +28,10 @@ type RuntimeGetOrchestraParams struct{}
 
 // RuntimeGetOrchestraResult exposes orchestra planner/tiers for settings UI.
 type RuntimeGetOrchestraResult struct {
-	Roles                  []RuntimeOrchestraRole                   `json:"roles"`
-	DefaultTier            string                                   `json:"default_tier"`
+	Roles       []RuntimeOrchestraRole `json:"roles"`
+	DefaultTier string                 `json:"default_tier"`
+	// Tiers are the worker tiers the config has, empty when it has none.
+	Tiers                  []string                                 `json:"tiers,omitempty"`
 	MaxWorkerRetries       int                                      `json:"max_worker_retries"`
 	WorkerVerifyEnabled    bool                                     `json:"worker_verify_enabled"`
 	MaxWorkerVerifyRetries int                                      `json:"max_worker_verify_retries"`

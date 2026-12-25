@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -281,11 +282,26 @@ func (e *configEdit) save() (bool, error) {
 	return true, nil
 }
 
+// check refuses a change the config file could not be read back with.
+func (e *configEdit) check() error {
+	path := e.c.configFilePath()
+	if strings.TrimSpace(path) == "" {
+		return nil
+	}
+	if err := config.CheckSave(path, e.cfg); err != nil {
+		return fmt.Errorf("not saved, the config would not load: %w", err)
+	}
+	return nil
+}
+
 // commit saves the clone, when the caller wants it kept, and publishes it. A
-// save that failed is reported with the change in effect: in a folder that
+// change that would not load is neither. A save that failed is reported with the change in effect: in a folder that
 // cannot be written the model can still be switched for as long as the core
 // runs.
 func (e *configEdit) commit(persist bool) (persisted bool, err error) {
+	if err := e.check(); err != nil {
+		return false, err
+	}
 	if persist {
 		persisted, err = e.save()
 	}
@@ -296,6 +312,9 @@ func (e *configEdit) commit(persist bool) (persisted bool, err error) {
 // saveOrDrop is commit for a list the user edits: one that could not be saved
 // is not in effect either, so the panel's error and its list agree.
 func (e *configEdit) saveOrDrop(persist bool) (persisted bool, err error) {
+	if err := e.check(); err != nil {
+		return false, err
+	}
 	if persist {
 		if persisted, err = e.save(); err != nil {
 			return false, err

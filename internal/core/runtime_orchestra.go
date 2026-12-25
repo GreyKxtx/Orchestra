@@ -153,6 +153,7 @@ func (c *Core) RuntimeGetOrchestra(_ RuntimeGetOrchestraParams) (*RuntimeGetOrch
 	o := c.cfg.Orchestra
 	return &RuntimeGetOrchestraResult{
 		Roles:                  defaultOrchestraRoles(c.cfg),
+		Tiers:                  orchestraTierNames(c.cfg),
 		DefaultTier:            o.ResolvedDefaultTier(),
 		MaxWorkerRetries:       o.ResolvedMaxWorkerRetries(),
 		WorkerVerifyEnabled:    o.ResolvedWorkerVerifyEnabled(),
@@ -163,6 +164,15 @@ func (c *Core) RuntimeGetOrchestra(_ RuntimeGetOrchestraParams) (*RuntimeGetOrch
 		FastProvider:           strings.TrimSpace(c.cfg.LLM.Router.FastProvider),
 		Named:                  orchestraNamedSnapshot(c.cfg),
 	}, nil
+}
+
+// orchestraTierNames are the worker tiers the config has, in its order.
+func orchestraTierNames(cfg *config.ProjectConfig) []string {
+	var names []string
+	for _, t := range cfg.Orchestra.Tiers {
+		names = append(names, strings.TrimSpace(t.Name))
+	}
+	return names
 }
 
 // RuntimeConfigureOrchestra persists orchestra roles/tiers (parity with TUI /orchestra dialog).
@@ -247,13 +257,15 @@ func assignOrchestraRoles(cfg *config.ProjectConfig, params RuntimeConfigureOrch
 			model = models[0]
 		}
 		if prov != "" {
+			wasProv, wasModel := orchestraChoice(cfg, key)
+			changed := prov != wasProv || model != wasModel
 			if _, ok := cfg.Providers[prov]; !ok {
 				entry := config.LLMConfig{Provider: prov, Model: model}
 				if cat, ok := llm.FindCatalogProvider(prov); ok {
 					entry.APIBase = cat.DefaultAPIBase
 				}
 				cfg.Providers[prov] = entry
-			} else if model != "" {
+			} else if model != "" && changed {
 				pc := cfg.Providers[prov]
 				pc.Model = model
 				cfg.Providers[prov] = pc
@@ -290,6 +302,24 @@ func assignOrchestraRoles(cfg *config.ProjectConfig, params RuntimeConfigureOrch
 	} else if len(tiers) > 0 && cfg.Orchestra.DefaultTier == "" {
 		cfg.Orchestra.DefaultTier = "focused"
 	}
+}
+
+// orchestraChoice is the provider and model the config has for a role.
+func orchestraChoice(cfg *config.ProjectConfig, key RuntimeOrchestraRoleKey) (provider, model string) {
+	switch key {
+	case orchestraRolePlanner:
+		provider, model = cfg.Orchestra.Planner.Provider, cfg.Orchestra.Planner.Model
+	case orchestraRoleEmbed:
+		provider, model = cfg.Embed.Provider, cfg.Embed.Model
+	default:
+		if t := cfg.Orchestra.FindTier(string(key)); t != nil {
+			provider, model = t.Provider, t.Model
+			if strings.TrimSpace(model) == "" && len(t.Models) > 0 {
+				model = t.Models[0]
+			}
+		}
+	}
+	return strings.TrimSpace(provider), strings.TrimSpace(model)
 }
 
 func (c *Core) applyEmbedRuntime() {

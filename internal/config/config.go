@@ -985,7 +985,12 @@ func Load(path string) (*ProjectConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	return loadLayers(path, layers, nil)
+}
 
+// loadLayers is Load over files already read. next, when not nil, stands for
+// the project's file, under the trust the file has as it is (CheckSave).
+func loadLayers(path string, layers configLayers, next []byte) (*ProjectConfig, error) {
 	// Settings that act on this machine take effect only in a trusted
 	// workspace (trust.go); the user's own global config always does.
 	gate, err := layers.evaluateTrust()
@@ -997,6 +1002,12 @@ func Load(path string) (*ProjectConfig, error) {
 		// files its config does not mean.
 		return nil, fmt.Errorf("project_root in %s leads out of the project, to %s, and this workspace is not trusted: "+
 			"if that is what you want, run `orchestra trust` in %s; otherwise set `project_root: .`", path, gate.outsideRoot, filepath.Dir(path))
+	}
+	if next != nil {
+		if layers.project, err = parseLayer(filepath.Base(path), next); err != nil {
+			return nil, err
+		}
+		layers.projectData = next
 	}
 	data := layers.projectData
 	var untrustedLeaves [][]string
@@ -1102,6 +1113,32 @@ func (c *ProjectConfig) Trust() WorkspaceTrust {
 		return WorkspaceTrust{}
 	}
 	return c.trust
+}
+
+// CheckSave says why the file Save would write at path for cfg would not load;
+// nil when it would. Nothing is written. A file Save could not write over at
+// all is Save's to report.
+func CheckSave(path string, cfg *ProjectConfig) error {
+	existing, err := readSavable(path)
+	if err != nil {
+		return nil
+	}
+	layers, err := readLayers(path)
+	if err != nil {
+		return nil
+	}
+	// Rendering may record on the config what it was asked to write.
+	cfg = cfg.Clone()
+	cfg.configDir = filepath.Dir(path)
+	data, err := renderForSave(path, cfg)
+	if err != nil {
+		return err
+	}
+	if merged, ok := mergeChangesIntoFile(path, existing, data); ok {
+		data = merged
+	}
+	_, err = loadLayers(path, layers, data)
+	return err
 }
 
 // Save saves configuration to file.

@@ -1072,6 +1072,8 @@ export type RuntimeGetOrchestraParams = Record<string, never>;
 export interface RuntimeGetOrchestraResult {
   roles: RuntimeOrchestraRole[];
   default_tier: string;
+  /** Tiers are the worker tiers the config has, empty when it has none. */
+  tiers?: string[];
   max_worker_retries: number;
   worker_verify_enabled: boolean;
   max_worker_verify_retries: number;
