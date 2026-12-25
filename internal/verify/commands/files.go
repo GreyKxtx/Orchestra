@@ -1,0 +1,298 @@
+package commands
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
+)
+
+// The files and folders behind a command, and their prints.
+
+// shadowed looks for a file that cmd.exe, which npm gives its scripts to on
+// Windows, would run in place of the program: it looks in the folder before
+// anywhere else, and adds the endings itself.
+func (in *inspection) shadowed(dir, program string) {
+	program = strings.ReplaceAll(program, `\`, "/")
+	if strings.ContainsAny(program, "$%*?:") || path.IsAbs(program) || !inside(path.Join(dir, program)) {
+		return
+	}
+	for _, end := range []string{".com", ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msc"} {
+		if in.addIfThere(path.Join(dir, program+end)) {
+			in.doubt(UnknownProgram, program+end)
+		}
+	}
+}
+
+func inside(rel string) bool { return rel != ".." && !strings.HasPrefix(rel, "../") }
+
+// folder is where a name leads.
+type folder struct {
+	ok     bool
+	rel    string // from the root, by where the links lead
+	linked bool
+}
+
+func (t *tree) folder(dir, name string) folder {
+	name = strings.ReplaceAll(name, `\`, "/")
+	to := path.Join(dir, name)
+	if name == "" || path.IsAbs(name) || filepath.IsAbs(name) || len(name) > 300 || strings.ContainsAny(name, "*?$%<>|\"'`\n:") || strings.HasPrefix(name, "~") || !inside(to) {
+		return folder{}
+	}
+	if f, ok := t.dirs[to]; ok {
+		return f
+	}
+	if t.looks++; t.looks > maxLooks || t.ctx.Err() != nil {
+		return folder{}
+	}
+	f := folder{rel: to}
+	if abs, _, err := fsutil.ResolveInWorkspace(t.root, to); err == nil {
+		if st, err := os.Stat(abs); err == nil && st.IsDir() {
+			f.ok = true
+			if real, ok := t.realPath(abs); ok && real != to {
+				f.rel, f.linked = real, !strings.EqualFold(real, to)
+			}
+		}
+	}
+	t.dirs[to] = f
+	return f
+}
+
+// realPath is where a path of the project leads, from the root.
+func (t *tree) realPath(abs string) (string, bool) {
+	real, err := fsutil.RealPath(abs)
+	if err != nil {
+		return "", false
+	}
+	top, err := fsutil.RealPath(t.root)
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(top, real)
+	return filepath.ToSlash(rel), err == nil && filepath.IsLocal(rel)
+}
+
+// codeEnds are the endings of files that are programs.
+var codeEnds = set(".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".py", ".rb", ".pl", ".php", ".lua", ".ps1", ".bat", ".cmd", ".mk", ".gradle", ".kts")
+
+// named takes down the files a command names, whether as an argument, after an
+// "=" or in a variable set for it, and gives the folders it names.
+func (in *inspection) named(dir string, words []word, prog int) (folders []string) {
+	for i, w := range words {
+		if in.refused || in.t.looks > maxLooks || in.t.ctx.Err() != nil {
+			in.doubt(OverLimit, "names of files")
+			return folders
+		}
+		if strings.Contains(w.text, "://") {
+			continue
+		}
+		if paths, ok := strings.CutPrefix(w.text, "PATH="); ok {
+			// The programs are looked for in a folder of the project.
+			for _, p := range strings.FieldsFunc(paths, func(r rune) bool { return r == ':' || r == ';' }) {
+				if to := in.t.folder(dir, p); to.ok {
+					in.add(File{Path: to.rel, Unread: true})
+				}
+			}
+			continue
+		}
+		pieces := []string{w.text}
+		if strings.ContainsAny(w.text, "=,") {
+			pieces = append(pieces, strings.FieldsFunc(w.text, func(r rune) bool { return r == '=' || r == ',' })...)
+		}
+		for _, piece := range pieces {
+			// -f./x.mk, --file and the like: the path is what follows.
+			names := []string{piece}
+			if strings.HasPrefix(piece, "-") {
+				names = append(names, strings.TrimLeft(piece, "-"), afterFlag(piece))
+			}
+			for _, p := range names {
+				if to := in.t.folder(dir, p); to.ok && to.rel != dir && !slices.Contains(folders, to.rel) {
+					folders = append(folders, to.rel)
+				}
+				in.file(dir, p, i == prog)
+			}
+		}
+	}
+	return folders
+}
+
+func afterFlag(s string) string {
+	if len(s) > 2 && s[0] == '-' && s[1] != '-' {
+		return s[2:]
+	}
+	return ""
+}
+
+// file takes down one file, if the name leads to one. program: it is what
+// runs, so that one that is not there matters.
+func (in *inspection) file(dir, name string, program bool) fileState {
+	name = strings.TrimPrefix(strings.ReplaceAll(name, `\`, "/"), "@")
+	if name == "" || len(name) > 300 || strings.ContainsAny(name, "*?$%<>|\"'`\n\t") || strings.Contains(name, "...") || strings.HasSuffix(name, "/") || isNull(name) {
+		return missing
+	}
+	code := codeEnds[strings.ToLower(path.Ext(name))]
+	runs := code || program && strings.Contains(name, "/")
+	rel, ok := in.t.rel(dir, name)
+	if !ok {
+		if runs {
+			in.c.Hidden = true
+			in.add(File{Path: name, Unread: true})
+		}
+		return unreadable
+	}
+	if ofPackages(rel) {
+		// What is installed is not in the key, and whoever asks says so.
+		if in.t.isThere(rel) {
+			return installed
+		}
+		if runs {
+			in.add(File{Path: rel, Unread: true})
+		}
+		return missing
+	}
+	f, is := in.sum(rel)
+	switch is {
+	case aFile:
+		in.c.Hidden = in.c.Hidden || runs
+		in.add(f)
+	case unreadable:
+		in.c.Hidden = true
+		in.add(f)
+	case missing:
+		if runs {
+			in.c.Hidden = true
+			in.add(File{Path: rel, Unread: true})
+		}
+	}
+	return is
+}
+
+// rel is a name a command in dir uses, from the root; false when it leads out.
+func (t *tree) rel(dir, name string) (string, bool) {
+	if path.IsAbs(name) || filepath.IsAbs(name) || len(name) > 1 && name[1] == ':' {
+		r, err := filepath.Rel(t.root, filepath.FromSlash(name))
+		return filepath.ToSlash(r), err == nil && filepath.IsLocal(r)
+	}
+	rel := path.Join(dir, name)
+	return rel, inside(rel)
+}
+
+// ofPackages reports a path into the installed packages.
+func ofPackages(rel string) bool { return slices.Contains(strings.Split(rel, "/"), "node_modules") }
+
+type fileState int
+
+const (
+	missing fileState = iota
+	aFile
+	aFolder
+	unreadable
+	installed // in node_modules
+	tooMuch   // enough was read for one call
+)
+
+func (s fileState) why() Reason {
+	if s == tooMuch {
+		return OverLimit
+	}
+	return Unreadable
+}
+
+type summed struct {
+	File
+	state fileState
+}
+
+// sum is the print of a file of the project: its content and, for a link, the
+// file it leads to.
+func (in *inspection) sum(rel string) (File, fileState) {
+	got, ok := in.t.sums[rel]
+	if !ok {
+		got.File, got.state = in.t.sum(rel)
+		in.t.sums[rel] = got
+	}
+	if got.state == tooMuch {
+		in.doubt(OverLimit, "files read")
+	}
+	return got.File, got.state
+}
+
+func (t *tree) sum(rel string) (File, fileState) {
+	f := File{Path: rel, Unread: true}
+	if t.looks++; t.looks > maxLooks || t.ctx.Err() != nil {
+		return f, tooMuch
+	}
+	abs, _, err := fsutil.ResolveInWorkspace(t.root, rel)
+	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+		return f, unreadable
+	}
+	if err != nil {
+		return f, missing
+	}
+	st, err := os.Stat(abs)
+	switch {
+	case err != nil && os.IsPermission(err):
+		return f, unreadable
+	case err != nil:
+		return f, missing
+	case st.IsDir():
+		return f, aFolder
+	case !st.Mode().IsRegular() || st.Size() > maxNamedFile:
+		return f, unreadable
+	case t.bytes+st.Size() > maxBytes:
+		return f, tooMuch
+	}
+	t.bytes += st.Size()
+	data, err := fsutil.ReadInWorkspace(t.root, abs)
+	if err != nil {
+		return f, unreadable
+	}
+	h := sha256.New()
+	h.Write(data)
+	if real, ok := t.realPath(abs); ok && real != rel {
+		if strings.EqualFold(real, rel) {
+			// A system that does not tell Makefile from makefile: one file.
+			f.Path = real
+		} else {
+			h.Write([]byte("\x00" + real))
+		}
+	}
+	f.Sum, f.Unread = hex.EncodeToString(h.Sum(nil)), false
+	return f, aFile
+}
+
+func (in *inspection) add(f File) {
+	if f.Unread {
+		in.doubt(UnreadFile, f.Path)
+	}
+	if in.files[f.Path] {
+		return
+	}
+	if len(in.files) >= maxFiles {
+		in.doubt(OverLimit, fmt.Sprintf("%d files", maxFiles))
+		return
+	}
+	if !looksAsItIs(f.Path) {
+		in.refuse(Unseen, f.Path)
+		return
+	}
+	in.files[f.Path] = true
+	in.c.Files = append(in.c.Files, f)
+}
+
+// addIfThere takes down a file a program reads without being told.
+func (in *inspection) addIfThere(rel string) bool {
+	f, is := in.sum(rel)
+	if is != aFile && is != unreadable {
+		return false
+	}
+	in.add(f)
+	return true
+}
