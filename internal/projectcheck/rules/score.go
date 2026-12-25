@@ -88,8 +88,8 @@ func Score(results []Result, lines int) Marks {
 	caps := map[string]limit{}
 	means := map[string][]float64{}
 	for _, r := range results {
-		if r.Outcome.State == StateNotApplicable || r.Outcome.State == StateDone && r.Sub.Kind == KindFill && r.Outcome.Of == 0 {
-			continue // there is nothing in the project for it to be about
+		if r.Outcome.State == StateNotApplicable || r.Outcome.State == StateDone && r.Sub.Kind == KindFill && r.Outcome.Of == 0 && r.Outcome.Partial == "" {
+			continue // there is nothing in the project for it to be about, and all of it was looked at
 		}
 		name := r.Sub.Category
 		if _, ok := at[name]; !ok {
@@ -209,6 +209,9 @@ func markOf(r Result, share float64) (s SubMark, certainlyGrave bool) {
 	}
 	switch r.Sub.Kind {
 	case KindFill:
+		if o.Of == 0 {
+			break // what there is was not looked at
+		}
 		s.Fill = tenth(100 * float64(o.Have) / float64(o.Of))
 	case KindQuality:
 		s.Quality = tenth(max(0, fullMark-facts-min(suspicions, mostSuspicions)))

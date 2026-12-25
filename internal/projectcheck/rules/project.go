@@ -2,11 +2,13 @@ package rules
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"path"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 )
@@ -33,13 +35,19 @@ type Project struct {
 	// those it would have been shown, of a Project check all, in whatever
 	// language. The run sets it for Done, Holds and a Project check.
 	Unseen []Unseen
+
+	// The time the check asking now has: see Checkpoint. None for a project
+	// made by hand.
+	ctx   context.Context
+	until time.Time
 }
 
 // without is the project for a check that did not see some files, and what
 // comes to be missed when the check reads for itself.
-func (p *Project) without(unseen []Unseen) (*Project, *misses) {
+// It has the time that is left.
+func (p *Project) without(ctx context.Context, unseen []Unseen, left time.Duration) (*Project, *misses) {
 	q, m := *p, &misses{files: p.Files, met: map[string]Unseen{}}
-	q.Unseen = unseen
+	q.Unseen, q.ctx, q.until = unseen, ctx, time.Now().Add(left)
 	q.Read = func(name string) ([]byte, bool) {
 		src, ok := p.Read(name)
 		if why := unfit(name, src, ok); why != "" {
@@ -203,4 +211,15 @@ func (p *Project) covers(langs []string) (unsupported, partial string, hidden bo
 	}
 	slices.Sort(others)
 	return "", "not looked at: " + strings.Join(others, ", "), hidden
+}
+
+// Checkpoint is File.Checkpoint for what goes over the whole project.
+// It is for the loops of a Join's Done, of a condition's Holds and of a Project
+// check that grow with the project, above all those that compare one side with
+// the other: over its time the check is left, and has not run. Not for a
+// goroutine of the check's own: nobody catches it there.
+func (p *Project) Checkpoint() {
+	if p.ctx != nil && p.ctx.Err() != nil || !p.until.IsZero() && time.Now().After(p.until) {
+		panic(stopped{})
+	}
 }

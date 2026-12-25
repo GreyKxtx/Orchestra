@@ -21,9 +21,10 @@ const formula = 1
 
 // limits are how long things may take. The parsing of files is counted apart
 // from the checks. A check is not stopped from outside: File.Checkpoint, and
-// so Walk and Inspect, leave it, and a Project check is told by its context.
+// so Walk and Inspect, leave it, Project.Checkpoint once all files were shown,
+// and a Project check is told by its context.
 type limits struct {
-	check    time.Duration // one check in all: over it, it has failed
+	check    time.Duration // one check, or condition, in all: over it, it has not run
 	file     time.Duration // one check with one file: over it, the file was not looked at
 	parse    time.Duration // one file
 	parseAll time.Duration // all files: over it, no more are parsed
@@ -114,6 +115,7 @@ type job struct {
 	got      []Got
 	spent    time.Duration
 	failed   string // why it is not called any more
+	late     bool   // that is its time
 	seen     int
 	unseen   []Unseen // see Outcome.Unseen
 	// Those of unseen a person is told of, and that cut the category. Broken
@@ -184,6 +186,17 @@ func checkJob(c Check, p *Project) *job {
 	return j
 }
 
+// left is what there is of the time of a check.
+func (j *job) left(limit time.Duration) time.Duration { return max(limit-j.spent, 0) }
+
+// lost is the outcome of a check that did not get through.
+func (j *job) lost() Outcome {
+	if j.late {
+		return Outcome{State: StateNotRun, Why: j.failed}
+	}
+	return Outcome{State: StateFailed, Why: j.failed}
+}
+
 func (j *job) wants(language string, generated bool) bool {
 	return (j.file != nil || j.collect != nil) && j.unsupported == "" && j.failed == "" &&
 		(j.generated || !generated) && (len(j.langs) == 0 || slices.Contains(j.langs, language))
@@ -207,7 +220,7 @@ func (j *job) look(f *File, most limits) bool {
 	case why != "":
 		j.failed = f.Path + ": " + why
 	case j.spent > most.check:
-		j.failed = tooLong(most.check)
+		j.failed, j.late = tooLong(most.check), true
 	}
 	if !left && !f.broken && !f.faulty {
 		return true
@@ -315,9 +328,14 @@ func (r registry) run(ctx context.Context, p *Project, most limits) ([]Result, e
 	holds, doubts := map[string]bool{}, map[string][]Unseen{}
 	for when, j := range conditions {
 		if j.failed == "" {
-			q, missed := p.without(j.unseen)
-			j.failed, _ = guarded(func() { holds[when] = r.conditions[when].Holds(q, j.got) })
-			if !holds[when] {
+			q, missed := p.without(ctx, j.unseen, j.left(most.check))
+			if j.failed, j.late = guarded(func() { holds[when] = r.conditions[when].Holds(q, j.got) }); j.late {
+				j.failed = tooLong(most.check)
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if j.failed == "" && !holds[when] {
 				doubts[when] = j.doubts(missed)
 			}
 		}
@@ -330,7 +348,7 @@ func (r registry) run(ctx context.Context, p *Project, most limits) ([]Result, e
 			case j == nil:
 				continue
 			case j.failed != "":
-				unsure = Outcome{State: StateFailed, Why: j.failed}
+				unsure = j.lost()
 			case !holds[s.When] && len(doubts[s.When]) > 0:
 				unsure = Outcome{State: StateNotRun, Why: inVain(doubts[s.When])}
 			case !holds[s.When]:
@@ -376,10 +394,6 @@ func (j *job) doubts(missed *misses) []Unseen {
 	return union(union(j.told, half), missed.all())
 }
 
-func isFixture(file string) bool {
-	return slices.ContainsFunc(strings.Split(file, "/"), func(dir string) bool { return slices.Contains(fixtures, dir) })
-}
-
 func inVain(files []Unseen) string {
 	var why []string
 	for _, u := range files {
@@ -390,7 +404,7 @@ func inVain(files []Unseen) string {
 
 // hold takes out the findings that a file of unseen could prove wrong, and
 // names those files. Of a check that does not say which could, all could.
-func (o *Outcome) hold(unseen []Unseen, could func(arch.Finding, Unseen) bool) (by []string) {
+func (o *Outcome) hold(unseen []Unseen, could func(arch.Finding, Unseen) bool, stop func()) (by []string) {
 	o.Held = nil
 	if len(unseen) == 0 {
 		return nil
@@ -398,6 +412,7 @@ func (o *Outcome) hold(unseen []Unseen, could func(arch.Finding, Unseen) bool) (
 	reasons := make([]bool, len(unseen))
 	kept := make([]arch.Finding, 0, len(o.Findings))
 	for _, f := range o.Findings {
+		stop()
 		held := false
 		for i, u := range unseen {
 			if could == nil || could(f, u) {
@@ -425,7 +440,7 @@ func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration
 	case j.unsupported != "":
 		return Outcome{State: StateUnsupported, Why: j.unsupported}
 	case j.failed != "":
-		return Outcome{State: StateFailed, Why: j.failed}
+		return j.lost()
 	case j.hidden && j.seen == 0, !j.whole && j.seen == 0 && len(j.unseen)+j.skipped > 0:
 		why := "none of the files it looks at could be read"
 		if j.skipped > 0 {
@@ -435,28 +450,31 @@ func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration
 	case !j.whole && j.seen == 0:
 		return Outcome{State: StateNotRun, Why: "the project has no file for it to look at"}
 	}
-	p, missed := p.without(j.unseen)
-	o, failed := Outcome{State: StateDone, Findings: j.findings}, ""
+	p, missed := p.without(ctx, j.unseen, j.left(limit))
+	o := Outcome{State: StateDone, Findings: j.findings}
 	could := c.CouldHold
 	switch {
 	case c.Join != nil:
 		could = c.Join.CouldHold
-		failed, _ = guarded(func() { o = c.Join.Done(p, j.got) })
+		j.failed, j.late = guarded(func() { o = c.Join.Done(p, j.got) })
 	case c.Project != nil:
 		within, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		var err error
-		failed, _ = guarded(func() { o, err = c.Project(within, p) })
+		j.failed, j.late = guarded(func() { o, err = c.Project(within, p) })
 		switch {
 		case err != nil && errors.Is(within.Err(), context.DeadlineExceeded):
-			failed = tooLong(limit)
+			j.late = true
 		case err != nil:
-			failed = clip(err.Error(), maxNote)
+			j.failed = clip(err.Error(), maxNote)
 		}
 	}
+	if j.late {
+		j.failed = tooLong(limit)
+	}
 	switch {
-	case failed != "":
-		return Outcome{State: StateFailed, Why: failed}
+	case j.failed != "":
+		return j.lost()
 	case o.State == "":
 		return Outcome{State: StateFailed, Why: "the check did not say how it went"}
 	case o.State == StateNotApplicable && len(j.doubts(missed)) > 0:
@@ -473,8 +491,11 @@ func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration
 	unseen := union(union(j.unseen, missed.all()), unclear)
 	var heldBy []string
 	if c.File == nil { // what is found in one file is wrong for no other
-		if failed, _ = guarded(func() { heldBy = o.hold(unseen, could) }); failed != "" {
-			return Outcome{State: StateFailed, Why: failed}
+		if j.failed, j.late = guarded(func() { heldBy = o.hold(unseen, could, p.Checkpoint) }); j.late {
+			j.failed = tooLong(limit)
+		}
+		if j.failed != "" {
+			return j.lost()
 		}
 	}
 	parts := append([]string{o.Partial, j.partial}, partly(union(j.told, missed.all()))...)

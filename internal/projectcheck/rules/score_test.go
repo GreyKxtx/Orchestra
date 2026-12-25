@@ -254,3 +254,20 @@ func TestScore_IsPure(t *testing.T) {
 		t.Errorf("%+v\n%+v", first, second)
 	}
 }
+
+// Nothing counted in an incomplete look is not "nothing there".
+func TestScore_NothingCountedInPartIsNotNothingThere(t *testing.T) {
+	clean := lineOf("tests.disabled", Outcome{})
+	part := lineOf("tests.present", Outcome{Partial: "x.go was not read", Findings: []arch.Finding{suspicion()}})
+	if clean.Sub.Kind != KindQuality || part.Sub.Kind != KindFill {
+		t.Fatalf("%s, %s", clean.Sub.Kind, part.Sub.Kind)
+	}
+	m := Score([]Result{clean, part}, 100)
+	c := m.Categories[0]
+	if said(c.Score) != "8" || c.Capped != "tests.present" || !c.Partial || c.Checked != 1 || c.Of != 2 || len(c.Subs) != 2 || c.Subs[1].Fill != nil || c.Subs[1].Hints != 1 {
+		t.Errorf("%+v", c)
+	}
+	if m.Fill != nil {
+		t.Errorf("filled %v", *m.Fill)
+	}
+}

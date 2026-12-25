@@ -160,16 +160,14 @@ func IsTestFile(file string) bool {
 		strings.HasSuffix(base, ".py") && (strings.HasPrefix(base, "test_") || strings.HasSuffix(stem, "_test") || base == "conftest.py") {
 		return true
 	}
-	for _, dir := range strings.Split(strings.ToLower(path.Dir(file)), "/") {
-		switch dir {
-		case "test", "tests", "__tests__", "__mocks__", "e2e":
-			return true
-		}
-		if slices.Contains(fixtures, dir) {
-			return true
-		}
-	}
-	return false
+	return isFixture(file) || isIn(file, "test", "tests", "__tests__", "__mocks__", "e2e")
+}
+
+func isFixture(file string) bool { return isIn(file, fixtures...) }
+
+// isIn reports a file below a folder of one of these names, in any case.
+func isIn(file string, folders ...string) bool {
+	return slices.ContainsFunc(strings.Split(strings.ToLower(path.Dir(file)), "/"), func(dir string) bool { return slices.Contains(folders, dir) })
 }
 
 // fixtures are the folders of what tests feed on. A file there may be broken
