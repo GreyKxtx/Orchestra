@@ -152,6 +152,12 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
@@ -159,12 +165,6 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
-  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
-  function commandLine(args) {
-    const words = Array.isArray(args.args) ? args.args.map(String) : [];
-    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
-  }
-
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -2224,12 +2224,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
+    // A picture the runtime keeps is no file to open in an editor.
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -2248,8 +2247,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }

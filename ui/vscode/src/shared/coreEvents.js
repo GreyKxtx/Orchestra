@@ -188,4 +188,13 @@ function saysCancelled(message) {
   return /\bcancell?ed\b/i.test(message);
 }
 
-module.exports = { parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage };
+/**
+ * Why attachments.get gave no picture: its file is not there; it is no picture, over
+ * the limit or not kept by the runtime; or something else (protocol/errors.go).
+ * @param {unknown} code @returns {"missing" | "refused" | "failed"}
+ */
+function attachmentError(code) {
+  return code === -32012 ? "missing" : code === -32602 || code === -32004 ? "refused" : "failed";
+}
+
+module.exports = { attachmentError, parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage };

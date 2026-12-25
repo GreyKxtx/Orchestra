@@ -481,7 +481,7 @@
       row.dataset.opened === "1" ||
       isAskTool(row.dataset.tool) ||
       (s.live && s.last === row) ||
-      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
     // What is in sight stays while the reader is up the log, or on it.
     if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
       feedLater.add(row);

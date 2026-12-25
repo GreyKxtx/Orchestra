@@ -1094,6 +1094,61 @@
       "mu.tab.objects": "Objects",
       "mu.tab.contents": "Contents",
       "mu.tab.code": "Code",
+      "shot.reading": "Reading the screenshot",
+      "shot.alt": "Screenshot of the page the agent had open",
+      "shot.open": "Open the screenshot",
+      "shot.missing": "The file of this screenshot is no longer there",
+      "shot.refused": "This screenshot cannot be shown: it is over 10 MB, or no picture",
+      "shot.failed": "The screenshot could not be read: {detail}",
+      "mu.tab.turn": "Turn",
+      "mt.agent": "Agent",
+      "mt.main": "Main",
+      "mt.now": "Now",
+      "mt.goes_on": "the turn is running",
+      "mt.do.read": "reads",
+      "mt.do.edit": "edits",
+      "mt.do.create": "creates",
+      "mt.do.delete": "deletes",
+      "mt.do.run": "runs",
+      "mt.do.search": "searches",
+      "mt.do.other": "works:",
+      "mt.thinks": "thinks",
+      "mt.asks": "waits for your answer",
+      "mt.done": "done",
+      "mt.failed": "did not finish",
+      "mt.step_failed": "failed",
+      "mt.over": "The turn is over",
+      "mt.cut": "The turn was broken off",
+      "mt.not_on_map": "not on the map",
+      "mt.play": "Play the turn",
+      "mt.pause": "Pause",
+      "mt.to_agent": "Show the agent",
+      "mt.to_now": "Back to now",
+      "mt.sec": "{n} s",
+      "mt.min": "{m} min {s} s",
+      "mt.of": "{t} of {all}",
+      "mt.slider": "Moment of the turn",
+      "mt.look.think": "thinks",
+      "mt.look.read": "reads, searches",
+      "mt.look.run": "runs a command",
+      "mt.look.edit": "edits",
+      "mt.look.bad": "failed",
+      "mt.on_map": "On the map:",
+      "mt.edited": "Edited",
+      "mt.reaches": "Folders that use what was edited",
+      "mt.read": "Read",
+      "mt.reading": "Reading the record of the turn",
+      "mt.log_failed": "The record of the turn could not be read: {detail}",
+      "mt.log_failed_seen": "The record of the turn could not be read ({detail}). Shown is what this window has seen.",
+      "mt.unrecorded": "This chat is older than the record of turns, so there is nothing to show of what was done in it. The next turn will be here.",
+      "mt.unrecorded_seen": "The turns of this chat are not recorded. Shown is what this window has seen.",
+      "mt.empty": "The record of this chat is empty. That is so for a copy of a chat until its first turn.",
+      "mt.unreadable": "Lines of the record that could not be read: {n}. The rest is shown.",
+      "mt.no_places": "This record is an old one and does not say where the agent worked, so nothing is marked on the map.",
+      "mt.no_times": "This record has no times. The steps stand in their order, all of one length.",
+      "mt.only_said": "The agent touched no files in this turn.",
+      "mt.broken_off": "The turn was broken off: its record has no end.",
+      "mt.shortened": "Long waits are played faster than they were.",
       "mu.split": "Height of what is under the map",
       "mu.find": "Folder, file, function",
       "mu.find_label": "Find a folder, a file or a function",
@@ -1105,6 +1160,7 @@
       "mu.first_n": "first {n}",
       "mu.checking": "Checking",
       "mu.stale": "Files have changed since the check",
+      "mu.decided": "Your decision was saved after the check",
       "mu.last_at": "Last checked {time}",
       "mu.total": "Overall mark {n} out of 10",
       "mu.of_ten": "out of 10",
@@ -2805,6 +2861,61 @@
       "mu.tab.objects": "Объекты",
       "mu.tab.contents": "Содержимое",
       "mu.tab.code": "Код",
+      "shot.reading": "Читаю снимок",
+      "shot.alt": "Снимок страницы, которую открыл агент",
+      "shot.open": "Открыть снимок",
+      "shot.missing": "Файла этого снимка больше нет",
+      "shot.refused": "Этот снимок не показать: он больше 10 МБ или это не картинка",
+      "shot.failed": "Снимок не прочитался: {detail}",
+      "mu.tab.turn": "Ход",
+      "mt.agent": "Агент",
+      "mt.main": "Главный",
+      "mt.now": "Сейчас",
+      "mt.goes_on": "ход идёт",
+      "mt.do.read": "читает",
+      "mt.do.edit": "правит",
+      "mt.do.create": "создаёт",
+      "mt.do.delete": "удаляет",
+      "mt.do.run": "запускает",
+      "mt.do.search": "ищет",
+      "mt.do.other": "работает:",
+      "mt.thinks": "думает",
+      "mt.asks": "ждёт вашего ответа",
+      "mt.done": "готово",
+      "mt.failed": "не справился",
+      "mt.step_failed": "не вышло",
+      "mt.over": "Ход окончен",
+      "mt.cut": "Ход оборвался",
+      "mt.not_on_map": "нет на карте",
+      "mt.play": "Проиграть ход",
+      "mt.pause": "Пауза",
+      "mt.to_agent": "Показать агента",
+      "mt.to_now": "К тому, что сейчас",
+      "mt.sec": "{n} с",
+      "mt.min": "{m} мин {s} с",
+      "mt.of": "{t} из {all}",
+      "mt.slider": "Момент хода",
+      "mt.look.think": "думает",
+      "mt.look.read": "читает, ищет",
+      "mt.look.run": "запускает команду",
+      "mt.look.edit": "правит",
+      "mt.look.bad": "не вышло",
+      "mt.on_map": "На карте:",
+      "mt.edited": "Правит",
+      "mt.reaches": "Правка задевает папки",
+      "mt.read": "Прочитал",
+      "mt.reading": "Читаю запись хода",
+      "mt.log_failed": "Запись хода не прочиталась: {detail}",
+      "mt.log_failed_seen": "Запись хода не прочиталась ({detail}). Показано то, что видело это окно.",
+      "mt.unrecorded": "Этот чат старше записи ходов, поэтому показать, что в нём делалось, нельзя. Следующий ход здесь появится.",
+      "mt.unrecorded_seen": "Ходы этого чата не записываются. Показано то, что видело это окно.",
+      "mt.empty": "Запись этого чата пуста. Так бывает у копии чата до её первого хода.",
+      "mt.unreadable": "Строк записи, которые не прочитались: {n}. Остальное показано.",
+      "mt.no_places": "Запись старая: в ней не сказано, где работал агент, поэтому на карте ничего не отмечено.",
+      "mt.no_times": "В этой записи нет времени. Шаги стоят по порядку, все одной длины.",
+      "mt.only_said": "В этом ходе агент файлов не трогал.",
+      "mt.broken_off": "Ход оборвался: в записи нет его конца.",
+      "mt.shortened": "Долгие ожидания показаны быстрее, чем были.",
       "mu.split": "Высота того, что под картой",
       "mu.find": "Папка, файл, функция",
       "mu.find_label": "Найти папку, файл или функцию",
@@ -2816,6 +2927,7 @@
       "mu.first_n": "первые {n}",
       "mu.checking": "Проверяю",
       "mu.stale": "После проверки файлы изменились",
+      "mu.decided": "Ваше решение сохранено уже после проверки",
       "mu.last_at": "Прошлая проверка: {time}",
       "mu.total": "Общая оценка {n} из 10",
       "mu.of_ten": "из 10",
@@ -3670,6 +3782,7 @@
     attach: '<path d="M14.5 6.5l-6.4 6.4a2.6 2.6 0 0 0 3.7 3.7l6.7-6.7a4.3 4.3 0 0 0-6.1-6.1l-6.7 6.7a6 6 0 0 0 8.5 8.5l4.3-4.3"/>',
     send: '<path d="M12 19.5V5"/><path d="M6 11l6-6 6 6"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    pause: '<path d="M9 6v12M15 6v12"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
     sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
@@ -4076,7 +4189,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -6176,7 +6289,7 @@
       row.dataset.opened === "1" ||
       isAskTool(row.dataset.tool) ||
       (s.live && s.last === row) ||
-      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
     // What is in sight stays while the reader is up the log, or on it.
     if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
       feedLater.add(row);
@@ -7614,6 +7727,12 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
@@ -7621,12 +7740,6 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
-  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
-  function commandLine(args) {
-    const words = Array.isArray(args.args) ? args.args.map(String) : [];
-    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
-  }
-
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -9686,12 +9799,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
+    // A picture the runtime keeps is no file to open in an editor.
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -9710,8 +9822,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }
@@ -9838,6 +10056,7 @@
       content: tb.result || "",
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
+      attachments: tb.attachments,
     });
   }
 
@@ -10302,6 +10521,8 @@
           head?.classList.add("open");
         }
       }
+
+      showShots(block, msg.attachments);
 
       if (msg.diagnostics && msg.diagnostics.length) {
         const diag = document.createElement("div");
@@ -12635,6 +12856,9 @@
         renderSubagents();
         renderTodos();
         setWorkflow("", false);
+        break;
+      case "attachmentData":
+        shotCame(msg);
         break;
       case "trajectory":
         replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);

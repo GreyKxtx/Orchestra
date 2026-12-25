@@ -138,6 +138,8 @@ export interface ChatHistoryToolBlock {
   result?: string;
   diagnostics?: ToolDiagnosticPayload[];
   durationMs?: number;
+  /** The pictures the call left in the project, read with "readAttachment". */
+  attachments?: Array<{ path: string; mime: string }>;
 }
 
 /** One part of a saved answer, in the order it was made. */
@@ -293,6 +295,8 @@ export type HostToWebview =
       diagnostics?: ToolDiagnosticPayload[];
       /** On "complete": where the call worked, as the core says it. */
       target?: { path?: string; action: string; start_line?: number; end_line?: number };
+      /** On "complete": the pictures the call left in the project. */
+      attachments?: Array<{ path: string; mime: string }>;
       scope?: string;
       taskId?: string;
       parentToolCallId?: string;
@@ -301,6 +305,8 @@ export type HostToWebview =
       restored?: boolean;
       durationMs?: number;
     }
+  /** The answer to "readAttachment": a picture, or why there is none. */
+  | { type: "attachmentData"; requestId: string; mime?: string; data?: string; error?: "missing" | "refused" | "failed"; detail?: string }
   | {
       type: "childLifecycle";
       phase: "started" | "queued" | "done";
@@ -470,6 +476,8 @@ export type WebviewToHost =
   | { type: "cancelTurn"; sessionId?: string; projectId?: string }
   | { type: "openFile"; path: string; focus?: boolean }
   | { type: "previewAttachment"; path: string; name?: string; kind?: string; focus?: boolean }
+  /** A picture a call left in the project (attachments.get). */
+  | { type: "readAttachment"; requestId: string; path: string }
   | { type: "attachBytes"; name: string; mime?: string; dataBase64: string }
   | { type: "openDiff"; path: string; before?: string; after?: string; focus?: boolean; sideBySide?: boolean }
   | {

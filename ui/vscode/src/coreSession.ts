@@ -461,6 +461,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
+  /** A picture the runtime keeps for a call, as base64. */
+  async readAttachment(path: string): Promise<{ mime: string; data: string }> {
+    if (!this.client) {
+      throw new Error("core client missing");
+    }
+    return (await this.client.request("attachments.get", { path }, 30_000)) as { mime: string; data: string };
+  }
+
   /**
    * The session's append-only event log, as the core recorded it.
    * recorded:false means the session predates the log, which is not the same

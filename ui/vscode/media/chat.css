@@ -5780,3 +5780,44 @@ body {
     animation: none;
   }
 }
+
+/* A picture a call left: small under its row, large when pressed. */
+.st-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px 22px;
+}
+
+.st-shot {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.st-shot:disabled {
+  padding: 4px 8px;
+  cursor: default;
+}
+
+.st-shot:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+
+.st-shot:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.st-shot img {
+  display: block;
+  max-width: min(280px, 100%);
+  max-height: 160px;
+}
