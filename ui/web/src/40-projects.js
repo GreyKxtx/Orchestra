@@ -39,7 +39,9 @@
       // Its core is asked over a socket of its own if it has none, which
       // opens no chat there.
       .map((p) =>
-        openCore(p.id)
+        // One another window holds is not dialled for: that would be fighting
+        // for it. Its text is among what could not be searched.
+        (heldElsewhere.has(p.id) ? Promise.reject() : openCore(p.id))
           .then((conn) => conn.send("session.search", { query: q, insensitive: true, limit: 50 }))
           .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: p.id })))
           .catch(() => null)
@@ -382,6 +384,7 @@
     const handlers = {
       onOpen: (id) => {
         reconnectAttempts.delete(id);
+        if (heldElsewhere.delete(id)) renderProjects();
         // The dial has told the server; syncViews says what changed since.
         conn.shown = !background;
         syncViews();

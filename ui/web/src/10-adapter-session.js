@@ -563,7 +563,14 @@
     // (30-adapter-asks.js).
     showAsk(projectId);
 
-    if (conn && st.initialized && !st.ready) {
+    if (!st.initialized) {
+      // Still connecting: there is nothing to ask yet, only an idle composer.
+      // The handshake opens the chat and lists the rest.
+      toRenderer({ type: "turnComplete", ok: true });
+      postSendQueue(projectId);
+      return;
+    }
+    if (conn && !st.ready) {
       // Connected while off screen: its chat is opened now that it is shown.
       toRenderer({ type: "turnComplete", ok: true });
       postSendQueue(projectId);
@@ -584,10 +591,6 @@
       // refreshTrajectory carries its own stale guard, so a late answer still
       // lands correctly (or is dropped) once it resolves.
       void refreshTrajectory(projectId, conn, st.sessionId);
-    } else {
-      // Still connecting: there is no chat to draw, only an idle composer.
-      toRenderer({ type: "turnComplete", ok: true });
-      postSendQueue(projectId);
     }
     await refreshSessionList(projectId);
     renderProjects();

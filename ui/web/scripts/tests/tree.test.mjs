@@ -868,3 +868,47 @@ test("a chat with no name yet is headed by its project's", async () => {
   const t = await page({ chats: [row("s-A", "")] });
   assert.equal(t.b.elementById("chrome-inner").querySelector(".mn-head").textContent, "alpha");
 });
+
+// ---- a project another window holds, and one with no socket ----------------
+
+test("a search leaves a project another window holds alone", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  socketsOf(t, "B")[0].emit("close", { code: 4001 });
+  await typeIn(t, "zebra");
+  await t.time.advance(60000);
+  assert.equal(socketsOf(t, "B").length, 1, "the search fought for the socket");
+  await reply(t, "session.search", { hits: [] });
+  assert.ok(notes(t).some((n) => /Could not search/.test(n)), notes(t).join(" | "));
+});
+
+test("a chat of an open project with no socket is opened without a false error", async () => {
+  const t = await page({ ready: true });
+  t.project("B").click();
+  await settled();
+  const before = t.b.inbound.length;
+  t.chat("b-1").click();
+  await settled();
+  const errors = () => t.b.inbound.slice(before).filter((m) => m.type === "error" || m.type === "systemNote");
+  assert.deepEqual(errors(), []);
+  assert.ok(!notes(t).some((n) => /Could not read/.test(n)), notes(t).join(" | "));
+  await handshakeFor(t.b, "B");
+  assert.deepEqual(startsOf(t.b, "B").map((m) => m.params.session_id), ["b-1"]);
+  assert.deepEqual(errors(), []);
+});
+
+test("a held project is no longer marked once its socket is got", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  socketsOf(t, "B")[0].emit("close", { code: 4001 });
+  await settled();
+  assert.match(t.project("B").querySelector(".mn-state").textContent, /another window/);
+  t.project("B").click();
+  await settled();
+  await t.pick(t.chat("b-1"), "Pin");
+  socketsOf(t, "B")[1].emit("open", {});
+  await settled();
+  assert.doesNotMatch(t.project("B").querySelector(".mn-state").textContent, /another window/);
+});
