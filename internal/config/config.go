@@ -1320,8 +1320,12 @@ func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) er
 		return err
 	}
 	if vouch {
-		if err := before.trustWithProject(data); err != nil {
+		hash, vouched, err := before.trustWithProject(data)
+		if err != nil {
 			return fmt.Errorf("config saved, but recording it as trusted failed: %w", err)
+		}
+		if vouched {
+			cfg.trust.Hash = hash // the next save starts from here
 		}
 	}
 	return nil

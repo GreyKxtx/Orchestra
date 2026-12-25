@@ -312,6 +312,9 @@ func (c *ProjectConfig) noteSaved(path string, existing, data []byte, whole bool
 		return
 	}
 	c.fileText = data
+	if m, err := parseLayer(filepath.Base(path), data); err == nil {
+		c.layers.project = m
+	}
 	if st, err := os.Stat(path); err == nil {
 		c.savedAt = st.ModTime()
 	}

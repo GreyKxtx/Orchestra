@@ -238,3 +238,30 @@ func TestSwitch_ATypedKeyTheOverlayWouldHideIsNotDropped(t *testing.T) {
 	}
 	wantFile(t, path, before)
 }
+
+// Two choices in one session, with no restart between them: the first one's key
+// was left in llm for the second one's address.
+func TestSave_TheNextChoiceLeavesNoKeyOfTheLastOne(t *testing.T) {
+	enforceTrust(t)
+	path := writeProject(t, "project_root: .\nllm: {provider: openai, model: g}\nproviders:\n  twin: {api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-twin}\n")
+	cfg := mustLoad(t, path)
+	cfg.LLM.APIKey = "made-up-typed"
+	if err := SaveKeysOut(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	next, err := cfg.Edit(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := next.SwitchTo("twin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveKeysOut(path, next); err != nil {
+		t.Fatal(err)
+	}
+	again := mustLoad(t, path)
+	openai, _ := again.FindProvider("openai")
+	if again.LLM.APIKey != "made-up-twin" || openai.APIKey != "made-up-typed" {
+		t.Fatalf("twin has %q, openai %q\n%s", again.LLM.APIKey, openai.APIKey, readFile(t, path))
+	}
+}

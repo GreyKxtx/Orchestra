@@ -315,6 +315,15 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 						strings.Contains(err.Error(), "llm.extra_body.tok is set in ~/.orchestra/config.yml") && text(t, path) == before {
 						break
 					}
+					// The overlay has twin's key. One typed over it is llm's while
+					// twin is in use, and has no place once it is left.
+					if setup.local != "" && w.active == "twin" && next.active != "twin" && w.of["twin"].key == "made-up-typed-t" {
+						if err == nil || !strings.Contains(err.Error(), "providers.twin.api_key is set in "+config.LocalOverlayName) {
+							bad("the overlay hides the typed key, and nobody says so: %v", err)
+							break
+						}
+						taken = false
+					}
 					if taken != (err == nil) {
 						bad("taken: want %v, got %v", taken, err)
 						break
