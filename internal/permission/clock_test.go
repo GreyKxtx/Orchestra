@@ -3,6 +3,7 @@ package permission
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -57,21 +58,21 @@ func TestClock_LimitsSetAndTakenBackDuringAQuestion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, clock := WithClock(context.Background())
 		answered := Asking(ctx)
-		var late, never bool
-		clock.After(time.Second, func() { late = true })
-		cancel := clock.After(time.Second, func() { never = true })
+		var late, never atomic.Bool
+		clock.After(time.Second, func() { late.Store(true) })
+		cancel := clock.After(time.Second, func() { never.Store(true) })
 		time.Sleep(time.Minute)
 		cancel()
 		answered()
 		time.Sleep(time.Second - time.Millisecond)
 		synctest.Wait()
-		if late {
+		if late.Load() {
 			t.Error("the question's time was counted")
 		}
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if !late || never {
-			t.Errorf("late %v, taken back %v", late, never)
+		if !late.Load() || never.Load() {
+			t.Errorf("late %v, taken back %v", late.Load(), never.Load())
 		}
 	})
 }

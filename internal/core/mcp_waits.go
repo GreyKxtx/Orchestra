@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/permission"
@@ -27,7 +28,7 @@ func (m mcpWaits) Call(ctx context.Context, name string, input json.RawMessage) 
 	server, _, _ := strings.Cut(rest, ":")
 	ended := m.host.calling(ctx, server)
 	out, err := m.next.Call(ctx, name, input)
-	if ended() {
+	if ended(err) {
 		permission.MarkWait(ctx)
 	}
 	return out, err
@@ -49,12 +50,12 @@ type mcpInFlight struct {
 	answered map[*mcpPrompt]func()
 }
 
-// calling records a call to server until ended is called, which reports whether
-// the person was asked meanwhile. A question already open counts too: it may
+// calling records a call to server until ended is called with the call's error,
+// which reports whether the person was asked meanwhile. A question already open counts too: it may
 // have held the call up.
-func (h *mcpHost) calling(ctx context.Context, server string) (ended func() (asked bool)) {
+func (h *mcpHost) calling(ctx context.Context, server string) (ended func(error) (asked bool)) {
 	if h == nil {
-		return func() bool { return false }
+		return func(error) bool { return false }
 	}
 	call := &mcpInFlight{ctx: ctx, answered: map[*mcpPrompt]func(){}}
 	h.mu.Lock()
@@ -70,15 +71,17 @@ func (h *mcpHost) calling(ctx context.Context, server string) (ended func() (ask
 	for p := range h.open[server] {
 		call.answered[p] = permission.Asking(ctx)
 	}
-	return func() bool {
+	return func(err error) bool {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		delete(h.calls[server], call)
 		for _, answered := range call.answered {
 			answered()
 		}
-		// The last call was stopped: nobody waits for what was asked during it.
-		if ctx.Err() != nil && len(h.calls[server]) == 0 {
+		// The last call was stopped, by its caller or by the server's own time
+		// limit: nobody waits for what was asked during it.
+		stopped := ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+		if stopped && len(h.calls[server]) == 0 {
 			for p := range h.open[server] {
 				if p.forCall {
 					p.cancel()

@@ -357,6 +357,9 @@ func toolNameAllowed(allowed []string, name string) bool {
 // what is recognised as the connection's is said again in our words, and all
 // else is the server's.
 func (c *RemoteClient) serverSaid(err error) error {
+	if errors.Is(err, mcpauth.ErrNotAuthenticated) && !answered(err) {
+		return fmt.Errorf("mcp server %q: %w, run: orchestra mcp login %s", c.name, mcpauth.ErrNotAuthenticated, c.name)
+	}
 	if text := connectionError(err); text != "" {
 		return fmt.Errorf("mcp server %q %s", c.name, text)
 	}

@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -147,6 +148,18 @@ func TestMCPCall_TheServersQuestionIsTheCalls(t *testing.T) {
 		t.Fatalf("the server's own question was taken back: %q", got)
 	default:
 	}
+	// A call can end by a time limit of its own, which its caller's context does
+	// not show.
+	done = run(context.Background(), lateCaller{func() { go func() { during <- elicit(context.Background()) }(); <-p.asked }})
+	<-done
+	select {
+	case got := <-during:
+		if got != "cancel" {
+			t.Errorf("the late call's question ended with %q", got)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the late call's question stayed open")
+	}
 	p.answer <- struct{}{}
 	if got := <-own; got != "accept" {
 		t.Errorf("the server's own question ended with %q", got)
@@ -160,4 +173,12 @@ func (c stoppedCaller) Call(ctx context.Context, _ string, _ json.RawMessage) (j
 	c.ask()
 	<-ctx.Done()
 	return nil, ctx.Err()
+}
+
+// lateCaller's call runs out of its server's time.
+type lateCaller struct{ ask func() }
+
+func (c lateCaller) Call(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+	c.ask()
+	return nil, fmt.Errorf("mcp server: %w", context.DeadlineExceeded)
 }
