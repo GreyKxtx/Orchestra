@@ -27,6 +27,7 @@ struct Settings {
     /// Tell sites not to sell or share what they learn (Global Privacy Control).
     gpc: bool,
     /// Files being written: their names are taken before they exist.
+    #[cfg_attr(not(windows), allow(dead_code))]
     writing: Vec<PathBuf>,
 }
 
