@@ -317,11 +317,7 @@ func (r *Runner) modelOf(s *skills.Skill) (childModel, error) {
 		// A client of its own, with the standby and router its config asks
 		// for. The logger is set while it is built: the turn's client is
 		// shared with whatever runs beside this child, and is never touched.
-		by := config.ByProject
-		if s.Origin == skills.OriginUser || strings.HasPrefix(s.Origin, skills.OriginPack) {
-			by = config.ByPerson
-		}
-		named, err := app.ModelFor(c.Cfg, c.Client, app.Named{Provider: s.Provider, Model: s.Model, By: by}, c.AgentLogger)
+		named, err := app.ModelFor(c.Cfg, c.Client, app.Named{Provider: s.Provider, Model: s.Model, By: app.SkillNamedBy(s)}, c.AgentLogger)
 		if err != nil {
 			return m, err
 		}

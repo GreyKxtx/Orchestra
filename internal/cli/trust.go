@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/spf13/cobra"
 )
@@ -63,14 +64,14 @@ func runTrust(cmd *cobra.Command, _ []string) error {
 		fmt.Fprintf(out, "Forgot %s: its MCP servers, hooks and other machine-level settings are ignored again.\n", cwd)
 		return nil
 	case trustStatus:
-		st, err := config.WorkspaceTrustStatus(path)
+		st, err := app.TrustStatus(path)
 		if err != nil {
 			return err
 		}
 		printTrust(out, cwd, st)
 		return nil
 	}
-	before, err := config.WorkspaceTrustStatus(path)
+	before, err := app.TrustStatus(path)
 	if err != nil {
 		return err
 	}

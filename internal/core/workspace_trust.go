@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol"
@@ -17,13 +18,13 @@ type WorkspaceTrustResult struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// WorkspaceTrustStatus serves workspace.trust_status: whether the workspace's
-// own machine-level settings are in effect, and which are ignored if not.
+// WorkspaceTrustStatus serves workspace.trust_status: whether anything of the
+// workspace is held back for want of trust, and what (app.TrustStatus).
 func (c *Core) WorkspaceTrustStatus() (*WorkspaceTrustResult, error) {
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	st, err := config.WorkspaceTrustStatus(c.configFilePath())
+	st, err := app.TrustStatus(c.configFilePath())
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
@@ -71,7 +72,11 @@ func (c *Core) WorkspaceTrust(ctx context.Context, p WorkspaceTrustParams) (*Wor
 	c.publishSamplingTarget()
 	c.applyEmbedRuntime()
 	c.noteConfigMTime()
-	return &WorkspaceTrustResult{WorkspaceTrust: fresh.Trust(), Warnings: warnings}, nil
+	st, err := app.TrustStatus(path)
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
+	}
+	return &WorkspaceTrustResult{WorkspaceTrust: st, Warnings: warnings}, nil
 }
 
 // The wire types of this file live in protocol/wire (ARCH-4); the aliases

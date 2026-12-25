@@ -38,10 +38,36 @@ func (c *Core) knownConfigMTime() time.Time {
 	return c.cfgMTime
 }
 
+// trustChanged reports whether another program has trusted the workspace, or
+// taken the trust back, since the config was loaded (orchestra trust in a
+// terminal): what a chat is refused for want of trust goes by the config, and
+// workspace.trust_status by the store.
+func (c *Core) trustChanged(path string) bool {
+	at := config.TrustStoreTime()
+	c.cfgMu.RLock()
+	known, trusted := c.trustMTime, c.root.cfg.Trust().Trusted
+	c.cfgMu.RUnlock()
+	if at.Equal(known) {
+		return false
+	}
+	st, err := config.WorkspaceTrustStatus(path)
+	if err != nil {
+		return false
+	}
+	if st.Trusted != trusted {
+		return true
+	}
+	c.cfgMu.Lock() // the store is every project's, and this one's is as it was
+	c.trustMTime = at
+	c.cfgMu.Unlock()
+	return false
+}
+
 // RefreshConfigIfChanged reloads .orchestra.yml when another client modified
 // it while this core process is running. Every frontend of the same project
 // (VS Code extension, TUI, CLI) then works against one shared config instead
-// of clobbering each other's changes with stale in-memory copies.
+// of clobbering each other's changes with stale in-memory copies. It reloads it
+// too when the workspace's trust has changed (trustChanged).
 //
 // Called from the RPC handler before dispatch. Skipped while an agent turn
 // holds runMu: hot-swapping config mid-turn would race the running agent.
@@ -57,7 +83,7 @@ func (c *Core) RefreshConfigIfChanged() {
 	if err != nil {
 		return
 	}
-	if st.ModTime().Equal(c.knownConfigMTime()) {
+	if st.ModTime().Equal(c.knownConfigMTime()) && !c.trustChanged(path) {
 		return
 	}
 	if !c.runMu.TryLock() {
@@ -65,6 +91,7 @@ func (c *Core) RefreshConfigIfChanged() {
 	}
 	defer c.runMu.Unlock()
 
+	trustedAt := config.TrustStoreTime()
 	fresh, err := config.Load(path)
 	if err != nil {
 		// Half-written file (concurrent save) — keep the current config;
@@ -74,7 +101,7 @@ func (c *Core) RefreshConfigIfChanged() {
 	oldLLM := c.cfg.LLM
 	c.cfgMu.Lock()
 	c.cfg = fresh
-	c.cfgMTime = st.ModTime()
+	c.cfgMTime, c.trustMTime = st.ModTime(), trustedAt
 	c.cfgMu.Unlock()
 
 	// Rebuild the LLM client when the active model/provider changed on disk.
