@@ -14,7 +14,7 @@ import (
 func init() {
 	rules.Register(rules.Check{Sub: "contracts.unused", Rev: 1, Langs: contractsLangs, Generated: true,
 		// Off: that is too few projects.
-		Trial: "Of 21 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was found. With eight messages and a route renamed on a server and the documents taken away, 17 were found and 7 of them were wrong.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was found. With eight messages and a route renamed on a server and the documents taken away, 9 were found and 1 of them was wrong.",
 		Join: &rules.Join{
 			Collect: contractsCollect, Done: contractsUnusedDone,
 			CouldHold: func(f arch.Finding, u rules.Unseen) bool {
@@ -68,8 +68,9 @@ func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 		}
 	}
 	if a.messages() {
+		own := a.own()
 		for _, m := range a.handled {
-			if a.words[m.Text] || slices.ContainsFunc(a.sent, func(c contractsSpot) bool { return contractsGlob(c.Text, m.Text) }) {
+			if !own[contractsNamespace(m.Text)] || a.words[m.Text] || contractsAny(a.namedPartly, m.Text) || slices.ContainsFunc(a.sent, func(c contractsSpot) bool { return contractsGlob(c.Text, m.Text) }) {
 				continue
 			}
 			left = append(left, idle{m, m.Text, "unused_message", nil, regexp.MustCompile(`(?:^|[^\w.])` + regexp.QuoteMeta(m.Text) + `(?:[^\w]|$)`)})

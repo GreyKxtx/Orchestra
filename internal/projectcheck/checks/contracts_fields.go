@@ -22,7 +22,7 @@ var contractsFieldsLangs = []string{"go", "typescript", "tsx"}
 func init() {
 	rules.Register(rules.Check{Sub: "contracts.fields", Rev: 1, Langs: contractsFieldsLangs,
 		// Off: that is too few projects.
-		Trial: "Of 21 projects in Go, TypeScript and JavaScript one has types of data on both sides: 4 fields were found and none of them was wrong, all of one type the client keeps an old copy of.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript one has types of data on both sides: 4 fields were found and none of them was wrong, all of one type the client keeps an old copy of.",
 		Join: &rules.Join{
 			Collect: contractsFieldsCollect, Done: contractsFieldsDone,
 			// Another type of the name would make it one for a person.

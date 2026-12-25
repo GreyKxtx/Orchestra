@@ -296,7 +296,7 @@ func TestContracts_ABundleHoldsNothingBack(t *testing.T) {
 // What a name is compared with is not always a message: it may be a file, or
 // what a person typed.
 func TestContracts_AFileOrACommandIsNoName(t *testing.T) {
-	const more = "\nfunc on(name string) {\n\tswitch name {\n\tcase \"conventions.md\", \"UI.skeleton.json\", \"a.b.tsx\", \"/trust revoke\", \"/trust now\":\n\tcase \"chat.md5\":\n\t}\n}\n"
+	const more = "\nfunc on(name string) {\n\tswitch name {\n\tcase \"chat.open\", \"conventions.md\", \"UI.skeleton.json\", \"a.b.tsx\", \"/trust revoke\", \"/trust now\":\n\tcase \"chat.md5\":\n\t}\n}\n"
 	got := contractsSaid(t, "contracts.unused", map[string]string{"s.go": contractsServer + more, "c.ts": contractsClient + "conn.send('chat.open');"})
 	if got != "~chat.md5" {
 		t.Errorf("%q", got)
@@ -310,5 +310,50 @@ func TestContracts_AFileBesideThePageIsUsed(t *testing.T) {
 		if got := contractsSaid(t, "contracts.unused", map[string]string{"s.go": contractsServer + more, "c.ts": contractsClient, "x.html": page}); got != want {
 			t.Errorf("%s%q, want %q", page, got, want)
 		}
+	}
+}
+
+// A handler of names nobody can read whole may be the handler of any of them.
+func TestContracts_AHandlerOfManyNames(t *testing.T) {
+	const table = "package s\n\nvar all = map[string]H{\"chat.open\": open}\n\n"
+	const client = "conn.send('chat.open'); conn.send('chat.gone');"
+	for name, c := range map[string]struct{ server, client, missing, unused string }{
+		"the control":               {"", client, "chat.gone", ""},
+		"a name put together":       {"func f() { srv.Register(\"chat.\"+name, h) }\n", client, "?chat.gone", ""},
+		"another's name":            {"func f() { srv.Register(\"talk.\"+name, h) }\n", client, "chat.gone", ""},
+		"by its start":              {"func f(m M) bool { return strings.HasPrefix(m.Method, \"chat.\") }\n", client, "?chat.gone", ""},
+		"a file's end for a name":   {"var more = map[string]H{\"chat.csv\": h}\n", client + "conn.send('chat.csv');", "chat.gone", ""},
+		"a file nobody handles":     {"", "conn.send('chat.open'); conn.send('chat.csv');", "", ""},
+		"another separator":         {"", "conn.send('chat.open'); lsp.request('chat/hover');", "?chat/hover", ""},
+		"sent, put together":        {"var more = map[string]H{\"chat.idle\": h}\n", "conn.send('chat.open'); mine('chat.' + what);", "", ""},
+		"handled, and of another's": {"var more = map[string]H{\"chat/changed\": h}\n", "conn.send('chat.open');", "", ""},
+	} {
+		files := map[string]string{"s.go": table + c.server, "c.ts": c.client + "\n"}
+		if got := contractsSaid(t, "contracts.missing", files); got != c.missing {
+			t.Errorf("%s: missing %q, want %q", name, got, c.missing)
+		}
+		if got := contractsSaid(t, "contracts.unused", files); got != c.unused {
+			t.Errorf("%s: unused %q, want %q", name, got, c.unused)
+		}
+	}
+}
+
+// The files in other languages are read once, however many names are looked for.
+func TestContracts_FilesOfOtherLanguagesAreReadOnce(t *testing.T) {
+	calls := contractsClient
+	for i := range 20 {
+		calls += fmt.Sprintf("fetch('/gone%d');", i) + contractsClient
+	}
+	p := projectOf(t, map[string]string{"s.go": contractsServer, "c.ts": calls, "old.py": "x = 1\n"})
+	read, times := p.Read, 0
+	p.Read = func(name string) ([]byte, bool) {
+		if name == "old.py" {
+			times++
+		}
+		return read(name)
+	}
+	o := runOn(t, registered(t, "contracts.missing"), p)
+	if o.State != rules.StateDone || times > 1 {
+		t.Errorf("%s, read %d times", o.State, times)
 	}
 }

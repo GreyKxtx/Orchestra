@@ -92,6 +92,8 @@ var (
 	contractsMessage = regexp.MustCompile(`^\$?[A-Za-z][\w$-]*(?:[./:][\w$-]+)+$`)
 	contractsBundle  = regexp.MustCompile(`\.(?:min|bundle)\.`)
 	contractsFile    = regexp.MustCompile(`(?i)\.(?:md|txt|json|ya?ml|toml|go|[cm]?[jt]sx?|html?|css|svg|png|jpe?g|pdf|csv|xml|sql|py|rs|sh|exe|zip)$`)
+	contractsStem    = regexp.MustCompile(`^\$?[A-Za-z][\w$-]*[./:][^\x00]*\x00`) // a name that starts so
+	contractsTail    = regexp.MustCompile(`^\x00[./:][\w$-]+$`)                   // one that ends so
 	contractsVerb    = regexp.MustCompile(`^[A-Z]+ +`)
 	contractsHost    = regexp.MustCompile(`^(?:https?|wss?)://([^/]*)`)
 	contractsHere    = regexp.MustCompile(`^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::.*)?$`)
@@ -115,7 +117,9 @@ type contractsAll struct {
 	handled, sent []contractsSpot // messages
 	named         [][]string      // paths in no known use
 	words         map[string]bool // messages in no known use
-	open, rest    bool            // some routes are not known; one handles all the rest
+	handledPartly []string        // starts and ends of messages, with contractsHole
+	namedPartly   []string
+	open, rest    bool // some routes are not known; one handles all the rest
 	consts        map[string][]contractsDef
 }
 
@@ -151,8 +155,11 @@ func contractsOf(got []rules.Got) *contractsAll {
 				a.words[text] = true
 				continue
 			}
-			if len(text) > 1 && strings.HasSuffix(text, "/") {
-				text += contractsHole // "/users/" is there for what comes after
+			if len(text) > 1 && strings.ContainsAny(text[len(text)-1:], "/.:") {
+				text += contractsHole // "/users/" and "chat." are there for what comes after
+			}
+			if contractsStem.MatchString(text) {
+				a.namedPartly = append(a.namedPartly, text)
 			}
 			if p, _, foreign := contractsAddress(text); len(p) > 0 && !foreign {
 				a.named = append(a.named, contractsRoute(p))
@@ -166,6 +173,9 @@ func contractsOf(got []rules.Got) *contractsAll {
 func (a *contractsAll) add(s contractsSpot, script bool) {
 	switch s.Form {
 	case contractsHandles, contractsRoutes:
+		if s.Form == contractsHandles && (contractsStem.MatchString(s.Text) || contractsTail.MatchString(s.Text)) {
+			a.handledPartly = append(a.handledPartly, s.Text)
+		}
 		if s.Form == contractsHandles && contractsMessage.MatchString(s.Text) {
 			if contractsFile.MatchString(s.Text) {
 				return
@@ -202,7 +212,7 @@ func (a *contractsAll) add(s contractsSpot, script bool) {
 			a.calls = append(a.calls, s)
 		}
 	case contractsSends:
-		if contractsMessage.MatchString(strings.ReplaceAll(s.Text, contractsHole, "x")) && !strings.HasPrefix(s.Text, contractsHole) {
+		if contractsMessage.MatchString(strings.ReplaceAll(s.Text, contractsHole, "x")) && !strings.HasPrefix(s.Text, contractsHole) && !contractsFile.MatchString(s.Text) {
 			s.Whole = !strings.Contains(s.Text, contractsHole)
 			a.sent = append(a.sent, s)
 		}
@@ -372,7 +382,30 @@ func contractsSaysSome(segments []string) bool {
 	return slices.ContainsFunc(segments, func(s string) bool { return strings.Trim(s, contractsHole) != "" && s != "{}" && s != "**" })
 }
 
-func contractsNamespace(message string) string { return message[:strings.IndexAny(message, "./:")] }
+// contractsNamespace is the start of a message, with what sets it apart:
+// workspace.open and workspace/symbol are of two protocols.
+func contractsNamespace(message string) string { return message[:strings.IndexAny(message, "./:")+1] }
+
+// own are the namespaces of the project's own messages: something in them is
+// both sent and handled. To listen to another program is to have a handler,
+// too.
+func (a *contractsAll) own() map[string]bool {
+	handled, own := map[string]bool{}, map[string]bool{}
+	for _, h := range a.handled {
+		handled[h.Text] = true
+	}
+	for _, s := range a.sent {
+		if handled[s.Text] {
+			own[contractsNamespace(s.Text)] = true
+		}
+	}
+	return own
+}
+
+// contractsAny reports whether one of the names known in part may be name.
+func contractsAny(partly []string, name string) bool {
+	return slices.ContainsFunc(partly, func(p string) bool { return contractsGlob(p, name) })
+}
 
 // contractsShown is a name as a person reads it.
 func contractsShown(text string) string { return strings.ReplaceAll(text, contractsHole, "…") }
