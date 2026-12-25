@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 
@@ -54,6 +55,14 @@ func (s *instructionSeen) firstTime(agent, dir string) bool {
 	}
 	set[dir] = struct{}{}
 	return true
+}
+
+// forgetAgent drops the set of one agent.
+func (s *instructionSeen) forgetAgent(agent string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.sets, agent)
+	s.order = slices.DeleteFunc(s.order, func(k string) bool { return k == agent })
 }
 
 // forgetRun drops the sets of every agent of run — the key is the run's id

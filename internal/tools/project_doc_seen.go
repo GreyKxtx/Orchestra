@@ -7,6 +7,14 @@ import (
 	"github.com/orchestra/orchestra/internal/memory"
 )
 
+// ForgetInstructionsGiven drops what the agent of ctx was given: the one that
+// starts now under its run and task has none of it.
+func (r *Runner) ForgetInstructionsGiven(ctx context.Context) {
+	if r != nil {
+		r.seenInstructionDirs.forgetAgent(instructionAgentKey(ctx))
+	}
+}
+
 // ProjectDocGiven records that the agent of ctx has the project document at
 // the head of its request, so that its first read does not bring it again. An
 // agent is known by its run and task (instructionAgentKey), not by the layer

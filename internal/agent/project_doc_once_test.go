@@ -69,6 +69,13 @@ func docProject(t *testing.T, files map[string]string) *tools.Runner {
 // lastRequest runs an agent that reads two files, asked about one of them.
 func lastRequest(t *testing.T, ctx context.Context, r *tools.Runner, o Options) string {
 	t.Helper()
+	last, _ := requestAfter(t, ctx, r, o, nil)
+	return last
+}
+
+// requestAfter is lastRequest for an agent that goes on with a history.
+func requestAfter(t *testing.T, ctx context.Context, r *tools.Runner, o Options, before []llm.Message) (string, []llm.Message) {
+	t.Helper()
 	v, err := schema.NewValidator()
 	if err != nil {
 		t.Fatal(err)
@@ -79,13 +86,14 @@ func lastRequest(t *testing.T, ctx context.Context, r *tools.Runner, o Options) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.Run(ctx, nil, "what does @pkg/a/a.go do?"); err != nil {
+	hist, _, err := a.Run(ctx, before, "what does @pkg/a/a.go do?")
+	if err != nil {
 		t.Fatal(err)
 	}
 	if model.step != 3 || !strings.Contains(model.last, "package b") {
 		t.Fatalf("precondition: both files are read, %d steps", model.step)
 	}
-	return model.last
+	return model.last, hist
 }
 
 func runCtx(run, task string) context.Context {
@@ -201,4 +209,27 @@ func TestConstantPart_WithAFullDocument(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A worker's next attempt and the check of its work are new agents under the
+// task's id: what the first one read is not in their requests.
+func TestProjectDoc_EveryAttemptOfATaskGetsIt(t *testing.T) {
+	const line, folder = "UNIQUE-LINE", "UNIQUE-FOLDER-LINE"
+	r := docProject(t, map[string]string{"ORCHESTRA.md": line, "pkg/a/ORCHESTRA.md": folder})
+	ctx := runCtx("r1", "task_1")
+	worker := Options{Mode: ModeWorker, SkipMemoryInject: true}
+	once := func(who, request string) {
+		t.Helper()
+		for _, s := range []string{line, folder} {
+			if n := strings.Count(request, s); n != 1 {
+				t.Errorf("%s has %s %d times", who, s, n)
+			}
+		}
+	}
+	once("the first attempt", lastRequest(t, ctx, r, worker))
+	second, hist := requestAfter(t, ctx, r, worker, nil)
+	once("the second attempt", second)
+	goesOn, _ := requestAfter(t, ctx, r, worker, hist)
+	once("the second attempt, gone on", goesOn)
+	once("the verifier", lastRequest(t, ctx, r, Options{Mode: ModeVerifier, SkipMemoryInject: true}))
 }

@@ -46,6 +46,11 @@ func (a *Agent) run(ctx context.Context, history []llm.Message, userQuery string
 	if userQuery == "" {
 		return nil, nil, fmt.Errorf("user query is empty")
 	}
+	if len(history) == 0 {
+		// A task's next attempt and the check of its work are new agents under
+		// the same id: what the one before was given is in no history of theirs.
+		a.tools.ForgetInstructionsGiven(ctx)
+	}
 	a.beginTurn(ctx, userQuery)
 	a.userSpeaksRussian = speaksRussian(userQuery, history)
 	defer a.persistWorkingTurnDigest()
