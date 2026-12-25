@@ -226,8 +226,6 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
 
   const saved = host.getState() || {};
   let accessId =

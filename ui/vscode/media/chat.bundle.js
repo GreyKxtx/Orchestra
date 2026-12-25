@@ -3441,8 +3441,6 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
 
   const saved = host.getState() || {};
   let accessId =
@@ -3532,6 +3530,12 @@
   // A question or the list of edits opening under the log takes its height
   // from it, and covered the lines the question was about.
   if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
 
   function escapeAttr(value) {
     return String(value || "")
@@ -6022,84 +6026,133 @@
     applyDiffFold(block, diffWrap, lines, stats);
     followLog();
   }
+  /**
+   * What the agent asks the person now, or null. One question, whoever draws
+   * it: the card over the composer, or the web page's stage strip (askView).
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, questions: any[], index: number, answers: string[], since: number}}
+   */
+  let askState = null;
+
+  /**
+   * The page's own place for the question, in place of the card.
+   * draw: the question or its step has changed; first: what takes the focus in
+   * it; place: the element it stands in.
+   * @type {null | {draw: () => void, first: () => any, place: any}}
+   */
+  let askView = null;
+
+  /** How long a question that has just come takes no answer: the press may be for the one before it. */
+  const ASK_HOLD_MS = 400;
+
+  /** Whether an answer given now is for the question on screen. */
+  function askHeard() {
+    return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
+  }
+
   function hideOverlay() {
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
-    questionState.mode = "";
+    askState = null;
+    askView?.draw();
   }
 
   /** @param {any} request */
-  function showPermissionOverlay(request) {
+  function isLspAsk(request) {
+    return request.kind === "lsp.install" || request.tool === "lsp.install";
+  }
+
+  /**
+   * What a permission can be answered with. One of them is the main one: a yes
+   * for ever is not given by the way.
+   * @param {any} request
+   * @returns {{label: string, approved: boolean, always?: boolean, main?: boolean}[]}
+   */
+  function permissionChoices(request) {
+    if (isLspAsk(request)) {
+      return [
+        { label: i18n("perm.skip"), approved: false },
+        { label: i18n("perm.install_always"), approved: true, always: true },
+        { label: i18n("perm.install_once"), approved: true, main: true },
+      ];
+    }
+    // After untrusted text each call is asked about: a yes for ever is what
+    // that text would want. So is each risky one.
+    const each = request.kind === "taint" || request.kind === "risk";
+    return [
+      { label: i18n("perm.deny"), approved: false },
+      ...(each ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
+      { label: i18n("perm.allow_once"), approved: true, main: true },
+    ];
+  }
+
+  /** @param {{approved: boolean, always?: boolean}} choice */
+  function answerPermission(choice) {
+    if (!askHeard() || askState.kind !== "permission") return;
+    const askId = askState.askId;
+    hideOverlay();
+    host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
+  }
+
+  /** The answer to the step on screen; the last one sends them all. @param {string} text */
+  function answerQuestion(text) {
+    if (!askHeard() || askState.kind === "permission") return;
+    askState.answers.push(text);
+    askState.index += 1;
+    askState.since = Date.now();
+    renderQuestionStep();
+  }
+
+  /** @param {any} request @param {any} [askId] */
+  function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now() };
+    const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const isTaint = request.kind === "taint";
-    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
+    const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
-    const buttons = isLSP
-      ? [
-          { label: i18n("perm.skip"), approved: false },
-          { label: i18n("perm.install_once"), approved: true },
-          { label: i18n("perm.install_always"), approved: true, always: true },
-        ]
-      : [
-          { label: i18n("perm.deny"), approved: false },
-          { label: i18n("perm.allow_once"), approved: true },
-          // After untrusted text each call is asked about: a yes for ever is what
-          // that text would want. So is each risky one.
-          ...(isTaint || request.kind === "risk" ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
-        ];
-    buttons.forEach((btn) => {
+    permissionChoices(request).forEach((choice) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "pill" + (btn.approved ? " primary" : "");
-      el.textContent = btn.label;
-      el.addEventListener("click", () => {
-        hideOverlay();
-        host.postMessage({
-          type: "permissionReply",
-          approved: btn.approved,
-          always: Boolean(btn.always),
-        });
-      });
+      el.className = "pill" + (choice.main ? " primary" : "");
+      el.textContent = choice.label;
+      el.addEventListener("click", () => answerPermission(choice));
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    askView?.draw();
   }
 
-  /** @param {any[]} questions */
-  function showQuestionOverlay(questions) {
-    if (!questions.length) {
-      host.postMessage({ type: "questionReply", answers: [] });
-      return;
-    }
+  /** @param {any[]} questions @param {any} [askId] @param {string} [kind] "plan" for the plan's own question */
+  function showQuestionOverlay(questions, askId, kind) {
     hideOverlay();
-    questionState = { questions, index: 0, answers: [], mode: "question" };
+    askState = { askId, kind: kind === "plan" ? "plan" : "question", questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
   }
 
   function renderQuestionStep() {
-    const q = questionState.questions[questionState.index];
+    const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
-      host.postMessage({ type: "questionReply", answers: questionState.answers });
+      const { answers = [], askId } = askState || {};
       hideOverlay();
+      host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
     overlayTitle.textContent = i18n("question.step", {
-      n: questionState.index + 1,
-      total: questionState.questions.length,
+      n: askState.index + 1,
+      total: askState.questions.length,
     });
     overlayBody.textContent = q.question || "";
     overlayOptions.innerHTML = "";
     overlayActions.innerHTML = "";
+    overlayInput?.classList.add("hidden");
     if (q.options && q.options.length) {
       q.options.forEach((opt, i) => {
         const btn = document.createElement("button");
@@ -6114,11 +6167,7 @@
         const label = document.createElement("span");
         label.textContent = opt;
         btn.appendChild(label);
-        btn.addEventListener("click", () => {
-          questionState.answers.push(opt);
-          questionState.index += 1;
-          renderQuestionStep();
-        });
+        btn.addEventListener("click", () => answerQuestion(opt));
         overlayOptions.appendChild(btn);
       });
     } else {
@@ -6128,22 +6177,27 @@
       next.type = "button";
       next.className = "pill primary";
       next.textContent = i18n("question.next");
-      next.addEventListener("click", () => {
-        questionState.answers.push(overlayInput?.value || "");
-        questionState.index += 1;
-        overlayInput?.classList.add("hidden");
-        renderQuestionStep();
-      });
+      next.addEventListener("click", () => answerQuestion(overlayInput?.value || ""));
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    // The panel sits above the composer; take the focus so the keyboard
-    // answers it (a digit picks an option, Enter sends a typed answer).
-    if (q.options && q.options.length) {
-      /** @type {HTMLElement | null} */ (overlayOptions.querySelector("button"))?.focus({ preventScroll: true });
-    } else {
-      overlayInput?.focus({ preventScroll: true });
-    }
+    askView?.draw();
+    // The question takes the focus so the keyboard answers it (a digit picks
+    // an option, Enter sends a typed answer), but never out of a text the
+    // person is writing: the next key would be the answer.
+    if (!isTextField(document.activeElement) || askPlace()?.contains(document.activeElement)) focusAsk();
+  }
+
+  /** Where the question stands. */
+  function askPlace() {
+    return askView ? askView.place : overlay;
+  }
+
+  /** Put the focus where the question is answered; for a permission, on the refusal. */
+  function focusAsk() {
+    const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
+    const at = askView ? askView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    at?.focus({ preventScroll: true });
   }
 
   overlayInput?.addEventListener("keydown", (ev) => {
@@ -6153,20 +6207,35 @@
     }
   });
 
+  // A key that is held down answers one question, not every one that follows.
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.repeat && askState && (ev.key === "Enter" || ev.key === " ") && askPlace()?.contains(ev.target)) ev.preventDefault();
+    },
+    true
+  );
+
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
-  // beside the chat or over it.
+  // beside the chat or over it. Alt+Q leads to the question from anywhere,
+  // a text field included.
   document.addEventListener("keydown", (ev) => {
-    if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
-    const t = /** @type {HTMLElement | null} */ (ev.target);
-    if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
-    if (!/^[1-9]$/.test(ev.key)) return;
+    if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
+    if (ev.altKey) {
+      if (ev.code === "KeyQ" && !ev.shiftKey) {
+        ev.preventDefault();
+        focusAsk();
+      }
+      return;
+    }
+    if (askState.kind === "permission" || !/^[1-9]$/.test(ev.key)) return;
+    if (isTextField(/** @type {any} */ (ev.target))) return;
     if (viewHost && !viewHost.chatKey(ev.target)) return;
-    const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
-    if (btn) {
+    const opt = askState.questions[askState.index]?.options?.[Number(ev.key) - 1];
+    if (opt !== undefined) {
       ev.preventDefault();
-      /** @type {HTMLElement} */ (btn).click();
+      answerQuestion(opt);
     }
   });
   function runStatusLabel() {
@@ -11622,11 +11691,11 @@
           break;
         }
         // Another chat's question is asked there; here only Auto answers it.
-        if (!msg.elsewhere) showPermissionOverlay(req);
+        if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind);
         break;
       case "asksDropped":
         hideOverlay();

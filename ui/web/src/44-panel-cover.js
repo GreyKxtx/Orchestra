@@ -7,12 +7,6 @@
   /** What the chat's markup holds and lays over the whole window. */
   const OVER_ALL = ["diff-viewer", "image-preview"];
 
-  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
-  function isTextField(node) {
-    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
-    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
-  }
-
   /**
    * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
    *   overlay: the question the chat waits with; button: what brings the panel
@@ -80,7 +74,8 @@
       const ask = was && asks()
         ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
         : null;
-      for (const n of [ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
+      // The strip shows the question here, and the card the overlay draws is not seen.
+      for (const n of [ask && askView?.first(), ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
         if (!n?.isConnected) continue;
         n.focus({ preventScroll: true });
         // What is hidden does not take it.

@@ -11,13 +11,17 @@
   // workflow or a skill run by a command — is shown wherever the person is.
 
   /**
-   * The ask on screen. The renderer's reply carries no project and no request
-   * id, so this is the only thing that can tell who a click belongs to:
-   * resolved against currentProjectId, a switch mid-prompt would answer
-   * another project's.
+   * The ask on screen: whose a reply is that names none.
    * @type {{projectId: string, ask: any} | null}
    */
   let displayedAsk = null;
+
+  /**
+   * Numbers the asks for the page. The core's own ids will not do: every core
+   * counts from one, so two projects ask under the same id, and so does a core
+   * that was started again.
+   */
+  let askSeq = 0;
 
   /** @param {string} projectId */
   function isDisplayedAskFor(projectId) {
@@ -47,19 +51,42 @@
       return;
     }
     const st = projectState(projectId);
-    const ask = st.asks.find((a) => belongsOnScreen(st, a)) || null;
-    if (displayedAsk ? displayedAsk.ask === ask : !ask) {
-      return;
+    const mine = st.asks.filter((a) => belongsOnScreen(st, a));
+    const ask = mine[0] || null;
+    if (displayedAsk ? displayedAsk.ask !== ask : ask) {
+      if (displayedAsk) {
+        toRenderer({ type: "asksDropped" });
+      }
+      displayedAsk = null;
+      if (ask) {
+        // Named first: under Auto the renderer can answer as soon as it is told.
+        displayedAsk = { projectId, ask };
+        toRenderer(ask.rendererMessage);
+      }
     }
-    if (displayedAsk) {
-      toRenderer({ type: "asksDropped" });
+    if (asksSaid !== mine.length) {
+      asksSaid = mine.length;
+      toRenderer({ type: "asksWaiting", count: mine.length });
     }
-    displayedAsk = null;
-    if (ask) {
-      // Named first: under Auto the renderer can answer as soon as it is told.
-      displayedAsk = { projectId, ask };
-      toRenderer(ask.rendererMessage);
-    }
+  }
+
+  /** How many questions the page was last told its chat has. */
+  let asksSaid = 0;
+
+  /**
+   * The core takes back a question of its own: what asked is gone, and an
+   * answer would go nowhere. The id is the core's, so it is this project's.
+   * @param {string} projectId @param {any} id
+   * @returns {boolean} whether it was still waiting
+   */
+  function withdrawAsk(projectId, id) {
+    const st = projectState(projectId);
+    const left = st.asks.filter((a) => String(a.id) !== String(id));
+    if (left.length === st.asks.length) return false;
+    st.asks = left;
+    st.status = askStatus(st);
+    showAsk(projectId);
+    return true;
   }
 
   /** What the rail says of a project, from what it waits for. @param {any} st */
@@ -87,11 +114,11 @@
   function handleServerRequest(projectId, msg) {
     const st = projectState(projectId);
     const params = msg.params || {};
-    const ask = { id: msg.id, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
+    const ask = { id: msg.id, key: "ask-" + ++askSeq, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
     switch (msg.method) {
       case "permission/request":
         ask.kind = "permission";
-        ask.rendererMessage = { type: "permissionRequest", request: params };
+        ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
         // Auto is the person's answer whichever chat of the project they look
         // at; the renderer gives it only for the ask it is shown.
         if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params)) {
@@ -101,7 +128,7 @@
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [] };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), askId: ask.key };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
@@ -131,12 +158,18 @@
   // fragment. It used to be a window "message" listener, which only the test
   // seam ever reached — in the page the renderer calls host.postMessage
   // directly, so an answered question never went back and the turn waited.
-  /** @param {any} p */
+  /**
+   * The answer goes to the question it names, whatever is on screen by the time
+   * it arrives; without a name, to the one on screen. A question that waits no
+   * longer takes none.
+   * @param {any} p
+   */
   function answerDisplayedAsk(p) {
-    if (!displayedAsk) {
-      return; // stale click; nothing is on screen to answer
+    const found = p.askId === undefined ? displayedAsk : askNamed(p.askId);
+    if (!found) {
+      return; // stale click; nothing waits for it
     }
-    const { projectId, ask } = displayedAsk;
+    const { projectId, ask } = found;
     const st = projectState(projectId);
     if (!st.asks.includes(ask)) {
       return; // its connection is gone; answering some other id would be worse
@@ -152,4 +185,13 @@
     st.status = askStatus(st);
     showAsk(projectId);
     renderProjects();
+  }
+
+  /** @param {string} key */
+  function askNamed(key) {
+    for (const [projectId, st] of perProject) {
+      const ask = st.asks.find((a) => a.key === key);
+      if (ask) return { projectId, ask };
+    }
+    return null;
   }

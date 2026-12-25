@@ -184,6 +184,7 @@
     const st = projectState(projectId);
     const before = st.status;
     const agentsBefore = st.activeChildren.size;
+    if (msg.method === "$/cancelRequest") return withdrawAsk(projectId, msg.params?.id);
     const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
