@@ -38,7 +38,8 @@ type packageFile struct {
 // textUse is what a text is for.
 type textUse struct {
 	changes bool // it makes or changes tables
-	back    bool // it stands in what undoes a migration
+	back    bool // it stands in what undoes a migration, by its name
+	doubt   bool // but that name may mean something else, and nothing it undoes is there
 }
 
 // goRead is what is kept of a file of Go until it changes.
@@ -113,8 +114,45 @@ func driverOf(imported string) string {
 // in Go. A Download goes nowhere.
 var backInGo = regexp.MustCompile(`(?:^|[.0-9_a-z])(?:Down|Rollback|Revert|Undo)(?:$|[0-9_A-Z])|(?:^|[._])(?:down|rollback|revert|undo)(?:$|[0-9_A-Z])`)
 
-func (t *goText) isBack() bool {
-	return backInGo.MatchString(t.Func) || backInGo.MatchString(t.Name) || slices.ContainsFunc(t.names, backInGo.MatchString)
+var (
+	backWord = regexp.MustCompile(`[Dd]own|[Rr]ollback|[Rr]evert|[Uu]ndo`)
+	letter   = regexp.MustCompile(`\pL`)
+)
+
+// goesBack reports whether a text is the way back of a migration by the names
+// it has, and whether that is only a guess. It is none when the name says
+// nothing else (Down, down0012), or when the package has the way on: upUsers
+// for downUsers. Beside addUsers, addUsersDown is one as long as it only drops:
+// addCountDown may add a field to what addCount makes.
+func (t *goText) goesBack(names map[string]bool, toks []token) (back, doubt bool) {
+	doubt = true
+	for _, name := range append([]string{t.Func, t.Name}, t.names...) {
+		if !backInGo.MatchString(name) {
+			continue
+		}
+		back = true
+		own := strings.LastIndexByte(name, '.') + 1
+		for _, at := range backWord.FindAllStringIndex(name, -1) {
+			before, after := name[:at[0]], name[at[1]:]
+			if at[0] >= own && !letter.MatchString(name[own:at[0]]+after) {
+				return true, false
+			}
+			for _, on := range []string{"up", "apply", "do", "migrate"} {
+				if names[strings.ToLower(before+on+after)] {
+					return true, false
+				}
+			}
+			if (at[0] == own || after == "") && names[strings.ToLower(strings.TrimRight(before, "_")+strings.TrimLeft(after, "_"))] && !addsAny(toks) {
+				return true, false
+			}
+		}
+	}
+	return back, back && doubt
+}
+
+// addsAny reports whether a text makes anything, or gives it another name.
+func addsAny(toks []token) bool {
+	return slices.ContainsFunc(toks, func(t token) bool { return t.is("CREATE") || t.is("ADD") || t.is("RENAME") || t.is("DO") })
 }
 
 // readPackage reads the files of one package together; reads is what is known of
@@ -188,6 +226,7 @@ func (p *project) readPackage(folder string, files []sourceFile, reads []*goRead
 	h.add("")
 	h.add(slices.Sorted(maps.Keys(passed))...)
 	together := h.sum()
+	names := map[string]bool{} // of the texts and of the functions they stand in, in small letters
 	for i, f := range files {
 		if len(outs[i].Texts) == 0 && len(outs[i].Lists) == 0 {
 			continue
@@ -200,10 +239,20 @@ func (p *project) readPackage(folder string, files []sourceFile, reads []*goRead
 					t.Whole = false
 				}
 			}
-			toks, _ := lex(t.SQL)
-			file.sees = append(file.sees, textUse{changes: changesSchema(toks), back: t.isBack()})
+			for _, name := range append([]string{t.Func, t.Name}, t.names...) {
+				names[strings.ToLower(name)] = true
+			}
 		}
 		pkg.files = append(pkg.files, file)
+	}
+	for i := range pkg.files {
+		f := &pkg.files[i]
+		for n := range f.texts {
+			toks, _ := lex(f.texts[n].SQL)
+			use := textUse{changes: changesSchema(toks)}
+			use.back, use.doubt = f.texts[n].goesBack(names, toks)
+			f.sees = append(f.sees, use)
+		}
 	}
 	return pkg
 }
@@ -230,20 +279,36 @@ func (pkg *goPackage) dialectIn(project string) string {
 	return cmp.Or(winner(votes), winner(pkg.drivers), project)
 }
 
-// read puts together the schema its strings make, nil when they make none.
-func (pkg *goPackage) read(dialect string) *unordered {
-	if pkg.schema != nil && pkg.dialect == dialect {
-		return pkg.schema
+// source is the package as a description of tables, nil when it is none.
+func (pkg *goPackage) source(project string) *source {
+	places, version := pkg.sources()
+	if len(places) == 0 {
+		return nil
 	}
+	dialect := pkg.dialectIn(project)
+	if pkg.schema == nil || pkg.dialect != dialect {
+		pkg.dialect, pkg.schema = dialect, pkg.read(dialect)
+	}
+	s := &source{db: Database{ID: pkg.folder, From: "go", Dialect: dialect, Sources: places, Version: version}, left: pkg.schema.left, pkg: pkg, base: pkg.read}
+	s.db.take(pkg.schema.schemaState)
+	s.db.Tables, s.db.ByHand = slices.Clone(s.db.Tables), slices.Clone(s.db.ByHand)
+	return s
+}
+
+// use reports whether a text is one that makes the schema.
+func (t textUse) use() bool { return t.changes && (!t.back || t.doubt) }
+
+// read puts together the schema its strings make.
+func (pkg *goPackage) read(dialect string) *unordered {
 	var texts []ddlText
 	for _, f := range pkg.files {
 		for i := range f.texts {
 			t := &f.texts[i]
-			if !f.sees[i].changes || f.sees[i].back {
+			if !f.sees[i].use() {
 				continue
 			}
 			toks, closed := lexFor(dialect, t.SQL)
-			text := ddlText{toks: valuesOnly(toks), closed: closed, at: func(start, end int) Place { return t.place(f.path, start, end) }}
+			text := ddlText{toks: valuesOnly(toks), closed: closed, doubt: f.sees[i].doubt, at: func(start, end int) Place { return t.place(f.path, start, end) }}
 			for _, l := range f.lists {
 				if l.Func == t.Func || l.Func == "" {
 					text.lists = append(text.lists, l)
@@ -252,8 +317,11 @@ func (pkg *goPackage) read(dialect string) *unordered {
 			texts = append(texts, text)
 		}
 	}
-	pkg.dialect, pkg.schema = dialect, readUnordered(dialect, texts)
-	return pkg.schema
+	u := readUnordered(dialect, texts)
+	if pkg.lost != "" {
+		u.partial(pkg.lost)
+	}
+	return u
 }
 
 // sources is the files whose strings make or change tables.
@@ -261,9 +329,9 @@ func (pkg *goPackage) sources() (places []Place, version string) {
 	h := newHash()
 	for _, f := range pkg.files {
 		for i := range f.texts {
-			if f.sees[i].changes && !f.sees[i].back {
+			if f.sees[i].use() {
 				places = append(places, Place{File: f.path, Line: f.texts[i].Line, Start: f.texts[i].at[0], End: f.texts[i].at[len(f.texts[i].at)-1]})
-				h.add(f.path, f.hash)
+				h.add(f.path, f.key) // with the constants of the other files
 				break
 			}
 		}

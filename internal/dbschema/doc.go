@@ -33,6 +33,15 @@
 // Of strings and of files without numbers nobody knows the order, so they only
 // add to each other, see unordered.
 //
+// A folder of migrations that changes tables it does not make goes on from the
+// schema that makes them, a dump or the strings of a package, when one is
+// nearest and no other folder goes on from it as well: the two are one database.
+//
+// A table is whole only when every change to it that was seen was run in a known
+// order. One that stands anywhere else, or in what may be the way back by its
+// name alone, makes the table partial, and WhyAt says where it is; so does what
+// a dump has beside the migrations. See elsewhere.
+//
 // # Limits
 //
 // A project's own Exec that hands its text to an own Query, which puts more to
@@ -42,6 +51,10 @@
 //
 //   - Migrations written in another language than SQL are not read; beside those
 //     in SQL they make the schema partial.
+//   - DROP TABLE and DROP INDEX in another string or file of the source that
+//     makes the table do not drop it: as a rule they clear the way for it.
+//   - What a project's migrations no longer make is taken for lost, although it
+//     may be the dump beside them that is old.
 //   - Of two databases with the same tables, as one schema for two servers, no
 //     query says which it is for: all of them are to be looked at.
 //   - PostgreSQL finds a plain name along the search path the connection was

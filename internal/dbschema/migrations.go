@@ -2,7 +2,9 @@ package dbschema
 
 import (
 	"cmp"
+	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -15,6 +17,7 @@ type sqlFile struct {
 	sql  string
 	why  string
 	sqlFacts
+	doubt bool // see ddlText.doubt
 }
 
 // sqlFacts is what is asked of a file before it is known what it is.
@@ -33,6 +36,7 @@ func factsOf(sql string) sqlFacts {
 type migrationFile struct {
 	stepName
 	*sqlFile
+	guessed  bool     // whether it is ever run is not known
 	up, down [][2]int // the stretches that do and undo it; one of each at most in most files
 }
 
@@ -57,14 +61,26 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 		}
 	}
 	marked := map[*sqlFile]bool{} // it says itself what it is
+	beside := map[string]bool{}   // the files there are, without what says that they are SQL, and the way on
+	for _, f := range files {
+		beside[wayOn.ReplaceAllString(strings.TrimSuffix(f.path, path.Ext(f.path)), "")] = true
+	}
 	for _, f := range files {
 		name, ok := readStepName(f.path)
 		tool, up, down := sections(f.sql)
 		if !ok && tool == "" {
 			stem := strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
-			if !wayBack.MatchString(stem) && !backFolders[strings.ToLower(path.Base(folderOf(f.path)))] {
-				rest = append(rest, f)
+			if backFolders[strings.ToLower(path.Base(folderOf(f.path)))] {
+				continue
 			}
+			if back := wayBack.FindStringIndex(stem); back != nil {
+				// add_undo.sql may add something of that name.
+				if back[0] == 0 || beside[path.Join(folderOf(f.path), stem[:back[0]])] {
+					continue
+				}
+				f.doubt = true
+			}
+			rest = append(rest, f)
 			continue
 		}
 		m := migrationFile{stepName: name, sqlFile: f, up: up, down: down}
@@ -98,6 +114,7 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 		if folder == nil {
 			continue
 		}
+		folder.guess()
 		isOne := false
 		for _, m := range folder.files {
 			isOne = isOne || m.way != wayDown && (m.changes || m.why != "")
@@ -123,20 +140,62 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 		folder.tool = cmp.Or(folder.tool, ToolNumbered)
 		folders = append(folders, *folder)
 	}
+	byID := map[string]*migrationFolder{}
+	for i := range folders {
+		byID[folders[i].id] = &folders[i]
+	}
 	for _, file := range others {
 		ext := path.Ext(file)
 		if ext != ".go" && !otherLanguages[ext] {
 			continue
 		}
-		if _, _, number := readNumber(strings.TrimSuffix(path.Base(file), ext)); number != nil {
-			for i := range folders {
-				if folders[i].id == folderOf(file) {
-					folders[i].other = append(folders[i].other, file)
-				}
+		stem, id := strings.TrimSuffix(path.Base(file), ext), folderOf(file)
+		if flywayStep.MatchString(stem) {
+			if byID[id] == nil { // code and SQL lie in two trees of one form
+				id = codeTree.ReplaceAllString(id, "${1}resources${2}")
 			}
+		} else if _, _, number := readNumber(stem); number == nil {
+			continue
+		}
+		if folder := byID[id]; folder != nil {
+			folder.other = append(folder.other, file)
 		}
 	}
 	return folders, rest
+}
+
+var (
+	flywayStep = regexp.MustCompile(`^(?:V[0-9][0-9._]*|R)__`)
+	codeTree   = regexp.MustCompile(`(^|/)(?:java|kotlin|scala|groovy)(/|$)`)
+)
+
+// guess takes a file for a step when only a word in its name says that it is
+// the way back, and there is nothing of that number to undo: 003_add_rollback.
+func (f *migrationFolder) guess() {
+	forward := map[string]bool{}
+	for _, m := range f.files {
+		if m.way == wayUp {
+			forward[m.key()] = true
+		}
+	}
+	for i := range f.files {
+		if m := &f.files[i]; m.way == wayDown && !m.sure && m.tool != ToolFlyway && !forward[m.key()] {
+			m.way, m.guessed = wayUp, true
+			if len(m.up) == 0 {
+				m.up, m.down = m.down, nil
+			}
+			m.version, m.name, m.number = readNumber(strings.TrimSuffix(path.Base(m.path), path.Ext(m.path)))
+		}
+	}
+}
+
+// key is the number in the form in which equal ones are equal.
+func (s *stepName) key() string {
+	parts := make([]string, 0, len(s.number))
+	for _, n := range s.number {
+		parts = append(parts, strings.TrimLeft(n, "0"))
+	}
+	return strings.TrimRight(strings.Join(parts, "."), ".")
 }
 
 // dialect asks every file, for one that is cut short would hide the others. An
@@ -165,30 +224,32 @@ func winner(votes map[string]int) string {
 }
 
 // read runs the steps one after another. The way back is never run: it is only
-// looked at for being there.
-func (f *migrationFolder) read(dialect string) Database {
+// looked at for being there. base is what was there before the first one.
+func (f *migrationFolder) read(dialect string, base *source) *source {
 	s := newSchemaState(dialect)
-	db := Database{ID: f.id, From: "migrations", Tool: f.tool, Dialect: dialect}
+	out := &source{db: Database{ID: f.id, From: "migrations", Tool: f.tool, Dialect: dialect}}
+	db := &out.db
+	if base != nil {
+		db.Sources = slices.Clone(base.db.Sources)
+		u := base.base(dialect)
+		s, out.left = u.schemaState, u.left
+		s.loose, s.asides = false, nil
+		s.based = map[string]bool{}
+		for i := range s.tables {
+			s.based[s.fold(s.tables[i].Name)] = true
+		}
+	}
+	s.keeps, s.made = true, maps.Clone(s.based)
 
 	var steps []migrationFile
 	backs := map[string][]migrationFile{} // by number
-	key := func(m migrationFile) string {
-		parts := make([]string, 0, len(m.number))
-		for _, n := range m.number {
-			parts = append(parts, strings.TrimLeft(n, "0"))
-		}
-		return strings.TrimRight(strings.Join(parts, "."), ".")
-	}
-	forward := map[string]int{}
 	for _, m := range f.files {
+		db.Sources = append(db.Sources, Place{File: m.path, Line: 1, End: len(m.sql)})
 		if m.way == wayDown {
-			backs[key(m)] = append(backs[key(m)], m)
+			backs[m.key()] = append(backs[m.key()], m)
 			continue
 		}
 		steps = append(steps, m)
-		if m.way == wayUp {
-			forward[key(m)]++
-		}
 	}
 	slices.SortStableFunc(steps, func(a, b migrationFile) int {
 		return cmp.Or(cmp.Compare(a.way, b.way), compareNumbers(a.number, b.number), strings.Compare(a.path, b.path))
@@ -196,17 +257,11 @@ func (f *migrationFolder) read(dialect string) Database {
 
 	// What cannot be read may have changed any table that is there already, and
 	// made more of them.
-	lose := func(why string) {
-		s.partial(why)
+	lose := func(why, file string) {
+		at := Place{File: file, Line: 1}
+		s.partialAt(why, &at)
 		for i := range s.tables {
-			s.tables[i].partial(why)
-		}
-	}
-	for _, m := range f.files {
-		file := Place{File: m.path, Line: 1, End: len(m.sql)}
-		db.Sources = append(db.Sources, file)
-		if m.way == wayDown && !m.sure && m.tool != ToolFlyway && forward[key(m)] == 0 {
-			lose(WhyUnknownStatement) // whether it is one is only said by its name
+			s.tables[i].partialAt(why, &at)
 		}
 	}
 	slices.SortFunc(db.Sources, func(a, b Place) int { return strings.Compare(a.File, b.File) })
@@ -214,26 +269,45 @@ func (f *migrationFolder) read(dialect string) Database {
 	for i, m := range steps {
 		s.newFile()
 		if m.why != "" {
-			lose(m.why)
+			lose(m.why, m.path)
 		}
 		if i > 0 && m.way == wayUp && steps[i-1].way == wayUp && compareNumbers(m.number, steps[i-1].number) == 0 {
-			s.partial(WhySameNumber)
+			s.partialAt(WhySameNumber, &Place{File: m.path, Line: 1})
+		}
+		if m.guessed {
+			s.marks = map[string]bool{}
 		}
 		lines := linesOf(m.sql)
 		for _, up := range m.up {
 			s.run(m.sql[up[0]:up[1]], placesIn(m.path, lines, up[0]))
 		}
+		if s.why == WhyDynamicDDL && out.left.any == nil {
+			out.left.any = &Place{File: m.path, Line: 1}
+		}
+		if m.guessed {
+			at := Place{File: m.path, Line: 1}
+			s.table("") // so that byName is there
+			for _, name := range slices.Sorted(maps.Keys(s.marks)) {
+				if i, ok := s.byName[name]; ok {
+					s.tables[i].partialAt(WhyUnplaced, &at)
+				} else {
+					s.partialAt(WhyUnplaced, &at)
+				}
+			}
+			s.marks = nil
+		}
 		if m.way == wayAgain {
 			continue
 		}
-		db.Migrations = append(db.Migrations, m.migration(backs[key(m)], lines))
+		db.Migrations = append(db.Migrations, m.migration(backs[m.key()], lines))
 	}
 	s.endFile()
 	if len(f.other) > 0 {
-		lose(WhyUnknownStatement)
+		lose(WhyUnknownStatement, f.other[0])
 	}
+	out.left.add(s.left())
 	db.take(s)
-	return db
+	return out
 }
 
 // run reads a file of SQL, or a stretch of one.
@@ -287,5 +361,5 @@ func (m *migrationFile) migration(backs []migrationFile, lines []int) Migration 
 // take puts what was read into the database.
 func (db *Database) take(s *schemaState) {
 	db.Tables, db.ByHand = s.tables, s.hand
-	db.Whole, db.Why = s.whole, s.why
+	db.Whole, db.Why, db.WhyAt = s.whole, s.why, s.whyAt
 }

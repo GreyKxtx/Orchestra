@@ -29,6 +29,8 @@ type Reader struct {
 	kept   memory
 	parsed int // how many files were taken apart, for the tests
 	ran    int // how many schemas were put together, for the tests
+	looked int // how many names of tables were looked up between databases, for the tests
+	asked  int // how often a query was read against a database, for the tests
 }
 
 // memory is what is known of files, by path, and of schemas, by what they were
@@ -37,7 +39,7 @@ type memory struct {
 	sql      map[string]keptFacts
 	gos      map[string]*goRead
 	packages map[string][]goPackage // by folder
-	schemas  map[string]Database    // by the hash of all that went into them
+	schemas  map[string]source      // by the hash of all that went into them
 	answers  map[string]*fileAnswers
 }
 
@@ -47,7 +49,7 @@ type keptFacts struct {
 }
 
 func newMemory() memory {
-	return memory{map[string]keptFacts{}, map[string]*goRead{}, map[string][]goPackage{}, map[string]Database{}, map[string]*fileAnswers{}}
+	return memory{map[string]keptFacts{}, map[string]*goRead{}, map[string][]goPackage{}, map[string]source{}, map[string]*fileAnswers{}}
 }
 
 func NewReader() *Reader { return &Reader{kept: newMemory()} }
@@ -82,6 +84,7 @@ func (r *Reader) Read(ctx context.Context, in Input) ([]Database, error) {
 type project struct {
 	r        *Reader
 	ctx      context.Context
+	err      error // of ctx, see stopped
 	in       Input
 	old, now memory
 

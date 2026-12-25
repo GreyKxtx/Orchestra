@@ -574,7 +574,7 @@ func (s *schemaState) createIndex(c *cursor) {
 	t := s.table(name.text)
 	if t == nil {
 		if !name.temp && !s.isAside(name.text) {
-			s.partial(WhyUnknownTable)
+			s.missTable(name, c, false)
 		}
 		return
 	}

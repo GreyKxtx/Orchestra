@@ -46,8 +46,8 @@ func (s *schemaState) alterTable(c *cursor) {
 	}
 	t := s.table(name.text)
 	if t == nil {
-		if !ifThere && !name.temp && !s.isAside(name.text) {
-			s.partial(WhyUnknownTable)
+		if !name.temp && !s.isAside(name.text) {
+			s.missTable(name, c, ifThere)
 		}
 		return
 	}
@@ -154,7 +154,7 @@ func (s *schemaState) dropAction(t *Table, c *cursor) {
 			t.partial(WhyUnknownStatement)
 		} else if i := s.columnIndex(t, nameOf(s.dialect, name)); i >= 0 {
 			s.dropColumn(t, i, cascade)
-		} else if !ifThere {
+		} else if !ifThere && !s.based[s.fold(t.Name)] {
 			t.partial(WhyUnknownColumn)
 		}
 	}
@@ -192,7 +192,7 @@ func (s *schemaState) renameAction(t *Table, c *cursor) {
 		to := c.next()
 		if i := s.columnIndex(t, old); i >= 0 {
 			s.renameColumn(t, i, nameOf(s.dialect, to), s.at(to.start, to.end))
-		} else {
+		} else if !s.based[s.fold(t.Name)] || s.columnIndex(t, nameOf(s.dialect, to)) < 0 {
 			t.partial(WhyUnknownColumn)
 		}
 	}
@@ -275,10 +275,14 @@ func (s *schemaState) drop(c *cursor) {
 		return // it may stand in the way back, or before the table is made
 	}
 	c.take("TEMPORARY")
+	ifThere := slices.ContainsFunc(c.toks, func(t token) bool { return t.is("EXISTS") })
 	switch {
 	case c.take("TABLE"), c.take("FOREIGN", "TABLE"):
 		s.eachName(c, func(name sqlName, cascade bool) {
 			if !s.forget(name.plain, "temp") && !name.temp {
+				if s.table(name.text) == nil {
+					s.missDropped(goneTable, name.text, c, ifThere, false)
+				}
 				s.dropTable(name.text, cascade)
 			}
 		})
@@ -292,10 +296,14 @@ func (s *schemaState) drop(c *cursor) {
 				}
 			}
 			tables, last := s.indexOwners(name.plain)
+			found := false
 			for i := range s.steps(len(tables)) {
 				if on == nil || on == tables[i] {
-					s.dropIndex(tables[i], last, cascade)
+					found = s.dropIndex(tables[i], last, cascade) || found
 				}
+			}
+			if !found {
+				s.missDropped(goneIndex, last, c, ifThere, false)
 			}
 		})
 	case c.take("VIEW"), c.take("MATERIALIZED", "VIEW"):
@@ -306,7 +314,9 @@ func (s *schemaState) drop(c *cursor) {
 		s.eachName(c, func(name sqlName, cascade bool) {
 			// PostgreSQL drops one that is not empty only by force.
 			if cascade || s.dialect == MySQL || s.db != "" {
-				s.dropSchema(name.plain)
+				if !s.dropSchema(name.plain) {
+					s.missDropped(goneSchema, name.plain, c, ifThere, false)
+				}
 			}
 		})
 	case !c.peek().in(harmlessThings):
@@ -367,8 +377,9 @@ func (s *schemaState) dropTable(name string, cascade bool) {
 	}
 }
 
-// dropSchema drops the tables of a schema, the links to them and its views.
-func (s *schemaState) dropSchema(schema string) {
+// dropSchema drops the tables of a schema, the links to them and its views, and
+// reports whether there were any tables.
+func (s *schemaState) dropSchema(schema string) bool {
 	gone := map[string]bool{}
 	for i := range s.steps(len(s.tables)) {
 		if s.isIn(s.tables[i].Name, schema) {
@@ -395,6 +406,7 @@ func (s *schemaState) dropSchema(schema string) {
 	for i := range s.steps(len(views)) {
 		s.forget(views[i], "view")
 	}
+	return len(gone) > 0
 }
 
 // isIn reports whether a name of the model is in a schema. One without a schema
@@ -453,6 +465,7 @@ func (s *schemaState) renameSchema(old, to string) {
 func (s *schemaState) rekey(t *Table, to string) {
 	s.touch(t.Name)
 	s.touch(to)
+	s.keepMade(to)
 	was, is := s.fold(t.Name), s.fold(to)
 	t.Name = to
 	if was == is {
@@ -783,7 +796,10 @@ func (s *schemaState) renameStatement(c *cursor) {
 		s.partial(WhyUnknownStatement)
 	case t != nil:
 		s.renameTable(t, to.made, s.at(to.start, to.end))
-	case !s.isAside(old.text):
+	case s.isAside(old.text):
+	case s.keeps:
+		s.missDropped(goneTable, old.text, c, false, true)
+	default:
 		s.partial(WhyUnknownTable)
 	}
 }

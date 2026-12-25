@@ -11,7 +11,10 @@ type ddlText struct {
 	toks   []token
 	closed bool
 	ends   bool // it is a file: a transaction it leaves open is not known to be kept
-	at     func(start, end int) Place
+	// doubt says that it may be the way back, by its name: whether it is ever
+	// run is not known, and what it is about is not whole.
+	doubt bool
+	at    func(start, end int) Place
 	// lists is the lists of fields a statement of this text may take the names
 	// from that it does not have.
 	lists []columnList
@@ -28,17 +31,27 @@ type unordered struct {
 	others *schemaState
 	later  []laterStatement
 	listed map[Place]bool // the lists that are taken in
+	left   elsewhere
 
 	anyTable bool // one that is changed has a name nobody can tell
 }
 
 // laterStatement is one about a table that another text makes.
 type laterStatement struct {
+	ifThere bool // it does nothing when there is no such table
+	guess   bool // see ddlText.doubt
 	session session
 	toks    []token
 	at      func(start, end int) Place
 	target  sqlName
 	doubt   bool // a part of it is not known
+}
+
+func (l *laterStatement) place() Place {
+	if len(l.toks) == 0 {
+		return l.at(l.target.start, l.target.end)
+	}
+	return placeOf(l.toks, l.at)
 }
 
 func readUnordered(dialect string, texts []ddlText) *unordered {
@@ -60,6 +73,10 @@ func readUnordered(dialect string, texts []ddlText) *unordered {
 				u.addList(list)
 			}
 		}
+	}
+	u.left = u.schemaState.left()
+	for _, t := range u.others.tables {
+		u.left.changed = append(u.left.changed, changed{Table: t})
 	}
 	return u
 }
@@ -87,9 +104,16 @@ func (u *unordered) text(text ddlText) {
 	if u.home == "" {
 		u.home = own.home
 	}
+	for _, g := range own.dropped {
+		g.doubt = text.doubt
+		u.dropped = append(u.dropped, g)
+	}
 	u.hand = append(u.hand, own.hand...)
 	u.aside = append(u.aside, slices.DeleteFunc(own.aside, func(a aside) bool { return a.kind != "temp" })...)
 	for i := range own.tables {
+		if text.doubt {
+			own.tables[i].partialAt(WhyUnplaced, &own.tables[i].At)
+		}
 		u.adopt(own, own.tables[i])
 	}
 }
@@ -107,6 +131,9 @@ func (u *unordered) adopt(own *schemaState, t Table) {
 		old.partial(WhyDefinedTwice)
 	}
 	if !t.Whole {
+		if old.Whole {
+			old.WhyAt = t.WhyAt
+		}
 		old.partial(t.Why)
 	}
 	for _, x := range t.Indexes {
@@ -133,7 +160,7 @@ func (u *unordered) statement(own *schemaState, stmt []token, text ddlText) {
 	switch {
 	case !ok && slices.ContainsFunc(toks, holed):
 		return // whatever it is, it makes no table that could be told
-	case !ok && !c.toks[0].in(changes) && !c.toks[0].is("DO"):
+	case !ok && !c.toks[0].in(changes) && !c.toks[0].is("DO"), c.toks[0].is("DROP") && len(toks) > 1 && (toks[1].is("SCHEMA") || toks[1].is("DATABASE")):
 		run(stmt)
 		return
 	case !ok: // a view, a trigger: it is about tables that may be made elsewhere
@@ -187,7 +214,7 @@ func (u *unordered) statement(own *schemaState, stmt []token, text ddlText) {
 		}
 		return
 	}
-	u.later = append(u.later, laterStatement{session: own.session, toks: stmt, at: text.at, target: target, doubt: doubt})
+	u.later = append(u.later, laterStatement{session: own.session, toks: stmt, at: text.at, target: target, doubt: doubt, guess: text.doubt})
 }
 
 // nameless is a statement about a table whose name is put in while the code runs.
@@ -319,16 +346,17 @@ func (u *unordered) change(l laterStatement) {
 	if l.target.plain != "" && s.table(name) == nil && !s.isAside(name) {
 		// Made along the search path of the text that made it, or by no one here.
 		s = u.others
-		s.session = l.session
-		if s.table(name) == nil {
-			s.addTable(Table{Name: name, Columns: []Column{}, Whole: true})
-		}
-	}
-	if len(l.toks) > 0 {
+		s.changeOther(l)
+	} else if len(l.toks) > 0 {
 		s.apply(l.toks, l.at)
 	}
-	if t := s.table(name); l.target.plain != "" && t != nil && l.doubt {
-		t.partial(WhyDynamicDDL)
+	if t := s.table(name); l.target.plain != "" && t != nil {
+		if l.doubt {
+			t.partial(WhyDynamicDDL)
+		}
+		if at := l.place(); l.guess {
+			t.partialAt(WhyUnplaced, &at)
+		}
 	}
 }
 
@@ -338,7 +366,7 @@ func (u *unordered) addList(list columnList) {
 		s := u.schemaState
 		if s.table(row.Table) == nil {
 			if s = u.others; s.table(row.Table) == nil {
-				s.addTable(Table{Name: row.Table, Columns: []Column{}, Whole: true})
+				s.addTable(Table{Name: row.Table, Columns: []Column{}, Whole: true, At: row.At[1]})
 			}
 		}
 		if s.tired() {

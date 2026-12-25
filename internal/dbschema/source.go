@@ -62,7 +62,7 @@ type stepName struct {
 
 var (
 	flywayName = regexp.MustCompile(`^([VUR])([0-9]+(?:[._][0-9]+)*)?__(.*)\.sql$`)
-	numbered   = regexp.MustCompile(`^([0-9]+)(?:[-_. ]+(.*))?$`)
+	numbered   = regexp.MustCompile(`^([0-9]+(?:[.][0-9]+)*)(?:[-_. ]+(.*))?$`)
 	dated      = regexp.MustCompile(`^((?:19|20)[0-9]{2})[-_.]([0-9]{2})[-_.]([0-9]{2})(?:[-_.T]([0-9]{2})[-_.]?([0-9]{2})[-_.]?([0-9]{2}))?(?:[-_. ]+(.*))?$`)
 	wayBack    = regexp.MustCompile(`(?i)(?:^|[-_. ])(?:down|rollback|undo|revert)$`)
 	wayOn      = regexp.MustCompile(`(?i)[.]up$`)
@@ -120,10 +120,11 @@ func readStepName(file string) (s stepName, ok bool) {
 func readNumber(stem string) (version, name string, number []string) {
 	if m := dated.FindStringSubmatch(stem); m != nil {
 		version = strings.TrimRight(strings.TrimSuffix(stem, m[7]), "-_. ")
-		return version, m[7], []string{strings.Join(m[1:7], "")}
+		number := strings.Join(m[1:7], "")
+		return version, m[7], []string{number + strings.Repeat("0", len("20060102150405")-len(number))}
 	}
 	if m := numbered.FindStringSubmatch(stem); m != nil {
-		return m[1], m[2], m[1:2]
+		return m[1], m[2], strings.Split(m[1], ".")
 	}
 	return "", "", nil
 }
@@ -198,11 +199,22 @@ func undoesAnything(sql string) bool {
 	return false
 }
 
+// What a DO block of PostgreSQL has in it when it changes tables.
+var blockChanges = regexp.MustCompile(`(?i)\b(?:CREATE|ALTER|DROP)\s[^;]*\b(?:TABLE|INDEX)\b`)
+
 // aboutTables reports whether a text makes a table, and whether it makes or
 // changes any.
 func aboutTables(toks []token) (makes, changesAny bool) {
 	for _, stmt := range split(toks) {
-		verb, index, ok := tableStatement(&cursor{toks: code("", stmt)})
+		c := &cursor{toks: code("", stmt)}
+		// Neither names a table, and either may change some.
+		if c.see("DROP", "SCHEMA") || c.see("DROP", "DATABASE") || c.see("DO") && slices.ContainsFunc(c.toks, func(t token) bool {
+			return t.kind == text && blockChanges.MatchString(t.text)
+		}) {
+			changesAny = true
+			continue
+		}
+		verb, index, ok := tableStatement(c)
 		makes = makes || ok && verb == "CREATE" && !index
 		changesAny = changesAny || ok
 	}

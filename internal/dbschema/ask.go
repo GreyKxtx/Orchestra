@@ -18,12 +18,13 @@ type fileAnswers struct {
 type asker struct {
 	dbs     []Database
 	readers []*queryReader
-	tables  map[string]bool // the last part of the name of every table, in small letters
-	key     string          // of all the schemas
+	tables  map[string][]int // who has a table, by the last part of its name in small letters
+	key     string           // of all the schemas
+	p       *project
 }
 
-func newAsker(dbs []Database) *asker {
-	a := &asker{dbs: dbs, tables: map[string]bool{}}
+func (p *project) newAsker(dbs []Database) *asker {
+	a := &asker{dbs: dbs, tables: map[string][]int{}, p: p}
 	h := newHash()
 	for i := range dbs {
 		db := &dbs[i]
@@ -32,7 +33,10 @@ func newAsker(dbs []Database) *asker {
 		for _, t := range db.Tables {
 			h.add(t.Name, t.Why)
 			_, last := cutSchema(t.Name)
-			a.tables[strings.ToLower(unquote(last))] = true
+			last = strings.ToLower(unquote(last))
+			if who := a.tables[last]; len(who) == 0 || who[len(who)-1] != i {
+				a.tables[last] = append(who, i)
+			}
 		}
 	}
 	a.key = h.sum()
@@ -42,7 +46,7 @@ func newAsker(dbs []Database) *asker {
 // ask gives the queries of the project to its databases, and the places in
 // other languages that name their tables.
 func (p *project) ask(dbs []Database, queries []*sqlFile) error {
-	a := newAsker(dbs)
+	a := p.newAsker(dbs)
 	give := func(path, key string, read func(out *fileAnswers)) error {
 		if err := p.ctx.Err(); err != nil {
 			return err
@@ -52,6 +56,9 @@ func (p *project) ask(dbs []Database, queries []*sqlFile) error {
 		if out == nil || out.key != key {
 			out = &fileAnswers{key: key, queries: map[int][]Query{}, hands: map[int][]Hand{}}
 			read(out)
+			if p.stopped() {
+				return p.err // it may be a part of the answers
+			}
 		}
 		p.now.answers[path] = out
 		for i := range dbs {
@@ -70,6 +77,9 @@ func (p *project) ask(dbs []Database, queries []*sqlFile) error {
 			f := &pkg.files[i]
 			err := give(f.path, f.key, func(out *fileAnswers) {
 				for n := range f.texts {
+					if p.stopped() {
+						return
+					}
 					t := &f.texts[n]
 					a.ask(question{
 						toks: func(dialect string) []token {
@@ -120,20 +130,22 @@ func (a *asker) ask(q question, out *fileAnswers) {
 		hand          []Hand
 	}
 	var best []answer
-	seen := map[string]bool{} // by dialect, whether it is worth asking
-	blind := false            // the name of a table is put in while the code runs
+	texts := map[string][]token{} // by dialect
+	who := map[string][]int{}     // and who of it has a table that is named
+	blind := false                // the name of a table is put in while the code runs
 	for i, db := range a.dbs {
-		toks := q.toks(db.Dialect)
-		worth, known := seen[db.Dialect]
+		toks, known := texts[db.Dialect]
 		if !known {
+			toks = q.toks(db.Dialect)
 			var hidden bool
-			worth, hidden = a.names(toks)
-			seen[db.Dialect] = worth
+			who[db.Dialect], hidden = a.names(toks)
+			texts[db.Dialect] = toks
 			blind = blind || hidden
 		}
-		if !worth {
+		if _, ok := slices.BinarySearch(who[db.Dialect], i); !ok {
 			continue
 		}
+		a.p.r.asked++
 		got := answer{db: i}
 		got.uses, got.missing, got.hand = a.readers[i].read(toks)
 		named := map[string]bool{}
@@ -200,20 +212,21 @@ func (a *asker) ask(q question, out *fileAnswers) {
 	}
 }
 
-// names reports whether a text has the name of any table in it, and whether it
-// has one where the name of a table is not known.
-func (a *asker) names(toks []token) (worth, hidden bool) {
+// names gives the databases a text has the name of a table of, in order, and
+// reports whether it has one where the name of a table is not known.
+func (a *asker) names(toks []token) (who []int, hidden bool) {
 	for i, t := range toks {
 		if !isName(t) {
 			continue
 		}
-		worth = worth || a.tables[strings.ToLower(unquote(t.text))]
+		who = append(who, a.tables[strings.ToLower(unquote(t.text))]...)
 		if i > 0 && hasHole(t.text) {
 			before := toks[i-1]
 			hidden = hidden || before.is("FROM") || before.is("INTO") || before.is("UPDATE") || before.is("JOIN")
 		}
 	}
-	return worth, hidden
+	slices.Sort(who)
+	return slices.Compact(who), hidden
 }
 
 // queryName is how sqlc, and others after it, name the query that follows.

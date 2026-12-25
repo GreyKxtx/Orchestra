@@ -46,6 +46,15 @@ func readOne(t testing.TB, f files) Database {
 	return dbs[0]
 }
 
+// namesOf is the tables of a database by their folded names.
+func namesOf(db *Database) map[string]*Table {
+	names := map[string]*Table{}
+	for i := range db.Tables {
+		names[foldAs(db.Dialect, db.Tables[i].Name)] = &db.Tables[i]
+	}
+	return names
+}
+
 // tablesIn is the tables of a database, each with its fields: "users(id, name)".
 // One that is not whole has "?" and the reason after it.
 func tablesIn(db Database) string {
@@ -577,12 +586,12 @@ func TestRead_UnreadableAndTruncated(t *testing.T) {
 // has more than the description says.
 func TestRead_CodeChangesWhatMigrationsMade(t *testing.T) {
 	for body, want := range map[string]string{
-		"const a = ~ALTER TABLE users ADD COLUMN age INT~":                            "users(id, name)? unknown_statement",
-		"const a = ~CREATE TABLE IF NOT EXISTS users (id INTEGER, nick TEXT)~":        "users(id, name)? unknown_statement",
+		"const a = ~ALTER TABLE users ADD COLUMN age INT~":                            "users(id, name)? unplaced",
+		"const a = ~CREATE TABLE IF NOT EXISTS users (id INTEGER, nick TEXT)~":        "users(id, name)? unplaced",
 		"const a = ~CREATE TABLE IF NOT EXISTS users (id INTEGER)~":                   "users(id, name)",
 		"const a = ~ALTER TABLE users ADD COLUMN name TEXT~":                          "users(id, name)",
 		"const a = ~CREATE TABLE IF NOT EXISTS schema_migrations (version bigint)~":   "users(id, name)",
-		"const a = ~ALTER TABLE users RENAME COLUMN name TO nick~":                    "users(id, name)? unknown_statement",
+		"const a = ~ALTER TABLE users RENAME COLUMN name TO nick~":                    "users(id, name)? unplaced",
 		"func f(q func(string), c string) { q(~ALTER TABLE users ADD COLUMN ~ + c) }": "users(id, name)? dynamic_ddl",
 	} {
 		db := readOne(t, files{"m/1_a.sql": usersUp, "s/a.go": goFileOf(body)})
@@ -757,7 +766,7 @@ func TestRead_WhatIsADatabase(t *testing.T) {
 		"the marks say more than the name": {files{"d/1_a.sql": "-- +goose Up\n" + usersUp, "d/2_b.sql": alter}, "d migrations goose users(id, name, age)"},
 		"files that are loaded in turn":    {files{"i/01_schema.sql": usersUp, "i/02_rows.sql": "INSERT INTO users VALUES (1, 'a');"}, "i migrations numbered users(id, name)"},
 		"files of one folder":              {files{"s/b.sql": usersUp, "s/a.sql": alter, "s/q.sql": "SELECT 1;"}, "s sql  users(id, name, age)"},
-		"a change in another folder":       {files{"s/b.sql": usersUp, "fix/a.sql": alter}, "s sql  users(id, name)? unknown_statement"},
+		"a change in another folder":       {files{"s/b.sql": usersUp, "fix/a.sql": alter}, "s sql  users(id, name)? unplaced"},
 		"one schema for two servers": {files{"s/mysql.sql": "CREATE TABLE users (id int AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB;", "s/pg.sql": "CREATE TABLE users (id bigserial PRIMARY KEY);"},
 			"s sql  users(id)"},
 		"two in one folder": {files{"s/1_a.sql": usersUp, "s/logs.sql": "CREATE TABLE logs (at INT);"}, "s migrations numbered users(id, name); s:sql sql  logs(at)"},
@@ -787,7 +796,8 @@ func TestRead_WhatIsADatabase(t *testing.T) {
 // the table, or the schema, says so.
 func TestRead_WhatIsBesideTheSchemaIsNotLost(t *testing.T) {
 	history := "CREATE TABLE users (id INTEGER, name TEXT);\nCREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INT);\n"
-	partial := "posts(id, user_id); users(id, name)? unknown_statement"
+	partial := "posts(id, user_id); users(id, name)? unplaced"
+	dump := "posts(id, user_id); users(id, name)? dump_has_more"
 	for name, c := range map[string]struct {
 		f    files
 		want string
@@ -807,10 +817,10 @@ func TestRead_WhatIsBesideTheSchemaIsNotLost(t *testing.T) {
 		"a key in Go":                    {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~ALTER TABLE users ADD PRIMARY KEY (id)~")}, partial},
 		"a link in Go":                   {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~ALTER TABLE users ADD FOREIGN KEY (name) REFERENCES posts (id)~")}, partial},
 		"an index the schema has":        {files{"m/1_a.sql": history + "CREATE INDEX i ON users (name, id);", "fix/a.sql": "CREATE INDEX j ON users (NAME);"}, "posts(id, user_id); users(id, name)"},
-		"a dump with a field more":       {files{"m/1_a.sql": history, "schema.sql": strings.Replace(history, "name TEXT", "name TEXT, age INT", 1)}, partial},
-		"a dump with an index more":      {files{"m/1_a.sql": history, "schema.sql": history + "CREATE INDEX i ON users (name);"}, partial},
-		"a dump with a table more":       {files{"m/1_a.sql": history, "schema.sql": history + "CREATE TABLE tags (id INT);"}, "posts(id, user_id); users(id, name)! unknown_table"},
-		"code with a table more":         {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~" + history + "CREATE TABLE tags (id INT)~")}, "posts(id, user_id); users(id, name)! unknown_table"},
+		"a dump with a field more":       {files{"m/1_a.sql": history, "schema.sql": strings.Replace(history, "name TEXT", "name TEXT, age INT", 1)}, dump},
+		"a dump with an index more":      {files{"m/1_a.sql": history, "schema.sql": history + "CREATE INDEX i ON users (name);"}, dump},
+		"a dump with a table more":       {files{"m/1_a.sql": history, "schema.sql": history + "CREATE TABLE tags (id INT);"}, "posts(id, user_id); users(id, name)! dump_has_more"},
+		"code with a table more":         {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~" + history + "CREATE TABLE tags (id INT)~")}, "posts(id, user_id); users(id, name)! unplaced"},
 		"a dump with the tool's records": {files{"m/1_a.sql": history, "schema.sql": history + "CREATE TABLE schema_migrations (version INT);"}, "posts(id, user_id); users(id, name)"},
 		"a dump of less":                 {files{"m/1_a.sql": history, "schema.sql": "CREATE TABLE users (id INTEGER);"}, "posts(id, user_id); users(id, name)"},
 		"a dump cut short":               {files{"m/1_a.sql": history, "schema.sql": "CREATE TABLE users (id INTEGER, name TEXT); SELECT 'x"}, "posts(id, user_id); users(id, name)"},

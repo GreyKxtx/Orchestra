@@ -23,9 +23,17 @@ type schemaState struct {
 	work   int                        // see spend
 	gaveUp bool                       // see giveUp
 	loose  bool                       // the order of the statements is not known, see unordered
+	based  map[string]bool            // folded names of the tables read before, which may have the changes already
 	making string                     // the table whose list is being read: a link may name it already
 
 	session
+
+	whyAt   *Place           // see Table.WhyAt
+	keeps   bool             // what is done to a table that is not there is kept in missed
+	missed  []laterStatement // see left
+	dropped []gone
+	made    map[string]bool // folded names of all the tables there ever were, while keeps
+	marks   map[string]bool // folded names of those that are touched, when it is not nil
 
 	// What the lists above hold, kept beside them and made again when it is nil.
 	byName  map[string]int   // tables by folded name
@@ -426,6 +434,7 @@ func (s *schemaState) addTable(t Table) *Table {
 		s.home = s.db
 	}
 	s.touch(t.Name)
+	s.keepMade(t.Name)
 	s.table(t.Name) // so that byName is there
 	s.byName[s.fold(t.Name)] = len(s.tables)
 	s.tables = append(s.tables, t)
@@ -723,7 +732,12 @@ func (s *schemaState) addColumn(t *Table, d columnDef, opts tableOptions) {
 		t.partial(WhyUnknownStatement)
 		return
 	}
-	if s.column(t, d.column.Name) != nil {
+	if old := s.column(t, d.column.Name); old != nil {
+		if s.based[s.fold(t.Name)] && (!strings.EqualFold(old.Type, d.column.Type) || old.NotNull != d.column.NotNull && !d.key || len(d.links) > 0 && !slices.ContainsFunc(t.Links, func(l Link) bool {
+			return len(l.Columns) == 1 && s.same(l.Columns[0], old.Name)
+		})) {
+			t.partial(WhyDefinedTwice)
+		}
 		return
 	}
 	t.Columns = append(t.Columns, d.column)
@@ -770,6 +784,15 @@ func (s *schemaState) partial(why string) {
 func (t *Table) partial(why string) {
 	if t.Whole {
 		t.Whole, t.Why = false, why
+	}
+}
+
+func (s *schemaState) keepMade(name string) {
+	if s.keeps {
+		if s.made == nil {
+			s.made = map[string]bool{}
+		}
+		s.made[s.fold(name)] = true
 	}
 }
 

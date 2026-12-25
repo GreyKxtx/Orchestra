@@ -126,9 +126,12 @@ func (s *schemaState) unsure(name sqlName) {
 	}
 	if t := s.table(name.text); t != nil {
 		t.partial(WhyDynamicDDL)
-	} else {
+		return
+	}
+	if !s.loose { // else the one who makes it is still looked for
 		s.partial(WhyDynamicDDL)
 	}
+	s.dropped = append(s.dropped, gone{name: name.text, at: s.at(name.start, name.end), ifThere: true, needed: s.loose})
 }
 
 // hiddenIndex says of the table that it may have an index more, or one less.

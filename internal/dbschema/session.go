@@ -94,6 +94,9 @@ func (s *schemaState) endOf(c *cursor, back bool) {
 // touch keeps that a table is changed inside a transaction. In MySQL such a
 // statement commits by itself, and nothing takes it back.
 func (s *schemaState) touch(name string) {
+	if s.marks != nil {
+		s.marks[s.fold(name)] = true
+	}
 	if !s.tx.open || s.dialect == MySQL {
 		return
 	}

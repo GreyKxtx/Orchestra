@@ -61,7 +61,8 @@ type Table struct {
 	// WithoutRowid is SQLite's: its rows have no rowid beside the key.
 	WithoutRowid bool   `json:"without_rowid,omitempty"`
 	Whole        bool   `json:"whole"`
-	Why          string `json:"why,omitempty"` // a code, see Why*
+	Why          string `json:"why,omitempty"`    // a code, see Why*
+	WhyAt        *Place `json:"why_at,omitempty"` // what the reason is about, where one place is
 	At           Place  `json:"at"`
 }
 
@@ -87,7 +88,8 @@ type Database struct {
 	ByHand     []Hand      `json:"by_hand,omitempty"`
 	Whole      bool        `json:"whole"`
 	Why        string      `json:"why,omitempty"`
-	Version    string      `json:"version"` // hash of the sources' paths and contents
+	WhyAt      *Place      `json:"why_at,omitempty"`
+	Version    string      `json:"version"` // hash of all that the schema was read from
 }
 
 // Use is one mention of a table or a field in a query.
@@ -101,11 +103,14 @@ type Use struct {
 
 // Query is one query of the code.
 type Query struct {
-	At      Place
-	Func    string
-	Whole   bool // its text is known to the last letter
-	Uses    []Use
-	Missing []Use // fields no table of the query has
+	At    Place
+	Func  string
+	Whole bool // its text is known to the last letter
+	Uses  []Use
+	// Missing is the fields no table of the query has. Judge reports them only
+	// when the schema is whole: in one that is not, a table may be missing that
+	// has the field.
+	Missing []Use
 }
 
 // Hand is a place a person has to look at.
@@ -152,4 +157,6 @@ const (
 	WhyTooLarge         = "too_large"         // reading it would take too long
 	WhyTruncated        = "truncated"         // not every file of the project is known
 	WhySameNumber       = "same_number"       // two migrations have one number, their order is unknown
+	WhyUnplaced         = "unplaced"          // it is changed in another place, and when that runs is not known
+	WhyDump             = "dump_has_more"     // a dump has what the migrations do not make
 )
