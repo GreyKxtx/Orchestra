@@ -197,7 +197,7 @@ func appendPrefixed(found []span, text string) []span {
 				}
 			}
 			if rest != "" && k.must(rest) {
-				found = append(found, span{start: from, end: i, kind: k.kind, known: k.known && (k.sure == nil || k.sure(rest)), example: saysExample(rest)})
+				found = append(found, span{start: from, end: i, kind: k.kind, prefix: start + len(k.prefix) - from, known: k.known && (k.sure == nil || k.sure(rest)), example: saysExample(rest)})
 			}
 		}
 	}

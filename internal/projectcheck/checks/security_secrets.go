@@ -30,10 +30,11 @@ func secretsIn(f *rules.File) []rules.Hit {
 	var hits []rules.Hit
 	shown := secretsShown(f.Path)
 	found := secretscan.Find(f.Path, string(f.Src))
-	halves := secretsHalves(found)
+	halves := secretsHalvesOf(found)
 	for _, m := range found {
 		f.Checkpoint()
-		if h, ok := secretsHit(m, f.Test, shown, secretsBeside(halves, m.Line)); ok {
+		if h, ok := secretsHit(m, f.Test, shown, halves.beside(m.Line)); ok {
+			h.Note += secretsCovers(m)
 			hits = append(hits, h)
 		}
 	}
@@ -87,10 +88,22 @@ func secretsHit(m secretscan.Match, test, shown, beside bool) (rules.Hit, bool) 
 	return h, true
 }
 
+// secretsCovers is what a person has to know who accepts a finding that no
+// digest ties to its value: see secretsSubject.
+func secretsCovers(m secretscan.Match) string {
+	switch {
+	case m.Digest != "":
+		return ""
+	case m.Name != "":
+		return "; accepting it holds for any value under this name in this file"
+	}
+	return "; accepting it holds for any value of this kind in this file"
+}
+
 // secretsSubject says which secret of the file it is, and so what an acceptance
 // by a person is for: a key written above an accepted one must not take its
-// place. A long random key of a known form is told by a piece of its digest,
-// which leads nobody back to it. The value of anything else may be a word, and
+// place. A key that a provider made is told by a piece of its digest, which
+// leads nobody back to it. The value of anything else may be a word, and
 // whoever has the digest could try words until one fits: that is told by the
 // name beside it only, and equal ones by their order.
 func secretsSubject(m secretscan.Match) string {

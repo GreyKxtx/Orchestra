@@ -973,8 +973,9 @@ func TestFind_TellsRandomValuesFromWords(t *testing.T) {
 	}
 }
 
-// A digest tells two long random keys apart. Of what somebody may have thought
-// up there is none: whoever has the digest could try words until one fits.
+// A digest tells two keys of a provider apart, whatever is in them. Of what
+// somebody may have thought up there is none: whoever has the digest could try
+// words until one fits.
 func TestFind_DigestsOnlyWhatNobodyCanGuess(t *testing.T) {
 	key, other := "gh"+"p_"+noise(letters, 36, 81), "gh"+"p_"+noise(letters, 36, 82)
 	digest := func(path, text string) string {
@@ -990,10 +991,8 @@ func TestFind_DigestsOnlyWhatNobodyCanGuess(t *testing.T) {
 		t.Errorf("%q does not name the key", one)
 	}
 	for _, c := range append(knownKinds(), moreForms()...) {
-		if c.kind == "huggingface" || c.kind == "azure" {
-			continue // some of these have no digit, or signs in the middle
-		}
-		if d := digest("a.txt", c.value); (d != "") != (c.known && c.kind != "jwt") {
+		short := c.kind == "alibaba" || c.kind == "gitlab" || c.kind == "square" || c.kind == "supabase"
+		if d := digest("a.txt", c.value); !short && (d != "") != (c.known && c.kind != "jwt") {
 			t.Errorf("%s: the digest is %q", c.kind, d)
 		}
 	}
@@ -1004,7 +1003,7 @@ func TestFind_DigestsOnlyWhatNobodyCanGuess(t *testing.T) {
 	}
 	for _, text := range []string{
 		"password: " + noise(letters, 32, 83), "password: hunter2", "db: postgres://app:" + noise(letters, 32, 84) + "@db/app",
-		"token: " + jwt(), "key: sk" + "_live_" + "passwordpassword", "key: h" + "f_" + "ThisIsThePasswordOfMyOldModelHub", "x: " + noise(letters, 40, 85),
+		"token: " + jwt(), "key: sk" + "_live_" + "passwordpassword", "key: sk" + "_live_" + noise(letters, 23, 90), "x: " + noise(letters, 40, 85),
 	} {
 		if d := digest("a.yml", text); d != "" {
 			t.Errorf("%d characters have the digest %s", len(text), d)
@@ -1040,6 +1039,22 @@ func TestMaskKnown(t *testing.T) {
 	} {
 		if got := MaskKnown(text); got != want {
 			t.Errorf("%d characters became %q", len(text), got)
+		}
+	}
+}
+
+func TestFind_TellsTheSecretHalfOfAnAWSKey(t *testing.T) {
+	for text, want := range map[string]bool{
+		"aws_secret: " + noise(letters+"/+", 40, 91):     true,
+		"f('" + noise(letters, 40, 92) + "')":            true,
+		"aws_secret: " + noise(hexes, 40, 93):            false,
+		"aws_secret: " + noise(letters, 41, 94):          false,
+		"aws_secret: " + noise(letters, 32, 95):          false,
+		"aws_secret: gh" + "p_" + noise(letters, 36, 96): false,
+	} {
+		got := Find("a.yml", text)
+		if len(got) != 1 || got[0].AWSSecret != want {
+			t.Errorf("%d characters, want %v: %+v", len(text), want, got)
 		}
 	}
 }

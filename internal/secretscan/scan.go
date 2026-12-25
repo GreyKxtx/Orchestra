@@ -42,10 +42,16 @@ type Match struct {
 	// or it may hold a secret itself.
 	Name string
 	// Digest is the first 8 hexadecimal digits of the SHA-256 of the value: it
-	// tells one key from another of its kind. Only a long random key of a known
-	// form has one, and the id of a key, which is no secret. Anything else, a password or the claims of a token, may be
-	// guessed, and a digest would tell whoever tries words when one is right.
+	// tells one key from another of its kind. Only a key of a known form with
+	// minIssued characters or more behind its prefix has one, since a provider
+	// made it, and the id of a key, which is no secret. Anything else, a
+	// password or the claims of a token, may be guessed, and a digest would tell
+	// whoever tries words when one is right.
 	Digest string
+	// AWSSecret: the value has the form of the secret half of an AWS key, which
+	// no prefix gives away. Other random values have it too: it says something
+	// only beside an id.
+	AWSSecret bool
 }
 
 // Find is the secrets of text in the order they stand. The path only says how
@@ -72,9 +78,11 @@ func Find(path, text string) []Match {
 			Random:  hasRandomTail(text[s.start:s.end]),
 			Name:    text[s.name[0]:s.name[1]],
 		}
-		if s.known && !s.example && nobodyGuesses(s.kind, text[s.form[0]:s.form[1]]) {
-			matches[i].Digest = digest(s.kind, text[s.form[0]:s.form[1]])
+		value := text[s.form[0]:s.form[1]]
+		if s.issued() {
+			matches[i].Digest = digest(s.kind, value)
 		}
+		matches[i].AWSSecret = !s.known && reAWSSecret.MatchString(value) && !isHex(value)
 	}
 	return matches
 }
@@ -83,15 +91,23 @@ func Find(path, text string) []Match {
 // written with other line ends, indented, or in a string.
 var reLayout = regexp.MustCompile("(?:\\\\+[rnt]|[\\s\\\\\"'`+,;|>#*])+")
 
-// nobodyGuesses says whether a key of a known form has nothing in it that a
-// person would think up. In doubt it does not: words run together have as many
-// capitals as the few keys that have no digit.
-func nobodyGuesses(kind, value string) bool {
-	if kind == "jwt" {
-		return false // its claims are words, and it may have no signature
+// minIssued is the least a provider's prefix is followed by when nobody can
+// have thought it up.
+const minIssued = 24
+
+// issued says whether the value of a known form was made by a provider for
+// certain.
+func (s span) issued() bool {
+	switch {
+	case !s.known || s.example || s.kind == "jwt": // the claims of a token are words, and it may have no signature
+		return false
+	case s.kind == "aws_id":
+		return true
 	}
-	return kind == "aws_id" || hasRandomTail(value)
+	return s.form[1]-s.form[0]-s.prefix >= minIssued
 }
+
+var reAWSSecret = regexp.MustCompile(`^[A-Za-z0-9/+]{40}$`)
 
 func digest(kind, value string) string {
 	if kind == "private_key" {
@@ -171,6 +187,7 @@ type span struct {
 	start, end     int
 	kind           string
 	known, example bool
+	prefix         int    // how much of a known form is the same in every key
 	form           [2]int // the bytes of what gave it its kind, when others were joined to it
 	name           [2]int // where the name beside it stands; empty when there is none
 }

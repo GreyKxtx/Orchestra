@@ -34,21 +34,23 @@ func secretsMade(from string, n int, seed uint32) string {
 }
 
 var (
-	secretsGitHub = "gh" + "p_" + secretsMade(secretsWord, 36, 11)
-	secretsAWS    = "AK" + "IA" + "Q7" + secretsMade("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 14, 12)
-	secretsStripe = "sk_" + "live_" + secretsMade(secretsWord, 24, 13)
-	secretsValue  = secretsMade(secretsWord, 32, 14)
-	secretsOther  = secretsMade(secretsWord, 28, 15)
-	secretsToken  = "ey" + "J" + secretsMade(secretsWord, 30, 16) + ".ey" + "J" + secretsMade(secretsWord, 60, 17) + "." + secretsMade(secretsWord, 43, 18)
-	secretsAWSKey = secretsMade(secretsWord, 40, 22)
-	secretsGoogle = "AI" + "za" + secretsMade(secretsWord, 35, 23)
-	secretsTest   = "sk_" + "test_" + secretsMade(secretsWord, 24, 24)
-	secretsSecond = "gh" + "p_" + secretsMade(secretsWord, 36, 41)
-	secretsLines  = []string{secretsMade(secretsWord, 64, 19), secretsMade(secretsWord, 64, 20), secretsMade(secretsWord, 24, 21)}
-	secretsPEM    = "-----BEGIN " + "PRIVATE KEY-----\n" + strings.Join(secretsLines, "\n") + "\n-----END " + "PRIVATE KEY-----\n"
+	secretsGitHub       = "gh" + "p_" + secretsMade(secretsWord, 36, 11)
+	secretsAWS          = "AK" + "IA" + "Q7" + secretsMade("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 14, 12)
+	secretsStripe       = "sk_" + "live_" + secretsMade(secretsWord, 24, 13)
+	secretsValue        = secretsMade(secretsWord, 32, 14)
+	secretsOther        = secretsMade(secretsWord, 28, 15)
+	secretsToken        = "ey" + "J" + secretsMade(secretsWord, 30, 16) + ".ey" + "J" + secretsMade(secretsWord, 60, 17) + "." + secretsMade(secretsWord, 43, 18)
+	secretsAWSKey       = secretsMade(secretsWord, 40, 22)
+	secretsGoogle       = "AI" + "za" + secretsMade(secretsWord, 35, 23)
+	secretsTest         = "sk_" + "test_" + secretsMade(secretsWord, 24, 24)
+	secretsLetters      = "h" + "f_" + secretsMade(secretsWord[:52], 34, 44)
+	secretsOtherLetters = "h" + "f_" + secretsMade(secretsWord[:52], 34, 45)
+	secretsSecond       = "gh" + "p_" + secretsMade(secretsWord, 36, 41)
+	secretsLines        = []string{secretsMade(secretsWord, 64, 19), secretsMade(secretsWord, 64, 20), secretsMade(secretsWord, 24, 21)}
+	secretsPEM          = "-----BEGIN " + "PRIVATE KEY-----\n" + strings.Join(secretsLines, "\n") + "\n-----END " + "PRIVATE KEY-----\n"
 
 	// What must never be seen outside of the files.
-	secretsAll = append([]string{secretsGitHub, secretsAWS, secretsStripe, secretsValue, secretsOther, secretsToken, secretsAWSKey, secretsGoogle, secretsTest, secretsSecond}, secretsLines...)
+	secretsAll = append([]string{secretsGitHub, secretsAWS, secretsStripe, secretsValue, secretsOther, secretsToken, secretsAWSKey, secretsGoogle, secretsTest, secretsSecond, secretsLetters, secretsOtherLetters}, secretsLines...)
 )
 
 func init() {
@@ -172,12 +174,17 @@ func TestSecrets_BothHalvesOfAKey(t *testing.T) {
 		body string
 		fact bool
 	}{
-		"the secret below":      {"id = " + secretsAWS + "\n" + secret, true},
-		"the secret above":      {secret + "\nid = " + secretsAWS + "\n", true},
-		"far away":              {"id = " + secretsAWS + strings.Repeat("\n", 30) + secret, false},
-		"another random value":  {"id = " + secretsAWS + "\nsession_token = " + secretsValue + "\n", false},
-		"a stand-in for it":     {"id = " + secretsAWS + "\naws_secret_access_key = your-secret-here\n", false},
-		"a secret of few words": {"id = " + secretsAWS + "\naws_secret_access_key = correct-horse\n", false},
+		"the secret below":          {"id = " + secretsAWS + "\n" + secret, true},
+		"the secret above":          {secret + "\nid = " + secretsAWS + "\n", true},
+		"far away":                  {"id = " + secretsAWS + strings.Repeat("\n", 30) + secret, false},
+		"another random value":      {"id = " + secretsAWS + "\nsession_token = " + secretsValue + "\n", false},
+		"a stand-in for it":         {"id = " + secretsAWS + "\naws_secret_access_key = your-secret-here\n", false},
+		"another secret":            {"AWS_ACCESS_KEY_ID=" + secretsAWS + "\nAWS_SECRET_ACCESS_KEY=\nJWT_SECRET=" + secretsValue + "\nGITHUB_CLIENT_SECRET=" + secretsMade(secretsHex, 40, 42) + "\n", false},
+		"both in a line of a table": {"Access key ID,Secret access key\n" + secretsAWS + "," + secretsAWSKey + "\n", true},
+		"both given to a call":      {"f(\"" + secretsAWS + "\", \"" + secretsAWSKey + "\")\n", true},
+		"no name, on another line":  {secretsAWS + "\n" + secretsAWSKey + "\n", false},
+		"a commit in the line":      {secretsAWS + " " + secretsMade(secretsHex, 40, 43) + "\n", false},
+		"a secret of few words":     {"id = " + secretsAWS + "\naws_secret_access_key = correct-horse\n", false},
 	} {
 		seen := false
 		for _, f := range secretsFound(t, map[string]string{"a.ini": c.body}) {
@@ -200,6 +207,7 @@ func TestSecrets_ANewKeyDoesNotTakeOverAnAcceptance(t *testing.T) {
 	password := func(name, value string) string { return name + ": " + value + "\n" }
 	for name, c := range map[string]struct{ old, new string }{
 		"keys of a known form":  {secretsGitHub + "\n", secretsSecond + "\n"},
+		"keys of letters alone": {"HF_TOKEN: " + secretsLetters + "\n", "OLD_HF_TOKEN: " + secretsOtherLetters + "\n"},
 		"values of other names": {password("db_password", secretsValue), password("api_token", secretsOther)},
 	} {
 		was := secretsFound(t, map[string]string{"a.yml": c.old})
@@ -211,10 +219,41 @@ func TestSecrets_ANewKeyDoesNotTakeOverAnAcceptance(t *testing.T) {
 			t.Errorf("%s: %+v, gone %+v", name, now, gone)
 		}
 	}
+	// Nor does one that is written in its place.
+	was := arch.BaselineOf(secretsFound(t, map[string]string{"a.yml": "HF_TOKEN: " + secretsLetters + "\n"}), arch.Baseline{})
+	was.Findings[0].Accepted = "it is revoked"
+	now := secretsFound(t, map[string]string{"a.yml": "HF_TOKEN: " + secretsOtherLetters + "\n"})
+	if gone := arch.Compare(now, was); len(now) != 1 || now[0].Status != arch.StatusNew || len(gone) != 1 {
+		t.Errorf("another key in the place of an accepted one: %+v", now)
+	}
 	// Of what can be guessed there is no trace to tell equal ones apart by.
 	same := secretsFound(t, map[string]string{"a.yml": password("a_token", secretsValue) + password("a_token", secretsOther)})
 	if len(same) != 2 || same[0].Subject != same[1].Subject || same[0].ID == same[1].ID {
 		t.Errorf("%+v", same)
+	}
+}
+
+// Whoever accepts a finding is told what that covers: a value without a digest
+// can be replaced by another, and nobody would see it.
+func TestSecrets_WhatAcceptingCovers(t *testing.T) {
+	short := "sk_" + "live_" + secretsMade(secretsWord, 16, 46)
+	for text, want := range map[string]string{
+		"db_password: " + secretsValue:                 "any value under this name in this file",
+		"db: postgres://app:" + secretsValue + "@db/a": "any value of this kind in this file",
+		"token: " + secretsToken:                       "any value under this name in this file",
+		"pay_token: " + short:                          "any value under this name in this file",
+		"x: " + secretsGitHub:                          "",
+		"x: " + secretsGoogle:                          "",
+		"x: " + secretsAWS:                             "",
+	} {
+		got := secretsFound(t, map[string]string{"a.yml": text + "\n"})
+		if len(got) != 1 {
+			t.Fatalf("%d found", len(got))
+		}
+		note := got[0].Note
+		if strings.Contains(note, "accepting it") != (want != "") || !strings.Contains(note, want) || strings.HasSuffix(note, "…") {
+			t.Errorf("%s: %q", got[0].Subject, note)
+		}
 	}
 }
 

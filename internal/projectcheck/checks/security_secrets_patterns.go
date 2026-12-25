@@ -30,18 +30,26 @@ func secretsShown(file string) bool {
 // secretsNear is how many lines the two halves of a key stand apart at most.
 const secretsNear = 5
 
-// secretsHalves are the lines, in order, of the values that may be the secret
-// half of a key: long random ones whose name says "secret".
-func secretsHalves(found []secretscan.Match) (lines []int) {
+// secretsHalves are the lines, in order, that have what may be the secret half
+// of an AWS key: near are those of a value whose name says "secret", inLine
+// those of one without a name, which says something only in the line of the id.
+type secretsHalves struct{ near, inLine []int }
+
+func secretsHalvesOf(found []secretscan.Match) (h secretsHalves) {
 	for _, m := range found {
-		if m.Random && !m.Example && strings.Contains(strings.ToLower(m.Name), "secret") {
-			lines = append(lines, m.Line)
+		switch {
+		case !m.AWSSecret || !m.Random || m.Example:
+		case strings.Contains(strings.ToLower(m.Name), "secret"):
+			h.near = append(h.near, m.Line)
+		case m.Name == "":
+			h.inLine = append(h.inLine, m.Line)
 		}
 	}
-	return lines
+	return h
 }
 
-func secretsBeside(lines []int, line int) bool {
-	at, _ := slices.BinarySearch(lines, line-secretsNear)
-	return at < len(lines) && lines[at] <= line+secretsNear
+func (h secretsHalves) beside(line int) bool {
+	at, _ := slices.BinarySearch(h.near, line-secretsNear)
+	_, here := slices.BinarySearch(h.inLine, line)
+	return here || at < len(h.near) && h.near[at] <= line+secretsNear
 }
