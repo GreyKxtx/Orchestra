@@ -66,7 +66,7 @@ func ruleError(err error) error {
 	case errors.As(err, &over):
 		topic, _ := projectdoc.TopicByID(over.Topic)
 		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf(
-			"the rule does not fit into %q: with it the topic takes %d tokens of %d. Shorten the topic in the \"Document\" tab; the rule will be suggested again.",
+			"the rule does not fit into %q: with it the topic takes %d tokens of %d. Shorten the topic in ORCHESTRA.md or in the \"Document\" tab; the rule will be suggested again.",
 			topic.Title("en"), over.Tokens, over.Limit),
 			map[string]any{"topic": string(over.Topic), "tokens": over.Tokens, "limit": over.Limit})
 	case errors.Is(err, projectdoc.ErrStale):

@@ -252,14 +252,16 @@ func TestEnsureOrchestraMD_SaysALinkOutOfTheProjectIsNotRead(t *testing.T) {
 	}
 }
 
-// In a folder with no build file nothing was found, and init does not say so.
+// Where nothing was found init does not say it was, and does not say there are
+// no build files: there may be one it does not read.
 func TestEnsureOrchestraMD_AnEmptyFolderIsNotSaidToHaveAStack(t *testing.T) {
 	for name, tc := range map[string]struct {
 		files     map[string]string
 		says, not string
 	}{
-		"empty": {nil, "no build files", "found in the build files"},
-		"go":    {map[string]string{"go.mod": "module example.com/x\n\ngo 1.22\n"}, "found in the build files", "no build files"},
+		"empty":    {nil, "no stack or commands were found in the build files Orchestra reads", "there are no"},
+		"not read": {map[string]string{"pom.xml": "<project/>\n"}, "no stack or commands were found in the build files Orchestra reads", "there are no"},
+		"go":       {map[string]string{"go.mod": "module example.com/x\n\ngo 1.22\n"}, "with the stack and the commands found in the build files", "no stack"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()

@@ -257,7 +257,7 @@ func TestLessonRule_FullTopicKeepsTheSignal(t *testing.T) {
 	if res != nil || !ok || perr.Code != protocol.InvalidParams {
 		t.Fatalf("%+v, %v", res, err)
 	}
-	for _, want := range []string{"Code rules", "400", "Document"} {
+	for _, want := range []string{"Code rules", "400", "\"Document\" tab", "ORCHESTRA.md"} {
 		if !strings.Contains(perr.Message, want) {
 			t.Errorf("%q does not say %q", perr.Message, want)
 		}

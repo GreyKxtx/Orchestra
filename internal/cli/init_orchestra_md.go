@@ -68,7 +68,7 @@ func orchestraMDReport(action, foundFallback string) string {
 	case "created":
 		return "Created ORCHESTRA.md with the stack and the commands found in the build files. Check them and write the other topics.\n"
 	case "created-empty":
-		return "Created ORCHESTRA.md with six empty topics: there are no build files yet to take the stack and the commands from. Write what the project is.\n"
+		return "Created ORCHESTRA.md with six empty topics: no stack or commands were found in the build files Orchestra reads. Write the topics.\n"
 	case "would-create":
 		return "[dry-run] would create ORCHESTRA.md\n"
 	case "outside":
