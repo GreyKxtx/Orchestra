@@ -273,7 +273,7 @@ func TestFitAgentMessages_ShowsProvenance(t *testing.T) {
 		t.Fatalf("rest %v", rest)
 	}
 	for _, want := range []string{
-		"[finding from backend@api · task_3_7] cache &lt;stale&gt;",
+		"[finding from backend@api · task_3_7] cache <stale>",
 		"[runtime · about backend@api] backend@api asked the user",
 		"[runtime] 2 older notes were dropped",
 	} {
