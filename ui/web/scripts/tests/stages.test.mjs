@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { inspect } from "node:util";
 import {
   loadBundle, answerLast, agentEvent, dispatch, handshake, openChat, pendingEvent, plain, ready, sendMsg, settled, tick, turnStarted,
 } from "./harness.mjs";
@@ -35,15 +36,9 @@ test("stageOf: what the strip stands at", () => {
 
 // ---- the page --------------------------------------------------------------------
 
-/** A page with a chat and a clock the test moves. */
-async function page(opts = {}) {
-  let ahead = 0;
-  const Clock = class extends Date {
-    static now() {
-      return super.now() + ahead;
-    }
-  };
-  const b = await handshake(loadBundle({ dom: true, ...opts, window: { Date: Clock, ...opts.window } }));
+/** A page with a chat. */
+async function page() {
+  const b = await handshake(loadBundle({ dom: true }));
   const root = b.elementById("composer-wrap").querySelector("#stages");
   assert.ok(root, "there is no strip over the message field");
   const c = {
@@ -53,8 +48,14 @@ async function page(opts = {}) {
     all: (sel) => root.querySelectorAll(sel),
     button: (text) => root.querySelectorAll("button").find((n) => n.textContent === text && !n.hidden),
     text: () => root.textContent,
-    /** What was asked has been on screen long enough to be read. */
-    read: () => (ahead += 1000),
+    /** A press of the pointer: down on what stands there, up on what stands there by then. */
+    press(down, up = down) {
+      down?.dispatchEvent({ type: "pointerdown", button: 0 });
+      up?.dispatchEvent({ type: "click", detail: 1 });
+    },
+    sent: (method) => b.sent.filter((m) => m.method === method).length,
+    send: b.elementById("send"),
+    read: b.read,
     ask: (id, params, method = "permission/request") =>
       b.deliver({ jsonrpc: "2.0", id, method, params: { session_id: "s-1", turn_id: "t-s-1", ...params } }),
     reply: (id) => plain(b.sent.find((m) => m.id === id && m.result !== undefined)?.result ?? null),
@@ -90,11 +91,24 @@ test("the strip stands on the message field and says once what runs", async () =
   assert.match(c.text(), /1 of 2/);
   assert.equal(c.b.elementById("messages").querySelectorAll(".typing-indicator").length, 0, "the line under the chat says it again");
   assert.equal(c.doc.body.querySelectorAll(".desk-activity").length, 0);
+  c.read();
   c.root.querySelector(".sg-fold").click();
   assert.deepEqual(c.all(".sg-step").map((n) => n.dataset.status), ["done", "in_progress"]);
-  c.button("Stop").click();
+  // Stop is the message field's: nothing that writes may come to stand on it.
+  assert.equal(c.button("Stop"), undefined);
+  assert.equal(c.send.title, "Stop");
+  c.read();
+  c.press(c.send);
   await tick();
   assert.ok(c.last("$/cancelRequest"), "Stop did not reach the core");
+});
+
+test("a node in a failed check is printed alone, not with the page around it", async () => {
+  const c = await page();
+  await c.turn();
+  // As assert prints it, but not as deep: through its links a node was gigabytes.
+  const node = c.root.querySelector("button");
+  assert.ok(inspect(node, { depth: 5, customInspect: false }).length < 5000);
 });
 
 test("a command is shown whole and as text, with who asks and one main button", async () => {
@@ -188,40 +202,239 @@ test("a question leaves the focus in the field the person types in", async () =>
   assert.equal(c.doc.activeElement.textContent, "Deny");
 });
 
-test("a press on a button that has just moved answers nothing, a key does", async () => {
-  const watching = new Map();
-  const ResizeObserver = class {
-    constructor(fn) {
-      this.fn = fn;
-    }
-    observe(node) {
-      watching.set(node, this.fn);
-    }
-    unobserve() {}
-    disconnect() {}
-  };
-  const c = await page({ window: { ResizeObserver } });
-  const moved = () => watching.get(c.root)([]);
+// ---- what a press can hit --------------------------------------------------------------
+
+/** Every way from one stage to another, and the button that writes or permits there. */
+const changes = {
+  "work to edits": async (c) => {
+    const turn = await c.turn();
+    c.b.deliver(pendingEvent("s-1", "a.txt"));
+    c.read();
+    c.b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
+    await settled();
+    return ["edits", "Apply", () => c.sent("session.apply_pending")];
+  },
+  "work to an error": async (c) => {
+    const turn = await c.turn();
+    c.read();
+    await c.fail(turn, "boom");
+    return ["error", "Continue", () => c.sent("session.message") - 1];
+  },
+  "work to a question": async (c) => {
+    await c.turn();
+    c.read();
+    c.ask("p-1", { tool: "bash", kind: "exec", description: "ls" });
+    await settled();
+    return ["ask", "Allow once", () => (c.reply("p-1") ? 1 : 0)];
+  },
+  "a question to a question": async (c) => {
+    await c.turn();
+    c.ask("p-1", { tool: "bash", kind: "exec", description: "ls" });
+    c.ask("p-2", { tool: "bash", kind: "exec", description: "rm a" });
+    await settled();
+    c.read();
+    c.press(c.button("Allow once"));
+    await settled();
+    assert.equal(c.reply("p-1").approved, true);
+    return ["ask", "Allow once", () => (c.reply("p-2") ? 1 : 0)];
+  },
+  "a question to a plan": async (c) => {
+    await c.turn();
+    c.ask("p-1", { tool: "bash", kind: "exec", description: "ls" });
+    await settled();
+    c.read();
+    c.press(c.button("Allow once"));
+    c.ask("p-2", { kind: "plan", ...question(["Yes, switch to Build", "No, stay in Plan"]) }, "question/ask");
+    await settled();
+    return ["plan", "Start", () => (c.reply("p-2") ? 1 : 0)];
+  },
+};
+for (const [name, change] of Object.entries(changes)) {
+  test("a press meant for what stood there before does nothing: " + name, async () => {
+    const c = await page();
+    const [stage, label, done] = await change(c);
+    assert.equal(c.stage(), stage);
+    c.press(c.button(label));
+    c.button(label).click(); // by a key
+    await tick();
+    assert.equal(done(), 0, "a press of the moment before was taken for " + label);
+    c.read();
+    c.press(c.button(label));
+    await tick();
+    assert.equal(done(), 1, label + " does nothing");
+  });
+}
+
+test("after the answer nothing under the pointer writes, permits or stops", async () => {
+  const c = await page();
   await c.turn();
   c.ask("p-1", { tool: "bash", kind: "exec", description: "ls" });
   await settled();
   c.read();
-  moved(); // the panel closed: "Allow always" stands where "Deny" was
-  const press = (detail) => c.button("Allow always").dispatchEvent({ type: "click", detail });
-  press(1);
+  c.press(c.button("Allow once"));
+  const before = c.b.sent.length;
+  await settled();
+  assert.equal(c.stage(), "work");
+  for (const b of c.all("button")) c.press(b);
+  await tick();
+  assert.deepEqual(c.b.sent.slice(before).map((m) => m.method).filter(Boolean), [], "the second half of a double click");
+});
+
+test("the last edit is settled once, however many times the button is pressed", async () => {
+  const c = await withEdits();
+  c.read();
+  const apply = c.button("Apply");
+  c.press(apply);
+  c.press(apply);
+  await tick();
+  const one = c.last("session.apply_pending");
+  c.b.deliver({ jsonrpc: "2.0", id: one.id, result: { applied: true, remaining_ops: [] } });
+  await settled();
+  assert.equal(c.stage(), null);
+  c.doc.activeElement?.dispatchEvent({ type: "keydown", key: "Enter" });
+  await tick();
+  assert.equal(c.sent("session.apply_pending"), 1);
+  assert.equal(c.sent("session.message"), 0);
+});
+
+test("a press is judged by what stood there when it went down", async () => {
+  const c = await withEdits();
+  c.read();
+  c.button("Apply").dispatchEvent({ type: "pointerdown", button: 0 });
+  // The button says something else by the time the finger is up.
+  const said = c.button("Apply");
+  said.textContent = "Apply the rest";
+  said.dispatchEvent({ type: "click", detail: 1 });
+  await tick();
+  assert.equal(c.sent("session.apply_pending"), 0);
+});
+
+test("a press on a button that has just moved does nothing", async () => {
+  const c = await page();
+  await c.turn();
+  c.ask("p-1", { tool: "bash", kind: "exec", description: "ls" });
+  await settled();
+  let left = 0;
+  for (const b of c.all("button")) b.getBoundingClientRect = () => ({ left, right: left + 90, top: 5, bottom: 30, width: 90, height: 25 });
+  await new Promise((r) => setTimeout(r, 150)); // it has been seen where it stands
+  c.read();
+  left = 120; // the menu closed: "Allow always" stands where "Deny" was
+  c.press(c.button("Allow always"));
   await tick();
   assert.equal(c.reply("p-1"), null, "a yes was given to a press aimed at another button");
   c.read();
-  press(1);
+  c.press(c.button("Allow always"));
   await tick();
   assert.equal(c.reply("p-1").approved, true);
-  c.ask("p-2", { tool: "bash", kind: "exec", description: "ls" });
+});
+
+test("the keys of the list wait as the buttons do", async () => {
+  const c = await withEdits();
+  c.read();
+  c.press(c.root.querySelector(".sg-fold"));
+  c.ask("p-1", { tool: "bash", kind: "exec", description: "ls" });
   await settled();
   c.read();
-  moved();
-  press(0);
+  c.press(c.button("Deny"));
+  await settled();
+  assert.equal(c.stage(), "edits");
+  const key = () => c.doc.body.dispatchEvent({ type: "keydown", key: "a" });
+  key();
   await tick();
-  assert.equal(c.reply("p-2").approved, true, "Enter on a button in focus is not aimed by its place");
+  assert.equal(c.sent("session.apply_pending"), 0, "a key of the moment before applied a file");
+  c.read();
+  key();
+  await tick();
+  assert.equal(c.sent("session.apply_pending"), 1);
+});
+
+test("the field's button does not turn a press on Stop into Send, nor Send into Stop", async () => {
+  const c = await page();
+  c.b.post({ type: "header", sessionId: "s-1", model: "m" });
+  const turn = await c.turn();
+  c.read();
+  c.send.dispatchEvent({ type: "pointerdown", button: 0 });
+  c.b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
+  await settled();
+  c.b.post({ type: "restoreDraft", text: "not yet" });
+  assert.equal(c.send.title, "Send");
+  c.send.dispatchEvent({ type: "click", detail: 1 });
+  await tick();
+  assert.equal(c.sent("session.message"), 1, "a press on Stop sent the draft");
+  c.press(c.send);
+  await tick();
+  assert.equal(c.sent("session.message"), 1, "a press right after it sent the draft");
+  c.read();
+  c.press(c.send);
+  await settled();
+  assert.equal(c.sent("session.message"), 2);
+  assert.equal(c.send.title, "Stop");
+  // The person's own typing turns it: they know what it says.
+  const input = c.b.elementById("input");
+  const type = (text) => {
+    input.value = text;
+    input.dispatchEvent({ type: "input" });
+  };
+  type("more");
+  assert.equal(c.send.title, "Send");
+  c.press(c.send);
+  await settled();
+  assert.equal(c.sent("session.interject"), 1);
+  c.press(c.send);
+  await tick();
+  assert.equal(c.last("$/cancelRequest"), undefined, "the second half of a double click stopped the turn");
+  c.b.elementById("input").dispatchEvent({ type: "keydown", key: "Enter" });
+  await tick();
+  assert.equal(c.last("$/cancelRequest"), undefined, "Enter pressed twice stopped the turn");
+  c.read();
+  c.press(c.send);
+  await tick();
+  assert.ok(c.last("$/cancelRequest"));
+});
+
+test("a question that leaves gives the person's words and keys back to the message field", async () => {
+  const c = await page();
+  const input = c.b.elementById("input");
+  c.b.elementById("composer").appendChild(input);
+  input.tagName = "TEXTAREA"; // the test page knows ids, not what they are
+  await c.turn();
+  const own = () => c.root.querySelector(".sg-own input");
+  const takeBack = (id) => c.b.deliver({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id } });
+  c.ask("q-1", question(["A", "B"], "First?"), "question/ask");
+  c.ask("q-2", question(["C", "D"], "Second?"), "question/ask");
+  await settled();
+  own().focus();
+  own().value = "neither of 1";
+  takeBack("q-1");
+  await settled();
+  assert.match(c.text(), /Second\?/);
+  assert.ok(c.doc.activeElement === input, "the next question took the keys of a person who types");
+  assert.equal(input.value, "neither of 1", "what was typed is lost");
+  c.read();
+  input.dispatchEvent({ type: "keydown", key: "1" });
+  await tick();
+  assert.equal(c.reply("q-2"), null, "the next letter answered a question nobody had read");
+
+  // A message that waits to be sent is not written over.
+  own().focus();
+  own().value = "other words";
+  takeBack("q-2");
+  await settled();
+  assert.ok(c.doc.activeElement === input);
+  assert.equal(input.value, "neither of 1");
+  assert.equal(c.stage(), "work");
+
+  // Enter that was to answer sends no message.
+  input.value = "";
+  c.ask("q-3", question(["A", "B"]), "question/ask");
+  await settled();
+  own().focus();
+  own().value = "yes";
+  takeBack("q-3");
+  await settled();
+  input.dispatchEvent({ type: "keydown", key: "Enter" });
+  await tick();
+  assert.equal(input.value, "yes", "the answer went out as a message");
 });
 
 test("a question of another chat is not drawn over this one", async () => {
@@ -278,11 +491,58 @@ test("a running workflow shows its stage in Работа", async () => {
   assert.equal(c.stage(), "work");
   assert.equal(c.root.querySelector(".sg-now").textContent, "release: check");
   assert.match(c.text(), /1 из 2/);
-  c.button("Стоп").click();
+  assert.equal(c.send.title, "Остановить", "nothing on the page stops a workflow");
+  c.read();
+  c.press(c.send);
   await tick();
   assert.equal(c.last("$/cancelRequest").params.id, run.id);
   await c.fail(run, "context canceled");
   assert.equal(c.stage(), null, "the workflow is over and the strip still says it runs");
+  assert.notEqual(c.send.title, "Остановить");
+});
+
+test("a workflow is drawn in the chat it was started in, over what stopped before it", async () => {
+  const c = await page();
+  await c.fail(await c.turn(), "boom");
+  assert.equal(c.stage(), "error");
+  dispatch(c.b, { type: "slashCommand", cmd: "/workflow", arg: "release" });
+  await tick();
+  const run = c.last("workflow.run");
+  const at = (stage_id, phase = "start") => c.b.deliver({ jsonrpc: "2.0", method: "workflow/stage_" + phase, params: { name: "release", stage_id } });
+  at("build");
+  await settled();
+  assert.equal(c.stage(), "work", "what stopped before stands over what runs");
+  assert.equal(c.button("Continue"), undefined);
+
+  await openChat(c.b, "s-2");
+  at("build", "done");
+  at("check");
+  await settled();
+  assert.equal(c.stage(), null, "another chat says it works");
+  assert.equal(c.b.inbound.filter((m) => m.type === "workflowStage").length, 1, "its stages are drawn in another chat");
+  assert.notEqual(c.send.title, "Stop", "Stop that stops nothing");
+
+  const failed = [{ role: "user", text: "do it", turn_id: "t-s-1" }, { role: "assistant", turn_id: "t-s-1", segments: [{ kind: "notice", notice_kind: "error", text: "boom" }] }];
+  await openChat(c.b, "s-1", { ui_messages: failed });
+  assert.equal(c.stage(), "work");
+  assert.equal(c.root.querySelector(".sg-now").textContent, "release: check");
+  assert.match(c.text(), /1 of 2/, "the stages it went through meanwhile are lost");
+  assert.equal(c.send.title, "Stop");
+  c.read();
+  c.press(c.send);
+  await tick();
+  assert.equal(c.last("$/cancelRequest").params.id, run.id);
+});
+
+test("a skill started by a command is stopped by the same button", async () => {
+  const c = await page();
+  dispatch(c.b, { type: "slashCommand", cmd: "/lint", arg: "" });
+  await tick();
+  assert.equal(c.root.querySelector(".sg-now")?.textContent, "lint");
+  c.read();
+  c.press(c.send);
+  await tick();
+  assert.equal(c.last("$/cancelRequest").params.id, c.last("skill.invoke").id);
 });
 
 // ---- what stopped, and going on ------------------------------------------------------
@@ -296,6 +556,7 @@ test("Continue sends resume with the turn's id", async () => {
   assert.match(c.root.querySelector(".sg-more").textContent, /10\.0\.0\.1/);
   const echoes = () => c.b.inbound.filter((m) => m.type === "userEcho").length;
   const before = echoes();
+  c.read();
   c.button("Continue").click();
   await tick();
   const again = c.last("session.message");
@@ -311,6 +572,45 @@ test("Continue sends resume with the turn's id", async () => {
   await c.fail(again, 'resume "t-s-1": the run finished; there is nothing to resume');
   assert.equal(c.stage(), "error");
   assert.equal(c.button("Continue"), undefined);
+});
+
+test("a refusal that passes leaves Continue where it was", async () => {
+  const c = await page();
+  await c.fail(await c.turn(), "boom");
+  c.read();
+  c.press(c.button("Continue"));
+  await tick();
+  await c.fail(c.last("session.message"), "session is busy");
+  assert.equal(c.stage(), "error");
+  assert.match(c.text(), /Try again/);
+  assert.match(c.root.querySelector(".sg-more").textContent, /session is busy/);
+  c.read();
+  c.press(c.button("Continue"));
+  await tick();
+  assert.equal(c.last("session.message").params.resume, "t-s-1");
+  await c.fail(c.last("session.message"), 'resume "t-s-1": the run finished; there is nothing to resume');
+  assert.equal(c.button("Continue"), undefined);
+});
+
+test("a message that was refused takes nothing from the turn that can go on", async () => {
+  const c = await page();
+  await c.fail(await c.turn(), "boom");
+  dispatch(c.b, sendMsg("and then"));
+  await tick();
+  await c.fail(c.last("session.message"), "session is busy");
+  assert.ok(c.button("Continue"));
+});
+
+test("a refusal that names no turn does not outlive the chat's next reading", async () => {
+  const c = await page();
+  dispatch(c.b, sendMsg("hello"));
+  await tick();
+  await c.fail(c.last("session.message"), "session is busy");
+  await openChat(c.b, "s-2");
+  await openChat(c.b, "s-1", {
+    ui_messages: [{ role: "user", text: "hello", turn_id: "t1" }, { role: "assistant", turn_id: "t1", segments: [{ kind: "text", text: "Hi." }] }],
+  });
+  assert.equal(c.stage(), null);
 });
 
 test("a turn the person stopped is not an error", async () => {
@@ -336,6 +636,7 @@ test("a reopened chat goes on only with its own last turn", async () => {
   const broken = await open("t9", [user("t9"), said("t9")]);
   assert.equal(broken.stage(), "error");
   assert.match(broken.text(), /broke off/);
+  broken.read();
   broken.button("Continue").click();
   await tick();
   assert.equal(broken.last("session.message").params.resume, "t9");
@@ -369,6 +670,7 @@ test("an error stays with its chat, and lets the person at the edits", async () 
   });
   assert.equal(c.stage(), "error");
   assert.ok(c.button("Continue"));
+  c.read();
   c.button("To the edits").click();
   assert.equal(c.stage(), "edits");
 
@@ -399,6 +701,7 @@ test("the edits: counted, listed, settled one by one or together", async () => {
   assert.equal(c.stage(), "edits");
   assert.match(c.text(), /2 files changed/);
   assert.match(c.root.querySelector(".sg-stats").textContent, /\+3.*1/);
+  c.read();
   c.root.querySelector(".sg-fold").click();
   assert.equal(c.all(".sg-file").length, 2);
   // The keys of the list work as they did in the bar.
@@ -412,10 +715,12 @@ test("the edits: counted, listed, settled one by one or together", async () => {
   await settled();
   assert.match(c.text(), /1 file changed/);
 
+  c.read();
   c.button("Discard").click();
   assert.equal(c.last("session.discard_pending"), undefined, "everything went at one press");
   c.doc.body.dispatchEvent({ type: "keydown", key: "Enter" });
   assert.equal(c.b.sent.filter((m) => m.method === "session.apply_pending").length, 1, "Enter applied edits that are out of sight");
+  c.read();
   c.button("Discard").click();
   await tick();
   assert.equal(c.last("session.discard_pending").params.paths, undefined);
@@ -423,6 +728,7 @@ test("the edits: counted, listed, settled one by one or together", async () => {
 
 test("a file that changed on the disk is named, and the rest still wait", async () => {
   const c = await withEdits();
+  c.read();
   c.button("Apply").click();
   await tick();
   const all = c.last("session.apply_pending");
@@ -430,6 +736,7 @@ test("a file that changed on the disk is named, and the rest still wait", async 
   assert.equal(c.stage(), "edits");
   assert.match(c.root.querySelector(".sg-warn").textContent, /a\.txt/);
   assert.match(c.text(), /2 files changed/);
+  c.read();
   c.button("Apply the rest").click();
   await tick();
   const rest = c.last("session.apply_pending");

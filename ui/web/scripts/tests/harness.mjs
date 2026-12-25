@@ -38,6 +38,7 @@ export const WIRE_MIN = Number(/\n\s*MIN_PROTOCOL_VERSION: (\d+)/.exec(wireSrc)[
 export function loadBundle(opts = {}) {
   const src = fs.readFileSync(path.join(root, "static", "web.bundle.js"), "utf8");
 
+  let ahead = 0;
   const sent = [];
   const inbound = [];
   const sockets = [];
@@ -289,7 +290,11 @@ export function loadBundle(opts = {}) {
     URLSearchParams,
     TextEncoder,
     crypto: { randomUUID: () => "test-uuid" },
-    Date,
+    Date: class extends Date {
+      static now() {
+        return super.now() + ahead;
+      }
+    },
     Math,
     JSON,
     Promise,
@@ -398,6 +403,8 @@ export function loadBundle(opts = {}) {
     sent,
     inbound,
     body: sandbox.document.body,
+    /** The page's clock goes on by a second: what is on screen has been there long enough to be read. */
+    read: () => (ahead += 1000),
     /** The window has its new width and has not told of it yet. */
     resizedUntold: (innerWidth) => {
       sandbox.innerWidth = innerWidth;

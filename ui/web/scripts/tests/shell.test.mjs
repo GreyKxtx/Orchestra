@@ -722,6 +722,7 @@ test("the review list's keys are not pressed from beside the chat, nor under wha
     ops: [{ op: "file.write_atomic", path: "a.go" }], diff: [{ path: "a.go", before: "", after: "a" }], applied: false } } });
   await tick();
   b.elementById("pending-toggle-btn").click();
+  b.read();
   const count = () => b.sent.filter((m) => /session\.(apply|discard)_pending/.test(m.method)).length;
   panel.open("one");
   const menuButton = b.elementById("project-rail").appendChild(doc.createElement("button"));

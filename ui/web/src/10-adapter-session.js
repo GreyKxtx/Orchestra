@@ -11,7 +11,7 @@
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
-   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, sessionId: string, stopped: boolean} | null}>}
+   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -536,7 +536,8 @@
       toRenderer(msg);
     }
     st.untold.delete(sessionId);
-    if (view && !running) {
+    const commanded = commandRunsIn(projectId, sessionId);
+    if (view && !running && !commanded) {
       const halt = haltOf(st, sessionId, view);
       if (halt) st.halts.set(sessionId, halt);
       else st.halts.delete(sessionId);
@@ -553,6 +554,7 @@
     if (!running) {
       toRenderer({ type: "turnComplete", ok: true });
     }
+    postCommandRun(projectId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -731,10 +733,26 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
-   *   canResume: the core has a checkpoint to go on from
+   *   canResume: the core has a checkpoint to go on from;
+   *   refused: why it did not go on just now, though it can
    */
+
+  /** What the core says of a turn it will never go on with. Any other refusal passes. */
+  const NEVER_RESUMES = /no checkpoint|nothing to resume|belongs to session/i;
+
+  /**
+   * What stands after the core refused to begin a turn at all.
+   * @param {TurnHalt | undefined} before why the chat's last turn stopped
+   * @param {string} resume the turn that was to go on, "" for a message
+   * @param {string} message @returns {TurnHalt}
+   */
+  function haltAfterRefusal(before, resume, message) {
+    if (resume && NEVER_RESUMES.test(message)) return { turnId: resume, raw: message, interrupted: false, canResume: false };
+    if (before && resume) return { ...before, refused: message };
+    return before || { turnId: "", raw: message, interrupted: false, canResume: false };
+  }
 
   /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
   function noteHalt(projectId, sessionId, halt) {
@@ -747,6 +765,25 @@
   /** @param {string} projectId @param {string} sessionId */
   function postHalt(projectId, sessionId) {
     toRenderer({ type: "turnHalt", sessionId, halt: projectState(projectId).halts.get(sessionId) || null });
+  }
+
+  /** Whether a workflow or a skill goes on that was started in this chat. @param {string} projectId @param {string} sessionId */
+  function commandRunsIn(projectId, sessionId) {
+    const run = peekProjectState(projectId)?.commandRun;
+    return Boolean(run) && run.sessionId === sessionId;
+  }
+
+  /**
+   * Tell the chat on screen of the run started in it, with the stages it has
+   * been through; or that there is none.
+   * @param {string} projectId
+   */
+  function postCommandRun(projectId) {
+    const st = projectState(projectId);
+    if (!sessionOnScreen(projectId, st.sessionId)) return;
+    const run = commandRunsIn(projectId, st.sessionId) ? st.commandRun : null;
+    toRenderer({ type: "commandRun", run: run && { name: run.name } });
+    (run ? run.stages : []).forEach((m) => toRenderer(m));
   }
 
   /** @param {any} st @param {any} started a session.start answer */
@@ -771,7 +808,7 @@
     // Another window may have gone on with the turn since, to its end.
     const stands = (end && end.kind === "error") || last.role === "user";
     const seen = st.halts.get(sessionId);
-    if (seen && (!seen.turnId || (seen.turnId === last.turn_id && stands))) return seen;
+    if (seen && seen.turnId === last.turn_id && stands) return seen;
     const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     if (end && end.kind === "error") {
       return { turnId: last.turn_id, raw: end.text, interrupted: false, canResume };
@@ -1065,14 +1102,9 @@
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
       if (failed && err && err.rpcCode !== undefined) {
-        noteHalt(projectId, sessionId, {
-          // The core has the turn once it has named it. A refusal to go on
-          // names none, and is not offered again.
-          turnId: record.turnId,
-          raw: message,
-          interrupted: false,
-          canResume: record.turnId !== "",
-        });
+        // The core has the turn once it has named it.
+        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: true };
+        noteHalt(projectId, sessionId, record.turnId ? began : haltAfterRefusal(haltedBefore, resume, message));
       } else if (failed && haltedBefore) {
         // The connection went before the turn was there again.
         noteHalt(projectId, sessionId, haltedBefore);

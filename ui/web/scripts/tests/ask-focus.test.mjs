@@ -69,6 +69,24 @@ test("a question takes the focus only when nobody is typing", () => {
   assert.ok(c.$("overlay-options").contains(c.document.activeElement), "it does not take the focus when it may");
 });
 
+test("a question that leaves gives the person's words and keys back to the message field", () => {
+  const c = editorChat();
+  const input = c.$("input");
+  c.$("composer").appendChild(input);
+  input.tagName = c.$("overlay-input").tagName = "TEXTAREA"; // the test page knows ids, not what they are
+  c.$("overlay").appendChild(c.$("overlay-input"));
+  c.hear({ type: "questionAsk", askId: 1, questions: [{ question: "Why?" }] });
+  c.$("overlay-input").focus();
+  c.$("overlay-input").value = "because";
+  c.hear({ type: "asksDropped" });
+  c.hear(which(2));
+  assert.ok(c.document.activeElement === input, "the next question took the keys");
+  assert.equal(input.value, "because");
+  c.pass(1000);
+  c.key(input, { key: "1" });
+  assert.deepEqual(c.sent.filter((m) => m.type === "questionReply"), []);
+});
+
 test("a press meant for one question does not answer the next", () => {
   const c = editorChat();
   c.hear({ type: "permissionRequest", askId: 1, request: { tool: "bash", kind: "exec", description: "ls" } });

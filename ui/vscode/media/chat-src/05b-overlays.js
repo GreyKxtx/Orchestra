@@ -9,21 +9,52 @@
    * The web page's strip over the message field, which says in one place what
    * the card, the line under the chat, the checklist and the bar of edits say
    * here. draw: what it shows has changed; first: what takes the focus of a
-   * question; place: the element it stands in; reviewing: whether it lists the
-   * edits now.
-   * @type {null | {draw: () => void, first: () => any, place: any, reviewing: () => boolean}}
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
    */
   let stageView = null;
 
   /** How long a question that has just come takes no answer: the press may be for the one before it. */
   const ASK_HOLD_MS = 400;
 
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
   /** Whether an answer given now is for the question on screen. */
   function askHeard() {
     return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
   }
 
-  function hideOverlay() {
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing go to the message field, unless a message waits there, and so do
+   * their keys: left where the question was, the next letter would answer the
+   * question that comes after it.
+   */
+  function giveWordsBack() {
+    if (!askState || !inputEl) return;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    if (!field) return;
+    const words = String(field.value || "").trim();
+    if (words && !inputEl.value.trim()) {
+      inputEl.value = words;
+      wordsCameAt = Date.now();
+      autoGrow();
+      updateBusyUi();
+    }
+    if (field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {boolean} [answered] by the person, and not taken back or replaced */
+  function hideOverlay(answered) {
+    if (!answered) giveWordsBack();
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
@@ -65,7 +96,7 @@
   function answerPermission(choice) {
     if (!askHeard() || askState.kind !== "permission") return;
     const askId = askState.askId;
-    hideOverlay();
+    hideOverlay(true);
     host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
   }
 
@@ -115,7 +146,7 @@
     const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
       const { answers = [], askId } = askState || {};
-      hideOverlay();
+      hideOverlay(true);
       host.postMessage({ type: "questionReply", answers, askId });
       return;
     }

@@ -831,8 +831,12 @@
   async function sendRun(conn, method, params) {
     const st = projectState(conn.projectId);
     const call = conn.sendCancellable(method, params);
-    const run = { id: call.id, sessionId: st.sessionId, stopped: false };
+    const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
     st.commandRun = run;
+    // The person goes on past what stopped the last turn.
+    noteHalt(conn.projectId, run.sessionId, null);
+    postCommandRun(conn.projectId);
+    renderProjects();
     try {
       return (await call.done) || {};
     } catch (err) {
@@ -840,7 +844,7 @@
     } finally {
       if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
-      if (conn.projectId === currentProjectId) toRenderer({ type: "workflowOver" });
+      postCommandRun(conn.projectId);
       renderProjects();
     }
   }

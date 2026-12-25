@@ -595,8 +595,11 @@
         }
         break;
       }
-      case "workflowOver":
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
         setWorkflow("", false);
+        updateBusyUi();
         break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");

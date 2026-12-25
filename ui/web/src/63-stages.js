@@ -57,18 +57,65 @@
     wrap.insertBefore(said, field);
     wrap.dataset.stages = "";
 
-    // When the strip's buttons were last moved: the side panel opens, the window
-    // or the field changes its size. "Allow always" may come to stand where
-    // "Deny" was aimed at, so a press takes effect only on what stood still.
-    let movedAt = 0;
-    if (typeof ResizeObserver === "function") {
-      const moves = new ResizeObserver(() => (movedAt = Date.now()));
-      moves.observe(root);
-      moves.observe(field);
+    // ---- what a press can hit --------------------------------------------------
+    //
+    // The strip changes under the person's hand: the work ends and "Apply" comes
+    // up, the menu closes and "Allow always" stands where "Deny" was. A press is
+    // for what the person saw, so a button takes one only when it has stood at
+    // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
+    // it goes down, a key's when it presses.
+
+    /** What each button said, where, and since when. @type {WeakMap<any, {says: string, at: string, since: number}>} */
+    const stood = new WeakMap();
+    /** @type {{button: any, says: string, heard: boolean} | null} */
+    let down = null;
+    /** When the body was last drawn anew or the list of files changed: the list's keys wait too. */
+    let changedAt = 0;
+
+    /** What runs now is said on a button that does the same whatever it says. */
+    const sayOf = (b) => (b.hidden ? "hidden" : b.classList.contains("sg-now") ? "" : b.textContent + "|" + (b.getAttribute("aria-label") || ""));
+
+    /** Where a button stands; the person's own scrolling moves nothing. */
+    function placeOf(b) {
+      const r = b.getBoundingClientRect();
+      let scrolled = 0;
+      for (let n = b.parentNode; n && n !== root; n = n.parentNode) scrolled += n.scrollTop || 0;
+      return [r.left, b.classList.contains("sg-now") ? r.left : r.right, r.top + scrolled].map(Math.round).join(" ");
     }
+
+    /** Note what the buttons say, and where they stand when `places`: that costs a layout. */
+    function look(places) {
+      for (const b of root.querySelectorAll("button")) {
+        const was = stood.get(b);
+        const says = sayOf(b);
+        const at = places ? placeOf(b) : was?.at || "";
+        const same = was && was.says === says && (!was.at || was.at === at);
+        stood.set(b, { says, at, since: same ? was.since : Date.now() });
+      }
+    }
+
+    /** Whether a press now is for this button as it is. */
+    function stands(b) {
+      look(true);
+      return Date.now() - (stood.get(b)?.since ?? Infinity) >= ASK_HOLD_MS;
+    }
+
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest?.("button");
+      down = b ? { button: b, says: sayOf(b), heard: stands(b) } : null;
+    }, true);
     root.addEventListener("click", (e) => {
-      // A key presses the button it is on, wherever that is.
-      if ((stage !== "ask" && stage !== "plan") || !e.detail || Date.now() - movedAt >= ASK_HOLD_MS) return;
+      const b = e.target.closest?.("button");
+      const press = down;
+      down = null;
+      if (!b) return;
+      const heard = e.detail && press ? press.heard && press.button === b && press.says === sayOf(b) : stands(b);
+      if (heard) {
+        // The second half of a double click is not a second answer.
+        const was = stood.get(b);
+        if (was) was.since = Date.now();
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
     }, true);
@@ -97,7 +144,7 @@
       return {
         ask: askState,
         error: haltRead ? null : halt,
-        running: busy || Boolean(workflowActiveName),
+        running: busy || Boolean(commandRun),
         edits: editCount(),
       };
     }
@@ -305,7 +352,7 @@
       const row = Array.from(toolBlocks.values()).filter((b) => b.isConnected && b.classList?.contains("running")).pop();
       const name = row?.querySelector(".tr-name")?.textContent;
       if (name) return (name + " " + (row.querySelector(".tr-detail")?.textContent || "")).trim();
-      return busyStatusText || i18n("turn.working");
+      return (!busy && commandRun?.name) || busyStatusText || i18n("turn.working");
     }
 
     function clockText() {
@@ -334,10 +381,11 @@
         listOpen = !listOpen;
         draw();
       });
-      const stop = button("", i18n("stage.stop"), () => host.postMessage({ type: "cancelTurn" }));
-      row.append(sign, now, meta, clock, fold, acts(stop));
+      // Stop is the message field's own button: were it here too, the next stage
+      // would put "Apply" or "Allow" under a press meant for it.
+      row.append(sign, now, meta, clock, fold);
       const list = checklist([], i18n("todos.aria"));
-      work = { now, meta, clock, fold, stop, list };
+      work = { now, meta, clock, fold, list };
       const box = document.createDocumentFragment();
       box.append(row, list);
       return box;
@@ -362,10 +410,11 @@
     function drawHalt() {
       const box = document.createDocumentFragment();
       box.append(el("p", "sg-q", haltReason(halt)));
-      if (halt.raw) {
+      const words = [halt.raw, halt.refused].filter(Boolean).join("\n");
+      if (words) {
         const more = el("details", "sg-more");
         const pre = el("pre", "sg-cmd");
-        pre.append(el("code", "", halt.raw));
+        pre.append(el("code", "", words));
         more.append(el("summary", "", i18n("stage.details")), pre);
         box.append(more);
       }
@@ -373,8 +422,9 @@
       const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
       const goes = halt.canResume && !elsewhere;
       const foot = el("div", "sg-row");
+      const what = !halt.canResume ? "stage.write_to_go_on" : elsewhere ? "stage.wait_other" : halt.refused ? "stage.try_again" : "stage.goes_on_from";
       foot.append(
-        el("span", "sg-dim", i18n(!halt.canResume ? "stage.write_to_go_on" : elsewhere ? "stage.wait_other" : "stage.goes_on_from")),
+        el("span", "sg-dim", i18n(what)),
         acts(
           editCount()
             ? button("", i18n("stage.to_edits"), () => {
@@ -548,12 +598,14 @@
     /** @type {string | null} */
     let stage = null;
     let ticker = 0;
+    let watcher = 0;
+    let filesShown = "";
 
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 
@@ -589,6 +641,7 @@
         const held = root.contains(document.activeElement);
         const wasStage = root.dataset.stage;
         shown = key;
+        changedAt = Date.now();
         work = edits = null;
         body.replaceChildren(...(stage ? [drawBody()] : []));
         root.hidden = !stage;
@@ -611,16 +664,31 @@
         ticker = 0;
         flowSince = 0;
       }
+      if (stage && !watcher) {
+        // Nothing tells of a move that changes no size: the menu slides away
+        // beside a wide window, the page beside the chat closes.
+        watcher = setInterval(() => look(true), 100);
+        watcher?.unref?.();
+      } else if (!stage && watcher) {
+        clearInterval(watcher);
+        watcher = 0;
+      }
       if (!stage) return;
       drawLine(stage);
       if (work) updateWork();
-      if (edits) updateEdits();
+      if (edits) {
+        updateEdits();
+        const files = pendingState.diff.map((d) => d.path).join("\n");
+        if (files !== filesShown) changedAt = Date.now();
+        filesShown = files;
+      }
       const count = body.querySelector("#sg-count");
       if (count) {
         const parts = askState.questions.length > 1 ? [i18n("stage.x_of_y", { x: askState.index + 1, y: askState.questions.length })] : [];
         if (waiting > 1) parts.push(i18n("stage.more_wait", { n: waiting - 1 }));
         put(count, "textContent", parts.join(" · "));
       }
+      look(false);
     }
 
     function draw() {
@@ -653,7 +721,9 @@
       draw();
     });
 
-    stageView = { draw, first, place: root, reviewing: () => stage === "edits" && !confirming };
+    const reviewing = () => stage === "edits" && !confirming && Date.now() - changedAt >= ASK_HOLD_MS;
+    const own = () => body.querySelector(".sg-own input");
+    stageView = { draw, first, own, place: root, reviewing };
     return { render, draw };
   }
 

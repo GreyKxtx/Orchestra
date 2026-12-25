@@ -711,7 +711,6 @@
       "stage.mend": "Correct",
       "stage.start": "Start",
       "stage.plan_what": "What to change in the plan",
-      "stage.stop": "Stop",
       "stage.show_steps": "Show the tasks",
       "stage.hide_steps": "Hide the tasks",
       "stage.step.done": "done",
@@ -727,6 +726,7 @@
       "stage.continue": "Continue",
       "stage.to_edits": "To the edits",
       "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.try_again": "It could not go on just now. Try again.",
       "stage.write_to_go_on": "Send a message to go on.",
       "stage.wait_other": "Another chat is working. This one can go on after it.",
       "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
@@ -2199,7 +2199,6 @@
       "stage.mend": "Поправить",
       "stage.start": "Начать",
       "stage.plan_what": "Что изменить в плане",
-      "stage.stop": "Стоп",
       "stage.show_steps": "Показать дела",
       "stage.hide_steps": "Скрыть дела",
       "stage.step.done": "сделано",
@@ -2217,6 +2216,7 @@
       "stage.continue": "Продолжить",
       "stage.to_edits": "К правкам",
       "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.try_again": "Сейчас продолжить не вышло. Попробуйте ещё раз.",
       "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
       "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
       "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
@@ -3629,6 +3629,13 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -6237,21 +6244,52 @@
    * The web page's strip over the message field, which says in one place what
    * the card, the line under the chat, the checklist and the bar of edits say
    * here. draw: what it shows has changed; first: what takes the focus of a
-   * question; place: the element it stands in; reviewing: whether it lists the
-   * edits now.
-   * @type {null | {draw: () => void, first: () => any, place: any, reviewing: () => boolean}}
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
    */
   let stageView = null;
 
   /** How long a question that has just come takes no answer: the press may be for the one before it. */
   const ASK_HOLD_MS = 400;
 
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
   /** Whether an answer given now is for the question on screen. */
   function askHeard() {
     return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
   }
 
-  function hideOverlay() {
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing go to the message field, unless a message waits there, and so do
+   * their keys: left where the question was, the next letter would answer the
+   * question that comes after it.
+   */
+  function giveWordsBack() {
+    if (!askState || !inputEl) return;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    if (!field) return;
+    const words = String(field.value || "").trim();
+    if (words && !inputEl.value.trim()) {
+      inputEl.value = words;
+      wordsCameAt = Date.now();
+      autoGrow();
+      updateBusyUi();
+    }
+    if (field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {boolean} [answered] by the person, and not taken back or replaced */
+  function hideOverlay(answered) {
+    if (!answered) giveWordsBack();
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
@@ -6293,7 +6331,7 @@
   function answerPermission(choice) {
     if (!askHeard() || askState.kind !== "permission") return;
     const askId = askState.askId;
-    hideOverlay();
+    hideOverlay(true);
     host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
   }
 
@@ -6343,7 +6381,7 @@
     const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
       const { answers = [], askId } = askState || {};
-      hideOverlay();
+      hideOverlay(true);
       host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
@@ -6581,7 +6619,8 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
       sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
@@ -11094,11 +11133,20 @@
     return Boolean(inputEl?.value.trim()) || files.length > 0;
   }
 
+  /**
+   * Whether the field's button is Stop: while a turn or a command's run goes on
+   * over an empty composer. With something typed it sends, and the host hands
+   * the message to the running turn (or queues it for the next one) instead of
+   * the work being thrown away.
+   */
+  function composerStops() {
+    return (busy || Boolean(commandRun)) && !composerHasDraft();
+  }
+
   function send() {
-    // While a turn runs, an empty composer's button is Stop. With something
-    // typed it sends, and the host hands the message to the running turn (or
-    // queues it for the next one) instead of the work being thrown away.
-    if (busy && !composerHasDraft()) {
+    if (composerStops()) {
+      // Enter pressed twice sends once, and stops nothing.
+      if (Date.now() - sendFacedAt < ASK_HOLD_MS) return;
       host.postMessage({ type: "cancelTurn" });
       return;
     }
@@ -11394,7 +11442,18 @@
     showCostPopover(!costPopoverOpen);
   });
 
-  sendBtn?.addEventListener("click", send);
+  // One button is Send and Stop by turns, at one place. A press is for what it
+  // said when it went down, if it had said it long enough to be read: a turn
+  // that ends under the finger must not send the draft.
+  const sendFace = () => ({ stops: composerStops(), heard: Date.now() - sendFacedAt >= ASK_HOLD_MS });
+  /** @type {null | {stops: boolean, heard: boolean}} */
+  let sendPress = null;
+  sendBtn?.addEventListener("pointerdown", () => (sendPress = sendFace()));
+  sendBtn?.addEventListener("click", (ev) => {
+    const press = (ev.detail && sendPress) || sendFace();
+    sendPress = null;
+    if (press.heard && press.stops === composerStops()) send();
+  });
   inputEl?.addEventListener("keydown", (e) => {
     if (paletteMode && paletteItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
       e.preventDefault();
@@ -11414,6 +11473,8 @@
         applyPaletteItem(paletteIndex);
         return;
       }
+      // The Enter was for the question that has just left (giveWordsBack).
+      if (Date.now() - wordsCameAt < ASK_HOLD_MS) return;
       send();
     }
     if (e.key === "Escape") {
@@ -11423,8 +11484,11 @@
   inputEl?.addEventListener("input", () => {
     autoGrow();
     onInputPalette();
-    // The button is Stop over an empty composer and Send over a draft.
-    if (busy) updateBusyUi();
+    // The button is Stop over an empty composer and Send over a draft. Who
+    // turned it by typing knows what it says.
+    const faced = sendFacedAt;
+    updateBusyUi();
+    if (sendFacedAt !== faced) sendFacedAt = 0;
   });
 
   modeBtn?.addEventListener("click", (e) => {
@@ -12375,8 +12439,11 @@
         }
         break;
       }
-      case "workflowOver":
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
         setWorkflow("", false);
+        updateBusyUi();
         break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");

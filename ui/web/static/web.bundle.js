@@ -711,7 +711,6 @@
       "stage.mend": "Correct",
       "stage.start": "Start",
       "stage.plan_what": "What to change in the plan",
-      "stage.stop": "Stop",
       "stage.show_steps": "Show the tasks",
       "stage.hide_steps": "Hide the tasks",
       "stage.step.done": "done",
@@ -727,6 +726,7 @@
       "stage.continue": "Continue",
       "stage.to_edits": "To the edits",
       "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.try_again": "It could not go on just now. Try again.",
       "stage.write_to_go_on": "Send a message to go on.",
       "stage.wait_other": "Another chat is working. This one can go on after it.",
       "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
@@ -2199,7 +2199,6 @@
       "stage.mend": "Поправить",
       "stage.start": "Начать",
       "stage.plan_what": "Что изменить в плане",
-      "stage.stop": "Стоп",
       "stage.show_steps": "Показать дела",
       "stage.hide_steps": "Скрыть дела",
       "stage.step.done": "сделано",
@@ -2217,6 +2216,7 @@
       "stage.continue": "Продолжить",
       "stage.to_edits": "К правкам",
       "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.try_again": "Сейчас продолжить не вышло. Попробуйте ещё раз.",
       "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
       "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
       "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
@@ -6196,6 +6196,13 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -8804,21 +8811,52 @@
    * The web page's strip over the message field, which says in one place what
    * the card, the line under the chat, the checklist and the bar of edits say
    * here. draw: what it shows has changed; first: what takes the focus of a
-   * question; place: the element it stands in; reviewing: whether it lists the
-   * edits now.
-   * @type {null | {draw: () => void, first: () => any, place: any, reviewing: () => boolean}}
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
    */
   let stageView = null;
 
   /** How long a question that has just come takes no answer: the press may be for the one before it. */
   const ASK_HOLD_MS = 400;
 
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
   /** Whether an answer given now is for the question on screen. */
   function askHeard() {
     return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
   }
 
-  function hideOverlay() {
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing go to the message field, unless a message waits there, and so do
+   * their keys: left where the question was, the next letter would answer the
+   * question that comes after it.
+   */
+  function giveWordsBack() {
+    if (!askState || !inputEl) return;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    if (!field) return;
+    const words = String(field.value || "").trim();
+    if (words && !inputEl.value.trim()) {
+      inputEl.value = words;
+      wordsCameAt = Date.now();
+      autoGrow();
+      updateBusyUi();
+    }
+    if (field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {boolean} [answered] by the person, and not taken back or replaced */
+  function hideOverlay(answered) {
+    if (!answered) giveWordsBack();
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
@@ -8860,7 +8898,7 @@
   function answerPermission(choice) {
     if (!askHeard() || askState.kind !== "permission") return;
     const askId = askState.askId;
-    hideOverlay();
+    hideOverlay(true);
     host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
   }
 
@@ -8910,7 +8948,7 @@
     const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
       const { answers = [], askId } = askState || {};
-      hideOverlay();
+      hideOverlay(true);
       host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
@@ -9148,7 +9186,8 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
       sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
@@ -13661,11 +13700,20 @@
     return Boolean(inputEl?.value.trim()) || files.length > 0;
   }
 
+  /**
+   * Whether the field's button is Stop: while a turn or a command's run goes on
+   * over an empty composer. With something typed it sends, and the host hands
+   * the message to the running turn (or queues it for the next one) instead of
+   * the work being thrown away.
+   */
+  function composerStops() {
+    return (busy || Boolean(commandRun)) && !composerHasDraft();
+  }
+
   function send() {
-    // While a turn runs, an empty composer's button is Stop. With something
-    // typed it sends, and the host hands the message to the running turn (or
-    // queues it for the next one) instead of the work being thrown away.
-    if (busy && !composerHasDraft()) {
+    if (composerStops()) {
+      // Enter pressed twice sends once, and stops nothing.
+      if (Date.now() - sendFacedAt < ASK_HOLD_MS) return;
       host.postMessage({ type: "cancelTurn" });
       return;
     }
@@ -13961,7 +14009,18 @@
     showCostPopover(!costPopoverOpen);
   });
 
-  sendBtn?.addEventListener("click", send);
+  // One button is Send and Stop by turns, at one place. A press is for what it
+  // said when it went down, if it had said it long enough to be read: a turn
+  // that ends under the finger must not send the draft.
+  const sendFace = () => ({ stops: composerStops(), heard: Date.now() - sendFacedAt >= ASK_HOLD_MS });
+  /** @type {null | {stops: boolean, heard: boolean}} */
+  let sendPress = null;
+  sendBtn?.addEventListener("pointerdown", () => (sendPress = sendFace()));
+  sendBtn?.addEventListener("click", (ev) => {
+    const press = (ev.detail && sendPress) || sendFace();
+    sendPress = null;
+    if (press.heard && press.stops === composerStops()) send();
+  });
   inputEl?.addEventListener("keydown", (e) => {
     if (paletteMode && paletteItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
       e.preventDefault();
@@ -13981,6 +14040,8 @@
         applyPaletteItem(paletteIndex);
         return;
       }
+      // The Enter was for the question that has just left (giveWordsBack).
+      if (Date.now() - wordsCameAt < ASK_HOLD_MS) return;
       send();
     }
     if (e.key === "Escape") {
@@ -13990,8 +14051,11 @@
   inputEl?.addEventListener("input", () => {
     autoGrow();
     onInputPalette();
-    // The button is Stop over an empty composer and Send over a draft.
-    if (busy) updateBusyUi();
+    // The button is Stop over an empty composer and Send over a draft. Who
+    // turned it by typing knows what it says.
+    const faced = sendFacedAt;
+    updateBusyUi();
+    if (sendFacedAt !== faced) sendFacedAt = 0;
   });
 
   modeBtn?.addEventListener("click", (e) => {
@@ -14942,8 +15006,11 @@
         }
         break;
       }
-      case "workflowOver":
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
         setWorkflow("", false);
+        updateBusyUi();
         break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
@@ -15266,7 +15333,7 @@
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
-   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, sessionId: string, stopped: boolean} | null}>}
+   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -15791,7 +15858,8 @@
       toRenderer(msg);
     }
     st.untold.delete(sessionId);
-    if (view && !running) {
+    const commanded = commandRunsIn(projectId, sessionId);
+    if (view && !running && !commanded) {
       const halt = haltOf(st, sessionId, view);
       if (halt) st.halts.set(sessionId, halt);
       else st.halts.delete(sessionId);
@@ -15808,6 +15876,7 @@
     if (!running) {
       toRenderer({ type: "turnComplete", ok: true });
     }
+    postCommandRun(projectId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -15986,10 +16055,26 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
-   *   canResume: the core has a checkpoint to go on from
+   *   canResume: the core has a checkpoint to go on from;
+   *   refused: why it did not go on just now, though it can
    */
+
+  /** What the core says of a turn it will never go on with. Any other refusal passes. */
+  const NEVER_RESUMES = /no checkpoint|nothing to resume|belongs to session/i;
+
+  /**
+   * What stands after the core refused to begin a turn at all.
+   * @param {TurnHalt | undefined} before why the chat's last turn stopped
+   * @param {string} resume the turn that was to go on, "" for a message
+   * @param {string} message @returns {TurnHalt}
+   */
+  function haltAfterRefusal(before, resume, message) {
+    if (resume && NEVER_RESUMES.test(message)) return { turnId: resume, raw: message, interrupted: false, canResume: false };
+    if (before && resume) return { ...before, refused: message };
+    return before || { turnId: "", raw: message, interrupted: false, canResume: false };
+  }
 
   /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
   function noteHalt(projectId, sessionId, halt) {
@@ -16002,6 +16087,25 @@
   /** @param {string} projectId @param {string} sessionId */
   function postHalt(projectId, sessionId) {
     toRenderer({ type: "turnHalt", sessionId, halt: projectState(projectId).halts.get(sessionId) || null });
+  }
+
+  /** Whether a workflow or a skill goes on that was started in this chat. @param {string} projectId @param {string} sessionId */
+  function commandRunsIn(projectId, sessionId) {
+    const run = peekProjectState(projectId)?.commandRun;
+    return Boolean(run) && run.sessionId === sessionId;
+  }
+
+  /**
+   * Tell the chat on screen of the run started in it, with the stages it has
+   * been through; or that there is none.
+   * @param {string} projectId
+   */
+  function postCommandRun(projectId) {
+    const st = projectState(projectId);
+    if (!sessionOnScreen(projectId, st.sessionId)) return;
+    const run = commandRunsIn(projectId, st.sessionId) ? st.commandRun : null;
+    toRenderer({ type: "commandRun", run: run && { name: run.name } });
+    (run ? run.stages : []).forEach((m) => toRenderer(m));
   }
 
   /** @param {any} st @param {any} started a session.start answer */
@@ -16026,7 +16130,7 @@
     // Another window may have gone on with the turn since, to its end.
     const stands = (end && end.kind === "error") || last.role === "user";
     const seen = st.halts.get(sessionId);
-    if (seen && (!seen.turnId || (seen.turnId === last.turn_id && stands))) return seen;
+    if (seen && seen.turnId === last.turn_id && stands) return seen;
     const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     if (end && end.kind === "error") {
       return { turnId: last.turn_id, raw: end.text, interrupted: false, canResume };
@@ -16320,14 +16424,9 @@
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
       if (failed && err && err.rpcCode !== undefined) {
-        noteHalt(projectId, sessionId, {
-          // The core has the turn once it has named it. A refusal to go on
-          // names none, and is not offered again.
-          turnId: record.turnId,
-          raw: message,
-          interrupted: false,
-          canResume: record.turnId !== "",
-        });
+        // The core has the turn once it has named it.
+        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: true };
+        noteHalt(projectId, sessionId, record.turnId ? began : haltAfterRefusal(haltedBefore, resume, message));
       } else if (failed && haltedBefore) {
         // The connection went before the turn was there again.
         noteHalt(projectId, sessionId, haltedBefore);
@@ -16579,12 +16678,13 @@
   }
 
   /**
-   * The session a notification belongs to. One that names none — a workflow's
-   * stages — is taken for the one on screen.
+   * The session a notification belongs to. One that names none is of the run a
+   * command started — a workflow's stages — and belongs to the chat that did.
    * @param {string} projectId @param {any} params
    */
   function sessionOfEvent(projectId, params) {
-    return String((params && params.session_id) || "") || projectState(projectId).sessionId;
+    const st = projectState(projectId);
+    return String((params && params.session_id) || "") || st.commandRun?.sessionId || st.sessionId;
   }
 
   /**
@@ -16698,11 +16798,10 @@
     // host ever fed it (panel.ts, onWorkflow). In the browser a workflow ran
     // with nothing on screen to say which stage it was on.
     if (msg.method === "workflow/stage_start" || msg.method === "workflow/stage_done") {
-      show({
-        type: "workflowStage",
-        phase: msg.method === "workflow/stage_start" ? "start" : "done",
-        stage: msg.params || {},
-      });
+      const stage = { type: "workflowStage", phase: msg.method === "workflow/stage_start" ? "start" : "done", stage: msg.params || {} };
+      // Kept, so the chat it was started in shows them when it is opened again.
+      projectState(projectId).commandRun?.stages.push(stage);
+      show(stage);
       return;
     }
     if (msg.method !== "agent/event") {
@@ -17880,7 +17979,7 @@
    */
   function chatStatus(projectId, s) {
     if (sessionAsks(projectId, s.id)) return "waiting";
-    if (turnRunsIn(projectId, s.id)) return "running";
+    if (turnRunsIn(projectId, s.id) || commandRunsIn(projectId, s.id)) return "running";
     return s.status || "idle";
   }
 
@@ -18529,7 +18628,7 @@
   /** The state a folded project shows. @param {any[]} chats @param {any} st */
   function projectStatusOf(chats, st) {
     if (chats.some((c) => c.status === "waiting") || st?.asks.length) return "waiting";
-    if (chats.some((c) => c.status === "running") || st?.status === "working") return "running";
+    if (chats.some((c) => c.status === "running") || st?.status === "working" || st?.commandRun) return "running";
     return "";
   }
 
@@ -23021,8 +23120,12 @@
   async function sendRun(conn, method, params) {
     const st = projectState(conn.projectId);
     const call = conn.sendCancellable(method, params);
-    const run = { id: call.id, sessionId: st.sessionId, stopped: false };
+    const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
     st.commandRun = run;
+    // The person goes on past what stopped the last turn.
+    noteHalt(conn.projectId, run.sessionId, null);
+    postCommandRun(conn.projectId);
+    renderProjects();
     try {
       return (await call.done) || {};
     } catch (err) {
@@ -23030,7 +23133,7 @@
     } finally {
       if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
-      if (conn.projectId === currentProjectId) toRenderer({ type: "workflowOver" });
+      postCommandRun(conn.projectId);
       renderProjects();
     }
   }
@@ -24202,18 +24305,65 @@
     wrap.insertBefore(said, field);
     wrap.dataset.stages = "";
 
-    // When the strip's buttons were last moved: the side panel opens, the window
-    // or the field changes its size. "Allow always" may come to stand where
-    // "Deny" was aimed at, so a press takes effect only on what stood still.
-    let movedAt = 0;
-    if (typeof ResizeObserver === "function") {
-      const moves = new ResizeObserver(() => (movedAt = Date.now()));
-      moves.observe(root);
-      moves.observe(field);
+    // ---- what a press can hit --------------------------------------------------
+    //
+    // The strip changes under the person's hand: the work ends and "Apply" comes
+    // up, the menu closes and "Allow always" stands where "Deny" was. A press is
+    // for what the person saw, so a button takes one only when it has stood at
+    // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
+    // it goes down, a key's when it presses.
+
+    /** What each button said, where, and since when. @type {WeakMap<any, {says: string, at: string, since: number}>} */
+    const stood = new WeakMap();
+    /** @type {{button: any, says: string, heard: boolean} | null} */
+    let down = null;
+    /** When the body was last drawn anew or the list of files changed: the list's keys wait too. */
+    let changedAt = 0;
+
+    /** What runs now is said on a button that does the same whatever it says. */
+    const sayOf = (b) => (b.hidden ? "hidden" : b.classList.contains("sg-now") ? "" : b.textContent + "|" + (b.getAttribute("aria-label") || ""));
+
+    /** Where a button stands; the person's own scrolling moves nothing. */
+    function placeOf(b) {
+      const r = b.getBoundingClientRect();
+      let scrolled = 0;
+      for (let n = b.parentNode; n && n !== root; n = n.parentNode) scrolled += n.scrollTop || 0;
+      return [r.left, b.classList.contains("sg-now") ? r.left : r.right, r.top + scrolled].map(Math.round).join(" ");
     }
+
+    /** Note what the buttons say, and where they stand when `places`: that costs a layout. */
+    function look(places) {
+      for (const b of root.querySelectorAll("button")) {
+        const was = stood.get(b);
+        const says = sayOf(b);
+        const at = places ? placeOf(b) : was?.at || "";
+        const same = was && was.says === says && (!was.at || was.at === at);
+        stood.set(b, { says, at, since: same ? was.since : Date.now() });
+      }
+    }
+
+    /** Whether a press now is for this button as it is. */
+    function stands(b) {
+      look(true);
+      return Date.now() - (stood.get(b)?.since ?? Infinity) >= ASK_HOLD_MS;
+    }
+
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest?.("button");
+      down = b ? { button: b, says: sayOf(b), heard: stands(b) } : null;
+    }, true);
     root.addEventListener("click", (e) => {
-      // A key presses the button it is on, wherever that is.
-      if ((stage !== "ask" && stage !== "plan") || !e.detail || Date.now() - movedAt >= ASK_HOLD_MS) return;
+      const b = e.target.closest?.("button");
+      const press = down;
+      down = null;
+      if (!b) return;
+      const heard = e.detail && press ? press.heard && press.button === b && press.says === sayOf(b) : stands(b);
+      if (heard) {
+        // The second half of a double click is not a second answer.
+        const was = stood.get(b);
+        if (was) was.since = Date.now();
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
     }, true);
@@ -24242,7 +24392,7 @@
       return {
         ask: askState,
         error: haltRead ? null : halt,
-        running: busy || Boolean(workflowActiveName),
+        running: busy || Boolean(commandRun),
         edits: editCount(),
       };
     }
@@ -24450,7 +24600,7 @@
       const row = Array.from(toolBlocks.values()).filter((b) => b.isConnected && b.classList?.contains("running")).pop();
       const name = row?.querySelector(".tr-name")?.textContent;
       if (name) return (name + " " + (row.querySelector(".tr-detail")?.textContent || "")).trim();
-      return busyStatusText || i18n("turn.working");
+      return (!busy && commandRun?.name) || busyStatusText || i18n("turn.working");
     }
 
     function clockText() {
@@ -24479,10 +24629,11 @@
         listOpen = !listOpen;
         draw();
       });
-      const stop = button("", i18n("stage.stop"), () => host.postMessage({ type: "cancelTurn" }));
-      row.append(sign, now, meta, clock, fold, acts(stop));
+      // Stop is the message field's own button: were it here too, the next stage
+      // would put "Apply" or "Allow" under a press meant for it.
+      row.append(sign, now, meta, clock, fold);
       const list = checklist([], i18n("todos.aria"));
-      work = { now, meta, clock, fold, stop, list };
+      work = { now, meta, clock, fold, list };
       const box = document.createDocumentFragment();
       box.append(row, list);
       return box;
@@ -24507,10 +24658,11 @@
     function drawHalt() {
       const box = document.createDocumentFragment();
       box.append(el("p", "sg-q", haltReason(halt)));
-      if (halt.raw) {
+      const words = [halt.raw, halt.refused].filter(Boolean).join("\n");
+      if (words) {
         const more = el("details", "sg-more");
         const pre = el("pre", "sg-cmd");
-        pre.append(el("code", "", halt.raw));
+        pre.append(el("code", "", words));
         more.append(el("summary", "", i18n("stage.details")), pre);
         box.append(more);
       }
@@ -24518,8 +24670,9 @@
       const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
       const goes = halt.canResume && !elsewhere;
       const foot = el("div", "sg-row");
+      const what = !halt.canResume ? "stage.write_to_go_on" : elsewhere ? "stage.wait_other" : halt.refused ? "stage.try_again" : "stage.goes_on_from";
       foot.append(
-        el("span", "sg-dim", i18n(!halt.canResume ? "stage.write_to_go_on" : elsewhere ? "stage.wait_other" : "stage.goes_on_from")),
+        el("span", "sg-dim", i18n(what)),
         acts(
           editCount()
             ? button("", i18n("stage.to_edits"), () => {
@@ -24693,12 +24846,14 @@
     /** @type {string | null} */
     let stage = null;
     let ticker = 0;
+    let watcher = 0;
+    let filesShown = "";
 
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 
@@ -24734,6 +24889,7 @@
         const held = root.contains(document.activeElement);
         const wasStage = root.dataset.stage;
         shown = key;
+        changedAt = Date.now();
         work = edits = null;
         body.replaceChildren(...(stage ? [drawBody()] : []));
         root.hidden = !stage;
@@ -24756,16 +24912,31 @@
         ticker = 0;
         flowSince = 0;
       }
+      if (stage && !watcher) {
+        // Nothing tells of a move that changes no size: the menu slides away
+        // beside a wide window, the page beside the chat closes.
+        watcher = setInterval(() => look(true), 100);
+        watcher?.unref?.();
+      } else if (!stage && watcher) {
+        clearInterval(watcher);
+        watcher = 0;
+      }
       if (!stage) return;
       drawLine(stage);
       if (work) updateWork();
-      if (edits) updateEdits();
+      if (edits) {
+        updateEdits();
+        const files = pendingState.diff.map((d) => d.path).join("\n");
+        if (files !== filesShown) changedAt = Date.now();
+        filesShown = files;
+      }
       const count = body.querySelector("#sg-count");
       if (count) {
         const parts = askState.questions.length > 1 ? [i18n("stage.x_of_y", { x: askState.index + 1, y: askState.questions.length })] : [];
         if (waiting > 1) parts.push(i18n("stage.more_wait", { n: waiting - 1 }));
         put(count, "textContent", parts.join(" · "));
       }
+      look(false);
     }
 
     function draw() {
@@ -24798,7 +24969,9 @@
       draw();
     });
 
-    stageView = { draw, first, place: root, reviewing: () => stage === "edits" && !confirming };
+    const reviewing = () => stage === "edits" && !confirming && Date.now() - changedAt >= ASK_HOLD_MS;
+    const own = () => body.querySelector(".sg-own input");
+    stageView = { draw, first, own, place: root, reviewing };
     return { render, draw };
   }
 
