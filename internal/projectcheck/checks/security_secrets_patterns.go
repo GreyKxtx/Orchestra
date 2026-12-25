@@ -27,29 +27,51 @@ func secretsShown(file string) bool {
 	return slices.ContainsFunc(strings.Split(path.Dir(file), "/"), func(dir string) bool { return slices.Contains(secretsShowcases, dir) })
 }
 
-// secretsNear is how many lines the two halves of a key stand apart at most.
-const secretsNear = 5
+// secretsNear is how many lines the two halves of a key stand apart at most,
+// and secretsNearInLine how many bytes when they are on one line: a bundle has
+// all it is made of on one.
+const (
+	secretsNear       = 5
+	secretsNearInLine = 200
+)
 
-// secretsHalves are the lines, in order, that have what may be the secret half
-// of an AWS key: near are those of a value whose name says "secret", inLine
-// those of one without a name, which says something only in the line of the id.
-type secretsHalves struct{ near, inLine []int }
+// secretsHalves are the values, in order, that may be the secret half of an AWS
+// key: near are those whose name says "secret", inLine these and those without
+// a name, which say something only in the line of the id.
+type secretsHalves struct{ near, inLine []secretscan.Match }
 
 func secretsHalvesOf(found []secretscan.Match) (h secretsHalves) {
 	for _, m := range found {
-		switch {
-		case !m.AWSSecret || !m.Random || m.Example:
-		case strings.Contains(strings.ToLower(m.Name), "secret"):
-			h.near = append(h.near, m.Line)
-		case m.Name == "":
-			h.inLine = append(h.inLine, m.Line)
+		if !m.AWSSecret || !m.Random || m.Example {
+			continue
+		}
+		named := strings.Contains(strings.ToLower(m.Name), "secret")
+		if named {
+			h.near = append(h.near, m)
+		}
+		if named || m.Name == "" {
+			h.inLine = append(h.inLine, m)
 		}
 	}
 	return h
 }
 
-func (h secretsHalves) beside(line int) bool {
-	at, _ := slices.BinarySearch(h.near, line-secretsNear)
-	_, here := slices.BinarySearch(h.inLine, line)
-	return here || at < len(h.near) && h.near[at] <= line+secretsNear
+// beside reports whether the other half of id stands close to it.
+func (h secretsHalves) beside(id secretscan.Match) bool {
+	line := func(m secretscan.Match, line int) int { return m.Line - line }
+	// On the lines before, and on those behind.
+	at, _ := slices.BinarySearchFunc(h.near, id.Line-secretsNear, line)
+	if at < len(h.near) && h.near[at].Line < id.Line {
+		return true
+	}
+	at, _ = slices.BinarySearchFunc(h.near, id.Line+1, line)
+	if at < len(h.near) && h.near[at].Line <= id.Line+secretsNear {
+		return true
+	}
+	// On its own line the closest ones are its neighbours.
+	at, _ = slices.BinarySearchFunc(h.inLine, id.From, func(m secretscan.Match, from int) int { return m.From - from })
+	if at > 0 && h.inLine[at-1].Line == id.Line && id.From-h.inLine[at-1].To <= secretsNearInLine {
+		return true
+	}
+	return at < len(h.inLine) && h.inLine[at].Line == id.Line && h.inLine[at].From-id.To <= secretsNearInLine
 }

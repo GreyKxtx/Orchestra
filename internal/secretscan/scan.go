@@ -34,6 +34,7 @@ import (
 type Match struct {
 	Kind          string // "github", "private_key", "named", …
 	Line, EndLine int    // from 1
+	From, To      int    // the bytes of the text it stands in
 	Known         bool   // the form itself says it is a key, not only a name beside it
 	Example       bool   // a stand-in such as your-key-here
 	Random        bool   // it has 16 characters or more that no word is made of: nobody thought it up
@@ -73,6 +74,8 @@ func Find(path, text string) []Match {
 			Kind:    s.kind,
 			Line:    sort.SearchInts(ends, s.start) + 1,
 			EndLine: sort.SearchInts(ends, s.end-1) + 1,
+			From:    s.start,
+			To:      s.end,
 			Known:   s.known,
 			Example: s.example,
 			Random:  hasRandomTail(text[s.start:s.end]),

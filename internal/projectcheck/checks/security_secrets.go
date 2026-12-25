@@ -33,7 +33,7 @@ func secretsIn(f *rules.File) []rules.Hit {
 	halves := secretsHalvesOf(found)
 	for _, m := range found {
 		f.Checkpoint()
-		if h, ok := secretsHit(m, f.Test, shown, halves.beside(m.Line)); ok {
+		if h, ok := secretsHit(m, f.Test, shown, halves.beside(m)); ok {
 			h.Note += secretsCovers(m)
 			hits = append(hits, h)
 		}
