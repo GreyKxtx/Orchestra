@@ -1,0 +1,82 @@
+package ckg
+
+import (
+	"context"
+	"fmt"
+)
+
+// SymbolSpan is a symbol of the project and the lines it takes.
+type SymbolSpan struct {
+	FQN, Name, Kind, File, Language string
+	Line, EndLine                   int
+}
+
+// CallLink is a call, or the making of a value of a type, from a symbol of the
+// project. What is called outside any symbol, as a file is loaded, is none.
+type CallLink struct {
+	From, FromFile string // the symbol that calls
+	// To is the target's full name when it is Linked, and else what is known of
+	// it: a name with its package, or only the bare one.
+	To       string
+	ToFile   string // "" when it is not Linked
+	Relation string // "calls" | "instantiates"
+	External bool   // it is outside the project
+	Linked   bool   // it is a symbol of the project
+	// ByName: it is Linked because its bare name fits one symbol alone on the
+	// caller's side. All calls in the languages other than Go are such, and in Go
+	// those of a method. A plain call of a function is right; a call on a
+	// variable may be to another of the name, and the graph does not say which
+	// of the two it is: a target that is a method is a guess.
+	ByName bool
+}
+
+// SymbolSpans lists the symbols of the project, packages aside, by file and line.
+func (o *Orchestrator) SymbolSpans(ctx context.Context) ([]SymbolSpan, error) {
+	return callFacts(ctx, o.store, "symbol spans", `
+		SELECT n.fqn, n.short_name, n.kind, f.path, f.language, n.line_start, n.line_end
+		FROM nodes n JOIN files f ON f.id = n.file_id
+		WHERE n.kind <> 'package' ORDER BY f.path, n.line_start, n.fqn`,
+		func(s *SymbolSpan) []any {
+			return []any{&s.FQN, &s.Name, &s.Kind, &s.File, &s.Language, &s.Line, &s.EndLine}
+		})
+}
+
+// CallLinks lists the calls the graph has, by the caller's file and line. A
+// caller that calls a target many times has one.
+func (o *Orchestrator) CallLinks(ctx context.Context) ([]CallLink, error) {
+	return callFacts(ctx, o.store, "call links", `
+		SELECT s.fqn, sf.path, e.target_fqn, COALESCE(tf.path, ''), e.relation, e.is_external, t.id IS NOT NULL, t.id IS NOT NULL AND e.called_as IS NOT NULL
+		FROM edges e JOIN nodes s ON s.id = e.source_id JOIN files sf ON sf.id = s.file_id
+		LEFT JOIN nodes t ON t.id = e.target_id LEFT JOIN files tf ON tf.id = t.file_id
+		WHERE e.relation IN ('calls', 'instantiates')
+		ORDER BY sf.path, s.line_start, s.fqn, e.target_fqn, e.relation`,
+		func(c *CallLink) []any {
+			return []any{&c.From, &c.FromFile, &c.To, &c.ToFile, &c.Relation, &c.External, &c.Linked, &c.ByName}
+		})
+}
+
+// callFacts reads all the rows of a query before it gives any of them: the
+// store has one connection.
+func callFacts[T any](ctx context.Context, s *Store, what, query string, columns func(*T) []any) ([]T, error) {
+	defer s.readLock(ctx)()
+	if s.db == nil {
+		return nil, errStoreClosed
+	}
+	rows, err := s.q(ctx).QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	defer rows.Close()
+	var out []T
+	for rows.Next() {
+		var row T
+		if err := rows.Scan(columns(&row)...); err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
+}
