@@ -5318,12 +5318,13 @@
     if (!id) return null;
     // A subagent's call is its own: the Lead's call of the same id is not it.
     const scoped = node.parentTaskId ? node.parentTaskId + ":" + id : id;
+    // Only the tools the core starts a child from (inprocess_tools.go and
+    // agency.go): a later step may reuse the id for a call that starts nobody.
+    const starts = (row) => ["task", "task_spawn", "task.spawn", "send_message"].includes((row.dataset.tool || "").toLowerCase());
     // By its turn; an older core's log names none, and the newest row is it.
-    if (!node.turn) return toolBlocks.get(scoped) || null;
-    const rows = feedRows.get(JSON.stringify([node.turn, scoped])) || [];
-    // A later step may reuse the id for a call that starts nobody.
-    const starts = ["task", "task_spawn", "task.spawn", "skill_invoke", "task_wait", "task.wait"];
-    return [...rows].reverse().find((row) => starts.includes(row.dataset.tool)) || null;
+    const newest = toolBlocks.get(scoped);
+    const rows = node.turn ? feedRows.get(JSON.stringify([node.turn, scoped])) || [] : newest ? [newest] : [];
+    return [...rows].reverse().find(starts) || null;
   }
 
   /** The line of a subagent already drawn, by its task. */

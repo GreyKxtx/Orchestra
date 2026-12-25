@@ -670,3 +670,22 @@ test("within one turn a later call that starts nobody does not take the helper o
   const under = [...log.querySelectorAll(".st-helper")].map((h) => h.closest(".tool-block").dataset.tool);
   assert.deepEqual(under, ["task_spawn"]);
 });
+
+test("a log that names no turn puts no helper under a call that starts nobody", async () => {
+  const { b, log } = await page();
+  b.post({ type: "history", messages: [savedTurn("t1", ["task_spawn"]), savedTurn("t2", ["read"])] });
+  b.post({ type: "trajectory", recorded: true, events: [
+    { type: "agent/event", time_ms: 1, data: { type: "child_started", task_id: "k1", parent_tool_call_id: "call_0", subagent_type: "explore", content: "look" } },
+  ] });
+  assert.equal(groups(log)[1].querySelector(".st-helper"), null);
+});
+
+test("a helper started by a message to an agent stands under that call", async () => {
+  const { b, log } = await page();
+  b.post({ type: "turnStart" });
+  b.post({ type: "turnNamed", turnId: "t1" });
+  const sent = call(b, "send_message", { to: "lead", message: "go" }, null);
+  b.post({ type: "childLifecycle", phase: "started", taskId: "m1", parentToolCallId: sent, subagentType: "explore", content: "goal" });
+  assert.equal(log.querySelector(".st-helper")?.closest(".tool-block").dataset.tool, "send_message");
+  assert.equal(log.querySelector(".subagent-panel"), null, "a panel at the end of the chat");
+});
