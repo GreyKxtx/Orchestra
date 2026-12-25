@@ -72,7 +72,12 @@ func TestUpdateGraph_LinksWhatACutPassLeft(t *testing.T) {
 		t.Error("a pass that could not link what was owed says it is done")
 	}
 	mend(store)
+	told := 0
+	store.OnRefresh(func(RefreshStats) { told++ })
 	owedThenDone(t, store, orch)
+	if told != 1 {
+		t.Errorf("those who follow the graph were told %d times: of the files the cut pass saved nobody was", told)
+	}
 }
 
 func TestUpdateGraph_LinksWhatACutPassLeftBeforeARestart(t *testing.T) {

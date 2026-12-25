@@ -510,11 +510,7 @@ func (r *Runner) WarmupEmbeddings(ctx context.Context, after <-chan error) <-cha
 		r.embedMu.Lock()
 		r.embedCancel = cancel
 		r.embedMu.Unlock()
-		store.OnRefresh(func(st ckg.RefreshStats) {
-			if st.Parsed > 0 || st.Deleted > 0 {
-				r.embedChangedInBackground(embedCtx)
-			}
-		})
+		store.OnRefresh(func(ckg.RefreshStats) { r.embedChangedInBackground(embedCtx) })
 	}()
 	return done
 }

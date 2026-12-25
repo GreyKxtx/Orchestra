@@ -101,7 +101,7 @@ func (o *Orchestrator) afterPass(err error) {
 		o.store.noteDamage(err)
 		return
 	}
-	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 {
+	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 || st.Owed {
 		o.store.fireRefresh(st)
 	}
 }
@@ -242,6 +242,7 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 		parsed = append(parsed, f)
 	}
 
+	owed := false
 	unchanged := len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0
 	if unchanged {
 		// A pass cut short after its files were saved left their calls to
@@ -249,7 +250,7 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 		if !locked {
 			o.store.indexMu.RLock()
 		}
-		owed, err := o.store.owesLinks(ctx)
+		owed, err = o.store.owesLinks(ctx)
 		if !locked {
 			o.store.indexMu.RUnlock()
 		}
@@ -295,6 +296,8 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	if err := o.store.restampFiles(ctx, changes.Restamp); err != nil {
 		return err
 	}
+
+	st.Owed = owed
 
 	// Once everything is saved, so that a call to a name finds every symbol
 	// that has it.

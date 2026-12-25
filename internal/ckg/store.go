@@ -82,7 +82,7 @@ func (s *Store) ChangeFeed() ChangeFeed {
 func (s *Store) Watching() bool { return s.ChangeFeed() != nil }
 
 // OnRefresh registers fn to run after every pass that changed the graph
-// (parsed or deleted a file), once the pass has released its locks.
+// (parsed or deleted a file, or finished a pass that did), once the pass has released its locks.
 func (s *Store) OnRefresh(fn func(RefreshStats)) {
 	if s == nil || fn == nil {
 		return
@@ -116,6 +116,9 @@ type RefreshStats struct {
 	// Relinked how many it linked to a symbol. Both are 0 on an empty pass.
 	Candidates int
 	Relinked   int
+	// Owed says the pass finished what one cut short had saved: no file changed
+	// since, and nobody was told of those that had.
+	Owed bool
 	// Elapsed is the whole pass; Locked is how long readers were held out.
 	Elapsed time.Duration
 	Locked  time.Duration
