@@ -159,8 +159,7 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 	if len(hits) == 0 {
 		return p.fuzzyFallback(ctx, query)
 	}
-	// A name that several files declare, each for another build, is one symbol:
-	// all its bodies are shown.
+	// A name that several files declare is one symbol: all its bodies are shown.
 	symbols := map[string]bool{}
 	for _, h := range hits {
 		symbols[h.fqn] = true
@@ -376,7 +375,7 @@ func (p *Provider) explorePackage(ctx context.Context, pkgPath string) (string, 
 		kind      string
 		lineStart int
 		lineEnd   int
-		others    []sym // the same name in other files, each for another build
+		others    []sym // the same name in other files
 	}
 	places := func(s sym, at func(sym) string) string {
 		out := at(s)

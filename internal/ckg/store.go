@@ -164,8 +164,8 @@ type Node struct {
 	Complexity int
 	Package    string // package/module short or import path; indexed for FQN linking
 	RelPath    string // file path; filled by traversal queries, not a DB column
-	// Others are the other files that declare the name, each for another build,
-	// by path; filled by the traversals.
+	// Others are the other files that declare the name, by path; filled by the
+	// traversals.
 	Others []NodePlace
 
 	start, end uint32 // where the parser found it, in bytes of the file

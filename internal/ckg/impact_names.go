@@ -234,6 +234,9 @@ func (w *impactWalk) readFiles(ctx context.Context) error {
 			w.imports[l.Target] = append(had, l.File)
 		}
 	}
+	if w.goFiles, err = readGoFiles(ctx, w.o.store); err != nil {
+		return err
+	}
 	w.packages = map[string]string{}
 	rows, err := w.o.store.q(ctx).QueryContext(ctx, `SELECT path, COALESCE(package, '') FROM files`)
 	if err != nil {

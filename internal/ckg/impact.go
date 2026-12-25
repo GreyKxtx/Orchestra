@@ -151,6 +151,7 @@ type impactWalk struct {
 	// What else to say of files (impact_names.go).
 	possible  map[string]*ImpactFile
 	packages  map[string]string          // of every file
+	goFiles   goFiles                    // which of the files with a name a caller may mean
 	pages     map[string][]string        // script or stylesheet → the pages that load it
 	importsGo map[string]map[string]bool // directory → the files that import the package in it
 	imports   map[string][]string        // file → the files that import it, but for Go
@@ -343,7 +344,10 @@ func (w *impactWalk) callers(ctx context.Context, of []impactCaller, called map[
 		if err := rows.Scan(&c.fqn, &c.name, &c.file, &fqn); err != nil {
 			return nil, err
 		}
-		if called[c] || found[c] || !slices.ContainsFunc(nearest(c.file, declared[fqn]), func(f string) bool { return slices.Contains(wanted[fqn], f) }) {
+		if called[c] || found[c] {
+			continue
+		}
+		if meant, _ := w.goFiles.meant(c.file, declared[fqn]); !slices.ContainsFunc(meant, func(f string) bool { return slices.Contains(wanted[fqn], f) }) {
 			continue
 		}
 		found[c] = true

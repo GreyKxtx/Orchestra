@@ -65,6 +65,10 @@ func buildFileGraph(ctx context.Context, store *Store) (*GraphData, error) {
 		return nil, err
 	}
 	out := &GraphData{Nodes: []GraphNode{}, Links: []GraphLink{}}
+	goFiles, err := readGoFiles(ctx, store)
+	if err != nil {
+		return nil, err
+	}
 	filesOf := make(map[string][]string) // symbol id → the files that declare it
 	for _, l := range full.Links {
 		if l.Relation == "in_file" {
@@ -81,7 +85,8 @@ func buildFileGraph(ctx context.Context, store *Store) (*GraphData, error) {
 	weights := make(map[pair]int)
 	relation := make(map[pair]string)
 	for _, u := range uses {
-		for _, to := range nearest(u.file, filesOf[u.target]) {
+		meant, _ := goFiles.meant(u.file, filesOf[u.target])
+		for _, to := range meant {
 			if to == u.file {
 				continue
 			}
@@ -264,8 +269,7 @@ func hiddenFromGraph(p string) bool {
 type symbolUse struct{ file, target, relation string }
 
 // buildGraph is BuildGraphData under the caller's read lock, and the edges it
-// is made of. A name that several files declare, each for another build, is one
-// node, in all of them.
+// is made of. A name that several files declare is one node, in all of them.
 func buildGraph(ctx context.Context, store *Store) (*GraphData, []symbolUse, error) {
 	if store.db == nil {
 		return nil, nil, errStoreClosed
