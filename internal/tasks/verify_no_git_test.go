@@ -12,7 +12,8 @@ import (
 // go asks git about the repository to stamp a program it builds, and git reads
 // the project's own .git/config for that. A verification builds to see whether
 // the code compiles, so it starts no git, nor does the
-// language server it asks. Our own question about the filters is not one of those.
+// language server it asks. Our own questions, about the filters and
+// for its version, are not of those.
 func TestAWorkersVerificationStartsNoGit(t *testing.T) {
 	root := stagedModule(t).WorkspaceRoot()
 	for rel, text := range map[string]string{
@@ -30,9 +31,9 @@ func TestAWorkersVerificationStartsNoGit(t *testing.T) {
 	}
 	stub := t.TempDir()
 	called := filepath.Join(stub, "called")
-	name, script := "git", "#!/bin/sh\ncase \"$*\" in *filter*) exit 1;; esac\necho \"$@\" >> '"+called+"'\n"
+	name, script := "git", "#!/bin/sh\ncase \"$*\" in *filter*|version) exit 1;; esac\necho \"$@\" >> '"+called+"'\n"
 	if runtime.GOOS == "windows" {
-		name, script = "git.cmd", "@echo %* | findstr filter >nul && exit /b 1\r\n@echo %* >> \""+called+"\"\r\n"
+		name, script = "git.cmd", "@echo %* | findstr filter >nul && exit /b 1\r\n@if \"%*\"==\"version\" exit /b 1\r\n@echo %* >> \""+called+"\"\r\n"
 	}
 	if err := os.WriteFile(filepath.Join(stub, name), []byte(script), 0o755); err != nil {
 		t.Fatal(err)

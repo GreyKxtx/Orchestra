@@ -3,9 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -341,13 +343,26 @@ func newPlanArtifact(query string, at time.Time) planArtifact {
 	}
 }
 
-// checkGitStatus warns about, or with --git-strict refuses, a dirty repository.
+// checkGitStatus warns about, or with --git-strict refuses, a dirty repository
+// and one git does not answer about.
 func (r *applyRun) checkGitStatus() error {
-	if !git.IsRepo(r.cfg.ProjectRoot) {
+	repo, err := git.IsRepo(r.cfg.ProjectRoot)
+	if err == nil && !repo {
 		return nil
 	}
-	clean, status, err := git.IsClean(r.cfg.ProjectRoot)
-	if err != nil || clean {
+	clean, status := false, ""
+	if err == nil {
+		clean, status, err = git.IsClean(r.cfg.ProjectRoot)
+	}
+	switch {
+	case err != nil && gitStrict:
+		return fmt.Errorf("--git-strict: git gave no answer about uncommitted changes: %w", err)
+	case errors.Is(err, exec.ErrNotFound):
+		return nil // no git here, and nobody asked for it
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "[orchestra] WARNING: git gave no answer about uncommitted changes: %v\n\n", err)
+		return nil
+	case clean:
 		return nil
 	}
 	if gitStrict {
@@ -503,7 +518,11 @@ func (r *applyRun) report(out *applyOutcome) error {
 		if r.dryRun {
 			return fmt.Errorf("--git-commit requires --apply (not dry-run)")
 		}
-		if !git.IsRepo(r.cfg.ProjectRoot) {
+		repo, err := git.IsRepo(r.cfg.ProjectRoot)
+		if err != nil {
+			return fmt.Errorf("--git-commit: the changes are written but not committed, git gave no answer: %w", err)
+		}
+		if !repo {
 			return fmt.Errorf("--git-commit requires a git repository")
 		}
 		commitMsg := fmt.Sprintf("feat(orchestra): %s", r.query)

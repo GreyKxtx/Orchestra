@@ -60,6 +60,28 @@ func (c *ProjectConfig) EntryName(name string) string {
 	return nameIn(c.Providers, strings.TrimSpace(name))
 }
 
+// ActiveEntry is the name the provider in use was chosen by: llm's, or that of
+// an entry that stands for the same provider at another place, when llm is at
+// that place and not at the provider's own. Files say only the provider and the
+// address, so it is told by them and by the credential.
+func (c *ProjectConfig) ActiveEntry() string {
+	provider := strings.TrimSpace(c.LLM.Provider)
+	own := c.EntryName(provider)
+	entry, there := c.Providers[own]
+	inUse := func(p LLMConfig) bool {
+		return scopedBase(p.APIBase, provider) == scopedBase(c.LLM.APIBase, provider) && p.APIKey == c.LLM.APIKey && reflect.DeepEqual(p.Auth, c.LLM.Auth)
+	}
+	if !there || strings.EqualFold(c.stand.Provider, own) || inUse(entry) {
+		return own
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.Providers)) {
+		if p := c.Providers[name]; name != own && strings.EqualFold(strings.TrimSpace(p.Provider), provider) && inUse(p) {
+			return name
+		}
+	}
+	return own
+}
+
 // MirroredModel is the model the entry of the provider in use has: its own when
 // a file says one, for that is what an agent naming the provider asks for, and
 // else the one llm has.
@@ -131,23 +153,50 @@ func saysBundle(block map[string]any) bool {
 // unnamedLLM is the file whose llm has an address or a credential that nobody
 // gets, for it does not say whose they are and a layer above names a provider.
 func (l configLayers) unnamedLLM() string {
-	file, unnamed := "", true
+	file := ""
+	l.eachUnnamedLLM(func(name string, _ map[string]any) { file = name })
+	return file
+}
+
+// eachUnnamedLLM calls fn for every llm block that nobody gets, with the name
+// of its file, the lowest layer first.
+func (l configLayers) eachUnnamedLLM(fn func(file string, block map[string]any)) {
+	files := map[string]map[string]any{}
+	var names []string
 	for _, layer := range []struct {
 		m    map[string]any
 		name string
 	}{{l.global, usersFile}, {l.project, filepath.Base(l.configPath)}, {l.local, LocalOverlayName}} {
 		block := blockMap(layer.m, []string{"llm"})
 		if textOf(block, "provider") != "" {
-			unnamed = false
+			for _, name := range names {
+				fn(name, files[name])
+			}
+			return
 		}
-		if unnamed && saysBundle(block) {
-			file = layer.name
+		if saysBundle(block) {
+			names, files[layer.name] = append(names, layer.name), block
 		}
 	}
-	if unnamed {
-		return ""
-	}
-	return file
+}
+
+// unusedExtraBody says of each llm.extra_body that nobody gets because of a text
+// in it that may be a secret which setting that is, and what to do.
+func (c *ProjectConfig) unusedExtraBody() []string {
+	var out []string
+	c.layers.eachUnnamedLLM(func(file string, block map[string]any) {
+		var at []string
+		eachSetting(markTexts(block["extra_body"], credMark), []string{"llm", "extra_body"}, func(p []string, v any) {
+			if v == credMark && !slices.Contains(at, strings.Join(p, ".")) {
+				at = append(at, strings.Join(p, "."))
+			}
+		})
+		if len(at) > 0 {
+			out = append(out, fmt.Sprintf("%s in %s may be a secret and llm there does not say whose: %s gets nothing of that extra_body. Add `provider:` to llm in that file, or take the setting out.",
+				strings.Join(at, ", "), file, strings.TrimSpace(c.LLM.Provider)))
+		}
+	})
+	return out
 }
 
 // nameFirst says what is missing in that file.
@@ -407,7 +456,7 @@ func (c *ProjectConfig) SwitchTo(name string) error {
 	name = strings.TrimSpace(name)
 	left := c.LLM
 	from := strings.TrimSpace(left.Provider)
-	if strings.EqualFold(name, from) {
+	if strings.EqualFold(name, c.ActiveEntry()) {
 		return nil
 	}
 	if _, err := c.ResolveProvider(name); err != nil {

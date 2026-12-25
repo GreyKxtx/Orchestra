@@ -33,7 +33,7 @@ func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvi
 	if params.IncludeSecrets != nil {
 		includeSecrets = *params.IncludeSecrets
 	}
-	active := strings.TrimSpace(c.cfg.LLM.Provider)
+	active := c.cfg.ActiveEntry()
 	if active == "" {
 		// A config may name no provider at all and still work: llm.api_base
 		// and llm.model are enough for the agent, and `orchestra init` writes

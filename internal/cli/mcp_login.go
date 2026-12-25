@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/mcp"
 	"github.com/orchestra/orchestra/internal/mcpauth"
 )
 
@@ -20,8 +21,8 @@ var mcpLoginCmd = &cobra.Command{
 configured with an oauth: block in .orchestra.yml, opening your browser and
 listening on a loopback port for the redirect. The resulting token is
 stored under ~/.orchestra/mcp-oauth/<server>.json and reused (and silently
-refreshed) by every later run — this command is the only place Orchestra
-ever opens a browser.
+refreshed) by every later run. The settings page does the same with its
+Sign in button.
 
 Over SSH or another headless session, forward the printed URL's port with
 'ssh -L <port>:localhost:<port>' before running this command, or run it on
@@ -72,31 +73,15 @@ func runMCPLogin(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if srv.OAuth == nil {
-		return fmt.Errorf("mcp server %q has no oauth: block in .orchestra.yml", name)
-	}
-	if srv.URL == "" {
-		return fmt.Errorf("mcp server %q: oauth requires url (a remote server)", name)
-	}
-
-	var clientSecret string
-	if env := srv.OAuth.ClientSecretEnv; env != "" {
-		clientSecret = os.Getenv(env)
-		if clientSecret == "" {
-			return fmt.Errorf("mcp server %q: client_secret_env %q is empty or unset", name, env)
-		}
+	login, err := mcp.SignInConfig(srv)
+	if err != nil {
+		return err
 	}
 
 	fmt.Fprintf(cmd.OutOrStdout(), "Opening your browser to authorize %q...\n", name)
 	ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Minute)
 	defer cancel()
-	if err := mcpauth.Login(ctx, mcpauth.LoginConfig{
-		ServerName:   name,
-		ServerURL:    srv.URL,
-		ClientID:     srv.OAuth.ClientID,
-		ClientSecret: clientSecret,
-		Scopes:       srv.OAuth.Scopes,
-	}); err != nil {
+	if err := mcpauth.Login(ctx, login); err != nil {
 		return fmt.Errorf("mcp login %q: %w", name, err)
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Authorized %q.\n", name)

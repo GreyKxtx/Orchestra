@@ -201,7 +201,6 @@
       url: stSetting(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: i18n("st.plug.own_url"), type: "text", placeholder: "https://…/mcp", read: () => "" }),
       bearer: stSetting(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: i18n("st.plug.var_hint"), type: "text", placeholder: i18n("st.plug.var_ph"), read: () => "" }),
     };
-    // Nothing takes a sign-in back but another address, so a server that has one shows no switch.
     const signIn = name && !url ? null : stSetting(body, { key: "mcpOauth:" + id, name: i18n("st.plug.oauth"),
       hint: i18n(name ? "st.plug.oauth_far" : "st.plug.oauth_hint"), type: "switch", read: () => Boolean(now().oauth) });
     const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), hint: i18n("st.mcp.env_hint"), wide: true,
@@ -271,17 +270,25 @@
     }
     called.input.addEventListener("input", sayRenamed);
 
+    // One with both quotes in a word cannot be typed: untouched, it goes back as it was.
+    const words = () => {
+      const was = now().command || [];
+      const typed = command.input.value;
+      return typed === stCommandLine(was) && was.some((w) => w.includes('"') && w.includes("'")) ? was : typed;
+    };
+    const unclear = () => (typeof words() === "string" && stUnclearCommand(command.input.value) ? i18n("st.mcp.command_quotes") : "");
     const payload = () => ({
       name: called.input.value.trim(),
-      command: command.input.value,
+      command: words(),
       env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
     /** Where a remote one is; a command takes the place of an address. */
     const address = () => {
       if (command.input.value.trim()) return {};
-      // How it is opened goes too: under a new name the core has none of it.
-      const oauth = Boolean(signIn && signIn.input.checked) || undefined;
+      // How it is opened goes too: under a new name the core has none of it. A
+      // sign-in that is taken back is said, one that never was is not.
+      const oauth = signIn && signIn.input.checked ? true : now().oauth ? false : undefined;
       if (!far) return { url: now().url, bearer_token_env: (!oauth && now().bearer_token_env) || undefined, oauth };
       return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined, oauth };
     };
@@ -292,7 +299,8 @@
         const reason = stBadServerName(p.name);
         if (reason) return reason;
       }
-      if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
+      if (!command.input.value.trim() && !at.url) return i18n("st.plug.own_missing");
+      if (unclear()) return unclear();
       if (!far || !at.bearer_token_env) return "";
       return at.oauth ? i18n("st.plug.own_both") : stBadVariable(at.bearer_token_env);
     }
@@ -303,7 +311,8 @@
       if ((!p.name && !p.command) || env.input.stRepeated()) return;
       if (!stTrusted()) return stSay(actions.status, i18n("st.plug.untrusted"), "error");
       // Only a saved server is asked at its address, and by its name.
-      if (far && !p.command.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
+      if (far && !command.input.value.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
+      if (unclear()) return stSay(actions.status, unclear(), "error");
       asked = p.name || "test"; // as SettingsHost names it
       found = null;
       showTools();
@@ -350,7 +359,7 @@
     return {
       status: actions.status,
       show() {
-        if (signIn) signIn.row.hidden = Boolean(now().oauth);
+        if (signIn && name) signIn.hint.textContent = i18n(now().oauth ? "st.plug.oauth_on" : "st.plug.oauth_far");
         sayRenamed();
         showTools();
       },
@@ -360,6 +369,7 @@
         if (r.ok && Array.isArray(r.tools)) found = r.tools.slice();
         sig = "";
         showTools();
+        if (!r.ok && stNeedsSignIn(stServer(name) || {}, String(r.error || ""))) return stSay(actions.status, i18n("st.plug.why.login"));
         stSay(
           actions.status,
           r.ok

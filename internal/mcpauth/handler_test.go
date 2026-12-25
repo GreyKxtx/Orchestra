@@ -11,7 +11,7 @@ import (
 
 func TestNewOAuthHandler_NoStoredTokenIsActionable(t *testing.T) {
 	isolateHome(t)
-	_, err := NewOAuthHandler(context.Background(), "linear")
+	_, err := NewOAuthHandler(context.Background(), "linear", "https://mcp.example.com/mcp")
 	if err == nil || !strings.Contains(err.Error(), "orchestra mcp login linear") {
 		t.Fatalf("err = %v, want an actionable 'orchestra mcp login' message", err)
 	}
@@ -20,11 +20,12 @@ func TestNewOAuthHandler_NoStoredTokenIsActionable(t *testing.T) {
 func TestOAuthHandlerAdapter_TokenSourceReplaysStoredToken(t *testing.T) {
 	isolateHome(t)
 	if err := SaveToken("linear", Token{
+		Server:   "https://mcp.example.com/mcp",
 		TokenURL: "https://auth.example.com/token", AccessToken: "at-1", Expiry: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewOAuthHandler(context.Background(), "linear")
+	h, err := NewOAuthHandler(context.Background(), "linear", "https://mcp.example.com/mcp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,11 +45,12 @@ func TestOAuthHandlerAdapter_TokenSourceReplaysStoredToken(t *testing.T) {
 func TestOAuthHandlerAdapter_AuthorizeNeverRunsAnInteractiveFlow(t *testing.T) {
 	isolateHome(t)
 	if err := SaveToken("linear", Token{
+		Server:   "https://mcp.example.com/mcp",
 		TokenURL: "https://auth.example.com/token", AccessToken: "at-1", Expiry: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewOAuthHandler(context.Background(), "linear")
+	h, err := NewOAuthHandler(context.Background(), "linear", "https://mcp.example.com/mcp")
 	if err != nil {
 		t.Fatal(err)
 	}

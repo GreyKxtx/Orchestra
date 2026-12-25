@@ -163,9 +163,9 @@ func TestALanguageServerStartsWhereGitCannotReadTheConfig(t *testing.T) {
 // runs git is not started, and the user reads why. Others are.
 func TestOnlyAServerThatRunsGitNeedsANewGit(t *testing.T) {
 	stub := t.TempDir()
-	name, script := "git", "#!/bin/sh\necho 'error: unknown option' >&2\nexit 129\n"
+	name, script := "git", "#!/bin/sh\n[ \"$1\" = version ] && echo git version 2.30.2 && exit 0\necho 'error: unknown option' >&2\nexit 129\n"
 	if runtime.GOOS == "windows" {
-		name, script = "git.cmd", "@echo error: unknown option 1>&2\r\n@exit /b 129\r\n"
+		name, script = "git.cmd", "@if \"%1\"==\"version\" (echo git version 2.30.2.windows.1& exit /b 0)\r\n@echo error: unknown option 1>&2\r\n@exit /b 129\r\n"
 	}
 	if err := os.WriteFile(filepath.Join(stub, name), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestOnlyAServerThatRunsGitNeedsANewGit(t *testing.T) {
 	} else if vars["GIT_CONFIG_KEY_0"] != "core.fsmonitor" {
 		t.Errorf("python: %q", vars["GIT_CONFIG_KEY_0"])
 	}
-	if vars, err := startedFor(t, "go", root); vars != nil || err == nil || !strings.Contains(err.Error(), "git 2.31") {
+	if vars, err := startedFor(t, "go", root); vars != nil || err == nil || !strings.Contains(err.Error(), "git 2.30 is too old, 2.31") {
 		t.Errorf("go: started %v, %v", vars != nil, err)
 	}
 }

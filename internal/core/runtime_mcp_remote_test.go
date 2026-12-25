@@ -20,9 +20,10 @@ func upsertMCP(c *core.Core, p core.MCPServerParams) (*core.MCPUpsertResult, err
 // of the variable that holds its token, its headers, or a browser sign-in.
 func TestMCPUpsert_AddsAServerByItsAddress(t *testing.T) {
 	c, saved := coreWithConfig(t, func(*config.ProjectConfig) {})
+	yes := true
 	added := []core.MCPServerParams{
 		{Name: "token", URL: "https://mcp.example.com/mcp", BearerTokenEnv: "EXAMPLE_TOKEN", Headers: map[string]string{"X-Team": "core"}, Disabled: true},
-		{Name: "signin", URL: "https://signin.example.com/mcp", OAuth: true, Disabled: true},
+		{Name: "signin", URL: "https://signin.example.com/mcp", OAuth: &yes, Disabled: true},
 	}
 	var last *core.MCPUpsertResult
 	for _, p := range added {
@@ -42,6 +43,31 @@ func TestMCPUpsert_AddsAServerByItsAddress(t *testing.T) {
 	}
 	if v := last.Servers; v[0].BearerTokenEnv != "EXAMPLE_TOKEN" || v[0].OAuth || !v[1].OAuth {
 		t.Fatalf("the list does not say how the servers are reached: %+v", v)
+	}
+}
+
+// A sign-in stays while nobody speaks of it, and is taken back by a word.
+func TestMCPUpsert_TakesASignInBack(t *testing.T) {
+	const url = "https://far.example.com/mcp"
+	c, saved := coreWithConfig(t, func(cfg *config.ProjectConfig) {
+		cfg.MCP.Servers = []config.MCPServerConfig{{Name: "far", URL: url, OAuth: &config.MCPServerOAuthConfig{ClientID: "made-up-client"}, Headers: map[string]string{"X-Team": "core"}, Disabled: true}}
+	})
+	yes, no := true, false
+	for _, step := range []struct {
+		say  *bool
+		want *config.MCPServerOAuthConfig
+	}{
+		{nil, &config.MCPServerOAuthConfig{ClientID: "made-up-client"}},
+		{&yes, &config.MCPServerOAuthConfig{ClientID: "made-up-client"}},
+		{&no, nil},
+		{nil, nil},
+	} {
+		if _, err := upsertMCP(c, core.MCPServerParams{Name: "far", URL: url, OAuth: step.say, Disabled: true}); err != nil {
+			t.Fatal(err)
+		}
+		if got := saved().MCP.Servers[0]; !reflect.DeepEqual(got.OAuth, step.want) || got.Headers["X-Team"] != "core" {
+			t.Fatalf("said %v: %#v", step.say, got)
+		}
 	}
 }
 
@@ -70,10 +96,11 @@ func TestMCPUpsert_AnotherAddressLeavesTheOldTokenBehind(t *testing.T) {
 
 func TestMCPUpsert_RefusesAnAddressItCannotUse(t *testing.T) {
 	c, saved := coreWithConfig(t, func(*config.ProjectConfig) {})
+	yes := true
 	for name, p := range map[string]core.MCPServerParams{
 		"both":      {Name: "x", URL: "https://a.example.com", Command: []string{"run"}, Disabled: true},
 		"plaintext": {Name: "x", URL: "http://a.example.com/mcp", BearerTokenEnv: "T", Disabled: true},
-		"two ways":  {Name: "x", URL: "https://a.example.com", BearerTokenEnv: "T", OAuth: true, Disabled: true},
+		"two ways":  {Name: "x", URL: "https://a.example.com", BearerTokenEnv: "T", OAuth: &yes, Disabled: true},
 	} {
 		if _, err := upsertMCP(c, p); err == nil {
 			t.Errorf("%s: saved", name)

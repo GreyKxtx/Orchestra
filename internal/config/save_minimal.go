@@ -50,7 +50,9 @@ func readSavable(path string) ([]byte, error) {
 // changed since, and a difference that is somebody else's was once taken for
 // the save's. That put old values back, and it wrote what had left
 // another layer, a key included, into the shared file.
-func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) {
+//
+// vars are the keys about to be stored beside the file.
+func planSave(path string, existing []byte, now filesNow, cfg *ProjectConfig, vars ...envVar) ([]byte, error) {
 	blank, err := saysNothing(existing)
 	if err != nil {
 		return nil, err
@@ -66,7 +68,7 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	if next.unkept != nil && (was.unkept == nil || was.unkept.Error() != next.unkept.Error()) {
 		return nil, next.unkept
 	}
-	plan := savePlan{path: path, existing: existing, was: was, next: next, elsewhere: cfg.elsewhere}
+	plan := savePlan{path: path, existing: existing, now: now, was: was, next: next, elsewhere: cfg.elsewhere}
 	// The project's file as the change found it: what it held is the project's
 	// own, everything else in was came from another layer.
 	if plan.own, err = decodeYAMLMap(cfg.fileText); err != nil {
@@ -76,10 +78,16 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	if layers, err := readLayers(path); err == nil {
-		plan.elsewhere = joined(plan.elsewhere, elsewhereTexts(layers))
+	if now.err == nil {
+		plan.elsewhere = joined(plan.elsewhere, elsewhereTexts(now.layers))
 	}
-	if err := copiedSecret(existing, data, plan.elsewhere, false); err != nil {
+	if len(vars) > 0 {
+		plan.elsewhere = joined(plan.elsewhere, nil)
+		for _, v := range vars {
+			plan.elsewhere[v.key] = EnvFileName
+		}
+	}
+	if err := copiedSecret(existing, data, plan.elsewhere); err != nil {
 		return nil, err
 	}
 	return data, nil
@@ -89,6 +97,7 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 type savePlan struct {
 	path      string
 	existing  []byte
+	now       filesNow
 	was, next *saveForm
 	own       map[string]any
 	elsewhere map[string]string
@@ -108,7 +117,7 @@ func (s savePlan) whole() ([]byte, error) {
 	// A key goes to the provider and the address beside it, so the three are
 	// one unit. Where somebody changed another part of it meanwhile, all of it
 	// is written as it was confirmed.
-	apart, unseen := unitsApart(path, existing, data, was, next, fields)
+	apart, unseen := s.now.unitsApart(path, existing, data, was, next, fields)
 	if len(apart) == 0 {
 		return data, nil
 	}
@@ -117,7 +126,7 @@ func (s savePlan) whole() ([]byte, error) {
 	}
 	home := func(string) (bool, error) { return s.sameHomeUnseen(data, fields, unseen) }
 	if unseen == nil {
-		after, err := formOf(path, data)
+		after, err := s.now.formOf(path, data)
 		if err != nil {
 			return nil, err
 		}
@@ -193,11 +202,11 @@ func keysAtStake(was, next *saveForm) []string {
 func sortedStrings(m map[string]string) []string { return slices.Sorted(maps.Keys(m)) }
 
 // formOf is the config the project's file would load to with data in it.
-func formOf(path string, data []byte) (*saveForm, error) {
-	layers, err := readLayers(path)
-	if err != nil {
-		return nil, fmt.Errorf("config not saved: %w", err)
+func (now filesNow) formOf(path string, data []byte) (*saveForm, error) {
+	if now.err != nil {
+		return nil, fmt.Errorf("config not saved: %w", now.err)
 	}
+	layers := now.layers
 	layers.unchecked = true
 	cfg, err := loadLayers(path, layers, data, "")
 	if err != nil {
@@ -210,11 +219,11 @@ func formOf(path string, data []byte) (*saveForm, error) {
 // key of fields that data, the file with the change in it, says otherwise.
 // unseen is why the files do not load, when they do not for a reason of their
 // own: then it is all of them beside a key that is written.
-func unitsApart(path string, existing, data []byte, was, next *saveForm, fields []string) (out [][]string, unseen error) {
-	after, err := formOf(path, data)
+func (now filesNow) unitsApart(path string, existing, data []byte, was, next *saveForm, fields []string) (out [][]string, unseen error) {
+	after, err := now.formOf(path, data)
 	var before *saveForm // the file without the change
 	if err == nil {
-		before, err = formOf(path, existing)
+		before, err = now.formOf(path, existing)
 	}
 	for _, field := range fields {
 		block := blockPath(strings.TrimSuffix(field, ".api_key"))

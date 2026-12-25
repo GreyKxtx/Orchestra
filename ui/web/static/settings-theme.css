@@ -1198,6 +1198,23 @@ textarea.st-input {
   display: none;
 }
 
+/* The search in the public registry, over what it found. */
+.st-plug-reg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.st-plug-text > * {
+  overflow-wrap: anywhere;
+}
+
+.st-plug-no {
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+
 .st-plug-have {
   display: flex;
   flex-wrap: wrap;

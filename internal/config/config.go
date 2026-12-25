@@ -660,6 +660,8 @@ type ProjectConfig struct {
 	// fileText is the project's file as this config knows it, savedAt what
 	// SavedAt gives.
 	fileText []byte
+	// blocks are its model settings while view tries what they give.
+	blocks map[string]any
 	// elsewhere are the texts of the other layers it was loaded over.
 	elsewhere map[string]string
 	// layers are the files it was loaded over: a save asks what they give
@@ -672,6 +674,9 @@ type ProjectConfig struct {
 	stand LLMConfig
 	// unnamed is the file whose llm gives nothing for want of a name.
 	unnamed string
+	// asks: the workspace is not trusted with these settings, or would not be
+	// with them (resolve).
+	asks    bool
 	savedAt time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
@@ -1167,6 +1172,9 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 
 	cfg.fileText, cfg.layers = layers.projectData, layers
 	cfg.elsewhere = elsewhereTexts(layers)
+	if layers.asked {
+		return &cfg, nil
+	}
 	if cfg.base, err = cfg.form(path); err != nil {
 		return nil, err
 	}
@@ -1182,7 +1190,8 @@ func (c *ProjectConfig) Trust() WorkspaceTrust {
 	return c.trust
 }
 
-// CheckSave says why the file Save would write at path for cfg would not load;
+// CheckSave says why SaveKeysOut would refuse to write cfg at path, or why the
+// file it would write would not load;
 // nil when it would, and when the fault was there without the change: it is not
 // the save's. A reason that comes from another layer names it. Nothing is
 // written.
@@ -1191,15 +1200,15 @@ func CheckSave(path string, cfg *ProjectConfig) error {
 	if err != nil {
 		return err
 	}
-	// Rendering may record on the config what it was asked to write.
+	// Rendering records on the config what it was asked to write.
 	cfg = cfg.Clone()
-	cfg.configDir = filepath.Dir(path)
-	data, err := planSave(path, existing, cfg)
+	now := readFiles(path)
+	data, _, err := planKeysOut(path, existing, now, cfg)
 	if err != nil {
 		return err
 	}
-	layers, err := readLayers(path)
-	if err != nil {
+	layers := now.layers
+	if now.err != nil {
 		return nil
 	}
 	after := loadFaults(path, layers, data, "")
@@ -1249,7 +1258,7 @@ func firstNewFault(was, now []error) error {
 // loadFaults is everything Load would refuse the layers for; see loadLayers
 // for next and without. One a layer cannot be read over is the only one seen.
 func loadFaults(path string, layers configLayers, next []byte, without string) []error {
-	layers.unchecked = true
+	layers.unchecked, layers.asked = true, true
 	cfg, err := loadLayers(path, layers, next, without)
 	if err != nil {
 		return []error{err}
@@ -1280,10 +1289,11 @@ func loadFaults(path string, layers configLayers, next []byte, without string) [
 //
 // A file that does not parse is left alone, and the save is an error: somebody
 // is in the middle of editing it.
-func Save(path string, cfg *ProjectConfig) error { return save(path, cfg, nil) }
+func Save(path string, cfg *ProjectConfig) error { return save(path, cfg, false) }
 
-// save is Save; refuse, if any, has the last word on what is to be written.
-func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) error) error {
+// save is Save, or SaveKeysOut with keysOut. It is refused before anything is
+// written, the keys included, or not at all.
+func save(path string, cfg *ProjectConfig, keysOut bool) error {
 	// Ensure directory exists
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -1301,20 +1311,28 @@ func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) er
 		return err
 	}
 
-	before, layersErr := readLayers(path)
+	now := readFiles(path)
+	before := now.layers
 	// The layers are vouched for only as the change was made over them: bytes
 	// that came between the two reads are nobody's word.
-	vouch := layersErr == nil && bytes.Equal(before.projectData, existing) && before.savedByUser(cfg)
+	vouch := now.err == nil && bytes.Equal(before.projectData, existing) && before.savedByUser(cfg)
 
-	data, err := planSave(path, existing, cfg)
-	if err == nil && refuse != nil {
-		err = refuse(existing, data)
-	}
-	if err == nil && layersErr == nil && !cfg.savesWhole(path, existing) {
-		err = copiedSecret(existing, data, joined(cfg.elsewhere, elsewhereTexts(before)), true)
+	var data []byte
+	var vars []envVar
+	refs := cfg.envRefs
+	if keysOut {
+		data, vars, err = planKeysOut(path, existing, now, cfg)
+	} else {
+		data, err = planSave(path, existing, now, cfg)
 	}
 	if err != nil {
 		return err
+	}
+	for _, v := range vars {
+		if err := UpsertEnvVar(cfg.envFileDir(), v.name, v.key); err != nil {
+			cfg.envRefs = refs
+			return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
+		}
 	}
 
 	// fsutil's write retries the rename: on Windows it fails for a moment

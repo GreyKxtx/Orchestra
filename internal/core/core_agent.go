@@ -346,6 +346,7 @@ func (c *Core) ToolCall(ctx context.Context, params ToolCallParams) (json.RawMes
 func (c *Core) Close() error {
 	c.closeOnce.Do(func() {
 		c.warm.stop()
+		c.signIns.close()
 		if c.limitsCancel != nil {
 			c.limitsCancel()
 		}
