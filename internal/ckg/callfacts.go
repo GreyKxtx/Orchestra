@@ -3,6 +3,9 @@ package ckg
 import (
 	"context"
 	"fmt"
+	"math"
+	"path"
+	"slices"
 )
 
 // SymbolSpan is a symbol of the project and the lines it takes.
@@ -58,10 +61,10 @@ const calledName = `CASE WHEN sf.language = 'go' AND e.target_id IS NULL AND sub
 // CallLinks lists the calls the graph has, by the caller's file and line. A
 // caller that calls a target many times has one, without the lines of the calls.
 // A name that several files declare, each for another build, is one symbol with
-// a body in each: a call to it gives a link to every one of them, the same but
-// for ToFile.
+// a body in each: a call to it gives a link to every one of them the caller may
+// mean (nearest), the same but for ToFile.
 func (o *Orchestrator) CallLinks(ctx context.Context) ([]CallLink, error) {
-	return callFacts(ctx, o.store, "call links", `
+	links, err := callFacts(ctx, o.store, "call links", `
 		SELECT s.fqn, sf.path, `+calledName+` AS called, COALESCE(tf.path, ''), e.relation, e.is_external, e.target_id IS NOT NULL,
 			e.target_id IS NOT NULL AND (e.called_as IS NOT NULL OR sf.language = 'go' AND t.kind = 'method')
 		FROM edges e JOIN nodes s ON s.id = e.source_id JOIN files sf ON sf.id = s.file_id
@@ -72,6 +75,67 @@ func (o *Orchestrator) CallLinks(ctx context.Context) ([]CallLink, error) {
 		func(c *CallLink) []any {
 			return []any{&c.From, &c.FromFile, &c.To, &c.ToFile, &c.Relation, &c.External, &c.Linked, &c.ByName}
 		})
+	if err != nil {
+		return nil, err
+	}
+	out := links[:0]
+	for len(links) > 0 { // the links of one call are side by side
+		n := 1
+		files := []string{links[0].ToFile}
+		for same := links[0]; n < len(links); n++ {
+			if same.ToFile = links[n].ToFile; same != links[n] {
+				break
+			}
+			files = append(files, same.ToFile)
+		}
+		near := nearest(links[0].FromFile, files)
+		for _, c := range links[:n] {
+			if slices.Contains(near, c.ToFile) {
+				out = append(out, c)
+			}
+		}
+		links = links[n:]
+	}
+	return out, nil
+}
+
+// nearest are, of the files that declare a name, those a use of it in a file
+// may mean: the file itself, whatever other builds have of the name; else those
+// of its folder; else those with the most folders in common with it, as two
+// programs in one repository can have one module name. Several are left where
+// each is for another build.
+func nearest(from string, files []string) []string {
+	if len(files) < 2 {
+		return files
+	}
+	var out []string
+	best := -1
+	for _, f := range files {
+		n := nearness(from, f)
+		if n > best {
+			best, out = n, nil
+		}
+		if n == best {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func nearness(a, b string) int {
+	switch {
+	case a == b:
+		return math.MaxInt
+	case path.Dir(a) == path.Dir(b):
+		return math.MaxInt - 1
+	}
+	n := 0
+	for i := 0; i < min(len(a), len(b)) && a[i] == b[i]; i++ {
+		if a[i] == '/' {
+			n++
+		}
+	}
+	return n
 }
 
 // callFacts reads all the rows of a query before it gives any of them: the

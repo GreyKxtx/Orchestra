@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -82,10 +81,10 @@ func buildFileGraph(ctx context.Context, store *Store) (*GraphData, error) {
 	weights := make(map[pair]int)
 	relation := make(map[pair]string)
 	for _, u := range uses {
-		if slices.Contains(filesOf[u.target], u.file) {
-			continue // its own, whatever other builds have of the name
-		}
-		for _, to := range filesOf[u.target] {
+		for _, to := range nearest(u.file, filesOf[u.target]) {
+			if to == u.file {
+				continue
+			}
 			p := pair{u.file, to}
 			weights[p]++
 			if relation[p] == "" || u.relation == "calls" {

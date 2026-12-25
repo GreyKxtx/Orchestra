@@ -155,6 +155,28 @@ func outside()               { y.Far(); http.Get("") }
 	}
 }
 
+// A call with its type arguments written out is the call without them. An
+// element of a field that is called has no name of its own.
+func TestCallLinks_GoTypeArguments(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"a/a.go": "package a\n\nimport (\n\t\"slices\"\n\n\t\"ex.com/m/k\"\n)\n\ntype box struct{ h []func(int) }\n\nfunc One(s box, i int) {\n\tG[int](1)\n\tG2[int, string](1, \"\")\n\tG0[[]int]()\n\tk.H[int](1)\n\tk.H2[int, k.T](1, 2)\n\tslices.Max[[]int](nil)\n\ts.h[i](1)\n}\n\nfunc G[A any](A) {}\n",
+		"a/b.go": "package a\n\nfunc G2[A, B any](A, B) {}\n\nfunc G0[A any]() {}\n",
+		"k/k.go": "package k\n\ntype T int\n\nfunc H[A any](A) {}\n\nfunc H2[A, B any](A, A) {}\n",
+	})
+	want := []string{
+		"ex.com/m/a.One (a/a.go) calls ex.com/m/a.G (a/a.go), linked",
+		"ex.com/m/a.One (a/a.go) calls ex.com/m/a.G0 (a/b.go), linked",
+		"ex.com/m/a.One (a/a.go) calls ex.com/m/a.G2 (a/b.go), linked",
+		"ex.com/m/a.One (a/a.go) calls ex.com/m/k.H (k/k.go), linked",
+		"ex.com/m/a.One (a/a.go) calls ex.com/m/k.H2 (k/k.go), linked",
+		"ex.com/m/a.One (a/a.go) calls slices.Max, external",
+	}
+	if got := callLinks(t, context.Background(), orch); !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // Without a module the files at the root have no package name, and a plain
 // call there is a bare name too: it still finds its function.
 func TestCallLinks_GoWithoutAModule(t *testing.T) {

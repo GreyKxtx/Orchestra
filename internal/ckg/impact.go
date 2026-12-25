@@ -162,16 +162,17 @@ type impactWalk struct {
 
 // impactCallersQuery finds who calls the symbols whose FQNs it is given as a
 // JSON list: by the target's id once a call is resolved, by its name before
-// that. The joins are crossed to keep their order, from the few names to the
+// that, each with the FQN it calls. The joins are crossed to keep their order,
+// from the few names to the
 // edges: left to choose, SQLite may start at every edge.
 const impactCallersQuery = `
 	WITH want(fqn) AS (SELECT value FROM json_each(?1))
-	SELECT n.fqn, n.short_name, f.path
+	SELECT n.fqn, n.short_name, f.path, s.fqn
 	FROM (
-		SELECT e.source_id AS id FROM want w CROSS JOIN edges e ON e.target_fqn = w.fqn
+		SELECT e.source_id AS id, w.fqn FROM want w CROSS JOIN edges e ON e.target_fqn = w.fqn
 		 WHERE e.relation IN ('calls', 'instantiates')
 		UNION
-		SELECT e.source_id FROM want w CROSS JOIN nodes t ON t.fqn = w.fqn CROSS JOIN edges e ON e.target_id = t.id
+		SELECT e.source_id, w.fqn FROM want w CROSS JOIN nodes t ON t.fqn = w.fqn CROSS JOIN edges e ON e.target_id = t.id
 		 WHERE e.relation IN ('calls', 'instantiates')
 	) s CROSS JOIN nodes n ON n.id = s.id CROSS JOIN files f ON f.id = n.file_id
 	ORDER BY f.path, n.line_start, n.fqn`
@@ -212,11 +213,9 @@ func (w *impactWalk) gather(ctx context.Context) ([]impactLevel, error) {
 	}
 	seen, called := map[string]bool{}, map[impactCaller]bool{} // the names, and them in their files
 	var frontier []impactCaller
-	for _, s := range w.diff.changed {
-		if s.FQN != "" && !seen[s.FQN] {
-			seen[s.FQN] = true
-			c := impactCaller{s.FQN, s.Name, s.File}
-			called[c] = true
+	for _, c := range w.diff.were {
+		if c.fqn != "" && !called[c] {
+			seen[c.fqn], called[c] = true, true
 			frontier = append(frontier, c)
 		}
 	}
@@ -306,17 +305,30 @@ func (w *impactWalk) followLevels(ctx context.Context, levels []impactLevel, sou
 	return nil
 }
 
+// callers are those of the symbols, as their files declare them, that were not
+// called before.
 func (w *impactWalk) callers(ctx context.Context, of []impactCaller, called map[impactCaller]bool) ([]impactCaller, error) {
 	if len(of) == 0 {
 		return nil, ctx.Err()
 	}
-	names := make([]string, len(of))
-	for i, s := range of {
-		names[i] = s.fqn
+	wanted := map[string][]string{} // name → the files it is asked of
+	for _, s := range of {
+		wanted[s.fqn] = append(wanted[s.fqn], s.file)
 	}
-	list, err := json.Marshal(names)
+	list, err := json.Marshal(slices.Sorted(maps.Keys(wanted)))
 	if err != nil {
 		return nil, err
+	}
+	declared, err := w.declaredIn(ctx, string(list))
+	if err != nil {
+		return nil, err
+	}
+	for fqn, files := range wanted {
+		for _, f := range files {
+			if !slices.Contains(declared[fqn], f) { // the graph has it elsewhere, or nowhere
+				declared[fqn] = append(declared[fqn], f)
+			}
+		}
 	}
 	rows, err := w.o.store.q(ctx).QueryContext(ctx, impactCallersQuery, string(list))
 	if err != nil {
@@ -324,14 +336,37 @@ func (w *impactWalk) callers(ctx context.Context, of []impactCaller, called map[
 	}
 	defer rows.Close()
 	var out []impactCaller
+	found := map[impactCaller]bool{}
 	for rows.Next() {
 		var c impactCaller
-		if err := rows.Scan(&c.fqn, &c.name, &c.file); err != nil {
+		var fqn string
+		if err := rows.Scan(&c.fqn, &c.name, &c.file, &fqn); err != nil {
 			return nil, err
 		}
-		if !called[c] {
-			out = append(out, c)
+		if called[c] || found[c] || !slices.ContainsFunc(nearest(c.file, declared[fqn]), func(f string) bool { return slices.Contains(wanted[fqn], f) }) {
+			continue
 		}
+		found[c] = true
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// declaredIn gives the files that declare each of the names, a JSON list.
+func (w *impactWalk) declaredIn(ctx context.Context, names string) (map[string][]string, error) {
+	rows, err := w.o.store.q(ctx).QueryContext(ctx, othersQuery, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var fqn string
+		var at NodePlace
+		if err := rows.Scan(&fqn, &at.RelPath, &at.LineStart, &at.LineEnd); err != nil {
+			return nil, err
+		}
+		out[fqn] = append(out[fqn], at.RelPath)
 	}
 	return out, rows.Err()
 }
@@ -411,6 +446,7 @@ type importedAs struct {
 type impactDiff struct {
 	paths    map[string]bool // the changed files
 	changed  []ImpactSymbol
+	were     []impactCaller      // the symbols of changed in the files the graph has them in
 	imported map[importedAs]bool // what changed there reaches its importers
 	blind    map[string]bool
 	// declared are the names a Go file's changes declare, but for functions, and
@@ -516,15 +552,36 @@ func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*
 			note(d.declared, declaredIn[at], at.name, false)
 		}
 	}
+	// A name can be in several files, each for another build: what a symbol has
+	// become is in its own file, or else in one that did not have the name.
+	type inFile struct{ fqn, file string }
+	had := map[inFile]bool{}
 	for _, b := range before {
+		had[inFile{b.fqn, b.file}] = true
+	}
+	becameOf := func(b *symbolText) (own []*symbolText) {
+		var moved []*symbolText
 		for _, a := range after[b.fqn] {
+			if a.file == b.file {
+				own = append(own, a)
+			} else if !had[inFile{a.fqn, a.file}] {
+				moved = append(moved, a)
+			}
+		}
+		if len(own) > 0 {
+			return own
+		}
+		return moved
+	}
+	for _, b := range before {
+		for _, a := range becameOf(b) {
 			if !a.matched && a.text == b.text {
 				a.matched, b.matched = true, true
 				break
 			}
 		}
 	}
-	said := map[string]bool{}
+	said := map[inFile]bool{}
 	for _, b := range before {
 		if b.matched {
 			continue
@@ -540,13 +597,14 @@ func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*
 				note(d.declared, b.file, b.name, false)
 			}
 		}
-		if said[b.fqn] {
+		if said[inFile{b.fqn, b.file}] {
 			continue
 		}
-		said[b.fqn] = true
+		said[inFile{b.fqn, b.file}] = true
+		d.were = append(d.were, impactCaller{b.fqn, b.name, b.file})
 		s := ImpactSymbol{FQN: b.fqn, Name: b.name, File: b.file, Line: b.line, Change: impactRemoved}
 		var now *symbolText
-		for _, a := range after[b.fqn] {
+		for _, a := range becameOf(b) {
 			if s.Change == impactRemoved || !a.matched {
 				s.File, s.Line, s.Change = a.file, a.line, impactChanged
 			}

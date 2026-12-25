@@ -589,7 +589,9 @@ func (b *overlayBuild) moveEdges(ctx context.Context, l *linker) error {
 		}
 	}
 	// A staged file that comes before the one the edges into a name point at
-	// (pointAtFirst).
+	// (pointAtFirst). In the languages other than Go the linker prefers a file of
+	// the caller's own, which is not looked at here: the row may be another of the
+	// name than an index would take. Readers go by the name.
 	if _, err := b.conn.ExecContext(ctx, move+`
 		SELECT e.id, e.source_id, o.id, e.target_fqn, e.relation, e.is_external, e.called_as
 		  FROM temp.ov_nodes o CROSS JOIN temp.ov_files f ON f.id = o.file_id
@@ -664,14 +666,10 @@ func (b *overlayBuild) relink(ctx context.Context, l *linker, name string) error
 		if target == nil {
 			continue
 		}
-		// One that names the symbol in full is the call, this one its double.
+		// Not where the caller names the symbol in full too (linkCalls).
 		if _, err := b.conn.ExecContext(ctx, `
-			DELETE FROM temp.ov_edges WHERE id = ?1 AND EXISTS (
+			UPDATE temp.ov_edges SET target_id = ?1, target_fqn = ?2, called_as = ?3, is_external = 0 WHERE id = ?4 AND NOT EXISTS (
 				SELECT 1 FROM edges e WHERE e.source_id = ov_edges.source_id AND e.target_fqn = ?2 AND e.relation = ov_edges.relation)`,
-			c.id, target.fqn); err != nil {
-			return err
-		}
-		if _, err := b.conn.ExecContext(ctx, `UPDATE temp.ov_edges SET target_id = ?, target_fqn = ?, called_as = ?, is_external = 0 WHERE id = ?`,
 			target.id, target.fqn, name, c.id); err != nil {
 			return err
 		}
@@ -699,6 +697,11 @@ func (b *overlayBuild) addEdges(ctx context.Context, l *linker) error {
 				site.imports = append(site.imports, e.TargetFQN)
 			}
 		}
+		type key struct{ source, target, relation string }
+		written := map[key]bool{}
+		for _, e := range p.edges {
+			written[key{e.SourceFQN, e.TargetFQN, e.Relation}] = true
+		}
 		for _, e := range p.edges {
 			sourceID, ok := b.ids[i][e.SourceFQN]
 			if !ok || p.ofPackage(e) {
@@ -715,7 +718,7 @@ func (b *overlayBuild) addEdges(ctx context.Context, l *linker) error {
 				if err != nil {
 					return err
 				}
-				if target != nil {
+				if target != nil && !written[key{e.SourceFQN, target.fqn, e.Relation}] { // as linkCalls has it
 					calledAs = sql.NullString{String: targetFQN, Valid: true}
 					targetID, targetFQN = &target.id, target.fqn
 				}

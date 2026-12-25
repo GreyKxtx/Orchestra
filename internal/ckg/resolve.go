@@ -466,7 +466,6 @@ func (s *Store) linkCalls(ctx context.Context) (candidates, linked int, err erro
 		  WHERE n.file_id = ? AND e.target_id IS NULL AND e.relation IN ('calls', 'instantiates')
 		    AND (e.is_external = 0 OR ? <> 'go')`,
 		`UPDATE OR IGNORE edges SET target_id = ?, target_fqn = ?, called_as = ?, is_external = 0 WHERE id = ?`,
-		`DELETE FROM edges WHERE id = ?`,
 	} {
 		st, err := tx.PrepareContext(ctx, q)
 		if err != nil {
@@ -474,7 +473,7 @@ func (s *Store) linkCalls(ctx context.Context) (candidates, linked int, err erro
 		}
 		stmts = append(stmts, st)
 	}
-	selImports, selCalls, link, drop := stmts[0], stmts[1], stmts[2], stmts[3]
+	selImports, selCalls, link := stmts[0], stmts[1], stmts[2]
 
 	for _, f := range files {
 		calls, err := namedRows(selCalls.QueryContext(ctx, f.id, f.site.lang))
@@ -500,17 +499,14 @@ func (s *Store) linkCalls(ctx context.Context) (candidates, linked int, err erro
 			if target == nil {
 				continue
 			}
-			linked++
 			res, err := link.ExecContext(ctx, target.id, target.fqn, c.name, c.id)
 			if err != nil {
 				return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
 			}
-			// The caller names the same symbol in full elsewhere: that edge is
-			// the call, this one its double.
-			if n, _ := res.RowsAffected(); n == 0 {
-				if _, err := drop.ExecContext(ctx, c.id); err != nil {
-					return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
-				}
+			// The caller names the same symbol in full elsewhere, and has the
+			// edge to it. This one stays open: it may come to mean another.
+			if n, _ := res.RowsAffected(); n > 0 {
+				linked++
 			}
 		}
 	}

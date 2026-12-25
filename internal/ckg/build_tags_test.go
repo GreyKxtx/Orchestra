@@ -2,6 +2,7 @@ package ckg
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -362,5 +363,112 @@ func TestImpact_ANamePerBuildIsReachedInEachFile(t *testing.T) {
 	got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"a.go": strings.Replace(files["a.go"], "A() {}", "A() { println() }", 1)})
 	if f := said(got); !slices.Equal(f, []string{"1 calls x_unix.go: X", "2 calls x_win.go: X"}) {
 		t.Errorf("files: %q", f)
+	}
+}
+
+// ownBodies are names that several files declare, and callers beside one of
+// them: per build in one folder, and two programs with one module name.
+var ownBodies = map[string]string{
+	"go.mod":         "module ex.com/m\n",
+	"p/x_unix.go":    "package p\n\nfunc help() {}\n\nfunc X() { help() }\n",
+	"p/y_windows.go": "package p\n\nfunc help() {}\n\nfunc Y() { help() }\n",
+	"p/any.go":       "package p\n\nfunc Any() { help() }\n",
+	"use/u.go":       "package use\n\nimport \"ex.com/m/p\"\n\nfunc U() { p.Y() }\n",
+	"ex/one/go.mod":  "module example\n",
+	"ex/one/main.go": "package main\n\nfunc main() { run() }\n",
+	"ex/one/run.go":  "package main\n\nfunc run() {}\n",
+	"ex/two/go.mod":  "module example\n",
+	"ex/two/main.go": "package main\n\nfunc main() { run() }\n",
+	"ex/two/run.go":  "package main\n\nfunc run() {}\n",
+}
+
+func TestCallLinks_ACallerWithTheNameBesideItCallsThatOne(t *testing.T) {
+	_, _, orch := indexTree(t, ownBodies)
+	want := []string{
+		"example.main (ex/one/main.go) calls example.run (ex/one/run.go), linked",
+		"example.main (ex/two/main.go) calls example.run (ex/two/run.go), linked",
+		"ex.com/m/p.Any (p/any.go) calls ex.com/m/p.help (p/x_unix.go), linked",
+		"ex.com/m/p.Any (p/any.go) calls ex.com/m/p.help (p/y_windows.go), linked",
+		"ex.com/m/p.X (p/x_unix.go) calls ex.com/m/p.help (p/x_unix.go), linked",
+		"ex.com/m/p.Y (p/y_windows.go) calls ex.com/m/p.help (p/y_windows.go), linked",
+		"ex.com/m/use.U (use/u.go) calls ex.com/m/p.Y (p/y_windows.go), linked",
+	}
+	if got := callLinks(t, context.Background(), orch); !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestImpact_ACallerWithTheNameBesideItCallsThatOne(t *testing.T) {
+	root, _, orch := indexTree(t, ownBodies)
+	changed := func(file, name string) string {
+		return strings.Replace(ownBodies[file], "func "+name+"() {}", "func "+name+"() { println() }", 1)
+	}
+	for _, c := range []struct {
+		name  string
+		edits map[string]string
+		want  []string
+	}{
+		{"one build's", map[string]string{"p/y_windows.go": changed("p/y_windows.go", "help")}, []string{"1 calls p/any.go: Any", "2 calls use/u.go: U"}},
+		{"one build's goes", map[string]string{"p/y_windows.go": "package p\n\nfunc Y() {}\n"}, []string{"1 calls p/any.go: Any", "1 calls use/u.go: U"}},
+		{"one program's", map[string]string{"ex/one/run.go": changed("ex/one/run.go", "run")}, []string{"1 calls ex/one/main.go: main"}},
+		{"both programs'", map[string]string{"ex/one/run.go": changed("ex/one/run.go", "run"), "ex/two/run.go": changed("ex/two/run.go", "run")},
+			[]string{"1 calls ex/one/main.go: main", "1 calls ex/two/main.go: main"}},
+		{"one takes the other's text", map[string]string{
+			"ex/one/run.go": changed("ex/one/run.go", "run"), "ex/two/run.go": "package main\n\nfunc run() { print() }\n"},
+			[]string{"1 calls ex/one/main.go: main", "1 calls ex/two/main.go: main"}},
+		{"one moves away from its caller", map[string]string{"p/y_windows.go": "package p\n\nfunc Y() { help() }\n", "p/z_windows.go": "package p\n\nfunc help() { println() }\n"},
+			[]string{"1 calls p/any.go: Any", "2 calls use/u.go: U"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := said(impactOf(t, root, orch, ImpactOptions{}, c.edits)); !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestMap_ACallerWithTheNameBesideItCallsThatOne(t *testing.T) {
+	_, store, _ := indexTree(t, ownBodies)
+	g, err := BuildFileGraphData(context.Background(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range g.Links {
+		if l.Relation == "calls" {
+			got = append(got, l.Source+" "+l.Target)
+		}
+	}
+	slices.Sort(got)
+	want := []string{"ex/one/main.go ex/one/run.go", "ex/two/main.go ex/two/run.go", "p/any.go p/x_unix.go", "p/any.go p/y_windows.go", "use/u.go p/y_windows.go"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// x.A() may be to T.A, which the same function also names in full: when a
+// second type gets an A, the graph is still the one a fresh index makes.
+func TestGraph_ACallByNameBesideOneInFull(t *testing.T) {
+	tree := map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"t.go":   "package m\n\ntype T struct{}\n\nfunc (T) A() {}\n\nfunc U(t T, x any) { x.A(); T.A(t) }\n",
+		"s.go":   "package m\n\ntype S struct{}\n",
+	}
+	for name, edits := range map[string]map[string]string{
+		"another type gets the method": {"s.go": "package m\n\ntype S struct{}\n\nfunc (S) A() {}\n"},
+		"its own file is edited":       {"t.go": tree["t.go"] + "\nfunc more() {}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			overlayIsFresh(t, tree, edits)
+			root, store, orch := indexTree(t, tree)
+			writeTree(t, root, edits)
+			update(t, orch)
+			after := maps.Clone(tree)
+			maps.Copy(after, edits)
+			_, fresh, _ := indexTree(t, after)
+			if got, want := dumpGraph(t, store), dumpGraph(t, fresh); got != want {
+				t.Errorf("refreshed but not fresh:\n%s\nfresh but not refreshed:\n%s", linesOnlyIn(got, want), linesOnlyIn(want, got))
+			}
+		})
 	}
 }

@@ -261,6 +261,11 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 			if on == nil && goBuiltins[calledName] {
 				return
 			}
+			// x.handlers[i](v), where x is no package, calls an element of a field.
+			inPackage := on != nil && on.Type() == "package_identifier"
+			if inPackage && importMap[on.Content(fc.src)] == "" {
+				return
+			}
 			sourceFQN := findEnclosingFQN(nodes, captured["call"])
 			if sourceFQN == "" {
 				return
@@ -270,7 +275,7 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 			tgt, ext := calledName, false
 			if on == nil {
 				tgt, ext = qualifyGoRef(calledName, "", importMap, pkgFQN, local, fc.modulePath)
-			} else if on.Type() == "identifier" {
+			} else if inPackage || on.Type() == "identifier" {
 				tgt, ext = qualifyGoRef(calledName, on.Content(fc.src), importMap, pkgFQN, local, fc.modulePath)
 			}
 			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: tgt, Relation: "calls", IsExternal: ext})
