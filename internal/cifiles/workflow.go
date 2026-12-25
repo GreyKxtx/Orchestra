@@ -30,6 +30,8 @@ type workflow struct {
 	events   events // its own and those of the workflows that call it
 	writeAll bool
 	limited  bool // it says itself what its token may
+	unsaid   bool // it does not, nor does one that calls it
+	cut      bool // the work ended before its jobs were looked at
 	secrets  bool // every job has one
 	left     int  // work for this file
 	running  map[string]events
@@ -54,7 +56,8 @@ func (r *reader) workflows() {
 		top := r.object(doc)
 		w := &workflow{file: file, jobs: r.object(top.at["jobs"]), env: top.at["env"], events: r.events(top.at["on"])}
 		if top.at["on"] == nil || w.jobs.empty() {
-			r.unread(file, 0, "this is no workflow: it has no jobs or nothing that starts them")
+			r.missing(file, 0, "this is no workflow: it has no jobs or nothing that starts them")
+			r.outOfWork(file)
 			continue
 		}
 		if w.events["workflow_run"] && !slices.ContainsFunc(sendsCode, func(e string) bool { return w.events[e] }) {
@@ -63,11 +66,62 @@ func (r *reader) workflows() {
 		w.limited = top.at["permissions"] != nil
 		w.writeAll = text(top.at["permissions"]) == "write-all"
 		w.secrets = r.hasSecret(top.at["env"])
+		w.unsaid = !w.limited && r.startsItself(top.at["on"])
 		w.left = r.left
 		all = append(all, w)
 		byFile[file] = w
 	}
-	// What a workflow is called for goes on to those it calls.
+	r.callers(all, byFile)
+	cut := false
+	for _, w := range all {
+		w.cut = w.left <= 0
+		cut = cut || w.cut
+	}
+	for _, w := range all {
+		w.running = map[string]events{}
+		w.unsaid = w.unsaid || cut && !w.limited
+		if r.begin(max(w.left, mostWork/2)); w.cut {
+			r.unread(w.file, 0, r.why())
+		}
+		for _, name := range w.jobs.names {
+			if !r.spend(1) {
+				break
+			}
+			r.workflowJob(w, name)
+		}
+		r.outOfWork(w.file)
+	}
+}
+
+// startsItself reports that a workflow has something else to start it than
+// another one that calls it.
+func (r *reader) startsItself(on *yaml.Node) bool {
+	for _, name := range append(r.strings(on), r.object(on).names...) {
+		if name != "workflow_call" {
+			return true
+		}
+	}
+	return false
+}
+
+// callers hands on what a workflow is called for, and with which rights.
+func (r *reader) callers(all []*workflow, byFile map[string]*workflow) {
+	calledBy := map[*workflow]bool{}
+	for _, w := range all {
+		r.left = w.left
+		for _, name := range w.jobs.names {
+			if !r.spend(1) {
+				break
+			}
+			if called := byFile[r.calls(w, name)]; called != nil {
+				calledBy[called] = true
+			}
+		}
+		w.left = r.left
+	}
+	for _, w := range all {
+		w.unsaid = w.unsaid || !w.limited && !calledBy[w]
+	}
 	for range mostDeep {
 		changed := false
 		for _, w := range all {
@@ -85,23 +139,15 @@ func (r *reader) workflows() {
 				if r.writeAll(w, name) && !called.limited && !called.writeAll {
 					called.writeAll, changed = true, true
 				}
+				if r.unsaid(w, name) && !called.limited && !called.unsaid {
+					called.unsaid, changed = true, true
+				}
 			}
 			w.left = r.left
 		}
 		if !changed {
 			break
 		}
-	}
-	for _, w := range all {
-		w.running = map[string]events{}
-		r.begin(max(w.left, mostWork/2))
-		for _, name := range w.jobs.names {
-			if !r.spend(1) {
-				break
-			}
-			r.workflowJob(w, name)
-		}
-		r.outOfWork(w.file)
 	}
 }
 
@@ -158,6 +204,10 @@ func (r *reader) writeAll(w *workflow, name string) bool {
 	return w.writeAll
 }
 
+func (r *reader) unsaid(w *workflow, name string) bool {
+	return w.unsaid && !w.writeAll && r.get(w.jobs.at[name], "permissions") == nil
+}
+
 var evenAfterFailure = regexp.MustCompile(`(?i)\b(?:always|failure|cancelled)\s*\(`)
 
 // running are the events a job may run for: by its own condition, and by those
@@ -170,7 +220,7 @@ func (r *reader) running(w *workflow, name string, deep int) events {
 	w.running[name] = out // a job that waits for itself never runs
 	job := r.object(w.jobs.at[name])
 	when := text(job.at["if"])
-	for e := range w.events {
+	for _, e := range slices.Sorted(maps.Keys(w.events)) { // the work may end here
 		if r.spend(forText(when[:min(len(when), mostLook)])) && (when == "" || ask(when, atEvent(e)) != no) {
 			out[e] = true
 		}
@@ -208,12 +258,14 @@ func (r *reader) workflowJob(w *workflow, name string) {
 	job := r.object(w.jobs.at[name])
 	line := w.jobs.line(name)
 	if job.empty() {
-		r.unread(w.file, line, "this is no job")
+		if !w.cut {
+			r.missing(w.file, line, "this is no job")
+		}
 		return
 	}
 	runs := r.running(w, name, 0)
 	has := func(names []string) bool { return slices.ContainsFunc(names, func(e string) bool { return runs[e] }) }
-	out := Job{File: w.file, Name: name, Line: line, Auto: has(sendsCode), WriteAll: r.writeAll(w, name)}
+	out := Job{File: w.file, Name: name, Line: line, Auto: has(sendsCode), WriteAll: r.writeAll(w, name), RightsUnsaid: r.unsaid(w, name)}
 
 	if uses := text(job.at["uses"]); uses != "" {
 		at := job.line("uses")
@@ -228,8 +280,8 @@ func (r *reader) workflowJob(w *workflow, name string) {
 	}
 
 	out.OS = r.runsOn(w.file, job)
-	if len(r.list(job.at["steps"])) == 0 {
-		r.unread(w.file, line, "it has no steps")
+	if len(r.list(job.at["steps"])) == 0 && !w.cut {
+		r.missing(w.file, line, "it has no steps")
 	}
 	s := steps{r: r, file: w.file, env: []*object{r.object(w.env), r.object(job.at["env"])}}
 	s.add(r.list(job.at["steps"]), 0, w.secrets || r.hasSecret(job.at["env"]), 0)
@@ -253,17 +305,32 @@ type steps struct {
 	foreign bool // and something was run there
 	maybe   int  // the line of the step that fetched something and does not say what
 	unsure  []note
+	left    int // work for the command that is looked at
+}
+
+// mostCommand is the work for all that one command names.
+const mostCommand = 50_000
+
+// spend takes work for the command, and from that of the file.
+func (s *steps) spend(n int) bool {
+	s.left -= n
+	return s.r.spend(n) && s.left > 0
 }
 
 const (
 	whyWhose = "it runs what it fetched here with the rights of the project, and whose code that is cannot be told"
 	whyFiles = "it takes files that another run made, and whether it runs them with the rights of the project cannot be told"
+	whyAlone = "it uses an action of others with the rights of the project, and what that does is not told here: "
 	whyOther = "after the code of a merge request is fetched it uses an action of others with the rights of the project; whether that runs the code cannot be told: "
 )
 
 var (
-	ofTheRequest = regexp.MustCompile(`(?i)github\.head_ref|\bGITHUB_HEAD_REF\b|pull_request\.head\.|merge_commit_sha|workflow_run\.(?:head_|pull_requests)|refs/pull/|pull/[^\s/]+/(?:head|merge)`)
+	ofTheRequest = regexp.MustCompile(`(?i)github\.head_ref|\bGITHUB_HEAD_REF\b|pull_request\.(?:head\.|diff_url|patch_url)|merge_commit_sha|workflow_run\.(?:head_|pull_requests)|refs/pull/|pull/[^\s/]+/(?:head|merge)`)
 	fetchedByRun = regexp.MustCompile(`\bgh\s+pr\s+(?:checkout|diff)\b|\bhub\s+checkout\b`)
+	goesOn       = regexp.MustCompile("[\\\\`]\r?\n[ \t]*")
+	// putsIn is a patch, or a packed copy of the code, that is put into the folder.
+	putsIn       = regexp.MustCompile(`\bgit\b[^\n;&|]*\s(?:apply|am)\b|(?:^|[\s;&|])patch\s+[-<]`)
+	aCopy        = regexp.MustCompile(`(?i)\b(?:curl|wget|gh|iwr|Invoke-WebRequest)\b[^\n]*(?:archive|zipball|tarball|codeload|tar\.gz|\.zip)[^\n]*`)
 	gitGets      = regexp.MustCompile(`\bgit\b[^\n]*?\b(?:fetch|pull|checkout|clone|merge|switch|cherry-pick|am|apply)\b[^\n;&|]*`)
 	newBranch    = regexp.MustCompile(`\s(?:-b|-B|-c|-C|--create|--orphan)\s`)
 	aVariable    = regexp.MustCompile(`\$(?:env:)?\{?([A-Za-z_]\w*)`)
@@ -272,7 +339,11 @@ var (
 	// code at all.
 	ofTheProject = regexp.MustCompile(`(?i)^\s*\(?\s*(?:github\.(?:sha|ref|ref_name|base_ref|workflow_sha|workflow_ref|repository|repository_owner|actor|token|server_url|run_id|event\.before|event\.(?:repository|pull_request\.base)\.[\w.]+)|(?:vars|secrets|runner)\.\w+|'[^']*'|[\d.]+)\s*\)?\s*$`)
 	builds       = regexp.MustCompile(`(?i)^(?:docker/(?:build-push|bake)-action|golangci/golangci-lint-action|goreleaser/goreleaser-action|gradle/gradle-build-action|actions-rs/cargo|cypress-io/github-action|borales/actions-yarn|bahmutov/npm-install|github/codeql-action/autobuild)(?:@|$)`)
-	otherRuns    = regexp.MustCompile(`(?i)download-artifact|\bgh\s+run\s+download\b`)
+	runsNothing  = regexp.MustCompile(`(?i)^actions/(?:checkout|setup-[\w-]+|cache(?:/restore|/save)?|(?:upload|download)-artifact)$`)
+	aScript      = regexp.MustCompile(`(?i)^actions/github-script$`)
+	// loads is a script that takes in a file by its path, or starts a program.
+	loads     = regexp.MustCompile(`\brequire\s*\(\s*(?:["'\x60]\.{0,2}/|[^\s"'\x60])|\brequire\s*\(\s*\x60\$|\bimport\s*\(|\bexec\w*\s*[.(]|\bspawn\w*\s*\(`)
+	otherRuns = regexp.MustCompile(`(?i)download-artifact|\bgh\s+run\s+download\b`)
 )
 
 type whose int
@@ -285,7 +356,7 @@ const (
 
 // whose tells whose code a name leads to.
 func (s *steps) whose(name string, deep int) whose {
-	if !s.r.spend(forText(name)) || len(name) > mostBytes {
+	if !s.spend(forText(name)) {
 		return unknown
 	}
 	if ofTheRequest.MatchString(name) {
@@ -296,6 +367,9 @@ func (s *steps) whose(name string, deep int) whose {
 		for part := range strings.SplitSeq(m[1], "||") {
 			if ofTheProject.MatchString(part) {
 				continue
+			}
+			if !s.spend(1) {
+				return max(found, unknown)
 			}
 			from, key, _ := strings.Cut(strings.TrimSpace(part), ".")
 			var n *yaml.Node
@@ -326,20 +400,47 @@ func (s *steps) variable(name string) *yaml.Node {
 	return nil
 }
 
-// fetched tells whose code a command brings into the folder.
+// fetched tells whose code a command brings into the folder. What the command
+// may cost is bounded for all of it, however many names are in it.
 func (s *steps) fetched(run string) whose {
+	s.left = mostCommand
+	run = goesOn.ReplaceAllString(run, " ")
+	if !s.spend(forText(run)) {
+		return unknown
+	}
 	if fetchedByRun.MatchString(run) {
 		return foreign
 	}
+	lines := gitGets.FindAllString(run, -1)
+	if putsIn.MatchString(run) {
+		lines = append(lines, run) // the patch may come from anywhere in it
+	}
+	for _, line := range aCopy.FindAllString(run, -1) {
+		if ofTheRequest.MatchString(line) {
+			return foreign
+		}
+	}
 	found := own
-	for _, line := range gitGets.FindAllString(run, -1) {
-		found = max(found, s.whose(line, 0))
+	seen := map[string]bool{}
+	for _, line := range lines {
+		if found = max(found, s.whose(line, 0)); found == foreign {
+			return foreign
+		}
+		makes := newBranch.MatchString(line)
 		for _, m := range aVariable.FindAllStringSubmatch(line, -1) {
-			switch n := s.variable(m[1]); {
-			case n != nil:
-				found = max(found, s.whose(text(n), 1))
-			case !strings.HasPrefix(m[1], "GITHUB_") && !newBranch.MatchString(line):
+			if !s.spend(1) {
+				return max(found, unknown)
+			}
+			n := s.variable(m[1])
+			if n == nil && !makes && !strings.HasPrefix(m[1], "GITHUB_") {
 				found = max(found, unknown)
+			}
+			if n == nil || seen[m[1]] {
+				continue
+			}
+			seen[m[1]] = true
+			if found = max(found, s.whose(text(n), 1)); found == foreign {
+				return foreign
 			}
 		}
 	}
@@ -383,7 +484,7 @@ func (s *steps) add(list []*yaml.Node, line int, secrets bool, deep int) {
 			return
 		}
 		if step.Run == "" && step.Uses == "" {
-			s.r.unread(s.file, step.Line, "this step neither runs nor uses anything")
+			s.r.missing(s.file, step.Line, "this step neither runs nor uses anything")
 		} else {
 			s.out = append(s.out, step)
 			if own, ok := strings.CutPrefix(step.Uses, "./"); ok && len(own) <= mostLook {
@@ -425,23 +526,40 @@ func (s *steps) step(o *object, step *Step) bool {
 	name, _, _ := strings.Cut(uses, "@")
 	name = name[:min(len(name), mostLook)]
 	with := s.r.object(o.at["with"])
-	switch {
-	case strings.HasPrefix(uses, "./"), builds.MatchString(uses):
+	if strings.HasPrefix(uses, "./") {
 		s.ran()
+		return s.r.left > 0
+	}
+	if otherRuns.MatchString(name) {
+		s.note(step.Line, whyFiles)
+	}
+	if !runsNothing.MatchString(name) {
+		switch {
+		case s.taken:
+			s.note(step.Line, whyOther+show(uses))
+		case s.maybe > 0:
+			s.ran()
+		default:
+			s.note(step.Line, whyAlone+show(uses))
+		}
+	}
+	switch {
+	case builds.MatchString(uses):
+		s.ran()
+	case aScript.MatchString(name):
+		script := text(with.at["script"])
+		got := s.fetched(script)
+		if s.got(step.Line, got); loads.MatchString(script) {
+			s.ran()
+		}
 	case strings.Contains(strings.ToLower(name), "checkout"):
+		s.left = mostCommand
 		for _, key := range with.names {
 			code := s.whose(text(with.at[key]), 0)
 			if code == foreign || key == "ref" || key == "repository" {
 				s.got(step.Line, code)
 			}
 		}
-	case otherRuns.MatchString(name):
-		s.note(step.Line, whyFiles)
-	case strings.HasPrefix(name, "actions/"):
-	case s.taken:
-		s.note(step.Line, whyOther+show(uses))
-	default:
-		s.ran()
 	}
 	return s.r.left > 0
 }

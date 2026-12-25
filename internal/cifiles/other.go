@@ -15,6 +15,7 @@ type azurePipeline struct {
 	file string
 	auto bool
 	jobs int
+	said bool // something that may hold jobs is said not to be read
 }
 
 func (r *reader) azure(file string) {
@@ -40,8 +41,8 @@ func (r *reader) azure(file string) {
 	a.level(top, top, "", 0, 0)
 	if text(r.get(doc, "extends", "template")) != "" {
 		r.unread(file, top.line("extends"), "it is built from a template, which is not read")
-	} else if a.jobs == 0 {
-		r.unread(file, 0, "it has no jobs")
+	} else if a.jobs == 0 && !a.said {
+		r.missing(file, 0, "it has no jobs")
 	}
 }
 
@@ -53,7 +54,7 @@ func (a *azurePipeline) level(o, above *object, name string, line, deep int) {
 	}
 	switch {
 	case o.at["stages"] != nil:
-		for _, stage := range a.items(o.at["stages"], 0) {
+		for _, stage := range a.items(o.at["stages"], 0, 0) {
 			if s := a.r.object(stage.node); stage.from == "" && text(s.at["condition"]) != "false" {
 				a.level(s, pool, "", 0, deep+1)
 			} else {
@@ -61,7 +62,7 @@ func (a *azurePipeline) level(o, above *object, name string, line, deep int) {
 			}
 		}
 	case o.at["jobs"] != nil:
-		for _, job := range a.items(o.at["jobs"], 0) {
+		for _, job := range a.items(o.at["jobs"], 0, 0) {
 			s := a.r.object(job.node)
 			if job.from != "" {
 				a.template(job, pool, deep)
@@ -75,30 +76,40 @@ func (a *azurePipeline) level(o, above *object, name string, line, deep int) {
 		}
 	case o.at["steps"] != nil:
 		a.job(o, pool, name, o.line("steps"))
-	case deep > 0 && a.r.left > 0 && o.at["extends"] == nil:
-		a.r.unread(a.file, lineOf(o.node), "no stages, jobs or steps are found here")
+	case deep > 0 && o.at["extends"] == nil:
+		a.said = true
+		a.r.missing(a.file, lineOf(o.node), "no stages, jobs or steps are found here")
 	}
 }
 
 // item is an entry of a list, with those under a "${{ if }}" in its place;
-// from is the template that stands there instead.
+// from is the template that stands there instead. What is handed in from outside
+// is said; line is given when the list stands in another file.
 type item struct {
 	node *yaml.Node
 	from string
 }
 
-func (a *azurePipeline) items(list *yaml.Node, deep int) (out []item) {
+func (a *azurePipeline) items(list *yaml.Node, line, deep int) (out []item) {
 	for _, n := range a.r.list(list) {
 		n = follow(n)
 		if n == nil || !a.r.spend(1) {
 			return out
 		}
+		if n.Kind != yaml.MappingNode {
+			a.said = true
+			a.r.missing(a.file, lineOr(line, n.Line), "what stands here is made or handed in from another place, and is not read")
+			continue
+		}
 		o := a.r.object(n)
 		if len(o.names) > 0 && strings.HasPrefix(o.names[0], "${{") {
+			if deep >= mostDeep {
+				a.said = true
+				a.r.unread(a.file, lineOr(line, n.Line), "it has conditions in conditions, more than are followed")
+				continue
+			}
 			for _, name := range o.names {
-				if deep < mostDeep {
-					out = append(out, a.items(o.at[name], deep+1)...)
-				}
+				out = append(out, a.items(o.at[name], line, deep+1)...)
 			}
 			continue
 		}
@@ -143,6 +154,7 @@ func (a *azurePipeline) template(it item, pool *object, deep int) {
 	}
 	in.level(o, pool, "", 0, deep+1)
 	a.jobs += in.jobs
+	a.said = a.said || in.said
 }
 
 func (a *azurePipeline) job(o, above *object, name string, line int) {
@@ -179,7 +191,7 @@ func (a *azurePipeline) job(o, above *object, name string, line int) {
 }
 
 func (a *azurePipeline) steps(out *Job, list *yaml.Node, line, deep int) {
-	for _, it := range a.items(list, 0) {
+	for _, it := range a.items(list, line, 0) {
 		at := lineOr(line, it.node.Line)
 		if it.from != "" {
 			it.node = &yaml.Node{Line: at}
@@ -200,9 +212,14 @@ func (a *azurePipeline) steps(out *Job, list *yaml.Node, line, deep int) {
 		}
 		if step.Run != "" || step.Uses != "" {
 			out.Steps = append(out.Steps, step)
+		} else if !slices.ContainsFunc(azureOwn, func(key string) bool { return o.at[key] != nil }) {
+			a.r.missing(a.file, at, "what this step does is not known")
 		}
 	}
 }
+
+// azureOwn are the steps of Azure that run nothing of the project.
+var azureOwn = []string{"checkout", "publish", "download", "downloadBuild", "getPackage", "reviewApp"}
 
 // circle reads .circleci/config.yml.
 func (r *reader) circle(file string) {
@@ -216,7 +233,7 @@ func (r *reader) circle(file string) {
 		r.unread(file, top.line("setup"), "the rest of it is made during the run")
 	}
 	if jobs.empty() && r.object(top.at["workflows"]).empty() {
-		r.unread(file, 0, "it has no jobs")
+		r.missing(file, 0, "it has no jobs")
 		return
 	}
 	auto, secrets := map[string]bool{}, map[string]bool{}
@@ -231,7 +248,11 @@ func (r *reader) circle(file string) {
 	}
 	for _, name := range jobs.names {
 		job := r.object(jobs.at[name])
-		if job.empty() || !r.spend(1) {
+		if !r.spend(1) {
+			break
+		}
+		if job.empty() {
+			r.missing(file, jobs.line(name), "this is no job")
 			continue
 		}
 		out := Job{File: file, Name: name, Line: jobs.line(name), Auto: auto[name], OS: r.circleSystem(top, job)}
@@ -339,7 +360,7 @@ func (r *reader) circleSystem(top, job *object) []string {
 // circleOwn are the steps of CircleCI that run nothing of the project.
 var circleOwn = map[string]bool{
 	"checkout": true, "setup_remote_docker": true, "save_cache": true, "restore_cache": true, "store_artifacts": true,
-	"store_test_results": true, "persist_to_workspace": true, "attach_workspace": true, "add_ssh_keys": true, "deploy": true,
+	"store_test_results": true, "persist_to_workspace": true, "attach_workspace": true, "add_ssh_keys": true,
 }
 
 func (r *reader) circleSteps(out *Job, top *object, list *yaml.Node, line int, secrets bool, deep int) {
@@ -363,10 +384,13 @@ func (r *reader) circleSteps(out *Job, top *object, list *yaml.Node, line int, s
 		}
 		own := r.get(top.at["commands"], name)
 		switch {
-		case name == "run":
-			step.Run = r.command(o.at["run"])
-			if c := r.get(o.at["run"], "command"); c != nil {
+		case name == "run" || name == "deploy":
+			step.Run = r.command(o.at[name])
+			if c := r.get(o.at[name], "command"); c != nil {
 				step.Run = r.command(c)
+			}
+			if step.Run == "" {
+				r.missing(out.File, step.Line, "this step has no command that can be read")
 			}
 		case name == "when" || name == "unless":
 			r.circleSteps(out, top, r.get(o.at[name], "steps"), line, secrets, deep+1)

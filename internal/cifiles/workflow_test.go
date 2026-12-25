@@ -68,7 +68,7 @@ jobs:
           go test ./...
 `)
 	unread(t, p)
-	want := Job{File: flow, Name: "build", Line: 4, OS: []string{"linux"}, Auto: true, Steps: []Step{
+	want := Job{File: flow, Name: "build", Line: 4, OS: []string{"linux"}, Auto: true, RightsUnsaid: true, Steps: []Step{
 		{Line: 7, Uses: "actions/checkout@v4"},
 		{Line: 8, Run: "go build ./..."},
 		{Line: 10, Run: "go vet ./...\ngo test ./..."},

@@ -69,7 +69,7 @@ func (r *reader) gitlab(file string) {
 		}
 	}
 	if !found && !slices.ContainsFunc(g.layers, func(l layer) bool { return l.top.at["include"] != nil }) {
-		r.unread(file, 0, "it has no jobs")
+		r.missing(file, 0, "it has no jobs")
 	}
 }
 

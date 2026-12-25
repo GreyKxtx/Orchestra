@@ -237,12 +237,70 @@ func isOn(n *yaml.Node) (on, known bool) {
 	return false, false
 }
 
+var (
+	// aHole is a variable of compose with nothing like it inside; what stands
+	// after "-" is taken when it is not set.
+	aHole = regexp.MustCompile(`\$\{\w+(?:(:?-)([^{}]*)|[^{}\w][^{}]*)?\}|\$\w+`)
+	// rulers are the places that hold the socket, or are it.
+	rulers = []string{"/", "/run", "/var/run", "/run/docker.sock", "/var/run/docker.sock"}
+)
+
+const hole = "\x00"
+
+// handsIn reports that a volume brings in the socket or a folder it lies in,
+// by the defaults of its variables; maybe that it would with other values.
+func handsIn(volume string, only bool) (is, maybe bool) {
+	volume = strings.ReplaceAll(volume, "$$", "\x01")
+	usual, any := volume, volume
+	for range 5 { // a default may have a variable
+		usual = aHole.ReplaceAllStringFunc(usual, func(v string) string {
+			if m := aHole.FindStringSubmatch(v); m[1] != "" {
+				return m[2]
+			}
+			return hole
+		})
+		any = aHole.ReplaceAllString(any, hole)
+	}
+	if hostSocket.MatchString(usual) {
+		return true, false
+	}
+	if !only {
+		any, _, _ = strings.Cut(any, ":")
+	}
+	any = strings.TrimRight(any, "/")
+	if !strings.Contains(any, hole) {
+		return false, false
+	}
+	return false, slices.ContainsFunc(rulers, func(place string) bool { return fits(place, any) })
+}
+
+// fits reports that a text with holes can become the place.
+func fits(place, text string) bool {
+	parts := strings.Split(text, hole)
+	place, ok := strings.CutPrefix(place, parts[0])
+	if !ok {
+		return false
+	}
+	last := parts[len(parts)-1]
+	for _, part := range parts[1 : len(parts)-1] {
+		at := strings.Index(place, part)
+		if at < 0 {
+			return false
+		}
+		place = place[at+len(part):]
+	}
+	return strings.HasSuffix(place, last)
+}
+
 var aDefault = regexp.MustCompile(`^\$\{\w+:?-([^{}]*)\}$`)
 
 func (r *reader) compose(c *Container) {
+	before := len(r.notes)
 	doc := r.document(c.File)
+	for _, n := range r.notes[before:] {
+		c.say(n.line, n.why)
+	}
 	if doc == nil {
-		c.say(0, r.notes[len(r.notes)-1].why)
 		return
 	}
 	top := r.object(doc)
@@ -251,7 +309,7 @@ func (r *reader) compose(c *Container) {
 	}
 	services := r.object(top.at["services"])
 	if services.empty() {
-		if c.Unread == "" {
+		if top.at["include"] == nil && r.left > 0 {
 			c.say(0, "it has no services")
 		}
 		return
@@ -305,8 +363,14 @@ func (r *reader) compose(c *Container) {
 			if n.Kind == yaml.MappingNode {
 				from = r.get(n, "source")
 			}
-			if from != nil && r.spend(len(text(from))/16) && hostSocket.MatchString(text(from)) {
+			if from == nil || !r.spend(forText(text(from))) {
+				continue
+			}
+			switch is, maybe := handsIn(text(from), n.Kind == yaml.MappingNode); {
+			case is:
 				c.HostSocket = append(c.HostSocket, from.Line)
+			case maybe:
+				c.say(from.Line, "where this volume comes from is set from outside")
 			}
 		}
 	}

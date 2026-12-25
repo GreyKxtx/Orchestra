@@ -54,6 +54,10 @@ type Job struct {
 	// WriteAll: its token may write everything, by what the file says. When it
 	// says nothing of that, the settings of the server decide and this is false.
 	WriteAll bool
+	// RightsUnsaid: no file says what its token may, so that the settings of the
+	// server decide. Only when this and WriteAll are false is it limited by what
+	// is written. The files of GitLab, Azure, CircleCI and Jenkins never say it.
+	RightsUnsaid bool
 	// ForeignCode: it runs the code of a merge request, which anybody can send,
 	// with the rights and secrets of the project. Where that is likely and cannot
 	// be told, it is false and Unread has the line.
@@ -151,8 +155,19 @@ func (r *reader) unread(file string, line int, why string) {
 	}
 }
 
+// missing says that something is not there. Where the work has ended it may be
+// there and was not looked at: that is said for the whole file.
+func (r *reader) missing(file string, line int, why string) {
+	if r.left > 0 {
+		r.unread(file, line, why)
+	}
+}
+
 // add keeps a job, unless there are too many already.
 func (r *reader) add(j Job) {
+	if path.Dir(j.File) != ".github/workflows" {
+		j.RightsUnsaid = true
+	}
 	if r.steps += 1 + len(j.Steps); r.steps > mostSteps {
 		r.left = 0
 		return
@@ -271,7 +286,42 @@ func (r *reader) document(file string) *yaml.Node {
 		r.unread(file, 0, err.Error())
 	}
 	r.docs[file] = doc
+	r.twice(file, doc)
 	return doc
+}
+
+const mostTwice = 20 // keys of one file that are told to stand twice
+
+// twice says which keys stand more than once in one mapping. Most programs
+// refuse such a file, others take the last one, as is done here.
+func (r *reader) twice(file string, doc *yaml.Node) {
+	if doc == nil {
+		return
+	}
+	found := 0
+	for next := []*yaml.Node{doc}; len(next) > 0; {
+		n := next[len(next)-1]
+		next = append(next[:len(next)-1], n.Content...) // an alias has none: what it names is met elsewhere
+		if n.Kind != yaml.MappingNode {
+			continue
+		}
+		seen := make(map[string]bool, len(n.Content)/2)
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key := follow(n.Content[i])
+			if key == nil || key.Kind != yaml.ScalarNode || key.Value == "<<" {
+				continue
+			}
+			if !seen[key.Value] {
+				seen[key.Value] = true
+				continue
+			}
+			if found++; found > mostTwice {
+				r.unread(file, 0, "more keys stand twice in it")
+				return
+			}
+			r.unread(file, n.Content[i].Line, "this key stands twice, and only the last one is read: "+show(key.Value))
+		}
+	}
 }
 
 // parse gives the first document of a file, or the one behind a header of
