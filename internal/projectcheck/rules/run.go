@@ -127,11 +127,11 @@ type job struct {
 const (
 	whyUnread  = "it could not be read"
 	whyBroken  = "it could not be parsed"
-	whyFaulty  = "it has syntax errors"
+	whyFaulty  = "it could not be parsed in full: a syntax error, or newer than the parser knows"
 	whySlow    = "it took too long"
 	whyLarge   = "it is too large"
 	whyWide    = "it is not plain text"
-	whyLeftOut = "the graph did not take it in"
+	whyLeftOut = "the graph did not take it in, most often for being over 512 KiB"
 	whyUnclear = "the check could make nothing of it"
 )
 
@@ -376,7 +376,9 @@ func (j *job) doubts(missed *misses) []Unseen {
 	return union(union(j.told, half), missed.all())
 }
 
-func isFixture(file string) bool { return slices.Contains(strings.Split(file, "/"), "testdata") }
+func isFixture(file string) bool {
+	return slices.ContainsFunc(strings.Split(file, "/"), func(dir string) bool { return slices.Contains(fixtures, dir) })
+}
 
 func inVain(files []Unseen) string {
 	var why []string

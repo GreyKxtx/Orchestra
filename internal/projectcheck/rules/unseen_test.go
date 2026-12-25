@@ -37,7 +37,7 @@ func TestRun_WhatWasNotLookedAtIsNamed(t *testing.T) {
 	files := map[string]string{
 		"a.go": "package a\n", "broken.go": "package {", "testdata/broken.go": "package {", "half.ts": "it('a', () => {\n",
 		"grown.go": big, "grown_test.go": big, "data.json": big, "wide.go": "\xff\xfep\x00a\x00", "wide.md": "\xff\xfe#\x00", "logo.png": "a\x00b",
-		"grown.pb.go": big,
+		"grown.pb.go": big, "web/fixtures/broken.go": "package {", "web/__fixtures__/broken.go": "package {",
 	}
 	p, _ := projectOf(files)
 	p.Files = append(p.Files, FileInfo{Path: "locked.go", Language: "go", Unreadable: true})
@@ -56,7 +56,7 @@ func TestRun_WhatWasNotLookedAtIsNamed(t *testing.T) {
 		Check{Sub: "ready.ci", Project: doneProject},
 	), p)
 	const large = "too large to look at: grown.go; not plain text: wide.go; not taken in by the graph: large.go"
-	byFile := []string{"broken.go", "grown.go", "grown_test.go", "half.ts", "large.go", "locked.go", "testdata/broken.go", "wide.go"}
+	byFile := []string{"broken.go", "grown.go", "grown_test.go", "half.ts", "large.go", "locked.go", "testdata/broken.go", "web/__fixtures__/broken.go", "web/fixtures/broken.go", "wide.go"}
 	for sub, want := range map[string]struct {
 		unseen  []string
 		partial string
@@ -277,7 +277,7 @@ func TestRun_EveryReasonAFileIsUnseenIsTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Unseen{
-		{"half.ts", "typescript", "it has syntax errors"}, {"left.go", "go", "the graph did not take it in"},
+		{"half.ts", "typescript", "it could not be parsed in full: a syntax error, or newer than the parser knows"}, {"left.go", "go", "the graph did not take it in, most often for being over 512 KiB"},
 		{"locked.go", "go", "it could not be read"}, {"stuck.go", "go", "it took too long"}, {"wide.go", "go", "it is not plain text"},
 	}
 	if !reflect.DeepEqual(told, want) {
@@ -582,7 +582,7 @@ func TestRun_AProjectCheckIsToldOfEveryUnseenFile(t *testing.T) {
 		}
 	}
 	p.Files = append(p.Files, FileInfo{Path: "go.mod", Unreadable: true}, FileInfo{Path: "locked.ts", Language: "typescript", Unreadable: true})
-	want := []Unseen{{"go.mod", "", "it could not be read"}, {"left.py", "python", "the graph did not take it in"}, {"locked.ts", "typescript", "it could not be read"}}
+	want := []Unseen{{"go.mod", "", "it could not be read"}, {"left.py", "python", "the graph did not take it in, most often for being over 512 KiB"}, {"locked.ts", "typescript", "it could not be read"}}
 	for partial, langs := range map[string][]string{"": nil, "files that could not be read: 1": Scripts} {
 		var told []Unseen
 		clear(reads)
@@ -675,10 +675,11 @@ func TestRun_ALineIsNotLeftOutForAFileNobodyLookedAt(t *testing.T) {
 		{"two sides", map[string]string{"c.ts": client, "s.go": "package s\n" + server}, StateDone, ""},
 		{"no server", map[string]string{"c.ts": client, "s.go": "package s\n"}, "", ""},
 		{"a server that does not parse", map[string]string{"c.ts": client, "s.go": "package {\n" + server}, StateNotRun, "s.go (it could not be parsed)"},
-		{"a server with syntax errors", map[string]string{"c.ts": client, "s.ts": "app.get('/a', () => {\n"}, StateNotRun, "s.ts (it has syntax errors)"},
+		{"a server with syntax errors", map[string]string{"c.ts": client, "s.ts": "app.get('/a', () => {\n"}, StateNotRun, "s.ts (it could not be parsed in full: a syntax error, or newer than the parser knows)"},
 		{"a server too large", map[string]string{"c.ts": client, "s.go": strings.Repeat("// x\n", MaxFileBytes/5+1)}, StateNotRun, "s.go (it is too large)"},
 		{"no server, and a file of another language", map[string]string{"c.ts": client, "locked.py": "", "locked.png": ""}, "", ""},
-		{"no server, and fixtures that do not parse", map[string]string{"c.ts": client, "testdata/a.go": "package {", "testdata/b.ts": "it('a', () => {\n"}, "", ""},
+		{"no server, and fixtures that do not parse", map[string]string{"c.ts": client, "testdata/a.go": "package {", "testdata/b.ts": "it('a', () => {\n",
+			"web/fixtures/c.ts": "it('a', () => {\n", "web/__fixtures__/d.go": "package {"}, "", ""},
 	} {
 		p, _ := projectOf(c.files)
 		for i, f := range p.Files {
@@ -746,7 +747,7 @@ func TestRun_ALineIsNotLeftOutForAFileTheGraphMisses(t *testing.T) {
 		r.registerCondition("db", Condition{Langs: c.langs, Holds: func(*Project, []Got) bool { return false }})
 		got := resultsOf(t, r, p)
 		for _, sub := range []string{"db.keys", "deps.unused"} {
-			if o := got[sub].Outcome; o.State != c.state || c.state != "" && !strings.Contains(o.Why, "could not look at "+c.left+" (the graph did not take it in)") {
+			if o := got[sub].Outcome; o.State != c.state || c.state != "" && !strings.Contains(o.Why, "could not look at "+c.left+" (the graph did not take it in, most often for being over 512 KiB)") {
 				t.Errorf("%s: %s: %+v", name, sub, o)
 			}
 		}

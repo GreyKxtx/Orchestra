@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,12 +162,19 @@ func IsTestFile(file string) bool {
 	}
 	for _, dir := range strings.Split(strings.ToLower(path.Dir(file)), "/") {
 		switch dir {
-		case "test", "tests", "__tests__", "__mocks__", "testdata", "e2e":
+		case "test", "tests", "__tests__", "__mocks__", "e2e":
+			return true
+		}
+		if slices.Contains(fixtures, dir) {
 			return true
 		}
 	}
 	return false
 }
+
+// fixtures are the folders of what tests feed on. A file there may be broken
+// on purpose.
+var fixtures = []string{"testdata", "fixtures", "__fixtures__"}
 
 // IsGenerated reports a file no one writes by hand: by its name, or by what
 // its first lines say.
