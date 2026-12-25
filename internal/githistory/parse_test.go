@@ -68,6 +68,13 @@ func TestParse_RenameKeepsTheHistory(t *testing.T) {
 		t.Errorf("a name taken again: got %q, want %q", got, want)
 	}
 
+	// Before the file was added its name was another file's.
+	got = files(t, logged(5, "move", "R100", "a", "b")+logged(4, "new", "A", "a")+logged(3, "gone", "D", "a")+
+		logged(2, "move", "R100", "x", "y")+logged(1, "edit", "M", "a", "M", "x"))
+	if want := [][]string{{"b"}, {"b"}, {"a"}, {"y"}, {"a", "y"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("a name of two files: got %q, want %q", got, want)
+	}
+
 	// A copy has a history of its own.
 	got = files(t, logged(2, "copy", "C100", "a", "b")+logged(1, "edit", "M", "a"))
 	if want := [][]string{{"b"}, {"a"}}; !reflect.DeepEqual(got, want) {

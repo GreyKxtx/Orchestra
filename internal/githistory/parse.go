@@ -110,6 +110,7 @@ func (p *parser) commit() (c Commit, orphan bool, next string, err error) {
 	orphan = head[1] == ""
 
 	renamed := map[string]string{}
+	var began []string // names whose file is not there before this commit
 	for first := true; ; first = false {
 		next, err = p.token()
 		if first {
@@ -137,12 +138,19 @@ func (p *parser) commit() (c Commit, orphan bool, next string, err error) {
 		if p.names--; p.names < 0 {
 			return c, false, "", errTooMuch
 		}
+		if next[0] != 'M' && next[0] != 'D' && next[0] != 'T' {
+			began = append(began, name)
+		}
 		c.Files = append(c.Files, p.today(name))
 	}
 	if err != nil && err != io.EOF {
 		return c, false, "", err
 	}
-	// All at once: two files may have changed places.
+	// All at once: two files may have changed places. A name that begins here
+	// was another file's before, if anybody's.
+	for _, name := range began {
+		delete(p.now, name)
+	}
 	for before, today := range renamed {
 		p.now[before] = today
 	}
