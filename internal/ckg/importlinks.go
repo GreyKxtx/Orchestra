@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -31,6 +32,10 @@ type ImportLink struct {
 	// Target is the file the import means, or in Go the package's directory
 	// ("." at the root). Set when State is ImportLinked.
 	Target string
+	// Meant are the paths the project's tsconfig gives the name of a script's
+	// import that is not linked, baseUrl last. A file the graph does
+	// not take in may be there: a component of Vue, or what Git leaves out.
+	Meant []string
 }
 
 // LinksImports reports a language whose imports ImportLinks has.
@@ -88,6 +93,7 @@ type importResolver struct {
 
 	tsconfigs map[string]*tsconfig // by directory; nil where there is none
 	packages  map[string]*npmPackage
+	parts     map[string]*tsconfig // by what a reference names
 }
 
 func (r *importResolver) readFiles(ctx context.Context, s *Store) error {
@@ -126,7 +132,9 @@ func (r *importResolver) resolve(l *ImportLink) bool {
 		if isAsset(l.Raw) {
 			return false
 		}
-		l.Target, l.State = r.scriptTarget(l.File, l.Raw)
+		if l.Target, l.State = r.scriptTarget(l.File, l.Raw); l.State != ImportLinked {
+			l.Meant = r.meant(l.File, l.Raw)
+		}
 	}
 	return true
 }
@@ -291,6 +299,40 @@ func (r *importResolver) script(p string) string {
 	return ""
 }
 
+// meant is what the settings of TypeScript say a name stands for. The nearest
+// tsconfig.json may only refer to the parts that have the names: those are
+// asked, too.
+func (r *importResolver) meant(file, raw string) []string {
+	raw, _, _ = strings.Cut(raw, "?")
+	cfg := r.tsconfigFor(path.Dir(file))
+	if cfg == nil || strings.HasPrefix(raw, ".") || strings.HasPrefix(raw, "/") {
+		return nil
+	}
+	out := slices.Clone(cfg.match(raw))
+	for _, of := range cfg.refers {
+		if len(out) > 0 {
+			break
+		}
+		part, had := r.parts[of]
+		if !had {
+			if part = r.readTsconfig(of, 0); part == nil {
+				part = r.readTsconfig(path.Join(of, "tsconfig.json"), 0)
+			}
+			if r.parts == nil {
+				r.parts = map[string]*tsconfig{}
+			}
+			r.parts[of] = part
+		}
+		if part != nil {
+			out = append(out, part.match(raw)...)
+		}
+	}
+	if cfg.hasBase {
+		out = append(out, path.Join(cfg.base, raw))
+	}
+	return slices.DeleteFunc(out, func(p string) bool { return p == ".." || strings.HasPrefix(p, "../") })
+}
+
 func packageName(raw string) (name, sub string) {
 	parts := strings.SplitN(raw, "/", 3)
 	if !strings.HasPrefix(raw, "@") {
@@ -405,7 +447,8 @@ type tsconfig struct {
 	base    string // relative to the root: what "baseUrl" and paths start from
 	hasBase bool   // "baseUrl" is set: any bare name may be a file under it
 	paths   map[string][]string
-	pathsAt string // what paths start from
+	pathsAt string   // what paths start from
+	refers  []string // the parts it refers to, as files or folders
 }
 
 func (c *tsconfig) match(raw string) []string {
@@ -464,6 +507,7 @@ func (r *importResolver) readTsconfig(file string, depth int) *tsconfig {
 	}
 	var doc struct {
 		Extends         json.RawMessage `json:"extends"`
+		References      json.RawMessage `json:"references"`
 		CompilerOptions struct {
 			BaseURL *string             `json:"baseUrl"`
 			Paths   map[string][]string `json:"paths"`
@@ -473,6 +517,15 @@ func (r *importResolver) readTsconfig(file string, depth int) *tsconfig {
 		return &tsconfig{} // it is there and says nothing we can read
 	}
 	c := &tsconfig{}
+	var refers []struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(doc.References, &refers)
+	for _, of := range refers[:min(len(refers), maxRefers)] {
+		if of.Path != "" {
+			c.refers = append(c.refers, path.Join(path.Dir(file), of.Path))
+		}
+	}
 	var extends any
 	if len(doc.Extends) > 0 && depth < 8 && json.Unmarshal(doc.Extends, &extends) == nil {
 		for _, e := range stringsIn(extends, nil) { // the later one wins
@@ -504,6 +557,9 @@ func (r *importResolver) readTsconfig(file string, depth int) *tsconfig {
 	}
 	return c
 }
+
+// maxRefers is the most parts of a tsconfig.json that are looked at.
+const maxRefers = 50
 
 // maxSettingsFile bounds a package.json or tsconfig.json that is read.
 const maxSettingsFile = 4 << 20
