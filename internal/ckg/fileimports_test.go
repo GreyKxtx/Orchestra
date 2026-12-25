@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -101,7 +102,7 @@ import { x } from "@ex/ui/gone"
 		"web/src/a.tsx:3 ../lib/gone unresolved web/lib/gone",
 		"web/src/a.tsx:4 @/gone/e unresolved web/src/gone/e",
 		"web/src/a.tsx:5 react external",
-		"web/src/a.tsx:7 ../../../outside unresolved",
+		"web/src/a.tsx:7 ../../../outside external",
 		"web/src/a.tsx:8 @ex/ui/gone unresolved packages/ui/gone",
 		"web/src/c.ts:1 ./a linked web/src/a.tsx")
 	if n := len(got); n > 0 && !got[n-1].TypeOnly {
@@ -127,7 +128,7 @@ from .... import far
 		"app/web/view.py:3 app.gone.deep unresolved app/gone/deep",
 		"app/web/view.py:4 ..db linked app/db.py",
 		"app/web/view.py:5 ..fresh unresolved app/fresh",
-		"app/web/view.py:6 .... unresolved")
+		"app/web/view.py:6 .... external")
 }
 
 // The text counts, not what the disk or the graph has of the same file.
@@ -277,18 +278,246 @@ func TestFileImports_UnknownLanguageSaysSo(t *testing.T) {
 	}
 }
 
-// A text that could not be parsed is not one without imports.
-func TestFileImports_ParseErrorIsUnknown(t *testing.T) {
-	_, _, orch := twoFilePackage(t)
-	link, ok := unread("p/p.go", errors.New("too deep"))
-	if !ok {
-		t.Fatal("nothing was said")
+// What a broken text imports may be more than what was found in it.
+func TestFileImports_BrokenTextIsUnknown(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"go.mod":          "module ex.com/m\n",
+		"secret/s.go":     "package secret\n",
+		"web/secret/k.ts": "export const k = 1\n",
+	})
+	for _, c := range []struct {
+		path, text string
+		want       []string
+	}{
+		{"p/p.go", "package p\n\nfunc F() {\n\nimport \"ex.com/m/secret\"\n", []string{"p/p.go:0  unknown"}},
+		{"p/p.go", "package p\n\nimport \"ex.com/m/secret\"\n\nfunc F() {\n", []string{"p/p.go:3 ex.com/m/secret linked secret", "p/p.go:0  unknown"}},
+		{"web/n.ts", "import { a from \"./secret/k\"\nconst x = 1\n", []string{"web/n.ts:0  unknown"}},
+		{"web/n.tsx", "import { a } from \"./secret/k\"\nconst x = (\n", []string{"web/n.tsx:1 ./secret/k linked web/secret/k.ts", "web/n.tsx:0  unknown"}},
+		{"p/p.go", "p\x00a\x00c\x00k\x00", []string{"p/p.go:0  unknown"}},
+		{"py/n.py", "def f(:\nfrom py.x import (a, b\n", []string{"py/n.py:0  unknown"}},
+	} {
+		t.Run(c.path, func(t *testing.T) { wantLinks(t, fileImports(t, orch, staged(c.path, c.text)), c.want...) })
 	}
-	wantLinks(t, []ImportLink{link}, "p/p.go:0  unknown")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if got, err := orch.FileImports(ctx, []StagedFile{staged("p/p.go", "package p\n")}); !errors.Is(err, ErrImportsUnavailable) || got != nil {
 		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+// Modules, folders and packages of the project that hold no file the import
+// could lead to yet.
+func TestFileImports_OwnThingsAreNotExternal(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"go.mod":                        "module ex.com/m\n",
+		"a/a.go":                        "package a\n",
+		"lib2/go.mod":                   "module ex.com/lib2\n",
+		"plain/go.mod":                  "module plain\n",
+		"node_modules/x/go.mod":         "module ex.com/ignored\n",
+		"web/tsconfig.json":             `{"compilerOptions": {"baseUrl": "./src"}}`,
+		"web/package.json":              `{"name": "web", "dependencies": {"react": "1", "config": "1"}}`,
+		"web/src/features/pay/index.ts": "export const p = 1\n",
+		"web/src/config/x.ts":           "export const p = 1\n",
+		"ns/pay/x.py":                   "",
+	})
+	got := fileImports(t, orch,
+		staged("svc/go.mod", "module ex.com/svc\n"),
+		staged("p/p.go", `package p
+
+import (
+	"net/http"
+	"ex.com/lib2/new"
+	"ex.com/svc/api"
+	"plain/x"
+	"ex.com/ignored/x"
+	"github.com/other/thing"
+)
+`),
+		staged("web/src/app/n.ts", `import { a } from "features/pay/fresh"
+import { b } from "features/pay"
+import React from "react"
+import c from "config/x/y"
+import fs from "node:fs"
+import d from "brandnew/x"
+`),
+		staged("ns/n.py", `import ns.pay.fresh
+from . import fresh
+from .x import q
+from ns.pay import more
+import ns.other
+import json
+`))
+	wantLinks(t, got,
+		"svc/go.mod:0  unsupported",
+		"p/p.go:4 net/http external",
+		"p/p.go:5 ex.com/lib2/new unresolved lib2/new",
+		"p/p.go:6 ex.com/svc/api unresolved svc/api",
+		"p/p.go:7 plain/x unresolved plain/x",
+		"p/p.go:8 ex.com/ignored/x external",
+		"p/p.go:9 github.com/other/thing external",
+		"web/src/app/n.ts:1 features/pay/fresh unresolved web/src/features/pay/fresh",
+		"web/src/app/n.ts:2 features/pay linked web/src/features/pay/index.ts",
+		"web/src/app/n.ts:3 react external",
+		"web/src/app/n.ts:4 config/x/y external",
+		"web/src/app/n.ts:5 node:fs external",
+		"web/src/app/n.ts:6 brandnew/x undecided web/src/brandnew/x",
+		"ns/n.py:1 ns.pay.fresh unresolved ns/pay/fresh",
+		"ns/n.py:2 . unresolved ns/fresh",
+		"ns/n.py:3 .x unresolved ns/x",
+		"ns/n.py:4 ns.pay unresolved ns/pay/more",
+		"ns/n.py:5 ns.other undecided ns/other",
+		"ns/n.py:6 json external")
+}
+
+// What go.mod requires is fetched, unless a folder stands in its place.
+func TestFileImports_RequiredModules(t *testing.T) {
+	const require = "module ex.com/m\n\nrequire (\n\tex.com/lib v1.2.3 // indirect\n)\n"
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"fetched":   {map[string]string{"go.mod": require}, "p.go:3 ex.com/lib/x external"},
+		"replaced":  {map[string]string{"go.mod": require + "\nreplace ex.com/lib => ./lib\n"}, "p.go:3 ex.com/lib/x unresolved lib/x"},
+		"renamed":   {map[string]string{"go.mod": strings.ReplaceAll(require, "ex.com/lib ", "ex.com/fork ") + "\nreplace ex.com/fork v1.2.3 => ./lib\n"}, "p.go:3 ex.com/lib/x unresolved lib/x"},
+		"workspace": {map[string]string{"go.mod": require, "go.work": "use (\n\t.\n\t./lib\n)\n"}, "p.go:3 ex.com/lib/x unresolved lib/x"},
+	} {
+		c.files["a/a.go"], c.files["lib/go.mod"] = "package a\n", "module ex.com/lib\n"
+		_, _, orch := indexTree(t, c.files)
+		t.Run(name, func(t *testing.T) {
+			wantLinks(t, fileImports(t, orch, staged("p.go", "package m\n\nimport \"ex.com/lib/x\"\n")), c.want)
+		})
+	}
+}
+
+func TestFileImports_RefusesAPathOutside(t *testing.T) {
+	root, _, orch := indexTree(t, map[string]string{"a.ts": "export const a = 1\n"})
+	outside := t.TempDir()
+	writeTree(t, outside, map[string]string{"go.mod": "module ex.com/outside\n"})
+	paths := []string{"../other/x.go", "/x/y.ts", "a/../../x.go", ""}
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err == nil {
+		paths = append(paths, "link/x.go")
+	}
+	for _, p := range paths {
+		got, err := orch.FileImports(context.Background(), []StagedFile{staged("ok.ts", "import './a'\n"), staged(p, "import r from 'react'\n")})
+		if err == nil || errors.Is(err, ErrImportsUnavailable) || got != nil {
+			t.Errorf("%q: %+v, %v", p, got, err)
+		}
+	}
+	orch.scanner.modules.mu.Lock()
+	for dir := range orch.scanner.modules.own {
+		if dir != "" {
+			t.Errorf("go.mod was looked for in %q", dir)
+		}
+	}
+	orch.scanner.modules.mu.Unlock()
+	if got, err := orch.UnitImports(context.Background(), "../other"); err == nil || errors.Is(err, ErrImportsUnavailable) || got != nil {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+// Settings among the texts are not the ones the disk has, and they are not
+// read: what depends on them is not known.
+func TestFileImports_SettingsAmongTheTexts(t *testing.T) {
+	const old = `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`
+	_, _, orch := indexTree(t, map[string]string{
+		"web/tsconfig.json":       old,
+		"web/src/k.ts":            "export const k = 1\n",
+		"web/secret/k.ts":         "export const k = 1\n",
+		"app/tsconfig.json":       `{"extends": "../config/base"}`,
+		"config/base.json":        `{"compilerOptions": {"paths": {"@/*": ["../web/src/*"]}}}`,
+		"app/a.ts":                "export const a = 1\n",
+		"lib/ui/package.json":     `{"name": "@ex/ui"}`,
+		"lib/ui/index.ts":         "export const u = 1\n",
+		"web/other/jsconfig.json": "{}",
+		"web/other/o.ts":          "export const o = 1\n",
+	})
+	text := "import { k } from '@/k'\nimport { j } from './k'\nimport { u } from '@ex/ui'\nimport fs from 'node:fs'\nimport '@/x.css'\n"
+	changed := `{"compilerOptions": {"paths": {"@/*": ["./secret/*"]}}}`
+	for name, c := range map[string]struct {
+		file     string
+		settings StagedFile
+		alias    string
+		ui       string
+	}{
+		"changed":            {"web/src/n.ts", staged("web/tsconfig.json", changed), "settings_pending", "settings_pending"},
+		"the same":           {"web/src/n.ts", staged("web/tsconfig.json", old), "linked web/src/k.ts", "linked lib/ui/index.ts"},
+		"nearer":             {"web/src/n.ts", staged("web/src/jsconfig.json", "{}"), "settings_pending", "settings_pending"},
+		"of another folder":  {"web/src/n.ts", staged("app/tsconfig.json", changed), "linked web/src/k.ts", "linked lib/ui/index.ts"},
+		"a nearer one rules": {"web/other/n.ts", staged("web/tsconfig.json", changed), "unresolved", "linked lib/ui/index.ts"},
+		"extended":           {"app/n.ts", staged("config/base.json", changed), "settings_pending", "settings_pending"},
+		"a package":          {"web/src/n.ts", staged("lib/ui/package.json", `{"name": "@ex/ui", "main": "x.ts"}`), "linked web/src/k.ts", "settings_pending"},
+		"a renamed package":  {"web/src/n.ts", staged("lib/ui/package.json", `{"name": "@ex/other"}`), "linked web/src/k.ts", "settings_pending"},
+		"a data file":        {"web/src/n.ts", staged("web/src/data.json", "{}"), "linked web/src/k.ts", "linked lib/ui/index.ts"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			beside := "linked web/src/k.ts"
+			if path.Dir(c.file) != "web/src" {
+				beside = "unresolved " + path.Dir(c.file) + "/k"
+			}
+			wantLinks(t, fileImports(t, orch, c.settings, staged(c.file, text)),
+				c.settings.Path+":0  unsupported",
+				c.file+":1 @/k "+c.alias, c.file+":2 ./k "+beside, c.file+":3 @ex/ui "+c.ui, c.file+":4 node:fs external")
+		})
+	}
+	wantLinks(t, fileImports(t, orch, staged("web/package.json", `{"imports": {"#x": "./src/k.ts"}}`), staged("web/src/n.ts", "import '#x'\nimport '@/k'\n")),
+		"web/package.json:0  unsupported", "web/src/n.ts:1 #x settings_pending", "web/src/n.ts:2 @/k linked web/src/k.ts")
+}
+
+// A graph of which only a part was written answers as little as none.
+func TestFileImports_AGraphBuiltInPartDoesNotAnswer(t *testing.T) {
+	_, store, orch := twoFilePackage(t)
+	for name, sql := range map[string]string{
+		"cut before the calls were linked": `UPDATE files SET linked = 0 WHERE path = 'q/q.go'`,
+		"cut before the first file":        `DELETE FROM files`,
+	} {
+		if _, err := store.db.Exec(sql); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := orch.UnitImports(context.Background(), "p"); !errors.Is(err, ErrImportsUnavailable) {
+			t.Errorf("%s: UnitImports: %v", name, err)
+		}
+		if _, err := orch.FileImports(context.Background(), []StagedFile{staged("a.go", "package a\n")}); !errors.Is(err, ErrImportsUnavailable) {
+			t.Errorf("%s: FileImports: %v", name, err)
+		}
+		update(t, orch)
+		if _, err := orch.UnitImports(context.Background(), "p"); err != nil {
+			t.Errorf("%s: after a whole pass: %v", name, err)
+		}
+	}
+}
+
+// The folder's files the graph knows nothing of, or something else, are named.
+func TestUnitImports_SaysWhatItDoesNotKnow(t *testing.T) {
+	root, _, orch := indexTree(t, map[string]string{
+		".gitignore":  "gen.go\n",
+		"go.mod":      "module ex.com/m\n",
+		"p/a.go":      "package p\n\nimport \"ex.com/m/x\"\n",
+		"p/broken.go": "package p\n\nimport \"ex.com/m/x\"\n\nfunc F() {\n",
+		"p/big.go":    "package p\n\nimport \"ex.com/m/x\"\n" + strings.Repeat("// filler\n", maxFileBytes/10),
+		"p/stale.go":  "package p\n",
+		"p/gone.go":   "package p\n",
+		"p/gen.go":    "package p\n",
+		"p/A.java":    "class A {}\n",
+		"p/README.md": "# p\n",
+	})
+	writeTree(t, root, map[string]string{"p/new.go": "package p\n", "p/stale.go": "package p\n\nimport \"ex.com/m/x\"\n"})
+	if err := os.Remove(filepath.Join(root, "p", "gone.go")); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second time what was parsed is remembered
+		got, err := orch.UnitImports(context.Background(), "p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantLinks(t, got,
+			"p/A.java:0  unsupported",
+			"p/a.go:3 ex.com/m/x unresolved x",
+			"p/big.go:0  unknown",
+			"p/broken.go:3 ex.com/m/x unresolved x",
+			"p/broken.go:0  unknown",
+			"p/gone.go:0  unknown",
+			"p/new.go:0  unknown",
+			"p/stale.go:0  unknown")
 	}
 }
 
@@ -337,7 +566,23 @@ func TestFileImportsTimingOnThisRepository(t *testing.T) {
 	orch := NewOrchestratorWithIgnores(store, root, []string{"node_modules"})
 	update(t, orch)
 	t.Logf("%d files", store.LastRefresh().Seen)
-	for _, rel := range []string{"internal/ckg/orchestrator.go", "internal/core/core.go", "ui/vscode/src/extension.ts"} {
+	r, err := orch.newPlacer(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for dir := range r.dirs {
+		links, err := orch.UnitImports(context.Background(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range links {
+			if l.State == ImportUnknown || l.State == ImportUndecided {
+				t.Logf("%s:%d %q %s %s", l.File, l.Line, l.Raw, l.State, l.Target)
+			}
+		}
+	}
+	parsedClean = &cleanTexts{}
+	for _, rel := range []string{"internal/ckg/orchestrator.go", "internal/cli/apply.go", "internal/core/core.go", "ui/vscode/src/extension.ts"} {
 		text, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
@@ -353,8 +598,40 @@ func TestFileImportsTimingOnThisRepository(t *testing.T) {
 			}
 			unit = append(unit, time.Since(begin))
 		}
+		first := unit[0]
 		slices.Sort(took)
 		slices.Sort(unit)
-		t.Logf("%s (%d KB): FileImports median %s, worst %s; UnitImports median %s, worst %s", rel, len(text)>>10, took[10], took[20], unit[10], unit[20])
+		t.Logf("%s (%d KB): FileImports median %s, worst %s; UnitImports first %s, median %s, worst after it %s", rel, len(text)>>10, took[10], took[20], first, unit[10], unit[19])
 	}
+}
+
+// A real pass that is cut, not a table edited by hand.
+func TestFileImports_AFirstPassThatWasCut(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"go.mod": "module ex.com/m\n", "a/a.go": "package a\n", "p/p.go": "package p\n\nimport \"ex.com/m/a\"\n"})
+	store, err := NewStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	orch := NewOrchestrator(store, root)
+	ctx := context.Background()
+	if _, err := store.db.Exec(`CREATE TRIGGER cut BEFORE INSERT ON files WHEN NEW.path = 'p/p.go' BEGIN SELECT RAISE(ABORT, 'cut'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := orch.UpdateGraph(ctx); err == nil {
+		t.Fatal("the pass was not cut")
+	}
+	if got, err := orch.UnitImports(ctx, "p"); !errors.Is(err, ErrImportsUnavailable) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := store.db.Exec(`DROP TRIGGER cut`); err != nil {
+		t.Fatal(err)
+	}
+	update(t, orch)
+	got, err := orch.UnitImports(ctx, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLinks(t, got, "p/p.go:3 ex.com/m/a linked a")
 }
