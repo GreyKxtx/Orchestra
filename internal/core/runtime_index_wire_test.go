@@ -95,11 +95,33 @@ func TestSavingRolesAndIndexKeepsTheEmbedEndpoint(t *testing.T) {
 		"embed as is": orchestra(core.RuntimeConfigureOrchestraParams{
 			Roles: []core.RuntimeOrchestraRole{{Key: "embed", Model: "embed-model"}},
 		}),
-		"index": func(c *core.Core) error {
-			_, err := c.IndexConfigure(context.Background(), core.IndexConfigureParams{ContextLimitKB: &n, SemanticAutoExplore: &on})
-			return err
-		},
+		"planner": orchestra(core.RuntimeConfigureOrchestraParams{
+			Roles: []core.RuntimeOrchestraRole{{Key: "planner", Model: "planner-model"}},
+		}),
+		"context limit":      index(core.IndexConfigureParams{ContextLimitKB: &n}),
+		"limits context":     index(core.IndexConfigureParams{LimitsContextKB: &n}),
+		"max files":          index(core.IndexConfigureParams{LimitsMaxFiles: &n}),
+		"excluded folders":   index(core.IndexConfigureParams{ExcludeDirs: []string{"vendor"}}),
+		"batch size":         index(core.IndexConfigureParams{EmbedBatchSize: &n}),
+		"embed timeout":      index(core.IndexConfigureParams{EmbedTimeoutS: &n}),
+		"auto-explore":       index(core.IndexConfigureParams{SemanticAutoExplore: &on}),
+		"auto-explore top k": index(core.IndexConfigureParams{SemanticAutoExploreTopK: &n}),
 	}
+	// Worker tiers replace one another, so the page sends all of them: once
+	// with each one changed.
+	tiers := []string{"lead", "complex", "focused", "micro"}
+	for _, changed := range tiers {
+		var rows []core.RuntimeOrchestraRole
+		for _, tier := range tiers {
+			row := core.RuntimeOrchestraRole{Key: tier}
+			if tier == changed {
+				row.Model = "tier-model"
+			}
+			rows = append(rows, row)
+		}
+		cases["tier "+changed] = orchestra(core.RuntimeConfigureOrchestraParams{Roles: rows})
+	}
+
 	for name, save := range cases {
 		t.Run(name, func(t *testing.T) {
 			c, path := coreWithEmbed(t)
@@ -140,6 +162,13 @@ func TestAnotherEmbedModelDropsTheOldEndpoint(t *testing.T) {
 func orchestra(params core.RuntimeConfigureOrchestraParams) func(c *core.Core) error {
 	return func(c *core.Core) error {
 		_, err := c.RuntimeConfigureOrchestra(context.Background(), params)
+		return err
+	}
+}
+
+func index(params core.IndexConfigureParams) func(c *core.Core) error {
+	return func(c *core.Core) error {
+		_, err := c.IndexConfigure(context.Background(), params)
 		return err
 	}
 }
