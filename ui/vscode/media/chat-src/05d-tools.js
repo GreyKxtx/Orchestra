@@ -188,6 +188,30 @@
     return { name: disp, detail: "", title: "" };
   }
 
+  /**
+   * What a call did, for the feed's words: from where the core says it worked
+   * (its target), or, for a saved call that has none, from the same arguments
+   * the core reads it from (internal/agent/tool_target.go).
+   * @param {{ path?: string, action?: string }=} target
+   * @returns {{ kind: "read"|"changed"|"deleted"|"run"|"search"|"helpers"|"other", path?: string }}
+   */
+  function stepOf(name, argsRaw, target) {
+    const n = String(name || "").toLowerCase();
+    if (n.startsWith("mcp:")) return { kind: "other" };
+    if (["task", "task_spawn"].includes(n)) return { kind: "helpers" };
+    const args = parseToolArgs(argsRaw);
+    const actions = { read: "read", edit: "changed", create: "changed", delete: "deleted", run: "run", search: "search" };
+    const byName = {
+      "read": "read", "fs.read": "read", "write": "changed", "edit": "changed", "fs.write": "changed",
+      "file.write_atomic": "changed", "fs.rename": "changed", "fs.delete": "deleted", "bash": "run",
+      "exec.run": "run", "exec": "run", "grep": "search", "search.text": "search", "search": "search",
+      "glob": "search", "symbols": "search", "code.symbols": "search", "explore": "search",
+    };
+    const kind = (target && actions[target.action]) || byName[n] || "other";
+    const path = target?.path || (n === "fs.rename" ? args.new_path : args.path || args.filePath || args.file_path);
+    return { kind, path: typeof path === "string" ? path.trim() : "" };
+  }
+
   // formatToolDuration renders a tool's wall time the way the TUI does
   // (ui/tui/view/tool_group.go): sub-second work in ms because "0.4s" hides
   // the difference between 350ms and 450ms, seconds with one decimal, and
@@ -410,23 +434,32 @@
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
-      label.textContent = "";
-      const nameEl = document.createElement("span");
-      nameEl.className = "tr-name";
-      nameEl.textContent = parts.name;
-      label.appendChild(nameEl);
+      // Written into the nodes that are there: the arguments stream in while
+      // the person may be pressing the row.
+      const put = (cls, text) => {
+        let el = label.querySelector("." + cls);
+        if (!el) {
+          if (label.firstElementChild === null) label.textContent = "";
+          el = document.createElement("span");
+          el.className = cls;
+          label.appendChild(el);
+        }
+        if (el.textContent !== text) el.textContent = text;
+        return el;
+      };
+      put("tr-name", parts.name);
       if (parts.detail) {
-        const detailEl = document.createElement("span");
-        detailEl.className = "tr-detail" + (filePath && parts.detail === filePath ? " tr-path" : "");
-        detailEl.textContent = parts.detail;
-        label.appendChild(detailEl);
+        put("tr-detail", parts.detail).classList.toggle("tr-path", Boolean(filePath && parts.detail === filePath));
+      } else {
+        label.querySelector(".tr-detail")?.remove();
       }
       if (parts.title) head.title = parts.title;
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);

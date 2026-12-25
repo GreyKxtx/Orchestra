@@ -18,7 +18,7 @@
  * replaces it.
  * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
  *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
- *   startedAt: number, durationMs?: number}} TurnCall
+ *   startedAt: number, durationMs?: number, target?: AgentEventParams["target"]}} TurnCall
  */
 
 /**
@@ -154,6 +154,8 @@ class TurnRecord {
           out.push({ ...this.started(call), restored: true });
         }
         call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
+        // Where the call worked, for the words the page says about the turn.
+        call.target = ev.target;
         out.push(this.end(call, ev.content || ""));
         return out;
       }
@@ -390,6 +392,7 @@ class TurnRecord {
       phase: /** @type {const} */ ("complete"),
       content: call.result,
       diagnostics: call.diagnostics,
+      target: call.target,
     };
   }
 }

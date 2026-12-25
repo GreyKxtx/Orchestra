@@ -155,6 +155,9 @@ export class Element {
   getAttribute(k) {
     return this.attrs.has(k) ? this.attrs.get(k) : null;
   }
+  getAttributeNames() {
+    return [...this.attrs.keys()];
+  }
   hasAttribute(k) {
     return this.attrs.has(k);
   }

@@ -71,6 +71,7 @@
     };
     if (idx >= 0) subagents[idx] = row;
     else subagents.push(row);
+    feedHelper(row);
     renderSubagents();
   }
 
@@ -173,13 +174,9 @@
     assistantBubble = null;
     streamRawText = "";
     toolTraceEl = null;
-    toolTraceSummary = null;
     reasoningDetails = null;
     reasoningBody = null;
     reasoningStarted = 0;
-    turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-    turnToolFirstStart = 0;
-    turnToolLastEnd = 0;
     stepTexts = [];
     turnNotices = new Set();
   }
@@ -192,36 +189,20 @@
    */
   function besideRunningTurn(draw) {
     flushAssistantMarkdown();
-    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary];
+    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl];
     const thought = [reasoningDetails, reasoningBody, reasoningStarted];
-    const calls = [turnToolCount, turnToolFirstStart, turnToolLastEnd];
     const said = [stepTexts, turnNotices];
     const blocks = [...toolBlocks];
     const args = [...toolArgs];
     const lead = { ...saLead };
     resetTurnState();
     draw();
-    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary] = turn;
+    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl] = turn;
     [reasoningDetails, reasoningBody, reasoningStarted] = thought;
-    [turnToolCount, turnToolFirstStart, turnToolLastEnd] = calls;
     [stepTexts, turnNotices] = said;
     blocks.forEach(([id, block]) => toolBlocks.set(id, block));
     args.forEach(([id, raw]) => toolArgs.set(id, raw));
     Object.assign(saLead, lead);
-  }
-
-  // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
-  // shows this in its footer (ui/tui/view/tool_group.go); without it the
-  // webview could say a turn ran nine tools but never how long that cost.
-  function noteTurnToolStart() {
-    if (!turnToolFirstStart) {
-      turnToolFirstStart = Date.now();
-    }
-  }
-
-  function noteTurnToolEnd() {
-    turnToolLastEnd = Date.now();
-    updateToolTraceSummary();
   }
 
   /** @returns {HTMLElement | null} */
@@ -323,63 +304,289 @@
     return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
   }
 
+  /* ---- the feed: what the agent did, in a few lines of words ----------------
+   * The calls and thoughts between two pieces of the answer are one group. A
+   * group is a line that says what was done, over its rows; folded, it keeps
+   * only the rows that still say something of their own: one that runs or
+   * waits, one that did not work, one the person opened, one whose helper is
+   * at work, and, while the turn goes on, the last one.
+   */
+
+  /** What the person folded or unfolded, by the call it was: it outlives the page's redraws. */
+  const feedChoices = new Map();
+  /** What each group has counted so far. */
+  const feedStats = new WeakMap();
+  /** Rows due to fold that the pointer or the focus is still on. */
+  const feedLater = new Set();
+  let feedPressed = null;
+  let feedIds = 0;
+
   /** @returns {HTMLElement | null} */
   function ensureToolTraceList() {
     const inner = ensureTurn();
     if (!inner) {
       return null;
     }
+    // Words said since the group's last step: what comes now is told after them.
+    if (toolTraceEl && inner.lastElementChild !== toolTraceEl) {
+      settleToolTrace();
+      toolTraceEl = null;
+    }
     if (!toolTraceEl) {
-      toolTraceEl = document.createElement("details");
-      toolTraceEl.className = "tool-trace trace-details";
-      toolTraceSummary = document.createElement("summary");
-      toolTraceSummary.className = "trace-summary";
-      toolTraceSummary.textContent = i18n("turn.running_tools");
+      const group = document.createElement("div");
+      group.className = "tool-trace";
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "trace-summary st-head";
+      head.setAttribute("aria-expanded", "false");
+      head.hidden = true;
+      const words = document.createElement("span");
+      words.className = "st-words";
+      const chev = document.createElement("span");
+      chev.className = "st-chev";
+      chev.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
+      head.appendChild(words);
+      head.appendChild(chev);
       const list = document.createElement("div");
       list.className = "tool-trace-list";
-      toolTraceEl.appendChild(toolTraceSummary);
-      toolTraceEl.appendChild(list);
-      inner.appendChild(toolTraceEl);
-      // Open while the turn works: the rows are what the person watches.
-      toolTraceEl.open = true;
+      list.id = "st-list-" + ++feedIds;
+      head.setAttribute("aria-controls", list.id);
+      head.addEventListener("click", () => feedToggle(group));
+      group.appendChild(head);
+      group.appendChild(list);
+      feedStats.set(group, {
+        live: true,
+        last: null,
+        choice: undefined,
+        read: new Set(),
+        changed: new Set(),
+        deleted: new Set(),
+        run: 0,
+        search: 0,
+        helpers: 0,
+        other: 0,
+        failed: 0,
+        skipped: 0,
+        thoughts: 0,
+      });
+      inner.appendChild(group);
+      toolTraceEl = group;
     }
     return toolTraceEl.querySelector(".tool-trace-list");
   }
 
-  function bumpToolTraceCount(name) {
-    const kind = toolKind(name);
-    if (kind === "read" || kind === "list") {
-      turnToolCount.read++;
-    } else if (kind === "search" || kind === "glob") {
-      turnToolCount.search++;
-    } else if (kind === "write") {
-      turnToolCount.write++;
-    } else {
-      turnToolCount.other++;
-    }
-    updateToolTraceSummary();
-  }
-
-  // A finished group stays open when it is short enough to read at a glance;
-  // a long one folds to its "N tool calls" line. Thoughts do not count.
-  const TRACE_OPEN_MAX_CALLS = 12;
-
+  /** The group is over: nothing is its last step any more. */
   function settleToolTrace() {
-    if (!toolTraceEl) return;
-    const calls = toolTraceEl.querySelectorAll(".tool-trace-list > .tool-block:not(.think-row)").length;
-    toolTraceEl.open = calls <= TRACE_OPEN_MAX_CALLS;
+    const s = toolTraceEl && feedStats.get(toolTraceEl);
+    if (!s) return;
+    s.live = false;
+    if (s.last) feedKeep(s.last);
+    feedSay(toolTraceEl);
   }
 
-  function updateToolTraceSummary() {
-    if (!toolTraceSummary) {
+  /** A row has joined its group. @param {HTMLElement} row */
+  function feedAdd(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    const before = s.last;
+    s.last = row;
+    feedKeep(row);
+    if (before) feedKeep(before);
+  }
+
+  /** Whether the person is on a row: folding it now would take it from under them. */
+  function feedHeld(row) {
+    return (feedPressed && row.contains(feedPressed)) || (document.activeElement && row.contains(document.activeElement));
+  }
+
+  /** Whether a row stays in sight when its group is folded. @param {HTMLElement} row */
+  function feedKeep(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    const keep =
+      row.classList.contains("running") ||
+      row.classList.contains("tool-failed") ||
+      row.classList.contains("tool-skipped") ||
+      row.dataset.opened === "1" ||
+      (s.live && s.last === row) ||
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
+    if (!keep && row.classList.contains("st-keep") && feedHeld(row)) {
+      feedLater.add(row);
       return;
     }
-    // "8 tool calls": the count is the one thing the folded group has to say;
-    // the per-kind breakdown ("Explored 3 reads, 2 searches, 1 tool") is
-    // what the rows below already show. A group of thoughts and no tools is
-    // named by the thinking.
-    const n = turnToolCount.read + turnToolCount.search + turnToolCount.write + turnToolCount.other;
-    toolTraceSummary.textContent = n ? i18nCount("trace.calls", n) : i18n("reason.brief");
+    feedLater.delete(row);
+    row.classList.toggle("st-keep", keep);
+  }
+
+  function feedRelease() {
+    for (const row of [...feedLater]) feedKeep(row);
+  }
+  document.addEventListener("pointerdown", (e) => {
+    feedPressed = /** @type {any} */ (e.target);
+  }, true);
+  // After the click the release makes, so it lands on what was pressed.
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(() => {
+      feedPressed = null;
+      feedRelease();
+    }, 0), true);
+  }
+  messagesEl?.addEventListener("focusout", () => setTimeout(feedRelease, 0));
+
+  /** The call a row stands for, the same when the chat is drawn again. */
+  function feedKey(row) {
+    if (row.classList.contains("think-row")) {
+      return "think|" + (row.querySelector(".think-body")?.textContent || "").slice(0, 80);
+    }
+    const id = row.dataset.toolId || "";
+    return id + "|" + (toolArgs.get(id) ?? row.dataset.argsRaw ?? row.dataset.args ?? "");
+  }
+
+  function feedShow(group, open) {
+    group.classList.toggle("st-open", open);
+    group.querySelector(".st-head")?.setAttribute("aria-expanded", String(open));
+  }
+
+  /** The group's first row is whole: the person's choice for it holds again. */
+  function feedRecall(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s || group.querySelector(".tool-trace-list")?.firstElementChild !== row) return;
+    const key = "group|" + feedKey(row);
+    if (s.choice !== undefined) feedChoices.set(key, s.choice);
+    else if (feedChoices.has(key)) feedShow(group, feedChoices.get(key));
+  }
+
+  /** @param {HTMLElement} group */
+  function feedToggle(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    if (!s || !head) return;
+    const stood = head.getBoundingClientRect().top;
+    s.choice = !group.classList.contains("st-open");
+    feedShow(group, s.choice);
+    const first = group.querySelector(".tool-trace-list")?.firstElementChild;
+    if (first) feedChoices.set("group|" + feedKey(first), s.choice);
+    feedStay(head, stood);
+  }
+
+  /** The line pressed stays where it was, and its reader is not thrown to the end. */
+  function feedStay(el, stood) {
+    if (!messagesEl) return;
+    messagesEl.scrollTop += el.getBoundingClientRect().top - stood;
+    logFollows = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 2;
+    feedLatest();
+  }
+
+  /** A row's own body was opened or shut by the person. @param {HTMLElement} row */
+  function feedRowChoice(row, open) {
+    row.dataset.opened = open ? "1" : "0";
+    feedChoices.set("row|" + feedKey(row), open);
+    feedKeep(row);
+  }
+
+  /** Paths of one file written two ways are one file. */
+  function feedAddPath(set, path) {
+    const clean = String(path).replace(/\\/g, "/").replace(/\/\.\//g, "/").replace(/^(\.\/)+/, "");
+    if (set.has(clean)) return;
+    if (/^([a-z]:)?\//i.test(clean) || set.hasFull) {
+      for (const other of set) if (samePath(other, clean)) return;
+      set.hasFull = true;
+    }
+    set.add(clean);
+  }
+
+  /** A call has ended: what it did is added to its group's words. @param {HTMLElement} row */
+  function feedCount(row, name, argsRaw, target, content) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s || row.dataset.counted) return;
+    row.dataset.counted = "1";
+    const outcome = toolCallOutcome(content);
+    if (outcome === "failed") s.failed++;
+    else if (outcome === "skipped") s.skipped++;
+    else {
+      const step = stepOf(name, argsRaw, target);
+      if (step.kind === "read" || step.kind === "changed" || step.kind === "deleted") {
+        feedAddPath(s[step.kind], step.path || row.dataset.toolId || "");
+      } else s[step.kind]++;
+    }
+    feedSay(group);
+  }
+
+  /** The line's words. */
+  function feedWords(s) {
+    const parts = [];
+    const say = (key, n) => n && parts.push(i18nCount("feed." + key, n));
+    say("read", s.read.size);
+    say(s.read.size ? "changed" : "changed_files", s.changed.size);
+    say("deleted", s.deleted.size);
+    say("run", s.run);
+    say("search", s.search);
+    say("helpers", s.helpers);
+    say(parts.length ? "more" : "actions", s.other);
+    say("failed", s.failed);
+    say("skipped", s.skipped);
+    const text = parts.join(", ");
+    return text ? text[0].toUpperCase() + text.slice(1) : "";
+  }
+
+  /** @param {HTMLElement} group */
+  function feedSay(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    const words = head?.querySelector(".st-words");
+    if (!s || !words) return;
+    const text = feedWords(s) || (s.thoughts && !s.live ? i18n("reason.brief") : "");
+    if (words.textContent !== text) words.textContent = text;
+    head.hidden = !text;
+  }
+
+  /** The page's language changed: every line and word of the feed is said again. */
+  function feedReword() {
+    for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
+    for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
+    for (const node of subagentByTask.values()) feedHelper(node);
+    const latest = document.querySelector(".st-latest");
+    if (latest) latest.textContent = i18n("feed.latest");
+  }
+
+  /** The row of the call that started a subagent, once it is drawn. */
+  function feedCallBlock(node) {
+    const id = node.parentToolCallId;
+    if (!id) return null;
+    return (node.parentTaskId && toolBlocks.get(node.parentTaskId + ":" + id)) || toolBlocks.get(id) || null;
+  }
+
+  /** A subagent is told of beside the call that started it, by its task. */
+  function feedHelper(node) {
+    const block = feedCallBlock(node);
+    if (!block) return;
+    let line = [...block.querySelectorAll(".st-helper")].find((h) => h.dataset.taskId === node.taskId);
+    if (!line) {
+      line = document.createElement("div");
+      line.className = "st-helper";
+      line.dataset.taskId = node.taskId;
+      for (const cls of ["st-who", "st-what", "st-state"]) {
+        const span = document.createElement("span");
+        span.className = cls;
+        line.appendChild(span);
+      }
+      block.insertBefore(line, block.querySelector(".subagent-tools"));
+    }
+    const status = node.status || "running";
+    const say = (cls, text) => {
+      const el = line.querySelector("." + cls);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    say("st-who", subagentRoleName(node.type || "agent"));
+    say("st-what", node.label || node.taskId);
+    say("st-state", i18n("subagents.status." + status));
+    line.classList.toggle("st-alive", status === "running" || status === "waiting");
+    line.classList.toggle("st-bad", status === "error" || status === "incomplete");
+    feedKeep(block);
   }
 
   /**
@@ -406,17 +613,23 @@
     const body = document.createElement("pre");
     body.className = "trace-body think-body hidden";
     head.addEventListener("click", () => {
+      const stood = head.getBoundingClientRect().top;
       body.classList.toggle("hidden");
       head.classList.toggle("open");
+      feedRowChoice(row, head.classList.contains("open"));
+      feedStay(head, stood);
     });
     row.appendChild(head);
     row.appendChild(body);
     list.appendChild(row);
+    const s = feedStats.get(toolTraceEl);
+    if (s) s.thoughts++;
+    feedAdd(row);
     if (text) {
       body.textContent = text;
       setThinkLine(row, false);
     }
-    updateToolTraceSummary();
+    feedSay(toolTraceEl);
     return row;
   }
 
@@ -427,6 +640,24 @@
     if (!body || !detail) return;
     const flat = (body.textContent || "").replace(/\s+/g, " ").trim();
     detail.textContent = live && flat.length > 240 ? "…" + flat.slice(-240) : flat;
+  }
+
+  /** A thought that came to nothing leaves its group, and an empty group the page. */
+  function feedDrop(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    const before = row.previousElementSibling;
+    row.remove();
+    if (!s) return;
+    s.thoughts--;
+    if (s.last === row) {
+      s.last = before;
+      if (before) feedKeep(before);
+    }
+    if (!group.querySelector(".tool-trace-list")?.firstElementChild) {
+      group.remove();
+      if (toolTraceEl === group) toolTraceEl = null;
+    } else feedSay(group);
   }
 
   /** @returns {HTMLElement | null} the body of the thought being streamed. */
@@ -457,9 +688,12 @@
       return;
     }
     if (!(reasoningBody.textContent || "").trim()) {
-      reasoningDetails.remove();
+      feedDrop(reasoningDetails);
     } else {
       setThinkLine(reasoningDetails, false);
+      feedRecall(reasoningDetails);
+      const open = feedChoices.get("row|" + feedKey(reasoningDetails));
+      if (open && reasoningDetails.dataset.opened === undefined) reasoningDetails.querySelector(".tool-head")?.click();
     }
     reasoningDetails = null;
     reasoningBody = null;
@@ -474,10 +708,6 @@
         }
         if (node.toolsEl) return node.toolsEl;
       }
-    }
-    // Write/edit diffs stay in the main turn stream — never inside collapsed tool trace.
-    if (toolKind(msg.toolName) === "write") {
-      return ensureTurn();
     }
     return ensureToolTraceList() || messagesEl;
   }

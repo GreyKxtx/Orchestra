@@ -188,6 +188,7 @@
         syncModeUi();
         syncAccessUi();
         syncEffortUi();
+        feedReword();
         // The context popover is built from labels, not from markup, so it
         // keeps the old language until something recomputes it.
         renderContextUi();
@@ -243,6 +244,7 @@
         assistantBubble = null;
         resetTurnState();
         logFollows = true;
+        feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -369,7 +371,9 @@
         const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
+          own: true,
         });
+        feedLatest();
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }

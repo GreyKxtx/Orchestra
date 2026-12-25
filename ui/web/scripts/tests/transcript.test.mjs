@@ -102,6 +102,11 @@ function drawn(b) {
     .replace(/(<span class="tool-dur">)[^<]*/g, "$1")
     .replace(/<div class="msg typing-indicator".*?<\/div>/g, "")
     .replace(/<div class="subagent-tools"[^>]*><\/div>/g, "")
+    // A subagent's line beside its call is read from that log too; the arrival's
+    // motion and the number a group's list is named by say nothing.
+    .replace(/<div class="st-helper[^>]*>.*?<\/div>/g, "")
+    .replace(/ st-new\b/g, "")
+    .replace(/ (id|aria-controls)="st-list-\d+"/g, "")
     .replace(/></g, ">\n<");
 }
 

@@ -275,6 +275,8 @@ export type HostToWebview =
       argsDelta?: string;
       step?: number;
       diagnostics?: ToolDiagnosticPayload[];
+      /** On "complete": where the call worked, as the core says it. */
+      target?: { path?: string; action: string; start_line?: number; end_line?: number };
       scope?: string;
       taskId?: string;
       parentToolCallId?: string;

@@ -722,10 +722,6 @@ body {
   scrollbar-width: thin;
 }
 
-.trace-details {
-  margin: 2px 0;
-}
-
 .trace-summary {
   cursor: pointer;
   color: var(--muted-foreground);
@@ -735,30 +731,6 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.trace-summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The set's chevron as a mask, not a ▾: the glyph was drawn by whichever
-   font carried it, at 10px, which put a different mark here from the one on
-   every tool row just below. It rotates rather than swapping shapes. */
-.trace-summary::after {
-  content: "";
-  flex: 0 0 auto;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  background-color: currentColor;
-  opacity: 0.7;
-  transition: transform 0.15s ease;
-  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.5l5.5 5.5 5.5-5.5'/%3E%3C/svg%3E");
-  -webkit-mask: var(--chev) center / contain no-repeat;
-  mask: var(--chev) center / contain no-repeat;
-}
-
-.trace-details[open] > .trace-summary::after {
-  transform: rotate(180deg);
 }
 
 .trace-body,
@@ -834,11 +806,120 @@ body {
 .tool-trace > .trace-summary {
   display: flex;
   width: 100%;
+  align-items: flex-start;
   gap: 6px;
-  padding: 2px 0 8px;
-  border-bottom: 1px solid var(--border-soft);
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
   color: var(--fg-dim, var(--fg));
+  font: inherit;
   font-size: 13px;
+  text-align: left;
+}
+
+.tool-trace > .trace-summary[hidden] {
+  display: none;
+}
+
+/* The words wrap; the chevron stays by their first line and says, by where it
+   points, what aria-expanded says. */
+.st-words {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.st-chev {
+  flex: 0 0 auto;
+  display: inline-flex;
+  padding-top: 2px;
+  color: var(--muted-foreground);
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.st-open > .st-head > .st-chev {
+  transform: none;
+}
+
+/* Folded, a group shows only the rows that still have something to say. */
+.tool-trace:not(.st-open) > .tool-trace-list > .tool-block:not(.st-keep) {
+  display: none;
+}
+
+/* A subagent, under the call that started it. */
+.st-helper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  margin: 0 0 2px 26px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border-hover);
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.st-who {
+  font-weight: 600;
+}
+
+.st-what {
+  flex: 1 1 12ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.st-state {
+  color: var(--muted-foreground);
+}
+
+.st-helper.st-bad > .st-state {
+  color: var(--error-fg);
+}
+
+/* The way back to the end of the log, over its lower edge; it takes no room. */
+.st-latest-slot {
+  position: relative;
+  height: 0;
+  flex: 0 0 auto;
+  z-index: 6;
+}
+
+.st-latest {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.st-latest[hidden] {
+  display: none;
+}
+
+#app:is([data-view="subagents"], [data-view="trajectory"]) .st-latest-slot {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-chev,
+  .tool-chev,
+  .sa-world.gliding {
+    transition: none;
+  }
+  .typing-dot,
+  .tool-spinner,
+  .workflow-spin {
+    animation: none;
+  }
 }
 
 .tool-trace > .trace-summary:hover {
@@ -2861,7 +2942,8 @@ body {
   color: var(--syn-cm);
 }
 
-.turn-inner > .tool-block.kind-write {
+.turn-inner > .tool-block.kind-write,
+.tool-trace-list > .tool-block.kind-write {
   margin: 10px 0;
   border-color: color-mix(in srgb, var(--ok-fg) 30%, var(--border));
   background: var(--surface);
@@ -2937,7 +3019,7 @@ body {
   max-height: none;
 }
 
-.turn-inner > .tool-block.kind-write .tool-diff-body.diff-preview-card .diff-preview-body {
+.tool-trace-list > .tool-block.kind-write .tool-diff-body.diff-preview-card .diff-preview-body {
   max-height: min(360px, 45vh);
 }
 

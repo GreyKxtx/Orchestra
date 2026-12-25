@@ -249,7 +249,6 @@ body {
 @keyframes desk-arrive { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @keyframes desk-slide { from { opacity:.25; transform:translateX(9px); } to { opacity:1; transform:none; } }
 @keyframes desk-beat { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--success) 32%, transparent); } 65% { box-shadow:0 0 0 5px transparent; } }
-@keyframes desk-breathe { 50% { opacity:.55; } }
 @keyframes desk-diff { from { opacity:.2; transform:translateX(-5px); } to { opacity:1; transform:none; } }
 @keyframes desk-settle { 0% { color:var(--success); transform:scale(.85); } 44% { color:var(--success); transform:scale(1.12); } 100% { transform:none; } }
 @media (prefers-reduced-motion:no-preference) {
