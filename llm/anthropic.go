@@ -187,7 +187,7 @@ func (c *AnthropicClient) Complete(ctx context.Context, req CompleteRequest) (*C
 func (c *AnthropicClient) CompleteStream(ctx context.Context, req CompleteRequest) (<-chan StreamEvent, error) {
 	// Anthropic enforces ^[a-zA-Z0-9_-]{1,128}$ on tool names; MCP tools are
 	// canonically "mcp:server:tool". Rename on the wire, restore on the way back.
-	nameMapper := newToolNameMapper(req.Tools)
+	nameMapper := newToolNameMapper(req.Tools, req.Messages...)
 	system, msgs := convertToAnthropic(nameMapper.WireMessages(req.Messages))
 
 	var systemField any = system

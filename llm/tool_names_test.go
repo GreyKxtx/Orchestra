@@ -101,3 +101,32 @@ func TestBuildChatBody_SanitizesMCPToolNames(t *testing.T) {
 		t.Fatalf("sanitized name missing: %s", s)
 	}
 }
+
+// A chat goes on with fewer tools than it had — another mode, a model with a
+// smaller window — and its history still names the calls it made.
+func TestToolNameMapper_NamesOnlyTheHistoryHas(t *testing.T) {
+	tools := []ToolDef{{Type: "function", Function: ToolFunctionDef{Name: "read"}}, {Type: "function", Function: ToolFunctionDef{Name: "git_status"}}}
+	history := []Message{{Role: RoleAssistant, ToolCalls: []ToolCall{
+		{ID: "1", Function: ToolCallFunc{Name: "git.log"}}, {ID: "2", Function: ToolCallFunc{Name: "git.log"}},
+		{ID: "3", Function: ToolCallFunc{Name: "git.status"}}, {ID: "4", Function: ToolCallFunc{Name: "read"}},
+	}}}
+	m := newToolNameMapper(tools, history...)
+	var sent []string
+	for _, tc := range m.WireMessages(history)[0].ToolCalls {
+		if !wireToolNameValid(tc.Function.Name) {
+			t.Errorf("%q would be refused by a strict provider", tc.Function.Name)
+		}
+		sent = append(sent, tc.Function.Name)
+	}
+	if got := strings.Join(sent, " "); got != "git_log git_log git_status_2 read" {
+		t.Errorf("sent %q", got)
+	}
+	if m.Restore("git_log") != "git.log" || m.Restore("git_status") != "git_status" {
+		t.Error("a call by a name of the history does not come back")
+	}
+
+	body, err := NewOpenAIClient(LLMConfig{Provider: "vllm", APIBase: "http://127.0.0.1:1", Model: "m"}).buildChatBody(CompleteRequest{Messages: history, Tools: tools}, 10, false)
+	if err != nil || strings.Contains(string(body), "git.log") {
+		t.Errorf("%v: %s", err, body)
+	}
+}
