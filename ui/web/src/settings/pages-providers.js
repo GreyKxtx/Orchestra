@@ -216,6 +216,7 @@
       refreshModels();
     };
     body.stOpen = open;
+    item.stOpen = open;
     head.addEventListener("click", () => (body.hidden ? open() : close()));
     item.stRefresh = (cur) => {
       text.children[0].textContent = cur.name || cur.key;

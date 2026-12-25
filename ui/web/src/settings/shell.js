@@ -24,6 +24,8 @@
     closers: [],
     /** A navigation asked for before its page could be shown. */
     wanted: "",
+    /** A provider to open, asked for before its row was there. */
+    provider: "",
   };
 
   /** The names other parts of the app use for a page. */
@@ -181,6 +183,7 @@
       stOpen(shown.some((p) => p.id === st.current) ? st.current : (shown[0] || {}).id);
     }
     if (st.query) stSearch(st.query);
+    stGoProvider();
   }
 
   /** A button of a page, in line with its heading. */
@@ -299,6 +302,23 @@
     else st.wanted = id;
   }
 
+  /**
+   * Open the provider asked for, once there are rows to find it among. The key
+   * is compared with the rows' own, never put into a selector; one that no row
+   * has leaves the person at the section.
+   */
+  function stGoProvider() {
+    if (!st.provider || !stProviders().length) return;
+    const wanted = "provider:" + st.provider;
+    const page = st.pages.find((p) => p.id === "providers");
+    if (!page || !page.body || !stShown(page)) return;
+    st.provider = "";
+    const row = Array.from(page.body.querySelectorAll("[data-row]")).find((n) => n.getAttribute("data-row") === wanted);
+    if (!row) return;
+    row.stOpen();
+    stGoTo(page.id, row);
+  }
+
   // ---- search -------------------------------------------------------------
 
   /** By name, hint, page and category, in the language on screen. */
@@ -403,10 +423,14 @@
         if (msg.kind === "info" || msg.kind === "error") stToast(msg.key ? i18n(msg.key, msg.params) : String(msg.message || ""), msg.kind);
         return;
       case "navigate":
+        st.provider = typeof msg.provider === "string" ? msg.provider : "";
         stNavigate(String(msg.section || ""));
+        stGoProvider();
         return;
       case "opened": {
         const page = st.pages.find((p) => p.id === st.current);
+        // Just brought to a row: the focus and the scroll are where they belong.
+        if (page && page.scroll && page.scroll.querySelector(".st-found")) return;
         if (page && page.scroll) page.scroll.scrollTop = page.at || 0;
         const item = stNode("st-nav").querySelector(`[data-go="${st.current}"]`);
         if (item) item.focus();

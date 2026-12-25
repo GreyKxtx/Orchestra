@@ -1020,3 +1020,58 @@ test("a coloured mark is drawn as its glyph, in the colour of the text", () => {
   assert.doesNotMatch(logo("vllm"), /<img|<rect|#F59E0B/i);
   assert.match(logo("openai"), /<img/);
 });
+
+// ---- opened at one provider -------------------------------------------------
+
+/** The focus is in the open form of a provider's row. */
+function atProvider(w, key) {
+  assert.equal(w.shownPage(), "providers");
+  assert.equal(w.row("provider:" + key).querySelector(".st-item-head").getAttribute("aria-expanded"), "true");
+  assert.equal(w.document.activeElement, w.field("apiBase:" + key));
+}
+
+test("told of a provider before there are rows, the window goes to it once there are", () => {
+  const w = loadWindow();
+  w.send({ type: "workspace", name: "w", path: "/w" });
+  w.send({ type: "navigate", section: "models", provider: "q" });
+  w.send({ type: "opened" });
+  w.send(state());
+  w.send(host());
+  atProvider(w, "q");
+  // Once: a later state does not bring the person back.
+  w.send({ type: "navigate", section: "answers" });
+  w.send(state());
+  assert.equal(w.shownPage(), "answers");
+});
+
+test("told of a provider while open, the window goes to it and keeps what was typed", () => {
+  const w = filled();
+  w.open("p");
+  w.type(w.field("apiBase:p"), "http://half-typed");
+  w.send({ type: "navigate", section: "answers" });
+  w.send({ type: "navigate", section: "models", provider: "q" });
+  w.send({ type: "opened" });
+  atProvider(w, "q");
+  assert.equal(w.field("apiBase:p").value, "http://half-typed");
+});
+
+test("a provider the window does not know leaves it at the section", () => {
+  for (const provider of ["nobody", 'q"], [data-act="deleteMCP', "<img>", { key: "q" }, ""]) {
+    const w = filled();
+    w.send({ type: "navigate", section: "answers" });
+    w.posted.length = 0;
+    w.send({ type: "navigate", section: "models", provider });
+    assert.equal(w.shownPage(), "providers", String(provider));
+    for (const key of ["p", "q"]) {
+      assert.equal(w.row("provider:" + key).querySelector(".st-item-head").getAttribute("aria-expanded"), "false", String(provider));
+    }
+    assert.deepEqual(w.posted, []);
+  }
+  // Nor is it kept for rows that come later.
+  const early = loadWindow();
+  early.send({ type: "navigate", section: "models", provider: "nobody" });
+  early.send(state());
+  early.send(host());
+  early.send(state({ providerCatalog: { providers: [...PROVIDERS, { key: "nobody", name: "Late" }], activeProvider: "p" } }));
+  assert.equal(early.row("provider:nobody").querySelector(".st-item-head").getAttribute("aria-expanded"), "false");
+});
