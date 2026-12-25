@@ -61,6 +61,10 @@
       "access.confirm.no": "Don't turn on",
       "access.held": "This turn will finish with full access.",
       "access.held.label": "Still full access",
+      "access.held.chat": "“{chat}” will finish with full access.",
+      "access.held.browser": "This turn will finish with the browser access it had.",
+      "access.held.browser.chat": "“{chat}” will finish with the browser access it had.",
+      "access.held.go": "Open chat",
       "mp.no_address": "needs an address",
       "mp.lost": "The project is not connected.",
       "mp.unread": "Could not read the list of providers.",
@@ -1194,6 +1198,10 @@
       "access.confirm.no": "Не включать",
       "access.held": "Текущий ход закончится с полным доступом.",
       "access.held.label": "Пока полный доступ",
+      "access.held.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.browser": "Текущий ход закончится с прежним доступом к браузеру.",
+      "access.held.browser.chat": "Чат «{chat}» закончит ход с прежним доступом к браузеру.",
+      "access.held.go": "Открыть чат",
       "mp.no_address": "нужен адрес",
       "mp.lost": "Нет связи с проектом.",
       "mp.unread": "Не удалось прочитать список провайдеров.",
@@ -3613,7 +3621,7 @@
       move: () => app.move(),
       /**
        * One project's settings, read from the server when first asked for.
-       * @param {string} id @returns {{ready: Promise<any>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
+       * @param {string} id @returns {{ready: Promise<any>, read: () => Promise<boolean>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
        */
       project(id) {
         let scope = projects.get(id);
@@ -5457,8 +5465,12 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
-  /** The running turn was sent with full access, and keeps it to its end. */
-  let turnFullAccess = false;
+  /**
+   * The turns running now, in any chat this host shows, with what each may do
+   * to its end; see turnAccess in protocol/events.ts.
+   * @type {any[]}
+   */
+  let runningTurns = [];
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.
@@ -5732,9 +5744,21 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
   }
 
-  /** Access was lowered, and the running turn still has what it was sent with. */
+  /** The running turns that may still do what the menu no longer allows. */
+  function heldTurns() {
+    const now = accessFlags();
+    return runningTurns.filter((t) => Object.keys(now).some((flag) => t[flag] === true && !now[flag]));
+  }
+
+  /** The turn in this chat is one of them, and runs commands without asking. */
   function accessHeldByTurn() {
-    return busy && turnFullAccess && accessId !== "auto";
+    return accessId !== "auto" && heldTurns().some((t) => t.here && t.allowExec);
+  }
+
+  /** What such a turn still has, in words. @param {any} t */
+  function heldText(t) {
+    const what = t.allowExec && accessId !== "auto" ? "access.held" : "access.held.browser";
+    return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
   /** What the access menu allows now, as a message carries it. */
@@ -5758,10 +5782,7 @@
     accessMenu.appendChild(head);
     const held = document.createElement("div");
     held.id = "access-held";
-    held.className = "menu-hint access-held hidden";
-    held.innerHTML =
-      `<span>${escapeHtml(i18n("access.held"))}</span>` +
-      `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>`;
+    held.className = "access-held hidden";
     accessMenu.appendChild(held);
     ACCESS_MODES.forEach((m) => {
       const btn = document.createElement("button");
@@ -5810,15 +5831,37 @@
     }
   }
 
+  /** The turns still held, in the editor's menu: each with its Stop. @param {any[]} turns */
+  function drawHeldTurns(turns) {
+    const box = accessMenu?.querySelector(".access-held");
+    if (!box) return;
+    box.classList.toggle("hidden", !turns.length);
+    const markup = turns
+      .map(
+        (t) =>
+          `<div class="menu-hint access-held-row" data-session="${escapeAttr(t.sessionId)}"><span>${escapeHtml(heldText(t))}</span>` +
+          `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>` +
+          (t.here ? "" : `<button type="button" class="access-held-go">${escapeHtml(i18n("access.held.go"))}</button>`) +
+          "</div>"
+      )
+      .join("");
+    // Left alone when it says the same: a button replaced under a press gets no click.
+    if (heldMarkup === markup && box.firstChild) return;
+    heldMarkup = markup;
+    box.innerHTML = markup;
+  }
+  let heldMarkup = "";
+
   function syncAccessUi() {
     const m = currentAccess();
+    const turns = heldTurns();
     const held = accessHeldByTurn();
     // The control says what is in force, not what the next turn will have.
     const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
     if (accessLabel) {
       accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
     }
-    accessMenu?.querySelector(".access-held")?.classList.toggle("hidden", !held);
+    drawHeldTurns(turns);
     const icon = document.getElementById("access-icon");
     if (icon) {
       icon.innerHTML = orchIconMarkup(drawn.icon, { size: "sm" });
@@ -5826,6 +5869,8 @@
     }
     if (accessBtn) {
       accessBtn.dataset.access = drawn.id;
+      // "turn": the control itself says so; "mark": something else is held.
+      accessBtn.dataset.held = held ? "turn" : turns.length ? "mark" : "";
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
@@ -5842,8 +5887,11 @@
       toggle.setAttribute("aria-checked", on ? "true" : "false");
     }
     if (accessBtn) {
-      const hint = i18n(held ? "access.held" : m.hintKey);
+      const said = turns.map(heldText);
+      const hint = held ? said.join(" ") : [i18n(m.hintKey), ...said].join(". ");
       accessBtn.title = browserOn ? i18n("access.browser.on", { hint }) : hint;
+      // Read aloud also where a narrow row leaves only the icon.
+      accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
@@ -12524,9 +12572,13 @@
     if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
     if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
     if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
-    if (target.closest(".access-held-stop")) {
+    const heldRow = /** @type {HTMLElement | null} */ (target.closest(".access-held-row"));
+    if (heldRow) {
+      const sessionId = heldRow.dataset.session || "";
+      const act = target.closest(".access-held-stop") ? "cancelTurn" : target.closest(".access-held-go") ? "openSession" : "";
+      if (!act) return;
       closeMenus();
-      host.postMessage({ type: "cancelTurn" });
+      host.postMessage({ type: act, sessionId });
       return;
     }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
@@ -12537,7 +12589,7 @@
     if (id) {
       chooseAccess(id);
       // It stays open to say what the running turn still has.
-      if (!accessHeldByTurn()) closeMenus();
+      if (!heldTurns().length) closeMenus();
     }
   });
 
@@ -12872,7 +12924,6 @@
         // Webview was rebuilt (e.g. returning from Settings) while the agent
         // turn is still running — re-arm the busy UI before the replayed
         // projection arrives.
-        turnFullAccess = msg.fullAccess === true;
         setBusy(true);
         break;
       case "header":
@@ -13176,8 +13227,11 @@
         sendQueue = Array.isArray(msg.items) ? msg.items : [];
         renderSendQueue();
         break;
+      case "turnAccess":
+        runningTurns = Array.isArray(msg.turns) ? msg.turns : [];
+        syncAccessUi();
+        break;
       case "turnStart":
-        turnFullAccess = msg.fullAccess === true;
         beginTurn();
         noteLeadTurn("start");
         break;
@@ -13449,7 +13503,6 @@
       case "turnComplete":
         noteLeadTurn("end");
         closeAnswer();
-        turnFullAccess = false;
         if (!msg.queuedNext) {
           setBusy(false);
         }
@@ -13733,7 +13786,7 @@
   /**
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
-   * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
+   * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
@@ -13750,6 +13803,9 @@
         // The session the running turn belongs to. The person can open another
         // chat meanwhile, so it is not always sessionId, the one on screen.
         turnSessionId: "",
+        // What that turn may do, and the mode it runs in; see noteTurnAccess.
+        turnAccess: null,
+        turnMode: "",
         workspaceRoot: "",
         // The core has given this connection its session: a turn can be sent.
         ready: false,
@@ -14013,6 +14069,7 @@
       const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
       st.sessionId = started.session_id || "";
       st.ready = true;
+      composerMenus?.connected(projectId);
       const reopened = Boolean(wanted) && st.sessionId === wanted;
       // Not awaited: the pill and the gauge fill in from the core's answer
       // when it comes, and the transcript does not wait for them.
@@ -14140,6 +14197,7 @@
     const sessionId = st.sessionId;
     const paint = {};
     st.painting = paint;
+    postTurnAccess();
     const pendingSeq = st.pendingSeq;
     let view = o.view || null;
     let failure = "";
@@ -14159,7 +14217,7 @@
     }
     const running = turnRunsIn(projectId, sessionId);
     if (running) {
-      toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess === true });
+      toRenderer({ type: "turnInFlight", inFlight: true });
     }
     if (failure) {
       if (o.onError) {
@@ -14364,6 +14422,16 @@
     }
   }
 
+  /** @param {string} projectId @param {string} sessionId */
+  function stopTurn(projectId, sessionId) {
+    if (!turnRunsIn(projectId, sessionId)) return;
+    const st = projectState(projectId);
+    // What the person sent during the turn goes back into the composer
+    // rather than out as a turn they just stopped (62-send-queue.js).
+    st.stopRequested = true;
+    connFor(projectId)?.notify("$/cancelRequest", { id: st.inFlightTurnId });
+  }
+
   /** @param {any} msg */
   function dispatchToCore(msg) {
     switch (msg.type) {
@@ -14380,13 +14448,8 @@
 
       case "cancelTurn":
         // Stop is the button of the chat on screen: another chat's turn is
-        // stopped from that chat.
-        if (turnRunsIn(currentProjectId, current().sessionId)) {
-          // What the person sent during the turn goes back into the composer
-          // rather than out as a turn they just stopped (62-send-queue.js).
-          current().stopRequested = true;
-          wsNotify("$/cancelRequest", { id: current().inFlightTurnId });
-        }
+        // stopped from that chat, or by its name in the access menu.
+        stopTurn(msg.projectId || currentProjectId, msg.sessionId || current().sessionId);
         return;
 
       case "newSession":
@@ -14394,7 +14457,8 @@
         return;
 
       case "openSession":
-        void startSession(msg.sessionId);
+        if (msg.projectId) void openSessionRow(msg.projectId, msg.sessionId);
+        else void startSession(msg.sessionId);
         return;
 
       case "closeSession":
@@ -14553,8 +14617,7 @@
       toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
-    st.turnFullAccess = msg.allowExec === true;
-    toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess });
+    toRenderer({ type: "turnInFlight", inFlight: true });
     st.status = "working";
     renderProjects();
 
@@ -14611,6 +14674,7 @@
     });
     st.inFlightTurnId = turn.id;
     st.turnSessionId = sessionId;
+    noteTurnAccess(projectId, msg);
     // Whether the person still looks at the chat this turn runs in. Another
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
@@ -14645,6 +14709,7 @@
       st.inFlightTurnId = null;
       st.activeChildren.clear();
       st.turnSessionId = "";
+      postTurnAccess();
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId, sessionId);
@@ -15297,6 +15362,7 @@
    */
   function noteSessionList(projectId, sessions) {
     sessionsByProject.set(projectId, Array.isArray(sessions) ? sessions : []);
+    postTurnAccess();
     renderProjects();
   }
 
@@ -15474,6 +15540,7 @@
           // recover, and nothing to reconnect to.
           closingOnPurpose.delete(id);
           forgetProjectState(id);
+          postTurnAccess();
           renderProjects();
           return;
         }
@@ -15489,6 +15556,7 @@
         st.inFlightTurnId = null;
         st.activeChildren.clear();
         st.turnSessionId = "";
+        postTurnAccess();
         st.asks = [];
         showAsk(id);
         forgetTurnRecords(id);
@@ -18708,7 +18776,8 @@
         return true;
 
       case "accessChanged":
-        // For a host that cannot see the menu; the queue here reads it as it is.
+        // The queue here reads the menu as it is; the browser view is told.
+        lowerTurnBrowser(msg);
         return true;
 
       case "listOrchestraRoles":
@@ -18991,7 +19060,7 @@
    * @typedef {{ id: string, owner: string, window: number }} ModelRow
    * @typedef {{ base: string, models: ModelRow[] }} KnownModels
    * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
-   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<void> | null }} ModelCatalogue
+   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<boolean> | null }} ModelCatalogue
    * providers: what the core lists; trouble: why a provider gave no models, as
    * troubleOf names it; asking: the address each open question went to; failed:
    * the providers were not read, because the connection was lost or the core
@@ -19061,15 +19130,21 @@
     return cat.absorbed;
   }
 
-  /** @param {string} projectId @param {ModelCatalogue} cat */
+  /**
+   * Whether the store was read. When it was not, what this origin has of it is
+   * still shown, and it is read again the next time.
+   * @param {string} projectId @param {ModelCatalogue} cat @returns {Promise<boolean>}
+   */
   async function readKeptModels(projectId, cat) {
     const scope = prefs.project(projectId);
     await scope.ready;
+    const read = await scope.read();
+    if (!read) cat.absorbed = null;
     let kept;
     try {
       kept = JSON.parse(scope.get(MODELS_KEPT, "{}"));
     } catch (e) {
-      return;
+      return read;
     }
     for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
       if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
@@ -19078,6 +19153,7 @@
     }
     dropMovedModels(cat);
     modelsChanged(projectId);
+    return read;
   }
 
   /** What a provider offered at another address says nothing about this one. @param {ModelCatalogue} cat */
@@ -19145,7 +19221,7 @@
       cat.trouble.delete(key);
       cat.known.set(key, { base: plainAddress(base), models: modelRows(found.models) });
       // The whole store is written, so what is in it is read first.
-      if (key) void absorbKeptModels(projectId).then(() => keepModels(projectId, cat));
+      if (key) void absorbKeptModels(projectId).then((read) => read && keepModels(projectId, cat));
     }
     modelsChanged(projectId);
   }
@@ -20232,6 +20308,10 @@
       isOpen: () => Boolean(shown),
       close,
       redraw: again,
+      /** @param {string} projectId */
+      reread(projectId) {
+        if (shown && subject === projectId) void refreshModels(projectId);
+      },
       /** @param {any} anchor @param {string} [reason] why it opened by itself */
       open(anchor, reason) {
         search.value = "";
@@ -20355,6 +20435,73 @@
 
   let sendQueueSeq = 0;
 
+  // ---- what a running turn may do ----
+
+  const ACCESS_FLAGS = ["allowExec", "allowBrowser", "allowBrowserDrive", "allowBrowserEval"];
+
+  /**
+   * A turn keeps the access and the mode of the message it was sent with. The
+   * access menu changes both for what comes next, in every chat of the window,
+   * so it has to know what still runs under the old ones.
+   * @param {string} projectId @param {any} msg
+   */
+  function noteTurnAccess(projectId, msg) {
+    const st = projectState(projectId);
+    st.turnMode = msg.mode || "";
+    st.turnAccess = { ownBrowser: browserPanelAvailable() };
+    for (const flag of ACCESS_FLAGS) {
+      st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
+    }
+    postTurnAccess();
+  }
+
+  let turnAccessSaid = "[]";
+
+  /** Tell the renderer which turns run, where, and what each may do. */
+  function postTurnAccess() {
+    const turns = [];
+    for (const [projectId, st] of perProject) {
+      if (st.inFlightTurnId === null || !st.turnAccess) continue;
+      const here = projectId === currentProjectId && st.sessionId === st.turnSessionId;
+      const chat = (sessionsByProject.get(projectId) || []).find((s) => s.id === st.turnSessionId);
+      const project = projectId === currentProjectId ? "" : known.find((p) => p.id === projectId)?.name;
+      const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
+      const turn = { projectId, sessionId: st.turnSessionId, title, here };
+      for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
+      turns.push(turn);
+    }
+    const said = JSON.stringify(turns);
+    if (said === turnAccessSaid) return;
+    turnAccessSaid = said;
+    toRenderer({ type: "turnAccess", turns });
+  }
+
+  /**
+   * A switch of the browser was turned off. This window's own browser view
+   * refuses at once what is no longer allowed; it is never given more, because
+   * a turn was sent with what it has.
+   * @param {any} now the menu's flags
+   */
+  function lowerTurnBrowser(now) {
+    browserAgentLower({ drive: now.allowBrowserDrive === true, eval: now.allowBrowserEval === true });
+    for (const st of perProject.values()) {
+      if (!st.turnAccess || !st.turnAccess.ownBrowser) continue;
+      for (const flag of ["allowBrowserDrive", "allowBrowserEval"]) {
+        if (now[flag] !== true) st.turnAccess[flag] = false;
+      }
+    }
+    postTurnAccess();
+  }
+
+  /**
+   * Whether the running turn can take this message as if it had been its own:
+   * the same mode, and no permission the message was not typed with.
+   * @param {any} st @param {any} msg
+   */
+  function turnSuits(st, msg) {
+    return st.turnMode === (msg.mode || "") && !ACCESS_FLAGS.some((flag) => st.turnAccess[flag] && msg[flag] !== true);
+  }
+
   /** @param {string} projectId */
   function sendQueueOf(projectId) {
     const st = projectState(projectId);
@@ -20405,35 +20552,34 @@
       coreId: "",
       // Its turn was stopped: it goes back to the composer, not out.
       held: false,
+      // It is for a turn of its own, and so is all that was typed after it.
+      waits: false,
     };
     const queue = sendQueueOf(projectId);
+    const behind = queue.some((it) => it.waits && it.sessionId === item.sessionId);
     queue.push(item);
     postSendQueue(projectId);
-    if (!turnRunsIn(projectId, item.sessionId)) {
+    const here = turnRunsIn(projectId, item.sessionId);
+    // session.interject carries text: a message with attachments waits too.
+    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
       }
       return;
     }
-    // The turn has the access it was sent with. Typed under a lower one, the
-    // message would be carried out without the questions it was to raise.
-    if (st.turnFullAccess && msg.allowExec !== true) {
-      return;
-    }
-    // session.interject carries text: a message with attachments waits for a
-    // turn of its own.
-    if (item.files.length || !item.text.trim()) {
-      return;
-    }
+    if (item.waits) return;
     let res = null;
     try {
       res = await connFor(projectId).send("session.interject", { session_id: item.sessionId, content: item.text });
     } catch (err) {
-      return; // an older core: the message waits for the next turn
+      // An older core: the message waits for the next turn.
     }
-    if (!res || !res.accepted || !res.id || !queue.includes(item)) {
+    if (!res || !res.accepted || !res.id) {
+      item.waits = true;
       return;
     }
+    if (!queue.includes(item)) return;
     const id = String(res.id);
     // The model can reach its next step before this answer is read here.
     if (st.deliveredEarly.has(id)) {
@@ -20478,7 +20624,9 @@
 
   /**
    * After a turn: what it never took waits no longer. Stopped by the person,
-   * it goes back into the composer; otherwise it goes out as one next turn.
+   * it goes back into the composer; otherwise it goes out as the next turn,
+   * together with what was typed after it in the same mode. A message of
+   * another mode is a turn of its own: what was typed under Plan never builds.
    * Only the chat on screen sends: a message typed in another one keeps waiting
    * until that chat is opened again. Reports whether a next turn is coming.
    * @param {string} projectId @param {boolean} stopped
@@ -20488,6 +20636,7 @@
     const queue = sendQueueOf(projectId);
     for (const it of queue) {
       it.coreId = "";
+      it.waits = true;
       if (stopped && it.sessionId === ended) {
         it.held = true;
       }
@@ -20502,11 +20651,15 @@
     if (!mine.length) {
       return false;
     }
-    for (const it of mine) {
+    const held = mine.filter((it) => it.held);
+    const waiting = mine.filter((it) => !it.held);
+    const mode = (/** @type {any} */ it) => it.msg.mode || "";
+    const other = waiting.findIndex((it) => mode(it) !== mode(waiting[0]));
+    const items = other < 0 ? waiting : waiting.slice(0, other);
+    for (const it of [...held, ...items]) {
       queue.splice(queue.indexOf(it), 1);
     }
     postSendQueue(projectId);
-    const held = mine.filter((it) => it.held);
     if (held.length) {
       toRenderer({
         type: "restoreDraft",
@@ -20514,7 +20667,6 @@
         files: held.flatMap((it) => it.files),
       });
     }
-    const items = mine.filter((it) => !it.held);
     if (!items.length) {
       return false;
     }
@@ -20534,7 +20686,7 @@
       if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
         void sendTurn(next);
       } else {
-        queue.push(...items);
+        queue.unshift(...items);
         postSendQueue(projectId);
       }
     });
@@ -20572,7 +20724,6 @@
       contextBtn.dataset.full = String(known && share >= 85);
       // Read aloud also where a narrow row leaves only the icon.
       modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
-      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(accessHeldByTurn() ? "access.held" : currentAccess().labelKey)}`);
       contextBtn.setAttribute("aria-label", contextBtn.title);
       const llm = peekProjectState(currentProjectId)?.llm;
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
@@ -20799,12 +20950,18 @@
         if (asking) return drawQuestion();
         node.setAttribute("role", "menu");
         fill(node, [
-          ...(accessHeldByTurn()
-            ? [{
-                key: "held", cls: "cp-held", text: i18n("access.held"),
-                buttons: [{ key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn" }) }],
-              }]
-            : []),
+          ...heldTurns().map((t) => {
+            const at = { projectId: t.projectId, sessionId: t.sessionId };
+            const stop = { key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn", ...at }) };
+            const go = {
+              key: "go", cls: "cp-btn", text: i18n("access.held.go"),
+              run: () => {
+                shown?.close();
+                host.postMessage({ type: "openSession", ...at });
+              },
+            };
+            return { key: `held:${t.here}:${t.projectId}:${t.sessionId}`, cls: "cp-held", text: heldText(t), buttons: t.here ? [stop] : [go, stop] };
+          }),
           heading("access", i18n("access.menu_title")),
           ...ACCESS_MODES.map((m) => ({
             key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
@@ -20817,8 +20974,8 @@
                 return;
               }
               chooseAccess(m.id);
-              // It stays to say what the running turn still has.
-              if (!accessHeldByTurn()) settle();
+              // It stays to say what a running turn still has.
+              if (!heldTurns().length) settle();
             },
           })),
           rule("browser"),
@@ -21003,6 +21160,10 @@
       close() {
         picker.close();
         shown?.close();
+      },
+      /** @param {string} projectId its connection is back */
+      connected(projectId) {
+        picker.reread(projectId);
       },
     };
     drawRow();
@@ -21704,6 +21865,11 @@
    */
   function browserAgentSet(may) {
     browserAgentMay = { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) };
+  }
+
+  /** Take back what is no longer allowed; nothing is given by it. @param {{drive: boolean, eval: boolean}} may */
+  function browserAgentLower(may) {
+    browserAgentSet({ drive: browserAgentMay.drive && may.drive, eval: browserAgentMay.eval && may.eval });
   }
 
   /** Say in the toolbar what is being done to the page, and by whom. */

@@ -50,7 +50,7 @@ test("nothing of a running turn is drawn in another chat of the same project", a
   b.deliver({ jsonrpc: "2.0", id: turn.id, result: { usage: { cost_usd: 1 }, session_cost_usd: 1 } });
   await tick();
 
-  const leaked = types(b).filter((t) => !["sessionTabs", "sessionList", "projectList", "queueUpdate"].includes(t));
+  const leaked = types(b).filter((t) => !["sessionTabs", "sessionList", "projectList", "queueUpdate", "turnAccess"].includes(t));
   assert.deepEqual(leaked, [], "the other chat's turn reached the chat on screen");
 
   // The core keeps the answer; the page writes nothing into either chat.

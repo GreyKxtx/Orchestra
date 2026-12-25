@@ -696,6 +696,11 @@
     browserAgentMay = { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) };
   }
 
+  /** Take back what is no longer allowed; nothing is given by it. @param {{drive: boolean, eval: boolean}} may */
+  function browserAgentLower(may) {
+    browserAgentSet({ drive: browserAgentMay.drive && may.drive, eval: browserAgentMay.eval && may.eval });
+  }
+
   /** Say in the toolbar what is being done to the page, and by whom. */
   function browserAgentBusy(what) {
     if (browserPane && browserPane.dataset) {

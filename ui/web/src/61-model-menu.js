@@ -415,6 +415,10 @@
       isOpen: () => Boolean(shown),
       close,
       redraw: again,
+      /** @param {string} projectId */
+      reread(projectId) {
+        if (shown && subject === projectId) void refreshModels(projectId);
+      },
       /** @param {any} anchor @param {string} [reason] why it opened by itself */
       open(anchor, reason) {
         search.value = "";

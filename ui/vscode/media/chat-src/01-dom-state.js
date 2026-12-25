@@ -234,8 +234,12 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
-  /** The running turn was sent with full access, and keeps it to its end. */
-  let turnFullAccess = false;
+  /**
+   * The turns running now, in any chat this host shows, with what each may do
+   * to its end; see turnAccess in protocol/events.ts.
+   * @type {any[]}
+   */
+  let runningTurns = [];
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.

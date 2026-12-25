@@ -29,7 +29,8 @@
         return true;
 
       case "accessChanged":
-        // For a host that cannot see the menu; the queue here reads it as it is.
+        // The queue here reads the menu as it is; the browser view is told.
+        lowerTurnBrowser(msg);
         return true;
 
       case "listOrchestraRoles":
@@ -312,7 +313,7 @@
    * @typedef {{ id: string, owner: string, window: number }} ModelRow
    * @typedef {{ base: string, models: ModelRow[] }} KnownModels
    * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
-   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<void> | null }} ModelCatalogue
+   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<boolean> | null }} ModelCatalogue
    * providers: what the core lists; trouble: why a provider gave no models, as
    * troubleOf names it; asking: the address each open question went to; failed:
    * the providers were not read, because the connection was lost or the core
@@ -382,15 +383,21 @@
     return cat.absorbed;
   }
 
-  /** @param {string} projectId @param {ModelCatalogue} cat */
+  /**
+   * Whether the store was read. When it was not, what this origin has of it is
+   * still shown, and it is read again the next time.
+   * @param {string} projectId @param {ModelCatalogue} cat @returns {Promise<boolean>}
+   */
   async function readKeptModels(projectId, cat) {
     const scope = prefs.project(projectId);
     await scope.ready;
+    const read = await scope.read();
+    if (!read) cat.absorbed = null;
     let kept;
     try {
       kept = JSON.parse(scope.get(MODELS_KEPT, "{}"));
     } catch (e) {
-      return;
+      return read;
     }
     for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
       if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
@@ -399,6 +406,7 @@
     }
     dropMovedModels(cat);
     modelsChanged(projectId);
+    return read;
   }
 
   /** What a provider offered at another address says nothing about this one. @param {ModelCatalogue} cat */
@@ -466,7 +474,7 @@
       cat.trouble.delete(key);
       cat.known.set(key, { base: plainAddress(base), models: modelRows(found.models) });
       // The whole store is written, so what is in it is read first.
-      if (key) void absorbKeptModels(projectId).then(() => keepModels(projectId, cat));
+      if (key) void absorbKeptModels(projectId).then((read) => read && keepModels(projectId, cat));
     }
     modelsChanged(projectId);
   }

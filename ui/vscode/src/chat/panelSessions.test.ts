@@ -507,11 +507,42 @@ test("a queued message goes out with the lower of its own access and the present
   assert.deepEqual(await next(), ["full all along", true, true, true]);
 });
 
-test("the page is told whether the running turn has full access", async () => {
+test("the page is told what running turns may do, and in which chat", async () => {
   const h = new ChatHost("a");
-  await h.click({ type: "send", text: "build it", allowExec: true });
-  assert.equal(h.only("turnStart").pop()?.fullAccess, true);
+  h.views.b = { ui_messages: [] };
+  const turns = () => h.only("turnAccess").pop()?.turns.map((t) => [t.sessionId, t.here, t.allowExec, t.allowBrowserDrive]);
+  await h.click({ type: "send", text: "build it", allowExec: true, allowBrowser: true, allowBrowserDrive: false });
+  assert.deepEqual(turns(), [["a", true, true, false]]);
   await h.click({ type: "openSession", sessionId: "b" });
-  await h.click({ type: "openSession", sessionId: "a" });
-  assert.equal(h.only("turnInFlight").pop()?.fullAccess, true);
+  assert.deepEqual(turns(), [["a", false, true, false]], "the other chat does not know");
+  assert.ok(h.only("turnAccess").pop()?.turns[0].title);
+
+  // Its Stop, pressed in the chat on screen, and its message.
+  h.calls.length = 0;
+  await h.click({ type: "cancelTurn", sessionId: "a" });
+  assert.equal(h.last("session.cancel").params.session_id, "a");
+});
+
+test("the end of a turn takes what it might do off the page", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  turn.resolve({});
+  await h.settle();
+  assert.deepEqual(h.only("turnAccess").pop()?.turns, []);
+});
+
+test("waiting messages of different modes are turns of their own, in the order typed", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "one", mode: "build" });
+  for (const [text, mode] of [["b1", "build"], ["p1", "plan"], ["b2", "build"]] as const) {
+    await h.click({ type: "send", text, mode });
+  }
+  const seen: unknown[] = [];
+  for (let i = 0; i < 3; i++) {
+    h.last("session.message").resolve({});
+    await h.settle();
+    const { mode, content } = h.last("session.message").params;
+    seen.push([mode, content]);
+  }
+  assert.deepEqual(seen, [["build", "b1"], ["plan", "p1"], ["build", "b2"]]);
 });
