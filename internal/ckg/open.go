@@ -54,7 +54,7 @@ func OpenOrRebuild(path string) (store *Store, note string, err error) {
 }
 
 // ownPath is where this version keeps its graph while the one at path is a
-// newer version's: ckg.db → ckg.v5.db.
+// newer version's: ckg.db → ckg.v6.db.
 func ownPath(path string) string {
 	ext := filepath.Ext(path)
 	return fmt.Sprintf("%s.v%d%s", strings.TrimSuffix(path, ext), schemaVersion, ext)

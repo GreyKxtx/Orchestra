@@ -3,6 +3,7 @@ package ckg
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -26,6 +27,13 @@ func (s *Store) FormatPromptContext(ctx context.Context, nodes []Node, maxTokens
 		return ""
 	}
 
+	// A name that several files declare is one seed.
+	named := map[string]bool{}
+	nodes = slices.DeleteFunc(slices.Clone(nodes), func(n Node) bool {
+		had := n.FQN != "" && named[n.FQN]
+		named[n.FQN] = true
+		return had
+	})
 	limit := len(nodes)
 	if limit > maxPromptSeedNodes {
 		limit = maxPromptSeedNodes
@@ -182,7 +190,11 @@ func renderKids(sb *strings.Builder, sg *Subgraph, kids []treeChild, indent stri
 		if n != nil {
 			label = shortLabel(n)
 			if n.RelPath != "" && n.LineStart > 0 {
-				loc = fmt.Sprintf(" (%s:%d)", n.RelPath, n.LineStart)
+				loc = fmt.Sprintf(" (%s:%d", n.RelPath, n.LineStart)
+				for _, at := range n.Others {
+					loc += fmt.Sprintf(", %s:%d", at.RelPath, at.LineStart)
+				}
+				loc += ")"
 			}
 		}
 		if visiting[k.fqn] {

@@ -1130,7 +1130,7 @@ Response `result`: `null`
 
 ### `index.graph`
 
-Граф знаний о коде (CKG) для вкладки Graph. Читается из `.orchestra/ckg.db` рабочего пространства (если его сделала более новая версия — из `.orchestra/ckg.v5.db`, см. `db_path` в `index.status`); ничего не индексирует.
+Граф знаний о коде (CKG) для вкладки Graph. Читается из `.orchestra/ckg.db` рабочего пространства (если его сделала более новая версия — из `.orchestra/ckg.v6.db`, см. `db_path` в `index.status`); ничего не индексирует.
 
 `params`:
 

@@ -473,7 +473,7 @@ func (b *overlayBuild) addFile(ctx context.Context, p parsedFile) error {
 
 // addNodes adds the staged files' symbols.
 func (b *overlayBuild) addNodes(ctx context.Context) error {
-	find, err := b.conn.PrepareContext(ctx, `SELECT id FROM nodes WHERE fqn = ? LIMIT 1`)
+	find, err := b.conn.PrepareContext(ctx, `SELECT id FROM nodes WHERE fqn = ? AND kind = 'package'`)
 	if err != nil {
 		return err
 	}
@@ -487,26 +487,37 @@ func (b *overlayBuild) addNodes(ctx context.Context) error {
 	b.ids = make([]map[string]int64, len(b.parsed))
 	for i, p := range b.parsed {
 		b.ids[i] = make(map[string]int64, len(p.nodes))
+		own := map[string]int64{} // the rows the file has
 		for _, n := range p.nodes {
-			// A node another file declares too (a package's) stays that
-			// file's row: the graph keeps one row per FQN.
-			var existing int64
-			err := find.QueryRowContext(ctx, n.FQN).Scan(&existing)
-			if err == nil {
-				b.ids[i][n.FQN] = existing
-				continue
-			}
-			if err != sql.ErrNoRows {
-				return err
+			// A package has one row, whatever files it is in: one that another
+			// file has stays that file's.
+			if n.Kind == "package" {
+				var existing int64
+				err := find.QueryRowContext(ctx, n.FQN).Scan(&existing)
+				if err == nil {
+					b.ids[i][n.FQN] = existing
+					continue
+				}
+				if err != sql.ErrNoRows {
+					return err
+				}
 			}
 			pkg := n.Package
 			if pkg == "" {
 				pkg = p.pkgName
 			}
+			if had, ok := own[n.FQN]; ok { // declared twice in the file: the last
+				if _, err := b.conn.ExecContext(ctx,
+					`UPDATE temp.ov_nodes SET short_name = ?, kind = ?, line_start = ?, line_end = ?, complexity = ?, package = ? WHERE id = ?`,
+					n.ShortName, n.Kind, n.LineStart, n.LineEnd, n.Complexity, pkg, had); err != nil {
+					return err
+				}
+				continue
+			}
 			if _, err := add.ExecContext(ctx, b.nextID, -(i + 1), n.FQN, n.ShortName, n.Kind, n.LineStart, n.LineEnd, n.Complexity, pkg); err != nil {
 				return err
 			}
-			b.ids[i][n.FQN] = b.nextID
+			b.ids[i][n.FQN], own[n.FQN] = b.nextID, b.nextID
 			b.nextID--
 		}
 	}
@@ -521,7 +532,7 @@ func (b *overlayBuild) keepPackage(ctx context.Context, pkg string) error {
 		SELECT ?1, (SELECT MIN(id) FROM files WHERE package_fqn = ?2), fqn, short_name, kind, line_start, line_end, complexity, package
 		  FROM main.nodes
 		 WHERE fqn = ?2 AND kind = 'package' AND EXISTS (SELECT 1 FROM files WHERE package_fqn = ?2)
-		   AND NOT EXISTS (SELECT 1 FROM nodes WHERE fqn = ?2)`, b.nextID, pkg)
+		   AND NOT EXISTS (SELECT 1 FROM nodes WHERE fqn = ?2 AND kind = 'package')`, b.nextID, pkg)
 	if err != nil {
 		return err
 	}
@@ -540,14 +551,14 @@ func (b *overlayBuild) addPackageImports(ctx context.Context, pkg string) error 
 	_, err := b.conn.ExecContext(ctx, `
 		INSERT OR IGNORE INTO temp.ov_edges (source_id, target_id, target_fqn, relation, is_external)
 		SELECT source, target, fqn, 'imports', CASE WHEN target IS NULL THEN external ELSE 0 END
-		FROM (SELECT p.id AS source, (SELECT id FROM nodes WHERE fqn = i.fqn) AS target, i.fqn, MIN(i.external) AS external
+		FROM (SELECT p.id AS source, (SELECT id FROM nodes WHERE fqn = i.fqn`+firstOfName+`) AS target, i.fqn, MIN(i.external) AS external
 		      FROM temp.ov_nodes p JOIN (
 		        SELECT i.target_fqn AS fqn, i.is_external AS external FROM main.files f JOIN main.file_imports i ON i.file_id = f.id
 		         WHERE f.package_fqn = ?1 AND f.id NOT IN (SELECT id FROM temp.ov_replaced_files)
 		        UNION ALL
 		        SELECT i.target_fqn, i.is_external FROM temp.ov_files f JOIN temp.ov_file_imports i ON i.file_id = f.id
 		         WHERE f.package_fqn = ?1) i
-		      WHERE p.fqn = ?1 GROUP BY i.fqn)`, pkg)
+		      WHERE p.fqn = ?1 AND p.kind = 'package' GROUP BY i.fqn)`, pkg)
 	return err
 }
 
@@ -560,7 +571,7 @@ func (b *overlayBuild) moveEdges(ctx context.Context, l *linker) error {
 	const alone = ` e.source_id NOT IN (SELECT id FROM temp.ov_replaced_nodes)`
 	const move = `INSERT OR IGNORE INTO temp.ov_edges (id, source_id, target_id, target_fqn, relation, is_external, called_as) `
 	if _, err := b.conn.ExecContext(ctx, move+`
-		SELECT e.id, e.source_id, (SELECT o.id FROM temp.ov_nodes o WHERE o.fqn = e.target_fqn LIMIT 1),
+		SELECT e.id, e.source_id, (SELECT id FROM nodes WHERE fqn = e.target_fqn`+firstOfName+`),
 		       e.target_fqn, e.relation, e.is_external, e.called_as
 		  FROM temp.ov_replaced_nodes r CROSS JOIN main.edges e ON e.target_id = r.id
 		 WHERE`+alone); err != nil {
@@ -576,6 +587,16 @@ func (b *overlayBuild) moveEdges(ctx context.Context, l *linker) error {
 			-(i + 1)); err != nil {
 			return err
 		}
+	}
+	// A staged file that comes before the one the edges into a name point at
+	// (pointAtFirst).
+	if _, err := b.conn.ExecContext(ctx, move+`
+		SELECT e.id, e.source_id, o.id, e.target_fqn, e.relation, e.is_external, e.called_as
+		  FROM temp.ov_nodes o CROSS JOIN temp.ov_files f ON f.id = o.file_id
+		  CROSS JOIN main.nodes n ON n.fqn = o.fqn CROSS JOIN main.files nf ON nf.id = n.file_id CROSS JOIN main.edges e ON e.target_id = n.id
+		 WHERE o.kind <> 'package' AND n.kind <> 'package' AND f.path < nf.path AND n.id NOT IN (SELECT id FROM temp.ov_replaced_nodes) AND`+alone+`
+		 ORDER BY f.path`); err != nil {
+		return err
 	}
 	names := slices.Sorted(maps.Keys(b.names))
 	for _, name := range names {

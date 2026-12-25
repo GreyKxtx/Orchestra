@@ -36,7 +36,8 @@ type CallLink struct {
 	ByName bool
 }
 
-// SymbolSpans lists the symbols of the project, packages aside, by file and line.
+// SymbolSpans lists the symbols of the project, packages aside, by file and
+// line. One that several files declare is there for each.
 func (o *Orchestrator) SymbolSpans(ctx context.Context) ([]SymbolSpan, error) {
 	return callFacts(ctx, o.store, "symbol spans", `
 		SELECT n.fqn, n.short_name, n.kind, f.path, f.language, n.line_start, n.line_end
@@ -56,12 +57,15 @@ const calledName = `CASE WHEN sf.language = 'go' AND e.target_id IS NULL AND sub
 
 // CallLinks lists the calls the graph has, by the caller's file and line. A
 // caller that calls a target many times has one, without the lines of the calls.
+// A name that several files declare, each for another build, is one symbol with
+// a body in each: a call to it gives a link to every one of them, the same but
+// for ToFile.
 func (o *Orchestrator) CallLinks(ctx context.Context) ([]CallLink, error) {
 	return callFacts(ctx, o.store, "call links", `
-		SELECT s.fqn, sf.path, `+calledName+` AS called, COALESCE(tf.path, ''), e.relation, e.is_external, t.id IS NOT NULL,
-			t.id IS NOT NULL AND (e.called_as IS NOT NULL OR sf.language = 'go' AND t.kind = 'method')
+		SELECT s.fqn, sf.path, `+calledName+` AS called, COALESCE(tf.path, ''), e.relation, e.is_external, e.target_id IS NOT NULL,
+			e.target_id IS NOT NULL AND (e.called_as IS NOT NULL OR sf.language = 'go' AND t.kind = 'method')
 		FROM edges e JOIN nodes s ON s.id = e.source_id JOIN files sf ON sf.id = s.file_id
-		LEFT JOIN nodes t ON t.id = e.target_id LEFT JOIN files tf ON tf.id = t.file_id
+		LEFT JOIN nodes t ON t.fqn = e.target_fqn AND e.target_id IS NOT NULL LEFT JOIN files tf ON tf.id = t.file_id
 		WHERE e.relation IN ('calls', 'instantiates')
 		GROUP BY s.id, called, e.relation, t.id
 		ORDER BY sf.path, s.line_start, s.fqn, called, e.relation, tf.path`,

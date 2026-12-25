@@ -3,7 +3,6 @@ package ckg
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"path"
 	"sort"
@@ -25,22 +24,30 @@ func exactTarget(ctx context.Context, sel *sql.Stmt, e Edge, lang string) (*int6
 	if isCall(e.Relation) && !qualified(e.TargetFQN) {
 		return nil, nil
 	}
-	var id int64
-	var targetLang string
-	err := sel.QueryRowContext(ctx, e.TargetFQN).Scan(&id, &targetLang)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+	rows, err := sel.QueryContext(ctx, e.TargetFQN)
 	if err != nil {
 		return nil, fmt.Errorf("resolve target %s: %w", e.TargetFQN, err)
 	}
-	if isCall(e.Relation) && languageFamily(targetLang) != languageFamily(lang) {
-		return nil, nil
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var targetLang string
+		if err := rows.Scan(&id, &targetLang); err != nil {
+			return nil, fmt.Errorf("resolve target %s: %w", e.TargetFQN, err)
+		}
+		if !isCall(e.Relation) || languageFamily(targetLang) == languageFamily(lang) {
+			return &id, nil
+		}
 	}
-	return &id, nil
+	return nil, rows.Err()
 }
 
-const selExactTarget = `SELECT id, (SELECT language FROM files WHERE id = nodes.file_id) FROM nodes WHERE fqn = ?`
+const selExactTarget = `SELECT id, (SELECT language FROM files WHERE id = nodes.file_id) FROM nodes WHERE fqn = ?` + byPlace
+
+// byPlace orders the rows of a name: the symbols by path, then a package.
+const byPlace = ` ORDER BY kind = 'package', (SELECT path FROM files WHERE id = nodes.file_id)`
+
+const firstOfName = byPlace + ` LIMIT 1`
 
 func isCall(relation string) bool { return relation == "calls" || relation == "instantiates" }
 
@@ -191,17 +198,20 @@ func (l *linker) resolve(ctx context.Context, name string, site callSite) (*symb
 }
 
 // only returns the one symbol of refs that keep keeps, nil when there is none
-// or more than one.
+// or more than one. A name that several files declare is one, the first by
+// path.
 func only(refs []symbolRef, keep func(symbolRef) bool) *symbolRef {
 	var found *symbolRef
 	for i := range refs {
 		if keep != nil && !keep(refs[i]) {
 			continue
 		}
-		if found != nil {
+		if found != nil && found.fqn != refs[i].fqn {
 			return nil
 		}
-		found = &refs[i]
+		if found == nil || refs[i].path < found.path {
+			found = &refs[i]
+		}
 	}
 	return found
 }

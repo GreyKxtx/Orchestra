@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -86,12 +87,13 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 
 	const q = `SELECT n.id, n.fqn, n.short_name, n.kind, n.line_start, n.line_end, f.path
 	           FROM nodes n JOIN files f ON n.file_id = f.id WHERE `
+	const byPath = ` ORDER BY f.path, n.line_start`
 
 	var hits []hit
 
 	if IsLikelyFQN(query) {
 		// 1. Exact FQN match.
-		rows, err := p.store.q(ctx).QueryContext(ctx, q+`n.fqn = ?`, query)
+		rows, err := p.store.q(ctx).QueryContext(ctx, q+`n.fqn = ?`+byPath, query)
 		if err != nil {
 			return "", err
 		}
@@ -119,13 +121,13 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 				short = parts[0]
 			}
 			// Try exact short_name match (e.g. "Agent.Run").
-			rows2, err2 := p.store.q(ctx).QueryContext(ctx, q+`n.short_name = ?`, short)
+			rows2, err2 := p.store.q(ctx).QueryContext(ctx, q+`n.short_name = ?`+byPath, short)
 			if err2 == nil {
 				hits, _ = scanHits(rows2)
 			}
 			// For bare names (no dot) also try suffix search.
 			if len(hits) == 0 && !strings.Contains(short, ".") {
-				rows3, err3 := p.store.q(ctx).QueryContext(ctx, q+`n.short_name LIKE ?`, "%."+short)
+				rows3, err3 := p.store.q(ctx).QueryContext(ctx, q+`n.short_name LIKE ?`+byPath, "%."+short)
 				if err3 == nil {
 					hits, _ = scanHits(rows3)
 				}
@@ -133,7 +135,7 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 		}
 	} else {
 		// 1. Exact short_name match (e.g. "Agent.Run" or "Run").
-		rows, err := p.store.q(ctx).QueryContext(ctx, q+`n.short_name = ?`, query)
+		rows, err := p.store.q(ctx).QueryContext(ctx, q+`n.short_name = ?`+byPath, query)
 		if err != nil {
 			return "", err
 		}
@@ -144,7 +146,7 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 		// 2. Suffix match: find methods by unqualified name ("RecordSuccessfulCall"
 		//    matches short_name "CircuitBreaker.RecordSuccessfulCall").
 		if len(hits) == 0 {
-			rows2, err := p.store.q(ctx).QueryContext(ctx, q+`n.short_name LIKE ?`, "%."+query)
+			rows2, err := p.store.q(ctx).QueryContext(ctx, q+`n.short_name LIKE ?`+byPath, "%."+query)
 			if err != nil {
 				return "", err
 			}
@@ -157,9 +159,15 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 	if len(hits) == 0 {
 		return p.fuzzyFallback(ctx, query)
 	}
-	if len(hits) > 1 {
+	// A name that several files declare, each for another build, is one symbol:
+	// all its bodies are shown.
+	symbols := map[string]bool{}
+	for _, h := range hits {
+		symbols[h.fqn] = true
+	}
+	if len(symbols) > 1 {
 		var sb strings.Builder
-		sb.WriteString(fmt.Sprintf("Query '%s' is ambiguous: %d symbols match. Ask for one of them:\n\n", query, len(hits)))
+		sb.WriteString(fmt.Sprintf("Query '%s' is ambiguous: %d symbols match. Ask for one of them:\n\n", query, len(symbols)))
 		for _, h := range hits {
 			sb.WriteString(fmt.Sprintf("- `%s` (%s in %s, lines %d-%d)\n", h.fqn, h.kind, h.relPath, h.lineStart, h.lineEnd))
 		}
@@ -223,25 +231,24 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 				}
 			}
 		}
-
-		// Multi-hop neighborhood (BFS) instead of a flat 1-hop list.
-		sg, trErr := p.store.TraverseBFS(ctx, h.fqn, ParseTraversalDirection(opt.Direction), TraversalOptions{
-			MaxDepth:     opt.Depth,
-			MaxNodes:     50,
-			IncludeTypes: true,
-		})
-		if trErr == nil && sg != nil && (len(sg.Edges) > 0 || len(sg.Nodes) > 1) {
-			sb.WriteString(FormatSubgraphContext(sg, 400))
-			sb.WriteString("\n")
-		}
+	}
+	// Multi-hop neighborhood (BFS) instead of a flat 1-hop list.
+	sg, trErr := p.store.TraverseBFS(ctx, hits[0].fqn, ParseTraversalDirection(opt.Direction), TraversalOptions{
+		MaxDepth:     opt.Depth,
+		MaxNodes:     50,
+		IncludeTypes: true,
+	})
+	if trErr == nil && sg != nil && (len(sg.Edges) > 0 || len(sg.Nodes) > 1) {
+		sb.WriteString(FormatSubgraphContext(sg, 400))
+		sb.WriteString("\n")
 	}
 	return sb.String(), nil
 }
 
 func (p *Provider) fuzzyFallback(ctx context.Context, query string) (string, error) {
 	rows, err := p.store.q(ctx).QueryContext(ctx, `
-        SELECT n.fqn, n.kind, f.path FROM nodes n JOIN files f ON n.file_id = f.id
-        WHERE n.short_name LIKE ? LIMIT 5`, "%"+query+"%")
+        SELECT n.fqn, n.kind, GROUP_CONCAT(f.path, ', ') FROM nodes n JOIN files f ON n.file_id = f.id
+        WHERE n.short_name LIKE ? GROUP BY n.fqn LIMIT 5`, "%"+query+"%")
 	if err != nil {
 		return "", err
 	}
@@ -369,6 +376,14 @@ func (p *Provider) explorePackage(ctx context.Context, pkgPath string) (string, 
 		kind      string
 		lineStart int
 		lineEnd   int
+		others    []sym // the same name in other files, each for another build
+	}
+	places := func(s sym, at func(sym) string) string {
+		out := at(s)
+		for _, o := range s.others {
+			out += ", " + at(o)
+		}
+		return out
 	}
 	var all []sym
 	for rows.Next() {
@@ -406,6 +421,22 @@ func (p *Provider) explorePackage(ctx context.Context, pkgPath string) (string, 
 		}
 	}
 
+	// A name is listed once, with all its files.
+	merged := all[:0:0]
+	at := map[string]int{}
+	for _, s := range all {
+		if strings.HasSuffix(s.relPath, "_test.go") {
+			continue
+		}
+		if i, ok := at[s.fqn]; ok {
+			merged[i].others = append(merged[i].others, s)
+			continue
+		}
+		at[s.fqn] = len(merged)
+		merged = append(merged, s)
+	}
+	all = merged
+
 	// Separate: types (struct/interface), methods, funcs (exported/unexported).
 	type typeEntry struct {
 		s           sym
@@ -420,21 +451,15 @@ func (p *Provider) explorePackage(ctx context.Context, pkgPath string) (string, 
 
 	// Collect types and index methods.
 	typeIndex := map[string]*typeEntry{}
-	for i := range all {
-		s := all[i]
-		if strings.HasSuffix(s.relPath, "_test.go") {
-			continue
-		}
+	for _, s := range all {
 		if s.kind == "struct" || s.kind == "interface" || s.kind == "type" {
-			e := typeEntry{s: s}
-			types = append(types, e)
-			typeIndex[s.shortName] = &types[len(types)-1]
+			types = append(types, typeEntry{s: s})
 		}
 	}
+	for i := range types {
+		typeIndex[types[i].s.shortName] = &types[i]
+	}
 	for _, s := range all {
-		if strings.HasSuffix(s.relPath, "_test.go") {
-			continue
-		}
 		switch s.kind {
 		case "method":
 			// short_name = "Receiver.MethodName"
@@ -464,8 +489,9 @@ func (p *Provider) explorePackage(ctx context.Context, pkgPath string) (string, 
 	if len(types) > 0 {
 		sb.WriteString("### Types (struct / interface)\n")
 		for _, e := range types {
-			line := fmt.Sprintf("- `%s` (%s, %s:%d-%d)",
-				e.s.shortName, e.s.kind, filepath.Base(e.s.relPath), e.s.lineStart, e.s.lineEnd)
+			line := fmt.Sprintf("- `%s` (%s, %s)", e.s.shortName, e.s.kind, places(e.s, func(s sym) string {
+				return fmt.Sprintf("%s:%d-%d", filepath.Base(s.relPath), s.lineStart, s.lineEnd)
+			}))
 			if e.methodCnt > 0 {
 				line += fmt.Sprintf(" — %d methods: %s", e.methodCnt, strings.Join(e.methodNames, ", "))
 			}
@@ -478,7 +504,9 @@ func (p *Provider) explorePackage(ctx context.Context, pkgPath string) (string, 
 	if len(exportedFuncs) > 0 {
 		sb.WriteString("### Exported functions\n")
 		for _, s := range exportedFuncs {
-			sb.WriteString(fmt.Sprintf("- `%s` (%s:%d)\n", s.shortName, filepath.Base(s.relPath), s.lineStart))
+			sb.WriteString(fmt.Sprintf("- `%s` (%s)\n", s.shortName, places(s, func(s sym) string {
+				return fmt.Sprintf("%s:%d", filepath.Base(s.relPath), s.lineStart)
+			})))
 		}
 		sb.WriteString("\n")
 	}
@@ -487,8 +515,10 @@ func (p *Provider) explorePackage(ctx context.Context, pkgPath string) (string, 
 	if len(unexportedFuncs) > 0 {
 		byFile := map[string][]string{}
 		for _, s := range unexportedFuncs {
-			base := filepath.Base(s.relPath)
-			byFile[base] = append(byFile[base], s.shortName)
+			for _, s := range append([]sym{s}, s.others...) {
+				base := filepath.Base(s.relPath)
+				byFile[base] = append(byFile[base], s.shortName)
+			}
 		}
 		sb.WriteString("### Unexported functions (by file)\n")
 		for file, names := range byFile {
@@ -520,7 +550,8 @@ const callersQuery = `
         FROM edges e
 		JOIN nodes n ON e.source_id = n.id
         WHERE (e.target_id = (SELECT id FROM nodes WHERE fqn = ? LIMIT 1) OR e.target_fqn = ?)
-		  AND e.relation IN ('calls','instantiates')`
+		  AND e.relation IN ('calls','instantiates')
+		ORDER BY (SELECT path FROM files WHERE id = n.file_id), n.line_start`
 
 // Callers returns all nodes that have a "calls" or "instantiates" edge whose
 // target_fqn equals the given fqn.
@@ -532,13 +563,19 @@ func (p *Provider) Callers(ctx context.Context, fqn string) ([]Node, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	return scanNodes(rows)
+	nodes, err := scanNodes(rows)
+	seen := map[string]bool{} // a name that several files declare is one caller
+	return slices.DeleteFunc(nodes, func(n Node) bool {
+		had := seen[n.FQN]
+		seen[n.FQN] = true
+		return had
+	}), err
 }
 
 // Callees returns all edges originating from the node with the given fqn.
 func (p *Provider) Callees(ctx context.Context, fqn string) ([]Edge, error) {
 	rows, err := p.store.q(ctx).QueryContext(ctx, `
-        SELECT e.target_fqn, e.relation FROM edges e
+        SELECT DISTINCT e.target_fqn, e.relation FROM edges e
         JOIN nodes n ON e.source_id = n.id
         WHERE n.fqn = ?`, fqn)
 	if err != nil {

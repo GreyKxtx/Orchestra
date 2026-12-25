@@ -210,12 +210,14 @@ func (w *impactWalk) gather(ctx context.Context) ([]impactLevel, error) {
 		}
 		w.pages[what.path] = pages
 	}
-	seen := map[string]bool{}
+	seen, called := map[string]bool{}, map[impactCaller]bool{} // the names, and them in their files
 	var frontier []impactCaller
 	for _, s := range w.diff.changed {
 		if s.FQN != "" && !seen[s.FQN] {
 			seen[s.FQN] = true
-			frontier = append(frontier, impactCaller{s.FQN, s.Name, s.File})
+			c := impactCaller{s.FQN, s.Name, s.File}
+			called[c] = true
+			frontier = append(frontier, c)
 		}
 	}
 	var levels []impactLevel
@@ -223,7 +225,7 @@ func (w *impactWalk) gather(ctx context.Context) ([]impactLevel, error) {
 	for {
 		l := impactLevel{of: frontier}
 		var err error
-		if l.callers, err = w.callers(ctx, frontier, seen); err != nil {
+		if l.callers, err = w.callers(ctx, frontier, called); err != nil {
 			return nil, err
 		}
 		if len(levels) == w.opts.MaxDepth { // looked at only to say whether there is more
@@ -237,7 +239,7 @@ func (w *impactWalk) gather(ctx context.Context) ([]impactLevel, error) {
 		}
 		symbols += len(l.callers)
 		for _, c := range l.callers {
-			seen[c.fqn] = true
+			seen[c.fqn], called[c] = true, true
 		}
 		levels, frontier = append(levels, l), l.callers
 		if l.cut || len(frontier) == 0 {
@@ -304,7 +306,7 @@ func (w *impactWalk) followLevels(ctx context.Context, levels []impactLevel, sou
 	return nil
 }
 
-func (w *impactWalk) callers(ctx context.Context, of []impactCaller, seen map[string]bool) ([]impactCaller, error) {
+func (w *impactWalk) callers(ctx context.Context, of []impactCaller, called map[impactCaller]bool) ([]impactCaller, error) {
 	if len(of) == 0 {
 		return nil, ctx.Err()
 	}
@@ -327,7 +329,7 @@ func (w *impactWalk) callers(ctx context.Context, of []impactCaller, seen map[st
 		if err := rows.Scan(&c.fqn, &c.name, &c.file); err != nil {
 			return nil, err
 		}
-		if !seen[c.fqn] {
+		if !called[c] {
 			out = append(out, c)
 		}
 	}

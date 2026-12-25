@@ -18,14 +18,14 @@ func newTestStore(t *testing.T) *Store {
 	return s
 }
 
-func TestMigrateToV5(t *testing.T) {
+func TestMigrate_ANewStoreIsOfThisSchema(t *testing.T) {
 	s := newTestStore(t)
 	var v int
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 5 {
-		t.Fatalf("user_version = %d, want 5", v)
+	if v != schemaVersion {
+		t.Fatalf("user_version = %d, want %d", v, schemaVersion)
 	}
 	// node_embeddings table exists.
 	var name string
@@ -147,7 +147,7 @@ func TestSaveFileNodesResolvesUniqueShortNameCallTarget(t *testing.T) {
 	}
 }
 
-func TestMigrateV4ToV5DropRebuild(t *testing.T) {
+func TestMigrate_AGraphBeforeSchema5IsBuiltAgain(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ckg.db")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -196,7 +196,7 @@ func TestMigrateV4ToV5DropRebuild(t *testing.T) {
 
 	s, err := NewStore(path)
 	if err != nil {
-		t.Fatalf("NewStore migrate v4→v5: %v", err)
+		t.Fatalf("NewStore migrate v4: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
@@ -204,8 +204,8 @@ func TestMigrateV4ToV5DropRebuild(t *testing.T) {
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 5 {
-		t.Fatalf("user_version = %d, want 5", v)
+	if v != schemaVersion {
+		t.Fatalf("user_version = %d, want %d", v, schemaVersion)
 	}
 	var files int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM files`).Scan(&files); err != nil {
@@ -217,7 +217,7 @@ func TestMigrateV4ToV5DropRebuild(t *testing.T) {
 	for _, idx := range []string{"idx_nodes_package", "idx_edges_source_rel", "idx_edges_target_rel"} {
 		var name string
 		if err := s.db.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name=?`, idx).Scan(&name); err != nil {
-			t.Fatalf("index %s missing after v5 rebuild: %v", idx, err)
+			t.Fatalf("index %s missing after the rebuild: %v", idx, err)
 		}
 	}
 }
