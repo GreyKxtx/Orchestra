@@ -128,11 +128,24 @@ func (f *migrationFolder) next(slug string, now time.Time, up, down []string) (s
 
 // countsWith reports whether the steps of another folder are of one row with
 // those of this one. Flyway goes through all the folders below the ones it is
-// given: 2023 beside 2024, common beside pg, v2 in the folder of v1.
+// given: 2023 beside 2024, common beside pg, one in the other.
 func (f *migrationFolder) countsWith(o *migrationFolder) bool {
-	return f.id != o.id && f.tool == ToolFlyway && o.tool == ToolFlyway &&
-		(folderOf(f.id) == folderOf(o.id) || strings.HasPrefix(o.id, f.id+"/") || strings.HasPrefix(f.id, o.id+"/") || f.id == "." || o.id == ".")
+	if f.id == o.id || f.tool != ToolFlyway || o.tool != ToolFlyway {
+		return false
+	}
+	if folderOf(f.id) == folderOf(o.id) || f.id == "." || o.id == "." {
+		return true
+	}
+	// What both lie in is one of the two, or is named as a folder it is given.
+	a, b := strings.Split(f.id, "/"), strings.Split(o.id, "/")
+	n := 0
+	for n < len(a) && n < len(b) && a[n] == b[n] {
+		n++
+	}
+	return n == len(a) || n == len(b) || slices.ContainsFunc(a[:n], func(name string) bool { return flywayFolder[strings.ToLower(name)] })
 }
+
+var flywayFolder = map[string]bool{"migration": true, "migrations": true, "flyway": true}
 
 // endsUp is what a name may end with to say that it is the way there.
 var endsUp = regexp.MustCompile(`(?i)[-_ ]up$`)

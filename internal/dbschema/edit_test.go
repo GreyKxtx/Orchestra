@@ -274,7 +274,8 @@ func TestPropose_NameFollowsTheNeighbours(t *testing.T) {
 	for there, want := range map[string]string{
 		"db/2023/V1__a.sql db/2024/V2__b.sql": "db/2023/V3__add_a_b.sql", "db/common/V1__a.sql db/pg/V1.1__b.sql": "db/common/V1.2__add_a_b.sql",
 		"db/migration/V1__a.sql db/migration/v2/V2__b.sql": "db/migration/V3__add_a_b.sql", "db/migration/v1/V1__a.sql db/migration/V7__b.sql": "db/migration/v1/V8__add_a_b.sql",
-		"db/2023/V3__a.sql db/2024/V2__b.sql": "db/2023/V4__add_a_b.sql", "x/db/V1__a.sql y/db/V5__b.sql": "x/db/V2__add_a_b.sql", "db/a/1_a.sql db/b/7_b.sql": "db/a/2_add_a_b.sql",
+		"db/2023/V3__a.sql db/2024/V2__b.sql": "db/2023/V4__add_a_b.sql", "db/migration/2023/q1/V1__a.sql db/migration/2024/q2/V2__b.sql": "db/migration/2023/q1/V3__add_a_b.sql",
+		"x/db/V1__a.sql y/db/V5__b.sql": "x/db/V2__add_a_b.sql", "db/a/1_a.sql db/b/7_b.sql": "db/a/2_add_a_b.sql",
 	} {
 		first, second, _ := strings.Cut(there, " ")
 		f := files{first: table, second: "CREATE TABLE z (id integer);"}
@@ -598,6 +599,10 @@ CREATE INDEX posts_fill ON public.posts (title) WITH (fillfactor = 70);`
 		{mysql, Edit{Kind: EditAddColumn, Table: "users", Column: "at", Type: "timestamp", Default: ptr("CURRENT_TIMESTAMP")},
 			"ALTER TABLE `users` ADD COLUMN `at` timestamp NULL DEFAULT CURRENT_TIMESTAMP;", "ALTER TABLE `users` DROP COLUMN `at`;", ""},
 		{pg + "\nCOMMENT ON INDEX public.posts_low IS 'x';", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
+		{pg + "\nCOMMENT ON INDEX posts_low IS 'x';\nALTER TABLE notes RENAME COLUMN text TO words;", Edit{Kind: EditDropIndex, Table: "app.users", Index: "users_tags"},
+			`DROP INDEX "app"."users_tags";`, `CREATE INDEX "users_tags" ON "app"."users" USING gin ("tags" jsonb_path_ops);`, ""},
+		{pg + "\nCOMMENT ON INDEX app.users_tags IS 'x';\nALTER INDEX app.users_tags RENAME TO by_tags;", Edit{Kind: EditDropIndex, Table: "app.users", Index: "by_tags"},
+			`DROP INDEX "app"."by_tags";`, `CREATE INDEX "by_tags" ON "app"."users" USING gin ("tags" jsonb_path_ops);`, NoteIndexComesBackPlain},
 		{pg + "\nCLUSTER posts USING posts_low;", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
 		{pg + "\nALTER TABLE posts CLUSTER ON posts_low;", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
 		{pg + "\nALTER INDEX posts_low ALTER COLUMN 1 SET STATISTICS 100;", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
@@ -662,6 +667,11 @@ func TestPropose_StarsByHand(t *testing.T) {
 		lite + "CREATE VIEW v AS SELECT x.*, 1 FROM a x;":                                                                         HandView,
 		lite + "CREATE VIEW v AS SELECT id, count(*) FROM a;":                                                                     "",
 		lite + "CREATE VIEW v AS SELECT id * 2 FROM a;":                                                                           "",
+		lite + "CREATE VIEW v AS SELECT * FROM a;\nDROP VIEW v;":                                                                  "",
+		lite + "CREATE VIEW v AS SELECT * FROM a;\nDROP VIEW v;\nCREATE VIEW v AS SELECT id FROM a;":                              "",
+		lite + "CREATE TRIGGER t AFTER INSERT ON a BEGIN INSERT INTO log SELECT * FROM a; END;\nDROP TRIGGER t;":                  "",
+		pg + "CREATE VIEW v AS SELECT * FROM a;\nCREATE OR REPLACE VIEW v AS SELECT id FROM a;":                                   "",
+		pg + "CREATE FUNCTION f() RETURNS a AS $$ INSERT INTO a (b) VALUES ('x') RETURNING * $$ LANGUAGE sql;":                    HandMention,
 		lite + "CREATE VIEW v AS SELECT * FROM log;":                                                                              "",
 		lite + "CREATE TRIGGER t AFTER INSERT ON a BEGIN INSERT INTO log SELECT * FROM a; END;":                                   HandMention,
 		lite + "CREATE TRIGGER t AFTER INSERT ON a BEGIN INSERT INTO log SELECT NEW.id, NEW.id; END;":                             "",

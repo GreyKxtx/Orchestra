@@ -279,6 +279,7 @@ type historyFacts struct {
 	again    map[string]Place // the names in what runs after every other migration
 	stars    []star
 	enums    map[string]bool // PostgreSQL: the types that are lists of words; false for one that changed since
+	newIndex bool            // an index was renamed
 	told     map[string]bool // the indexes of which something was said after they were made, by the last part of the name
 }
 
@@ -289,6 +290,7 @@ type star struct {
 	reason string
 	names  map[string]bool
 	row    bool // of the row a trigger runs for
+	held   bool // the model has what is left of its kind at the end, see Database.ByHand
 }
 
 // guard is a text with names in it.
@@ -460,14 +462,14 @@ func (f *historyFacts) lookAtStars(dialect string, stmt []token, place Place) {
 	if !stmt[0].is("CREATE") {
 		return
 	}
-	reason := ""
+	s, reason := star{at: place}, ""
 	for _, t := range stmt[:min(len(stmt), 12)] {
 		switch {
 		case reason != "":
 		case t.is("VIEW"):
-			reason = HandView
+			reason, s.held = HandView, true
 		case t.is("FUNCTION"), t.is("PROCEDURE"), t.is("EVENT"), t.is("TRIGGER"):
-			reason = HandMention
+			reason, s.held = HandMention, t.is("TRIGGER")
 		}
 	}
 	if reason == "" {
@@ -480,14 +482,14 @@ func (f *historyFacts) lookAtStars(dialect string, stmt []token, place Place) {
 			all = append(all, code(dialect, inside(dialect, t, before, after))...)
 		}
 	}
-	s := star{at: place, reason: reason}
+	s.reason = reason
 	found := false
 	for i, t := range all {
 		if t.text != "*" || i == 0 {
 			continue
 		}
 		switch before := all[i-1]; {
-		case before.is("SELECT"), before.is("DISTINCT"), before.is("ALL"), before.text == ",":
+		case before.is("SELECT"), before.is("DISTINCT"), before.is("ALL"), before.is("RETURNING"), before.text == ",":
 			found = true
 		case before.text == ".":
 			found = true
@@ -508,8 +510,12 @@ func (f *historyFacts) lookAtIndex(dialect string, stmt []token) {
 	case c.take("COMMENT", "ON", "INDEX"), c.take("CLUSTER"):
 	case c.take("ALTER", "INDEX"):
 		if slices.ContainsFunc(stmt, func(t token) bool { return t.is("RENAME") }) {
+			f.newIndex = true
 			return
 		}
+	case alters && slices.ContainsFunc(stmt, func(t token) bool { return t.is("RENAME") }):
+		f.newIndex = f.newIndex || slices.ContainsFunc(stmt, func(t token) bool { return t.is("INDEX") || t.is("KEY") })
+		return
 	case alters: // CLUSTER ON x, ALTER INDEX x INVISIBLE
 		for !c.done() && !c.take("CLUSTER", "ON") && !c.take("ALTER", "INDEX") {
 			c.next()
@@ -703,6 +709,11 @@ func (e *editor) uses(table string, is func(u *Use) bool) {
 // all the fields of a table.
 func (e *editor) stars(t *Table) {
 	for _, s := range e.facts.stars {
+		if s.held && !slices.ContainsFunc(e.db.ByHand, func(h Hand) bool {
+			return h.Reason == s.reason && h.Table == t.Name && h.At.File == s.at.File && h.At.Start >= s.at.Start && h.At.End <= s.at.End
+		}) {
+			continue // it was dropped, or made again in another way
+		}
 		if s.names[lastName(t.Name)] || s.row {
 			e.hand = append(e.hand, Hand{Table: t.Name, Column: "*", Reason: s.reason, At: s.at})
 		}
@@ -856,7 +867,7 @@ func (e *editor) dropIndex(n int, table string, edit *Edit) *Refusal {
 			return refuse(RefuseNoWayBack, &x.At)
 		}
 	}
-	if down != "" && (e.facts.told[strings.ToLower(unquote(x.Name))] || e.facts.renames && len(e.facts.told) > 0) {
+	if down != "" && (e.facts.told[strings.ToLower(unquote(x.Name))] || e.facts.newIndex && len(e.facts.told) > 0) {
 		e.notes[NoteIndexComesBackPlain] = true
 	}
 	t.Indexes = slices.Delete(t.Indexes, i, i+1)
