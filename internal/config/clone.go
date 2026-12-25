@@ -26,6 +26,7 @@ func (c *ProjectConfig) Clone() *ProjectConfig {
 	out.Agents = append([]AgentDefinition(nil), c.Agents...)
 	out.MCP.Servers = append([]MCPServerConfig(nil), c.MCP.Servers...)
 	out.Orchestra.Tiers = append([]OrchestraTier(nil), c.Orchestra.Tiers...)
+	out.Architecture.Layers = append([]string(nil), c.Architecture.Layers...)
 	out.Architecture.Deny = append([]BoundaryRule(nil), c.Architecture.Deny...)
 	out.envRefs = maps.Clone(c.envRefs)
 	return &out

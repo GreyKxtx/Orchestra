@@ -158,6 +158,12 @@ func TestDeny_SaveKeepsInheritedOutOfTheProjectFile(t *testing.T) {
 		cfg.LLM.Model = "other"
 		save(t, path, cfg, strings.Replace(modelHere, "model: m", "model: other", 1)+own)
 	})
+	t.Run("another setting beside a rule in other words", func(t *testing.T) {
+		const own = "architecture:\n  deny:\n    - {from: 'web\\', to: ./store/, why: \" ours \"} # keep\n"
+		path, cfg := setup(t, modelHere+own)
+		cfg.LLM.Model = "other"
+		save(t, path, cfg, strings.Replace(modelHere, "model: m", "model: other", 1)+own)
+	})
 	t.Run("a boundary more", func(t *testing.T) {
 		path, cfg := setup(t, modelHere+own)
 		cfg = cfg.Clone()
@@ -293,5 +299,29 @@ func TestDiffArchitecture_BrokenYAMLIsAnError(t *testing.T) {
 	writeSibling(t, filepath.Join(free, ".orchestra.yml"), ".orchestra.yml", "a: [\n")
 	if _, err := DiffArchitecture(free, map[string][]byte{".orchestra.yml": []byte(modelHere)}); err == nil {
 		t.Error("a broken file told what applies")
+	}
+}
+
+func TestDiffArchitecture_AProjectWithoutAFile(t *testing.T) {
+	home := enforceTrust(t)
+	dir := t.TempDir()
+	diff := func(file, text string) ArchitectureDiff {
+		t.Helper()
+		d, err := DiffArchitecture(dir, map[string][]byte{file: []byte(text)})
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		return d
+	}
+	const deny = "architecture:\n  deny:\n    - {from: web, to: store}\n"
+	for _, file := range []string{".orchestra.yml", LocalOverlayName} {
+		if d := diff(file, modelHere); !d.Empty() {
+			t.Errorf("%s: %+v", file, d)
+		}
+		wantRules(t, file, diff(file, deny).Added, rule("web", "store", ""))
+	}
+	writeGlobal(t, home, "architecture:\n  deny:\n    - {from: users, to: secret}\n")
+	if d := diff(".orchestra.yml", modelHere+"exclude_dirs: [secret]\n"); !slices.Equal(d.Hidden, []string{"secret"}) || d.Removed != nil {
+		t.Errorf("%+v", d)
 	}
 }
