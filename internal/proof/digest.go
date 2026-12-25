@@ -30,9 +30,10 @@ type Code struct {
 	missing []string
 }
 
-// Digest names the code; empty when it could not hold a proof.
+// Digest names the code; empty when it could not hold a proof. No file at all is
+// no code either: it would read as unchanged for ever.
 func (c Code) Digest() string {
-	if c.files == nil || len(c.missing) > 0 {
+	if len(c.files) == 0 || len(c.missing) > 0 {
 		return ""
 	}
 	parts := []string{"code"}
@@ -70,7 +71,7 @@ func sortedKeys(m map[string]string) []string {
 
 // CodeDigest names the code the claim rests on. It is empty, with no error,
 // when the claim speaks of what is not there: a quote that is gone or no longer
-// the only one, a scope without a file. An error means the code could not be
+// the only one, a scope or a project without a file. An error means the code could not be
 // read whole, and nothing is known.
 func CodeDigest(ctx context.Context, v View, c Claim) (string, error) {
 	code, err := Measure(ctx, v, c)
@@ -98,7 +99,7 @@ func Measure(ctx context.Context, v View, c Claim) (Code, error) {
 		if err := ctx.Err(); err != nil {
 			return Code{}, err
 		}
-		if isRecord(path) || isText(path) || !inScope(path, c.Scope, met) {
+		if isRecord(path) || isBackup(path) || isText(path) || !inScope(path, c.Scope, met) {
 			continue
 		}
 		hash, err := v.Hash(ctx, path)

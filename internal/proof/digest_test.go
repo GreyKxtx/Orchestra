@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/orchestra/orchestra/patch/applier"
+	"github.com/orchestra/orchestra/patch/ops"
 )
 
 // project is a folder with a store and a view, checked the way the core does:
@@ -25,13 +28,23 @@ func newProject(t *testing.T, files map[string]string) *project {
 	for path, text := range files {
 		p.write(path, text)
 	}
-	p.tree = OpenTree(p.root, []string{"node_modules", "gen/out"})
-	store, err := OpenStore(p.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.store = store
+	p.reopen(p.root)
 	return p
+}
+
+// testKey is the key of this computer.
+var testKey = []byte("0123456789abcdef0123456789abcdef")
+
+// reopen looks at the project from root, which leads to it.
+func (p *project) reopen(root string, tracked ...string) {
+	p.t.Helper()
+	var err error
+	if p.tree, err = OpenTree(root, []string{"node_modules", "gen/out"}, tracked); err != nil {
+		p.t.Fatal(err)
+	}
+	if p.store, err = OpenStore(root, testKey); err != nil {
+		p.t.Fatal(err)
+	}
 }
 
 func (p *project) write(path, text string) {
@@ -153,6 +166,7 @@ func TestStatus_AcceptingAnEditDoesNot(t *testing.T) {
 	p.check(waiting, goTest, Passed, nil)
 	p.want(waiting, goTest, StatusPassed, "while the edits wait")
 	p.want(p.tree, goTest, StatusStale, "without the edits")
+	var in []ops.AnyOp
 	for _, e := range edits {
 		if e.Deleted {
 			if err := os.Remove(filepath.Join(p.root, e.Path)); err != nil {
@@ -160,7 +174,16 @@ func TestStatus_AcceptingAnEditDoesNot(t *testing.T) {
 			}
 			continue
 		}
-		p.write(e.Path, string(e.Content))
+		in = append(in, ops.AnyOp{Op: ops.OpFileWriteAtomic, Path: e.Path, WriteAtomic: &ops.WriteAtomicOp{
+			Op: ops.OpFileWriteAtomic, Path: e.Path, Content: string(e.Content),
+		}})
+	}
+	// As the clients accept: through the applier, with a copy of what was there.
+	if _, err := applier.ApplyAnyOps(p.root, in, applier.ApplyOptions{Backup: true, BackupSuffix: ".orchestra.bak"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(p.root, "lib", "a.go.orchestra.bak")); err != nil {
+		t.Fatal("no backup was made, the test measures nothing:", err)
 	}
 	p.want(p.tree, goTest, StatusPassed, "accepted")
 }

@@ -98,7 +98,7 @@ func run(task, item string, i int) Record {
 
 func TestStore_KeepsTheLastTenAndCutsOutput(t *testing.T) {
 	root := t.TempDir()
-	s, err := OpenStore(root)
+	s, err := OpenStore(root, testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestStore_KeepsTheLastTenAndCutsOutput(t *testing.T) {
 // the folder or into another item's records.
 func TestStore_NamesAreNotPaths(t *testing.T) {
 	root := t.TempDir()
-	s, err := OpenStore(root)
+	s, err := OpenStore(root, testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestStore_NamesAreNotPaths(t *testing.T) {
 }
 
 func TestStore_RefusesARecordOfNothing(t *testing.T) {
-	s, err := OpenStore(t.TempDir())
+	s, err := OpenStore(t.TempDir(), testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,14 +222,14 @@ func TestStore_RefusesARecordOfNothing(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := OpenStore(""); err == nil {
+	if _, err := OpenStore("", testKey); err == nil {
 		t.Error("a store without a project")
 	}
 }
 
 func TestStore_DamagedRecordsAreNoRecords(t *testing.T) {
 	root := t.TempDir()
-	s, err := OpenStore(root)
+	s, err := OpenStore(root, testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestStore_ManyWriters(t *testing.T) {
 	var wg sync.WaitGroup
 	for w := range 6 {
 		wg.Go(func() {
-			s, err := OpenStore(root)
+			s, err := OpenStore(root, testKey)
 			if err != nil {
 				t.Error(err)
 				return

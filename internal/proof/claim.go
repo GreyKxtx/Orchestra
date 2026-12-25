@@ -130,6 +130,10 @@ func isRecord(p string) bool {
 	return fsutil.IsGitPath(p) || slices.Contains(strings.Split(fsutil.CanonicalPath(p), "/"), ".orchestra")
 }
 
+// isBackup reports the copy an accept leaves beside a file it changed. It is
+// no code, or the accept itself would make the proof stale.
+func isBackup(p string) bool { return strings.HasSuffix(strings.ToLower(p), ".orchestra.bak") }
+
 // isText reports a file of words only. The tasks are such files too.
 func isText(p string) bool { return strings.EqualFold(path.Ext(p), ".md") }
 

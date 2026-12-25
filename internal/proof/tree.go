@@ -41,8 +41,9 @@ type Tree struct {
 	excluded []string
 	open     func(path string) (*os.File, error) // os.Open, but for tests
 
-	mu    sync.Mutex
-	known map[string]stamp
+	mu      sync.Mutex
+	known   map[string]stamp
+	tracked []string
 }
 
 type stamp struct {
@@ -53,15 +54,64 @@ type stamp struct {
 
 // OpenTree is the project at root without excludeDirs, the project's
 // exclude_dirs: a name leaves out what is called so anywhere, a path that place.
-func OpenTree(root string, excludeDirs []string) *Tree {
-	t := &Tree{root: root, open: os.Open, known: map[string]stamp{}}
+//
+// tracked are the files git keeps, from the root and with /, as `git ls-files
+// -z` run there names them. Such a file is code also where an ignore file names
+// it. Without the list (nil) a file added to git by force is taken for ignored,
+// and its change does not make a proof stale.
+//
+// Ignore files above root are not read: they are outside the project. In a
+// subfolder of a repository, build output that only the repository's own
+// .gitignore names counts as code, and a run that writes it is stale at once
+// unless excludeDirs covers it.
+func OpenTree(root string, excludeDirs, tracked []string) (*Tree, error) {
+	if strings.TrimSpace(root) == "" {
+		return nil, errors.New("the project's code: the workspace root is empty")
+	}
+	// A walk does not enter a root that is a link: it would find no file, and
+	// no change of any.
+	real, err := fsutil.RealPath(root)
+	if err != nil {
+		return nil, fmt.Errorf("the project's code: %w", err)
+	}
+	if st, err := os.Stat(real); err != nil {
+		return nil, fmt.Errorf("the project's code: %w", err)
+	} else if !st.IsDir() {
+		return nil, fmt.Errorf("the project's code: %w", notAFolder(root))
+	}
+	t := &Tree{root: real, open: os.Open, known: map[string]stamp{}}
+	if err := t.SetTracked(tracked); err != nil {
+		return nil, err
+	}
 	for _, e := range excludeDirs {
 		e = strings.Trim(filepath.ToSlash(strings.TrimSpace(e)), "/")
 		if e != "" && !strings.HasPrefix(e, "!") {
 			t.excluded = append(t.excluded, e)
 		}
 	}
-	return t
+	return t, nil
+}
+
+func notAFolder(path string) error { return fmt.Errorf("%s is not a folder", path) }
+
+// SetTracked replaces the list of files git keeps (OpenTree): it changes while
+// a project is open, and what is remembered of the files need not go with it.
+func (t *Tree) SetTracked(paths []string) error {
+	for _, p := range paths {
+		if !fs.ValidPath(p) || p == "." {
+			return fmt.Errorf("the tracked file %q is not of the project", p)
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.tracked = slices.Clone(paths)
+	return nil
+}
+
+func (t *Tree) trackedNow() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.tracked // replaced whole, never changed
 }
 
 // With is the project with edits over the disk. An edit of what is left out of
@@ -104,6 +154,7 @@ func (v *editedTree) Files(ctx context.Context) ([]string, error) {
 	// Read anew each time: the ignore files change like the others.
 	rules := gitignore.OpenOver(t.root, v.ignoreFile)
 	var out []string
+	onDisk := map[string]bool{}
 	err := filepath.WalkDir(t.root, func(abs string, d fs.DirEntry, err error) error {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
@@ -115,6 +166,9 @@ func (v *editedTree) Files(ctx context.Context) ([]string, error) {
 			return err
 		}
 		if abs == t.root {
+			if !d.IsDir() {
+				return notAFolder("the project's root")
+			}
 			return nil
 		}
 		relOS, err := filepath.Rel(t.root, abs)
@@ -131,16 +185,35 @@ func (v *editedTree) Files(ctx context.Context) ([]string, error) {
 		if d.IsDir() || d.Type()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) != 0 {
 			return nil
 		}
-		if _, edited := v.edits[rel]; !edited {
-			out = append(out, rel)
-		}
+		onDisk[rel] = true
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	kept := map[string]bool{}
+	for _, rel := range t.trackedNow() {
+		kept[rel] = true
+		// The walk has what no rule names, by the name the disk gives it.
+		if t.neverCode(rel) || !rules.Ignored(rel, false) {
+			continue
+		}
+		there, err := t.isFileOfItsOwn(rel)
+		if err != nil {
+			return nil, err
+		}
+		if there {
+			onDisk[rel] = true
+		}
+	}
+	t.forgetGone(onDisk)
+	for rel := range onDisk {
+		if _, edited := v.edits[rel]; !edited {
+			out = append(out, rel)
+		}
+	}
 	for rel, e := range v.edits {
-		if !e.Deleted && !t.leftOutWithParents(rules, rel) {
+		if !e.Deleted && !t.neverCode(rel) && (kept[rel] || !rules.Ignored(rel, false)) {
 			out = append(out, rel)
 		}
 	}
@@ -151,16 +224,92 @@ func (v *editedTree) Files(ctx context.Context) ([]string, error) {
 // leftOut reports a file or folder that is not the project's code, its folder
 // being so.
 func (t *Tree) leftOut(rules *gitignore.Tree, rel string, isDir bool) bool {
-	return isRecord(rel) || t.isExcluded(rel) || rules.Ignored(rel, isDir)
+	return isRecord(rel) || !isDir && isBackup(rel) || t.isExcluded(rel) || rules.Ignored(rel, isDir)
 }
 
-func (t *Tree) leftOutWithParents(rules *gitignore.Tree, rel string) bool {
+// neverCode reports a file that is left out whatever git makes of it, by its
+// own name or by a folder it is in.
+func (t *Tree) neverCode(rel string) bool {
 	for i, r := range rel {
 		if r == '/' && t.isExcluded(rel[:i]) {
 			return true
 		}
 	}
-	return t.leftOut(rules, rel, false)
+	return isRecord(rel) || isBackup(rel) || t.isExcluded(rel)
+}
+
+// isFileOfItsOwn reports whether there is a file at rel that no walk of the
+// tree would miss: none of the folders it is in is a link.
+func (t *Tree) isFileOfItsOwn(rel string) (bool, error) {
+	folder, err := ownFolder(t.root, pathpkg.Dir(rel))
+	if errors.Is(err, errNotOwn) || err == nil && !folder {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	st, err := os.Lstat(filepath.Join(t.root, filepath.FromSlash(rel)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// A folder git tracks is another repository.
+	return !st.IsDir(), nil
+}
+
+var errNotOwn = errors.New("is a link or not a folder")
+
+// ownFolder reports whether the folder rel is there, and fails with errNotOwn
+// when a link or a file stands for it or for one above it, up to root.
+func ownFolder(root, rel string) (there bool, err error) {
+	abs := root
+	for _, name := range strings.Split(rel, "/") {
+		if name == "." {
+			continue
+		}
+		abs = filepath.Join(abs, name)
+		st, err := os.Lstat(abs)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if isLink(abs, st) || !st.IsDir() {
+			return false, fmt.Errorf("%s %w", name, errNotOwn)
+		}
+	}
+	return true, nil
+}
+
+// isLink reports a symlink or a Windows junction. Not everything irregular is
+// one: Windows calls a file kept in a cloud so too.
+func isLink(abs string, st fs.FileInfo) bool {
+	if st.Mode()&fs.ModeSymlink != 0 {
+		return true
+	}
+	if st.Mode()&fs.ModeIrregular == 0 {
+		return false
+	}
+	_, err := os.Readlink(abs)
+	return err == nil
+}
+
+// forgetGone drops what is remembered of files that are no more. One that the
+// rules of this view leave out is there still, and another view may ask of it.
+func (t *Tree) forgetGone(onDisk map[string]bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for rel := range t.known {
+		if onDisk[rel] {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(t.root, filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
+			delete(t.known, rel)
+		}
+	}
 }
 
 func (t *Tree) isExcluded(rel string) bool {

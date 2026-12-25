@@ -1,6 +1,7 @@
 package proof
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +12,8 @@ import (
 	"os"
 	pathpkg "path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -65,6 +68,8 @@ func (r *Record) Measured(before, after Code) {
 		why = fmt.Sprintf("the code changed during the run: %s and %d more", strings.Join(changed[:namedFiles], ", "), len(changed)-namedFiles)
 	case len(changed) > 0:
 		why = "the code changed during the run: " + strings.Join(changed, ", ")
+	case len(before.files) == 0:
+		why = "the project has no code to check"
 	default:
 		r.CodeDigest = after.Digest()
 		return
@@ -130,22 +135,39 @@ const (
 	OutputLimit = 256 << 10
 )
 
-// Store keeps the records of a project under .orchestra/proofs.
+// minKey is the shortest key that is worth signing with.
+const minKey = 16
+
+// outputName is the only form of name the store gives an output, and so the
+// only one it deletes.
+var outputName = regexp.MustCompile(`^[a-z2-7]{26}\.txt$`)
+
+// Store keeps the records of a project under .orchestra/proofs. That folder can
+// come with a project, or be written by a command, so each record is signed:
+// one that this computer's core did not make for this item of this project, or
+// that was changed since, is no record.
 type Store struct {
 	root, project string
+	key           []byte
 }
 
-// runsFile is an item's file. Project is the folder the runs were made in: with
-// records that came along in a clone or a copy nothing was checked here.
+// runsFile is an item's file.
 type runsFile struct {
-	Project string   `json:"project"`
-	Task    string   `json:"task"`
-	Item    string   `json:"item"`
-	Runs    []Record `json:"runs"` // the newest last
+	Runs []signedRecord `json:"runs"` // the newest last
 }
 
-// OpenStore is the store of the project at root. It writes nothing.
-func OpenStore(root string) (*Store, error) {
+type signedRecord struct {
+	Record
+	Signature string `json:"signature"`
+}
+
+// OpenStore is the store of the project at root. It writes nothing. key signs
+// the records: random bytes, one key for this computer, kept outside of any
+// project. With another key the records made so far are none.
+func OpenStore(root string, key []byte) (*Store, error) {
+	if len(key) < minKey {
+		return nil, fmt.Errorf("proofs: a key of at least %d bytes is needed to sign the records", minKey)
+	}
 	if strings.TrimSpace(root) == "" {
 		return nil, errors.New("proofs: the workspace root is empty")
 	}
@@ -162,7 +184,7 @@ func OpenStore(root string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("proofs: %w", err)
 	}
-	return &Store{root: abs, project: project}, nil
+	return &Store{root: real, project: project, key: slices.Clone(key)}, nil
 }
 
 // itemDir names an item's folder. A task and its items are named by whoever
@@ -178,11 +200,65 @@ func (s *Store) abs(rel ...string) string {
 	return filepath.Join(s.root, filepath.FromSlash(proofsRel), filepath.FromSlash(pathpkg.Join(rel...)))
 }
 
+// own is abs for a file the store reads, writes or removes: each folder on the
+// way from the root is the project's own and no link, and neither is the file.
+// A link inside the project would do as much harm as one that leads out: the
+// store replaces and deletes files.
+func (s *Store) own(rel ...string) (string, error) {
+	path := s.abs(rel...)
+	there, err := ownFolder(s.root, pathpkg.Dir(pathpkg.Join(proofsRel, pathpkg.Join(rel...))))
+	if err != nil || !there {
+		return path, err
+	}
+	st, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return path, nil
+	}
+	if err != nil {
+		return path, err
+	}
+	if isLink(path, st) || st.IsDir() {
+		return path, fmt.Errorf("%s is a link or a folder", pathpkg.Base(path))
+	}
+	return path, nil
+}
+
+// sign names a record's whole content with the project and the item it is of.
+// What is signed is the record as JSON gives it back, so nothing the writing
+// changes, a stray byte in a file's name, breaks the signature.
+func (s *Store) sign(task, item string, r Record) ([]byte, error) {
+	data, err := json.Marshal(r)
+	if err != nil {
+		return nil, err
+	}
+	var back Record
+	if err := json.Unmarshal(data, &back); err != nil {
+		return nil, err
+	}
+	if data, err = json.Marshal(back); err != nil {
+		return nil, err
+	}
+	h := hmac.New(sha256.New, s.key)
+	for _, part := range []string{"proof record", s.project, task, item, string(data)} {
+		addPart(h, part)
+	}
+	return h.Sum(nil), nil
+}
+
+func (s *Store) signed(task, item string, r signedRecord) bool {
+	got, err := hex.DecodeString(r.Signature)
+	if err != nil || r.Task != task || r.Item != item {
+		return false
+	}
+	want, err := s.sign(task, item, r.Record)
+	return err == nil && hmac.Equal(got, want)
+}
+
 // lock keeps the store's writers and readers apart, those of another process
 // included: replacing a file is not seen as one step on every system.
 func (s *Store) lock() (func(), error) {
-	path := s.abs(".lock")
-	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
+	path, err := s.own(".lock")
+	if err != nil {
 		return nil, err
 	}
 	return fsutil.LockFile(path)
@@ -222,6 +298,7 @@ func (s *Store) put(r Record, output []byte) error {
 	if err != nil {
 		return err
 	}
+	file.Runs = slices.DeleteFunc(file.Runs, func(old signedRecord) bool { return !s.signed(r.Task, r.Item, old) })
 	r.Output = ""
 	if len(output) > 0 {
 		// The output comes first: a record never names one that is not there.
@@ -230,7 +307,11 @@ func (s *Store) put(r Record, output []byte) error {
 			return err
 		}
 	}
-	file.Runs = append(file.Runs, r)
+	signature, err := s.sign(r.Task, r.Item, r)
+	if err != nil {
+		return err
+	}
+	file.Runs = append(file.Runs, signedRecord{r, hex.EncodeToString(signature)})
 	if extra := len(file.Runs) - KeptRuns; extra > 0 {
 		file.Runs = file.Runs[extra:]
 	}
@@ -246,16 +327,16 @@ func (s *Store) put(r Record, output []byte) error {
 }
 
 func (s *Store) write(data []byte, rel ...string) error {
-	path := s.abs(rel...)
-	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
+	path, err := s.own(rel...)
+	if err != nil {
 		return err
 	}
 	return fsutil.AtomicWriteFile(path, data, 0o600)
 }
 
-// dropOutputs removes the outputs no kept run names. One that stays behind is
-// removed with the next run.
-func (s *Store) dropOutputs(dir string, runs []Record) {
+// dropOutputs removes the outputs no kept run names, and no file the store did
+// not name. One that stays behind is removed with the next run.
+func (s *Store) dropOutputs(dir string, runs []signedRecord) {
 	named := map[string]bool{}
 	for _, r := range runs {
 		named[pathpkg.Base(r.Output)] = true
@@ -265,31 +346,39 @@ func (s *Store) dropOutputs(dir string, runs []Record) {
 		return
 	}
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), outputExt) && !named[e.Name()] {
-			_ = os.Remove(s.abs(dir, e.Name()))
+		if !outputName.MatchString(e.Name()) || named[e.Name()] {
+			continue
+		}
+		if path, err := s.own(dir, e.Name()); err == nil {
+			_ = os.Remove(path)
 		}
 	}
 }
 
-// runs reads an item's file. One that is missing, damaged or from another place
-// has no runs. Caller holds the lock.
+// runs reads an item's file, signed or not. One that is missing or damaged has
+// no runs. Caller holds the lock.
 func (s *Store) runs(task, item string) (runsFile, error) {
-	none := runsFile{Project: s.project, Task: task, Item: item}
-	data, err := fsutil.ReadInWorkspace(s.root, s.abs(itemDir(task, item), runsName))
+	path, err := s.own(itemDir(task, item), runsName)
+	if err != nil {
+		return runsFile{}, err
+	}
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return none, nil
+		return runsFile{}, nil
 	}
 	if err != nil {
-		return none, err
+		return runsFile{}, err
 	}
 	var file runsFile
-	if json.Unmarshal(data, &file) != nil || file.Project != s.project || file.Task != task || file.Item != item {
-		return none, nil
+	if json.Unmarshal(data, &file) != nil {
+		return runsFile{}, nil
 	}
 	return file, nil
 }
 
-// Latest is the last run of an item recorded here.
+// Latest is the last run of an item recorded here. If the last one is not
+// signed there is none, not the one before it: something was done to the file,
+// and an older result would pass for the present one.
 func (s *Store) Latest(task, item string) (*Record, bool) {
 	// Asked before the lock, which would create the folder.
 	if _, err := os.Lstat(s.abs(itemDir(task, item), runsName)); err != nil {
@@ -304,11 +393,11 @@ func (s *Store) Latest(task, item string) (*Record, bool) {
 	if err != nil || len(file.Runs) == 0 {
 		return nil, false
 	}
-	r := file.Runs[len(file.Runs)-1]
-	if r.Task != task || r.Item != item {
+	last := file.Runs[len(file.Runs)-1]
+	if !s.signed(task, item, last) {
 		return nil, false
 	}
-	return &r, true
+	return &last.Record, true
 }
 
 // Output is what is kept of a run's output; fs.ErrNotExist once newer runs
@@ -318,10 +407,14 @@ func (s *Store) Output(r Record) ([]byte, error) {
 		return nil, nil
 	}
 	name := pathpkg.Base(r.Output)
-	if r.Output != pathpkg.Join(itemDir(r.Task, r.Item), name) || !strings.HasSuffix(name, outputExt) {
+	if r.Output != pathpkg.Join(itemDir(r.Task, r.Item), name) || !outputName.MatchString(name) {
 		return nil, fmt.Errorf("proofs: %q is not an output of this item", r.Output)
 	}
-	data, err := fsutil.ReadInWorkspace(s.root, s.abs(r.Output))
+	path, err := s.own(r.Output)
+	if err != nil {
+		return nil, fmt.Errorf("proofs: %w", err)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("proofs: %w", err)
 	}
