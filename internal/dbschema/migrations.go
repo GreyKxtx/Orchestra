@@ -86,7 +86,7 @@ type migrationFolder struct {
 	other []string // steps written in another language
 	// beside is the newest step of the folders that are counted together with
 	// this one, see countsWith.
-	beside *migrationFile
+	beside *stepName
 }
 
 // migrationFolders takes the files out of all those of SQL that are steps of a
@@ -263,18 +263,23 @@ func (f *migrationFolder) guess() {
 }
 
 // undoes tells of a file that only its name marks as a way back whether it is
-// one for certain: a step on of the same number stands beside it, or one of the
-// same name when it lies in a folder for them. Without that folder the name
-// alone does not do: 12_add_users_undo may be the step after 11_add_users.
+// one for certain: a step on of the same number stands beside it, and of the
+// same name when both have one, or one of the same name when it lies in a folder
+// for them. The number alone does not do, as 3_add_rollback may be a step of
+// another branch than 3_users; nor does the name without that folder, as
+// 12_add_users_undo may be the step after 11_add_users.
 func (f *migrationFolder) undoes() func(m *migrationFile) bool {
-	numbers, names := map[string]bool{}, map[string]bool{}
+	type step struct{ number, name string }
+	steps, numbers, names := map[step]bool{}, map[string]bool{}, map[string]bool{}
 	for i := range f.files {
 		if m := &f.files[i]; m.way == wayUp && !m.guessed {
-			numbers[m.key()], names[m.name] = true, m.name != ""
+			name := strings.ToLower(strings.TrimLeft(endsUp.ReplaceAllString("_"+m.name, ""), "_"))
+			steps[step{m.key(), name}], numbers[m.key()], names[m.name] = true, true, m.name != ""
 		}
 	}
 	return func(m *migrationFile) bool {
-		return m.way == wayDown && (numbers[m.key()] || m.byFolder && names[m.name])
+		return m.way == wayDown && (m.byFolder && names[m.name] || steps[step{m.key(), strings.ToLower(strings.TrimLeft(m.name, "_"))}] ||
+			steps[step{m.key(), ""}] || m.name == "" && numbers[m.key()])
 	}
 }
 

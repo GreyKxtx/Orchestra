@@ -39,7 +39,7 @@
 //
 // A table is whole only when every change to it that was seen was run in a known
 // order. One that stands anywhere else, or in what may be a way back by its name
-// and has no step beside it that it would undo, makes the table partial, and
+// and has no step beside it of its number and name, makes the table partial, and
 // WhyAt says where it is; so does what a dump has beside the migrations. See
 // elsewhere. A script that only drops, and drops every table there is, clears a
 // database and changes nothing in it.
@@ -168,8 +168,10 @@
 //   - Whether a server is old enough for a statement is told by a note, as its
 //     version is not known.
 //   - A file that is called a way back and has the number of a step beside it is
-//     taken for one, and so is one of its name in a folder down/. If it is run as
-//     a step of its own, what it changes is not seen.
+//     taken for one when the two have one name, or one of them has none; and so is
+//     one of its name in a folder down/. If it is run as a step of its own, what
+//     it changes is not seen. Beside a step of another name it makes the tables
+//     it names partial.
 //   - PostgreSQL finds a plain name along the search path the connection was
 //     given; a query is only looked up in public.
 package dbschema

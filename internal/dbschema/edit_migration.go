@@ -78,10 +78,11 @@ func (f *migrationFolder) next(slug string, now time.Time, up, down []string) (s
 	if like == nil || newest == nil {
 		return nil, false
 	}
-	if f.beside != nil && compareNumbers(f.beside.number, newest.number) > 0 {
-		newest = f.beside
+	after := &newest.stepName
+	if f.beside != nil && compareNumbers(f.beside.number, after.number) > 0 {
+		after = f.beside
 	}
-	version := nextVersion(newest.version, now)
+	version := nextVersion(after.version, now)
 	name, ok := like.rename(version, slug, f.saysUp())
 	if !ok {
 		return nil, false
@@ -126,18 +127,39 @@ func (f *migrationFolder) next(slug string, now time.Time, up, down []string) (s
 	return step, true
 }
 
-// countsWith reports whether the steps of another folder are of one row with
-// those of this one. Flyway goes through all the folders below the ones it is
-// given: 2023 beside 2024, common beside pg, one in the other.
-func (f *migrationFolder) countsWith(o *migrationFolder) bool {
-	if f.id == o.id || f.tool != ToolFlyway || o.tool != ToolFlyway {
+// newestBeside gives the newest step of the folders whose steps are of one row
+// with those of this one of Flyway, also of those that make no schema: they may
+// have rows, or steps in Java.
+func (p *project) newestBeside(f *migrationFolder) (newest *stepName) {
+	look := func(file string) {
+		if s, ok := readStepName(file); ok && s.tool == ToolFlyway && s.way != wayAgain && f.countsWith(s.folder) &&
+			(newest == nil || compareNumbers(s.number, newest.number) > 0) {
+			newest = &s
+		}
+	}
+	for _, file := range p.sql {
+		look(file.path)
+	}
+	for _, file := range p.all {
+		if ext := path.Ext(file); otherLanguages[ext] {
+			look(path.Join(codeTree.ReplaceAllString(folderOf(file), "${1}resources${2}"), stemOf(file)+".sql"))
+		}
+	}
+	return newest
+}
+
+// countsWith reports whether the steps of another folder of Flyway are of one
+// row with those of this one. It goes through all the folders below the ones it
+// is given: 2023 beside 2024, common beside pg, one in the other.
+func (f *migrationFolder) countsWith(id string) bool {
+	if f.id == id {
 		return false
 	}
-	if folderOf(f.id) == folderOf(o.id) || f.id == "." || o.id == "." {
+	if folderOf(f.id) == folderOf(id) || f.id == "." || id == "." {
 		return true
 	}
 	// What both lie in is one of the two, or is named as a folder it is given.
-	a, b := strings.Split(f.id, "/"), strings.Split(o.id, "/")
+	a, b := strings.Split(f.id, "/"), strings.Split(id, "/")
 	n := 0
 	for n < len(a) && n < len(b) && a[n] == b[n] {
 		n++

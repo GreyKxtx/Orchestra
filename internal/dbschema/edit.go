@@ -275,12 +275,8 @@ func (p *project) editor(db *Database, n int) (*editor, *Refusal) {
 		}
 		return e, nil
 	}
-	for i := range p.history {
-		if o := &p.history[i]; folder.countsWith(o) {
-			if m := o.last(func(*migrationFile) bool { return true }); m != nil && (folder.beside == nil || compareNumbers(m.number, folder.beside.number) > 0) {
-				folder.beside = m
-			}
-		}
+	if folder.tool == ToolFlyway {
+		folder.beside = p.newestBeside(folder)
 	}
 	e.facts = p.factsOfHistory(folder, e.dialect)
 	if e.facts.settings != nil {
@@ -415,24 +411,60 @@ func (f *historyFacts) look(dialect string, stmt []token, at func(start, end int
 	}
 }
 
-// renamedIn keeps what a statement gives another name.
+// renamedIn keeps what a statement gives another name. An index is none of it,
+// and nor is a field that CHANGE leaves its name.
 func (f *historyFacts) renamedIn(dialect string, stmt []token) {
 	c := &cursor{toks: stmt}
+	named := func() string {
+		name := nameOf(dialect, c.next())
+		for c.sign(".") {
+			name = nameOf(dialect, c.next())
+		}
+		return lastName(name)
+	}
+	moves := func(from string) {
+		f.moved = true
+		_ = c.take("TO") || c.take("AS")
+		if to := named(); !c.see("TO") { // that would be RENAME b TO c, of a field
+			f.movesStars(from, to)
+		}
+	}
 	if verb, index, ok := tableStatement(c); index {
 		return
 	} else if !ok || verb != "ALTER" {
 		f.moved = true
+		if c = (&cursor{toks: stmt}); c.take("RENAME", "TABLE") {
+			for more := true; more && !c.done(); more = c.sign(",") {
+				moves(named())
+			}
+		}
 		return
 	}
-	c.take("IF", "EXISTS")
-	table := nameOf(dialect, c.next())
-	for c.sign(".") {
-		table = nameOf(dialect, c.next())
+	_ = c.take("IF", "EXISTS") || c.take("ONLY")
+	table := named()
+	for !c.done() {
+		switch {
+		case c.take("RENAME", "INDEX"), c.take("RENAME", "KEY"):
+		case c.take("RENAME", "COLUMN"):
+			f.fields[table] = true
+		case c.take("RENAME"):
+			moves(table)
+		case c.take("CHANGE"):
+			c.take("COLUMN")
+			if !strings.EqualFold(named(), named()) {
+				f.fields[table] = true
+			}
+		default:
+			c.next()
+		}
 	}
-	f.fields[lastName(table)] = true
-	for ; !c.done(); c.next() {
-		if c.see("RENAME") && !c.see("RENAME", "COLUMN") && !c.see("RENAME", "INDEX") && !c.see("RENAME", "KEY") {
-			f.moved = true
+}
+
+// movesStars gives the views that were made before it the new name of a table.
+func (f *historyFacts) movesStars(from, to string) {
+	for _, s := range f.stars {
+		if s.names[from] {
+			s.names[to] = true
 		}
 	}
 }
@@ -511,8 +543,14 @@ func (f *historyFacts) lookAtStars(dialect string, stmt []token, place Place) {
 	s.reason = reason
 	found := false
 	for i, t := range all {
+		if t.is("TABLE") && i > 0 && all[i-1].is("AS") && reason == HandView {
+			found = true // TABLE a is SELECT * FROM a
+		}
 		if t.text != "*" || i == 0 {
 			continue
+		}
+		if all[i-1].text != "(" && i+1 < len(all) && all[i+1].is("FROM") {
+			found = true // whatever stands before it, no product ends here
 		}
 		switch before := all[i-1]; {
 		case before.is("SELECT"), before.is("DISTINCT"), before.is("ALL"), before.is("RETURNING"), before.text == ",":

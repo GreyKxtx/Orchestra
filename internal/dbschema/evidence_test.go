@@ -66,6 +66,9 @@ var hidings = map[string]struct {
 	"thumbs": {hide: func(c change) files {
 		return files{"g/g.go": goFileOf("func addThumbsUp(q func(string)) { q(~ALTER TABLE qzown ADD up INT~) }\nfunc addThumbsDown(q func(string)) { q(~" + c.sql + "~) }")}
 	}},
+	"one number": {hide: func(c change) files {
+		return files{"m/900_b.sql": "SELECT 1;", "m/900_add_undo.sql": c.sql + ";"}
+	}},
 	"a folder for undo": {hide: func(c change) files { return files{"features/undo/schema.sql": c.sql + ";"} }},
 	"a step of undo":    {hide: func(c change) files { return files{"features/undo/001_y.sql": c.sql + ";"} }},
 	"beside its name": {hide: func(c change) files {
@@ -399,6 +402,9 @@ func TestRead_WayBackBesideItsStep(t *testing.T) {
 	}{
 		"nothing":                           {files{"m/1_a.sql": up}, true},
 		"of its number":                     {files{"m/1_a.sql": up, "m/1_a_down.sql": index}, true},
+		"of its number, and a pair":         {files{"m/1_a_up.sql": up, "m/1_A_down.sql": index}, true},
+		"of its number and another name":    {files{"m/1_a.sql": up, "m/1_b_down.sql": index}, false},
+		"of a number without a name":        {files{"m/1.sql": up, "m/1_a_down.sql": index}, true},
 		"of its number alone":               {files{"m/001_a.sql": up, "m/1_undo.sql": index}, true},
 		"of its number, in a folder":        {files{"m/1_a.sql": up, "m/down/1.sql": index}, true},
 		"of its name, in a folder":          {files{"m/1_a.sql": up, "m/down/a.sql": index}, true},

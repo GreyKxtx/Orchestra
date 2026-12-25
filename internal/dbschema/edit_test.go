@@ -276,9 +276,19 @@ func TestPropose_NameFollowsTheNeighbours(t *testing.T) {
 		"db/migration/V1__a.sql db/migration/v2/V2__b.sql": "db/migration/V3__add_a_b.sql", "db/migration/v1/V1__a.sql db/migration/V7__b.sql": "db/migration/v1/V8__add_a_b.sql",
 		"db/2023/V3__a.sql db/2024/V2__b.sql": "db/2023/V4__add_a_b.sql", "db/migration/2023/q1/V1__a.sql db/migration/2024/q2/V2__b.sql": "db/migration/2023/q1/V3__add_a_b.sql",
 		"x/db/V1__a.sql y/db/V5__b.sql": "x/db/V2__add_a_b.sql", "db/a/1_a.sql db/b/7_b.sql": "db/a/2_add_a_b.sql",
+		// They need not make a schema, nor be of SQL.
+		"db/migration/V1__a.sql db/data/V2__rows.sql": "db/migration/V3__add_a_b.sql", "db/migration/V1__a.sql db/migration/data/V2__rows.sql": "db/migration/V3__add_a_b.sql",
+		"db/migration/V1__a.sql db/migration/b/V2__c.java": "db/migration/V3__add_a_b.sql", "src/main/resources/db/migration/V1__a.sql src/main/java/db/migration/b/V2_1__C.kt": "src/main/resources/db/migration/V2_2__add_a_b.sql",
+		"db/migration/V1__a.sql db/data/R__rows.sql": "db/migration/V2__add_a_b.sql", "db/migration/V1__a.sql db/data/V9__rows.md": "db/migration/V2__add_a_b.sql",
+		"x/db/V1__a.sql y/db/V5__rows.sql": "x/db/V2__add_a_b.sql", "db/migration/V1__a.sql db/data/7_rows.sql": "db/migration/V2__add_a_b.sql",
 	} {
 		first, second, _ := strings.Cut(there, " ")
 		f := files{first: table, second: "CREATE TABLE z (id integer);"}
+		if strings.Contains(second, "rows") {
+			f[second] = "INSERT INTO a VALUES (1);"
+		} else if !strings.HasSuffix(second, ".sql") {
+			f[second] = "class C {}"
+		}
 		dbs := readAll(t, f.input())
 		n := slices.IndexFunc(dbs, func(db Database) bool { return db.Sources[0].File == first })
 		p, err := NewReader().Propose(context.Background(), f.input(), dbs[n].ID, dbs[n].Version, []Edit{add}, editTime)
@@ -449,6 +459,9 @@ func TestPropose_Refusals(t *testing.T) {
 		{"a CHECK of another table", one(mysql + "CREATE TABLE a (b integer);\nCREATE TABLE q (b integer, CHECK (b > 0));"), rename, ""},
 		{"a field MySQL makes out of it", one(mysql + "CREATE TABLE a (b integer, c integer GENERATED ALWAYS AS (b * 2) STORED);"), rename, RefuseInUse},
 		{"a field with another name then", one(mysql + "CREATE TABLE a (e integer, CHECK (e > 0));\nALTER TABLE a RENAME COLUMN e TO b;"), rename, RefuseMayBeInUse},
+		{"another field that has a new name", one(mysql + "CREATE TABLE a (b integer, e integer, CHECK (e > 0));\nALTER TABLE a CHANGE COLUMN e c integer;"), rename, RefuseMayBeInUse},
+		{"a field with another type", one(mysql + "CREATE TABLE a (b integer, c integer, CHECK (c > 0));\nALTER TABLE a CHANGE b B bigint, CHANGE COLUMN `c` c bigint;"), rename, ""},
+		{"an index with another name", one(mysql + "CREATE TABLE a (b integer, c integer, INDEX i (c), CHECK (c > 0));\nALTER TABLE a RENAME INDEX i TO j;"), rename, ""},
 		{"a table with another name then", one(mysql + "CREATE TABLE e (b integer, CHECK (b > 0));\nRENAME TABLE e TO a;"), rename, RefuseMayBeInUse},
 		{"a CHECK of another table, and a name of a third", one(mysql + "CREATE TABLE a (b integer);\nCREATE TABLE q (b integer, CHECK (b > 0));\nCREATE TABLE w (x integer);\nALTER TABLE w RENAME COLUMN x TO y;"), rename, ""},
 		{"a condition with a name that needs quotes", files{"m/1_x.up.sql": lite + "CREATE TABLE a (b integer);\nCREATE INDEX a_b ON a (b) WHERE b > 1;\nALTER TABLE a RENAME COLUMN b TO \"order\";"}, drop, RefuseNoWayBack},
@@ -661,8 +674,16 @@ func TestPropose_StarsByHand(t *testing.T) {
 		lite = "PRAGMA x;\nCREATE TABLE a (id integer PRIMARY KEY, b text);\nCREATE TABLE log (id integer, b text);\n"
 		pg   = "CREATE EXTENSION x;\nCREATE TABLE a (id integer PRIMARY KEY, b text);\nCREATE TABLE log (id integer, b text);\n"
 	)
+	const my = "SET NAMES utf8mb4;\nCREATE TABLE a (id integer AUTO_INCREMENT PRIMARY KEY, b text);\nCREATE TABLE log (id integer, b text);\n"
 	add, rename := Edit{Kind: EditAddColumn, Table: "a", Column: "d", Type: "integer"}, Edit{Kind: EditRenameColumn, Table: "a", Column: "b", To: "d"}
 	for sql, want := range map[string]string{
+		pg + "CREATE VIEW v AS SELECT DISTINCT ON (id) * FROM a;":                                                                    HandView,
+		my + "CREATE VIEW v AS SELECT STRAIGHT_JOIN * FROM a;":                                                                       HandView,
+		pg + "CREATE VIEW v AS TABLE a;":                                                                                             HandView,
+		pg + "CREATE VIEW v AS SELECT (id) * 2 AS x FROM a;":                                                                         "",
+		pg + "CREATE VIEW v AS SELECT * FROM log;\nALTER TABLE log RENAME TO log2;":                                                  "",
+		"PRAGMA x;\nCREATE TABLE q (id integer PRIMARY KEY, b text);\nCREATE VIEW v AS SELECT * FROM q;\nALTER TABLE q RENAME TO a;": HandView,
+		"SET NAMES utf8mb4;\nCREATE TABLE q (id integer AUTO_INCREMENT PRIMARY KEY, b text);\nCREATE VIEW v AS SELECT * FROM q;\nCREATE TABLE z (id integer);\nRENAME TABLE z TO y, q TO a;": HandView,
 		lite + "CREATE VIEW v AS SELECT * FROM a;":                                                                                HandView,
 		lite + "CREATE VIEW v AS SELECT x.*, 1 FROM a x;":                                                                         HandView,
 		lite + "CREATE VIEW v AS SELECT id, count(*) FROM a;":                                                                     "",
