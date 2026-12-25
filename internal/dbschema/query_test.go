@@ -3,6 +3,7 @@ package dbschema
 import (
 	"database/sql"
 	"fmt"
+	"math/rand"
 	"slices"
 	"strings"
 	"testing"
@@ -452,6 +453,53 @@ func TestQuery_WordsOfTheLanguageAreNotMissing(t *testing.T) {
 		if _, missing, hand := asked(t, c[1], c[0], queryTables(t)); len(missing) != 1 || len(hand) > 0 {
 			t.Errorf("%s: missing %q, by hand %q", c[1], missing, hand)
 		}
+	}
+}
+
+// Of a dialect that is not known, what is a word of the language in any of them
+// is no missing field.
+func TestQuery_AnyDialectMayBeMeant(t *testing.T) {
+	for _, sql := range []string{
+		"SELECT SYSTEM_USER FROM users", "SELECT user FROM users", "SELECT CURRENT_CATALOG FROM users", "SELECT UTC_DATE FROM users",
+		"SELECT my_type 'x' FROM users", "SELECT id FROM users WHERE name = my_type 'x'", "SELECT _utf8 'x' FROM users",
+		"SELECT name IS NFC NORMALIZED FROM users", "SELECT name IS DOCUMENT FROM users", "SELECT name IS JSON OBJECT FROM users", "SELECT name IS NOT UNKNOWN FROM users",
+		"SELECT xmlforest(name AS a) FROM users", "SELECT normalize(name, NFC) FROM users", "SELECT U&'x' FROM users",
+		"SELECT json_value(name, '$.a' ERROR ON EMPTY) FROM users", "SELECT json_query(name, '$.a' WITH CONDITIONAL WRAPPER) FROM users",
+		"SELECT EXISTS (TABLE posts) FROM users", "SELECT CHAR(77 USING utf8mb4) FROM users", "SELECT id FROM users USE INDEX FOR ORDER BY (y)",
+		"SELECT id FROM users INTO OUTFILE 'x'", "UPDATE users SET age = 1 RETURNING WITH (OLD AS o, NEW AS n) o.age, n.age",
+		"SELECT id FROM users WHERE id BETWEEN SYMMETRIC 2 AND 1", "SELECT trim(BOTH FROM name) FROM users", "SELECT f(VARIADIC name) FROM users",
+		"SELECT name FROM users WHERE name = \"nope\"", "SELECT rowid, ctid, _rowid FROM users", "SELECT count(*) FROM users HAVING count > 1",
+		"SELECT age n FROM users WHERE n = 1", "SELECT age n FROM users JOIN posts ON n = 1", "SELECT users FROM users",
+		"UPDATE users u JOIN posts p ON p.user_id = u.id SET title = 'x'", "SELECT id FROM users ORDER BY id",
+	} {
+		if _, missing, _ := asked(t, sql, "", queryTables(t)); len(missing) > 0 {
+			t.Errorf("%s: missing %q", sql, missing)
+		}
+	}
+	tables := readDDL(t, "schema.sql", randomSchema, SQLite).tables
+	m := &queryMaker{Rand: rand.New(rand.NewSource(7))}
+	missed := 0
+	for range 4000 {
+		sql := m.statement()
+		at := map[string][]Place{}
+		for _, dialect := range []string{"", SQLite, Postgres, MySQL} {
+			toks, _ := lexFor(dialect, sql)
+			_, missing, _ := readQuery(toks, tables, dialect)
+			for _, u := range missing {
+				at[dialect] = append(at[dialect], u.At)
+			}
+		}
+		for _, p := range at[""] {
+			missed++
+			for _, dialect := range []string{SQLite, Postgres, MySQL} {
+				if !slices.Contains(at[dialect], p) {
+					t.Errorf("%s: %q is missing, and in %s it is not", sql, sql[p.Start:p.End], dialect)
+				}
+			}
+		}
+	}
+	if missed < 200 {
+		t.Errorf("only %d are missing", missed)
 	}
 }
 

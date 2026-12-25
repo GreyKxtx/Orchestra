@@ -250,6 +250,7 @@ type queryRef struct {
 	sorted bool    // in ORDER BY, GROUP BY or HAVING: a result goes before a field
 	listed bool    // where the results of its own query are not seen
 	arms   []int   // of a resultRef: the SELECTs
+	field  bool    // it stands where nothing but a field can
 	sees   int     // of a usingRef: how many sources there are, the one just joined the last
 }
 
@@ -1263,7 +1264,7 @@ func (q *query) name(i int) int {
 			// U&'\0041' and U&"\0041" are one word of PostgreSQL.
 			if c.at(0, "&") && c.peek().start == t.end && (c.ahead(1).kind == text || c.ahead(1).kind == quoted) && c.ahead(1).start == c.peek().end &&
 				q.r.dialect != SQLite && q.r.dialect != MySQL {
-				if c.ahead(1).kind == quoted {
+				if c.ahead(1).kind == quoted || q.r.dialect == "" {
 					q.doubt(c.ahead(1))
 				}
 				return 3
@@ -1283,6 +1284,7 @@ func (q *query) name(i int) int {
 				q.strange = q.strange || !t.is("UNKNOWN") && !t.is("DOCUMENT") && !t.is("NORMALIZED")
 				return 1 // no field can stand here
 			}
+			q.strange = true // SQLite compares with IS
 		}
 	}
 	if q.sign(i-1, ".") {
@@ -1313,6 +1315,7 @@ func (q *query) name(i int) int {
 		c.i += 2
 	}
 	parts := q.toks[i:c.i]
+	q.strange = q.strange || q.r.dialect == "" && c.peek().kind == text // a type, or a field and its name
 	if c.at(0, ".") && c.at(1, "*") {
 		q.refs = append(q.refs, queryRef{kind: starRef, scope: f.scope, how: "read", parts: parts, at: c.ahead(1)})
 		return c.i + 2 - i
@@ -1347,8 +1350,8 @@ func (q *query) name(i int) int {
 		ref.kind, ref.arms = resultRef, f.arms
 	case inFrame && f.clause == inSet && f.left:
 		ref.kind, ref.how = targetRef, "write"
-		if len(parts) > 1 || q.r.dialect == MySQL && f.verb == "UPDATE" {
-			ref.kind = fieldRef // UPDATE a JOIN b SET b.x = 1
+		if len(parts) > 1 || f.verb == "UPDATE" && len(q.scopes[f.scope].sources) > 1 {
+			ref.kind, ref.field = fieldRef, true // UPDATE a JOIN b SET b.x = 1
 		}
 	case f.kind == expression && f.clause == inSet && f.call == "VALUES":
 		ref.kind = targetRef // MySQL: what was to be put into the field
@@ -1524,6 +1527,8 @@ func (a *answers) lostWord(t token) {
 	switch {
 	case t.kind == word && valueWords[q.r.dialect][strings.ToUpper(t.text)]:
 		return
+	case q.r.dialect == "" && (t.in(valueWords[Postgres]) || t.in(valueWords[MySQL])):
+		q.strange = true
 	case a.maybeText(t):
 		if q.r.dialect == "" {
 			q.doubt(t)
@@ -1793,12 +1798,18 @@ func (a *answers) plain(ref queryRef, name string, last token) {
 	case named && !f.unsure:
 		// SQLite knows them in WHERE too, but only those of the query itself,
 		// and in ON not every time.
-		if !(own && (dialect != "" || sc.outputs[name])) && !(dialect == SQLite && sc.outputs[name] && !ref.listed && ref.how != "join") {
+		switch {
+		case own && (dialect != "" || sc.outputs[name]):
+		case dialect == "":
+			q.strange = true
+			q.doubt(last)
+		case !(dialect == SQLite && sc.outputs[name] && !ref.listed && ref.how != "join"):
 			q.doubt(last)
 		}
 	case len(owners) > 0:
 		a.lookAt(owners, name, last)
 	case f.result:
+		q.strange = q.strange || dialect == ""
 		q.doubt(last)
 	default:
 		if table, _, ok := a.source(ref.scope, name); ok && dialect != SQLite && dialect != MySQL {
@@ -1806,6 +1817,7 @@ func (a *answers) plain(ref queryRef, name string, last token) {
 				a.use(table, "*", "read", last)
 			}
 			if dialect == "" {
+				q.strange = true
 				q.doubt(last)
 			}
 			return
@@ -1814,6 +1826,11 @@ func (a *answers) plain(ref queryRef, name string, last token) {
 			if !sure || f.sources > 1 || q.open {
 				q.doubt(last)
 			}
+			q.strange = q.strange || !sure
+			return
+		}
+		if ref.field {
+			a.lost("", last)
 			return
 		}
 		a.lostWord(last)
