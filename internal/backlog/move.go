@@ -22,6 +22,9 @@ var (
 	// ErrLeftBehind: the tasks have moved and the setting is saved, but old
 	// files, named in the error, are still in the old place.
 	ErrLeftBehind = errors.New("moved, but old files are left")
+	// ErrNotSaved: save gave no error, but the setting still names another
+	// folder (another layer of the settings may hold it). Nothing was moved.
+	ErrNotSaved = errors.New("the place of the tasks is not changed by the setting that was saved")
 )
 
 // CheckDir tells whether a project's tasks may be kept in dir and gives the
@@ -94,7 +97,9 @@ func CheckDir(root, dir string) (string, error) {
 	if real == "." {
 		return refuse("is the project itself")
 	}
-	if why := protected(real); why != "" && !local {
+	// The one place of our own that is allowed is LocalDir itself, not what a
+	// link of that name leads to.
+	if why := protected(real); why != "" && !(local && fsutil.CanonicalPath(real) == LocalDir) {
 		return refuse(why)
 	}
 	return clean, nil
@@ -134,7 +139,7 @@ func SuggestDir(root string) string {
 		if _, err := CheckDir(root, dir); err != nil {
 			continue
 		}
-		s := Open(Options{Root: root, Dir: dir})
+		s := Open(Options{Root: root}) // reads the folder alone, and needs no memory
 		f, err := s.scan(context.Background(), s.path(dir))
 		if err == nil && f.foreign == 0 && len(f.problems) == 0 {
 			return dir
@@ -147,18 +152,19 @@ func SuggestDir(root string) string {
 // any moment they are all where the saved setting says. Foreign files stay.
 // A name that is taken in the new place is fs.ErrExist, before anything is
 // copied; an error of save leaves everything as it was. After ErrLeftBehind
-// the move is made. save runs under the store's lock: it must not
-// change tasks, and a List in it waits its time out first.
+// the move is made.
+//
+// save runs under the store's locks: it must not change tasks, and a List in it
+// waits its time out first. After it Options.Dir has to answer with the new
+// place, or the copies are taken back (ErrNotSaved). A Move that has waited for
+// another one goes on from where that one has put the tasks: the last choice
+// holds, and the tasks are with it.
 func (s *Store) Move(to string, save func() error) (moved int, err error) {
 	to, err = CheckDir(s.root, to)
 	if err != nil {
 		return 0, err
 	}
-	from, err := s.folder()
-	if err != nil {
-		return 0, err
-	}
-	_, unlock, err := s.lock()
+	_, from, unlock, err := s.lock()
 	if err != nil {
 		return 0, err
 	}
@@ -178,10 +184,11 @@ func (s *Store) Move(to string, save func() error) (moved int, err error) {
 		undo()
 		return 0, err
 	}
-	s.mu.Lock()
-	s.dir = to
-	s.mu.Unlock()
-	return copied, removeOld(s.root, from, files)
+	if saved, err := s.folder(); err != nil || saved != target {
+		undo()
+		return 0, errors.Join(ErrNotSaved, err)
+	}
+	return copied, s.removeOld(from, files)
 }
 
 // toMove is what goes from one folder to the other; nothing, when they are one
@@ -214,22 +221,24 @@ func (s *Store) toMove(from, target string) ([]file, error) {
 	return f.ours, nil
 }
 
-// isCopy reports a file a move that was cut short has left.
+// isCopy reports a file a move that was cut short has left: a copy, or an empty
+// file under the very name (see create).
 func (s *Store) isCopy(dir string, e fs.DirEntry, of file) bool {
-	if e.Name() != of.name {
+	if e.Name() != of.name || !e.Type().IsRegular() {
 		return false
 	}
-	got, err := s.read(dir, e)
-	return err == nil && bytes.Equal(got.data, of.data)
+	got, err := s.readFile(context.Background(), filepath.Join(dir, e.Name()))
+	return err == nil && (len(got) == 0 || bytes.Equal(got, of.data))
 }
 
 // copyTo puts the files into dir, those already there left as they are. undo
 // takes back what this call made, and nothing else.
 func (s *Store) copyTo(dir string, files []file) (n int, undo func(), err error) {
-	var made, folders []string
+	var folders []string
+	var made []file
 	undo = func() {
-		for _, p := range made {
-			_ = os.Remove(p)
+		for _, f := range made {
+			_ = s.removeSame(filepath.Join(dir, f.name), f.data)
 		}
 		for _, p := range folders { // the deepest first; one with something in it stays
 			_ = os.Remove(p)
@@ -246,35 +255,48 @@ func (s *Store) copyTo(dir string, files []file) (n int, undo func(), err error)
 	}
 	for _, f := range files {
 		p := filepath.Join(dir, f.name)
-		err := s.create(p, f.data)
+		err := s.create(p, f.data, f.mode)
 		if errors.Is(err, fs.ErrExist) {
 			// toMove has found it to be the same file; somebody else's would
 			// have appeared since.
-			if there, readErr := fsutil.ReadInWorkspace(s.root, p); readErr == nil && bytes.Equal(there, f.data) {
+			there, readErr := s.readFile(context.Background(), p)
+			if readErr == nil && bytes.Equal(there, f.data) {
 				n++
 				continue
+			}
+			if readErr == nil && len(there) == 0 {
+				err = s.write(p, f.data)
 			}
 		}
 		if err != nil {
 			return 0, undo, err
 		}
-		made = append(made, p)
+		made = append(made, f)
 		n++
 	}
 	return n, undo, nil
 }
 
-func removeOld(root, dir string, files []file) error {
+// removeSame removes a file that still holds data; whatever was written into it
+// since is somebody's work.
+func (s *Store) removeSame(path string, data []byte) error {
+	now, err := s.readFile(context.Background(), path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(now, data) {
+		return errors.New("written to meanwhile")
+	}
+	return os.Remove(path)
+}
+
+func (s *Store) removeOld(dir string, files []file) error {
 	var left []string
 	for _, f := range files {
-		p := filepath.Join(dir, f.name)
-		data, err := fsutil.ReadInWorkspace(root, p)
-		if err == nil && bytes.Equal(data, f.data) {
-			err = os.Remove(p)
-		} else if err == nil {
-			err = errors.New("written to meanwhile")
-		}
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := s.removeSame(filepath.Join(dir, f.name), f.data); err != nil {
 			left = append(left, f.name)
 		}
 	}

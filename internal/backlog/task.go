@@ -55,7 +55,11 @@ type Entry struct {
 
 // Task is what a file says.
 type Task struct {
-	ID, Title, Text string
+	ID, Title string
+	// Text is the description as the file has it, for editing: with whatever
+	// control characters somebody has put there. ShownText is for showing, to a
+	// person and to a model; the fields of one line are clean already.
+	Text            string
 	State           State
 	Paths           []string
 	From            string
@@ -64,6 +68,17 @@ type Task struct {
 	Log             []Entry // the oldest first
 	Hash            string  // fsutil.ComputeSHA256 of the file's bytes
 	Broken          string  // why the file is for reading only, or ""
+}
+
+// ShownText is Text without what moves a cursor or turns the order of letters
+// around: a description must read the way it is written.
+func (t Task) ShownText() string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		return shownRune(r)
+	}, strings.ReplaceAll(t.Text, "\r\n", "\n"))
 }
 
 // Row is a task and what the store knows of it.
@@ -131,15 +146,26 @@ func asciiUpper(s string) string {
 }
 
 // oneLine is s as a field of one line takes it: line breaks (YAML knows more
-// of them than \n) and control characters become spaces.
+// of them than \n) and control characters become spaces, and the characters
+// that turn the order of letters around go.
 func oneLine(s string) string {
 	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\r\n", " ")
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+		if r == '\u2028' || r == '\u2029' {
 			return ' '
 		}
-		return r
+		return shownRune(r)
 	}, s))
+}
+
+func shownRune(r rune) rune {
+	switch {
+	case unicode.IsControl(r):
+		return ' '
+	case r >= '\u202A' && r <= '\u202E', r >= '\u2066' && r <= '\u2069':
+		return -1
+	}
+	return r
 }
 
 // langOf is the language a new file's headings take: that of its title.

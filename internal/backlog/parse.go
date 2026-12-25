@@ -70,8 +70,12 @@ type document struct {
 	sections []section
 	items    []span // where task.Items are, by index
 	log      []span // where task.Log is, by index
+	fenced   []bool // by line: code between fences, the fences included
 	task     Task
 }
+
+// unmarshal is a variable so that a test can count what is asked of it.
+var unmarshal = yaml.Unmarshal
 
 const utf8BOM = "\uFEFF"
 
@@ -114,6 +118,12 @@ func isRule(text string) bool { return strings.TrimRight(text, " \t") == "---" }
 // read finds everything an edit needs. The file is ours when its header has an
 // id; whether it is the right one, Parse decides.
 func read(data []byte) (*document, error) {
+	// Of a file over the limit only the owner is asked, and the beginning of it
+	// tells: work must not grow with a file that is not ours to shorten.
+	tooLarge := len(data) > MaxFile
+	if tooLarge {
+		data = data[:MaxFile]
+	}
 	s, hasBOM := strings.CutPrefix(string(data), utf8BOM)
 	d := &document{lines: splitLines(s), eol: "\n", front: -1, fields: map[string]field{}}
 	if hasBOM {
@@ -143,8 +153,8 @@ func read(data []byte) (*document, error) {
 			}
 		}
 	}
-	headErr := ErrTooLarge // of such a file only the owner is asked
-	if len(data) <= MaxFile {
+	headErr := ErrTooLarge
+	if !tooLarge {
 		headErr = d.readHeader()
 	}
 	if headErr != nil {
@@ -155,7 +165,7 @@ func read(data []byte) (*document, error) {
 	if d.task.ID == "" {
 		return nil, ErrForeign
 	}
-	if len(data) > MaxFile {
+	if tooLarge {
 		return nil, ErrTooLarge
 	}
 	d.task.Hash = fsutil.ComputeSHA256(data)
@@ -183,7 +193,7 @@ func (d *document) readHeader() error {
 		b.WriteString("\n")
 	}
 	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(b.String()), &doc); err != nil {
+	if err := unmarshal([]byte(b.String()), &doc); err != nil {
 		return err
 	}
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
@@ -206,11 +216,20 @@ func (d *document) readHeader() error {
 	fields := map[string]field{}
 	for i := 0; i < len(pairs); i += 2 {
 		start, end := starts[i/2], starts[i/2+1]
-		// A comment above the next key is about that key.
-		for end > start+1 && (d.lines[end-1].blank() || strings.HasPrefix(strings.TrimSpace(d.lines[end-1].text), "#")) {
+		k := pairs[i]
+		// A comment above the next key is about that key. In a folded or literal
+		// value a line that is set in is text, whatever it begins with.
+		block := pairs[i+1].Style&(yaml.FoldedStyle|yaml.LiteralStyle) != 0
+		for end > start+1 {
+			text := d.lines[end-1].text
+			if !block {
+				text = strings.TrimSpace(text)
+			}
+			if !d.lines[end-1].blank() && !strings.HasPrefix(text, "#") {
+				break
+			}
 			end--
 		}
-		k := pairs[i]
 		if _, twice := fields[k.Value]; twice {
 			return fmt.Errorf("the key %q is there twice", k.Value)
 		}
@@ -305,17 +324,19 @@ func (d *document) readHeaderLoosely() {
 	}
 	var t Task
 	to := t.scalars()
+	tried := map[string]bool{} // each key once: a hostile file can repeat one a hundred thousand times
 	for _, l := range d.lines[:end] {
 		if m := rawIDRe.FindStringSubmatch(l.text); m != nil && t.ID == "" {
 			t.ID = m[1]
 			continue
 		}
 		key, _, ok := strings.Cut(l.text, ":")
-		if !ok || key == "id" || to[key] == nil || *to[key] != "" {
+		if !ok || key == "id" || to[key] == nil || tried[key] {
 			continue
 		}
+		tried[key] = true
 		var one map[string]yaml.Node
-		if yaml.Unmarshal([]byte(l.text), &one) != nil {
+		if unmarshal([]byte(l.text), &one) != nil {
 			continue
 		}
 		n := one[key]
@@ -390,6 +411,7 @@ func (d *document) readBody() {
 	fenced := make([]bool, first, len(d.lines))
 	body, _ := fencedLines(d.lines[first:])
 	fenced = append(fenced, body...)
+	d.fenced = fenced
 
 	open := -1 // the section the line is in
 	for i := first; i < len(d.lines); i++ {
@@ -475,14 +497,31 @@ func indented(text string) bool {
 	return strings.HasPrefix(text, "  ") || strings.HasPrefix(text, "\t") || strings.HasPrefix(text, " \t")
 }
 
-// listItem is the line at with all that hangs on it: the lines set in below.
+// goesOn reports a line that is written without being set in and still belongs to
+// the paragraph above it, as Markdown has it: text right below text.
+func (d *document) goesOn(at int) bool {
+	l := d.lines[at]
+	if l.blank() || d.lines[at-1].blank() || d.fenced[at] || d.fenced[at-1] || listRe.MatchString(l.text) || headingRe.MatchString(l.text) {
+		return false
+	}
+	text := strings.TrimSpace(l.text)
+	if strings.HasPrefix(text, ">") {
+		return false
+	}
+	// A rule, or the underline of a heading: nothing but signs of one kind.
+	signs := strings.Join(strings.Fields(text), "")
+	return strings.Trim(signs, signs[:1]) != "" || !strings.Contains("*-_=", signs[:1])
+}
+
+// listItem is the line at with all that hangs on it: the lines set in below and
+// those its text goes on in.
 func (d *document) listItem(at, limit int) span {
 	end := at + 1
 	for i := at + 1; i < limit; i++ {
 		if d.lines[i].blank() {
 			continue
 		}
-		if !indented(d.lines[i].text) {
+		if !indented(d.lines[i].text) && !d.goesOn(i) {
 			break
 		}
 		end = i + 1
@@ -493,12 +532,8 @@ func (d *document) listItem(at, limit int) span {
 // wrapped is the text of a list line with the lines it was wrapped onto.
 func (d *document) wrapped(text string, at, limit int) string {
 	parts := []string{oneLine(text)}
-	for i := at + 1; i < limit; i++ {
-		l := d.lines[i]
-		if l.blank() || !indented(l.text) || listRe.MatchString(l.text) || fenceRe.MatchString(l.text) {
-			break
-		}
-		parts = append(parts, oneLine(l.text))
+	for i := at + 1; i < limit && d.goesOn(i); i++ {
+		parts = append(parts, oneLine(d.lines[i].text))
 	}
 	return strings.TrimSpace(strings.Join(parts, " "))
 }

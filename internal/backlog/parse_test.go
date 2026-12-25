@@ -173,6 +173,21 @@ func TestParse_BrokenHeader(t *testing.T) {
 	}
 }
 
+// What reorders or hides text is not shown; the file keeps it.
+func TestParse_TextForShowing(t *testing.T) {
+	data := []byte("---\nid: ORC-12\ntitle: \"a\\u202Eb\\u2066c\\e d\"\n---\none\x1b[2J\x00 \u202etwo\rthree\tfour\nfive\n")
+	got := mustParse(t, data)
+	if got.Title != "abc  d" {
+		t.Errorf("title %q", got.Title)
+	}
+	if got.Text != "one\x1b[2J\x00 \u202etwo\rthree\tfour\nfive" {
+		t.Errorf("Text is for editing and stays: %q", got.Text)
+	}
+	if shown := got.ShownText(); shown != "one [2J  two three\tfour\nfive" {
+		t.Errorf("ShownText = %q", shown)
+	}
+}
+
 func TestIDs(t *testing.T) {
 	for id, want := range map[string]bool{
 		"ORC-1": true, "ORC-999999": true, "A2-7": true, "ABCDEFGHIJ-1": true,

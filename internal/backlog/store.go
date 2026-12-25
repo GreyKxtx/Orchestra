@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,26 +24,44 @@ import (
 // where they stay when they are only for this computer.
 const LocalDir = ".orchestra/tasks"
 
-// Options are the project and its settings. An empty Dir is LocalDir; an empty
-// Prefix is worked out (Store.Prefix).
-type Options struct{ Root, Dir, Prefix string }
+// Options are the project and its settings.
+type Options struct {
+	Root string
+	// Dir answers with backlog.dir as it is saved now, on the disk and not in
+	// the settings a window read when it opened; "" is LocalDir, and so is a nil
+	// Dir. The store asks it under its lock, before every reading and every
+	// change: another window may have moved the tasks a moment ago, and what
+	// went by the old answer would work on a folder they have left. It must not
+	// call the store.
+	Dir func() (string, error)
+	// Prefix of the settings; an empty one is worked out (Store.Prefix).
+	Prefix string
+	// Memory is the full path of the file with what this computer remembers of
+	// the project's tasks (memory). It must be the user's own, one for a
+	// project, and outside of the project: a file in there comes with a clone,
+	// and would vouch for tasks nobody here has looked at. Without it every
+	// method is ErrNoMemory.
+	Memory string
+}
+
+// ErrNoMemory: Options.Memory is not a full path.
+var ErrNoMemory = errors.New("the backlog store was not told where its memory is")
 
 // Store keeps the tasks of one project. Several stores, in several processes,
 // may work on one project: every change is made under a lock on what is in the
-// file at that moment. Reading leaves nothing on the disk.
+// file at that moment. Reading leaves nothing on the disk. The locks are told
+// in memory.go.
 type Store struct {
-	root, prefix string
-
-	mu  sync.Mutex
-	dir string // guarded by mu: Move changes it
+	root, prefix, memory string
+	dir                  func() (string, error)
 }
 
 // Open does not touch the disk. A Dir that CheckDir refuses is the error of
 // every method.
 func Open(o Options) *Store {
-	s := &Store{root: o.Root, dir: o.Dir, prefix: asciiUpper(strings.TrimSpace(o.Prefix))}
-	if s.dir == "" {
-		s.dir = LocalDir
+	s := &Store{root: o.Root, dir: o.Dir, memory: o.Memory, prefix: asciiUpper(strings.TrimSpace(o.Prefix))}
+	if s.dir == nil {
+		s.dir = func() (string, error) { return LocalDir, nil }
 	}
 	return s
 }
@@ -65,36 +84,39 @@ const (
 )
 
 func (s *Store) List(ctx context.Context) (Listing, error) {
-	dir, err := s.folder()
+	var out Listing
+	err := s.reading(ctx, func(dir string) error {
+		f, err := s.scan(ctx, dir)
+		if err != nil {
+			return err
+		}
+		out = Listing{Foreign: f.foreign, Problems: f.problems}
+		mem, _ := s.loadMemory() // unreadable, it is as good as none: every task asks to be looked at
+		for _, t := range f.ours {
+			out.Tasks = append(out.Tasks, row(t.task, mem))
+		}
+		return nil
+	})
 	if err != nil {
 		return Listing{}, err
-	}
-	defer s.settle()()
-	f, err := s.scan(ctx, dir)
-	if err != nil {
-		return Listing{}, err
-	}
-	out := Listing{Foreign: f.foreign, Problems: f.problems}
-	mem, _ := s.loadMemory() // unreadable, it is as good as none: every task asks to be looked at
-	for _, t := range f.ours {
-		out.Tasks = append(out.Tasks, row(t.task, mem))
 	}
 	return out, nil
 }
 
 // Get returns fs.ErrNotExist for an id that has no file of ours.
 func (s *Store) Get(id string) (Row, error) {
-	dir, err := s.folder()
-	if err != nil {
-		return Row{}, err
-	}
-	defer s.settle()()
-	t, err := s.find(dir, id)
-	if err != nil {
-		return Row{}, err
-	}
-	mem, _ := s.loadMemory()
-	return row(t.task, mem), nil
+	var out Row
+	ctx := context.Background()
+	err := s.reading(ctx, func(dir string) error {
+		t, err := s.find(ctx, dir, id)
+		if err != nil {
+			return err
+		}
+		mem, _ := s.loadMemory()
+		out = row(t.task, mem)
+		return nil
+	})
+	return out, err
 }
 
 // Add writes a new task. The number is the store's to give, whatever ID says;
@@ -114,11 +136,7 @@ func (s *Store) Add(t Task) (Row, error) {
 	if err != nil {
 		return Row{}, err
 	}
-	dir, err := s.folder()
-	if err != nil {
-		return Row{}, err
-	}
-	mem, unlock, err := s.lock()
+	mem, dir, unlock, err := s.lock()
 	if err != nil {
 		return Row{}, err
 	}
@@ -140,7 +158,7 @@ func (s *Store) Add(t Task) (Row, error) {
 	}
 	for {
 		if n++; n > maxNumber {
-			return Row{}, fmt.Errorf("%w: there are no numbers left after %s-%d", ErrInvalid, prefix, maxNumber)
+			return Row{}, fmt.Errorf("%w: there are no numbers left after %s-%d; another prefix in the settings begins anew", ErrInvalid, prefix, maxNumber)
 		}
 		t.ID = prefix + "-" + strconv.Itoa(n)
 		data := New(t, langOf(t.Title))
@@ -155,18 +173,23 @@ func (s *Store) Add(t Task) (Row, error) {
 		// looks accepted that was not.
 		mem.used(t.ID)
 		mem.Seen[t.ID] = made.Hash
-		if key := importKey(t.From); key != "" && !slices.Contains(mem.Imported, key) {
-			mem.Imported = append(mem.Imported, key)
-		}
 		if err := s.saveMemory(mem); err != nil {
 			return Row{}, err
 		}
-		err = s.create(filepath.Join(dir, t.ID+".md"), data)
+		err = s.create(filepath.Join(dir, t.ID+".md"), data, newMode)
 		if errors.Is(err, fs.ErrExist) {
 			continue // made by somebody who does not know of the lock
 		}
 		if err != nil {
+			// The number stays used; that the save fails too changes nothing.
+			delete(mem.Seen, t.ID)
+			_ = s.saveMemory(mem)
 			return Row{}, err
+		}
+		// Only now: a task that was not made has taken nothing from a document.
+		// Not saved, the key is still in the task, and Delete records it.
+		if mem.imported(t.From) {
+			_ = s.saveMemory(mem)
 		}
 		return Row{Task: made}, nil
 	}
@@ -190,11 +213,7 @@ func (s *Store) Seen(id, hash string) error {
 }
 
 func (s *Store) change(id, hash string, edit func([]byte) ([]byte, error), accepted bool) (Row, error) {
-	dir, err := s.folder()
-	if err != nil {
-		return Row{}, err
-	}
-	mem, unlock, err := s.lock()
+	mem, dir, unlock, err := s.lock()
 	if err != nil {
 		return Row{}, err
 	}
@@ -233,11 +252,7 @@ func (s *Store) change(id, hash string, edit func([]byte) ([]byte, error), accep
 
 // Delete removes the task's file. Its number is not given out again.
 func (s *Store) Delete(id, hash string) error {
-	dir, err := s.folder()
-	if err != nil {
-		return err
-	}
-	mem, unlock, err := s.lock()
+	mem, dir, unlock, err := s.lock()
 	if err != nil {
 		return err
 	}
@@ -248,29 +263,37 @@ func (s *Store) Delete(id, hash string) error {
 	}
 	// The file may have come with a pull, and then the number is news here.
 	mem.used(id)
+	before := mem.clone()
+	mem.imported(f.task.From)
 	delete(mem.Seen, id)
-	if err := s.saveMemory(mem); err != nil {
-		return err
-	}
 	path := filepath.Join(dir, f.name)
 	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
 		return err
 	}
-	return os.Remove(path)
+	if err := s.saveMemory(mem); err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		_ = s.saveMemory(before)
+		return err
+	}
+	return nil
 }
 
 // Prefix is the one the next task gets: that of the settings, or the one most
 // tasks here have, or one made of the project's name.
 func (s *Store) Prefix() (string, error) {
-	dir, err := s.folder()
-	if err != nil {
-		return "", err
-	}
-	f, err := s.scan(context.Background(), dir)
-	if err != nil {
-		return "", err
-	}
-	return s.prefixAmong(f)
+	var out string
+	ctx := context.Background()
+	err := s.reading(ctx, func(dir string) error {
+		f, err := s.scan(ctx, dir)
+		if err != nil {
+			return err
+		}
+		out, err = s.prefixAmong(f)
+		return err
+	})
+	return out, err
 }
 
 func (s *Store) prefixAmong(f folder) (string, error) {
@@ -349,6 +372,7 @@ type file struct {
 	name string
 	data []byte
 	task Task
+	mode fs.FileMode
 }
 
 // folder is what is in the folder of tasks.
@@ -359,13 +383,18 @@ type folder struct {
 	problems []Problem
 }
 
-// folder is the absolute path of the tasks, checked anew each time: a link may
-// have taken the place of what was there when the store was opened.
+// folder is the absolute path of the tasks, asked and checked anew each time:
+// another window may have moved them, and a link may have taken the place of
+// what was there. An answer from before the lock is worth nothing under it.
 func (s *Store) folder() (string, error) {
-	s.mu.Lock()
-	dir := s.dir
-	s.mu.Unlock()
-	dir, err := CheckDir(s.root, dir)
+	dir, err := s.dir()
+	if err != nil {
+		return "", err
+	}
+	if dir == "" {
+		dir = LocalDir
+	}
+	dir, err = CheckDir(s.root, dir)
 	if err != nil {
 		return "", err
 	}
@@ -389,7 +418,7 @@ func (s *Store) scan(ctx context.Context, dir string) (folder, error) {
 	for range min(readers, len(entries)) {
 		wg.Go(func() {
 			for i := int(next.Add(1)) - 1; i < len(entries) && ctx.Err() == nil; i = int(next.Add(1)) - 1 {
-				files[i], errs[i] = s.read(dir, entries[i])
+				files[i], errs[i] = s.read(ctx, dir, entries[i])
 			}
 		})
 	}
@@ -430,36 +459,76 @@ func (s *Store) scan(ctx context.Context, dir string) (folder, error) {
 
 // read reads one entry of the folder. Only a plain file is ours: a link would
 // be replaced by the first edit, and what it leads to is somebody else's.
-func (s *Store) read(dir string, e fs.DirEntry) (file, error) {
+func (s *Store) read(ctx context.Context, dir string, e fs.DirEntry) (file, error) {
 	if !IsTaskFileName(e.Name()) || !e.Type().IsRegular() {
 		return file{}, ErrForeign
 	}
-	data, err := s.readFile(filepath.Join(dir, e.Name()))
+	data, err := s.readFile(ctx, filepath.Join(dir, e.Name()))
 	if err != nil {
 		return file{}, err
 	}
+	if err := ctx.Err(); err != nil {
+		return file{}, err
+	}
 	t, err := Parse(e.Name(), data)
-	return file{e.Name(), data, t}, err
+	mode := newMode
+	if st, err := e.Info(); err == nil {
+		mode = st.Mode().Perm()
+	}
+	return file{e.Name(), data, t, mode}, err
 }
 
-// readFile gives fs.ErrNotExist only for a file that is not there. On Windows
-// one that is being replaced cannot be opened for a moment, and
-// fsutil.ReadInWorkspace calls whatever it could not open missing.
-func (s *Store) readFile(path string) ([]byte, error) {
+// readFile gives fs.ErrNotExist only for a file that is not there; on Windows
+// one that is being replaced cannot be opened for a moment. Of a file over
+// MaxFile it gives the beginning and one byte more than the limit: enough for
+// Parse to tell whose it is and to refuse it, whatever its size.
+func (s *Store) readFile(ctx context.Context, path string) ([]byte, error) {
+	return readPatiently(ctx, path, func() ([]byte, error) { return s.readHead(path) })
+}
+
+func readPatiently(ctx context.Context, path string, read func() ([]byte, error)) ([]byte, error) {
 	var err error
 	for attempt := range readAttempts {
 		if attempt > 0 {
 			time.Sleep(readPause)
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		var data []byte
-		if data, err = fsutil.ReadInWorkspace(s.root, path); err == nil {
+		if data, err = read(); err == nil {
 			return data, nil
 		}
 		if _, gone := os.Lstat(path); errors.Is(gone, fs.ErrNotExist) {
 			return nil, gone
 		}
 	}
-	return nil, fmt.Errorf("%s cannot be read: %v", filepath.Base(path), err)
+	if errors.Is(err, fs.ErrNotExist) { // though it is there; nobody is to take it for missing
+		return nil, fmt.Errorf("%s cannot be read: %v", filepath.Base(path), err)
+	}
+	return nil, fmt.Errorf("%s cannot be read: %w", filepath.Base(path), err)
+}
+
+// readHead is fsutil.ReadInWorkspace with an end: the path, its links resolved,
+// must lead inside the project.
+func (s *Store) readHead(path string) ([]byte, error) {
+	root, err := filepath.Abs(s.root)
+	if err != nil {
+		return nil, err
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return nil, err
+	}
+	abs, _, err := fsutil.ResolveInWorkspace(root, path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, MaxFile+1))
 }
 
 const (
@@ -470,7 +539,7 @@ const (
 
 // find goes by the names that are in the folder: where letters differ in case,
 // asking for ORC-12.md would find orc-12.md on one system and not on another.
-func (s *Store) find(dir, id string) (file, error) {
+func (s *Store) find(ctx context.Context, dir, id string) (file, error) {
 	none := fmt.Errorf("backlog task %q: %w", id, fs.ErrNotExist)
 	if !ValidID(id) {
 		return file{}, none
@@ -486,7 +555,7 @@ func (s *Store) find(dir, id string) (file, error) {
 		if idOfFile(e.Name()) != id {
 			continue
 		}
-		t, err := s.read(dir, e)
+		t, err := s.read(ctx, dir, e)
 		if errors.Is(err, ErrForeign) || errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -496,7 +565,7 @@ func (s *Store) find(dir, id string) (file, error) {
 }
 
 func (s *Store) findForChange(dir, id, hash string) (file, error) {
-	f, err := s.find(dir, id)
+	f, err := s.find(context.Background(), dir, id)
 	if err != nil {
 		return f, err
 	}
@@ -509,30 +578,58 @@ func (s *Store) findForChange(dir, id, hash string) (file, error) {
 	return f, nil
 }
 
+const newMode fs.FileMode = 0o644
+
+// write replaces a file that is there and leaves it the mode its owner gave it.
 func (s *Store) write(path string, data []byte) error {
 	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
 		return err
 	}
-	return fsutil.AtomicWriteFile(path, data, 0o644)
+	return fsutil.AtomicWriteFile(path, data, modeOf(path))
 }
 
-// create writes a file that is not there yet, or gives fs.ErrExist. The name
-// is taken first, because the atomic write would replace whatever has it.
-func (s *Store) create(path string, data []byte) error {
+func modeOf(path string) fs.FileMode {
+	if st, err := os.Stat(path); err == nil {
+		return st.Mode().Perm()
+	}
+	return newMode
+}
+
+// linkFile is a variable so that a test can be a disk without hard links.
+var linkFile = os.Link
+
+// create makes a file that is not there yet, or gives fs.ErrExist. The name
+// appears with the whole file under it: a link, unlike a renaming, does not
+// replace what has the name. Where a disk has no links the name is taken first,
+// and a stop right then leaves an empty file (see Move).
+func (s *Store) create(path string, data []byte, mode fs.FileMode) error {
 	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if _, err := os.Lstat(path); err == nil {
+		return &fs.PathError{Op: "create", Path: filepath.Base(path), Err: fs.ErrExist}
+	}
+	whole := path + ".tmp-" + strconv.Itoa(os.Getpid())
+	if err := fsutil.AtomicWriteFile(whole, data, mode); err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(whole) }()
+	err := linkFile(whole, path)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := s.write(path, data); err != nil {
+	if err := fsutil.AtomicWriteFile(path, data, mode); err != nil {
 		_ = os.Remove(path)
 		return err
 	}

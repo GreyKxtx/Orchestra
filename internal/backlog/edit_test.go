@@ -353,3 +353,43 @@ func TestNew_ParsesBack(t *testing.T) {
 		t.Errorf("checkTask: %+v, %v", checked, err)
 	}
 }
+
+// An item wrapped without being set in is one item: nothing goes between its
+// lines, and all of them go with it.
+func TestApply_ItemWrappedWithoutIndent(t *testing.T) {
+	const head = "---\nid: ORC-12\n---\n## Done when\n"
+	const item = "- [ ] first part\nof the same item\n"
+	for _, below := range []string{"", "\nA paragraph.\n", "- plain\n", "### Heading\n", "```\ncode\n```\n", "> quote\n", "***\n", "- [x] next\nof it\n"} {
+		data := []byte(head + item + below)
+		if got := mustParse(t, data).Items[0].Text; got != "first part of the same item" {
+			t.Errorf("before %q: %q", below, got)
+		}
+		out, err := Apply(data, Edit{RemoveItem: &ItemEdit{0, "first part of the same item"}})
+		if err != nil || string(out) != head+below {
+			t.Errorf("removed before %q: %q, %v", below, out, err)
+		}
+		if below != "" {
+			continue
+		}
+		out, err = Apply(data, Edit{AddItem: &ItemEdit{Text: "new"}})
+		if err != nil || string(out) != head+item+"- [ ] new\n" {
+			t.Errorf("added: %q, %v", out, err)
+		}
+	}
+}
+
+func TestApply_FoldedTitleWithAHash(t *testing.T) {
+	data := []byte("---\nid: ORC-12\ntitle: >\n  a\n  # hash\n\n# about the state\nstate: todo\n---\n")
+	if got := mustParse(t, data).Title; got != "a # hash" {
+		t.Fatalf("title %q", got)
+	}
+	out, err := Apply(data, Edit{Title: ptr("b")})
+	if want := "---\nid: ORC-12\ntitle: b\n\n# about the state\nstate: todo\n---\n"; err != nil || string(out) != want {
+		t.Errorf("%q, %v", out, err)
+	}
+	data = []byte("---\nid: ORC-12\ntitle: a\n  # a note\nstate: todo\n---\n")
+	out, err = Apply(data, Edit{Title: ptr("b")})
+	if want := strings.Replace(string(data), "title: a", "title: b", 1); err != nil || string(out) != want {
+		t.Errorf("a note under a plain title: %q, %v", out, err)
+	}
+}
