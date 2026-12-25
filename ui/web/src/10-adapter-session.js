@@ -514,6 +514,8 @@
     // An open menu is about the project that is leaving.
     composerMenus?.close();
     currentProjectId = projectId;
+    // Before anything is drawn or read: which turn is this chat's has changed.
+    postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
     setActiveConn(conn);
@@ -852,7 +854,7 @@
     const conn = connFor(projectId);
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
-    browserAgentSet({
+    browserAgentSet(projectId, {
       drive: msg.allowBrowser === true && msg.allowBrowserDrive === true,
       eval: msg.allowBrowser === true && msg.allowBrowserEval === true,
     });

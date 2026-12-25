@@ -1139,10 +1139,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         }
         case "cancelTurn": {
           const sid = msg.sessionId || this.openChat();
-          this.clearSendQueue(sid);
-          if (this.turnSessionId && this.turnSessionId !== sid) {
-            return; // another chat's turn is stopped only by its name
+          // Another chat's turn is stopped only by its name, and only while it
+          // runs. With none of ours running, the open chat's may still go on in
+          // the core.
+          if (this.turnSessionId !== sid && (this.turnSessionId || msg.sessionId)) {
+            return;
           }
+          this.returnQueued(sid);
           this.turnStopped = true;
           try {
             // The turn says that it was stopped as it ends (runSendTurn).
@@ -1379,6 +1382,20 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       this.post({ type: "error", message });
       this.post({ type: "status", status: "error", detail: message });
     }
+  }
+
+  /** What waited behind a stopped turn goes back into the field it was typed in. */
+  private returnQueued(sessionId: string): void {
+    const waiting = this.sendQueue.filter((q) => q.sessionId === sessionId);
+    if (waiting.length === 0) {
+      return;
+    }
+    this.clearSendQueue(sessionId);
+    this.tell(sessionId, {
+      type: "restoreDraft",
+      text: waiting.map((q) => q.text).filter(Boolean).join("\n\n"),
+      files: waiting.flatMap((q) => q.files ?? []),
+    });
   }
 
   /** Drop what waits to be sent in one chat; the other chats' messages stay. */

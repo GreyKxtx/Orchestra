@@ -123,12 +123,18 @@ test("access lowered while a turn runs in another chat names that chat, stops it
   assert.equal(held(), undefined);
 });
 
-test("access lowered while a turn runs in another project names it, stops it and goes to it", async () => {
-  const b = loadBundle({ dom: true, search: "?project=A" });
+/** Project A on screen and connected; B is known to the window. */
+const twoProjects = async (opts) => {
+  const b = loadBundle({ dom: true, search: "?project=A", ...opts });
   b.setFetchResponder(() => ({ projects: ["A", "B"].map((id) => ({ id, path: "/" + id, name: "proj-" + id, state: "ready", error: "", opened_at: 1 })) }));
   await tick();
   await handshakeFor(b, "A");
   await chosen(b);
+  return b;
+};
+
+test("access lowered while a turn runs in another project names it, stops it and goes to it", async () => {
+  const b = await twoProjects();
   await openBackground(b, "B");
   full(b);
   const turn = await type(b, "go");
@@ -186,4 +192,42 @@ test("in this window's own browser view, acting and script end with the switch",
   item(b, "browser").click();
   await settled();
   assert.match(byClass(menu(b), "cp-held")[0].textContent, /browser access it had/);
+});
+
+test("in a project that is still connecting, another project's turn is not called this one", async () => {
+  const b = await twoProjects();
+  full(b);
+  await type(b, "go");
+  item(b, "ask").click();
+  await settled();
+  assert.equal(b.elementById("access-label").textContent, "Still full access");
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await settled();
+  assert.equal(b.elementById("access-label").textContent, "Ask");
+  item(b, "ask");
+  assert.match(byClass(menu(b), "cp-held")[0].textContent, /proj-A.*will finish with full access/);
+});
+
+test("script allowed for a turn in one project is not given back to an older turn in another", async () => {
+  const b = await twoProjects({ tauri: { core: { invoke: async () => null } } });
+  await openBackground(b, "B");
+  let id = 900;
+  /** The core of a project asks for script; what this window answers. */
+  const script = async (project) => {
+    b.deliverTo(project, { jsonrpc: "2.0", id: ++id, method: "browser/call", params: { op: "eval", params: { expression: "1" } } });
+    await settled();
+    return JSON.stringify(b.sent.find((m) => m.id === id && !m.method && m.url.includes("project=" + project)));
+  };
+  item(b, "eval").click();
+  await type(b, "go");
+  assert.doesNotMatch(await script("A"), /may not run script/);
+  item(b, "eval").click();
+  assert.match(await script("A"), /may not run script/);
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await settled();
+  await chosen(b);
+  item(b, "eval").click();
+  assert.equal((await type(b, "here too")).params.allow_browser_eval, true);
+  assert.doesNotMatch(await script("B"), /may not run script/);
+  assert.match(await script("A"), /may not run script/);
 });

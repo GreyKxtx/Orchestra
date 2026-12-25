@@ -107,7 +107,7 @@
         // has open. No overlay and no waiting on the person: the permission
         // was given when the turn was sent, and the panel answers or refuses.
         const conn = connFor(projectId);
-        void browserPanelOp(String(params.op || ""), params.params || {})
+        void browserPanelOp(String(params.op || ""), params.params || {}, projectId)
           .then((result) => conn.reply(msg.id, result || {}))
           .catch((err) => conn.reply(msg.id, { error: String((err && err.message) || err) }));
         return;

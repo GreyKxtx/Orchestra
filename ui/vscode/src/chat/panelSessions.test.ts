@@ -546,3 +546,40 @@ test("waiting messages of different modes are turns of their own, in the order t
   }
   assert.deepEqual(seen, [["build", "b1"], ["plan", "p1"], ["build", "b2"]]);
 });
+
+test("Stop on another chat's turn gives its waiting messages back to that chat, and a late press takes nothing", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  await h.click({ type: "send", text: "then test it" });
+  await h.click({ type: "send", text: "and document it" });
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "send", text: "a question for b" });
+  const cancels = () => h.calls.filter((c) => c.method === "session.cancel").length;
+  h.calls.length = h.shown.length = 0;
+
+  // Its turn is not the one that runs: the line was drawn before.
+  await h.click({ type: "cancelTurn", sessionId: "b" });
+  assert.equal(cancels(), 0);
+  assert.deepEqual(h.only("restoreDraft", "queueUpdate"), [], "a late press touched what waits");
+
+  await h.click({ type: "cancelTurn", sessionId: "a" });
+  assert.equal(h.last("session.cancel").params.session_id, "a");
+  assert.deepEqual(h.only("restoreDraft"), [], "the other chat's words are in this one's field");
+  turn.reject("cancelled");
+  await h.settle();
+  assert.equal(h.last("session.message").params.content, "a question for b");
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.deepEqual(h.only("restoreDraft").map((m) => m.text), ["then test it\n\nand document it"]);
+
+  // Nothing runs in it any more, and then nowhere.
+  const stale = async () => {
+    h.calls.length = 0;
+    await h.click({ type: "cancelTurn", sessionId: "a" });
+    assert.equal(cancels(), 0);
+  };
+  const last = h.last("session.message");
+  await stale();
+  last.resolve({});
+  await h.settle();
+  await stale();
+});
