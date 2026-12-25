@@ -27,6 +27,19 @@ func LockFile(path string) (release func(), err error) {
 	return lockHeld(path, mu, os.O_RDWR|os.O_CREATE, lockOS)
 }
 
+// ProjectLockPath is the lock file of the project in root: whoever changes
+// files of the project for Orchestra holds it, the applier of edits first.
+func ProjectLockPath(root string) string {
+	return filepath.Join(root, ".orchestra", "apply.lock")
+}
+
+// LockProject is LockFile on ProjectLockPath. Like any LockFile it is not taken
+// twice by one caller. Who needs another lock as well takes that one first and
+// this one last.
+func LockProject(root string) (release func(), err error) {
+	return LockFile(ProjectLockPath(root))
+}
+
 // ErrLocked: the lock is held, by this process or another.
 var ErrLocked = errors.New("locked")
 

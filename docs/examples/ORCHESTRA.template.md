@@ -1,46 +1,41 @@
-# ORCHESTRA.md — project context for the agent
+<!-- orchestra:project-doc v1 -->
 
-Edit this file for your repo. Orchestra injects it into every agent turn (`<project_memory>`).
+## About
+
+A server that keeps a team's notes and a web page to read and edit them. It runs on one machine, for a few dozen people. It is not a public service: there is no sign-up.
 
 ## Stack
 
-- Language / runtime:{{LANGUAGES}}
-- Build / test:
-- LLM notes (num_ctx, prefer edit vs patches):
+- Go 1.26, SQLite in one file
+- TypeScript, Node 22, npm: the page in `web/`
+- No framework on either side
 
-## Navigation (CKG-first — saves context)
+## Architecture
 
-Use the **narrowest** tool first:
+- `cmd/notes` starts the server and reads the settings, nothing more.
+- `internal/api` turns requests into calls; it holds no rules of its own.
+- `internal/notes` holds the rules: who may read, how versions are kept.
+- `internal/store` is the only package that knows SQL.
+- `web/` is built into the program; it talks to `internal/api` alone.
 
-1. **grep** — exact symbol/string, exhaustive match list
-2. **glob** — file name patterns
-3. **symbols** — definitions by name
-4. **explore(package)** — package overview, no code bodies
-5. **explore(Type.Method)** — one symbol + callers/callees + code
-6. **read** — only when preparing a patch (need `file_hash`)
-7. **semantic_search** — when grep fails (concept, not name)
+A call goes one way: api, notes, store.
 
-**Never** read whole `.go` files for orientation — use `explore`.
+## Commands
 
-## Editing strategy (automatic for local models)
+- Dev: `go run ./cmd/notes`
+- Tests: `go test ./...`, `npm --prefix web run test`
+- Check: `go vet ./...`, `npm --prefix web run lint`
+- Demo: `go run ./cmd/notes -demo`
+- Prod: `./deploy.sh` (ask first)
 
-You do **not** choose a CLI flag for this — the agent picks the path:
+## Code rules
 
-- **Default (small tasks):** `edit` / `write` tools → finish with `{"patches":[]}`
-- **Rare (multi-file atomic):** `read` → `file_hash` → `final.patches`
-- Never do both for the same change (StaleContent)
+- An error says what was being done: `fmt.Errorf("save note: %w", err)`.
+- A change of the database is a new file in `internal/store/migrations`; old ones are never edited.
+- A test talks to a real database in a temporary folder, not to a fake.
+- No new dependency without a word about it first.
 
-Local / Qwen / Llama family prompts enforce edit-first automatically (`prompt_family: local`).
+## Decisions
 
-
-## Memory
-
-- Durable project facts: `memory_write` scope **project**
-- This session only: `memory_write` scope **session** (symbol + file + line after root cause)
-- Large memory on disk: **memory_read** layer `repo` or `session`
-
-## Conventions
-
-- Tests:
-- Lint:
-- Commit style:
+- 2026-03-02: SQLite, not a server database. One machine is enough, and a copy of the file is a backup.
+- 2026-04-15: every version of a note is kept. People asked to undo a week-old edit.

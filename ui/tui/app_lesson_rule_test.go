@@ -1,8 +1,12 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/protocol/jsonrpc"
 	"github.com/orchestra/orchestra/ui/tui/rpcclient"
 	"github.com/orchestra/orchestra/ui/tui/view"
 )
@@ -76,5 +80,79 @@ func TestRespondRuleSuggestion_NoSuggestionIsANoop(t *testing.T) {
 	}
 	if len(f.ruleSuggestionAnswers) != 0 {
 		t.Errorf("must not call the RPC with no pending suggestion, got %+v", f.ruleSuggestionAnswers)
+	}
+}
+
+// answerRule answers a suggestion and hands the core's reply to the app. Until
+// the reply nothing may be said of the rule.
+func answerRule(t *testing.T, accept bool, coreErr error) (toast, notice string) {
+	t.Helper()
+	a, f := testCoreApp(t)
+	f.ruleSuggestionErr = coreErr
+	a.showRuleSuggestion(&rpcclient.RuleSuggestion{File: "src/App.jsx", RuleLine: "read first"})
+	before := len(a.session.Messages)
+
+	cmd := a.respondRuleSuggestion(accept)
+	if a.toastText != "" || len(a.session.Messages) != before {
+		t.Fatalf("said before the core answered: %q, %+v", a.toastText, a.session.Messages[before:])
+	}
+	a.Update(cmd())
+	for _, m := range a.session.Messages[before:] {
+		notice += m.Text
+	}
+	return a.toastText, notice
+}
+
+func TestRuleAnswer_AddedIsSaidOnceTheCoreAnswered(t *testing.T) {
+	// The answer names no file: the rule may be in AGENTS.md or another.
+	if toast, notice := answerRule(t, true, nil); toast != "правило добавлено" || notice != "" {
+		t.Errorf("toast %q, notice %q", toast, notice)
+	}
+	if toast, notice := answerRule(t, false, nil); toast != "пропущено" || notice != "" {
+		t.Errorf("declined: toast %q, notice %q", toast, notice)
+	}
+}
+
+func TestRuleAnswer_AFullTopicIsShownInTheCoresWords(t *testing.T) {
+	const sentence = `the rule does not fit into "Code rules": with it the topic takes 412 tokens of 400.`
+	toast, notice := answerRule(t, true, fmt.Errorf("call: %w", &jsonrpc.RPCError{
+		Code: -32602, Message: sentence, Data: map[string]any{"topic": "rules", "tokens": 412, "limit": 400},
+	}))
+	if toast != "" || notice != "правило не добавлено: "+sentence {
+		t.Errorf("toast %q, notice %q", toast, notice)
+	}
+}
+
+// What the core fails on inside is said with its cause, not as "Internal error".
+func TestRuleAnswer_AnInternalFailureNamesItsCause(t *testing.T) {
+	_, notice := answerRule(t, true, &jsonrpc.RPCError{
+		Code: -32603, Message: "Internal error", Data: map[string]any{"error": "no space left"},
+	})
+	if notice != "правило не добавлено: no space left" {
+		t.Errorf("notice %q", notice)
+	}
+}
+
+// With no answer the rule may have been written or not.
+func TestRuleAnswer_ALostConnectionIsNotAnAnswer(t *testing.T) {
+	toast, notice := answerRule(t, true, errors.New("connection closed"))
+	if toast != "" || !strings.Contains(notice, "неизвестно, добавлено ли правило") || !strings.Contains(notice, "connection closed") {
+		t.Errorf("toast %q, notice %q", toast, notice)
+	}
+	if _, notice := answerRule(t, false, errors.New("connection closed")); !strings.Contains(notice, "connection closed") || strings.Contains(notice, "добавлено") {
+		t.Errorf("declined: notice %q", notice)
+	}
+}
+
+func TestRuleAnswer_WithoutACoreNothingIsSaidToBeAdded(t *testing.T) {
+	a := testChromeApp(t)
+	a.rpc = nil
+	a.showRuleSuggestion(&rpcclient.RuleSuggestion{File: "src/App.jsx", RuleLine: "read first"})
+	before := len(a.session.Messages)
+	if cmd := a.respondRuleSuggestion(true); cmd != nil {
+		a.Update(cmd())
+	}
+	if a.toastText != "" || len(a.session.Messages) != before+1 || !strings.Contains(a.session.Messages[before].Text, "правило не добавлено") {
+		t.Errorf("toast %q, messages %+v", a.toastText, a.session.Messages[before:])
 	}
 }
