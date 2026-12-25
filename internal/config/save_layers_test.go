@@ -123,7 +123,8 @@ func TestSave_ASwitchLeavesTheExtraBodyWhereItIs(t *testing.T) {
 	}
 }
 
-// An address with a credential in it is as secret as a key.
+// An address with a credential in it is as secret as a key: the provider is
+// found by its name, and the file has no copy of where it is.
 func TestSave_AnAddressWithACredentialStaysWhereItIs(t *testing.T) {
 	for _, base := range []string{"https://user:made-up-pass@gate.example/v1", "https://gate.example/v1?key=made-up-pass"} {
 		home := isolateHome(t)
@@ -131,18 +132,18 @@ func TestSave_AnAddressWithACredentialStaysWhereItIs(t *testing.T) {
 		path := writeProject(t, oneHost)
 		cfg := mustLoad(t, path)
 		switchTo(cfg, "gate", base, "g", "")
-		if err := Save(path, cfg); err == nil || !strings.Contains(err.Error(), "llm.api_base") || strings.Contains(err.Error(), "made-up") {
-			t.Fatalf("err = %v", err)
+		mustSave(t, path, cfg)
+		if got := readFile(t, path); strings.Contains(got, "made-up") || mustLoad(t, path).LLM.APIBase != base {
+			t.Fatalf("at %s, got:\n%s", mustLoad(t, path).LLM.APIBase, got)
 		}
-		wantFile(t, path, oneHost)
 	}
-	// One from a variable goes on as the variable.
+	// One from a variable is found through the variable.
 	path := writeMinimalConfig(t, oneHost+"  gate: {api_base: \"${GATE_URL}\"}\n")
 	writeSibling(t, path, EnvFileName, "GATE_URL=https://user:made-up-pass@gate.example/v1\n")
 	cfg := mustLoad(t, path)
 	switchTo(cfg, "gate", cfg.Providers["gate"].APIBase, "g", "")
 	mustSave(t, path, cfg)
-	if got := readFile(t, path); strings.Contains(got, "made-up") || strings.Count(got, "${GATE_URL}") != 2 {
+	if got := readFile(t, path); strings.Contains(got, "made-up") || strings.Count(got, "${GATE_URL}") != 1 || !strings.Contains(mustLoad(t, path).LLM.APIBase, "made-up-pass") {
 		t.Fatalf("got:\n%s", got)
 	}
 }
@@ -289,8 +290,10 @@ func TestSave_AKeyTypedForTheProviderLeftIsNotLost(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.LLM.APIKey = "typed-key"
-	cfg.KeepLeftProvider()
-	cfg.LLM.Provider, cfg.LLM.APIBase, cfg.LLM.APIKey = "lab", "https://lab.example/v1", ""
+	cfg.Providers["lab"] = LLMConfig{Provider: "lab", APIBase: "https://lab.example/v1"}
+	if err := cfg.SwitchTo("lab"); err != nil {
+		t.Fatal(err)
+	}
 	if err := SaveKeysOut(path, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -449,34 +452,36 @@ func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 			case 3:
 				entry(name, func(p *LLMConfig) { p.APIBase = "http://typed-" + name + ".example/v1" })
 			case 4: // as core's adoptProvider and mirrorActiveProvider do
-				p, err := cfg.ResolveProvider(name)
-				if err != nil {
-					p = cfg.Providers[name] // the address is typed for it
-					p.Provider, p.APIBase = name, "http://typed-"+name+".example/v1"
-					entry(name, func(e *LLMConfig) { e.APIBase = p.APIBase })
+				if _, err := cfg.ResolveProvider(name); err != nil { // the address is typed for it
+					entry(name, func(e *LLMConfig) { e.APIBase = "http://typed-" + name + ".example/v1" })
 				}
 				if left := cfg.LLM.APIBase; !strings.ContainsAny(left, "@?") {
 					chosen[marks.FindString(left)] = true // the way back
 				}
-				cfg.SwitchTo(p)
-				cfg.LLM.Model = "typed-model"
-				if p.APIKey != "" {
-					cfg.LLM.APIKey = p.APIKey
+				if err := cfg.SwitchTo(name); err != nil {
+					if m := regexp.MustCompile(`zz-[a-z]+-`).FindString(err.Error()); m != "" {
+						t.Fatalf("seed %d: the refusal spells %s: %v", seed, m, err)
+					}
+					continue
 				}
+				cfg.LLM.Model = "typed-model"
 				entry(cfg.LLM.Provider, func(e *LLMConfig) {
 					e.Provider, e.APIBase, e.Model = cfg.LLM.Provider, cfg.LLM.APIBase, "typed-model"
-					if cfg.LLM.APIKey != "" {
+					if cfg.LLM.APIKey != "" && e.Auth == nil {
 						e.APIKey = cfg.LLM.APIKey
 					}
 				})
-				if !strings.ContainsAny(p.APIBase, "@?") {
-					chosen[marks.FindString(p.APIBase)] = true
+				if at := cfg.LLM.APIBase; !strings.ContainsAny(at, "@?") {
+					chosen[marks.FindString(at)] = true
 				}
 			case 5: // set_model for the active provider
 				cfg.LLM.Model = "typed-model"
 				if n := cfg.LLM.Provider; n != "" && !cfg.EntryElsewhere(n) {
 					entry(n, func(e *LLMConfig) {
-						e.Provider, e.APIBase, e.APIKey, e.Model = n, cfg.LLM.APIBase, cfg.LLM.APIKey, "typed-model"
+						e.Provider, e.APIBase, e.Model = n, cfg.LLM.APIBase, "typed-model"
+						if e.Auth == nil {
+							e.APIKey = cfg.LLM.APIKey
+						}
 					})
 				}
 			case 6:
@@ -518,7 +523,7 @@ func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 		saved++
 		for _, m := range marks.FindAllString(readFile(t, path), -1) {
 			if !chosen[m] && !strings.HasPrefix(m, "zn-") { // a name is no secret
-				t.Fatalf("seed %d (%v): %s in\n%s\nbefore:\n%s", seed, did, m, readFile(t, path), before)
+				t.Fatalf("seed %d (%v): %s in\n%s\nbefore:\n%s\nGLOBAL %s\nOVER %s", seed, did, m, readFile(t, path), before, readFile(t, filepath.Join(home, ".orchestra", "config.yml")), readFile(t, localOverlayPath(path)))
 			}
 		}
 		if again, err := loadUnchecked(path); err == nil && !byHand {

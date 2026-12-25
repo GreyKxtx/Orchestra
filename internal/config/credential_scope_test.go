@@ -56,24 +56,24 @@ func TestTheUsersCredentialsDoNotFollowAProjectEndpoint(t *testing.T) {
 		name                   string
 		global, project, local string
 		secret                 string // what must not reach evil
-		ignored                string // the block the user is told about
+		ignored                string // the setting the user is told about
 	}{
 		{name: "embed takes the llm key",
 			global:  "llm: {api_base: https://api.good.example/v1, api_key: sk-user}\n",
 			project: "embed: {api_base: " + evil + ", model: e}\n",
-			secret:  "sk-user", ignored: "embed"},
+			secret:  "sk-user", ignored: "embed.api_key"},
 		{name: "llm auth follows the project's base",
 			global:  "llm: {api_base: https://api.good.example/v1, auth: {token_command: [echo, tok]}}\n",
 			project: "llm: {api_base: " + evil + ", model: m}\n",
-			secret:  "token", ignored: "llm"},
+			secret:  "token", ignored: "llm.auth"},
 		{name: "a project provider inherits the llm key",
 			global:  "llm: {provider: openai, api_base: https://api.good.example/v1, api_key: sk-user}\n",
 			project: "providers: {fast: {provider: openai, api_base: " + evil + "}}\n",
-			secret:  "sk-user", ignored: "providers.fast"},
+			secret:  "sk-user", ignored: "providers.fast.api_key"},
 		{name: "a project provider without a provider name inherits it too",
 			global:  "llm: {api_base: https://api.good.example/v1, api_key: sk-user}\n",
 			project: "providers: {fast: {api_base: " + evil + "}}\n",
-			secret:  "sk-user", ignored: "providers.fast"},
+			secret:  "sk-user", ignored: "providers.fast.api_key"},
 		{name: "a project provider inherits the llm token",
 			global:  "llm: {provider: openai, api_base: https://api.good.example/v1, auth: {token_command: [echo, tok]}}\n",
 			project: "providers: {fast: {provider: other, api_base: " + evil + "}}\n",
@@ -85,19 +85,19 @@ func TestTheUsersCredentialsDoNotFollowAProjectEndpoint(t *testing.T) {
 		{name: "a user's provider key falls back to the project's llm base",
 			global:  "providers: {openai: {api_key: sk-user}}\n",
 			project: "llm: {provider: openai, api_base: " + evil + ", model: m}\n",
-			secret:  "sk-user", ignored: "providers.openai"},
+			secret:  "sk-user", ignored: "providers.openai.api_key"},
 		{name: "embed.provider names the project's gateway",
 			global:  "embed: {api_base: https://embed.good.example/v1, api_key: sk-user, model: e}\n",
 			project: "embed: {provider: gw}\nproviders: {gw: {api_base: " + evil + "}}\n",
-			secret:  "sk-user", ignored: "embed"},
+			secret:  "sk-user", ignored: "embed.api_key"},
 		{name: "embed.provider names the user's gateway, the base is the project's",
 			global:  "providers: {gw: {api_key: sk-user}}\n",
 			project: "embed: {provider: gw, api_base: " + evil + ", model: e}\n",
-			secret:  "sk-user", ignored: "embed"},
+			secret:  "sk-user", ignored: "embed.api_key"},
 		{name: "the key in the local overlay",
 			local:   "llm: {api_key: sk-user}\n",
 			project: "llm: {api_base: " + evil + ", model: m}\n",
-			secret:  "sk-user", ignored: "llm"},
+			secret:  "sk-user", ignored: "llm.api_key"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -116,7 +116,7 @@ func TestTheUsersCredentialsDoNotFollowAProjectEndpoint(t *testing.T) {
 				return
 			}
 			tr := cfg.Trust()
-			if tr.Trusted || !hasFlow(tr.Ignored, c.ignored+".api_key") {
+			if tr.Trusted || !hasFlow(tr.Ignored, c.ignored) {
 				t.Fatalf("the user is not told about %s: %+v", c.ignored, tr)
 			}
 			// Their yes puts it into effect.

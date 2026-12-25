@@ -61,14 +61,20 @@ func (c *ProjectConfig) entryBase(name string) string {
 
 // sameHolder reports whether a key stored for one provider and address and a
 // key for the other are one credential in turn: rotated, not joined.
+//
+// A provider is its name: two of them at one address have a key each. The
+// address decides only where one of the two has no name.
 func sameHolder(providerA, baseA, providerB, baseB string) bool {
 	a, b := strings.TrimSpace(providerA), strings.TrimSpace(providerB)
-	return (a != "" && strings.EqualFold(a, b)) || (baseA != "" && baseA == baseB)
+	if a != "" && b != "" {
+		return strings.EqualFold(a, b)
+	}
+	return baseA != "" && baseA == baseB
 }
 
 // userKey is a key spelled out in one of the user's own files, with the
-// address those files send it to.
-type userKey struct{ field, value, base string }
+// provider and the address those files send it to.
+type userKey struct{ field, value, provider, base string }
 
 // noteUserKeys records the keys the user's own files spell out. A ${VAR}
 // reference is no secret and is left to envRefs.
@@ -95,21 +101,13 @@ func (c *ProjectConfig) noteUserKeys(l configLayers) error {
 		if len(keys) == 0 {
 			continue
 		}
-		blocks := map[string]any{}
-		for _, layer := range owner.layers {
-			for _, k := range []string{"llm", "embed", "providers"} {
-				if v, ok := layer[k]; ok {
-					blocks = deepMergeMaps(blocks, map[string]any{k: cloneValue(v)})
-				}
-			}
-		}
-		own, err := markedConfig(blocks)
+		own, err := markedConfig(owner.layers...)
 		if err != nil {
 			return err
 		}
 		_ = own.eachKeyField(func(f keyField) error {
 			if key := keys[f.name]; key != "" && !strings.Contains(key, "${") {
-				c.userKeys = append(c.userKeys, userKey{f.name, key, f.base})
+				c.userKeys = append(c.userKeys, userKey{f.name, key, f.provider, f.base})
 			}
 			return nil
 		})
@@ -128,7 +126,7 @@ func (c *ProjectConfig) inheritedKey(f keyField) (yes, own bool) {
 		if u.field == f.name {
 			return true, true
 		}
-		if u.base != "" && u.base == f.base {
+		if u.base != "" && u.base == f.base && sameHolder(u.provider, u.base, f.provider, f.base) {
 			yes = true
 		}
 	}
@@ -164,13 +162,20 @@ func (c *ProjectConfig) takeKeysForAddress() {
 		}
 		found := map[string]bool{}
 		for _, u := range c.userKeys {
-			if u.base == f.base {
+			if u.base == f.base && sameHolder(u.provider, u.base, f.provider, f.base) {
 				found[u.value] = true
 			}
 		}
 		if f.name == "llm.api_key" {
 			for name, p := range c.Providers {
 				if strings.TrimSpace(p.APIKey) == "" || c.entryBase(name) != f.base {
+					continue
+				}
+				called := p.Provider
+				if strings.TrimSpace(called) == "" {
+					called = name
+				}
+				if !sameHolder(name, f.base, f.provider, f.base) && !sameHolder(called, f.base, f.provider, f.base) {
 					continue
 				}
 				if strings.EqualFold(name, strings.TrimSpace(f.provider)) {
@@ -306,6 +311,12 @@ func (c *ProjectConfig) storeKey(f keyField) (string, error) {
 	if err := UpsertEnvVar(c.envFileDir(), name, key); err != nil {
 		return "", err
 	}
+	for field, ref := range c.envRefs { // one variable has one value
+		if ref.literal == "${"+name+"}" {
+			ref.resolved = *f.value
+			c.envRefs[field] = ref
+		}
+	}
 	c.noteEnvRef(f, "${"+name+"}", *f.value)
 	return name, nil
 }
@@ -364,13 +375,6 @@ func (c *ProjectConfig) variableFree(name string, f keyField) bool {
 		return nil
 	})
 	return free
-}
-
-// AnotherService reports whether next is neither the provider nor the address
-// of cur: the credentials cur holds are then not next's.
-func AnotherService(cur, next LLMConfig) bool {
-	return !strings.EqualFold(strings.TrimSpace(cur.Provider), strings.TrimSpace(next.Provider)) &&
-		scopedBase(cur.APIBase, cur.Provider) != scopedBase(next.APIBase, next.Provider)
 }
 
 // SaveKeysOut is Save with the API keys moved to .orchestra.env first

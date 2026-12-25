@@ -31,17 +31,11 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 	cfg := e.cfg
 
 	provider := strings.TrimSpace(params.Provider)
-	chosen, err := providerLLM(cfg, provider)
-	if err != nil {
+	if err := adoptProvider(cfg, provider); err != nil {
 		return nil, err
 	}
-	chosen.Model = model
-	c.rebuildClient(ctx, e, chosen)
-
 	cfg.LLM.Model = model
-	if provider != "" {
-		adoptProvider(cfg, chosen)
-	}
+	c.rebuildClient(ctx, e, cfg.LLM)
 	mirrorActiveProvider(cfg)
 
 	persisted, err := e.commit(params.Persist == nil || *params.Persist)
@@ -57,20 +51,6 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 	}, nil
 }
 
-// providerLLM is the llm: a named provider stands for; the active one for "".
-func providerLLM(cfg *config.ProjectConfig, provider string) (config.LLMConfig, error) {
-	if provider == "" {
-		return cfg.LLM, nil
-	}
-	resolved, err := cfg.ResolveProvider(provider)
-	if err != nil {
-		return config.LLMConfig{}, protocol.NewError(protocol.InvalidLLMOutput, "unknown provider or one without an address: "+err.Error(), map[string]any{
-			"provider": provider,
-		})
-	}
-	return resolved, nil
-}
-
 // rebuildClient builds the client of l for the edit to publish. The whole
 // stack, as the core first built it: a bare NewClient here dropped the request
 // log, the fallback provider and the router for the rest of the process after
@@ -84,12 +64,20 @@ func (c *Core) rebuildClient(ctx context.Context, e *configEdit, l config.LLMCon
 	e.client = client
 }
 
-// adoptProvider makes chosen's provider the active one, with the values it has
-// of its own.
-func adoptProvider(cfg *config.ProjectConfig, chosen config.LLMConfig) {
-	cfg.SwitchTo(chosen)
-	if strings.TrimSpace(chosen.APIKey) != "" {
-		cfg.LLM.APIKey = chosen.APIKey
+// adoptProvider makes the named provider the active one, with the values it has
+// of its own; "" and the one that is active change nothing.
+func adoptProvider(cfg *config.ProjectConfig, provider string) error {
+	if provider == "" || strings.EqualFold(provider, strings.TrimSpace(cfg.LLM.Provider)) {
+		return nil
+	}
+	chosen, err := cfg.ResolveProvider(provider)
+	if err == nil {
+		err = cfg.SwitchTo(provider)
+	}
+	if err != nil {
+		return protocol.NewError(protocol.InvalidLLMOutput, "unknown provider or one without an address: "+err.Error(), map[string]any{
+			"provider": provider,
+		})
 	}
 	// A hosted provider without values of its own gets none: the ones
 	// llm: holds are the local model's it is replacing.
@@ -107,6 +95,7 @@ func adoptProvider(cfg *config.ProjectConfig, chosen config.LLMConfig) {
 	if chosen.TimeoutS > 0 {
 		cfg.LLM.TimeoutS = chosen.TimeoutS
 	}
+	return nil
 }
 
 // mirrorActiveProvider keeps the providers map telling the same of the active
@@ -119,7 +108,7 @@ func mirrorActiveProvider(cfg *config.ProjectConfig) {
 	pc := providerEntry(cfg, key)
 	pc.Model = cfg.LLM.Model
 	pc.APIBase = cfg.LLM.APIBase
-	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" {
+	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && pc.Auth == nil { // a key of llm is none of a sign-in
 		pc.APIKey = k
 	}
 	cfg.Providers[key] = pc
@@ -268,19 +257,17 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	target := firstNonEmpty(params.Provider, active)
 
 	// The entry of the provider in use may be for another address than the one
-	// llm has: what is typed without an address is for llm then.
-	inEntry := target != "" && (params.APIBase != "" || !strings.EqualFold(target, active) || !cfg.EntryElsewhere(target) ||
+	// llm has: what is typed is for llm then.
+	inEntry := target != "" && (!strings.EqualFold(target, active) || !cfg.EntryElsewhere(target) ||
 		!configuresActive(cfg, target, active, params))
 	if inEntry {
 		configureProvider(cfg, target, params)
 	}
 	if configuresActive(cfg, target, active, params) {
-		next, err := configuredLLM(cfg, target, active, params)
-		if err != nil {
-			// The copy is not published: nothing to put back.
+		// Refused, the copy is not published: nothing to put back.
+		if err := configureActive(cfg, target, params); err != nil {
 			return nil, err
 		}
-		cfg.LLM = next
 		c.rebuildClient(ctx, e, cfg.LLM)
 		if inEntry {
 			mirrorConfigured(cfg, target)
@@ -351,31 +338,23 @@ func configuresActive(cfg *config.ProjectConfig, target, active string, params R
 	return strings.TrimSpace(cfg.LLM.Model) != "" && (params.Provider == "" || strings.EqualFold(target, active))
 }
 
-// configuredLLM is the llm: the request asks for. The key of the provider that
-// is left stays with it: it used to go to the next one when that had none.
-func configuredLLM(cfg *config.ProjectConfig, target, active string, params RuntimeConfigureLLMParams) (config.LLMConfig, error) {
-	next := cfg.LLM
-	if entry, ok := cfg.Providers[target]; ok && !(strings.EqualFold(target, active) && cfg.EntryElsewhere(target)) {
-		if !strings.EqualFold(target, active) && config.AnotherService(next, entry) {
-			cfg.SwitchTo(config.LLMConfig{Provider: target, APIBase: entry.APIBase, Auth: entry.Auth, TokenSource: entry.TokenSource})
-			next = cfg.LLM
-		}
-		next = mergeLLMFromProvider(entry, next)
+// configureActive makes llm: what the request asks for: the target with its own
+// bundle, and what the request says of it.
+func configureActive(cfg *config.ProjectConfig, target string, params RuntimeConfigureLLMParams) error {
+	if err := adoptProvider(cfg, target); err != nil {
+		return err
 	}
-	if params.Provider != "" {
-		next.Provider = target
-	}
-	tuneLLM(&next, params)
+	tuneLLM(&cfg.LLM, params)
 	if params.PromptFamily != nil {
-		next.PromptFamily = strings.TrimSpace(*params.PromptFamily)
+		cfg.LLM.PromptFamily = strings.TrimSpace(*params.PromptFamily)
 	}
-	if strings.TrimSpace(next.APIBase) == "" {
-		return next, protocol.NewError(protocol.InvalidLLMOutput, fmt.Sprintf("provider %q has no address: api_base is empty", next.Provider), nil)
+	if strings.TrimSpace(cfg.LLM.APIBase) == "" {
+		return protocol.NewError(protocol.InvalidLLMOutput, fmt.Sprintf("provider %q has no address: api_base is empty", cfg.LLM.Provider), nil)
 	}
-	if strings.TrimSpace(next.Model) == "" {
-		return next, protocol.NewError(protocol.InvalidLLMOutput, "model is empty", nil)
+	if strings.TrimSpace(cfg.LLM.Model) == "" {
+		return protocol.NewError(protocol.InvalidLLMOutput, "model is empty", nil)
 	}
-	return next, nil
+	return nil
 }
 
 // mirrorConfigured puts the active llm: into the provider's entry, the tuning
@@ -383,7 +362,7 @@ func configuredLLM(cfg *config.ProjectConfig, target, active string, params Runt
 func mirrorConfigured(cfg *config.ProjectConfig, target string) {
 	pc := providerEntry(cfg, target)
 	pc.APIBase = cfg.LLM.APIBase
-	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" {
+	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && pc.Auth == nil { // a key of llm is none of a sign-in
 		pc.APIKey = k
 	}
 	pc.Model = cfg.LLM.Model
@@ -394,32 +373,6 @@ func mirrorConfigured(cfg *config.ProjectConfig, target string) {
 		pc.TimeoutS = cfg.LLM.TimeoutS
 	}
 	cfg.Providers[target] = pc
-}
-
-func mergeLLMFromProvider(entry config.LLMConfig, base config.LLMConfig) config.LLMConfig {
-	out := base
-	if strings.TrimSpace(out.Provider) == "" {
-		out.Provider = entry.Provider
-	}
-	if strings.TrimSpace(out.APIBase) == "" && strings.TrimSpace(entry.APIBase) != "" {
-		out.APIBase = entry.APIBase
-	}
-	if strings.TrimSpace(out.APIKey) == "" && strings.TrimSpace(entry.APIKey) != "" {
-		out.APIKey = entry.APIKey
-	}
-	if strings.TrimSpace(out.Model) == "" && strings.TrimSpace(entry.Model) != "" {
-		out.Model = entry.Model
-	}
-	if out.MaxTokens <= 0 && entry.MaxTokens > 0 {
-		out.MaxTokens = entry.MaxTokens
-	}
-	if out.Temperature == 0 && entry.Temperature != 0 {
-		out.Temperature = entry.Temperature
-	}
-	if out.TimeoutS <= 0 && entry.TimeoutS > 0 {
-		out.TimeoutS = entry.TimeoutS
-	}
-	return out
 }
 
 func maskAPIKey(key string) string {

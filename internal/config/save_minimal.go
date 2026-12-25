@@ -61,7 +61,11 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	plan := savePlan{path: path, existing: existing, was: cfg.startOf(next), next: next, elsewhere: cfg.elsewhere}
+	was := cfg.startOf(next)
+	if next.unkept != nil && (was.unkept == nil || was.unkept.Error() != next.unkept.Error()) {
+		return nil, next.unkept
+	}
+	plan := savePlan{path: path, existing: existing, was: was, next: next, elsewhere: cfg.elsewhere}
 	// The project's file as the change found it: what it held is the project's
 	// own, everything else in was came from another layer.
 	if plan.own, err = decodeYAMLMap(cfg.fileText); err != nil {
@@ -146,24 +150,15 @@ func (s savePlan) sameHomeUnseen(data []byte, fields []string, why error) (bool,
 	if err != nil {
 		return false, err
 	}
+	now := mergeEndpoints(global, project, local)
 	for _, field := range fields {
 		if !s.next.writesKey(field) {
 			continue
 		}
+		block := blockPath(strings.TrimSuffix(field, ".api_key"))
 		for _, name := range []string{"provider", "api_base"} {
-			p := append(blockPath(strings.TrimSuffix(field, ".api_key")), name)
-			var now any = ""
-			for _, layer := range []map[string]any{local, project, global} {
-				if v, ok := getPath(layer, p); ok && v != nil {
-					now = v
-					break
-				}
-			}
-			want, _ := getPath(s.next.values, p)
-			if want == nil {
-				want = ""
-			}
-			if now != want && (name == "api_base" || now != "") {
+			is, want := textOf(blockMap(now, block), name), textOf(blockMap(s.next.merged, block), name)
+			if is != want && (name == "api_base" || is != "") {
 				return false, fmt.Errorf("config not saved: where the key of %s would go cannot be told until the files load: %w",
 					strings.TrimSuffix(field, ".api_key"), why)
 			}
@@ -363,7 +358,13 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	sayRemoved(base, want, global)
+	if was.provider != next.provider {
+		for _, p := range next.untrusted {
+			if len(p) == 2 && p[0] == "llm" && slices.Contains(bundleKeys, p[1]) {
+				return nil, fmt.Errorf("config not saved: %s of this workspace is not in effect until you trust it (orchestra trust), and would then be %s's: trust it or take the line out first", strings.Join(p, "."), next.provider)
+			}
+		}
+	}
 	// Settings an untrusted workspace's Load left out are the file's, except
 	// one the change took out (DropShellAllowed).
 	for _, p := range was.untrusted {
@@ -389,9 +390,9 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if name := ownedChange(base, want, local, want, nil); name == "llm.api_key" && was.provider() != next.provider() && was.provider() != "" {
+	if name := ownedChange(base, want, local, want, nil); name == "llm.api_key" && was.provider != next.provider && was.provider != "" {
 		return nil, fmt.Errorf("config not saved: %s in %s is the key of %s and would go to %s from now on: remove that line, or move it to providers.%s.api_key in the same file",
-			name, LocalOverlayName, was.provider(), next.provider(), was.provider())
+			name, LocalOverlayName, was.provider, next.provider, was.provider)
 	} else if name != "" {
 		return nil, fmt.Errorf("config not saved: %s is set in %s, which wins over %s: change it there", name, LocalOverlayName, filepath.Base(path))
 	}
@@ -423,12 +424,6 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 		}
 	}
 	return putChanges(path, existing, changes)
-}
-
-func (f *saveForm) provider() string {
-	name, _ := getPath(f.values, []string{"llm", "provider"})
-	s, _ := name.(string)
-	return strings.TrimSpace(s)
 }
 
 func putChanges(path string, existing []byte, changes []yamlChange) ([]byte, error) {

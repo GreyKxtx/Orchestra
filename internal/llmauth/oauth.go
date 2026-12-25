@@ -191,6 +191,15 @@ func TokenSourceFor(ctx context.Context, name string, oc llm.OAuthConfig) (func(
 		return nil, err
 	}
 
+	// A token of another client is another provider's, that was in use under
+	// this name before.
+	other := func(stored, configured string) bool {
+		return stored != "" && strings.TrimSpace(configured) != "" && stored != strings.TrimSpace(configured)
+	}
+	if other(tok.ClientID, oc.ClientID) || other(tok.TokenURL, oc.TokenURL) {
+		return nil, fmt.Errorf("provider %q: not authenticated, run: orchestra auth login %s", name, name)
+	}
+
 	conf := oauth2Config(oc, "")
 	newBase := func(t authstore.Token) oauth2.TokenSource { return conf.TokenSource(ctx, t.OAuth2Token()) }
 	ts := authstore.NewPersistingTokenSource(Namespace, name, newBase, tok)

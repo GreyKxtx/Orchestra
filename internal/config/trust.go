@@ -242,6 +242,15 @@ func (l configLayers) savedByUser(cfg *ProjectConfig) bool {
 	return err == nil && g.trust.Enforced && g.trust.Trusted
 }
 
+// brought are the addresses the workspace's files name and the user's does not.
+func (l configLayers) brought() map[string]bool {
+	out := addresses(l.project, l.local)
+	for base := range addresses(l.global) {
+		delete(out, base)
+	}
+	return out
+}
+
 // trustWithProject records the layers as trusted with the project file's
 // content replaced by data. It hashes what the save wrote and what was read
 // before it, never the disk again: a file that changes during the save is not
@@ -255,7 +264,7 @@ func (l configLayers) trustWithProject(data []byte) error {
 	if before, err := l.evaluateTrust(); err != nil {
 		return err
 	} else if before.trust.Hash == "" {
-		brought = l.addresses()
+		brought = l.brought()
 	}
 	m, err := parseLayer(filepath.Base(l.configPath), data)
 	if err != nil {
@@ -364,7 +373,7 @@ func (l configLayers) evaluateTrust() (trustGate, error) {
 		g.trust.Ignored = append(g.trust.Ignored, ignoredNames(layer, l.global)...)
 	}
 	for block := range scope.endpoints {
-		g.trust.Ignored = append(g.trust.Ignored, ignoredKeyName(block))
+		g.trust.Ignored = append(g.trust.Ignored, ignoredName(block, scope.settings[block]))
 	}
 	if len(l.mcpJSON) > 0 {
 		g.trust.Ignored = append(g.trust.Ignored, MCPJSONName)
@@ -523,13 +532,13 @@ func ignoredNames(m, global map[string]any) []string {
 		out = append(out, "permissions.rules (allow)")
 	}
 	for block := range endpointKeys(m, global) {
-		out = append(out, ignoredKeyName(block))
+		out = append(out, ignoredName(block, "api_key"))
 	}
 	return out
 }
 
-func ignoredKeyName(block string) string {
-	return block + ".api_key (the project chose where it goes)"
+func ignoredName(block, setting string) string {
+	return block + "." + setting + " (the project chose where it goes)"
 }
 
 // endpointKeys maps each endpoint block the layer puts at risk

@@ -129,3 +129,45 @@ func TestApplySettingsResult_ASwitchTakesNoKeyAlong(t *testing.T) {
 		t.Fatalf("llm.api_key = %q", cfg.LLM.APIKey)
 	}
 }
+
+// The first run of a project of somebody who has a provider of their own: the
+// one chosen here is another, and gets neither its key nor its extra_body.
+func TestOnboarding_TheUsersOwnKeyStaysWithItsProvider(t *testing.T) {
+	store, path := testStore(t)
+	global := config.GlobalConfigPath()
+	if err := os.MkdirAll(filepath.Dir(global), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(global, []byte("llm: {provider: openai, model: g, api_key: made-up-key, extra_body: {tok: made-up-token}}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("project_root: .\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ob := view.NewOnboardingView(80, 24)
+	for ob.SelectedProvider().Key != "vllm" {
+		before := ob.ProviderCursor
+		if ob.ProviderCursorDown(); ob.ProviderCursor == before {
+			t.Fatal("no vllm to choose")
+		}
+	}
+	ob.EndpointURL = "http://127.0.0.1:8/v1"
+	a := &App{cfg: Config{ConfigPath: path}, cfgStore: store, onboarding: ob}
+	m := a.saveOnboardingConfig()()
+	if _, ok := m.(onboardingDoneMsg); !ok {
+		t.Fatalf("%#v", m)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := cfg.LLM; l.Provider != "vllm" || l.APIBase != "http://127.0.0.1:8/v1" || l.APIKey != "" || l.ExtraBody["tok"] != nil {
+		t.Fatalf("%s at %s, key %q, %v", l.Provider, l.APIBase, l.APIKey, l.ExtraBody)
+	}
+	if p, _ := cfg.FindProvider("openai"); p.APIKey != "made-up-key" {
+		t.Fatalf("openai has the key %q", p.APIKey)
+	}
+	if yml, _ := os.ReadFile(path); strings.Contains(string(yml), "made-up") {
+		t.Fatalf("got:\n%s", yml)
+	}
+}

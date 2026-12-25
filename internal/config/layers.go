@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -75,6 +76,22 @@ func readLayers(configPath string) (configLayers, error) {
 		return l, fmt.Errorf("read %s: %w", MCPJSONName, err)
 	}
 	return l, nil
+}
+
+// endpointsInto puts the model settings of the layers into data, the merged
+// config: they are not merged key by key alone (mergeEndpoints).
+func (l configLayers) endpointsInto(data []byte, trusted bool) ([]byte, error) {
+	merged, err := decodeYAMLMap(data)
+	if err != nil {
+		return nil, err
+	}
+	project, local := cloneMap(l.project), cloneMap(l.local)
+	if !trusted {
+		stripUntrusted(project)
+		stripUntrusted(local)
+	}
+	maps.Copy(merged, mergeEndpoints(l.global, project, local))
+	return yaml.Marshal(merged)
 }
 
 func readLayer(path string) ([]byte, map[string]any, error) {

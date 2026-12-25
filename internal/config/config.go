@@ -654,18 +654,15 @@ type ProjectConfig struct {
 	fileText []byte
 	// elsewhere are the texts of the other layers it was loaded over.
 	elsewhere map[string]string
-	// usersLLM, borrowedBase and described are what borrow.go needs to tell
-	// a borrowed value: llm of the user's own file, the address and the model
-	// llm has from another layer, the providers some file has an entry for, and those
-	// only another layer has, without an address.
-	usersLLM                    map[string]any
-	borrowedBase, borrowedModel string
-	described                   map[string]bool
-	withoutPlace                map[string]bool
+	// layers are the files it was loaded over: a save asks what they give
+	// (save_view.go).
+	layers configLayers
 	// lentExtra and lentAuth are what llm has from the entry of its provider.
 	lentExtra map[string]any
 	lentAuth  *llmpkg.AuthConfig
-	savedAt   time.Time
+	// stand is the entry the provider in use has only because none says one.
+	stand   LLMConfig
+	savedAt time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
 	configDir string
@@ -757,7 +754,7 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if strings.TrimSpace(cfg.ToolChoice) == "" && strings.TrimSpace(c.LLM.ToolChoice) != "" {
 		cfg.ToolChoice = c.LLM.ToolChoice
 	}
-	if own := withoutEmpty(c.ownExtraBody()); len(cfg.ExtraBody) == 0 && len(own) > 0 && !c.extraHeld["providers."+name] {
+	if own := c.ownExtraBody(); len(cfg.ExtraBody) == 0 && len(own) > 0 && !c.extraHeld["providers."+name] {
 		cfg.ExtraBody = inheritedExtraBody(name, cfg, own)
 	}
 	return cfg, true
@@ -1070,8 +1067,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 
-	var lender ProjectConfig
-	if data, err = lender.lendUsersDefault(layers.global, data); err != nil {
+	if data, err = layers.endpointsInto(data, gate.trust.Trusted); err != nil {
 		return nil, err
 	}
 
@@ -1083,7 +1079,6 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 
-	cfg.usersLLM = lender.usersLLM
 	cfg.applyDefaults()
 	cfg.dropInitPlaceholder()
 	cfg.resolveProjectRoot(path)
@@ -1106,12 +1101,9 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	// Credentials named as ${VAR} resolve here, before Validate reads the
 	// endpoints and before llmauth attaches a token source to them.
 	cfg.configDir = filepath.Dir(path)
-	cfg.expandEnvRefs(cfg.configDir)
-	cfg.noteBorrowed(layers)
-	if err := cfg.noteUserKeys(layers); err != nil {
+	if err := cfg.settle(envLookup(cfg.configDir), func() error { return cfg.noteUserKeys(layers) }); err != nil {
 		return nil, err
 	}
-	cfg.takeKeysForAddress()
 
 	if gate.trust.Trusted && layers.mcpJSON != nil {
 		fromMCPJSON, err := parseMCPJSON(layers.mcpJSON)
@@ -1134,23 +1126,21 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	// keeps the sixth from being forgotten. LLMConfig travels by value and
 	// the function field copies with it, so every downstream resolution and
 	// every llm.NewClient call inherits it untouched.
-	if err := llmauth.Attach(context.Background(), "llm", &cfg.LLM); err != nil {
+	// A login is stored under the block it was made for. A block that has moved
+	// between llm and its provider's entry finds it under the other name.
+	if err := llmauth.Attach(context.Background(), "llm", &cfg.LLM, cfg.LLM.Provider); err != nil {
 		return nil, err
 	}
 	for name, p := range cfg.Providers {
-		if err := llmauth.Attach(context.Background(), name, &p); err != nil {
+		if err := llmauth.Attach(context.Background(), name, &p, "llm"); err != nil {
 			return nil, err
 		}
 		cfg.Providers[name] = p // ranging over a map yields copies
 	}
-	for name, p := range cfg.Providers {
-		p.ExtraBody = withoutEmpty(p.ExtraBody)
-		cfg.Providers[name] = p
-	}
 	// llm goes by the auth block and the extra_body of the provider it names,
 	// as it does by its key: a switch to that provider leaves no copy of them in
 	// the file. The login is the provider's too, stored under its name.
-	cfg.borrowFromEntry()
+	cfg.borrow()
 
 	routing, err := LoadOrchestraRouting(filepath.Dir(path))
 	if err != nil {
@@ -1163,11 +1153,11 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		cfg.Routing = routing
 	}
 
+	cfg.fileText, cfg.layers = layers.projectData, layers
+	cfg.elsewhere = elsewhereTexts(layers)
 	if cfg.base, err = cfg.form(path); err != nil {
 		return nil, err
 	}
-	cfg.fileText = layers.projectData
-	cfg.elsewhere = elsewhereTexts(layers)
 	return &cfg, nil
 }
 
@@ -1515,7 +1505,11 @@ func (c *ProjectConfig) faults() []error {
 	// broken one: it loads, and a turn asks for the pick. A model with no
 	// endpoint to send it to is broken.
 	if c.LLM.Model != "" && c.LLM.APIBase == "" {
-		fail("llm.api_base is required")
+		if p := strings.TrimSpace(c.LLM.Provider); p != "" {
+			fail("llm.api_base is required: no file has an address for the provider %q, and it has no default", p)
+		} else {
+			fail("llm.api_base is required")
+		}
 	}
 	if c.LLM.TimeoutS <= 0 {
 		fail("llm.timeout_s must be > 0")

@@ -3,7 +3,9 @@ package llmauth
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	"github.com/orchestra/orchestra/internal/authstore"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -15,7 +17,9 @@ import (
 // surfaces at request time where it can name the login command. Failing here
 // instead would break every unrelated command at config load -- including
 // the `orchestra auth login` that fixes it.
-func Attach(ctx context.Context, name string, cfg *llm.LLMConfig) error {
+//
+// also are the other names its login may be stored under (Slot).
+func Attach(ctx context.Context, name string, cfg *llm.LLMConfig, also ...string) error {
 	if cfg == nil || cfg.Auth == nil {
 		return nil
 	}
@@ -27,7 +31,7 @@ func Attach(ctx context.Context, name string, cfg *llm.LLMConfig) error {
 		return nil
 	}
 
-	src, err := TokenSourceFor(ctx, name, *cfg.Auth.OAuth)
+	src, err := TokenSourceFor(ctx, Slot(*cfg.Auth.OAuth, append([]string{name}, also...)...), *cfg.Auth.OAuth)
 	if err != nil {
 		deferred := err
 		cfg.TokenSource = func() (string, error) { return "", deferred }
@@ -35,4 +39,18 @@ func Attach(ctx context.Context, name string, cfg *llm.LLMConfig) error {
 	}
 	cfg.TokenSource = src
 	return nil
+}
+
+// Slot is the one of names the login of oc is stored under: the first that
+// holds a token of the same client at the same token endpoint, else the first.
+// The auth block of a provider is under llm while the provider is in use and
+// under its own name when it is not, and the login is one all the while.
+func Slot(oc llm.OAuthConfig, names ...string) string {
+	for _, name := range names {
+		if tok, err := authstore.Load(Namespace, name); err == nil &&
+			tok.ClientID == strings.TrimSpace(oc.ClientID) && tok.TokenURL == strings.TrimSpace(oc.TokenURL) {
+			return name
+		}
+	}
+	return names[0]
 }

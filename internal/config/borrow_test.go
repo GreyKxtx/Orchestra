@@ -28,7 +28,7 @@ func TestSecretFields_NoneGoesWhereAnUntrustedProjectSendsTheBlock(t *testing.T)
 		"the way round": "llm: {provider: new}\nproviders: {new: {api_base: \"https://" + theirs + "/v1\"}}\n",
 	}
 	for _, field := range slices.Sorted(maps.Keys(secretFields)) {
-		if secretFields[field] != isSecret {
+		if secretFields[field] == inAddress {
 			continue // an address is where its own block goes, not what it takes along
 		}
 		var global map[string]any
@@ -114,7 +114,8 @@ func TestLoad_TuningOfTheUsersFileReachesTheProjectsOwnHost(t *testing.T) {
 	}
 }
 
-// extra_body is borrowed, compared and written key by key.
+// extra_body is borrowed, compared and written key by key. A key that another
+// file gives cannot be taken out from here, and null is a value like another.
 func TestSave_ExtraBodyGoesKeyByKey(t *testing.T) {
 	const at = "https://gate.example/v1"
 	entry := func(extra string) string {
@@ -124,19 +125,21 @@ func TestSave_ExtraBodyGoesKeyByKey(t *testing.T) {
 	for name, tc := range map[string]struct {
 		global string
 		change func(map[string]any)
-		wants  string // of the file's extra_body
-		then   string
+		wants  string // of the file's extra_body; "": refused
+		then   string // in effect, or the setting the refusal names
 	}{
 		"a short text beside it": {entry("{pin: abc}"), func(m map[string]any) { m["num_ctx"] = 20000 }, "map[num_ctx:20000]", "map[num_ctx:20000 pin:abc]"},
 		"a long one":             {entry("{tok: made-up-token}"), func(m map[string]any) { m["num_ctx"] = 20000 }, "map[num_ctx:20000]", "map[num_ctx:20000 tok:made-up-token]"},
 		"inside a key":           {entry("{kw: {pin: abc, think: true}}"), func(m map[string]any) { m["kw"] = map[string]any{"pin": "abc", "think": false} }, "map[kw:map[think:false]]", "map[kw:map[pin:abc think:false]]"},
 		"another value":          {entry("{pin: abc, a: 1}"), func(m map[string]any) { m["pin"] = "mine" }, "map[pin:mine]", "map[a:1 pin:mine]"},
-		"taken out":              {entry("{pin: abc, a: 1}"), func(m map[string]any) { delete(m, "pin") }, "map[pin:<nil>]", "map[a:1]"},
-		"all taken out":          {entry("{pin: abc}"), func(m map[string]any) { delete(m, "pin") }, "map[pin:<nil>]", "map[]"},
+		"null":                   {entry("{pin: abc, a: 1}"), func(m map[string]any) { m["pin"] = nil }, "map[pin:<nil>]", "map[a:1 pin:<nil>]"},
+		"null of its own":        {entry("{pin: abc}"), func(m map[string]any) { m["stop"] = nil }, "map[stop:<nil>]", "map[pin:abc stop:<nil>]"},
+		"taken out":              {entry("{pin: abc, a: 1}"), func(m map[string]any) { delete(m, "pin") }, "", "providers.gate.extra_body.pin"},
+		"all taken out":          {entry("{pin: abc}"), func(m map[string]any) { delete(m, "pin") }, "", "providers.gate.extra_body.pin"},
 		"taken out of the user's llm": {"llm: {extra_body: {pin: abc, a: 1}}\n", func(m map[string]any) { delete(m, "pin") },
-			"map[pin:<nil>]", "map[a:1]"},
+			"", "llm.extra_body.pin"},
 		"taken out of a map in the user's llm": {"llm: {extra_body: {kw: {pin: abc, a: 1}}}\n", func(m map[string]any) { m["kw"] = map[string]any{"a": 1} },
-			"map[kw:map[pin:<nil>]]", "map[kw:map[a:1]]"},
+			"", "llm.extra_body.kw.pin"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := isolateHome(t)
@@ -151,7 +154,13 @@ func TestSave_ExtraBodyGoesKeyByKey(t *testing.T) {
 				t.Fatal(err)
 			}
 			tc.change(edited.LLM.ExtraBody)
-			if err := SaveKeysOut(path, edited); err != nil {
+			if err := SaveKeysOut(path, edited); tc.wants == "" {
+				if err == nil || !strings.Contains(err.Error(), tc.then+" is set in ~/.orchestra/config.yml") {
+					t.Fatalf("err = %v", err)
+				}
+				wantFile(t, path, project)
+				return
+			} else if err != nil {
 				t.Fatal(err)
 			}
 			file, err := decodeYAMLMap([]byte(readFile(t, path)))
@@ -242,25 +251,23 @@ func TestSave_TheUsersSignInDoesNotFollowASwitch(t *testing.T) {
 	writeGlobal(t, home, "llm: {provider: vllm, api_base: \"https://own.example/v1\", model: m, auth: {token_command: [made-up-command]}}\n")
 	path := writeProject(t, "project_root: .\n")
 	for _, step := range []struct {
-		next LLMConfig
-		auth bool
-	}{{LLMConfig{Provider: "lab", APIBase: "https://lab.example/v1"}, false}, {LLMConfig{Provider: "vllm"}, true}} {
+		next, at string
+		auth     bool
+	}{{"lab", "https://lab.example/v1", false}, {"vllm", "https://own.example/v1", true}} {
 		cfg := mustLoad(t, path)
-		if step.next.APIBase == "" {
-			p, err := cfg.ResolveProvider(step.next.Provider)
-			if err != nil {
-				t.Fatal(err)
-			}
-			step.next = p
+		if step.next == "lab" {
+			cfg.Providers["lab"] = LLMConfig{Provider: "lab", APIBase: step.at}
 		}
-		cfg.SwitchTo(step.next)
+		if err := cfg.SwitchTo(step.next); err != nil {
+			t.Fatal(err)
+		}
 		mustSave(t, path, cfg)
 		for _, c := range []*ProjectConfig{cfg, mustLoad(t, path)} {
-			if c.LLM.APIBase != step.next.APIBase || (c.LLM.Auth != nil) != step.auth {
+			if c.LLM.APIBase != step.at || (c.LLM.Auth != nil) != step.auth {
 				t.Fatalf("%s at %s, auth %v\n%s", c.LLM.Provider, c.LLM.APIBase, c.LLM.Auth, readFile(t, path))
 			}
 		}
-		if got := readFile(t, path); strings.Contains(got, "made-up") || strings.Contains(got, "own.example") && step.next.Provider != "vllm" {
+		if got := readFile(t, path); strings.Contains(got, "made-up") || strings.Contains(got, "own.example") {
 			t.Fatalf("got:\n%s", got)
 		}
 	}

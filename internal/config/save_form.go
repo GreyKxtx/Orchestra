@@ -26,6 +26,12 @@ type saveForm struct {
 	homes     map[string]string
 	untrusted [][]string
 	mcpJSON   map[string]bool
+	// provider is the one in use, whichever file names it.
+	provider string
+	// merged are the model settings with those of the other files.
+	merged map[string]any
+	// unkept is why some model setting cannot be had with the project's file.
+	unkept error
 }
 
 // Edit is a copy of c to change and save in the file at path: the save writes
@@ -58,7 +64,9 @@ func (c *ProjectConfig) NotSaved(failed bool) {
 // saved makes c what the file stands for, so that the next save of the same
 // config does not make the first one's change again.
 func (c *ProjectConfig) saved(path string, whole bool) error {
-	c.borrowFromEntry() // as a restart would
+	c.standIn() // as a restart would
+	c.takeKeysForAddress()
+	c.borrow()
 	form, err := c.form(path)
 	if err != nil {
 		return err
@@ -111,8 +119,8 @@ func (f *saveForm) touchedBy(next *saveForm) (units, rest [][]yamlStep) {
 		case path[0].key == "llm":
 			units = append(units, path[:1])
 			for _, form := range []*saveForm{f, next} {
-				if name, _ := getPath(form.values, []string{"llm", "provider"}); name != nil && name != "" {
-					units = append(units, provider(fmt.Sprint(name)))
+				if form.provider != "" {
+					units = append(units, provider(form.provider))
 				}
 			}
 		case path[0].key == "providers" && len(path) > 1:
@@ -197,7 +205,7 @@ func (f *saveForm) with(paths [][]yamlStep, from *saveForm) *saveForm {
 func (c *ProjectConfig) form(path string) (*saveForm, error) {
 	out := *c
 	out.Providers = maps.Clone(c.Providers) // another turn may be reading them
-	f := &saveForm{path: path, keys: map[string]string{}, homes: map[string]string{}, untrusted: slices.Clone(c.untrustedLeaves), mcpJSON: c.mcpJSONNames}
+	f := &saveForm{path: path, keys: map[string]string{}, homes: map[string]string{}, untrusted: slices.Clone(c.untrustedLeaves), mcpJSON: c.mcpJSONNames, provider: strings.TrimSpace(c.LLM.Provider)}
 	out.ownEndpoint = nil // what a block borrows depends on trust, its place does not
 	_ = out.eachKeyField(func(k keyField) error {
 		f.keys[k.name] = *k.value
@@ -205,28 +213,8 @@ func (c *ProjectConfig) form(path string) (*saveForm, error) {
 		return nil
 	})
 	out.ownEndpoint = c.ownEndpoint
-	// What Load finds again by itself is not the project's to write (borrow.go),
-	// a key of the user's own files neither.
-	out.borrowFromEntry()
-	full := out // before the keys go
-	full.Providers = maps.Clone(out.Providers)
-	if out.LLM.ExtraBody != nil {
-		users, _ := c.usersLLM["extra_body"].(map[string]any)
-		out.LLM.ExtraBody = rest(lend(out.lentExtra, users), out.LLM.ExtraBody)
-	}
 	out.restoreEnvRefs()
 	out.nameAddresses()
-	var own [][]string
-	_ = out.eachKeyField(func(k keyField) error {
-		yes, itsOwn := out.inheritedKey(k)
-		if yes {
-			*k.value = ""
-		}
-		if itsOwn {
-			own = append(own, keyPath(k.name))
-		}
-		return nil
-	})
 	out.dropKeptDenies()
 	out.ProjectRoot = c.rootSpelledFor(path)
 	data, err := yaml.Marshal(&out)
@@ -236,12 +224,24 @@ func (c *ProjectConfig) form(path string) (*saveForm, error) {
 	if f.values, err = decodeYAMLMap(data); err != nil {
 		return nil, err
 	}
-	full.returnBorrowed(f.values)
-	// Not set at all where the user's file sets it. An empty one is said aloud:
-	// it keeps the key that file has for another address out of this block.
-	for _, p := range own {
-		deletePath(f.values, p)
+	if !c.loaded {
+		return f, nil
 	}
+	// Of the model settings the project's file says only what Load would not
+	// find by itself.
+	view, unkept := c.view()
+	if view == nil {
+		return nil, unkept
+	}
+	f.unkept = unkept
+	for _, k := range []string{"llm", "embed", "providers"} {
+		if v, ok := view[k]; ok {
+			f.values[k] = v
+		} else {
+			delete(f.values, k)
+		}
+	}
+	f.merged = mergeEndpoints(c.layers.global, view, c.layers.local)
 	return f, nil
 }
 

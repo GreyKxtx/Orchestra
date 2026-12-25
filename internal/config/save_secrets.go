@@ -5,6 +5,8 @@ import (
 	"maps"
 	neturl "net/url"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +15,7 @@ const (
 	notSecret = iota
 	isSecret  // the value is, or may be, a credential
 	inAddress // an address, which may carry one: user:pass@host, ?key=…
+	inTuning  // settings of the request, among which one may be: not a plain word
 )
 
 // secretFields are the settings that may hold a secret: "*" is any one name
@@ -22,12 +25,12 @@ var secretFields = map[string]int{
 	"llm.api_key":                          isSecret,
 	"llm.api_base":                         inAddress,
 	"llm.auth.**":                          isSecret,
-	"llm.extra_body.**":                    isSecret,
+	"llm.extra_body.**":                    inTuning,
 	"llm.model_presets.*.api_base":         inAddress,
 	"providers.*.api_key":                  isSecret,
 	"providers.*.api_base":                 inAddress,
 	"providers.*.auth.**":                  isSecret,
-	"providers.*.extra_body.**":            isSecret,
+	"providers.*.extra_body.**":            inTuning,
 	"providers.*.model_presets.*.api_base": inAddress,
 	"embed.api_key":                        isSecret,
 	"embed.api_base":                       inAddress,
@@ -89,12 +92,74 @@ func secretText(path []string, v any) string {
 	switch secretKind(path) {
 	case isSecret:
 		return strings.TrimSpace(text)
+	case inTuning:
+		if !isPlain(text) {
+			return strings.TrimSpace(text)
+		}
 	case inAddress:
 		if u, err := neturl.Parse(strings.TrimSpace(text)); err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 			return strings.TrimSpace(text)
 		}
 	}
 	return ""
+}
+
+// plainWord is what a text of extra_body says as a setting: a word or two of
+// letters, or a short number.
+var plainWord = regexp.MustCompile(`^([A-Za-z]+([_-][A-Za-z]+)*|[-+.\d]{1,6})$`)
+
+// longestPlain keeps "json_object" a setting and a passphrase a secret.
+const longestPlain = 11
+
+// isPlain reports whether a text of extra_body is a setting, such as
+// reasoning_effort: high, and can be no secret.
+func isPlain(text string) bool {
+	text = strings.TrimSpace(text)
+	return text == "" || len(text) <= longestPlain && plainWord.MatchString(text)
+}
+
+// markTexts is v with every text in it that may be a secret replaced by mark.
+func markTexts(v any, mark string) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := maps.Clone(t)
+		for k, e := range t {
+			out[k] = markTexts(e, mark)
+		}
+		return out
+	case []any:
+		out := slices.Clone(t)
+		for i, e := range t {
+			out[i] = markTexts(e, mark)
+		}
+		return out
+	case string:
+		if !isPlain(t) {
+			return mark
+		}
+	}
+	return v
+}
+
+// marksIn lists the credential marks in v.
+func marksIn(v any) []string {
+	found := map[string]bool{}
+	eachSetting(v, nil, func(_ []string, v any) {
+		if s, _ := v.(string); strings.HasPrefix(s, credMark) {
+			found[s] = true
+		}
+	})
+	return slices.Sorted(maps.Keys(found))
+}
+
+// withoutSecrets takes the keys of an extra_body out that hold what may be a
+// secret.
+func withoutSecrets(extra map[string]any) {
+	for k, v := range extra {
+		if len(marksIn(map[string]any{k: markTexts(v, credMark)})) > 0 {
+			delete(extra, k)
+		}
+	}
 }
 
 // elsewhereTexts are the texts the files beside the project's hold, with the

@@ -82,11 +82,28 @@ func runAuthLogin(cmd *cobra.Command, args []string) error {
 
 func runAuthLogout(cmd *cobra.Command, args []string) error {
 	name := strings.TrimSpace(args[0])
-	if err := llmauth.Logout(name); err != nil {
+	stored := name
+	if p, err := providerAuth(name); err == nil {
+		stored = loginSlot(name, p)
+	}
+	if err := llmauth.Logout(stored); err != nil {
 		return err
 	}
 	fmt.Printf("Forgot the stored token for %q.\n", name)
 	return nil
+}
+
+// loginSlot is the name the login of p is stored under: it was made for llm or
+// for the entry of llm's provider, and stays there when another is chosen.
+func loginSlot(name string, p llm.LLMConfig) string {
+	if p.Auth == nil || p.Auth.OAuth == nil {
+		return name
+	}
+	names := []string{name, "llm"}
+	if provider := strings.TrimSpace(p.Provider); provider != "" {
+		names = append(names, provider)
+	}
+	return llmauth.Slot(*p.Auth.OAuth, names...)
 }
 
 // authStatusLine describes how one provider authenticates, for `auth list`.
@@ -97,7 +114,7 @@ func authStatusLine(name string, cfg llm.LLMConfig) string {
 		return fmt.Sprintf("token_command %v (cached %s)", cfg.Auth.TokenCommand, cfg.Auth.EffectiveTokenCommandTTL())
 	}
 	if cfg.Auth != nil && cfg.Auth.OAuth != nil {
-		return oauthStatus(name)
+		return oauthStatus(name, loginSlot(name, cfg))
 	}
 	if strings.TrimSpace(cfg.APIKey) == "" {
 		return "no credential configured"
@@ -105,8 +122,8 @@ func authStatusLine(name string, cfg llm.LLMConfig) string {
 	return "key=" + redactKey(cfg.APIKey)
 }
 
-func oauthStatus(name string) string {
-	tok, err := authstore.Load(llmauth.Namespace, name)
+func oauthStatus(name, stored string) string {
+	tok, err := authstore.Load(llmauth.Namespace, stored)
 	if errors.Is(err, authstore.ErrNoToken) {
 		return fmt.Sprintf("oauth (not authorized, run: orchestra auth login %s)", name)
 	}

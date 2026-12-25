@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	llmpkg "github.com/orchestra/orchestra/llm"
-	"gopkg.in/yaml.v3"
 )
 
 // Where a credential may go.
@@ -72,23 +71,17 @@ func markCredentials(m map[string]any, owner string) map[string]any {
 // markedConfig merges marked layers, lowest first, into the endpoint settings
 // Load would make of them.
 func markedConfig(layers ...map[string]any) (*ProjectConfig, error) {
-	merged := map[string]any{}
-	for _, l := range layers {
-		merged = deepMergeMaps(merged, cloneMap(l))
-	}
-	data, err := yaml.Marshal(merged)
+	c, err := decodeEndpoints(mergeEndpoints(layers...))
 	if err != nil {
-		return nil, fmt.Errorf("workspace trust: %w", err)
+		return nil, err
 	}
-	var c ProjectConfig
-	if err := yaml.Unmarshal(data, &c); err != nil {
-		return nil, fmt.Errorf("failed to parse config file: %w", err)
-	}
-	return &c, nil
+	c.completeAddress()
+	c.standIn()
+	return c, nil
 }
 
 // credentialFlow is one credential on its way to one address.
-type credentialFlow struct{ block, mark, base string }
+type credentialFlow struct{ block, mark, base, setting string }
 
 // credentialFlows are the marked credentials the config would send, in a
 // fixed order: llm, the providers by name, embed.
@@ -112,15 +105,15 @@ func (c *ProjectConfig) credentialFlows() []credentialFlow {
 	add := func(block, provider, base, key string, src func() (string, error), extra map[string]any) {
 		base = scopedBase(base, provider)
 		if strings.HasPrefix(key, credMark) {
-			out = append(out, credentialFlow{block, key, base})
+			out = append(out, credentialFlow{block, key, base, "api_key"})
 		}
 		if src != nil {
 			if mark, _ := src(); strings.HasPrefix(mark, credMark) {
-				out = append(out, credentialFlow{block, mark, base})
+				out = append(out, credentialFlow{block, mark, base, "auth"})
 			}
 		}
 		for _, mark := range marksIn(extra) {
-			out = append(out, credentialFlow{block, mark, base})
+			out = append(out, credentialFlow{block, mark, base, "extra_body"})
 		}
 	}
 	add("llm", m.LLM.Provider, m.LLM.APIBase, m.LLM.APIKey, m.LLM.TokenSource, m.LLM.ExtraBody)
@@ -164,6 +157,8 @@ type credentialScope struct {
 	// endpoints are the addresses, by block, that would receive one and are
 	// not in the slice already: trusting the workspace covers them.
 	endpoints map[string]string
+	// settings names, by block, what it is that would go there.
+	settings map[string]string
 	// isolated are the blocks that get no such credential until then.
 	isolated map[string]isolation
 }
@@ -185,7 +180,7 @@ type isolation struct {
 // scopeCredentials compares the flows of the whole config with those of the
 // layers each credential comes from.
 func (l configLayers) scopeCredentials() (credentialScope, error) {
-	s := credentialScope{endpoints: map[string]string{}, isolated: map[string]isolation{}}
+	s := credentialScope{endpoints: map[string]string{}, settings: map[string]string{}, isolated: map[string]isolation{}}
 	covered := map[string]bool{}                                 // addresses the slice names already
 	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
 		for block, key := range endpointKeys(layer, l.global) {
@@ -244,7 +239,7 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	for _, f := range append(foreign(full), foreign(reduced)...) {
 		if !covered[f.base] {
 			covered[f.base] = true
-			s.endpoints[f.block] = f.base
+			s.endpoints[f.block], s.settings[f.block] = f.base, f.setting
 		}
 	}
 
@@ -286,10 +281,10 @@ func (l configLayers) addressedKey(block string) (key string, extra map[string]a
 	return "", nil, false
 }
 
-// addresses are the endpoints the workspace's files name.
-func (l configLayers) addresses() map[string]bool {
+// addresses are the endpoints the layers name.
+func addresses(layers ...map[string]any) map[string]bool {
 	out := map[string]bool{}
-	for _, layer := range []map[string]any{l.project, l.local} {
+	for _, layer := range layers {
 		for _, pat := range endpointBlocks {
 			for _, p := range expandPath(layer, pat) {
 				if base, _ := blockMap(layer, p)["api_base"].(string); strings.TrimSpace(base) != "" {
