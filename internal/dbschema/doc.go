@@ -79,8 +79,9 @@
 // for saying that something is missing, for a whole and closed database.
 //
 // What is asked for comes from a person or a model and goes into SQL. So a name
-// is a plain word, a type is one of a list, and a default is NULL, TRUE, FALSE,
-// one number or one text of signs that end nothing; there is no list of what is
+// is a plain word, a type is one of a list or an enum of PostgreSQL that the
+// migrations make, and a default is NULL, TRUE, FALSE, one number, one text of
+// signs that end nothing, or the time now; there is no list of what is
 // forbidden. Names that are there already are written with their quotes.
 //
 // The project is then read once more with the new files, and has to give the
@@ -140,8 +141,13 @@
 //     may be the dump beside them that is old.
 //   - Of two databases with the same tables, as one schema for two servers, no
 //     query says which it is for: all of them are to be looked at.
-//   - An edit is not proposed for a type of the project's own, an enum or a
-//     domain, nor for a default that is computed, as now() is.
+//   - Of the types of a project's own only an enum of PostgreSQL is taken for a
+//     new field, without a default and from the schema public; and of the
+//     defaults that are computed only the time now.
+//   - SQLite looks at all the views when it renames a field or drops one: beside
+//     a view that is broken already it refuses the proposal, or its way back.
+//   - A table of PostgreSQL that others inherit from gives them its new field:
+//     when one of them has it with another type, the server refuses.
 //   - Of a renamed field the queries that use it are only told, and so are the
 //     views, the triggers and the routines. A field of a row that is read by its
 //     name after SELECT * is known by the "*" alone.

@@ -1,6 +1,7 @@
 package dbschema
 
 import (
+	"cmp"
 	"path"
 	"regexp"
 	"slices"
@@ -77,8 +78,11 @@ func (f *migrationFolder) next(slug string, now time.Time, up, down []string) (s
 	if like == nil || newest == nil {
 		return nil, false
 	}
+	if f.beside != nil && compareNumbers(f.beside.number, newest.number) > 0 {
+		newest = f.beside
+	}
 	version := nextVersion(newest.version, now)
-	name, ok := like.rename(version, slug)
+	name, ok := like.rename(version, slug, f.saysUp())
 	if !ok {
 		return nil, false
 	}
@@ -107,7 +111,7 @@ func (f *migrationFolder) next(slug string, now time.Time, up, down []string) (s
 	}
 	backName := ""
 	if on, down := f.example(); down != nil {
-		if backName, ok = down.rename(version, slug); !ok {
+		if backName, ok = down.rename(version, slug, false); !ok {
 			return nil, false
 		}
 		// The newest step may lie in another folder than the one of the example.
@@ -122,6 +126,34 @@ func (f *migrationFolder) next(slug string, now time.Time, up, down []string) (s
 	return step, true
 }
 
+// countsWith reports whether the steps of another folder are of one row with
+// those of this one. Flyway goes through all the folders below the ones it is
+// given: 2023 beside 2024, common beside pg, v2 in the folder of v1.
+func (f *migrationFolder) countsWith(o *migrationFolder) bool {
+	return f.id != o.id && f.tool == ToolFlyway && o.tool == ToolFlyway &&
+		(folderOf(f.id) == folderOf(o.id) || strings.HasPrefix(o.id, f.id+"/") || strings.HasPrefix(f.id, o.id+"/") || f.id == "." || o.id == ".")
+}
+
+// endsUp is what a name may end with to say that it is the way there.
+var endsUp = regexp.MustCompile(`(?i)[-_ ]up$`)
+
+// saysUp reports whether "_up" at the end of a name says which way it goes: a
+// step has its pair with "_down", or all of them end so. 003_wake_up.sql alone
+// does not.
+func (f *migrationFolder) saysUp() bool {
+	ups, all := map[string]bool{}, true
+	for i := range f.files {
+		if m := &f.files[i]; m.way == wayUp {
+			stem := stemOf(m.path)
+			ups[strings.ToLower(endsUp.ReplaceAllString(stem, ""))] = endsUp.MatchString(stem)
+			all = all && endsUp.MatchString(stem)
+		}
+	}
+	return all && len(ups) > 1 || slices.ContainsFunc(f.files, func(m migrationFile) bool {
+		return m.way == wayDown && ups[strings.ToLower(wayBack.ReplaceAllString(stemOf(m.path), ""))]
+	})
+}
+
 // inFolder reports whether the step is a folder of its own: 0001_x/up.sql.
 func (m *migrationFile) inFolder() bool {
 	switch strings.ToLower(stemOf(m.path)) {
@@ -131,8 +163,9 @@ func (m *migrationFile) inFolder() bool {
 	return false
 }
 
-// rename is the path of the file with another number and another name in it.
-func (m *migrationFile) rename(version, slug string) (string, bool) {
+// rename is the path of the file with another number and another name in it; up
+// says that "_up" at its end is no part of the name.
+func (m *migrationFile) rename(version, slug string, up bool) (string, bool) {
 	folder, base := folderOf(m.path), path.Base(m.path)
 	holder, ending := stemOf(m.path), path.Ext(base)
 	if m.inFolder() {
@@ -150,6 +183,9 @@ func (m *migrationFile) rename(version, slug string) (string, bool) {
 	if letter == "" && !m.inFolder() {
 		// What says which way it goes stays.
 		way := wayOn.FindString(rest)
+		if up && way == "" {
+			way = endsUp.FindString(rest)
+		}
 		if m.way == wayDown {
 			way = wayBack.FindString(rest)
 		}
@@ -165,7 +201,13 @@ func (m *migrationFile) rename(version, slug string) (string, bool) {
 	return path.Join(folder, letter+version+rest+ending), true
 }
 
-// transaction gives the statements that open and close one around the step.
+var (
+	opens  = wordSet("BEGIN START TRANSACTION WORK IMMEDIATE DEFERRED EXCLUSIVE")
+	closes = wordSet("COMMIT END TRANSACTION WORK")
+)
+
+// transaction gives the statements that open and close one around the step, in
+// its own words.
 func (m *migrationFile) transaction() (begin, end string) {
 	if len(m.up) != 1 {
 		return "", ""
@@ -180,10 +222,16 @@ func (m *migrationFile) transaction() (begin, end string) {
 			last = stmt
 		}
 	}
-	if len(first) == 0 || len(first) > 2 || len(last) > 2 || !first[0].is("BEGIN") || !last[0].is("COMMIT") {
+	c := &cursor{toks: first}
+	if !c.see("BEGIN") && !c.see("START", "TRANSACTION") || len(last) > 2 || !last[0].is("COMMIT") && !last[0].is("END") {
 		return "", ""
 	}
-	return "BEGIN;", "COMMIT;"
+	// What else is said of it, as its level, is about that step.
+	first = first[:cmp.Or(max(slices.IndexFunc(first, func(t token) bool { return !t.in(opens) }), 0), len(first))]
+	if slices.ContainsFunc(last, func(t token) bool { return !t.in(closes) }) {
+		return "", ""
+	}
+	return textOf(first) + ";", textOf(last) + ";"
 }
 
 func reversed(list []string) []string {

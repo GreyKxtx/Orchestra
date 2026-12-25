@@ -518,7 +518,7 @@ func (e *editor) stranger(file string, src []byte, n int, added bool, before *qu
 			}
 		}
 		for _, u := range before.reads(t.SQL).uses {
-			if e.same(u.Table, table.Name) && (e.isHit(renamed, &u) || added && u.Column == "*" && u.How == "write") {
+			if e.same(u.Table, table.Name) && (e.isHit(renamed, &u) || added && u.Column == "*") {
 				put(u.Column, HandQuery, u.At.Start, u.At.End)
 			} else if u.Column != "" && !e.same(u.Table, table.Name) {
 				seen[u.At.Start] = true // another table's

@@ -57,6 +57,7 @@ const (
 	NoteRenameNeedsMySQL    = "needs_mysql_8"              // RENAME COLUMN; MariaDB has it since 10.5
 	NoteSeveralStatements   = "needs_multi_statements"     // a connection of MySQL takes one statement at a time unless told otherwise
 	NoteOrderByNumber       = "order_by_number"            // by its name alone the new file comes before the last one
+	NoteIndexComesBackPlain = "index_comes_back_plain"     // what was said of the index after it was made is not in the way back
 )
 
 // Refusal says why there is no proposal: one edit that cannot be done safely is
@@ -96,18 +97,22 @@ const (
 	RefuseVirtual      = "virtual_table"
 
 	// Of the edit.
-	RefuseBadEdit       = "bad_edit"     // no such kind, what it needs is not there, or what it has no use for is
-	RefuseUnknownName   = "unknown_name" // the table, the field or the index is not there
-	RefuseBadName       = "bad_name"     // it is not a plain name, or a word of SQL
+	RefuseBadEdit       = "bad_edit"          // no such kind, what it needs is not there, or what it has no use for is
+	RefuseUnknownName   = "unknown_name"      // the table, the field or the index is not there
+	RefuseBadName       = "bad_name"          // it is not a plain name, or a word of SQL
+	RefuseCapitals      = "name_has_capitals" // PostgreSQL makes them small unless every query has quotes
 	RefuseNameTaken     = "name_taken"
 	RefuseNeedsDefault  = "not_null_needs_default" // the rows that are there would have nothing
-	RefuseDefault       = "default_not_plain"      // not a number, a text, NULL, TRUE or FALSE
+	RefuseDefault       = "default_not_plain"      // not a number, a text, NULL, TRUE, FALSE or the time now
 	RefuseDefaultType   = "default_not_of_type"    // a server would not take it for a field of this type
+	RefuseDefaultMoves  = "default_not_constant"   // SQLite adds no field with a default that is another one each time
+	RefuseNoDefault     = "type_without_default"   // no default is known for the type, and one is given or NOT NULL asks for one
 	RefuseBadType       = "bad_type"
 	RefuseUniqueIndex   = "unique_index"   // it is a rule for the rows
 	RefuseImplicitIndex = "implicit_index" // a key or a rule of the table makes it
 	RefuseKeyColumn     = "key_column"     // a link of a table leads to it
 	RefuseInUse         = "in_use"         // the server would refuse, or a migration that runs again would fail
+	RefuseMayBeInUse    = "may_be_in_use"  // the same, if an expression that is older than a renaming means it
 	RefuseNoWayBack     = "no_way_back"    // how the index was made cannot be told
 )
 
@@ -115,13 +120,15 @@ const (
 var RefusalCodes = []string{
 	RefuseStale, RefuseNoUpgradePath, RefuseGenerated, RefuseDialect, RefuseOpen, RefuseSettings, RefuseNotVerified,
 	RefusePartialTable, RefuseElsewhere, RefuseOtherMaker, RefuseVirtual,
-	RefuseBadEdit, RefuseUnknownName, RefuseBadName, RefuseNameTaken, RefuseNeedsDefault, RefuseDefault, RefuseDefaultType,
-	RefuseBadType, RefuseUniqueIndex, RefuseImplicitIndex, RefuseKeyColumn, RefuseInUse, RefuseNoWayBack,
+	RefuseBadEdit, RefuseUnknownName, RefuseBadName, RefuseCapitals, RefuseNameTaken, RefuseNeedsDefault, RefuseDefault, RefuseDefaultType,
+	RefuseDefaultMoves, RefuseNoDefault, RefuseBadType, RefuseUniqueIndex, RefuseImplicitIndex, RefuseKeyColumn, RefuseInUse, RefuseMayBeInUse,
+	RefuseNoWayBack,
 }
 
 // NoteCodes is every code Proposal.Notes may have.
 var NoteCodes = []string{
 	NoteNoRollback, NoteRenameNeedsSQLite, NoteRollbackNeedsSQLite, NoteRenameNeedsMySQL, NoteSeveralStatements, NoteOrderByNumber,
+	NoteIndexComesBackPlain,
 }
 
 // Propose gives a migration that does the edits, one after another, to the
@@ -246,6 +253,13 @@ func (p *project) editor(db *Database, n int) (*editor, *Refusal) {
 	for i := range e.tables {
 		e.byName[foldAs(e.dialect, e.tables[i].Name)] = i
 	}
+	for i := range p.history {
+		if o := &p.history[i]; folder.countsWith(o) {
+			if m := o.last(func(*migrationFile) bool { return true }); m != nil && (folder.beside == nil || compareNumbers(m.number, folder.beside.number) > 0) {
+				folder.beside = m
+			}
+		}
+	}
 	e.facts = p.factsOfHistory(folder, e.dialect)
 	if e.facts.settings != nil {
 		return nil, refuse(RefuseSettings, e.facts.settings)
@@ -258,9 +272,23 @@ type historyFacts struct {
 	settings *Place           // a statement that says what a name means, for others than its own file
 	strict   bool             // SQLite: a table is STRICT
 	renames  bool             // something is renamed
+	moved    bool             // a table is, or it is not known what
+	fields   map[string]bool  // the tables of which a field is, by the last part of the name
 	guards   []guard          // MySQL: expressions of the tables
 	routines []guard          // what the database keeps as a text and reads when it runs
 	again    map[string]Place // the names in what runs after every other migration
+	stars    []star
+	enums    map[string]bool // PostgreSQL: the types that are lists of words; false for one that changed since
+	told     map[string]bool // the indexes of which something was said after they were made, by the last part of the name
+}
+
+// star is a view, or what the database runs by itself, that takes all the fields
+// of something.
+type star struct {
+	at     Place
+	reason string
+	names  map[string]bool
+	row    bool // of the row a trigger runs for
 }
 
 // guard is a text with names in it.
@@ -272,12 +300,13 @@ type guard struct {
 
 // factsOfHistory goes through the statements that make the schema.
 func (p *project) factsOfHistory(f *migrationFolder, dialect string) *historyFacts {
-	facts := &historyFacts{again: map[string]Place{}}
+	facts := &historyFacts{again: map[string]Place{}, enums: map[string]bool{}, told: map[string]bool{}, fields: map[string]bool{}}
 	for _, m := range f.files {
 		if m.way == wayDown {
 			continue
 		}
 		lines := linesOf(m.sql)
+		path := false // it says itself where names are looked for
 		for _, up := range m.up {
 			if p.stopped() {
 				return facts
@@ -289,7 +318,9 @@ func (p *project) factsOfHistory(f *migrationFolder, dialect string) *historyFac
 					return facts
 				}
 				if stmt = code(dialect, stmt); len(stmt) > 0 {
+					path = path || slices.ContainsFunc(stmt, func(t token) bool { return strings.Contains(strings.ToLower(t.text), "search_path") })
 					facts.look(dialect, stmt, at)
+					facts.lookAtTypes(dialect, stmt, path)
 				}
 				if m.way == wayAgain {
 					for _, t := range stmt {
@@ -319,12 +350,15 @@ func (f *historyFacts) look(dialect string, stmt []token, at func(start, end int
 		f.strict = true
 	case first.is("RENAME"), first.is("ALTER") && has("RENAME", "CHANGE"):
 		f.renames = true
+		f.renamedIn(dialect, stmt)
 	}
 	if first.is("CREATE") && slices.ContainsFunc(stmt[:min(len(stmt), 12)], func(t token) bool {
 		return t.is("FUNCTION") || t.is("PROCEDURE") || t.is("EVENT") || t.is("TRIGGER")
 	}) {
 		f.routines = append(f.routines, guard{at: place, names: namesIn(dialect, stmt)})
 	}
+	f.lookAtStars(dialect, stmt, place)
+	f.lookAtIndex(dialect, stmt)
 	if dialect != MySQL && dialect != "" {
 		return
 	}
@@ -349,6 +383,147 @@ func (f *historyFacts) look(dialect string, stmt []token, at func(start, end int
 		}
 		if len(in) > 0 {
 			f.guards = append(f.guards, guard{placeOf(in, at), lastName(table), namesIn(dialect, in)})
+		}
+	}
+}
+
+// renamedIn keeps what a statement gives another name.
+func (f *historyFacts) renamedIn(dialect string, stmt []token) {
+	c := &cursor{toks: stmt}
+	if verb, index, ok := tableStatement(c); index {
+		return
+	} else if !ok || verb != "ALTER" {
+		f.moved = true
+		return
+	}
+	c.take("IF", "EXISTS")
+	table := nameOf(dialect, c.next())
+	for c.sign(".") {
+		table = nameOf(dialect, c.next())
+	}
+	f.fields[lastName(table)] = true
+	for ; !c.done(); c.next() {
+		if c.see("RENAME") && !c.see("RENAME", "COLUMN") && !c.see("RENAME", "INDEX") && !c.see("RENAME", "KEY") {
+			f.moved = true
+		}
+	}
+}
+
+// mayBe reports whether an expression that stands in one table may be about the
+// fields of another, or of that one by names they no longer have.
+func (f *historyFacts) mayBe(in, of string) bool { return f.moved || in == of && f.fields[of] }
+
+// lookAtTypes keeps the types a project makes that are lists of words. One that
+// is dropped or gets another name is none any more, whatever comes after it.
+func (f *historyFacts) lookAtTypes(dialect string, stmt []token, path bool) {
+	if dialect != Postgres {
+		return
+	}
+	if stmt[0].is("DO") {
+		toks, _ := blockOf(dialect, stmt)
+		for i := range toks {
+			if toks[i].is("TYPE") && i > 0 {
+				f.lookAtTypes(dialect, toks[i-1:], path)
+			}
+		}
+		return
+	}
+	c := &cursor{toks: stmt}
+	made := c.take("CREATE", "TYPE")
+	if !made && !c.take("DROP", "TYPE") && !c.take("ALTER", "TYPE") {
+		return
+	}
+	c.take("IF", "EXISTS")
+	for !c.done() {
+		if c.see("public") && c.at(1, ".") {
+			c.i += 2
+		}
+		name := nameOf(dialect, c.next())
+		switch {
+		case made:
+			_, known := f.enums[name]
+			if elsewhere := c.at(0, "."); !elsewhere {
+				f.enums[name] = !known && !path && c.see("AS", "ENUM")
+			}
+			return
+		case !c.see("ADD", "VALUE") && !c.see("RENAME", "VALUE") && !c.see("OWNER"):
+			f.enums[name] = false
+		}
+		if !c.sign(",") && !c.sign(".") {
+			return
+		}
+	}
+}
+
+// lookAtStars keeps the views and routines with a "*" for all the fields.
+func (f *historyFacts) lookAtStars(dialect string, stmt []token, place Place) {
+	if !stmt[0].is("CREATE") {
+		return
+	}
+	reason := ""
+	for _, t := range stmt[:min(len(stmt), 12)] {
+		switch {
+		case reason != "":
+		case t.is("VIEW"):
+			reason = HandView
+		case t.is("FUNCTION"), t.is("PROCEDURE"), t.is("EVENT"), t.is("TRIGGER"):
+			reason = HandMention
+		}
+	}
+	if reason == "" {
+		return
+	}
+	all := slices.Clone(stmt)
+	for _, t := range stmt {
+		if t.kind == text && reason == HandMention {
+			before, after := quotesOf(t)
+			all = append(all, code(dialect, inside(dialect, t, before, after))...)
+		}
+	}
+	s := star{at: place, reason: reason}
+	found := false
+	for i, t := range all {
+		if t.text != "*" || i == 0 {
+			continue
+		}
+		switch before := all[i-1]; {
+		case before.is("SELECT"), before.is("DISTINCT"), before.is("ALL"), before.text == ",":
+			found = true
+		case before.text == ".":
+			found = true
+			s.row = s.row || i > 1 && (all[i-2].is("NEW") || all[i-2].is("OLD"))
+		}
+	}
+	if found {
+		s.names = namesIn(dialect, all)
+		f.stars = append(f.stars, s)
+	}
+}
+
+// lookAtIndex keeps the indexes of which something is said after they are made.
+func (f *historyFacts) lookAtIndex(dialect string, stmt []token) {
+	c := &cursor{toks: stmt}
+	alters := c.see("ALTER", "TABLE")
+	switch {
+	case c.take("COMMENT", "ON", "INDEX"), c.take("CLUSTER"):
+	case c.take("ALTER", "INDEX"):
+		if slices.ContainsFunc(stmt, func(t token) bool { return t.is("RENAME") }) {
+			return
+		}
+	case alters: // CLUSTER ON x, ALTER INDEX x INVISIBLE
+		for !c.done() && !c.take("CLUSTER", "ON") && !c.take("ALTER", "INDEX") {
+			c.next()
+		}
+	}
+	if c.i == 0 {
+		return
+	}
+	for _, t := range c.rest() {
+		if isName(t) {
+			f.told[strings.ToLower(unquote(nameOf(dialect, t)))] = true
+		}
+		if alters {
+			return
 		}
 	}
 }
@@ -466,7 +641,9 @@ func (e *editor) addColumn(n int, table string, edit *Edit) *Refusal {
 	}
 	typ, ok := readType(e.dialect, e.facts.strict, edit.Type)
 	if !ok {
-		return refuse(RefuseBadType, nil)
+		if typ, ok = e.typeOfProject(edit.Type); !ok {
+			return refuse(e.whyNoType(edit.Type), nil)
+		}
 	}
 	col := Column{Name: name.model, Type: typ.sql, NotNull: edit.NotNull}
 	sql := name.sql + " " + typ.sql
@@ -477,13 +654,13 @@ func (e *editor) addColumn(n int, table string, edit *Edit) *Refusal {
 			return refuse(RefuseDefault, nil)
 		}
 		if !typ.takes(e.dialect, value) {
-			return refuse(RefuseDefaultType, nil)
+			return refuse(e.whyNoDefault(&typ, &value), nil)
 		}
 		null, col.Default = value.kind == isNull, &value.sql
 	}
 	switch {
 	case edit.NotNull && null:
-		return refuse(RefuseNeedsDefault, nil)
+		return refuse(e.whyNoDefault(&typ, nil), nil)
 	case edit.NotNull:
 		sql += " NOT NULL"
 	case typ.class == classMoment && (e.dialect == MySQL || e.dialect == ""):
@@ -498,8 +675,10 @@ func (e *editor) addColumn(n int, table string, edit *Edit) *Refusal {
 	if e.dialect == SQLite || e.dialect == "" {
 		e.notes[NoteRollbackNeedsSQLite] = true
 	}
-	// An INSERT that does not name its fields gives one value too few now.
-	e.uses(t.Name, func(u *Use) bool { return u.Column == "*" && u.How == "write" })
+	// An INSERT that does not name its fields gives one value too few now, and
+	// what asks for all of them gets one more.
+	e.uses(t.Name, func(u *Use) bool { return u.Column == "*" })
+	e.stars(t)
 	e.copies(t.Name, edit.Column)
 	return nil
 }
@@ -516,6 +695,16 @@ func (e *editor) uses(table string, is func(u *Use) bool) {
 			if u := &q.Uses[k]; e.same(u.Table, table) && is(u) {
 				e.hand = append(e.hand, Hand{Table: u.Table, Column: u.Column, Reason: HandQuery, At: u.At})
 			}
+		}
+	}
+}
+
+// stars does the same with the views, the triggers and the routines that take
+// all the fields of a table.
+func (e *editor) stars(t *Table) {
+	for _, s := range e.facts.stars {
+		if s.names[lastName(t.Name)] || s.row {
+			e.hand = append(e.hand, Hand{Table: t.Name, Column: "*", Reason: s.reason, At: s.at})
 		}
 	}
 }
@@ -563,9 +752,13 @@ func (e *editor) renameColumn(n int, table string, edit *Edit) *Refusal {
 	// MySQL does not rename what an expression of the table names.
 	folded := foldAs(e.dialect, old)
 	for _, g := range e.facts.guards {
-		// Another name now may be another name then.
-		if g.table == lastName(t.Name) && g.names[folded] || e.facts.renames || e.renamed[n] {
+		mine := g.table == lastName(t.Name)
+		if mine && g.names[folded] {
 			return refuse(RefuseInUse, &g.at)
+		}
+		// Another name now may be another name then.
+		if mine && e.renamed[n] || e.facts.mayBe(g.table, lastName(t.Name)) {
+			return refuse(RefuseMayBeInUse, &g.at)
 		}
 	}
 	if e.dialect == MySQL || e.dialect == "" {
@@ -590,6 +783,7 @@ func (e *editor) renameColumn(n int, table string, edit *Edit) *Refusal {
 				e.hand = append(e.hand, Hand{Table: t.Name, Column: old, Reason: HandMention, At: g.at})
 			}
 		}
+		e.stars(t)
 		e.copies(t.Name, old)
 	}
 
@@ -661,6 +855,9 @@ func (e *editor) dropIndex(n int, table string, edit *Edit) *Refusal {
 		if down, ok = e.createIndex(n, table, name, &x); !ok {
 			return refuse(RefuseNoWayBack, &x.At)
 		}
+	}
+	if down != "" && (e.facts.told[strings.ToLower(unquote(x.Name))] || e.facts.renames && len(e.facts.told) > 0) {
+		e.notes[NoteIndexComesBackPlain] = true
 	}
 	t.Indexes = slices.Delete(t.Indexes, i, i+1)
 	e.do(up+";", down)

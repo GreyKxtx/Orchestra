@@ -60,6 +60,8 @@ func FuzzPropose(f *testing.F) {
 	f.Add("add_column", "a", "d", "timestamp with time zone(3)", "", "", false)
 	f.Add("add_column", "a", "d", "int unsigned(11)", "", "", false)
 	f.Add("add_column", "A", "D", "text[]", "'{}'", "", true)
+	f.Add("add_column", "a", "d", "timestamptz", "now()", "", true)
+	f.Add("add_column", "a", "d", "datetime(3)", "CURRENT_TIMESTAMP(3)", "", true)
 	f.Add("rename_column", "a", "b", "", "", "d`; DROP TABLE a; -- ", false)
 	f.Add("rename_column", "a", "b", "", "", "D", false)
 	const table = "CREATE TABLE a (id integer PRIMARY KEY, b varchar(9));"

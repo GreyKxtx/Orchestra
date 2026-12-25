@@ -84,6 +84,9 @@ type migrationFolder struct {
 	tool  string
 	files []migrationFile
 	other []string // steps written in another language
+	// beside is the newest step of the folders that are counted together with
+	// this one, see countsWith.
+	beside *migrationFile
 }
 
 // migrationFolders takes the files out of all those of SQL that are steps of a

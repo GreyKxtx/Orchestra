@@ -242,6 +242,49 @@ func TestPropose_NameFollowsTheNeighbours(t *testing.T) {
 			t.Errorf("after %s comes %s, want %s", last, got, want)
 		}
 	}
+	// A pair that says its way with a word keeps it, and so do steps that all do.
+	add := Edit{Kind: EditAddColumn, Table: "a", Column: "b", Type: "integer"}
+	for there, want := range map[string]string{
+		"001_x_up.sql 001_x_down.sql": "002_add_a_b_up.sql 002_add_a_b_down.sql", "1_up.sql 1_down.sql": "2_up.sql 2_down.sql", "001-x-up.sql 001-x-down.sql": "002-add_a_b-up.sql 002-add_a_b-down.sql",
+		"001_x_UP.sql 001_x_DOWN.sql": "002_add_a_b_UP.sql 002_add_a_b_DOWN.sql", "001.x.up.sql 001.x.down.sql": "002.add_a_b.up.sql 002.add_a_b.down.sql",
+		"001_x_up.sql 001_x_rollback.sql": "002_add_a_b_up.sql 002_add_a_b_rollback.sql", "001_x.sql 001_x_down.sql": "002_add_a_b.sql 002_add_a_b_down.sql",
+		"001_x_up.sql 002_y_up.sql": "003_add_a_b_up.sql", "001_x.sql 002_wake_up.sql": "003_add_a_b.sql", "001_wake_up.sql": "002_add_a_b.sql",
+		"001_x.sql 001_x_down.sql 002_wake_up.sql 002_wake_up_down.sql": "003_add_a_b.sql 003_add_a_b_down.sql",
+	} {
+		f := files{}
+		for i, name := range strings.Fields(there) {
+			f["m/"+name] = "SELECT 1;"
+			if i == 0 {
+				f["m/"+name] = table
+			} else if wayBack.MatchString(stemOf(name)) {
+				f["m/"+name] = "DROP TABLE a;"
+			}
+		}
+		if there == "001_x.sql 001_x_down.sql 002_wake_up.sql 002_wake_up_down.sql" {
+			f["m/002_wake_up_down.sql"] = "SELECT 1;"
+		}
+		p, err := propose(t, f, add)
+		if err != nil {
+			t.Errorf("%s: %v", there, err)
+		} else if got := strings.ReplaceAll(pathsOf(p), "m/", ""); got != want {
+			t.Errorf("beside %s come %s, want %s", there, got, want)
+		}
+	}
+	// Flyway counts the steps of all the folders below its own as one row.
+	for there, want := range map[string]string{
+		"db/2023/V1__a.sql db/2024/V2__b.sql": "db/2023/V3__add_a_b.sql", "db/common/V1__a.sql db/pg/V1.1__b.sql": "db/common/V1.2__add_a_b.sql",
+		"db/migration/V1__a.sql db/migration/v2/V2__b.sql": "db/migration/V3__add_a_b.sql", "db/migration/v1/V1__a.sql db/migration/V7__b.sql": "db/migration/v1/V8__add_a_b.sql",
+		"db/2023/V3__a.sql db/2024/V2__b.sql": "db/2023/V4__add_a_b.sql", "x/db/V1__a.sql y/db/V5__b.sql": "x/db/V2__add_a_b.sql", "db/a/1_a.sql db/b/7_b.sql": "db/a/2_add_a_b.sql",
+	} {
+		first, second, _ := strings.Cut(there, " ")
+		f := files{first: table, second: "CREATE TABLE z (id integer);"}
+		dbs := readAll(t, f.input())
+		n := slices.IndexFunc(dbs, func(db Database) bool { return db.Sources[0].File == first })
+		p, err := NewReader().Propose(context.Background(), f.input(), dbs[n].ID, dbs[n].Version, []Edit{add}, editTime)
+		if err != nil || pathsOf(p) != want {
+			t.Errorf("beside %s: %+v, %v, want %s", there, p, err, want)
+		}
+	}
 	// A name that would say something else.
 	for column, want := range map[string]string{"rollback": "2_add_a_rollback_column.sql", "revert": "2_add_a_revert_column.sql", "down": "2_add_a_down_column.sql", "up": "2_add_a_up.sql"} {
 		if p := proposed(t, files{"m/1_x.sql": table}, Edit{Kind: EditAddColumn, Table: "a", Column: column, Type: "integer"}); p.Files[0].Path != "m/"+want {
@@ -353,7 +396,7 @@ func TestPropose_Refusals(t *testing.T) {
 		{"a word of SQL", one(lite + table), of(add, func(e *Edit) { e.Column = "order" }), RefuseBadName},
 		{"a word of MySQL", one(mysql + table), of(add, func(e *Edit) { e.Column = "rank" }), RefuseBadName},
 		{"a field there is always", one(pg + table), of(add, func(e *Edit) { e.Column = "ctid" }), RefuseBadName},
-		{"capitals", one(pg + table), of(add, func(e *Edit) { e.Column = "userName" }), RefuseBadName},
+		{"capitals", one(pg + table), of(add, func(e *Edit) { e.Column = "userName" }), RefuseCapitals},
 		{"a capital that may be made small", one(pg + "CREATE TABLE Ж (id integer);"), of(add, func(e *Edit) { e.Table = "Ж" }), RefuseBadName},
 		{"a long name", one(pg + table), of(add, func(e *Edit) { e.Column = strings.Repeat("d", 64) }), RefuseBadName},
 		{"taken", one(lite + table), of(add, func(e *Edit) { e.Column = "B" }), RefuseNameTaken},
@@ -361,7 +404,25 @@ func TestPropose_Refusals(t *testing.T) {
 		{"itself", one(lite + table), of(rename, func(e *Edit) { e.To = "B" }), RefuseNameTaken},
 		{"NOT NULL", one(lite + table), of(add, func(e *Edit) { e.NotNull = true }), RefuseNeedsDefault},
 		{"NOT NULL DEFAULT NULL", one(lite + table), of(add, func(e *Edit) { e.NotNull, e.Default = true, ptr("NULL") }), RefuseNeedsDefault},
-		{"a call", one(pg + table), of(add, func(e *Edit) { e.Default = ptr("now()") }), RefuseDefault},
+		{"a call", one(pg + table), of(add, func(e *Edit) { e.Default = ptr("random()") }), RefuseDefault},
+		{"now for a number", one(pg + table), of(add, func(e *Edit) { e.Default = ptr("now()") }), RefuseDefaultType},
+		{"now for a date", one(pg + table), of(add, func(e *Edit) { e.Type, e.Default = "date", ptr("now()") }), RefuseDefaultType},
+		{"now in SQLite", one(lite + table), of(add, func(e *Edit) { e.Type, e.Default = "datetime", ptr("CURRENT_TIMESTAMP") }), RefuseDefaultMoves},
+		{"now of a server that is not known", one(table), of(add, func(e *Edit) { e.Type, e.Default = "timestamp", ptr("CURRENT_TIMESTAMP") }), RefuseDialect},
+		{"now() of MySQL", one(mysql + table), of(add, func(e *Edit) { e.Type, e.Default = "datetime", ptr("now()") }), RefuseDefaultType},
+		{"now with other digits", one(mysql + table), of(add, func(e *Edit) { e.Type, e.Default = "datetime(6)", ptr("CURRENT_TIMESTAMP(3)") }), RefuseDefaultType},
+		{"an enum with a default", one(pg + "CREATE TYPE mood AS ENUM ('a');\n" + table), of(add, func(e *Edit) { e.Type, e.Default = "mood", ptr("'a'") }), RefuseNoDefault},
+		{"an enum that must have one", one(pg + "CREATE TYPE mood AS ENUM ('a');\n" + table), of(add, func(e *Edit) { e.Type, e.NotNull = "mood", true }), RefuseNoDefault},
+		{"an enum that went", one(pg + "CREATE TYPE mood AS ENUM ('a');\nDROP TYPE mood;\n" + table), of(add, func(e *Edit) { e.Type = "mood" }), RefuseBadType},
+		{"an enum with another name", one(pg + "CREATE TYPE mood AS ENUM ('a');\nALTER TYPE mood RENAME TO moods;\n" + table), of(add, func(e *Edit) { e.Type = "mood" }), RefuseBadType},
+		{"an enum of a schema", one(pg + "CREATE TYPE app.mood AS ENUM ('a');\n" + table), of(add, func(e *Edit) { e.Type = "mood" }), RefuseBadType},
+		{"an enum of a path", one(pg + "SET search_path TO app;\nCREATE TYPE mood AS ENUM ('a');\nSET search_path TO public;\n" + table), of(add, func(e *Edit) { e.Type = "mood" }), RefuseBadType},
+		{"an enum the server has by itself", one(pg + "CREATE TYPE point AS ENUM ('a');\n" + table), of(add, func(e *Edit) { e.Type = "point" }), RefuseBadType},
+		{"a type that is no enum", one(pg + "CREATE TYPE mood AS (a int);\n" + table), of(add, func(e *Edit) { e.Type = "mood" }), RefuseBadType},
+		{"an enum of MySQL", one(mysql + table), of(add, func(e *Edit) { e.Type = "mood" }), RefuseBadType},
+		{"a text one server has no default for", one(table), of(add, func(e *Edit) { e.Type, e.Default = "text", ptr("'a'") }), RefuseDialect},
+		{"the same with NOT NULL", one(table), of(add, func(e *Edit) { e.Type, e.NotNull = "text", true }), RefuseDialect},
+		{"a type of some servers", one(table), of(add, func(e *Edit) { e.Type = "jsonb" }), RefuseDialect},
 		{"two statements", one(pg + table), of(add, func(e *Edit) { e.Default = ptr("0; DROP TABLE a") }), RefuseDefault},
 		{"a text that goes on", one(pg + table), of(add, func(e *Edit) { e.Type, e.Default = "text", ptr("'a' || 'b'") }), RefuseDefault},
 		{"a backslash", one(mysql + table), of(add, func(e *Edit) { e.Type, e.Default = "varchar(9)", ptr(`'a\'`) }), RefuseDefault},
@@ -369,7 +430,8 @@ func TestPropose_Refusals(t *testing.T) {
 		{"a text for a number", one(pg + table), of(add, func(e *Edit) { e.Default = ptr("'a'") }), RefuseDefaultType},
 		{"a number for a truth", one(pg + table), of(add, func(e *Edit) { e.Type, e.Default = "boolean", ptr("0") }), RefuseDefaultType},
 		{"a number that is too large", one(pg + table), of(add, func(e *Edit) { e.Type, e.Default = "smallint", ptr("32768") }), RefuseDefaultType},
-		{"a text of MySQL", one(mysql + table), of(add, func(e *Edit) { e.Type, e.Default = "text", ptr("'a'") }), RefuseDefaultType},
+		{"a text of MySQL", one(mysql + table), of(add, func(e *Edit) { e.Type, e.Default = "text", ptr("'a'") }), RefuseNoDefault},
+		{"a text of MySQL that must have one", one(mysql + table), of(add, func(e *Edit) { e.Type, e.NotNull = "text", true }), RefuseNoDefault},
 		{"a serial", one(pg + table), of(add, func(e *Edit) { e.Type = "serial" }), RefuseBadType},
 		{"a varchar of no length", one(mysql + table), of(add, func(e *Edit) { e.Type = "varchar" }), RefuseBadType},
 		{"beside a STRICT table", one("CREATE TABLE a (id integer, b text) STRICT;"), of(add, func(e *Edit) { e.Type = "varchar(9)" }), RefuseBadType},
@@ -385,8 +447,9 @@ func TestPropose_Refusals(t *testing.T) {
 		{"a CHECK of MySQL", one(mysql + "CREATE TABLE a (b integer, CHECK (b > 0));"), rename, RefuseInUse},
 		{"a CHECK of another table", one(mysql + "CREATE TABLE a (b integer);\nCREATE TABLE q (b integer, CHECK (b > 0));"), rename, ""},
 		{"a field MySQL makes out of it", one(mysql + "CREATE TABLE a (b integer, c integer GENERATED ALWAYS AS (b * 2) STORED);"), rename, RefuseInUse},
-		{"a field with another name then", one(mysql + "CREATE TABLE a (e integer, CHECK (e > 0));\nALTER TABLE a RENAME COLUMN e TO b;"), rename, RefuseInUse},
-		{"a table with another name then", one(mysql + "CREATE TABLE e (b integer, CHECK (b > 0));\nRENAME TABLE e TO a;"), rename, RefuseInUse},
+		{"a field with another name then", one(mysql + "CREATE TABLE a (e integer, CHECK (e > 0));\nALTER TABLE a RENAME COLUMN e TO b;"), rename, RefuseMayBeInUse},
+		{"a table with another name then", one(mysql + "CREATE TABLE e (b integer, CHECK (b > 0));\nRENAME TABLE e TO a;"), rename, RefuseMayBeInUse},
+		{"a CHECK of another table, and a name of a third", one(mysql + "CREATE TABLE a (b integer);\nCREATE TABLE q (b integer, CHECK (b > 0));\nCREATE TABLE w (x integer);\nALTER TABLE w RENAME COLUMN x TO y;"), rename, ""},
 		{"a condition with a name that needs quotes", files{"m/1_x.up.sql": lite + "CREATE TABLE a (b integer);\nCREATE INDEX a_b ON a (b) WHERE b > 1;\nALTER TABLE a RENAME COLUMN b TO \"order\";"}, drop, RefuseNoWayBack},
 		{"a condition with a name of two words", files{"m/1_x.up.sql": lite + "CREATE TABLE a (b integer);\nCREATE INDEX a_b ON a (b) WHERE b > 1;\nALTER TABLE a RENAME COLUMN b TO \"two words\";\nALTER TABLE a RENAME COLUMN \"two words\" TO d;"}, drop, RefuseNoWayBack},
 		{"a condition with another name", files{"m/1_x.up.sql": lite + "CREATE TABLE a (b integer);\nCREATE INDEX a_b ON a (b) WHERE b > 1 AND b IS NOT NULL;\nALTER TABLE a RENAME COLUMN b TO d;"}, drop, ""},
@@ -457,7 +520,7 @@ func TestPropose_DefaultIsOneValue(t *testing.T) {
 	for dialect, first := range map[string]string{SQLite: "PRAGMA x;", Postgres: "CREATE EXTENSION x;", MySQL: "CREATE TABLE z (id int AUTO_INCREMENT PRIMARY KEY);"} {
 		f := files{"m/1_x.sql": first + "\nCREATE TABLE users (id integer);"}
 		for _, v := range []string{"", "'", "'''", "'a", "'a' 'b'", "'a', b text DEFAULT 'c'", "'a;b'", "'a--b'", "'/* a'", "'a */'", "'a\nb'", "'a\tb'", "'a\x00b'", "'\xff'", "'${a}'", "'{{a}}'",
-			`'\'`, `'a\''`, "\"a\"", "E'a'", "x'00'", "$$a$$", "(1)", "1e5", "0x10", "1.", ".5", "--1", "1 + 1", "CURRENT_TIMESTAMP", "NULL)", "TRUE,", "users.id", "'" + strings.Repeat("a", maxText) + "'"} {
+			`'\'`, `'a\''`, "\"a\"", "E'a'", "x'00'", "$$a$$", "(1)", "1e5", "0x10", "1.", ".5", "--1", "1 + 1", "CURRENT_TIMESTAMP()", "CURRENT_TIMESTAMP(9)", "now(1)", "now() + 1", "CURRENT_DATE", "NULL)", "TRUE,", "users.id", "'" + strings.Repeat("a", maxText) + "'"} {
 			if _, err := propose(t, f, Edit{Kind: EditAddColumn, Table: "users", Column: "a", Type: "varchar(2000)", Default: &v}); codeOf(err) != RefuseDefault {
 				t.Errorf("%s: %q: %v", dialect, v, err)
 			}
@@ -522,6 +585,24 @@ CREATE INDEX posts_fill ON public.posts (title) WITH (fillfactor = 70);`
 		{mysql, Edit{Kind: EditDropIndex, Table: "users", Index: "by_group"}, "DROP INDEX `by_group` ON `users`;", "CREATE INDEX `by_group` ON `users` (`group`);", ""},
 		{"CREATE TABLE users (id integer, name text);", Edit{Kind: EditRenameColumn, Table: "users", Column: "name", To: "called"},
 			"ALTER TABLE users RENAME COLUMN name TO called;", "ALTER TABLE users RENAME COLUMN called TO name;", NoteRenameNeedsSQLite + " " + NoteRenameNeedsMySQL},
+		{pg, Edit{Kind: EditAddColumn, Table: "posts", Column: "at", Type: "timestamptz", NotNull: true, Default: ptr("now()")},
+			`ALTER TABLE "public"."posts" ADD COLUMN "at" timestamptz NOT NULL DEFAULT now();`, `ALTER TABLE "public"."posts" DROP COLUMN "at";`, ""},
+		{pg, Edit{Kind: EditAddColumn, Table: "posts", Column: "at", Type: "timestamp(3)", Default: ptr("current_timestamp")},
+			`ALTER TABLE "public"."posts" ADD COLUMN "at" timestamp(3) DEFAULT current_timestamp;`, `ALTER TABLE "public"."posts" DROP COLUMN "at";`, ""},
+		{pg + "\nDO $$ BEGIN CREATE TYPE mood AS ENUM ('a', 'b'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;", Edit{Kind: EditAddColumn, Table: "posts", Column: "mood", Type: "Mood"},
+			`ALTER TABLE "public"."posts" ADD COLUMN "mood" mood;`, `ALTER TABLE "public"."posts" DROP COLUMN "mood";`, ""},
+		{pg + "\nCREATE TYPE public.mood AS ENUM ('a', 'b');\nALTER TYPE mood ADD VALUE 'c';", Edit{Kind: EditAddColumn, Table: "posts", Column: "mood", Type: "public.mood"},
+			`ALTER TABLE "public"."posts" ADD COLUMN "mood" public.mood;`, `ALTER TABLE "public"."posts" DROP COLUMN "mood";`, ""},
+		{mysql, Edit{Kind: EditAddColumn, Table: "users", Column: "at", Type: "datetime(6)", NotNull: true, Default: ptr("CURRENT_TIMESTAMP(6)")},
+			"ALTER TABLE `users` ADD COLUMN `at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);", "ALTER TABLE `users` DROP COLUMN `at`;", ""},
+		{mysql, Edit{Kind: EditAddColumn, Table: "users", Column: "at", Type: "timestamp", Default: ptr("CURRENT_TIMESTAMP")},
+			"ALTER TABLE `users` ADD COLUMN `at` timestamp NULL DEFAULT CURRENT_TIMESTAMP;", "ALTER TABLE `users` DROP COLUMN `at`;", ""},
+		{pg + "\nCOMMENT ON INDEX public.posts_low IS 'x';", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
+		{pg + "\nCLUSTER posts USING posts_low;", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
+		{pg + "\nALTER TABLE posts CLUSTER ON posts_low;", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
+		{pg + "\nALTER INDEX posts_low ALTER COLUMN 1 SET STATISTICS 100;", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_low"}, `DROP INDEX "public"."posts_low";`, `CREATE INDEX posts_low ON public.posts (lower(title));`, NoteIndexComesBackPlain},
+		{pg + "\nALTER INDEX posts_low SET TABLESPACE t;", Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_fill"}, `DROP INDEX "public"."posts_fill";`, `CREATE INDEX posts_fill ON public.posts (title) WITH (fillfactor = 70);`, ""},
+		{mysql + "\nALTER TABLE users ALTER INDEX by_name INVISIBLE;", Edit{Kind: EditDropIndex, Table: "users", Index: "by_name"}, "DROP INDEX `by_name` ON `users`;", "CREATE INDEX `by_name` ON `users` (`name`(10) DESC);", NoteIndexComesBackPlain},
 	} {
 		p, err := propose(t, files{"m/1_x.up.sql": c.sql, "m/1_x.down.sql": "DROP TABLE users;"}, c.edit)
 		if err != nil {
@@ -545,7 +626,7 @@ func TestPropose_ByHand(t *testing.T) {
 	f := files{
 		"m/1_x.sql":     "PRAGMA x;\nCREATE TABLE a (id integer PRIMARY KEY, b text, c text);\nCREATE INDEX a_b ON a (b);\nCREATE TABLE q (b text);\nCREATE VIEW v AS SELECT b FROM a;",
 		"db/schema.sql": "CREATE TABLE a (id integer PRIMARY KEY, b text, c text);\nCREATE INDEX a_b ON a (b);\nCREATE TABLE q (b text);",
-		"s/s.go":        "package s\n\nfunc f() {\n\tdb.Query(\"SELECT b FROM a WHERE c = ?\")\n\tdb.Query(\"SELECT b FROM q\")\n\tdb.Exec(\"INSERT INTO a VALUES (?, ?, ?)\")\n\tdb.Query(\"SELECT c FROM a INDEXED BY a_b\")\n}\n",
+		"s/s.go":        "package s\n\nfunc f() {\n\tdb.Query(\"SELECT b FROM a WHERE c = ?\")\n\tdb.Query(\"SELECT b FROM q\")\n\tdb.Exec(\"INSERT INTO a VALUES (?, ?, ?)\")\n\tdb.Query(\"SELECT c FROM a INDEXED BY a_b\")\n\tdb.Query(\"SELECT * FROM a\")\n\tdb.Query(\"SELECT count(*) FROM a\")\n}\n",
 	}
 	hands := func(p *Proposal) string {
 		var out []string
@@ -558,12 +639,75 @@ func TestPropose_ByHand(t *testing.T) {
 		edit Edit
 		want string
 	}{
-		{Edit{Kind: EditRenameColumn, Table: "a", Column: "b", To: "d"}, "copy db/schema.sql a (id ; view m/1_x.sql b; view m/1_x.sql a"},
-		{Edit{Kind: EditAddColumn, Table: "a", Column: "d", Type: "text"}, "copy db/schema.sql a (id ; query s/s.go a"},
+		{Edit{Kind: EditRenameColumn, Table: "a", Column: "b", To: "d"}, "copy db/schema.sql a (id ; view m/1_x.sql b; view m/1_x.sql a; query s/s.go *"},
+		{Edit{Kind: EditAddColumn, Table: "a", Column: "d", Type: "text"}, "copy db/schema.sql a (id ; query s/s.go a; query s/s.go *"},
 		{Edit{Kind: EditDropIndex, Table: "a", Index: "a_b"}, "copy db/schema.sql a (id ; mention db/schema.sql a_b; mention s/s.go a_b"},
 	} {
 		if got := hands(proposed(t, f, c.edit)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.edit.Kind, got, c.want)
+		}
+	}
+}
+
+// A view or a trigger that takes all the fields of a table has one more, or one
+// with another name.
+func TestPropose_StarsByHand(t *testing.T) {
+	const (
+		lite = "PRAGMA x;\nCREATE TABLE a (id integer PRIMARY KEY, b text);\nCREATE TABLE log (id integer, b text);\n"
+		pg   = "CREATE EXTENSION x;\nCREATE TABLE a (id integer PRIMARY KEY, b text);\nCREATE TABLE log (id integer, b text);\n"
+	)
+	add, rename := Edit{Kind: EditAddColumn, Table: "a", Column: "d", Type: "integer"}, Edit{Kind: EditRenameColumn, Table: "a", Column: "b", To: "d"}
+	for sql, want := range map[string]string{
+		lite + "CREATE VIEW v AS SELECT * FROM a;":                                                                                HandView,
+		lite + "CREATE VIEW v AS SELECT x.*, 1 FROM a x;":                                                                         HandView,
+		lite + "CREATE VIEW v AS SELECT id, count(*) FROM a;":                                                                     "",
+		lite + "CREATE VIEW v AS SELECT id * 2 FROM a;":                                                                           "",
+		lite + "CREATE VIEW v AS SELECT * FROM log;":                                                                              "",
+		lite + "CREATE TRIGGER t AFTER INSERT ON a BEGIN INSERT INTO log SELECT * FROM a; END;":                                   HandMention,
+		lite + "CREATE TRIGGER t AFTER INSERT ON a BEGIN INSERT INTO log SELECT NEW.id, NEW.id; END;":                             "",
+		pg + "CREATE MATERIALIZED VIEW v AS SELECT * FROM a;":                                                                     HandView,
+		pg + "CREATE FUNCTION f() RETURNS trigger AS $$ BEGIN INSERT INTO log SELECT NEW.*; RETURN NEW; END $$ LANGUAGE plpgsql;": HandMention,
+		pg + "CREATE FUNCTION f() RETURNS bigint AS $$ SELECT count(*) FROM a $$ LANGUAGE sql;":                                   "",
+	} {
+		for _, edit := range []Edit{add, rename} {
+			p, err := propose(t, files{"m/1_x.sql": sql}, edit)
+			if err != nil {
+				t.Errorf("%s: %v", sql, err)
+				continue
+			}
+			got := ""
+			for _, h := range p.ByHand {
+				if h.Column == "*" {
+					got = h.Reason
+				}
+			}
+			if got != want {
+				t.Errorf("%s of %s: %q, want %q, of %+v", edit.Kind, sql, got, want, p.ByHand)
+			}
+		}
+	}
+}
+
+// What opens and closes a transaction is written as the step before has it.
+func TestPropose_TransactionOfTheNeighbour(t *testing.T) {
+	for around, want := range map[string]string{
+		"START TRANSACTION; COMMIT;": "START TRANSACTION; COMMIT;", "BEGIN; END;": "BEGIN; END;", "BEGIN TRANSACTION; END TRANSACTION;": "BEGIN TRANSACTION; END TRANSACTION;",
+		"begin; commit;": "begin; commit;", "BEGIN IMMEDIATE; COMMIT;": "BEGIN IMMEDIATE; COMMIT;", "START TRANSACTION ISOLATION LEVEL SERIALIZABLE; COMMIT WORK;": "START TRANSACTION; COMMIT WORK;",
+	} {
+		begin, end, _ := strings.Cut(around, "; ")
+		p, err := propose(t, files{"m/1_x.sql": "CREATE TABLE a (id integer);", "m/2_x.sql": begin + ";\nCREATE TABLE z (id integer);\n" + end + "\n"},
+			Edit{Kind: EditAddColumn, Table: "a", Column: "b", Type: "integer"})
+		if err != nil {
+			t.Errorf("%s: %v", around, err)
+			continue
+		}
+		lines := strings.Split(strings.TrimSpace(p.Files[0].After), "\n")
+		got := ""
+		if len(lines) == 3 {
+			got = lines[0] + " " + lines[2]
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", around, got, want)
 		}
 	}
 }
@@ -750,7 +894,7 @@ func TestPropose_TypesAndDefaults(t *testing.T) {
 		for _, v := range values {
 			p, err := propose(t, f, Edit{Kind: EditAddColumn, Table: "a", Column: "b", Type: name, NotNull: v != "NULL", Default: &v})
 			if err != nil {
-				if codeOf(err) != RefuseDefaultType {
+				if want := map[bool]string{true: RefuseNoDefault, false: RefuseDefaultType}[name == "blob"]; codeOf(err) != want {
 					t.Errorf("%s %s: %v", name, v, err)
 				}
 				continue

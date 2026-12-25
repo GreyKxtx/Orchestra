@@ -1,6 +1,7 @@
 package dbschema
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -91,7 +92,7 @@ func (e *editor) newName(t *Table, name string) (newName, string) {
 	if e.dialect == Postgres && strings.ToLower(name) != name && !slices.ContainsFunc(t.Columns, func(c Column) bool {
 		return strings.HasPrefix(c.Name, `"`) && isPlainWord(unquote(c.Name))
 	}) {
-		return newName{}, RefuseBadName
+		return newName{}, RefuseCapitals
 	}
 	sql, code := e.quoted(name)
 	if code != "" {
@@ -167,6 +168,7 @@ const (
 	isBool
 	isNumber
 	isText
+	isNow // the time when a row is put in
 )
 
 type value struct {
@@ -175,14 +177,18 @@ type value struct {
 	whole, cut string // the digits of a number before its point and after it
 	minus      bool
 	text       string // what a text says
+	digits     int    // of the seconds of a time
 }
+
+// nowForm is all the ways to say now that are taken.
+var nowForm = regexp.MustCompile(`^(?i)(?:now\(\)|current_timestamp(?:\(([1-6])\))?)$`)
 
 // maxText is how long the text of a default may be.
 const maxText = 1000
 
 // readDefault reads a value that stands by itself: NULL, TRUE, FALSE, a number
-// or a text of signs that mean nothing to any server, nor to a tool that cuts a
-// file into statements or puts values into it.
+// a text of signs that mean nothing to any server, nor to a tool that cuts a file
+// into statements or puts values into it, or the time now.
 func readDefault(sql string) (value, bool) {
 	sql = strings.Trim(sql, " ")
 	switch strings.ToUpper(sql) {
@@ -193,6 +199,10 @@ func readDefault(sql string) (value, bool) {
 	}
 	if m := plainSum.FindStringSubmatch(sql); m != nil {
 		return value{kind: isNumber, sql: sql, whole: strings.TrimLeft(m[1], "0"), cut: m[2], minus: sql[0] == '-'}, true
+	}
+	if m := nowForm.FindStringSubmatch(sql); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return value{kind: isNow, sql: sql, digits: n}, true
 	}
 	if len(sql) < 2 || len(sql) > maxText || sql[0] != '\'' || sql[len(sql)-1] != '\'' {
 		return value{}, false
@@ -228,6 +238,7 @@ const (
 	classJSON
 	classLong // MySQL: a text that has no default
 	classNone // of the defaults only NULL is known
+	classEnum // PostgreSQL: a list of words the project has made
 )
 
 // typeOf is one of the types that are known.
@@ -390,6 +401,16 @@ func (t *fieldType) takes(dialect string, v value) bool {
 	if t.list {
 		return v.kind == isText && v.text == "{}"
 	}
+	if v.kind == isNow {
+		called := strings.HasPrefix(strings.ToLower(v.sql), "now")
+		switch dialect {
+		case Postgres:
+			return (t.class == classStamp || t.class == classMoment) && v.digits == 0
+		case MySQL: // it takes only as many digits as the type has
+			return (t.class == classStamp || t.class == classMoment) && !called && v.digits == cmp.Or(slices.Concat(t.args, []int{0})...)
+		}
+		return false
+	}
 	switch t.class {
 	case classInt:
 		return v.kind == isNumber && v.cut == "" && fitsBits(v, t.bits, t.unsigned)
@@ -443,6 +464,66 @@ func (t *fieldType) takes(dialect string, v value) bool {
 func isTime(s, layout string) bool {
 	t, err := time.Parse(layout, s)
 	return err == nil && (t.Year() >= 1000 || !strings.HasPrefix(layout, "2006")) && !strings.Contains(s, ".")
+}
+
+// typeOfServer is a type PostgreSQL has by itself: a type of that name that the
+// project makes is only found with its schema before it. The first line cannot
+// be the name of one without quotes.
+var typeOfServer = wordSet(`BETWEEN BIT COALESCE DEC EXISTS EXTRACT FLOAT GREATEST GROUPING INOUT INTERVAL LEAST NATIONAL NCHAR NONE NULLIF OUT OVERLAY POSITION PRECISION ROW SETOF SUBSTRING TREAT TRIM VALUES
+	ACLITEM BOX BPCHAR CID CIDR CIRCLE CSTRING GTSVECTOR INET INTERNAL JSONPATH LINE LSEG MACADDR MACADDR8 MONEY NAME OID OPAQUE PATH POINT POLYGON RECORD REFCURSOR REGCLASS REGCOLLATION REGCONFIG
+	REGDICTIONARY REGNAMESPACE REGOPER REGOPERATOR REGPROC REGPROCEDURE REGROLE REGTYPE TID TIMETZ TRIGGER TSQUERY TSVECTOR UNKNOWN VARBIT VOID XID XID8 XML
+	INT4RANGE INT8RANGE NUMRANGE TSRANGE TSTZRANGE DATERANGE INT4MULTIRANGE INT8MULTIRANGE NUMMULTIRANGE TSMULTIRANGE TSTZMULTIRANGE DATEMULTIRANGE ANYELEMENT ANYARRAY ANYENUM ANYRANGE`)
+
+// typeOfProject reads a type that the migrations make: of PostgreSQL's enums
+// one that is found by its name alone, or in the schema public.
+func (e *editor) typeOfProject(sql string) (fieldType, bool) {
+	name := strings.ToLower(strings.Trim(sql, " "))
+	bare := strings.TrimPrefix(name, "public.")
+	if e.dialect != Postgres || !e.facts.enums[bare] || !isPlainWord(bare) || isReserved(reserved, Postgres, bare) ||
+		typeOfServer[strings.ToUpper(bare)] || strings.HasPrefix(bare, "pg_") {
+		return fieldType{}, false
+	}
+	if _, known := typesOf[Postgres][bare]; known {
+		return fieldType{}, false
+	}
+	return fieldType{typeOf: typeOf{class: classEnum}, sql: name}, true
+}
+
+// whyNoType is why a type is not taken: another server may have it.
+func (e *editor) whyNoType(sql string) string {
+	if e.dialect == "" && e.anyServer(sql, func(string, *fieldType) bool { return true }) {
+		return RefuseDialect
+	}
+	return RefuseBadType
+}
+
+// whyNoDefault is why a default is not taken for a type, nil when there is
+// none and NOT NULL asks for one.
+func (e *editor) whyNoDefault(t *fieldType, v *value) string {
+	takes := func(dialect string, t *fieldType) bool {
+		if v == nil {
+			return t.class != classLong && t.class != classNone
+		}
+		return t.takes(dialect, *v)
+	}
+	switch {
+	case v != nil && v.kind == isNow && e.dialect == SQLite && (t.class == classStamp || t.class == classDate || t.class == classClock || t.class == classText):
+		return RefuseDefaultMoves
+	case e.dialect == "" && (v != nil || t.class == classLong) && e.anyServer(t.sql, takes):
+		return RefuseDialect
+	case t.class == classLong, t.class == classNone, t.class == classEnum:
+		return RefuseNoDefault
+	case v == nil:
+		return RefuseNeedsDefault
+	}
+	return RefuseDefaultType
+}
+
+func (e *editor) anyServer(sql string, is func(dialect string, t *fieldType) bool) bool {
+	return slices.ContainsFunc([]string{SQLite, Postgres, MySQL}, func(dialect string) bool {
+		t, ok := readType(dialect, false, sql)
+		return ok && is(dialect, &t)
+	})
 }
 
 // fitsBits reports whether a whole number fits into so many bits.
