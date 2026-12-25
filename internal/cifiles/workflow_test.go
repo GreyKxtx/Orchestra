@@ -1,6 +1,7 @@
 package cifiles
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
@@ -15,7 +16,7 @@ func read(pairs ...string) Pipeline {
 	for i := 0; i < len(pairs); i += 2 {
 		files[pairs[i]] = []byte(pairs[i+1])
 	}
-	return Read(files)
+	return Read(context.Background(), files)
 }
 
 // job is the one job of that name.
@@ -307,7 +308,7 @@ jobs:
 		".github/workflows/bad.yml":  []byte("on: push\nkey: " + value + "\n  : ["),
 		".github/workflows/bad2.yml": []byte("API_KEY: *" + value),
 	}
-	p := Read(files)
+	p := Read(context.Background(), files)
 	if len(p.Jobs) < 6 || len(p.Unread) < 2 {
 		t.Fatalf("too little is read: %+v", p)
 	}
@@ -401,8 +402,8 @@ func TestRead_HostileFilesEnd(t *testing.T) {
 		"Dockerfile":                  []byte(strings.Repeat("RUN <<A <<B\n", 50000)),
 	}
 	start := time.Now()
-	Read(files)
-	Containers(files)
+	Read(context.Background(), files)
+	Containers(context.Background(), files)
 	if took := time.Since(start); took > 20*time.Second {
 		t.Errorf("took %v", took)
 	}
@@ -414,16 +415,16 @@ func TestRead_SameOrderEveryTime(t *testing.T) {
 		files[fmt.Sprintf(".github/workflows/%d.yml", i)] = []byte("on: push\njobs: {b: {uses: o/r/.github/workflows/x.yml@v1}, a: {steps: [{run: x}]}}")
 		files[fmt.Sprintf("%d/Dockerfile", i)] = []byte("FROM x")
 	}
-	p, c := Read(files), Containers(files)
+	p, c := Read(context.Background(), files), Containers(context.Background(), files)
 	if len(p.Jobs) != 40 || len(p.Unread) != 20 || len(c) != 20 {
 		t.Fatalf("%d jobs, %d unread, %d containers", len(p.Jobs), len(p.Unread), len(c))
 	}
 	for range 10 {
-		if !reflect.DeepEqual(Read(files), p) || !reflect.DeepEqual(Containers(files), c) {
+		if !reflect.DeepEqual(Read(context.Background(), files), p) || !reflect.DeepEqual(Containers(context.Background(), files), c) {
 			t.Fatal("another order")
 		}
 	}
-	if q := Read(nil); len(q.Jobs)+len(q.Unread) != 0 || len(Containers(nil)) != 0 {
+	if q := Read(context.Background(), nil); len(q.Jobs)+len(q.Unread) != 0 || len(Containers(context.Background(), nil)) != 0 {
 		t.Error("something out of nothing")
 	}
 }
@@ -444,7 +445,7 @@ func FuzzRead(f *testing.F) {
 		b := []byte(s)
 		files := map[string][]byte{flow: b, "a/action.yml": b, ".gitlab-ci.yml": b, "b.yml": b, "azure-pipelines.yml": b, "t.yml": b,
 			".circleci/config.yml": b, "Jenkinsfile": b, "Dockerfile": b, "compose.yml": b}
-		Read(files)
-		Containers(files)
+		Read(context.Background(), files)
+		Containers(context.Background(), files)
 	})
 }

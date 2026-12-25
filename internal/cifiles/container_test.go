@@ -1,6 +1,7 @@
 package cifiles
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
@@ -8,7 +9,7 @@ import (
 
 func contain(t *testing.T, file, src string) Container {
 	t.Helper()
-	all := Containers(map[string][]byte{file: []byte(src)})
+	all := Containers(context.Background(), map[string][]byte{file: []byte(src)})
 	if len(all) != 1 || all[0].File != file {
 		t.Fatalf("%q: %+v", src[:min(len(src), 40)], all)
 	}
@@ -41,7 +42,7 @@ func TestContainers_StagesAndUser(t *testing.T) {
 		"a/Dockerfile": true, "Dockerfile.prod": true, "web.Dockerfile": true, "Containerfile": true, "dockerfile": true,
 		"Dockerfile.md": false, "dockerfile.go": false, "Dockerfile.dockerignore": false, "dockerfile_test.txt": false, "my.compose.yml": false,
 	} {
-		if got := Containers(map[string][]byte{file: []byte("FROM a")}); (len(got) == 1) != want {
+		if got := Containers(context.Background(), map[string][]byte{file: []byte("FROM a")}); (len(got) == 1) != want {
 			t.Errorf("%s: %+v", file, got)
 		}
 	}

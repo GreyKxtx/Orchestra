@@ -34,6 +34,9 @@ func (r *reader) azure(file string) {
 	case pr == nil:
 		r.unread(file, top.line("trigger"), "whether it starts for a merge request is set on the server")
 	}
+	if !a.auto && r.get(top.at["resources"], "pipelines") != nil {
+		r.unread(file, top.line("resources"), "it may start after another pipeline; whether code that is sent starts that one is not told here")
+	}
 	a.level(top, top, "", 0, 0)
 	if text(r.get(doc, "extends", "template")) != "" {
 		r.unread(file, top.line("extends"), "it is built from a template, which is not read")
@@ -72,6 +75,8 @@ func (a *azurePipeline) level(o, above *object, name string, line, deep int) {
 		}
 	case o.at["steps"] != nil:
 		a.job(o, pool, name, o.line("steps"))
+	case deep > 0 && a.r.left > 0 && o.at["extends"] == nil:
+		a.r.unread(a.file, lineOf(o.node), "no stages, jobs or steps are found here")
 	}
 }
 
@@ -111,7 +116,9 @@ func (a *azurePipeline) open(it item, deep int) *object {
 	}
 	_, here := a.r.files[at]
 	switch {
-	case it.from == "" || deep > mostDeep || a.r.left <= 0:
+	case it.from == "" || a.r.left <= 0:
+	case deep > mostDeep:
+		a.r.unread(a.file, it.node.Line, "it uses templates in templates, more than are followed")
 	case other != "" && other != "self":
 		a.r.unread(a.file, it.node.Line, "it uses a template of another repository: "+show(it.from))
 	case !here:
@@ -151,6 +158,9 @@ func (a *azurePipeline) job(o, above *object, name string, line int) {
 	if variable, ok := strings.CutPrefix(image, "$("); ok {
 		names = nil
 		for _, one := range matrix.names {
+			if !a.r.spend(1) {
+				return
+			}
 			names = append(names, text(a.r.get(matrix.at[one], strings.TrimSuffix(variable, ")"))))
 		}
 	}
@@ -326,10 +336,20 @@ func (r *reader) circleSystem(top, job *object) []string {
 	return nil
 }
 
+// circleOwn are the steps of CircleCI that run nothing of the project.
+var circleOwn = map[string]bool{
+	"checkout": true, "setup_remote_docker": true, "save_cache": true, "restore_cache": true, "store_artifacts": true,
+	"store_test_results": true, "persist_to_workspace": true, "attach_workspace": true, "add_ssh_keys": true, "deploy": true,
+}
+
 func (r *reader) circleSteps(out *Job, top *object, list *yaml.Node, line int, secrets bool, deep int) {
 	for _, n := range r.list(list) {
 		n = follow(n)
-		if n == nil || deep > mostDeep || !r.spend(1) {
+		if n == nil || !r.spend(1) {
+			return
+		}
+		if deep > mostDeep {
+			r.unread(out.File, out.Line, "it uses commands in commands, more than are followed")
 			return
 		}
 		step := Step{Line: lineOr(line, n.Line), Secrets: secrets}
@@ -337,6 +357,9 @@ func (r *reader) circleSteps(out *Job, top *object, list *yaml.Node, line int, s
 		o := r.object(n)
 		if len(o.names) > 0 {
 			name = o.names[0]
+		}
+		if !r.spend(len(name) / 16) {
+			return
 		}
 		own := r.get(top.at["commands"], name)
 		switch {
@@ -351,6 +374,8 @@ func (r *reader) circleSteps(out *Job, top *object, list *yaml.Node, line int, s
 			r.circleSteps(out, top, r.get(own, "steps"), step.Line, secrets, deep+1)
 		case strings.Contains(name, "/"):
 			step.Uses = name
+		case !circleOwn[name]:
+			r.unread(out.File, step.Line, "it uses a command that is not here: "+show(name))
 		}
 		if step.Run != "" || step.Uses != "" {
 			out.Steps = append(out.Steps, step)

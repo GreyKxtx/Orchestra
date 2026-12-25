@@ -7,11 +7,16 @@
 // settings of a server, a value counted during the run) is said in Unread and
 // not guessed. Values that stand beside names (variables, passwords,
 // parameters of an action) are not kept.
+//
+// The files may be made to keep a reader busy. What is looked at is counted,
+// for a file and for all of them; where the count ends, or the context does,
+// the rest is said not to be read.
 package cifiles
 
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -45,10 +50,13 @@ type Job struct {
 	OS         []string // "linux", "windows", "macos"; empty when the file does not tell
 	// Auto: it starts when code is sent or a merge is asked for. A condition
 	// that cannot be told beforehand does not make it false.
-	Auto     bool
-	WriteAll bool // its token may write everything
+	Auto bool
+	// WriteAll: its token may write everything, by what the file says. When it
+	// says nothing of that, the settings of the server decide and this is false.
+	WriteAll bool
 	// ForeignCode: it runs the code of a merge request, which anybody can send,
-	// with the rights and secrets of the project.
+	// with the rights and secrets of the project. Where that is likely and cannot
+	// be told, it is false and Unread has the line.
 	ForeignCode bool
 	Steps       []Step // without those that are switched off for good
 }
@@ -60,19 +68,25 @@ type Pipeline struct {
 }
 
 const (
-	mostBytes = 1 << 20 // of a file
-	mostAll   = 8 << 20 // of all files
-	mostWork  = 200_000 // what is looked at in a file; a list named twice counts twice
-	mostSteps = 100_000 // in all files
-	mostDeep  = 10      // files that name files
-	longName  = 500     // no name of a job, a label or a system is longer
+	mostBytes   = 1 << 20   // of a file
+	mostAll     = 8 << 20   // of all files
+	mostWork    = 200_000   // what is looked at in a file; a list named twice counts twice
+	mostWorkAll = 5_000_000 // in all files together
+	mostLook    = 4 << 10   // how much of a name or a condition is looked at
+	mostSteps   = 100_000   // in all files
+	mostDeep    = 10        // files that name files
+	longName    = 500       // no name of a job, a label or a system is longer
 )
 
 // Read reads the files that set up an automatic check; files are by their path
 // from the root of the project, with "/". Others in the map are looked at only
 // when one of these names them.
-func Read(files map[string][]byte) Pipeline {
-	r := newReader(files)
+func Read(ctx context.Context, files map[string][]byte) Pipeline {
+	return newReader(ctx, files).pipeline()
+}
+
+func (r *reader) pipeline() Pipeline {
+	files := r.files
 	r.workflows()
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		var one func(string)
@@ -88,8 +102,9 @@ func Read(files map[string][]byte) Pipeline {
 		default:
 			continue
 		}
-		r.left = mostWork
-		one(file)
+		if r.begin(mostWork) {
+			one(file)
+		}
 		r.outOfWork(file)
 	}
 	return r.done()
@@ -100,6 +115,10 @@ var azureName = regexp.MustCompile(`^\.?azure-pipelines?(?:[.-][\w.-]+)?\.ya?ml$
 // reader reads files and keeps what it learned of their parts, so that a part
 // named in a thousand places costs once.
 type reader struct {
+	ctx    context.Context
+	all    int // work that is left for all files
+	worked int // what was looked at so far
+	looked int // the same when the context was asked last
 	files  map[string][]byte
 	size   int
 	left   int // work that is left for the file read now
@@ -120,8 +139,8 @@ type note struct {
 	why  string
 }
 
-func newReader(files map[string][]byte) *reader {
-	return &reader{files: files, left: mostWork, docs: map[string]*yaml.Node{}, parts: map[*yaml.Node]*object{},
+func newReader(ctx context.Context, files map[string][]byte) *reader {
+	return &reader{ctx: ctx, all: mostWorkAll, files: files, left: mostWork, docs: map[string]*yaml.Node{}, parts: map[*yaml.Node]*object{},
 		secret: map[*yaml.Node]bool{}, texts: map[*yaml.Node]string{}, said: map[note]bool{}}
 }
 
@@ -161,6 +180,7 @@ func (r *reader) done() Pipeline {
 
 // show is a name out of a file for a line of text.
 func show(name string) string {
+	name = name[:min(len(name), 1000)] // it may be there a thousand times
 	name = strings.Map(func(c rune) rune {
 		if c < ' ' || c == 0x7f {
 			return '?'
@@ -173,16 +193,50 @@ func show(name string) string {
 	return name
 }
 
-// spend reports whether there is work left for n more.
-func (r *reader) spend(n int) bool {
-	r.left -= n
+// begin starts a file with so much work, if there is any left.
+func (r *reader) begin(work int) bool {
+	r.left = work
+	if r.all <= 0 || r.ctx.Err() != nil {
+		r.left = 0
+	}
 	return r.left > 0
 }
 
+// spend reports whether there is work left for n more.
+func (r *reader) spend(n int) bool {
+	r.worked += n
+	r.left -= n
+	r.all -= n
+	if r.all <= 0 {
+		r.left = min(r.left, 0)
+	} else if r.worked-r.looked > 4096 {
+		r.looked = r.worked
+		if r.ctx.Err() != nil {
+			r.left = min(r.left, 0)
+		}
+	}
+	return r.left > 0
+}
+
+// forText is how much work it is to look at a text.
+func forText(s string) int { return 1 + len(s)/16 }
+
+const (
+	whyStopped = "it was stopped before all of it was read"
+	whyTooMuch = "there is too much in it, not all is read"
+)
+
 func (r *reader) outOfWork(file string) {
 	if r.left <= 0 {
-		r.unread(file, 0, "there is too much in it, not all is read")
+		r.unread(file, 0, r.why())
 	}
+}
+
+func (r *reader) why() string {
+	if r.ctx.Err() != nil {
+		return whyStopped
+	}
+	return whyTooMuch
 }
 
 var (
@@ -294,6 +348,7 @@ func (r *reader) object(n *yaml.Node) *object {
 	}
 	r.parts[n] = o // before its parts: one of them may be itself
 	add := func(name string, key, value *yaml.Node) {
+		r.spend(len(name) / 16)
 		if _, ok := o.at[name]; !ok {
 			o.names = append(o.names, name)
 		}
@@ -353,7 +408,10 @@ func text(n *yaml.Node) string {
 // strings are the names in a list.
 func (r *reader) strings(n *yaml.Node) (out []string) {
 	for _, item := range r.list(n) {
-		if s := text(item); s != "" && len(s) <= longName && r.spend(1) {
+		if !r.spend(1) {
+			break
+		}
+		if s := text(item); s != "" && len(s) <= longName {
 			out = append(out, s)
 		}
 	}
@@ -366,7 +424,11 @@ func (r *reader) command(n *yaml.Node) string {
 	if s, ok := r.texts[n]; ok {
 		return s
 	}
-	s := hide(strings.TrimRight(text(n), "\r\n"))
+	s := strings.TrimRight(text(n), "\r\n")
+	if !r.spend(forText(s)) {
+		return ""
+	}
+	s = hide(s)
 	r.texts[n] = s
 	return s
 }

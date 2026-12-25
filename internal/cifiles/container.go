@@ -1,6 +1,8 @@
 package cifiles
 
 import (
+	"context"
+	"fmt"
 	"maps"
 	"path"
 	"regexp"
@@ -16,8 +18,12 @@ type Container struct {
 	File       string
 	Stages     []Stage // of a Dockerfile
 	Privileged []int   // lines of a compose file
-	HostSocket []int   // lines where the control socket of the containers is handed in
-	Unread     string  // why the file is not read, or not to its end
+	// HostSocket are the lines where the control socket of the containers is
+	// handed in, or a folder it lies in.
+	HostSocket []int
+	// Unread is what was not read or not understood, and "" when there is no
+	// such thing. A value from outside whose default is no danger counts too.
+	Unread string
 }
 
 // Stage is a part of a Dockerfile from one FROM to the next.
@@ -31,6 +37,22 @@ type Stage struct {
 	Last bool // the one that is built when none is asked for
 }
 
+// say adds to what is not known; line 0 is the whole file.
+func (c *Container) say(line int, why string) {
+	switch had := strings.Count(c.Unread, "; "); {
+	case had > 20:
+		return
+	case had == 20:
+		why = "and more of that kind"
+	case line > 0:
+		why = fmt.Sprintf("line %d: %s", line, why)
+	}
+	if c.Unread != "" {
+		c.Unread += "; "
+	}
+	c.Unread += why
+}
+
 var (
 	buildName   = regexp.MustCompile(`(?i)^(?:(?:dockerfile|containerfile)(?:[.-][\w.-]+)?|[\w.-]+\.(?:dockerfile|containerfile))$`)
 	noBuildName = regexp.MustCompile(`(?i)\.(?:md|txt|dockerignore|go|py|[cm]?[jt]sx?|rb|rs|java|sh|html|png|svg)$`)
@@ -38,23 +60,30 @@ var (
 )
 
 // Containers reads the files of containers in any folder, by path.
-func Containers(files map[string][]byte) []Container {
-	r := newReader(files)
+func Containers(ctx context.Context, files map[string][]byte) []Container {
+	return newReader(ctx, files).containers()
+}
+
+func (r *reader) containers() []Container {
+	files := r.files
 	var out []Container
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		c := Container{File: file}
 		switch base := path.Base(file); {
 		case composeName.MatchString(base):
-			r.left = mostWork
-			r.compose(&c)
+			if r.begin(mostWork) {
+				r.compose(&c)
+			}
 			if r.left <= 0 {
-				c.Unread = "there is too much in it, not all is read"
+				c.say(0, r.why())
 			}
 		case buildName.MatchString(base) && !noBuildName.MatchString(base):
 			if data, err := r.bytes(file); err != nil {
-				c.Unread = err.Error()
+				c.say(0, err.Error())
+			} else if !r.begin(mostBytes) {
+				c.say(0, r.why())
 			} else {
-				c.build(string(data))
+				r.build(&c, string(data))
 			}
 		default:
 			continue
@@ -66,13 +95,21 @@ func Containers(files map[string][]byte) []Container {
 
 var (
 	escapeLine = regexp.MustCompile("(?i)^#\\s*escape\\s*=\\s*([\\\\`])\\s*$")
-	hereText   = regexp.MustCompile(`<<(-?)(?:"([\w.-]+)"|'([\w.-]+)'|([A-Za-z_][\w.-]*))`)
+	hereText   = regexp.MustCompile(`(?:^|[^<])<<(-?)(?:"([\w.-]+)"|'([\w.-]+)'|([A-Za-z_][\w.-]*))`)
+	firstWord  = regexp.MustCompile(`^\S+`)
 )
 
 const mostHere = 100 // texts inside one command
 
-// build reads a Dockerfile.
-func (c *Container) build(src string) {
+// builder reads a Dockerfile.
+type builder struct {
+	*Container
+	r     *reader
+	users map[string]string // of the stages by their names
+}
+
+func (r *reader) build(of *Container, src string) {
+	c := builder{of, r, map[string]string{}}
 	src = strings.TrimPrefix(src, "\ufeff")
 	escape := `\`
 	var command strings.Builder
@@ -84,7 +121,10 @@ func (c *Container) build(src string) {
 	var texts []here
 	number, head := 0, true
 	for raw := range strings.Lines(src) {
-		number++
+		if number++; !r.spend(1) {
+			c.say(0, r.why())
+			return
+		}
 		line := strings.TrimRight(raw, "\r\n")
 		if len(texts) > 0 {
 			if t := texts[0]; line == t.end || t.tabs && strings.TrimLeft(line, "\t") == t.end {
@@ -112,45 +152,49 @@ func (c *Container) build(src string) {
 		command.WriteString(bare)
 		whole := command.String()
 		command.Reset()
-		word, rest, _ := strings.Cut(whole, " ")
-		switch word = strings.ToUpper(strings.TrimSpace(word)); word {
+		word := firstWord.FindString(whole)
+		rest := whole[len(word):]
+		switch word = strings.ToUpper(word); word {
 		case "RUN", "COPY", "ADD":
 			for _, m := range hereText.FindAllStringSubmatch(rest, mostHere) {
 				texts = append(texts, here{m[2] + m[3] + m[4], m[1] == "-"})
 			}
 		default:
-			c.command(word, strings.Fields(strings.ReplaceAll(rest, "\t", " ")), begins)
+			c.command(word, strings.Fields(rest), begins)
 		}
 	}
 	if command.Len() > 0 {
-		word, rest, _ := strings.Cut(command.String(), " ")
-		c.command(strings.ToUpper(word), strings.Fields(rest), begins)
+		if words := strings.Fields(command.String()); len(words) > 0 {
+			c.command(strings.ToUpper(words[0]), words[1:], begins)
+		}
 	}
 	switch {
 	case len(texts) > 0:
-		c.Unread = "a text in it has no end"
+		c.say(0, "a text in it has no end")
 	case len(c.Stages) == 0:
-		c.Unread = "it has no FROM"
+		c.say(0, "it has no FROM")
 	default:
 		c.Stages[len(c.Stages)-1].Last = true
 	}
 }
 
-func (c *Container) command(word string, args []string, line int) {
+func (c *builder) command(word string, args []string, line int) {
 	switch word {
 	case "FROM":
 		args = slices.DeleteFunc(args, func(a string) bool { return strings.HasPrefix(a, "--") })
 		if len(args) == 0 {
+			c.say(line, "this FROM names nothing")
 			return
+		}
+		if n := len(c.Stages); n > 0 && c.Stages[n-1].Name != "" {
+			c.users[strings.ToLower(c.Stages[n-1].Name)] = c.Stages[n-1].User
 		}
 		s := Stage{Line: line}
 		if len(args) > 2 && strings.EqualFold(args[1], "as") {
 			s.Name = args[2]
 		}
-		for _, before := range c.Stages {
-			if before.Name != "" && strings.EqualFold(before.Name, args[0]) {
-				s.User = before.User
-			}
+		if user, ok := c.users[strings.ToLower(args[0])]; ok {
+			s.User = user
 		}
 		if _, tag, ok := strings.Cut(path.Base(args[0]), ":"); ok && s.User == "" && strings.Contains(tag, "nonroot") {
 			s.User = "nonroot"
@@ -160,30 +204,98 @@ func (c *Container) command(word string, args []string, line int) {
 		if len(c.Stages) > 0 && len(args) > 0 {
 			c.Stages[len(c.Stages)-1].User = args[0]
 		}
+	case "RUN", "COPY", "ADD", "ARG", "CMD", "ENTRYPOINT", "ENV", "EXPOSE", "HEALTHCHECK", "LABEL", "MAINTAINER", "ONBUILD",
+		"SHELL", "STOPSIGNAL", "VOLUME", "WORKDIR":
+	default:
+		c.say(line, "this is no instruction that is known")
 	}
 }
 
 // hostSocket is the socket that rules all containers of a computer.
-var hostSocket = regexp.MustCompile(`(?i)(?:/(?:docker|podman|containerd|crio)\.sock|[\\/]pipe[\\/]docker_engine)(?::|$)`)
+var hostSocket = regexp.MustCompile(`(?i)(?:/(?:docker|podman|containerd|crio)\.sock|[\\/]pipe[\\/]docker_engine)(?::|\}|$)|^(?:/|/var/run/?|/run/?)(?::|$)`)
+
+// isOn is what compose makes of a value; known is false when it comes from
+// outside or is nothing of the kind.
+func isOn(n *yaml.Node) (on, known bool) {
+	n = follow(n)
+	if n == nil || n.Kind == yaml.ScalarNode && n.Tag == "!!null" {
+		return false, true
+	}
+	if n.Kind != yaml.ScalarNode {
+		return false, false
+	}
+	value, outside := n.Value, false
+	if m := aDefault.FindStringSubmatch(value); m != nil {
+		value, outside = m[1], true
+	}
+	switch strings.ToLower(value) {
+	case "true", "yes", "y", "on", "1", "t":
+		return true, true
+	case "false", "no", "n", "off", "0", "f":
+		return false, !outside
+	}
+	return false, false
+}
+
+var aDefault = regexp.MustCompile(`^\$\{\w+:?-([^{}]*)\}$`)
 
 func (r *reader) compose(c *Container) {
 	doc := r.document(c.File)
 	if doc == nil {
-		c.Unread = r.notes[len(r.notes)-1].why
+		c.say(0, r.notes[len(r.notes)-1].why)
 		return
 	}
-	services := r.object(r.get(doc, "services"))
+	top := r.object(doc)
+	if top.at["include"] != nil {
+		c.say(top.line("include"), "it includes other files, which are not read")
+	}
+	services := r.object(top.at["services"])
 	if services.empty() {
-		c.Unread = "it has no services"
+		if c.Unread == "" {
+			c.say(0, "it has no services")
+		}
 		return
+	}
+	privileged := func(o *object) {
+		if o.at["privileged"] == nil {
+			return
+		}
+		switch on, known := isOn(o.at["privileged"]); {
+		case !known:
+			c.say(o.line("privileged"), "whether it is privileged is set from outside")
+		case on:
+			c.Privileged = append(c.Privileged, o.line("privileged"))
+		}
 	}
 	for _, name := range services.names {
 		if !r.spend(1) {
 			return
 		}
 		service := r.object(services.at[name])
-		if n := follow(service.at["privileged"]); text(n) == "true" {
-			c.Privileged = append(c.Privileged, service.line("privileged"))
+		if service.empty() {
+			c.say(services.line(name), "this is no service")
+			continue
+		}
+		if n := service.at["extends"]; n != nil {
+			// A service of this file is looked at itself.
+			from := text(n) + text(r.get(n, "service"))
+			if r.get(n, "file") != nil || services.at[from] == nil {
+				c.say(service.line("extends"), "it extends a service of another file, which is not read")
+			}
+		}
+		privileged(service)
+		privileged(r.object(service.at["build"]))
+		for _, when := range []string{"post_start", "pre_stop"} {
+			for _, n := range r.list(service.at[when]) {
+				if r.spend(1) {
+					privileged(r.object(n))
+				}
+			}
+		}
+		if n := service.at["use_api_socket"]; n != nil {
+			if on, known := isOn(n); on || !known {
+				c.HostSocket = append(c.HostSocket, service.line("use_api_socket"))
+			}
 		}
 		for _, n := range r.list(service.at["volumes"]) {
 			if n = follow(n); n == nil || !r.spend(1) {
@@ -193,7 +305,7 @@ func (r *reader) compose(c *Container) {
 			if n.Kind == yaml.MappingNode {
 				from = r.get(n, "source")
 			}
-			if hostSocket.MatchString(text(from)) {
+			if from != nil && r.spend(len(text(from))/16) && hostSocket.MatchString(text(from)) {
 				c.HostSocket = append(c.HostSocket, from.Line)
 			}
 		}
