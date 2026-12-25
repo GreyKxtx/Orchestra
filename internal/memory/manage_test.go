@@ -193,7 +193,11 @@ func TestEntries_TextOnTheDateLineIsShown(t *testing.T) {
 	} {
 		s, _ := memoryStore(t, "\n---\n"+entry+"\n")
 		got := entriesOf(t, s, "project")
-		if len(got) != 1 || got[0].Text != want || got[0].At.IsZero() {
+		wantType := TypeProject
+		if strings.Contains(entry, "[user]\r") {
+			wantType = TypeUser
+		}
+		if len(got) != 1 || got[0].Text != want || got[0].At.IsZero() || got[0].Type != wantType {
 			t.Errorf("%q: got %+v", entry, got)
 		}
 	}
