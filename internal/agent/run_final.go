@@ -70,12 +70,20 @@ func (a *Agent) flushStaged(ctx context.Context, steps int, reason string) (*Res
 }
 
 // applyStaged writes the turn's staged files, or in a preview says what writing
-// them would change.
+// them would change. The post_tool hooks their edits owe run then, and resp tells
+// of what they left.
 func (a *Agent) applyStaged(ctx context.Context, staged []ops.AnyOp) (*tools.FSApplyOpsResponse, error) {
 	if !a.opts.Apply {
 		return a.tools.PreviewOps(ctx, staged)
 	}
-	return a.tools.FSApplyStagedOps(ctx, tools.FSApplyOpsRequest{Ops: staged, Backup: a.opts.Backup})
+	resp, err := a.tools.FSApplyStagedOps(ctx, tools.FSApplyOpsRequest{Ops: staged, Backup: a.opts.Backup})
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range RunOwedHooks(ctx, a.tools, a.opts.HooksRunner, resp) {
+		a.afterContractArtifactWrite(ctx, path) // its epoch is of the text on the disk
+	}
+	return resp, nil
 }
 
 // finalStepOutcome is the control-flow result of handleFinalStep.
@@ -288,46 +296,6 @@ func (a *Agent) computeStopReason(maxSteps bool) string {
 		return "partial"
 	}
 	return "completed"
-}
-
-// commitStagedAfterMutatingTool flushes one staged write/edit to disk immediately
-// when Apply=true so files exist before the turn ends (TUI live apply).
-func (a *Agent) commitStagedAfterMutatingTool(ctx context.Context, steps int, toolPath string) {
-	toolPath = strings.TrimSpace(toolPath)
-	if !a.opts.Apply || toolPath == "" {
-		return
-	}
-	resp, err := a.tools.CommitStagedPath(ctx, toolPath, a.opts.Backup)
-	if err != nil {
-		if a.opts.AgentLogger != nil {
-			a.opts.AgentLogger.LogDiskCommit(toolPath, 0, err.Error())
-		}
-		a.logf("incremental commit path=%s err=%v", toolPath, err)
-		if a.opts.OnEvent != nil {
-			a.opts.OnEvent(AgentEvent{Step: steps, Stream: llm.StreamEvent{
-				Kind:    llm.StreamEventRecoverableError,
-				Content: "commit " + toolPath + ": " + err.Error(),
-			}})
-		}
-		return
-	}
-	if resp == nil || len(resp.ChangedFiles) == 0 {
-		// Not an error, and not nothing: the tool reported a change and the
-		// commit moved no file. Worth a line, because a silent return here is
-		// indistinguishable from a commit that worked.
-		if a.opts.AgentLogger != nil {
-			a.opts.AgentLogger.LogDiskCommit(toolPath, 0, "commit changed no file")
-		}
-		return
-	}
-	if a.opts.AgentLogger != nil {
-		for _, d := range resp.Diffs {
-			a.opts.AgentLogger.LogDiskCommit(d.Path, len(d.After), "")
-		}
-	}
-	a.turnCommitted = mergeApplyResponses(a.turnCommitted, resp)
-	a.logf("incremental commit path=%s files=%d", toolPath, len(resp.ChangedFiles))
-	a.emitPendingOpsEvent(steps, a.tools.StagedOps(a.staging()), resp.Diffs, true)
 }
 
 // mergeApplyResponses is a then b as one change set: every file once, in the

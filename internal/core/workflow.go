@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/agent"
+	"github.com/orchestra/orchestra/internal/hooks"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
@@ -152,8 +154,12 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 		return out, runErr
 	}
 	if params.Apply {
-		if _, _, err := c.tools.ApplyStaged(ctx, false, true); err != nil {
+		resp, _, err := c.tools.ApplyStaged(ctx, false, true)
+		if err != nil {
 			return out, fmt.Errorf("workflow %q: apply: %w", w.Name, err)
+		}
+		if hr := hooks.New(c.cfg.Hooks, c.workspaceRoot); hr != nil {
+			agent.RunOwedHooks(ctx, c.tools, hr, resp)
 		}
 	}
 	return out, nil

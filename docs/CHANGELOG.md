@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Fixed — hooks after an edit (2026-12)
+
+- **A formatter in `post_tool` works in a turn that applies its edits.** The hook of `write`, `edit` and `ast_rename` runs once the edit is on disk, not before, and the model goes on from what the hook left. A formatter used to change the old text, after which the edit could not be written and stayed waiting.
+- **It runs over the work of subagents, skills and workflows too**, once per file, when that work is written to disk. See [hooks.md](hooks.md#when-a-post_tool-hook-runs).
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.

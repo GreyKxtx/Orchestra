@@ -31,7 +31,7 @@ func (o *Overlay) CarryStaged() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, sf := range o.staged {
-		sf.carried, sf.waited = true, true
+		sf.carried, sf.waited, sf.owes = true, true, ""
 	}
 	o.files.restart()
 }
@@ -50,7 +50,7 @@ func (o *Overlay) OwnStaged(files []StagedSnapshot) {
 			continue
 		}
 		if sf, ok := o.staged[o.key(f.Path)]; ok {
-			sf.carried, sf.waited = false, f.Waited
+			sf.carried, sf.waited, sf.owes = false, f.Waited, f.Owes
 			o.noteResumedLocked(f, textState(sf.content, sf.hash), false)
 			continue
 		}

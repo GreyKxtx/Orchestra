@@ -63,6 +63,9 @@ type StagedFile struct {
 	// Rewritten: DiskHash is not of what the file held before the turn: the turn
 	// had written it already, or somebody else had.
 	Rewritten bool `json:"rewritten,omitempty"`
+	// Owes is the tool whose post_tool hook is to run once the edit is on the
+	// disk.
+	Owes string `json:"owes,omitempty"`
 }
 
 // Checkpoint is one run's resumable state.

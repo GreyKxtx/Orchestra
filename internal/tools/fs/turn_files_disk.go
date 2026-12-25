@@ -215,64 +215,6 @@ func (o *Overlay) lookAgain(f touched, moved *fileState, hashRoom *int64) (after
 	return o.look(f, o.files.room(), hashRoom), staged
 }
 
-// HookOver is called before a post_tool hook runs for the tool that wrote
-// path, and the returned function after it: what the hook makes of that very
-// file, a formatter's work above all, is the turn's own. It is so only when the
-// disk held what the turn had written there; what the hook does to other files,
-// and what somebody had written to this one before the hook, is not. Somebody's
-// write while the hook runs cannot be told from the hook's.
-func (c *Client) HookOver(ctx context.Context, path string) (ran func()) {
-	turn := c.at(ctx).Overlay.turnOverlay()
-	if turn == nil || !turn.files.running() {
-		return func() {}
-	}
-	_, path, err := resolveWorkspacePath(c.Root, path)
-	if err != nil {
-		return func() {}
-	}
-	path = turn.Spelling(path)
-	noted, _ := turn.ownPath(path)
-	f := touched{key: turn.key(path), path: path, noted: noted}
-	was := turn.onDisk(f, nil)
-	if !turn.files.wrote(noted, was) {
-		return func() {}
-	}
-	return func() {
-		is := turn.onDisk(f, nil)
-		if sameState(was, is) {
-			return
-		}
-		turn.mu.RLock()
-		defer turn.mu.RUnlock()
-		_, staged := turn.stagedStateLocked(f.key)
-		turn.files.reworked(noted, was, is, staged)
-	}
-}
-
-// wrote reports a file on whose disk version, s, the turn was the last to write.
-func (t *turnFiles) wrote(key string, s fileState) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	f := t.byKey[key]
-	return s.exists && f != nil && f.written != nil && sameState(*f.written, s)
-}
-
-// reworked notes that what the turn had written to the disk, was, is now is.
-// staged: an edit lies over it, and stays what the turn left.
-func (t *turnFiles) reworked(key string, was, is fileState, staged bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	f := t.byKey[key]
-	if f == nil || f.written == nil || !sameState(*f.written, was) {
-		return
-	}
-	after := is
-	if staged {
-		after = f.after
-	}
-	t.setLocked(f, after, &is)
-}
-
 // filesUnder are the files at relSrc or below it, on disk and staged. Excluded
 // folders are left out, unless relDst takes them out of the excluded ones.
 func (o *Overlay) filesUnder(relSrc, relDst string) []string {

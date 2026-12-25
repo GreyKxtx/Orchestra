@@ -79,6 +79,9 @@ type stagedFile struct {
 	// waited: an earlier turn's edit of the file was waiting when this turn
 	// began, whatever this one did to it since.
 	waited bool
+	// owes is the tool whose post_tool hook is to run once the edit is on the
+	// disk (post_hook.go).
+	owes string
 }
 
 // NewOverlay creates a staging overlay for workspace root.
@@ -710,6 +713,8 @@ type StagedSnapshot struct {
 	// Rewritten: what the file held before the turn is not the version the edit
 	// was made against, which is the turn's own or somebody else's since.
 	Rewritten bool
+	// Owes is the tool whose post_tool hook is to run once the edit is on the disk.
+	Owes string
 }
 
 // SnapshotStaged returns the overlay's own staged files, sorted by path — not
@@ -723,7 +728,7 @@ func (o *Overlay) SnapshotStaged() []StagedSnapshot {
 	out := make([]StagedSnapshot, 0, len(o.staged))
 	for _, sf := range o.staged {
 		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried, Waited: sf.waited,
-			Rewritten: o.rewrittenLocked(sf)})
+			Rewritten: o.rewrittenLocked(sf), Owes: sf.owes})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
@@ -750,6 +755,7 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 			isNew:    f.IsNew,
 			carried:  f.Carried,
 			waited:   f.Carried || f.Waited,
+			owes:     f.Owes,
 		}
 		if sf := o.staged[o.key(f.Path)]; !f.Carried {
 			o.noteResumedLocked(f, textState(sf.content, sf.hash), false)
