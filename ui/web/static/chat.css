@@ -2518,6 +2518,23 @@ body {
   white-space: normal;
 }
 
+.access-held:not(.hidden) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--warning);
+}
+.access-held-stop {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
 .access-menu-note {
   margin-top: 4px;
   padding-top: 8px;

@@ -480,3 +480,38 @@ test("a subagent's checklist does not take the place of the turn's own", async (
   await h.click({ type: "openSession", sessionId: "a" });
   assert.deepEqual(h.only("todosUpdate").map((m) => m.todos[0].content), ["mine"], "drawn again");
 });
+
+test("a queued message goes out with the lower of its own access and the present one", async () => {
+  const h = new ChatHost("a");
+  const say = (text: string, full: boolean) =>
+    h.click({ type: "send", text, allowExec: full, allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
+  const level = (full: boolean) =>
+    h.click({ type: "accessChanged", allowExec: full, allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
+  const next = async () => {
+    h.last("session.message").resolve({});
+    await h.settle();
+    const { content, apply, allow_exec, allow_browser_eval } = h.last("session.message").params;
+    return [content, apply, allow_exec, Boolean(allow_browser_eval)];
+  };
+  await say("one", true);
+  assert.equal(h.last("session.message").params.allow_exec, true);
+  await say("typed under full access", true);
+  await level(false);
+  assert.deepEqual(await next(), ["typed under full access", false, false, false]);
+
+  await say("typed under Ask", false);
+  await level(true);
+  assert.deepEqual(await next(), ["typed under Ask", false, false, false]);
+
+  await say("full all along", true);
+  assert.deepEqual(await next(), ["full all along", true, true, true]);
+});
+
+test("the page is told whether the running turn has full access", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "build it", allowExec: true });
+  assert.equal(h.only("turnStart").pop()?.fullAccess, true);
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.equal(h.only("turnInFlight").pop()?.fullAccess, true);
+});

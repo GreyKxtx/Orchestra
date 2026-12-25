@@ -32,21 +32,111 @@
       "mode.group.core": "Core",
       "mode.group.more": "More",
 
+      "mode.menu": "How the agent works",
+      "mp.roles_hint": "Which model does which work in Orchestra mode",
+      "access.browser.look": "Look at pages",
+      "mode.name.build": "Build",
+      "mode.name.plan": "Plan",
+      "mode.name.explore": "Explore",
+      "mode.name.ask": "Ask",
+      "mode.name.debug": "Debug",
+      "mode.name.architecture": "Architecture",
+      "mode.name.agent": "Agent",
+      "mode.name.orchestra": "Orchestra",
+      "mode.about.agent": "Decides itself how to do the task",
+      "mode.about.orchestra": "A lead hands the work out to helpers",
+      "mode.about.plan": "A plan first, code after you approve it",
+      "mode.about.ask": "Answers and changes nothing",
+      "mode.about.debug": "Looks for the cause of an error",
+      "mode.about.architecture": "Describes the design before the code",
+      "mode.about.build": "Writes code straight away",
+      "mode.about.explore": "Reads the project and changes nothing",
+      "access.ask.label": "Ask",
+      "access.auto.label": "Full access",
+      "access.menu_title": "What the agent does without you",
+      "access.confirm.title": "Turn on full access?",
+      "access.confirm.body": "The agent will run commands and save edits to disk without asking, in every chat of this window.",
+      "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
+      "access.confirm.yes": "Turn on",
+      "access.confirm.no": "Don't turn on",
+      "access.held": "This turn will finish with full access.",
+      "access.held.label": "Still full access",
+      "mp.no_address": "needs an address",
+      "mp.lost": "The project is not connected.",
+      "mp.unread": "Could not read the list of providers.",
+      "mp.pin_failed": "Could not pin the model: the settings did not answer.",
+      "ctx.part.system": "Agent instructions",
+      "ctx.part.tools": "Tool descriptions",
+      "ctx.part.project_doc": "Project instructions",
+      "ctx.part.memory": "Memory",
+      "ctx.part.rules": "Memory and rules",
+      "ctx.part.skills": "Skills",
+      "ctx.part.agents": "Agents",
+      "ctx.part.files": "Files read",
+      "ctx.part.commands": "Command and search output",
+      "ctx.part.web": "Web pages",
+      "ctx.part.summary": "Summary of earlier messages",
+      "ctx.part.messages": "Messages and answers",
+      "ctx.part.conversation": "Conversation",
+      "ctx.part.other": "Other",
+      "ctx.pct_full": "{n}% full",
+      "ctx.used_of": "{used} / {limit} tokens",
+      "ctx.up_to": "Up to {limit} tokens",
+      "ctx.menu_title": "What fills the context",
+      "ctx.of": "{used} of {limit}",
+      "ctx.free": "{n} tokens free.",
+      "ctx.no_window": "How much this model can hold is unknown.",
+      "ctx.is_estimate": "This is an estimate: the provider has not reported a count yet.",
+      "ctx.is_measured": "The total is the provider's count, the parts are estimated.",
+      "ctx.empty": "No count yet: it comes with the model's work in this chat.",
+      "ctx.compact": "Compact",
+      "ctx.compacting": "Compacting…",
+      "ctx.compact_hint": "Replaces the start of the chat with a short summary",
+      "ctx.compact_busy": "Available once the turn ends",
+      "ctx.compact_empty": "There is nothing to compact yet",
+      "mp.search": "Model or provider",
+      "mp.recent": "Recent",
+      "mp.pinned": "Pinned",
+      "mp.local": "On this computer",
+      "mp.lan": "On another computer",
+      "mp.cloud": "In the cloud",
+      "mp.off": "Not connected",
+      "mp.connect": "Connect",
+      "mp.no_key": "needs a key",
+      "mp.more": "Also available: {names}",
+      "mp.why.http": "error {code}",
+      "mp.why.offline": "does not answer",
+      "mp.why.refused": "did not give its list of models",
+      "mp.kept": "{name}: {reason}. These are the last known models.",
+      "mp.trouble": "{name}: {reason}.",
+      "mp.none_at": "{name}: no models.",
+      "mp.retry": "Check again",
+      "mp.checking": "Checking…",
+      "mp.gone": "no longer offered",
+      "mp.pin": "Pin {model}",
+      "mp.unpin": "Unpin {model}",
+      "mp.window": "Holds up to {n} tokens",
+      "mp.saved": "The choice is saved for this project.",
+      "mp.busy": "The running turn will finish on its own model.",
+      "mp.providers": "Providers",
+      "mp.roles": "Models by role",
+      "mp.main": "Main model",
+
       "access.section": "Access",
-      "access.ask.hint": "Shell with confirmation; edits go through Accept/Reject",
-      "access.auto.hint": "Shell, and file writes land on disk immediately (no Accept/Reject)",
-      "access.note": "Ask: edits are staged for Accept/Reject. Auto: edits are written straight to disk.",
+      "access.ask.hint": "Asks before a command; edits wait for your review",
+      "access.auto.hint": "Runs commands and saves edits to disk without asking",
+      "access.note": "Ask: edits wait for your review. Full access: edits are saved to disk at once.",
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "The agent may look at the page: its elements and a screenshot. With the Browser view open that is your page, with your session; otherwise one it starts for itself. Not available under Fast.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
       "access.browser.on": "{hint} · browser on",
-      "access.browser.drive.label": "…and act in it",
+      "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
-        "Click, type, fill forms and open other addresses in the Browser view. The view shows when the agent is doing it.",
-      "access.browser.eval.label": "…and run script in it",
+        "Clicks, types and opens other addresses. The Browser view shows when it does.",
+      "access.browser.eval.label": "Run script on the page",
       "access.browser.eval.hint":
-        "Run the agent's own JavaScript in the page, with your session. Stronger than everything else together — off unless you turn it on for this.",
+        "Runs code of its own on the page, with your session. This is stronger than all of the above.",
 
       "turn.working": "Working…",
       "turn.running_tools": "Running tools…",
@@ -114,11 +204,6 @@
       "studio.parallel": "2 parallel calls",
       "studio.running": "Running",
       "studio.agents": "Active agents: {n}",
-      "studio.options": "Agent settings",
-      "studio.mode": "Mode",
-      "studio.effort": "Reasoning",
-      "studio.access": "Permissions",
-      "studio.advanced": "Roles",
       "studio.apply": "Done",
       "studio.other": "More settings",
       "studio.monitor": "Terminal",
@@ -355,7 +440,6 @@
       "ctx.aria": "Context usage",
       "ctx.title": "Context",
       "ctx.note": "Estimate from last LLM step · conversation grows during the turn",
-      "ctx.row.conversation": "Conversation",
       "ctx.row.prompt": "Prompt context",
       "ctx.row.completion": "Completion",
       "ctx.row.reserved": "Reserved for reply",
@@ -384,7 +468,7 @@
       "perm.tool": "tool",
       "perm.install_extra": "Install the language server for this workspace, or skip.",
       "perm.taint_extra":
-        "Asked even under Auto: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
+        "Asked even with full access: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
       "perm.skip": "Skip",
       "perm.install_once": "Install once",
       "perm.install_always": "Install always",
@@ -623,7 +707,6 @@
       "studio.restricted": "Restricted mode",
       "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
       "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
-      "studio.back": "Back",
       "model.offline": "Offline",
       "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -640,7 +723,6 @@
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
       "web.file_discarded": "{path} discarded.",
-      "web.configured_endpoint": "Configured endpoint",
       "web.configured_endpoint_base": "Configured endpoint · {base}",
       "web.slash_help": [
         "Slash commands:",
@@ -1084,23 +1166,113 @@
     },
     ru: {
       "mode.group.core": "Основные",
-      "mode.group.more": "Дополнительные",
+      "mode.group.more": "Ещё",
+
+      "mode.menu": "Как работает агент",
+      "mp.roles_hint": "Какая модель что делает в режиме «Оркестр»",
+      "access.browser.look": "Смотреть страницы",
+      "mode.name.build": "Код",
+      "mode.name.plan": "План",
+      "mode.name.explore": "Изучение",
+      "mode.name.ask": "Вопрос",
+      "mode.name.debug": "Отладка",
+      "mode.name.architecture": "Архитектура",
+      "mode.name.agent": "Агент",
+      "mode.name.orchestra": "Оркестр",
+      "mode.about.agent": "Сам выбирает, как решать задачу",
+      "mode.about.orchestra": "Главный раздаёт работу помощникам",
+      "mode.about.plan": "Сначала план, код после вашего согласия",
+      "mode.about.ask": "Отвечает и ничего не меняет",
+      "mode.about.debug": "Ищет причину ошибки",
+      "mode.about.architecture": "Описывает устройство до кода",
+      "mode.about.build": "Сразу пишет код",
+      "mode.about.explore": "Изучает проект и ничего не меняет",
+      "access.ask.label": "Спрашивать",
+      "access.auto.label": "Полный доступ",
+      "access.menu_title": "Что агент делает без вас",
+      "access.confirm.title": "Включить полный доступ?",
+      "access.confirm.body": "Агент будет выполнять команды и сохранять правки на диск, не спрашивая, во всех чатах этого окна.",
+      "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
+      "access.confirm.yes": "Включить",
+      "access.confirm.no": "Не включать",
+      "access.held": "Текущий ход закончится с полным доступом.",
+      "access.held.label": "Пока полный доступ",
+      "mp.no_address": "нужен адрес",
+      "mp.lost": "Нет связи с проектом.",
+      "mp.unread": "Не удалось прочитать список провайдеров.",
+      "mp.pin_failed": "Не удалось закрепить модель: настройки не ответили.",
+      "ctx.part.system": "Инструкции агента",
+      "ctx.part.tools": "Описания инструментов",
+      "ctx.part.project_doc": "Инструкции проекта",
+      "ctx.part.memory": "Память",
+      "ctx.part.rules": "Память и правила",
+      "ctx.part.skills": "Навыки",
+      "ctx.part.agents": "Агенты",
+      "ctx.part.files": "Прочитанные файлы",
+      "ctx.part.commands": "Вывод команд и поиска",
+      "ctx.part.web": "Веб-страницы",
+      "ctx.part.summary": "Пересказ начала переписки",
+      "ctx.part.messages": "Сообщения и ответы",
+      "ctx.part.conversation": "Диалог",
+      "ctx.part.other": "Прочее",
+      "ctx.pct_full": "Занято {n}%",
+      "ctx.used_of": "{used} из {limit} токенов",
+      "ctx.up_to": "До {limit} токенов",
+      "ctx.menu_title": "Чем занят контекст",
+      "ctx.of": "{used} из {limit}",
+      "ctx.free": "Свободно токенов: {n}.",
+      "ctx.no_window": "Сколько вмещает эта модель, неизвестно.",
+      "ctx.is_estimate": "Это оценка: провайдер ещё не прислал точное число.",
+      "ctx.is_measured": "Общее число прислал провайдер, доли частей — оценка.",
+      "ctx.empty": "Подсчёта пока нет: он появится, когда модель поработает в этом чате.",
+      "ctx.compact": "Сжать",
+      "ctx.compacting": "Сжимаю…",
+      "ctx.compact_hint": "Заменит начало переписки кратким пересказом",
+      "ctx.compact_busy": "Можно будет, когда закончится ход",
+      "ctx.compact_empty": "Пока нечего сжимать",
+      "mp.search": "Модель или провайдер",
+      "mp.recent": "Недавние",
+      "mp.pinned": "Закреплённые",
+      "mp.local": "На этом компьютере",
+      "mp.lan": "На другом компьютере",
+      "mp.cloud": "В облаке",
+      "mp.off": "Не подключены",
+      "mp.connect": "Подключить",
+      "mp.no_key": "нужен ключ",
+      "mp.more": "Можно подключить ещё: {names}",
+      "mp.why.http": "ошибка {code}",
+      "mp.why.offline": "не отвечает",
+      "mp.why.refused": "не отдаёт список моделей",
+      "mp.kept": "{name}: {reason}. Показаны последние известные модели.",
+      "mp.trouble": "{name}: {reason}.",
+      "mp.none_at": "{name}: моделей нет.",
+      "mp.retry": "Проверить снова",
+      "mp.checking": "Проверяю…",
+      "mp.gone": "больше не предлагается",
+      "mp.pin": "Закрепить {model}",
+      "mp.unpin": "Открепить {model}",
+      "mp.window": "Вмещает до {n} токенов",
+      "mp.saved": "Выбор сохранится для этого проекта.",
+      "mp.busy": "Текущий ход закончит прежняя модель.",
+      "mp.providers": "Провайдеры",
+      "mp.roles": "Модели по ролям",
+      "mp.main": "Основная модель",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Подтверждать команды и правки",
-      "access.auto.hint": "Выполнять команды и сохранять правки без подтверждения",
-      "access.note": "Ask: правки в staging + Accept/Reject. Auto: правки пишутся на диск сразу.",
+      "access.ask.hint": "Спросит перед командой, правки подождут вашей проверки",
+      "access.auto.hint": "Выполняет команды и сохраняет правки на диск, не спрашивая",
+      "access.note": "«Спрашивать»: правки ждут вашей проверки. «Полный доступ»: правки сразу сохраняются на диск.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Агент может смотреть на страницу: её элементы и снимок. Когда открыта вкладка «Браузер» — это ваша страница с вашей сессией, иначе он поднимет свою. Не действует при Fast.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
-        "Нажимать, вводить текст, заполнять формы и открывать другие адреса во вкладке «Браузер». Вкладка показывает, когда это делает агент.",
+        "Нажимает, вводит текст и открывает другие адреса. Вкладка «Браузер» показывает, когда это происходит.",
       "access.browser.eval.label": "Выполнять JavaScript",
       "access.browser.eval.hint":
-        "Выполнять собственный JavaScript агента на странице, с вашей сессией. Сильнее всего остального вместе взятого — выключено, пока не включите отдельно.",
+        "Запускает на странице свой код, с вашей сессией. Это сильнее всего перечисленного выше.",
 
       "turn.working": "Работаю…",
       "turn.running_tools": "Выполняю инструменты…",
@@ -1168,11 +1340,6 @@
       "studio.parallel": "2 параллельных вызова",
       "studio.running": "В работе",
       "studio.agents": "Активных агентов: {n}",
-      "studio.options": "Настройки агента",
-      "studio.mode": "Режим",
-      "studio.effort": "Глубина рассуждения",
-      "studio.access": "Разрешения",
-      "studio.advanced": "Роли",
       "studio.apply": "Готово",
       "studio.other": "Другие настройки",
       "studio.monitor": "Терминал",
@@ -1411,7 +1578,6 @@
       "ctx.aria": "Заполнение контекста",
       "ctx.title": "Контекст",
       "ctx.note": "Оценка по последнему шагу модели · за ход диалог растёт",
-      "ctx.row.conversation": "Диалог",
       "ctx.row.prompt": "Контекст промпта",
       "ctx.row.completion": "Ответ",
       "ctx.row.reserved": "Зарезервировано под ответ",
@@ -1442,7 +1608,7 @@
       "perm.tool": "инструмент",
       "perm.install_extra": "Установить языковой сервер для этого проекта или пропустить.",
       "perm.taint_extra":
-        "Спрашиваем даже в режиме Auto: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
+        "Спрашиваем даже при полном доступе: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
       "perm.skip": "Пропустить",
       "perm.install_once": "Установить один раз",
       "perm.install_always": "Устанавливать всегда",
@@ -1678,7 +1844,6 @@
       "studio.restricted": "Ограниченный режим",
       "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
       "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
-      "studio.back": "Назад",
       "model.offline": "Нет связи",
       "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -1695,7 +1860,6 @@
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
       "web.file_discarded": "{path} — отклонён.",
-      "web.configured_endpoint": "Настроенный адрес",
       "web.configured_endpoint_base": "Настроенный адрес · {base}",
       "web.slash_help": [
         "Команды со слешем:",
@@ -2553,55 +2717,53 @@
   }
   const host = acquireVsCodeApi();
 
-  /** @typedef {{ id: string; label: string; icon: string; mode: string }} ModeOpt */
+  /** @typedef {{ id: string; icon: string; mode: string }} ModeOpt */
   /* `icon` is a NAME in media/icons.js, never a character. A Unicode glyph
      is drawn by whichever font on the machine carries it, so eight modes
      picked from eight blocks arrived at eight different weights — and ⌁
      and ◫ fall out of the UI font on Windows entirely. */
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
-  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes */
+  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes.
+   * A mode is named by "mode.name.<id>" and told by "mode.about.<id>". */
   const MODES = [
-    { id: "build", label: "Build", icon: "mode-build", mode: "build" },
-    { id: "plan", label: "Plan", icon: "mode-plan", mode: "plan" },
-    { id: "explore", label: "Explore", icon: "mode-explore", mode: "explore" },
-    { id: "ask", label: "Ask", icon: "mode-ask", mode: "ask" },
-    { id: "debug", label: "Debug", icon: "mode-debug", mode: "debug" },
-    { id: "architecture", label: "Architecture", icon: "mode-architecture", mode: "architecture" },
-    { id: "agent", label: "Agent", icon: "mode-agent", mode: "agent" },
-    { id: "orchestra", label: "Orchestra", icon: "mode-orchestra", mode: "orchestra" },
+    { id: "build", icon: "mode-build", mode: "build" },
+    { id: "plan", icon: "mode-plan", mode: "plan" },
+    { id: "explore", icon: "mode-explore", mode: "explore" },
+    { id: "ask", icon: "mode-ask", mode: "ask" },
+    { id: "debug", icon: "mode-debug", mode: "debug" },
+    { id: "architecture", icon: "mode-architecture", mode: "architecture" },
+    { id: "agent", icon: "mode-agent", mode: "agent" },
+    { id: "orchestra", icon: "mode-orchestra", mode: "orchestra" },
   ];
 
-  /** @type {{ label: string; ids: string[] }[]} */
+  /** @type {{ labelKey: string; ids: string[] }[]} */
   const MODE_GROUPS = [
-    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "build", "plan"] },
-    { labelKey: "mode.group.more", ids: ["explore", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "plan", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.more", ids: ["build", "explore"] },
   ];
 
-  /** @typedef {{ id: string; label: string; hint: string; icon: string }} AccessOpt */
+  /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
   /** @type {AccessOpt[]} */
   const ACCESS_MODES = [
     {
       id: "ask",
-      label: "Ask",
+      labelKey: "access.ask.label",
       hintKey: "access.ask.hint",
       icon: "access-ask",
     },
     {
       id: "auto",
-      label: "Auto",
+      labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
-      icon: "access-auto",
+      icon: "access-full",
     },
   ];
 
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
-  // Plain adjectives, so they translate. The mode names beside them (Agent,
-  // Orchestra, Plan) and the access levels (Ask, Auto) do not: those are this
-  // product's own vocabulary, the same words the CLI flags and the docs use.
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -2740,8 +2902,9 @@
   /** @type {any[]} */
   let paletteItems = [];
   let mentionTimer = 0;
-  /** @type {{ prompt: number; completion: number; limit: number; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
-  let ctxState = { prompt: 0, completion: 0, limit: 128000, maxResponse: 4096, estimated: false, breakdown: [] };
+  /** @type {{ prompt: number; completion: number; limit: number; limitKnown: boolean; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
+  // limitKnown: the core named the model's window; otherwise limit is a guess.
+  let ctxState = { prompt: 0, completion: 0, limit: 128000, limitKnown: true, maxResponse: 4096, estimated: false, breakdown: [] };
   let ctxPopoverOpen = false;
 
   /** @type {{ ops: any[]; diff: { path?: string; before?: string; after?: string; reviewStatus?: string }[] }} */
@@ -2788,6 +2951,8 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
+  /** The running turn was sent with full access, and keeps it to its end. */
+  let turnFullAccess = false;
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.
@@ -3039,6 +3204,7 @@
       modelLabelEl.title = currentModel || i18n("model.pick_hint");
     }
     if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    composerMenus?.redraw();
   }
 
   function currentMode() {
@@ -3060,6 +3226,21 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
   }
 
+  /** Access was lowered, and the running turn still has what it was sent with. */
+  function accessHeldByTurn() {
+    return busy && turnFullAccess && accessId !== "auto";
+  }
+
+  /** What the access menu allows now, as a message carries it. */
+  function accessFlags() {
+    return {
+      allowExec: accessId === "auto",
+      allowBrowser: browserOn,
+      allowBrowserDrive: browserDriveOn,
+      allowBrowserEval: browserEvalOn,
+    };
+  }
+
   function initAccessMenu() {
     if (!accessMenu) {
       return;
@@ -3069,6 +3250,13 @@
     head.className = "menu-section";
     head.textContent = i18n("access.section");
     accessMenu.appendChild(head);
+    const held = document.createElement("div");
+    held.id = "access-held";
+    held.className = "menu-hint access-held hidden";
+    held.innerHTML =
+      `<span>${escapeHtml(i18n("access.held"))}</span>` +
+      `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>`;
+    accessMenu.appendChild(held);
     ACCESS_MODES.forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -3077,7 +3265,7 @@
       btn.title = i18n(m.hintKey);
       btn.innerHTML =
         `<span class="mi access-icon access-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>` +
-        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(m.label)}</span>` +
+        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(i18n(m.labelKey))}</span>` +
         `<span class="access-item-hint">${escapeAttr(i18n(m.hintKey))}</span></span>`;
       accessMenu.appendChild(btn);
     });
@@ -3118,17 +3306,20 @@
 
   function syncAccessUi() {
     const m = currentAccess();
+    const held = accessHeldByTurn();
+    // The control says what is in force, not what the next turn will have.
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
     if (accessLabel) {
-      accessLabel.textContent = m.label;
+      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
     }
+    accessMenu?.querySelector(".access-held")?.classList.toggle("hidden", !held);
     const icon = document.getElementById("access-icon");
     if (icon) {
-      icon.innerHTML = orchIconMarkup(m.icon, { size: "sm" });
-      icon.className = `ico access-icon access-${m.id}`;
+      icon.innerHTML = orchIconMarkup(drawn.icon, { size: "sm" });
+      icon.className = `ico access-icon access-${drawn.id}`;
     }
     if (accessBtn) {
-      accessBtn.dataset.access = accessId;
-      accessBtn.title = i18n(m.hintKey);
+      accessBtn.dataset.access = drawn.id;
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
@@ -3145,11 +3336,11 @@
       toggle.setAttribute("aria-checked", on ? "true" : "false");
     }
     if (accessBtn) {
-      accessBtn.title = browserOn
-        ? i18n("access.browser.on", { hint: i18n(m.hintKey) })
-        : i18n(m.hintKey);
+      const hint = i18n(held ? "access.held" : m.hintKey);
+      accessBtn.title = browserOn ? i18n("access.browser.on", { hint }) : hint;
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    composerMenus?.redraw();
   }
 
   function statsHtml(stats) {
@@ -4573,7 +4764,7 @@
 
   /** @param {string} id */
   function modeName(id) {
-    return (MODES.find((m) => m.id === id) || { label: id }).label;
+    return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
   }
 
   /** @returns {HTMLElement | null} */
@@ -5283,6 +5474,9 @@
       busyStatusText = i18n("turn.working");
     }
     updateBusyUi();
+    // The menus are drawn again here and not in updateBusyUi, which runs for
+    // every piece of the answer.
+    syncAccessUi();
     if (todos.length) {
       renderTodos();
     }
@@ -5328,6 +5522,7 @@
     accessBtn?.classList.remove("open");
     sessionHistoryBtn?.classList.remove("open");
     modelPill?.classList.remove("open");
+    composerMenus?.close();
     hidePalette();
   }
 
@@ -7464,43 +7659,57 @@
     system: "#8b8b8b", // grey
     tools: "#a78bfa", // purple
     project_doc: "#34d399", // green
+    memory: "#2dd4bf", // teal
     rules: "#34d399", // an older core's project_doc and memory
     skills: "#fbbf24", // orange
+    agents: "#f97316", // deep orange
+    files: "#818cf8", // indigo
+    commands: "#c4b5a0", // sand
+    web: "#22d3ee", // cyan
+    summary: "#fda4af", // light pink
     messages: "#f472b6", // pink
     conversation: "#f472b6", // an older core's whole history
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
+  /** The parts the catalogue names; any other keeps the core's own label. */
+  const CTX_PARTS = ["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web",
+    "summary", "messages", "conversation"];
+
   /**
-   * Rows for the context popover. Uses the agent's per-category breakdown when
-   * available; the messages row (an older core's conversation) absorbs the
-   * difference between the real prompt total and the other categories so the
-   * numbers always add up.
+   * What the prompt is made of, adding up to its size exactly. The core counts
+   * the parts by their bytes and the provider counts tokens, so once there is a
+   * measurement the parts are shares of it.
+   * @returns {{ key: string, label: string, tokens: number }[]}
    */
-  function contextRowsData() {
+  function contextParts() {
     const used = ctxState.prompt;
-    const bd = Array.isArray(ctxState.breakdown) ? ctxState.breakdown : [];
-    const rows = [];
-    if (bd.length > 0) {
-      let fixedSum = 0;
-      let talk = null;
-      bd.forEach((c) => {
-        if (c.key === "messages" || c.key === "conversation") {
-          talk = c;
-        } else {
-          fixedSum += c.tokens;
-          rows.push({ key: c.key, label: c.label || c.key, tokens: c.tokens });
-        }
-      });
-      let tokens = talk ? talk.tokens : 0;
-      if (used > 0) {
-        tokens = Math.max(tokens, used - fixedSum);
-      }
-      rows.push({ key: "messages", label: i18n("ctx.row.conversation"), tokens: Math.max(0, tokens) });
-    } else if (used > 0) {
-      rows.push({ key: "conversation", label: i18n("ctx.row.prompt"), tokens: used });
+    const parts = (Array.isArray(ctxState.breakdown) ? ctxState.breakdown : []).filter((c) => c.tokens > 0);
+    if (used <= 0) return [];
+    if (!parts.length) return [{ key: "whole", label: i18n("ctx.row.prompt"), tokens: used }];
+    const sum = parts.reduce((n, c) => n + c.tokens, 0);
+    let seen = 0;
+    let given = 0;
+    // One row for one name: a part nobody knows and "other" are the same to a reader.
+    /** @type {Map<string, { key: string, label: string, tokens: number }>} */
+    const rows = new Map();
+    for (const c of parts) {
+      seen += c.tokens;
+      const upTo = Math.round((seen / sum) * used);
+      const tokens = upTo - given;
+      given = upTo;
+      const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
+      const row = rows.get(c.key + label);
+      if (row) row.tokens += tokens;
+      else rows.set(c.key + label, { key: c.key, label, tokens });
     }
+    return [...rows.values()];
+  }
+
+  /** Rows for the context popover: the prompt's parts and the last answer. */
+  function contextRowsData() {
+    const rows = contextParts();
     if (ctxState.completion > 0) {
       rows.push({ key: "completion", label: i18n("ctx.row.completion"), tokens: ctxState.completion });
     }
@@ -7515,12 +7724,14 @@
       contextRingFill.style.setProperty("--ctx-pct", String(pct));
     }
     if (ctxPct) {
-      ctxPct.textContent = used > 0 ? `${pct}% full` : "—";
+      ctxPct.textContent = used > 0 && ctxState.limitKnown ? i18n("ctx.pct_full", { n: pct }) : "—";
     }
     if (ctxSummary) {
       const est = ctxState.estimated ? "~" : "";
       ctxSummary.textContent =
-        used > 0 ? `${est}${formatTok(used)} / ${formatTok(limit)} tokens` : `Up to ${formatTok(limit)} tokens`;
+        used > 0
+          ? i18n("ctx.used_of", { used: est + formatTok(used), limit: formatTok(limit) })
+          : i18n("ctx.up_to", { limit: formatTok(limit) });
     }
     const rows = contextRowsData();
     if (ctxBar) {
@@ -7551,17 +7762,23 @@
         if (item.tokens <= 0 && item.key !== "reserved") return;
         const row = document.createElement("div");
         row.className = "ctx-row";
-        row.innerHTML = `<span class="ctx-swatch"></span><span class="ctx-row-label">${item.label}</span><span class="ctx-row-val">${formatTok(item.tokens)}</span>`;
+        const cell = (cls, text) => {
+          const span = document.createElement("span");
+          span.className = cls;
+          span.textContent = text;
+          row.appendChild(span);
+          return span;
+        };
         // The colour goes on through the CSSOM, never a style attribute in the
         // markup: both hosts serve this page under a CSP without
         // 'unsafe-inline', which drops one and left every swatch unpainted.
-        const swatch = row.querySelector(".ctx-swatch");
-        if (swatch) {
-          swatch.style.background = CTX_COLORS[item.key] || "#888888";
-        }
+        cell("ctx-swatch", "").style.background = CTX_COLORS[item.key] || "#888888";
+        cell("ctx-row-label", item.label);
+        cell("ctx-row-val", formatTok(item.tokens));
         ctxRows.appendChild(row);
       });
     }
+    composerMenus?.redraw();
   }
 
   function showContextPopover(show) {
@@ -9075,6 +9292,14 @@
   setView("chat");
   renderSubagents();
   scheduleTrajectoryRender();
+  /**
+   * Set by a host that draws the composer's menus itself (the web client): the
+   * buttons then open its menus, over the same state and the setters below.
+   * redraw is called whenever that state changed.
+   * @type {{ open(which: "model" | "mode" | "access" | "context" | "cost", why?: string): void, redraw(): void, close(): void } | null}
+   */
+  let composerMenus = null;
+
   function initModeMenu() {
     if (!modeMenu) {
       return;
@@ -9097,7 +9322,7 @@
         btn.dataset.id = m.id;
         btn.title = m.mode;
         btn.innerHTML =
-          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(m.label)}`;
+          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(i18n("mode.name." + m.id))}`;
         modeMenu.appendChild(btn);
       });
     });
@@ -9106,7 +9331,7 @@
   function syncModeUi() {
     const m = currentMode();
     if (modeLabel) {
-      modeLabel.textContent = m.label;
+      modeLabel.textContent = i18n("mode.name." + m.id);
     }
     const icon = document.getElementById("mode-icon");
     if (icon) {
@@ -9136,6 +9361,61 @@
       setModelLabel(currentModel);
       if (modelPill) modelPill.title = i18n("model.title");
     }
+    composerMenus?.redraw();
+  }
+
+  /** @param {string} id */
+  function chooseMode(id) {
+    if (!MODES.some((m) => m.id === id)) return;
+    modeId = id;
+    syncModeUi();
+    host.setState({ ...(host.getState() || {}), modeId });
+  }
+
+  /** @param {string} id */
+  function chooseAccess(id) {
+    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    accessId = id;
+    syncAccessUi();
+    // What waits to be sent goes out with no more than this.
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    // Mid-turn, the turn's edits stop waiting. With no turn running they are
+    // what was left for review before Auto was on.
+    if (busy) maybeAutoApplyPending();
+  }
+
+  /** @param {string} id */
+  function chooseEffort(id) {
+    if (!EFFORTS.some((e) => e.id === id)) return;
+    effortId = id;
+    syncEffortUi();
+  }
+
+  /**
+   * Each step of the browser needs the ones before it, and none of them
+   * survives the browser being off.
+   * @param {"browser" | "drive" | "eval"} step
+   */
+  function toggleBrowserStep(step) {
+    if (step === "browser") {
+      browserOn = !browserOn;
+      if (!browserOn) {
+        browserDriveOn = false;
+        browserEvalOn = false;
+      }
+    } else if (step === "drive") {
+      browserDriveOn = !browserDriveOn;
+      if (browserDriveOn) browserOn = true;
+      else browserEvalOn = false;
+    } else {
+      browserEvalOn = !browserEvalOn;
+      if (browserEvalOn) {
+        browserOn = true;
+        browserDriveOn = true;
+      }
+    }
+    syncAccessUi();
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -9301,6 +9581,7 @@
       toggle.setAttribute("aria-checked", fastOn ? "true" : "false");
     }
     effortMenu?.querySelector(".menu-row-fast")?.classList.toggle("fast-on", fastOn);
+    composerMenus?.redraw();
   }
 
   function ensureAssistant() {
@@ -9417,10 +9698,7 @@
       mode: currentMode().mode,
       profile: effectiveProfile(),
       apply: false,
-      allowExec: accessId === "auto",
-      allowBrowser: browserOn,
-      allowBrowserDrive: browserDriveOn,
-      allowBrowserEval: browserEvalOn,
+      ...accessFlags(),
       files: files.map((f) => ({
         name: f.name,
         path: f.path,
@@ -9572,7 +9850,7 @@
     });
   }
 
-  contextBtn?.addEventListener("mouseenter", () => showContextPopover(true));
+  contextBtn?.addEventListener("mouseenter", () => composerMenus || showContextPopover(true));
   contextBtn?.addEventListener("mouseleave", () => {
     window.setTimeout(() => {
       if (!contextPopover?.matches(":hover")) showContextPopover(false);
@@ -9582,6 +9860,7 @@
   contextPopover?.addEventListener("mouseleave", () => showContextPopover(false));
   contextBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("context");
     showContextPopover(!ctxPopoverOpen);
   });
 
@@ -9667,16 +9946,18 @@
     costPopover?.classList.toggle("hidden", !show);
     costBtn?.classList.toggle("open", show);
   }
-  costBtn?.addEventListener("mouseenter", () => showCostPopover(true));
+  costBtn?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
   costBtn?.addEventListener("mouseleave", () => {
+    if (composerMenus) return;
     window.setTimeout(() => {
       if (!costPopover?.matches(":hover")) showCostPopover(false);
     }, 120);
   });
-  costPopover?.addEventListener("mouseenter", () => showCostPopover(true));
-  costPopover?.addEventListener("mouseleave", () => showCostPopover(false));
+  costPopover?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
+  costPopover?.addEventListener("mouseleave", () => composerMenus || showCostPopover(false));
   costBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("cost");
     showCostPopover(!costPopoverOpen);
   });
 
@@ -9715,6 +9996,7 @@
 
   modeBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("mode");
     const open = !modeMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -9725,6 +10007,7 @@
 
   accessBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("access");
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -9736,30 +10019,13 @@
 
   accessMenu?.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-toggle")) {
-      browserOn = !browserOn;
-      // Nothing below survives the browser being off.
-      if (!browserOn) {
-        browserDriveOn = false;
-        browserEvalOn = false;
-      }
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-drive-toggle")) {
-      browserDriveOn = !browserDriveOn;
-      if (browserDriveOn) browserOn = true;
-      else browserEvalOn = false;
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-eval-toggle")) {
-      browserEvalOn = !browserEvalOn;
-      if (browserEvalOn) {
-        browserOn = true;
-        browserDriveOn = true;
-      }
-      syncAccessUi();
+    const target = /** @type {HTMLElement} */ (e.target);
+    if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
+    if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
+    if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
+    if (target.closest(".access-held-stop")) {
+      closeMenus();
+      host.postMessage({ type: "cancelTurn" });
       return;
     }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
@@ -9768,12 +10034,9 @@
     }
     const id = item.getAttribute("data-access");
     if (id) {
-      accessId = id;
-      syncAccessUi();
-      closeMenus();
-      // Mid-turn, the turn's edits stop waiting. With no turn running they are
-      // what was left for review before Auto was on.
-      if (busy) maybeAutoApplyPending();
+      chooseAccess(id);
+      // It stays open to say what the running turn still has.
+      if (!accessHeldByTurn()) closeMenus();
     }
   });
 
@@ -9798,9 +10061,7 @@
     if (!id) {
       return;
     }
-    modeId = id;
-    syncModeUi();
-    host.setState({ ...(host.getState() || {}), modeId });
+    chooseMode(id);
     closeMenus();
   });
 
@@ -9809,8 +10070,7 @@
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
       if (id) {
-        effortId = id;
-        syncEffortUi();
+        chooseEffort(id);
         closeMenus();
       }
       return;
@@ -9948,6 +10208,7 @@
 
   /** Open the model menu on the providers' models, titled with why. @param {string} [why] */
   function openModelPicker(why) {
+    if (composerMenus) return composerMenus.open("model", why);
     closeMenus();
     if (modelMenuTitle) {
       modelMenuTitle.hidden = !why;
@@ -9965,6 +10226,7 @@
 
   modelPill?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("model");
     const open = !modelMenu?.classList.contains("open");
     closeMenus();
     if (open && modeId === "orchestra") {
@@ -10109,6 +10371,7 @@
         // Webview was rebuilt (e.g. returning from Settings) while the agent
         // turn is still running — re-arm the busy UI before the replayed
         // projection arrives.
+        turnFullAccess = msg.fullAccess === true;
         setBusy(true);
         break;
       case "header":
@@ -10222,7 +10485,9 @@
         orchestraRolesInfo = {
           roles: Array.isArray(msg.roles) ? msg.roles : [],
           defaultTier: msg.defaultTier || "",
+          error: msg.error || "",
         };
+        composerMenus?.redraw();
         if (modeId === "orchestra") {
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
@@ -10411,6 +10676,7 @@
         renderSendQueue();
         break;
       case "turnStart":
+        turnFullAccess = msg.fullAccess === true;
         beginTurn();
         noteLeadTurn("start");
         break;
@@ -10558,6 +10824,7 @@
           // can name another one (a Lead on Claude over a local llm: model).
           if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
             ctxState.limit = u.context_tokens;
+            ctxState.limitKnown = true;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;
@@ -10600,6 +10867,7 @@
         const info = msg.info || {};
         if (typeof info.contextLimit === "number" && info.contextLimit > 0) {
           ctxState.limit = info.contextLimit;
+          ctxState.limitKnown = info.limitKnown !== false;
         }
         if (typeof info.maxResponseTokens === "number" && info.maxResponseTokens > 0) {
           ctxState.maxResponse = info.maxResponseTokens;
@@ -10680,6 +10948,7 @@
       case "turnComplete":
         noteLeadTurn("end");
         closeAnswer();
+        turnFullAccess = false;
         if (!msg.queuedNext) {
           setBusy(false);
         }

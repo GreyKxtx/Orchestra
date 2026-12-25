@@ -35,6 +35,9 @@ import { applyUiLanguageFromSettings, t } from "../i18n";
 /** Matches core `attachments.MaxImageBytes` (20 MB). */
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
+/** What the access menu allows; every flag that is not true is off. */
+type Access = Pick<PendingSend, "allowExec" | "allowBrowser" | "allowBrowserDrive" | "allowBrowserEval">;
+
 /** Must match webview `send` payload (+ stable id for queue cancel). */
 interface PendingSend {
   id: string;
@@ -86,6 +89,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private turnStopped = false;
   /** FIFO of user sends while an agent turn is in flight. */
   private readonly sendQueue: PendingSend[] = [];
+  /** The access menu as it was last heard of; undefined before that. */
+  private access: Access | undefined;
+  /** The running turn was sent with full access, and keeps it to its end. */
+  private turnFullAccess = false;
   private sendInFlight = false;
   /** Poll timer while a detached background core finishes a turn on the active session. */
   private externalTurnTimer: NodeJS.Timeout | undefined;
@@ -676,7 +683,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     void this.refreshTrajectory(view.sessionId);
     this.post({ type: "stepUsage", usage: restoredUsage(view.uiMessages) });
     if (this.turnSessionId === id) {
-      this.post({ type: "turnInFlight" });
+      this.post({ type: "turnInFlight", fullAccess: this.turnFullAccess });
     }
     if (turn) {
       if (asked < 0) {
@@ -1092,7 +1099,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           }
           return;
         }
+        case "accessChanged":
+          this.access = msg;
+          return;
         case "send": {
+          this.access = msg;
           await this.handleSendRequest({
             id: crypto.randomUUID(),
             sessionId: this.openChat(),
@@ -1434,7 +1445,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     try {
       // One turn at a time, in the order they were sent, each in the chat it
       // was typed in — whichever is on screen by then.
-      for (let next: PendingSend | undefined = item; next; next = this.sendQueue.shift()) {
+      for (let next: PendingSend | undefined = item; next; next = this.nextQueued()) {
         this.postQueueUpdate();
         const okSoFar: boolean = next.sessionId !== ran.sessionId || ok;
         ran = next;
@@ -1449,6 +1460,25 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         this.post({ type: "status", status: ok ? "ready" : "error" });
       }
     }
+  }
+
+  /**
+   * The next waiting message, with the lower of the access it was typed under
+   * and the present one: full access taken back is not given by an old message.
+   */
+  private nextQueued(): PendingSend | undefined {
+    const item = this.sendQueue.shift();
+    const now = this.access;
+    if (!item || !now) {
+      return item;
+    }
+    return {
+      ...item,
+      allowExec: item.allowExec === true && now.allowExec === true,
+      allowBrowser: item.allowBrowser === true && now.allowBrowser === true,
+      allowBrowserDrive: item.allowBrowserDrive === true && now.allowBrowserDrive === true,
+      allowBrowserEval: item.allowBrowserEval === true && now.allowBrowserEval === true,
+    };
   }
 
   /**
@@ -1489,7 +1519,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     const turn = new TurnRecord({ text: userText, files: echoFiles });
     this.turn = turn;
     this.flushText(false);
-    show({ type: "turnStart" });
+    this.turnFullAccess = item.allowExec === true;
+    show({ type: "turnStart", fullAccess: this.turnFullAccess });
     show(turn.echo());
     show({ type: "status", status: "running" });
     let ok = true;
