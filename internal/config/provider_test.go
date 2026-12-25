@@ -91,7 +91,7 @@ func TestSwitch_TheStoredLoginStaysWithItsProvider(t *testing.T) {
 			writeGlobal(t, home, files[0])
 			path := writeProject(t, files[1])
 			if err := authstore.Save(llmauth.Namespace, "llm", authstore.Token{
-				AccessToken: "made-up-bearer", Expiry: time.Now().Add(time.Hour),
+				Provider: "gate", AccessToken: "made-up-bearer", Expiry: time.Now().Add(time.Hour),
 				ClientID: "made-up-client", TokenURL: "https://a.example/t",
 			}); err != nil {
 				t.Fatal(err)

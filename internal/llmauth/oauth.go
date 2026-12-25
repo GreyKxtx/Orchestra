@@ -24,8 +24,8 @@ const loginTimeout = 5 * time.Minute
 
 // LoginConfig configures one interactive login.
 type LoginConfig struct {
-	// Name is the provider key from .orchestra.yml; the token is stored
-	// under it and read back by TokenSourceFor.
+	// Name is the provider's; the token is stored for it and read back by
+	// TokenSourceFor, for no other.
 	Name string
 	// OAuth carries the endpoints and client identity from the user's config.
 	OAuth llm.OAuthConfig
@@ -58,7 +58,8 @@ func oauth2Config(oc llm.OAuthConfig, redirectURL string) *oauth2.Config {
 // store persists a freshly issued grant along with what a later silent
 // refresh needs: the token endpoint and the client identity.
 func store(name string, oc llm.OAuthConfig, tok *oauth2.Token) error {
-	return authstore.Save(Namespace, name, authstore.Token{
+	return authstore.Save(Namespace, slots(name)[0], authstore.Token{
+		Provider:     strings.TrimSpace(name),
 		TokenURL:     strings.TrimSpace(oc.TokenURL),
 		ClientID:     strings.TrimSpace(oc.ClientID),
 		ClientSecret: strings.TrimSpace(oc.ClientSecret),
@@ -172,20 +173,18 @@ func loginBrowser(ctx context.Context, cfg LoginConfig) error {
 	return store(cfg.Name, cfg.OAuth, tok)
 }
 
-// Logout deletes the stored token for a provider. Idempotent.
-func Logout(name string) error {
-	return authstore.Delete(Namespace, name)
-}
-
 // TokenSourceFor returns a function yielding a valid bearer for name,
 // refreshing silently and persisting the refreshed grant. It never prompts:
 // when nothing is stored, or when a refresh fails, the error names the login
 // command, because that error surfaces to the user through an ordinary chat
 // request where a bare 401 would tell them nothing.
 func TokenSourceFor(ctx context.Context, name string, oc llm.OAuthConfig) (func() (string, error), error) {
-	tok, err := authstore.Load(Namespace, name)
+	tok, slot, err := Stored(name)
 	if err != nil {
 		if errors.Is(err, authstore.ErrNoToken) {
+			if FromBefore(name, oc) {
+				return nil, fmt.Errorf("provider %q: the login stored here does not say which provider it was made for, so it is not used; log in again once: orchestra auth login %s", name, name)
+			}
 			return nil, fmt.Errorf("provider %q: not authenticated, run: orchestra auth login %s", name, name)
 		}
 		return nil, err
@@ -193,16 +192,13 @@ func TokenSourceFor(ctx context.Context, name string, oc llm.OAuthConfig) (func(
 
 	// A token of another client is another provider's, that was in use under
 	// this name before.
-	other := func(stored, configured string) bool {
-		return stored != "" && strings.TrimSpace(configured) != "" && stored != strings.TrimSpace(configured)
-	}
-	if other(tok.ClientID, oc.ClientID) || other(tok.TokenURL, oc.TokenURL) {
+	if anotherClient(tok, oc) {
 		return nil, fmt.Errorf("provider %q: not authenticated, run: orchestra auth login %s", name, name)
 	}
 
 	conf := oauth2Config(oc, "")
 	newBase := func(t authstore.Token) oauth2.TokenSource { return conf.TokenSource(ctx, t.OAuth2Token()) }
-	ts := authstore.NewPersistingTokenSource(Namespace, name, newBase, tok)
+	ts := authstore.NewPersistingTokenSource(Namespace, slot, newBase, tok)
 	return func() (string, error) {
 		t, err := ts.Token()
 		if err != nil {

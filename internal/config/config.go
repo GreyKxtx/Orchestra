@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -661,7 +662,9 @@ type ProjectConfig struct {
 	lentExtra map[string]any
 	lentAuth  *llmpkg.AuthConfig
 	// stand is the entry the provider in use has only because none says one.
-	stand   LLMConfig
+	stand LLMConfig
+	// unnamed is the file whose llm gives nothing for want of a name.
+	unnamed string
 	savedAt time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
@@ -695,6 +698,7 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if c.Providers == nil {
 		return LLMConfig{}, false
 	}
+	name = c.EntryName(name)
 	cfg, ok := c.Providers[name]
 	if !ok {
 		return LLMConfig{}, false
@@ -1079,6 +1083,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 
+	cfg.unnamed = layers.unnamedLLM()
 	cfg.applyDefaults()
 	cfg.dropInitPlaceholder()
 	cfg.resolveProjectRoot(path)
@@ -1126,13 +1131,12 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	// keeps the sixth from being forgotten. LLMConfig travels by value and
 	// the function field copies with it, so every downstream resolution and
 	// every llm.NewClient call inherits it untouched.
-	// A login is stored under the block it was made for. A block that has moved
-	// between llm and its provider's entry finds it under the other name.
-	if err := llmauth.Attach(context.Background(), "llm", &cfg.LLM, cfg.LLM.Provider); err != nil {
+	// A login is the provider's, whichever of its blocks it is asked from.
+	if err := llmauth.Attach(context.Background(), cmp.Or(strings.TrimSpace(cfg.LLM.Provider), "llm"), &cfg.LLM); err != nil {
 		return nil, err
 	}
 	for name, p := range cfg.Providers {
-		if err := llmauth.Attach(context.Background(), name, &p, "llm"); err != nil {
+		if err := llmauth.Attach(context.Background(), name, &p); err != nil {
 			return nil, err
 		}
 		cfg.Providers[name] = p // ranging over a map yields copies
@@ -1509,7 +1513,9 @@ func (c *ProjectConfig) faults() []error {
 	// broken one: it loads, and a turn asks for the pick. A model with no
 	// endpoint to send it to is broken.
 	if c.LLM.Model != "" && c.LLM.APIBase == "" {
-		if p := strings.TrimSpace(c.LLM.Provider); p != "" {
+		if p := strings.TrimSpace(c.LLM.Provider); c.unnamed != "" {
+			fail("llm.api_base is required: %s", c.nameFirst())
+		} else if p != "" {
 			fail("llm.api_base is required: no file has an address for the provider %q, and it has no default", p)
 		} else {
 			fail("llm.api_base is required")

@@ -101,13 +101,12 @@ func adoptProvider(cfg *config.ProjectConfig, provider string) error {
 // mirrorActiveProvider keeps the providers map telling the same of the active
 // provider as llm: does, for lookups by name.
 func mirrorActiveProvider(cfg *config.ProjectConfig) {
-	key := strings.TrimSpace(cfg.LLM.Provider)
+	key := cfg.EntryName(cfg.LLM.Provider)
 	if key == "" || cfg.EntryElsewhere(key) {
 		return
 	}
 	pc := providerEntry(cfg, key)
-	pc.Model = cfg.LLM.Model
-	pc.APIBase = cfg.LLM.APIBase
+	pc.APIBase, pc.Model = cfg.LLM.APIBase, cfg.MirroredModel(key)
 	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && pc.Auth == nil { // a key of llm is none of a sign-in
 		pc.APIKey = k
 	}
@@ -254,7 +253,10 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	params.APIBase = strings.TrimSpace(params.APIBase)
 	params.APIKey = strings.TrimSpace(params.APIKey)
 	active := strings.TrimSpace(cfg.LLM.Provider)
-	target := firstNonEmpty(params.Provider, active)
+	if active == "" && params.Provider == "" && params.APIBase != "" && strings.TrimSpace(cfg.LLM.APIBase) == "" {
+		params.Provider = llm.ProviderAt(params.APIBase) // the first address there is
+	}
+	target := cfg.EntryName(firstNonEmpty(params.Provider, active))
 
 	// The entry of the provider in use may be for another address than the one
 	// llm has: what is typed is for llm then.
@@ -295,7 +297,9 @@ func tuneLLM(l *config.LLMConfig, params RuntimeConfigureLLMParams) {
 		l.APIBase = params.APIBase
 	}
 	if params.APIKey != "" {
-		l.APIKey = params.APIKey
+		if l.APIKey = params.APIKey; l.Auth == nil {
+			l.TokenSource = nil // it said that there is no key
+		}
 	}
 	if params.Model != "" {
 		l.Model = params.Model
@@ -318,8 +322,13 @@ func tuneLLM(l *config.LLMConfig, params RuntimeConfigureLLMParams) {
 // configureProvider saves the request into the provider's own entry, whether
 // or not it is the active one.
 func configureProvider(cfg *config.ProjectConfig, target string, params RuntimeConfigureLLMParams) {
+	_, there := cfg.Providers[target]
 	pc := providerEntry(cfg, target)
+	own := pc.Model
 	tuneLLM(&pc, params)
+	if there { // the model that is chosen is llm's
+		pc.Model = own
+	}
 	if strings.TrimSpace(pc.APIBase) == "" {
 		cfg.Providers[target] = pc
 		found, _ := cfg.FindProvider(target)
@@ -361,11 +370,10 @@ func configureActive(cfg *config.ProjectConfig, target string, params RuntimeCon
 // included.
 func mirrorConfigured(cfg *config.ProjectConfig, target string) {
 	pc := providerEntry(cfg, target)
-	pc.APIBase = cfg.LLM.APIBase
+	pc.APIBase, pc.Model = cfg.LLM.APIBase, cfg.MirroredModel(target)
 	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && pc.Auth == nil { // a key of llm is none of a sign-in
 		pc.APIKey = k
 	}
-	pc.Model = cfg.LLM.Model
 	pc.Temperature = cfg.LLM.Temperature
 	pc.MaxTokens = cfg.LLM.MaxTokens
 	pc.Multimodal = cfg.LLM.Multimodal

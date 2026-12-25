@@ -30,7 +30,14 @@ type bundle struct {
 type world struct {
 	active, model string
 	of            map[string]bundle
+	models        map[string]string // of the entries, by name
+	nameless      bool              // an llm without a name is under one with
 }
+
+// Every oauth block of the setups has one client; these have logged in.
+var loggedIn = []string{"vllm"}
+
+const oauthBlock = "auth: {oauth: {auth_url: \"https://a.example/a\", token_url: \"https://a.example/t\", client_id: made-up-client}}"
 
 type layerFile struct {
 	LLM       map[string]any            `yaml:"llm"`
@@ -42,7 +49,7 @@ var oracleDefaults = map[string]string{"openai": "https://api.openai.com/v1", "v
 // worldOf reads the layers, the user's first.
 func worldOf(t *testing.T, stranger bool, texts ...string) world {
 	t.Helper()
-	w := world{of: map[string]bundle{}}
+	w := world{of: map[string]bundle{}, models: map[string]string{}}
 	type block struct {
 		m       map[string]any
 		ofLLM   bool
@@ -57,7 +64,7 @@ func worldOf(t *testing.T, stranger bool, texts ...string) world {
 		if err := yaml.Unmarshal([]byte(text), &f); err != nil {
 			t.Fatal(err)
 		}
-		if p := str(f.LLM, "provider"); p != "" {
+		if p := strings.ToLower(str(f.LLM, "provider")); p != "" {
 			w.active = p // the layer nearest to the project decides
 		}
 		if m := str(f.LLM, "model"); m != "" {
@@ -67,12 +74,17 @@ func worldOf(t *testing.T, stranger bool, texts ...string) world {
 			blocks = append(blocks, block{f.LLM, true, i, w.active, str(f.LLM, "api_base")})
 		}
 		for name, m := range f.Providers {
+			name = strings.ToLower(name)
+			if model := str(m, "model"); model != "" {
+				w.models[name] = model
+			}
 			blocks = append(blocks, block{m, false, i, name, str(m, "api_base")})
 		}
 	}
-	names := map[string]bool{"openai": true}
+	names := map[string]bool{"openai": true, "vllm": true}
 	for _, b := range blocks {
 		names[b.of] = true
+		w.nameless = w.nameless || b.of == "" && w.active != "" && b.address != ""
 	}
 	for name := range names {
 		var mine []block
@@ -113,6 +125,12 @@ func worldOf(t *testing.T, stranger bool, texts ...string) world {
 			}
 			if got.auth == "" && b.m["auth"] != nil {
 				got.auth = fmt.Sprint(b.m["auth"].(map[string]any)["token_command"])
+				if _, oauth := b.m["auth"].(map[string]any)["oauth"]; oauth {
+					got.auth = "no login"
+					if slices.Contains(loggedIn, name) {
+						got.auth = "login of " + name
+					}
+				}
 			}
 			extra, _ := b.m["extra_body"].(map[string]any)
 			for k, v := range extra {
@@ -126,13 +144,66 @@ func worldOf(t *testing.T, stranger bool, texts ...string) world {
 	return w
 }
 
-func (w world) String() string {
-	b := w.of[w.active]
-	return fmt.Sprintf("%s at %s, model %s, key %q, auth %q, %v", w.active, b.base, w.model, b.key, b.auth, b.extra)
+// leavesNoName reports whether the choice would leave an address and a key that
+// have no name to be kept under. To name them where they are is no such choice.
+func (w world) leavesNoName(name string) bool {
+	b, to := w.of[w.active], w.of[name]
+	return w.active == "" && b.base != "" && (to.base != b.base || to.key != "" && to.key != b.key || to.auth != "")
 }
 
-func seen(cfg *config.ProjectConfig) string {
+// choose makes the provider the one in use, if it can be.
+func (w *world) choose(name, model string) bool {
+	if w.of[name].base == "" || w.leavesNoName(name) {
+		return false
+	}
+	if w.active == "" && w.of[""].base != "" {
+		b := w.of[name]
+		b.key, b.extra = w.of[""].key, maps.Clone(b.extra)
+		maps.Copy(b.extra, w.of[""].extra)
+		w.of[name] = b
+	}
+	w.active, w.model = name, model
+	return true
+}
+
+// settles says which setting of the overlay refuses the step, if one does. What
+// was typed for a provider is saved in llm of the project's file. Once another
+// one is there it can only stand in the entry, and the overlay's wins there.
+// Losing it without a word is not an answer, so the choice is refused.
+//
+// An address typed over the overlay's takes the key there along, by way of the
+// file for keys. A secret in extra_body has no such file, and a copy of it in
+// the project's is not an answer either.
+func (w world) settles(next world, overlay map[string]bundle) string {
+	was, over := w.of[w.active], overlay[w.active]
+	switch {
+	case next.active == w.active:
+	case over.base != "" && was.base != over.base:
+		return "api_base"
+	case over.key != "" && was.key != over.key:
+		return "api_key"
+	}
+	if to := overlay[next.active]; to.base != "" && next.of[next.active].base != to.base && to.extra["pin"] != nil {
+		return "extra_body.pin"
+	}
+	return ""
+}
+
+func (w world) String() string {
+	b := w.of[w.active]
+	if w.active == "openai" && w.nameless && b.key == "" && b.auth == "" {
+		b.auth = "nothing is sent"
+	}
+	return fmt.Sprintf("%s at %s, model %s, key %q, auth %q, %v; entries %v", w.active, b.base, w.model, b.key, b.auth, b.extra, w.models)
+}
+
+func (w world) seen(cfg *config.ProjectConfig) string {
 	l := cfg.LLM
+	models := map[string]string{}
+	for name := range w.models {
+		p, _ := cfg.FindProvider(name)
+		models[name] = p.Model
+	}
 	b := bundle{base: l.APIBase, key: l.APIKey, extra: l.ExtraBody}
 	if b.extra == nil {
 		b.extra = map[string]any{}
@@ -141,9 +212,20 @@ func seen(cfg *config.ProjectConfig) string {
 		b.auth = fmt.Sprint(l.Auth.TokenCommand)
 		if l.TokenSource == nil {
 			b.auth += " without a token source"
+		} else if l.Auth.OAuth != nil {
+			b.auth = "no login"
+			if token, err := l.TokenSource(); err == nil {
+				b.auth = "login of " + token
+			}
+		}
+	} else if l.TokenSource != nil {
+		b.auth = "a token of nobody"
+		if _, err := l.TokenSource(); err != nil && strings.Contains(err.Error(), "nothing was sent") {
+			b.auth = "nothing is sent"
 		}
 	}
-	return world{l.Provider, l.Model, map[string]bundle{l.Provider: b}}.String()
+	name := strings.ToLower(l.Provider)
+	return world{active: name, model: l.Model, of: map[string]bundle{name: b}, models: models}.String()
 }
 
 type oracleStep struct {
@@ -156,11 +238,7 @@ type oracleStep struct {
 func oracleSteps() []oracleStep {
 	choose := func(name, model string) oracleStep {
 		return oracleStep{"set_model " + name, setModel(name, model), func(w *world) bool {
-			if w.of[name].base == "" {
-				return false
-			}
-			w.active, w.model = name, model
-			return true
+			return w.choose(name, model)
 		}}
 	}
 	typed := func(name, key, model string) oracleStep {
@@ -174,10 +252,7 @@ func oracleSteps() []oracleStep {
 					b.key = key
 					w.of[name] = b
 				}
-				if model != "" {
-					w.active, w.model = name, model
-				}
-				return true
+				return model == "" || w.choose(name, model)
 			}}
 	}
 	at := func(name, base, model string) oracleStep {
@@ -186,10 +261,7 @@ func oracleSteps() []oracleStep {
 				b := w.of[name]
 				b.base = base
 				w.of[name] = b
-				if model != "" {
-					w.active, w.model = name, model
-				}
-				return true
+				return model == "" || w.choose(name, model)
 			}}
 	}
 	return []oracleStep{
@@ -227,7 +299,7 @@ type oracleSetup struct {
 func oracleSetups() map[string]oracleSetup {
 	const (
 		users = "llm: {provider: vllm, api_base: \"http://127.0.0.1:3/v1\", model: gm"
-		lab   = "  lab: {api_base: \"http://127.0.0.1:5/v1\", api_key: made-up-lab, extra_body: {pin: ab12}}\n"
+		lab   = "  lab: {api_base: \"http://127.0.0.1:5/v1\", model: own, api_key: made-up-lab, extra_body: {pin: ab12}}\n"
 		twin  = "  twin: {api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-twin, model: t}\n"
 		bare  = "project_root: .\n"
 		mine  = bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-mine}\n"
@@ -241,9 +313,16 @@ func oracleSetups() map[string]oracleSetup {
 		"two on one address":          {"", mine + "providers:\n" + twin + lab, "", false},
 		"the other without a key":     {"", mine + "providers:\n  twin: {api_base: \"http://127.0.0.1:3/v1\", model: t}\n" + lab, "", false},
 		"the project signs in":        {"", strings.Replace(mine, "api_key: made-up-mine", "auth: {token_command: [made-up-command]}, extra_body: {pin: cd34}", 1) + "providers:\n" + twin + lab, "", false},
+		"signs in, the user's keys":   {"providers:\n" + twin + lab, strings.Replace(mine, "api_key: made-up-mine", "auth: {token_command: [made-up-command]}", 1), "", false},
+		"one sign-on for two":         {users + ", " + oauthBlock + "}\nproviders:\n  lab: {api_base: \"http://127.0.0.1:5/v1\", " + oauthBlock + "}\n" + twin, bare, "", false},
+		"the user's has no name":      {"llm: {api_base: \"http://127.0.0.1:3/v1\", model: gm, api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: openai, model: gpt}\n", "", false},
+		"the project's has no name":   {"", bare + "llm: {model: a, api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-mine}\nproviders:\n  twin: {api_base: \"http://127.0.0.1:3/v1\", model: t}\n" + lab, "", false},
+		"names in two cases":          {"llm: {provider: VLLM, api_base: \"http://127.0.0.1:3/v1\", model: gm, api_key: made-up-user}\nproviders:\n" + strings.Replace(lab, "lab:", "Lab:", 1) + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\"}\n", "", false},
+		"the project says it too":     {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\"}\n", "", false},
 		"an entry of the user's":      {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-user, extra_body: {tok: made-up-token}}\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
 		"an entry that signs in":      {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", auth: {token_command: [made-up-command]}, extra_body: {tok: made-up-token}}\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
 		"the rest in the overlay":     {users + "}\n", bare + "llm: {provider: vllm, model: a}\n", "providers:\n" + lab + twin, false},
+		"a key in the overlay":        {users + "}\n", bare + "llm: {provider: vllm, model: a}\n", "providers:\n" + strings.Replace(lab, ", extra_body: {pin: ab12}", "", 1) + twin, false},
 		"no address anywhere":         {users + "}\nproviders:\n  lab: {api_key: made-up-lab}\n" + twin, bare, "", false},
 		"the same provider, no place": {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
 		"the same provider, moved":    {users + ", api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
@@ -269,6 +348,11 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 		}
 		runs = append(runs, run)
 	}
+	step := func(name string) int {
+		return slices.IndexFunc(steps, func(s oracleStep) bool { return strings.HasPrefix(s.name, name) })
+	}
+	// An address typed for a provider, then another one, then back.
+	away := []int{step("configure_llm lab at"), step("set_model vllm"), step("set_model lab")}
 	setups := oracleSetups()
 	for n, name := range slices.Sorted(maps.Keys(setups)) {
 		setup := setups[name]
@@ -282,11 +366,38 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 				}
 				runs = some
 			}
+			// That one in every setup, with a restart after each step and without.
+			restarted := len(runs)
+			runs = append(slices.Clip(runs), away, away)
 			files := map[string]string{".orchestra.yml": setup.project, config.EnvFileName: "ORCHESTRA_API_KEY=made-up-env\n"}
+			var overlay map[string]bundle
 			if setup.local != "" {
 				files[config.LocalOverlayName] = setup.local
+				overlay = worldOf(t, false, setup.local).of
+				maps.DeleteFunc(overlay, func(name string, b bundle) bool { return b.base == oracleDefaults[name] })
 			}
 			c, path := coreOver(t, setup.user, files)
+			for _, name := range loggedIn {
+				put(t, filepath.Join(filepath.Dir(config.GlobalConfigPath()), "llm-oauth", "llm.json"), "{\"provider\": \""+name+
+					"\", \"client_id\": \"made-up-client\", \"token_url\": \"https://a.example/t\", \"access_token\": \""+name+"\", \"expiry\": \"2099-01-01T00:00:00Z\"}")
+			}
+			// Without the user's file the project is what its own lines say.
+			alone := func() string {
+				home := t.TempDir()
+				for _, v := range []string{"HOME", "USERPROFILE"} {
+					was := os.Getenv(v)
+					_ = os.Setenv(v, home)
+					defer func() { _ = os.Setenv(v, was) }()
+				}
+				cfg, err := config.Load(path)
+				if err != nil {
+					return ""
+				}
+				if cfg.LLM.Provider == "" {
+					return ""
+				}
+				return strings.ToLower(cfg.LLM.Provider) + " at " + cfg.LLM.APIBase
+			}
 			failed := 0
 			for i, run := range runs {
 				if failed >= 3 {
@@ -294,6 +405,9 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					break
 				}
 				reload := i%3 == 0
+				if i >= restarted {
+					reload = i == restarted
+				}
 				var did []string
 				bad := func(format string, args ...any) {
 					failed++
@@ -314,10 +428,11 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 				}
 				c.RefreshConfigIfChanged()
 				w := worldOf(t, setup.stranger, setup.user, setup.project, setup.local)
-				if got := seen(c.pinned().cfg); got != w.String() {
+				if got := w.seen(c.pinned().cfg); got != w.String() {
 					bad("at the start %s\nwant %s", got, w)
 					break
 				}
+				first, lines, moved := w.active, alone(), false
 				for _, at := range run {
 					s := steps[at]
 					did = append(did, s.name)
@@ -333,19 +448,13 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 						strings.Contains(err.Error(), "llm.extra_body.tok is set in ~/.orchestra/config.yml") && text(t, path) == before {
 						break
 					}
-					// The overlay has twin's key. One typed over it is llm's while
-					// twin is in use, and has no place once it is left.
-					if setup.local != "" && w.active == "twin" && next.active != "twin" && w.of["twin"].key == "made-up-typed-t" && !strings.HasPrefix(s.name, "configure_llm lab at") {
-						if err == nil || !strings.Contains(err.Error(), "providers.twin.api_key is set in "+config.LocalOverlayName) {
-							bad("the overlay hides the typed key, and nobody says so: %v", err)
-							break
+					if field := w.settles(next, overlay); taken && field != "" {
+						of := w.active
+						if field == "extra_body.pin" {
+							of = next.active
 						}
-						taken = false
-					}
-					// It has lab's address too, and that one cannot be changed here.
-					if setup.local != "" && strings.HasPrefix(s.name, "configure_llm lab at") {
-						if err == nil || !strings.Contains(err.Error(), "providers.lab.api_base is set in "+config.LocalOverlayName) {
-							bad("the overlay has another address, and nobody says so: %v", err)
+						if at := "providers." + of + "." + field + " is set in " + config.LocalOverlayName; err == nil || !strings.Contains(err.Error(), at) {
+							bad("want a refusal with %q, got %v", at, err)
 							break
 						}
 						taken = false
@@ -378,18 +487,38 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 						if !slices.ContainsFunc(tr.Ignored, func(name string) bool { return strings.Contains(name, ".api_key") }) {
 							bad("the typed key is not asked about: %v", tr.Ignored)
 						}
-						if !reload && seen(c.pinned().cfg) != w.String() {
-							bad("in effect %s\nwant      %s", seen(c.pinned().cfg), w)
+						if !reload && w.seen(c.pinned().cfg) != w.String() {
+							bad("in effect %s\nwant      %s", w.seen(c.pinned().cfg), w)
 						}
-						break
+						if setup.stranger {
+							break
+						}
+						// The files are the person's own: they say yes, and go on.
+						if _, err := config.TrustWorkspace(path); err != nil {
+							t.Fatal(err)
+						}
+						if reload {
+							if err := os.Chtimes(path, time.Now(), putAt.Add(time.Duration(len(did))*time.Millisecond+time.Microsecond*500)); err != nil {
+								t.Fatal(err)
+							}
+							c.RefreshConfigIfChanged()
+						}
+						if fresh, err = config.Load(path); err != nil {
+							t.Fatal(err)
+						}
 					}
 					// Only a key somebody typed is their word for where it goes.
 					if tr := fresh.Trust(); setup.stranger && tr.Trusted && tr.Hash != "" && !strings.Contains(strings.Join(did, ""), "made-up") {
 						bad("a save has vouched for the stranger's files")
 						break
 					}
-					if now, then := seen(c.pinned().cfg), seen(fresh); now != w.String() || then != w.String() {
+					if now, then := w.seen(c.pinned().cfg), w.seen(fresh); now != w.String() || then != w.String() {
 						bad("in effect       %s\nafter a restart %s\nwant            %s", now, then, w)
+						break
+					}
+					moved = moved || strings.HasPrefix(s.name, "configure_llm "+first+" at")
+					if now := alone(); lines != "" && !moved && w.active == first && now != lines {
+						bad("the project's own lines give %q, gave %q", now, lines)
 						break
 					}
 					if m := foreignSecret(text(t, path), setup.user+setup.local); m != "" {

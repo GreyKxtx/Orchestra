@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -394,11 +395,14 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if name := ownedChange(base, want, local, want, nil); name == "llm.api_key" && was.provider != next.provider && was.provider != "" {
+	if name := cmp.Or(ownedChange(base, want, local, want, nil), leftBehind(was, next, local)); name == "llm.api_key" && was.provider != next.provider && was.provider != "" {
 		return nil, fmt.Errorf("config not saved: %s in %s is the key of %s and would go to %s from now on: remove that line, or move it to providers.%s.api_key in the same file",
 			name, LocalOverlayName, was.provider, next.provider, was.provider)
 	} else if name != "" {
 		return nil, fmt.Errorf("config not saved: %s is set in %s, which wins over %s: change it there", name, LocalOverlayName, filepath.Base(path))
+	}
+	if name := lentByOverlay(base, want, local, next.provider); name != "" {
+		return nil, fmt.Errorf("config not saved: %s is set in %s for the address there, and would be copied into %s for another one: change the address there", name, LocalOverlayName, filepath.Base(path))
 	}
 	dropLeaves(base, local)
 	dropLeaves(want, local)
@@ -458,7 +462,7 @@ func ownedChange(base, want, over, all map[string]any, path []string) string {
 		if sameYAML(base[k], want[k]) || sameYAML(want[k], over[k]) {
 			continue
 		}
-		if len(p) == 3 && p[0] == "providers" && k != "api_base" { // the credentials beside it stay there
+		if len(p) == 3 && p[0] == "providers" {
 			name, _ := getPath(all, []string{"llm", "provider"})
 			if v, _ := getPath(all, []string{"llm", k}); name == p[1] && sameYAML(v, want[k]) {
 				continue
@@ -467,6 +471,49 @@ func ownedChange(base, want, over, all map[string]any, path []string) string {
 		return strings.Join(p, ".")
 	}
 	return ""
+}
+
+// leftBehind names what was typed for the provider that is left over a value of
+// the overlay's entry. Beside llm it was in effect; in the entry, where it would
+// have to stay, the overlay wins.
+func leftBehind(was, next *saveForm, local map[string]any) string {
+	if was.provider == "" || strings.EqualFold(was.provider, next.provider) {
+		return ""
+	}
+	entries := blockMap(local, []string{"providers"})
+	name := nameIn(entries, was.provider)
+	entry, _ := entries[name].(map[string]any)
+	base := textOf(entry, "api_base")
+	if base == "" || strings.Contains(base, "${") || was.llmAt == "" || strings.Contains(was.llmAt, "${") || sameEndpoint(base, was.llmAt) {
+		return ""
+	}
+	return "providers." + name + ".api_base"
+}
+
+// lentByOverlay names a secret that llm has from the overlay's entry of its
+// provider and that the change would write down, "" when there is none. That is
+// so when llm goes to another address than the entry. A key is not meant: it
+// has a file of its own.
+func lentByOverlay(base, want, local map[string]any, provider string) string {
+	entries := blockMap(local, []string{"providers"})
+	name, found := nameIn(entries, provider), ""
+	entry, _ := entries[name].(map[string]any)
+	for _, k := range []string{"auth", "extra_body"} {
+		eachSetting(entry[k], []string{"llm", k}, func(p []string, v any) {
+			if secretText(p, v) == "" {
+				return
+			}
+			if i := slices.Index(p, "[]"); i >= 0 {
+				p = p[:i]
+				v, _ = getPath(entry, p[1:])
+			}
+			was, _ := getPath(base, p)
+			if now, _ := getPath(want, p); found == "" && sameYAML(now, v) && !sameYAML(was, now) {
+				found = "providers." + name + "." + strings.Join(p[1:], ".")
+			}
+		})
+	}
+	return found
 }
 
 // dropLeaves takes every value over sets out of m.

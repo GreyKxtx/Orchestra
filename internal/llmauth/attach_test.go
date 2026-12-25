@@ -42,6 +42,7 @@ func TestAttach_OAuthProducesAWorkingSource(t *testing.T) {
 	isolateHome(t)
 	as := startFakeAS(t)
 	if err := authstore.Save(Namespace, "corp", authstore.Token{
+		Provider:    "corp",
 		TokenURL:    as.URL() + "/token",
 		ClientID:    "orchestra-cli",
 		AccessToken: "stored-token",

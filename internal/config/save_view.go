@@ -1,8 +1,10 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -43,6 +45,7 @@ func (c *ProjectConfig) resolve(view, local map[string]any) (*ProjectConfig, err
 	if err != nil {
 		return nil, err
 	}
+	got.unnamed = configLayers{global: c.layers.global, project: project, local: local, configPath: c.layers.configPath}.unnamedLLM()
 	got.applyDefaults()
 	got.dropInitPlaceholder()
 	got.isolateCredentials(isolated)
@@ -155,6 +158,10 @@ func (c *ProjectConfig) blockValues() (map[string]any, error) {
 // view is the project's blocks that give what c has in effect.
 func (c *ProjectConfig) view() (map[string]any, error) {
 	view := c.fileBlocks()
+	if name := textOf(blockMap(c.layers.local, []string{"llm"}), "provider"); name != "" && !strings.EqualFold(name, strings.TrimSpace(c.LLM.Provider)) {
+		return view, fmt.Errorf("config not saved: llm.provider is set in %s, which wins over %s: change it there", LocalOverlayName, filepath.Base(c.layers.configPath))
+	}
+	c.keepStated(view)
 	out := *c
 	out.Providers, out.envRefs = maps.Clone(c.Providers), maps.Clone(c.envRefs)
 	// A block without a credential has that of its provider, now as after a
@@ -244,6 +251,29 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 	return view, failed
 }
 
+// llmOwner is the provider the file's llm is about.
+func (c *ProjectConfig) llmOwner(file map[string]any) string {
+	return cmp.Or(textOf(blockMap(file, []string{"llm"}), "provider"), textOf(blockMap(c.layers.global, []string{"llm"}), "provider"))
+}
+
+// keepStated moves an address the project's file says of a provider that is no
+// longer in use to the provider's entry. Another file may say the same, but
+// whoever has the project without that file needs the line.
+func (c *ProjectConfig) keepStated(view map[string]any) {
+	base, _ := getPath(view, []string{"llm", "api_base"})
+	owner := c.llmOwner(view)
+	if isZero(base) || owner == "" || strings.EqualFold(owner, strings.TrimSpace(c.LLM.Provider)) {
+		return
+	}
+	name := nameIn(c.Providers, owner)
+	entry, there := c.Providers[name]
+	at := []string{"providers", nameIn(blockMap(view, []string{"providers"}), name), "api_base"}
+	if said, _ := getPath(view, at); !there || !isZero(said) || entry.APIBase == "" || c.heldElsewhere(name, entry) {
+		return
+	}
+	setPath(view, at, c.spelled(at, entry.APIBase))
+}
+
 // outOfReach says why a setting cannot be kept in the project's file.
 func (c *ProjectConfig) outOfReach(at []string) error {
 	name, places := strings.Join(at, "."), [][]string{at}
@@ -253,11 +283,19 @@ func (c *ProjectConfig) outOfReach(at []string) error {
 	for _, layer := range []struct {
 		m    map[string]any
 		name string
-	}{{c.layers.local, LocalOverlayName}, {c.layers.global, "~/.orchestra/" + GlobalConfigName}} {
+	}{{c.layers.local, LocalOverlayName}, {c.layers.global, usersFile}} {
 		for _, p := range places {
 			if _, there := getPath(layer.m, p); there {
 				return fmt.Errorf("config not saved: %s is set in %s and cannot be taken out from here: change it there", strings.Join(p, "."), layer.name)
 			}
+		}
+	}
+	for _, layer := range []struct {
+		m    map[string]any
+		name string
+	}{{c.layers.local, LocalOverlayName}, {c.layers.global, usersFile}} {
+		if at[0] == "providers" && len(at) > 1 && strings.EqualFold(at[1], textOf(blockMap(layer.m, []string{"llm"}), "provider")) {
+			return fmt.Errorf("config not saved: %s is the provider of llm in %s and cannot be taken out from here: change it there", at[1], layer.name)
 		}
 	}
 	return fmt.Errorf("config not saved: %s cannot be kept in the project's file beside what the other files say of its provider", name)
@@ -291,7 +329,8 @@ func (c *ProjectConfig) unlike(got, want, view map[string]any, said bool) [][]st
 			}
 			if len(p) > 2 && p[2] == "api_key" && (blockMap(view, p[:2]) != nil || c.Providers[p[1]].Auth != nil) {
 				_, there := getPath(view, []string{"llm", "api_key"})
-				own = own || !there // typed into an entry that is there
+				has, _ := getPath(got, []string{"llm", "api_key"})
+				own = own || !there && !sameYAML(has, value) // typed into an entry that is there
 			}
 			if !own && (len(p) == 2 || isZero(value) || sameYAML(value, same)) {
 				continue
@@ -302,7 +341,8 @@ func (c *ProjectConfig) unlike(got, want, view map[string]any, said bool) [][]st
 		}
 	}
 	rank := func(p []string) int {
-		order := []string{"provider", "api_base", "api_key", "auth"}
+		// A key is not looked for beside a sign-in: that one goes first.
+		order := []string{"provider", "api_base", "auth", "api_key"}
 		at := slices.Index(order, p[len(p)-1])
 		if at < 0 {
 			at = len(order)
@@ -326,10 +366,10 @@ func isZero(v any) bool { return v == nil || reflect.ValueOf(v).IsZero() }
 func (c *ProjectConfig) waysTo(at []string, view, want, got map[string]any) []func(map[string]any) {
 	var out []func(map[string]any)
 	say := func(v any) { out = append(out, func(m map[string]any) { setPath(m, at, cloneValue(v)) }) }
-	if _, there := getPath(view, at); there {
+	value, wanted := getPath(want, at)
+	if _, there := getPath(view, at); there && (isZero(value) || !c.stated(at)) {
 		out = append(out, func(m map[string]any) { deletePath(m, at) })
 	}
-	value, wanted := getPath(want, at)
 	if len(at) == 2 && at[0] == "providers" {
 		if wanted {
 			entry := map[string]any{}
@@ -359,6 +399,18 @@ func (c *ProjectConfig) waysTo(at []string, view, want, got map[string]any) []fu
 		say(c.spelled(at, value))
 	}
 	return out
+}
+
+// stated reports whether the setting is one the project goes on saying itself
+// though another file has the same: which provider, and where it is.
+func (c *ProjectConfig) stated(at []string) bool {
+	switch {
+	case at[len(at)-1] == "provider":
+		return at[0] == "llm"
+	case at[len(at)-1] != "api_base":
+		return false
+	}
+	return at[0] == "providers" || at[0] == "llm" && strings.EqualFold(c.llmOwner(c.fileBlocks()), strings.TrimSpace(c.LLM.Provider))
 }
 
 // spelled is the value as a file says it: the ${NAME} it came from.

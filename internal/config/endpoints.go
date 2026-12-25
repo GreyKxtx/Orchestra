@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -54,10 +55,30 @@ func nameIn[V any](m map[string]V, name string) string {
 	return name
 }
 
+// EntryName is the name a provider's entry has, whatever case it is asked in.
+func (c *ProjectConfig) EntryName(name string) string {
+	return nameIn(c.Providers, strings.TrimSpace(name))
+}
+
+// MirroredModel is the model the entry of the provider in use has: its own when
+// a file says one, for that is what an agent naming the provider asks for, and
+// else the one llm has.
+func (c *ProjectConfig) MirroredModel(name string) string {
+	for _, layer := range []map[string]any{c.layers.local, c.layers.project, c.layers.global} {
+		entries := blockMap(layer, []string{"providers"})
+		entry, _ := entries[nameIn(entries, name)].(map[string]any)
+		if model := textOf(entry, "model"); model != "" {
+			return model
+		}
+	}
+	return c.LLM.Model
+}
+
 // mergeEndpoints merges llm, embed and the providers of the layers, lowest
 // first. llm of a layer is of the provider named there, or else in the nearest
-// one below. A block that names none and says an address yields to an entry
-// that has one for the provider in use.
+// one below. One that names none, with none below it either, is an endpoint of
+// its own if it has an address or a credential: a name in a layer above takes
+// nothing of it (unnamedLLM). Without either it is tuning, for whoever is asked.
 func mergeEndpoints(layers ...map[string]any) map[string]any {
 	owners, active := make([]string, len(layers)), ""
 	for i, l := range layers {
@@ -65,12 +86,6 @@ func mergeEndpoints(layers ...map[string]any) map[string]any {
 			active = name
 		}
 		owners[i] = active
-	}
-	placed := false
-	for _, l := range layers {
-		entries := blockMap(l, []string{"providers"})
-		entry, _ := entries[nameIn(entries, active)].(map[string]any)
-		placed = placed || active != "" && textOf(entry, "api_base") != ""
 	}
 
 	out := map[string]any{}
@@ -87,7 +102,7 @@ func mergeEndpoints(layers ...map[string]any) map[string]any {
 		if another {
 			lent[i] = maps.Clone(block)
 		}
-		if another || owners[i] == "" && placed && textOf(block, "api_base") != "" {
+		if another || owners[i] == "" && active != "" && saysBundle(block) {
 			for _, k := range bundleKeys {
 				delete(block, k)
 			}
@@ -105,6 +120,53 @@ func mergeEndpoints(layers ...map[string]any) map[string]any {
 		lendEntry(out, owners[i], lent[i], moved)
 	}
 	return out
+}
+
+// saysBundle reports whether an llm block has an address or a credential.
+func saysBundle(block map[string]any) bool {
+	return textOf(block, "api_base") != "" || textOf(block, "api_key") != "" || block["auth"] != nil
+}
+
+// unnamedLLM is the file whose llm has an address or a credential that nobody
+// gets, for it does not say whose they are and a layer above names a provider.
+func (l configLayers) unnamedLLM() string {
+	file, unnamed := "", true
+	for _, layer := range []struct {
+		m    map[string]any
+		name string
+	}{{l.global, usersFile}, {l.project, filepath.Base(l.configPath)}, {l.local, LocalOverlayName}} {
+		block := blockMap(layer.m, []string{"llm"})
+		if textOf(block, "provider") != "" {
+			unnamed = false
+		}
+		if unnamed && saysBundle(block) {
+			file = layer.name
+		}
+	}
+	if unnamed {
+		return ""
+	}
+	return file
+}
+
+// nameFirst says what is missing in that file.
+func (c *ProjectConfig) nameFirst() string {
+	return fmt.Sprintf("llm in %s does not name its provider, so %s gets nothing of it: add `provider:` there", c.unnamed, strings.TrimSpace(c.LLM.Provider))
+}
+
+// holdUnnamed keeps llm from being sent without the key its provider needs
+// where that is because the key's block has no name. The client asks for the
+// credential before each request, so it is there that the reason is given.
+func (c *ProjectConfig) holdUnnamed() {
+	name := strings.TrimSpace(c.LLM.Provider)
+	if c.unnamed == "" || c.LLM.Auth != nil || c.LLM.TokenSource != nil || strings.TrimSpace(c.LLM.APIKey) != "" {
+		return
+	}
+	if cat, ok := llmpkg.FindCatalogProvider(name); !ok || !cat.NeedsKey || !llmpkg.IsHostedEndpoint(name, c.LLM.APIBase) {
+		return
+	}
+	reason := fmt.Errorf("nothing was sent: %s has no key. %s, or give %s a key of its own in the settings", name, c.nameFirst(), name)
+	c.LLM.TokenSource = func() (string, error) { return "", reason }
 }
 
 // lendEntry puts block, llm of a layer that is about another provider than the
@@ -163,6 +225,7 @@ func (c *ProjectConfig) settle(lookup func(string) string, note func() error) er
 func (c *ProjectConfig) borrow() {
 	c.borrowFromEntry()
 	c.standIn()
+	c.holdUnnamed()
 }
 
 // standIn gives the provider in use an entry when nothing says one, for lookups
@@ -349,6 +412,11 @@ func (c *ProjectConfig) SwitchTo(name string) error {
 	if _, err := c.ResolveProvider(name); err != nil {
 		return err
 	}
+	if from == "" {
+		if err := c.leavesUnnamed(name); err != nil {
+			return err
+		}
+	}
 	c.dropStandIn()
 	view, _ := c.view() // what of it cannot be kept, the save says
 	got, now, err := c.chosen(view, name)
@@ -363,16 +431,49 @@ func (c *ProjectConfig) SwitchTo(name string) error {
 			return err
 		}
 	}
-	if err := llmauth.Attach(context.Background(), next.Provider, &next, "llm"); err != nil {
+	if err := llmauth.Attach(context.Background(), next.Provider, &next); err != nil {
 		return err
 	}
 	c.ownEndpoint = heldFor(c.ownEndpoint, got.ownEndpoint, nameIn(c.Providers, from))
 	c.extraHeld = heldFor(c.extraHeld, got.extraHeld, nameIn(c.Providers, from))
+	c.unnamed = got.unnamed
 	c.LLM.Provider, c.LLM.APIBase, c.LLM.APIKey = next.Provider, next.APIBase, next.APIKey
 	c.LLM.Auth, c.LLM.TokenSource, c.LLM.ExtraBody = next.Auth, next.TokenSource, next.ExtraBody
+	// What llm of another file had lent the entry is llm's again.
+	alias := nameIn(c.Providers, name)
+	if entry, there := got.Providers[nameIn(got.Providers, name)]; there && !strings.EqualFold(got.stand.Provider, name) {
+		mine := c.Providers[alias]
+		mine.Model = entry.Model
+		c.Providers[alias] = mine
+	} else {
+		delete(c.Providers, alias)
+	}
 	c.lentExtra, c.lentAuth = c.lentExtraBody(), c.entryAuth()
 	c.borrow()
 	return nil
+}
+
+// leavesUnnamed refuses the choice of a provider while llm of the project's own
+// files has an address or a credential and no name: there is nothing to keep
+// them under. To name the provider at that very address is to give the name.
+func (c *ProjectConfig) leavesUnnamed(name string) error {
+	if next, err := c.ResolveProvider(name); err == nil && sameEndpoint(next.APIBase, c.LLM.APIBase) &&
+		next.Auth == nil && (next.APIKey == "" || next.APIKey == c.LLM.APIKey) {
+		return nil
+	}
+	file := ""
+	for _, layer := range []struct {
+		m    map[string]any
+		name string
+	}{{c.layers.local, LocalOverlayName}, {c.fileBlocks(), filepath.Base(c.layers.configPath)}} {
+		if saysBundle(blockMap(layer.m, []string{"llm"})) {
+			file = layer.name
+		}
+	}
+	if file == "" {
+		return nil
+	}
+	return fmt.Errorf("llm in %s has an address or a credential and no `provider:`, so there is no name to keep them under when %s is chosen: add `provider:` there first", file, name)
 }
 
 // heldFor is what an untrusted workspace's blocks were held to, after a switch:
@@ -397,8 +498,10 @@ func (c *ProjectConfig) chosen(view map[string]any, name string) (*ProjectConfig
 		provider = p
 	}
 	now := cloneMap(view)
-	for _, k := range bundleKeys {
-		deletePath(now, []string{"llm", k})
+	if strings.TrimSpace(c.LLM.Provider) != "" { // else the block gets the name
+		for _, k := range bundleKeys {
+			deletePath(now, []string{"llm", k})
+		}
 	}
 	setPath(now, []string{"llm", "provider"}, provider)
 	// The overlay's llm is about the provider in use. What of it would go
@@ -441,11 +544,11 @@ func chosenFrom(l *LLMConfig, p LLMConfig) {
 // now are the project's blocks after the switch.
 func (c *ProjectConfig) keepLeft(view, now map[string]any, left LLMConfig) error {
 	from := strings.TrimSpace(left.Provider)
-	name := nameIn(c.Providers, from)
 	after, err := c.resolve(now, c.layers.local)
 	if err != nil {
 		return err
 	}
+	name := nameIn(after.Providers, nameIn(c.Providers, from)) // as the files spell it
 	kept, had := after.Providers[name]
 	back, _, err := c.chosen(now, from)
 	if err != nil {
@@ -455,6 +558,10 @@ func (c *ProjectConfig) keepLeft(view, now map[string]any, left LLMConfig) error
 		c.Providers = map[string]LLMConfig{}
 	}
 	entry := c.Providers[name]
+	if other := nameIn(c.Providers, from); other != name && strings.EqualFold(other, name) {
+		entry = c.Providers[other]
+		delete(c.Providers, other)
+	}
 	if !sameBundle(back.LLM, left) && !c.heldElsewhere(name, left) {
 		own := blockMap(view, []string{"providers", name})
 		if textOf(own, "api_base") != "" && !sameEndpoint(entry.APIBase, left.APIBase) ||
@@ -478,7 +585,7 @@ func (c *ProjectConfig) keepLeft(view, now map[string]any, left LLMConfig) error
 	}
 	if kept.TokenSource = left.TokenSource; !reflect.DeepEqual(kept.Auth, left.Auth) || kept.Auth == nil {
 		kept.TokenSource = nil
-		if err := llmauth.Attach(context.Background(), name, &kept, "llm"); err != nil {
+		if err := llmauth.Attach(context.Background(), name, &kept); err != nil {
 			return err
 		}
 	}

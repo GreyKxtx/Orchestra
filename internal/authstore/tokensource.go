@@ -89,6 +89,7 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 		refreshToken = p.last.RefreshToken
 	}
 	next := Token{
+		Provider:     p.last.Provider,
 		TokenURL:     p.last.TokenURL,
 		ClientID:     p.last.ClientID,
 		ClientSecret: p.last.ClientSecret,

@@ -332,6 +332,11 @@ func (e *configEdit) commit(persist bool) (persisted bool, err error) {
 	if persist {
 		persisted, err = e.save()
 	}
+	if err != nil && !strings.EqualFold(strings.TrimSpace(e.was.cfg.LLM.Provider), strings.TrimSpace(e.cfg.LLM.Provider)) {
+		// Another provider that the files do not name would be gone with the
+		// next start, and its key with it.
+		return false, err
+	}
 	if !persisted {
 		e.cfg.NotSaved(err != nil)
 	}

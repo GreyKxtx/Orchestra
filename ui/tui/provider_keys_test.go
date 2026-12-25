@@ -171,3 +171,33 @@ func TestOnboarding_TheUsersOwnKeyStaysWithItsProvider(t *testing.T) {
 		t.Fatalf("got:\n%s", yml)
 	}
 }
+
+// The dialog has one switch for the model's template. What the user's own file
+// says beside it is neither taken out nor a reason to refuse the save.
+func TestApplySettingsResult_SetsItsOwnKeyOfTheTemplate(t *testing.T) {
+	store, path := testStore(t)
+	home, _ := os.UserHomeDir()
+	for name, body := range map[string]string{
+		filepath.Join(home, ".orchestra", "config.yml"): "llm: {provider: vllm, api_base: \"http://127.0.0.1:3/v1\", model: m, extra_body: {chat_template_kwargs: {enable_thinking: true, preserve: true}}}\n",
+		path: "project_root: .\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Mutate(func(cfg *config.ProjectConfig) error {
+		return applySettingsResult(cfg, view.SettingsDialogResult{Provider: view.ProviderEntry{Key: "vllm", Endpoint: "http://127.0.0.1:3/v1"}, Model: view.ModelEntry{ID: "m"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := cfg.LLM.ExtraBody["chat_template_kwargs"].(map[string]any); got["enable_thinking"] != false || got["preserve"] != true {
+		t.Fatalf("got %v", cfg.LLM.ExtraBody)
+	}
+}

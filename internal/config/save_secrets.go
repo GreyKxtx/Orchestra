@@ -183,7 +183,7 @@ func elsewhereTexts(l configLayers) map[string]string {
 			}
 		}
 	}
-	eachSetting(l.global, nil, add("~/.orchestra/"+GlobalConfigName))
+	eachSetting(l.global, nil, add(usersFile))
 	eachSetting(l.local, nil, add(LocalOverlayName))
 	return out
 }

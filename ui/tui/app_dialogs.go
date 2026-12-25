@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -475,6 +476,18 @@ func switchProvider(cfg *config.ProjectConfig, name, base string) error {
 	return nil
 }
 
+// setThinking puts the flag into an extra_body. What else is among the
+// template's arguments is not the dialog's.
+func setThinking(extra map[string]any, on bool) {
+	had, _ := extra["chat_template_kwargs"].(map[string]any)
+	kwargs := maps.Clone(had)
+	if kwargs == nil {
+		kwargs = map[string]any{}
+	}
+	kwargs["enable_thinking"] = on
+	extra["chat_template_kwargs"] = kwargs
+}
+
 // applySettingsResult writes the settings-dialog result into cfg (main LLM
 // block, providers mirror, per-model preset).
 func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult) error {
@@ -502,7 +515,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 	cfg.LLM.ExtraBody["num_ctx"] = r.NumCtx
 	// Always persist an explicit thinking flag. Qwen3 defaults to thinking-on;
 	// deleting the key leaves empty assistant content with no tool calls.
-	cfg.LLM.ExtraBody["chat_template_kwargs"] = map[string]any{"enable_thinking": r.EnableThinking}
+	setThinking(cfg.LLM.ExtraBody, r.EnableThinking)
 	// Mirror into providers: so named lookups (orchestra / router) keep the key.
 	if key := name; key != "" && !elsewhere {
 		if cfg.Providers == nil {
@@ -516,7 +529,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 		if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && (pc.Auth == nil || strings.TrimSpace(r.APIKey) != "") {
 			pc.APIKey = k
 		}
-		pc.Model = cfg.LLM.Model
+		pc.Model = cfg.MirroredModel(key)
 		pc.MaxTokens = cfg.LLM.MaxTokens
 		pc.Temperature = cfg.LLM.Temperature
 		pc.ToolChoice = cfg.LLM.ToolChoice
@@ -527,7 +540,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 			pc.ExtraBody = map[string]any{}
 		}
 		pc.ExtraBody["num_ctx"] = r.NumCtx
-		pc.ExtraBody["chat_template_kwargs"] = map[string]any{"enable_thinking": r.EnableThinking}
+		setThinking(pc.ExtraBody, r.EnableThinking)
 		cfg.Providers[key] = pc
 	}
 	if cfg.LLM.ModelPresets == nil {

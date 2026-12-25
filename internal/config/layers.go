@@ -24,8 +24,11 @@ type configLayers struct {
 	unchecked bool
 }
 
+// usersFile is what the user's own config is called in a reason.
+const usersFile = "~/.orchestra/" + GlobalConfigName
+
 // layerNames is what each file layered on the project's is called in a reason.
-var layerNames = []string{LocalOverlayName, "~/.orchestra/" + GlobalConfigName, MCPJSONName}
+var layerNames = []string{LocalOverlayName, usersFile, MCPJSONName}
 
 // drop empties the layer of that name (layerNames), if it is one.
 func (l *configLayers) drop(name string) {
