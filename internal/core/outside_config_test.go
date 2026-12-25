@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,36 @@ import (
 // list reaches none of their commands. The running one keeps what it started
 // with.
 func TestOutsideConfig_ReachesTheNextTurnWhileAnotherRuns(t *testing.T) {
+	t.Run("another program of ours", func(t *testing.T) {
+		outsideConfigReaches(t, func(path string) {
+			editOutside(t, path, func(cfg *config.ProjectConfig) { cfg.Exec.EnvPassthrough = nil })
+		})
+	})
+	// By hand it is not what was trusted any more, which lets no variable
+	// through either.
+	t.Run("an editor", func(t *testing.T) {
+		outsideConfigReaches(t, func(path string) {
+			text, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed := strings.Replace(string(text), passedName, "SOME_OTHER_NAME", 1)
+			if changed == string(text) {
+				t.Fatal("setup: the variable is not in the file")
+			}
+			if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			later := time.Now().Add(2 * time.Second)
+			if err := os.Chtimes(path, later, later); err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
+}
+
+func outsideConfigReaches(t *testing.T, edit func(path string)) {
+	t.Helper()
 	isolateHome(t)
 	t.Setenv("ORCHESTRA_PASSED_HELPER", "1")
 	t.Setenv(passedName, "secret")
@@ -66,7 +97,7 @@ func TestOutsideConfig_ReachesTheNextTurnWhileAnotherRuns(t *testing.T) {
 
 	a := turn("WORK-A")
 	model.wait(t, "WORK-A1")
-	editOutside(t, path, func(cfg *config.ProjectConfig) { cfg.Exec.EnvPassthrough = nil })
+	edit(path)
 	end(turn("WORK-C"))
 	model.check(t, "WORK-C", false)
 	close(model.open["WORK-A1"])
