@@ -75,6 +75,13 @@ func CleanSource(source string) string {
 			n++
 			space = false
 		}
+		// A mark is not opened or closed by the name in it.
+		switch r {
+		case '<':
+			r = '‹'
+		case '>':
+			r = '›'
+		}
 		if n >= sourceMaxRunes {
 			b.WriteString("…")
 			break
