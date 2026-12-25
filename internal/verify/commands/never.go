@@ -60,7 +60,9 @@ func (t *tree) never(row []string) {
 			}
 		}
 		if !stays {
-			t.takeDown(plainWords(line), true)
+			// One command alone is a step, and was judged as that.
+			parts, _ := split(line)
+			t.takeDown(plainWords(line), len(parts) > 1)
 		}
 	}
 }
@@ -73,7 +75,11 @@ func (t *tree) takeDown(words string, deep bool) {
 
 // namedOff reports a command that stands in such a row as it is.
 func (t *tree) namedOff(c *Command) bool {
-	_, is := t.notRun[plainWords(c.Text())]
+	line := c.Line
+	if line == "" {
+		line = c.Text()
+	}
+	_, is := t.notRun[plainWords(line)]
 	return is
 }
 
@@ -97,7 +103,7 @@ func (in *inspection) offFile(at place, program string, args []string) bool {
 	case runner == "source" || runner == ".":
 		return false // it reads variables
 	case interpreters[runner]:
-		if len(words) == 0 || slices.Contains(args, "-c") || slices.Contains(args, "-e") || slices.Contains(args, "-m") {
+		if len(words) == 0 || slices.Contains(args, "-c") || !shells[runner] && slices.Contains(args, "-e") || slices.Contains(args, "-m") {
 			return false
 		}
 		name, words, extra = words[0], words[1:], len(args) > 1

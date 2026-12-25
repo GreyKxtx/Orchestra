@@ -643,7 +643,7 @@ func TestWithDoc_ALongRowForProductionLeavesTheChecks(t *testing.T) {
 	for _, tc := range [][2]string{
 		{"npm test && ./ship.sh", "npm test && ./ship.sh"}, {"make test && ./ship.sh", "make test && ./ship.sh"}, {"npm test && ./ship.sh", "./ship.sh"}, {"./build.sh && ./ship.sh", "./ship.sh"}, {"./build.sh && ./ship.sh", "sh ship.sh"},
 		{"npm run rollit -- --prod", "npm run rollit"}, {"npm run rollit --prod", "npm run rollit"}, {"A=1 ./ship.sh && npm test", "./ship.sh"}, {"./ship.sh --prod", "./ship.sh"}, {"./ship.sh prod", "./ship.sh"}, {"./ship.sh", "./ship.sh x"},
-		{"cd . && ./ship.sh", "./ship.sh"}, {"npm run build && go vet ./...", "go vet ./..."}, {"./ship.sh | tee log", "./ship.sh"}, {"python manage.py runserver", "python manage.py runserver --x"}, {"npm test && ./ship.sh", "npm run all"}, {"make deploy rollit", "make rollit"},
+		{"cd . && ./ship.sh", "./ship.sh"}, {"npm run build && go vet ./...", "go vet ./..."}, {"./ship.sh | tee log", "./ship.sh"}, {"python manage.py runserver", "python manage.py runserver --x"}, {"npm test && ./ship.sh", "npm run all"}, {"go test ./... && ./ship.sh", "go test   ./..."}, {"./ship.sh", "bash -e ship.sh"}, {"make deploy rollit", "make rollit"},
 	} {
 		fs["package.json"] = pkg("test", "jest", "build", "tsc", "rollit", "./x", "all", "jest && ./ship.sh")
 		got := allWithDoc(t, project(t, fs), map[string]string{"prod": tc[0], "test": tc[1]})
@@ -653,7 +653,7 @@ func TestWithDoc_ALongRowForProductionLeavesTheChecks(t *testing.T) {
 	}
 	for _, tc := range [][2]string{
 		{"npm test && ./ship.sh", "npm test"}, {"cd web && ./ship.sh", "cd web && npm test"}, {"npm run test -- --watch", "npm test"}, {"python manage.py runserver", "python manage.py test"}, {"rm -rf dist && ./ship.sh", "rm -rf dist && npm test"}, {". ./env.sh && ./ship.sh", ". ./env.sh && npm test"},
-		{"go vet ./... && ./ship.sh", "go vet ./... && npm test"},
+		{"go vet ./... && ./ship.sh", "go vet ./... && npm test"}, {"cd web\n./ship.sh", "cd web && npm test"}, {"rm -rf dist\n./ship.sh", "rm -rf dist && npm test"}, {"go vet ./...\n./ship.sh", "go vet ./... && npm test"},
 	} {
 		fs["web/package.json"] = pkg("test", "jest")
 		if got := allWithDoc(t, project(t, fs), map[string]string{"prod": tc[0], "test": tc[1]}); !slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Kind == Test }) {

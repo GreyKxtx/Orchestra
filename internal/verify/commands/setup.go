@@ -56,7 +56,11 @@ func (in *inspection) managerSetup(manager, dir string) {
 				in.setting(dir, path.Join(dir, s.name), s.calm)
 			}
 		}
-		for _, name := range in.t.envFiles(manager, dir) {
+		names, ok := in.t.envFiles(manager, dir)
+		if !ok {
+			in.doubt(Setup, path.Join(dir, ".env"))
+		}
+		for _, name := range names {
 			in.setting(dir, path.Join(dir, name), calmEnv)
 		}
 		file := path.Join(dir, "package.json")
@@ -81,18 +85,24 @@ func (in *inspection) managerSetup(manager, dir string) {
 }
 
 // envFiles are the files of variables a manager loads by itself: which of them
-// is a matter of a variable, so all are.
-func (t *tree) envFiles(manager, dir string) []string {
+// is a matter of a variable, so all are. false when they cannot be told.
+func (t *tree) envFiles(manager, dir string) ([]string, bool) {
 	switch manager {
 	case "yarn":
-		return []string{".env.yarn"}
+		return []string{".env.yarn"}, true
 	case "bun":
 	default:
-		return nil
+		return nil, true
 	}
 	found, ok := t.envs[dir]
-	if !ok && t.look() {
-		entries, _ := os.ReadDir(filepath.Join(t.root, filepath.FromSlash(dir)))
+	if !ok {
+		if !t.look() {
+			return nil, false
+		}
+		entries, err := os.ReadDir(filepath.Join(t.root, filepath.FromSlash(dir)))
+		if err != nil {
+			return nil, false
+		}
 		for _, e := range entries {
 			if strings.HasPrefix(e.Name(), ".env") {
 				found = append(found, e.Name())
@@ -100,7 +110,7 @@ func (t *tree) envFiles(manager, dir string) []string {
 		}
 		t.envs[dir] = found
 	}
-	return found
+	return found, true
 }
 
 // setting reads one of the files: script-shell=./x.sh, yarnPath: x.cjs,
