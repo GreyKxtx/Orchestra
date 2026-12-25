@@ -912,3 +912,72 @@ test("a held project is no longer marked once its socket is got", async () => {
   await settled();
   assert.doesNotMatch(t.project("B").querySelector(".mn-state").textContent, /another window/);
 });
+
+const newChat = async (t, id) => {
+  t.project(id).querySelector('[data-mn-act="new-chat"]').click();
+  await settled();
+};
+const errorsSince = (t, from) =>
+  t.b.inbound.slice(from).filter((m) => m.type === "error");
+
+test("a new chat in an open project with no socket is one new chat and no error", async () => {
+  const t = await page({ ready: true });
+  const before = t.b.inbound.length;
+  await newChat(t, "B");
+  assert.deepEqual(errorsSince(t, before), []);
+  await handshakeFor(t.b, "B");
+  assert.deepEqual(startsOf(t.b, "B").map((m) => m.params.session_id), [undefined]);
+  assert.deepEqual(errorsSince(t, before), []);
+});
+
+test("a new chat after the socket was taken does not reopen the old one", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  answerOn(t.b, "B", "session.start", { session_id: "b-old" });
+  await settled();
+  dispatch(t.b, { type: "switchProject", projectId: "A" });
+  await settled();
+  socketsOf(t, "B")[0].emit("close", { code: 4001 });
+  await settled();
+  const before = t.b.inbound.length;
+  await newChat(t, "B");
+  assert.deepEqual(errorsSince(t, before), []);
+  socketsOf(t, "B")[1].emit("open", {});
+  await settled();
+  for (const [method, result] of [
+    ["core.health", { workspace_root: "/B", project_id: "B", protocol_version: 25 }],
+    ["initialize", {}],
+  ]) {
+    const req = t.sentAll(method).filter((m) => m.url.includes("project=B")).pop();
+    socketsOf(t, "B")[1].emit("message", { data: JSON.stringify({ jsonrpc: "2.0", id: req.id, result }) });
+    await settled();
+  }
+  const starts = startsOf(t.b, "B");
+  assert.equal(starts.length, 2, "one chat for the new socket");
+  assert.equal(starts[1].params.session_id, undefined);
+  assert.deepEqual(errorsSince(t, before), []);
+});
+
+test("/search opens the menu and its search, folded or laid over the chat", async () => {
+  for (const at of ["folded", "narrow"]) {
+    const t = await page(at === "folded" ? { state: { railCollapsed: "1" } } : {});
+    const rail = t.b.globalFn("document").getElementById("project-rail");
+    if (at === "narrow") {
+      t.b.resizeWindow(760);
+      await settled();
+    }
+    dispatch(t.b, { type: "slashCommand", cmd: "/search", arg: "zebra" });
+    await settled();
+    await settled();
+    if (at === "folded") {
+      assert.notEqual(rail.dataset.collapsed, "true", "the menu stayed folded");
+    } else {
+      assert.equal(rail.dataset.over, "true", "the menu was not brought out");
+    }
+    assert.equal(t.b.elementById("mn-search").hidden, false, at);
+    assert.equal(t.b.elementById("mn-search").value, "zebra", at);
+  }
+});

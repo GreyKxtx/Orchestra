@@ -624,15 +624,39 @@
     if (!id) {
       return;
     }
+    const st = projectState(id);
+    const opening = connFor(id)?.starting;
+    if (!st.ready && !opening) {
+      // No chat open there yet: the handshake opens one, and it is to be a
+      // new one, not the one remembered. A second start would make two.
+      st.sessionId = "";
+      if (id !== currentProjectId) {
+        await switchProject(id);
+        return;
+      }
+      toRenderer({ type: "clearMessages" });
+      await connectCurrent(id);
+      return;
+    }
     if (id !== currentProjectId) {
       await switchProject(id);
       if (id !== currentProjectId) {
         return;
       }
     }
+    if (opening) {
+      await opening.catch(() => {});
+    }
+    await startSession(undefined);
+  }
+
+  /**
+   * Connect the project on screen. switchProject returns early for it, so a
+   * closed current workspace is opened here.
+   * @param {string} id
+   */
+  async function connectCurrent(id) {
     if (!connFor(id)) {
-      // switchProject returns early for the project already on screen, so a
-      // closed current workspace is opened here.
       const entry = known.find((p) => p.id === id);
       if (entry && entry.state === "closed") {
         markRailOpening(id);
@@ -643,12 +667,8 @@
         }
       }
       ensureConn(id, true);
-      await activateProject(id);
-      if (!connFor(id)) {
-        return;
-      }
     }
-    await startSession(undefined);
+    await activateProject(id);
   }
 
   // ---- the HTTP half -----------------------------------------------------
