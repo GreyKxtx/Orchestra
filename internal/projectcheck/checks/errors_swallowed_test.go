@@ -41,8 +41,12 @@ func TestErrorsSwallowed_Dropped(t *testing.T) {
 }
 
 func TestErrorsSwallowed_NobodyWroteAMinifiedFile(t *testing.T) {
+	withScripts(t)
 	line := "try{a()}catch(e){}" + strings.Repeat("a(1);", 200) + "\n"
-	testErrors(t, "errors.swallowed", []errorsCase{{"minified", map[string]string{"a.js": line}, nil}})
+	testErrors(t, "errors.swallowed", []errorsCase{
+		{"minified", map[string]string{"a.js": line}, nil},
+		{"by hand, with a long line of data", map[string]string{"a.js": strings.Repeat("a(1)\n", 60) + "try{a()}catch(e){}\nconst data = \"" + strings.Repeat("a", 99999) + "\"\n"}, []string{"empty_catch catch"}},
+	})
 }
 
 func TestErrorsSwallowed_NamesTheFileThatSaysSo(t *testing.T) {
@@ -56,6 +60,43 @@ func TestErrorsSwallowed_NamesTheFileThatSaysSo(t *testing.T) {
 }
 
 // What never gives an error may be asked without looking.
+// Two systems have a load of their own, and it can fail in one of them alone.
+func TestErrorsSwallowed_AFileNobodySawMayTellOtherwise(t *testing.T) {
+	const caller = "package a\n\nfunc f() { v, _ := load(); use(v) }\n"
+	files := map[string]string{"a.go": caller, "b_linux.go": "package a\n\nfunc load() (int, error) { return 0, failed }\n", "c_windows.go": "package a\n\nfunc load() (int, error) { return 0, nil }\n"}
+	const half = "package a\n\nfunc load() (int, error) { return 0, nil \n"
+	see := func(name string, found, held int) {
+		t.Helper()
+		if o := outcomeOf(t, registered(t, "errors.swallowed"), files); len(o.Findings) != found || len(o.Held) != held {
+			t.Errorf("%s: %d findings and %d held, want %d and %d", name, len(o.Findings), len(o.Held), found, held)
+		}
+	}
+	see("all seen", 0, 0)
+	files["c_windows.go"] = half
+	see("one half edited", 0, 1)
+	delete(files, "c_windows.go")
+	files["c_test.go"], files["d/d.go"] = half, half
+	see("a test, and another folder", 1, 0)
+	files["a.go"], files["c_windows.go"] = "package a\n\nimport \"os\"\n\nfunc f() { v, _ := os.ReadFile(\"a\"); use(v) }\n", half
+	see("the standard library", 1, 0)
+	files["go.mod"], files["a.go"] = "module example.com/a\n", "package a\n"
+	files["e/e.go"] = "package e\n\nimport \"example.com/a\"\n\nfunc f() { v, _ := a.Load(); use(v) }\n"
+	files["b_linux.go"] = "package a\n\nfunc Load() (int, error) { return 0, failed }\n"
+	see("in the folder of what is called", 0, 1)
+}
+
+// Scripts are off, and the line says so.
+func TestErrorsSwallowed_ScriptsAreNotLookedAt(t *testing.T) {
+	c := registered(t, "errors.swallowed")
+	o := outcomeOf(t, c, map[string]string{"a.go": "package a\n\nfunc f() {}\n", "b.ts": "try { a() } catch {}\ntry { b() } catch {}\n"})
+	if len(o.Findings) > 0 || !strings.Contains(o.Partial, "typescript") {
+		t.Errorf("%d findings, partial %q", len(o.Findings), o.Partial)
+	}
+	if !strings.Contains(c.Trial, "TypeScript") || !strings.Contains(c.Trial, "overwritten") {
+		t.Errorf("Trial does not say what is off, or what was hardly met: %q", c.Trial)
+	}
+}
+
 func TestErrorsSwallowed_OfWhatNeverFails(t *testing.T) {
 	testErrors(t, "errors.swallowed", []errorsCase{
 		{"never", inGo("", "func f() { n, _ := g(); use(n) }\nfunc g() (int, error) { if a() { return 1, nil }; b(func() error { return c() }); return 2, nil }"), nil},
@@ -88,6 +129,7 @@ func TestErrorsSwallowed_Overwritten(t *testing.T) {
 }
 
 func TestErrorsSwallowed_EmptyCatch(t *testing.T) {
+	withScripts(t)
 	testErrors(t, "errors.swallowed", []errorsCase{
 		{"empty", inTS("try { a() } catch (e) {}\ntry { a() } catch { }"), []string{"empty_catch catch", "empty_catch catch"}},
 		{"gives back nothing", inTS("function f() { try { return a() } catch { return undefined } }\nfunction g() { try { return a() } catch { return [] } }\nfunction h() { try { return a() } catch { return } }"),
@@ -105,29 +147,6 @@ func TestErrorsSwallowed_EmptyCatch(t *testing.T) {
 	})
 }
 
-// A place is one check's: the error that is thrown away before the rest, what
-// is left open before what waits for ever.
-func TestErrors_OnePlaceIsOneFinding(t *testing.T) {
-	files := inGo("net/http os/exec", `func f(a string) {
-	resp, _ := http.Get(a)
-	use(resp.StatusCode)
-	answer, err := http.Get(a)
-	use(answer.StatusCode, err)
-	last, err := http.Get(a)
-	use(last, err)
-	out, _ := exec.Command(a).Output()
-	use(out)
-}`)
-	var got []string
-	for _, sub := range []string{"errors.swallowed", "errors.no_timeout", "errors.unclosed"} {
-		got = append(got, kindsIn(t, sub, files)...)
-	}
-	want := []string{"dropped_error http.Get", "dropped_error exec.Command.Output", "no_timeout http.Get", "unclosed http.Get answer"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
 func TestErrorsSwallowed_ALongFunctionTakesNoLongTime(t *testing.T) {
 	src := "package a\n\nfunc f() error {\n\terr := a()\n" + strings.Repeat("\terr = a()\n\tv, _ = f()\n", 10000) + "\treturn err\n}\n"
 	start := time.Now()
@@ -137,5 +156,30 @@ func TestErrorsSwallowed_ALongFunctionTakesNoLongTime(t *testing.T) {
 	}
 	if d := time.Since(start); d > 30*time.Second {
 		t.Errorf("it took %s", d)
+	}
+}
+
+// withScripts turns scripts on for a test.
+func withScripts(t *testing.T) {
+	had := swallowedLangs
+	swallowedLangs = append(slices.Clone(had), rules.Scripts...)
+	t.Cleanup(func() { swallowedLangs = had })
+}
+
+func TestErrorsSwallowed_InScriptsAPlaceIsOneFindingToo(t *testing.T) {
+	for _, c := range []errorsCase{
+		{"a program", inTS("import { execSync } from 'child_process'\nfunction v() {\n  try { return execSync('git rev-parse HEAD').toString() } catch { return null }\n}"), nil},
+		{"fetch", inTS("async function v() {\n  try { await fetch('/a') } catch {}\n}"), nil},
+		{"on another line", inTS("async function v() {\n  try {\n    await fetch('/a')\n  } catch {}\n}"), []string{"no_timeout fetch"}},
+	} {
+		testErrors(t, "errors.no_timeout", []errorsCase{{c.name + ", scripts off", c.files, kindsIn(t, "errors.no_timeout", c.files)}})
+		if n := len(kindsIn(t, "errors.no_timeout", c.files)); n != 1 {
+			t.Errorf("%s: %d waits found with scripts off", c.name, n)
+		}
+		t.Run(c.name, func(t *testing.T) {
+			withScripts(t)
+			testErrors(t, "errors.no_timeout", []errorsCase{c})
+			testErrors(t, "errors.swallowed", []errorsCase{{c.name, c.files, []string{"empty_catch catch"}}})
+		})
 	}
 }

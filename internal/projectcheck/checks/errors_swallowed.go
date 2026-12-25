@@ -7,31 +7,40 @@ import (
 	"slices"
 	"strings"
 
-	sitter "github.com/smacker/go-tree-sitter"
-
 	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
 
+// swallowedLangs are what the check looks at. In scripts fewer than half of what
+// it found was right: people there probe for things, and read their settings
+// with a default. The code for them stays for another try; adding
+// rules.Scripts here turns it on.
+var swallowedLangs = []string{"go"}
+
 func init() {
 	rules.Register(rules.Check{
 		Sub: "errors.swallowed", Rev: 1,
-		On:    true,
-		Trial: "eight projects and two collections of some 280 packages each, in Go, TypeScript and JavaScript: 325 found, 135 looked at, 86 right; in scripts alone 30 of 56",
-		Langs: append([]string{"go"}, rules.Scripts...),
+		On: true,
+		Trial: "five projects and a collection of some 280 modules, in Go: 270 found, 79 looked at, 54 right; overwritten_error was met only twice, both right. " +
+			"TypeScript and JavaScript are off: 30 of 56 right by one reader, 17 to 23 of 48 by another",
+		Langs: swallowedLangs,
 		Join: &rules.Join{
 			Collect: swallowedCollect,
 			Done:    swallowedDone,
-			// A finding rests on the call and on the declaration it calls, and
-			// names both. A file nobody saw makes neither wrong.
-			CouldHold: func(arch.Finding, rules.Unseen) bool { return false },
+			// Another system may have the function called in a file of its own,
+			// and there it may give no error. Nothing else is told by other files.
+			CouldHold: func(f arch.Finding, u rules.Unseen) bool {
+				return f.Note == swallowedOwnNote && u.Language == "go" && !rules.IsTestFile(u.Path) &&
+					path.Dir(u.Path) == path.Dir(f.Places[len(f.Places)-1].File)
+			},
 		},
 	})
 }
 
 const (
 	swallowedDroppedNote  = "the error is thrown away, and what came with it is used as if there had been none"
+	swallowedOwnNote      = "the function called gives an error; it is thrown away, and what came with it is used as if there had been none"
 	swallowedOverNote     = "the error is replaced by the next one before anybody looked at it"
 	swallowedUnreadNote   = "nobody looks at this error"
 	swallowedCatchNote    = "whatever goes wrong in the try is not seen by anybody"
@@ -40,7 +49,7 @@ const (
 
 // swallowedFact is what a file tells of errors.
 type swallowedFact struct {
-	hits  []rules.Hit     // that need no other file
+	hits  []fault         // that need no other file
 	sites []swallowedSite // that hang on what is called
 	decls []swallowedDecl // of a Go file
 }
@@ -48,7 +57,8 @@ type swallowedFact struct {
 // swallowedSite is a result thrown away. It is an error if the function called
 // gives one there.
 type swallowedSite struct {
-	hit      rules.Hit
+	hit      fault
+	opens    bool   // it is known to give one, if no declaration says otherwise
 	of       string // the path of the import, "" for the file's own package
 	name     string // "Load", "Store.Load"
 	results  int
@@ -64,23 +74,50 @@ type swallowedDecl struct {
 }
 
 func swallowedCollect(f *rules.File) any {
-	fact := &swallowedFact{}
-	switch {
-	case f.Test:
+	c := codeFileOf(f)
+	if !c.ok {
 		return nil
-	case f.Language == "go":
-		g, ok := goCodeOf(f)
-		if !ok {
-			return nil
-		}
-		fact = swallowedGo(g)
-	default:
-		fact.hits = swallowedCatches(f)
 	}
+	fact := *swallowedLook(c)
+	fact.hits = c.free("errors.swallowed", fact.hits)
+	var sites []swallowedSite
+	for _, s := range fact.sites {
+		if len(c.free("errors.swallowed", []fault{s.hit})) > 0 {
+			sites = append(sites, s)
+		}
+	}
+	fact.sites = sites
 	if len(fact.hits)+len(fact.sites)+len(fact.decls) == 0 {
 		return nil
 	}
-	return fact
+	return &fact
+}
+
+// swallowedLook is what a file tells of errors, places other checks have too.
+func swallowedLook(c *codeFile) *swallowedFact {
+	switch {
+	case !slices.Contains(swallowedLangs, c.f.Language):
+		return &swallowedFact{}
+	case c.g == nil:
+		return &swallowedFact{hits: swallowedCatches(c.f)}
+	case c.g.errors == nil:
+		c.g.errors = swallowedGo(c.g)
+	}
+	return c.g.errors
+}
+
+// swallowedFaults are the places other checks leave to this one. Whether a
+// function of the project gives an error another file may say, so only those
+// are among them that surely do.
+func swallowedFaults(c *codeFile) []fault {
+	fact := swallowedLook(c)
+	faults := slices.Clone(fact.hits)
+	for _, s := range fact.sites {
+		if s.opens {
+			faults = append(faults, s.hit)
+		}
+	}
+	return faults
 }
 
 func swallowedDone(p *rules.Project, got []rules.Got) rules.Outcome {
@@ -112,7 +149,7 @@ func swallowedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 		fact := g.Fact.(*swallowedFact)
 		var all []found
 		for _, h := range fact.hits {
-			all = append(all, found{hit: h})
+			all = append(all, found{hit: h.Hit})
 		}
 		for _, s := range fact.sites {
 			dir := path.Dir(g.Path)
@@ -124,12 +161,12 @@ func swallowedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 			}
 			// There may be one for each system: they must all say the same.
 			of := decls[at{dir, s.name}]
-			if len(of) == 0 || slices.ContainsFunc(of, func(d declared) bool {
+			if len(of) == 0 && !s.opens || slices.ContainsFunc(of, func(d declared) bool {
 				return d.results != s.results || !slices.Contains(d.errors, s.position)
 			}) {
 				continue
 			}
-			f := found{hit: s.hit}
+			f := found{hit: s.hit.Hit}
 			for _, d := range of {
 				if d.file != g.Path {
 					f.by = append(f.by, arch.Place{File: d.file, Line: d.line})
@@ -172,19 +209,7 @@ var swallowedKnown = map[string]int{
 	"os/exec.LookPath": 2, "path/filepath.EvalSymlinks": 2, "regexp.Compile": 2, "database/sql.Open": 2,
 }
 
-// swallowedLines are the lines of a Go file with an error of the standard
-// library thrown away. What else is wrong at the same place other checks leave
-// to this one: a place is one finding.
-func swallowedLines(g *goCode) map[int]bool {
-	lines := map[int]bool{}
-	for _, h := range swallowedGo(g).hits {
-		if h.Kind == "dropped_error" {
-			lines[h.Line] = true
-		}
-	}
-	return lines
-}
-
+// swallowedGo is all that a Go file tells of errors.
 func swallowedGo(g *goCode) *swallowedFact {
 	fact := &swallowedFact{}
 	for _, fn := range g.funcs() {
@@ -238,7 +263,7 @@ func (fact *swallowedFact) declares(g *goCode, name string, t *ast.FuncType, at 
 // it has one only to look like others. One with names for its results may set
 // them as it ends.
 func swallowedNeverFails(g *goCode, decl *ast.FuncDecl) bool {
-	if decl.Body == nil || decl.Type.Results == nil || len(decl.Type.Results.List[0].Names) > 0 {
+	if decl.Body == nil || decl.Type.Results == nil || len(decl.Type.Results.List) == 0 || len(decl.Type.Results.List[0].Names) > 0 {
 		return false
 	}
 	returns, fails := 0, false
@@ -260,6 +285,7 @@ func swallowedNeverFails(g *goCode, decl *ast.FuncDecl) bool {
 // fact.sites what hangs on a declaration.
 func swallowedDropped(g *goCode, fn *goFunc, fact *swallowedFact) {
 	types := swallowedTypes(g, fn)
+	opened := unclosedLook(g, fn)
 	told := map[string]token.Pos{} // where a name was last compared with nothing
 	matched := map[string]bool{}   // what a pattern found: its numbers are numbers
 	type drop struct {
@@ -319,11 +345,21 @@ func swallowedDropped(g *goCode, fn *goFunc, fact *swallowedFact) {
 			subject := ""
 			d.site.results = len(n.Lhs)
 			d.site.of, d.site.name, subject, d.known = swallowedCallee(g, fn, types, call, len(n.Lhs))
-			if d.known && d.site.position != len(n.Lhs)-1 || d.site.name == "" || g.explained(n) ||
+			if of, opens := opened.gives(call); opens && !d.known {
+				// One with a type of this package has a declaration, or takes it
+				// from what is put into it.
+				d.known, d.site.opens, subject = d.site.name == "", d.site.name != "", of
+			}
+			if (d.known || d.site.opens) && d.site.position != len(n.Lhs)-1 || !d.known && d.site.name == "" || g.explained(n) ||
 				swallowedAskedAtOnce(n, d.kept, above) || swallowedOnTheWayOut(fn, above) || swallowedIsForThat(fn, d.kept, above) {
 				break
 			}
-			d.site.hit = rules.Hit{Kind: "dropped_error", Line: g.line(n.Pos()), Symbol: fn.name, Subject: subject, Note: swallowedDroppedNote}
+			d.site.hit = fault{
+				rules.Hit{Kind: "dropped_error", Line: g.line(n.Pos()), Symbol: fn.name, Subject: subject, Note: swallowedDroppedNote}, []int{int(call.Pos())},
+			}
+			if !d.known {
+				d.site.hit.Note = swallowedOwnNote
+			}
 			drops = append(drops, d)
 		}
 		return true
@@ -386,7 +422,7 @@ func swallowedOnTheWayOut(fn *goFunc, above []ast.Node) bool {
 			break
 		}
 	}
-	if gives == nil || gives.Results == nil {
+	if gives == nil || gives.Results == nil || len(gives.Results.List) == 0 {
 		return false
 	}
 	id, ok := gives.Results.List[len(gives.Results.List)-1].Type.(*ast.Ident)
@@ -546,7 +582,7 @@ func swallowedMade(e ast.Expr) string {
 type swallowedMention struct {
 	at    token.Pos
 	write *ast.AssignStmt // that gives it a value, nil when it is read
-	call  bool            // the value is what a call gave
+	call  token.Pos       // of the call that gave the value, if one did
 	list  ast.Node        // the statements the assignment is one of, nil when it is in an if or the like
 	loop  bool
 }
@@ -554,7 +590,7 @@ type swallowedMention struct {
 // swallowedOverwritten finds errors that a call gave and nobody looked at:
 // another took their place in the same run of statements, or the function says
 // no more of them. A closure that shares the name may look at any time.
-func swallowedOverwritten(g *goCode, fn *goFunc) []rules.Hit {
+func swallowedOverwritten(g *goCode, fn *goFunc) []fault {
 	type variable struct {
 		name string
 		in   *ast.FuncLit
@@ -614,7 +650,7 @@ func swallowedOverwritten(g *goCode, fn *goFunc) []rules.Hit {
 	if jumps {
 		return nil
 	}
-	var hits []rules.Hit
+	var faults []fault
 	for _, v := range order {
 		named := fn.returnsNamed(v.name)
 		if shared[v.name] || !fn.locals[v.name] || named && (bare || v.in != nil) {
@@ -623,7 +659,7 @@ func swallowedOverwritten(g *goCode, fn *goFunc) []rules.Hit {
 		ms := mentions[v]
 		for i, m := range ms {
 			g.f.Checkpoint()
-			if m.write == nil || !m.call || m.list == nil {
+			if m.write == nil || !m.call.IsValid() || m.list == nil {
 				continue
 			}
 			note := ""
@@ -637,11 +673,13 @@ func swallowedOverwritten(g *goCode, fn *goFunc) []rules.Hit {
 				note = swallowedOverNote
 			}
 			if note != "" && !g.explained(m.write) {
-				hits = append(hits, rules.Hit{Kind: "overwritten_error", Line: g.line(m.write.Pos()), Symbol: fn.name, Subject: v.name, Note: note})
+				faults = append(faults, fault{
+					rules.Hit{Kind: "overwritten_error", Line: g.line(m.write.Pos()), Symbol: fn.name, Subject: v.name, Note: note}, []int{int(m.call)},
+				})
 			}
 		}
 	}
-	return hits
+	return faults
 }
 
 // swallowedIsError reports what people call a variable for an error.
@@ -649,21 +687,23 @@ func swallowedIsError(name string) bool {
 	return strings.TrimRight(name, "0123456789") == "err" || strings.HasSuffix(name, "Err")
 }
 
-// swallowedGives reports an assignment that puts what a call gave into its
-// i-th name. An error made on the spot is there to begin with.
-func swallowedGives(g *goCode, fn *goFunc, a *ast.AssignStmt, i int) bool {
+// swallowedGives is the call that gives an assignment its i-th value. An error
+// made on the spot is there to begin with.
+func swallowedGives(g *goCode, fn *goFunc, a *ast.AssignStmt, i int) token.Pos {
 	if len(a.Rhs) == 1 {
 		i = 0
 	}
 	if i >= len(a.Rhs) {
-		return false
+		return token.NoPos
 	}
 	call, ok := a.Rhs[i].(*ast.CallExpr)
 	if !ok {
-		return false
+		return token.NoPos
 	}
-	of, _ := g.called(fn, call)
-	return of != "errors" && of != "fmt"
+	if of, _ := g.called(fn, call); of == "errors" || of == "fmt" {
+		return token.NoPos
+	}
+	return call.Pos()
 }
 
 // swallowedList is the run of statements a is one of, and whether it is gone
@@ -689,177 +729,4 @@ func swallowedList(a *ast.AssignStmt, above []ast.Node) (list ast.Node, loop boo
 		}
 	}
 	return list, false
-}
-
-// --- TypeScript and JavaScript ---
-
-// swallowedCatches finds the catch clauses that do nothing, or give back
-// nothing, and do not say why.
-func swallowedCatches(f *rules.File) []rules.Hit {
-	if scriptIsMinified(f) {
-		return nil
-	}
-	root, err := f.Tree()
-	if err != nil {
-		return nil
-	}
-	type clause struct {
-		hit              rules.Hit
-		try, first, last int
-	}
-	var found []clause
-	commented := map[int]bool{}
-	scriptWalk(f, root, func(n *sitter.Node, kind string, above []scriptAbove, fn *scriptFunc) bool {
-		switch kind {
-		case "comment":
-			for l := scriptLine(n); l <= int(n.EndPoint().Row)+1; l++ {
-				commented[l] = true
-			}
-		case "catch_clause":
-			if len(above) == 0 {
-				break
-			}
-			try := above[len(above)-1].node
-			note := swallowedCatch(f, n.ChildByFieldName("body"))
-			if body := try.ChildByFieldName("body"); note != "" && !swallowedTidiesUp(f, body) && !swallowedAsks(f, body) {
-				found = append(found, clause{
-					rules.Hit{Kind: "empty_catch", Line: scriptLine(n), Symbol: fn.name, Subject: "catch", Note: note},
-					scriptLine(try), scriptLine(n), int(n.EndPoint().Row) + 1,
-				})
-			}
-		}
-		return true
-	})
-	var hits []rules.Hit
-	for _, c := range found {
-		if !commented[c.try-1] && !commented[c.first-1] && !commented[c.first] && !commented[c.last] {
-			hits = append(hits, c.hit)
-		}
-	}
-	return hits
-}
-
-// swallowedStatements are the first statements of a block. comment says that
-// something is said in it.
-func swallowedStatements(f *rules.File, block *sitter.Node, most int) (statements []*sitter.Node, comment bool) {
-	f.Walk(block, func(n *sitter.Node) bool {
-		if block.Equal(n) {
-			return true
-		}
-		switch {
-		case n.Type() == "comment":
-			comment = true
-		case n.IsNamed() && len(statements) < most:
-			statements = append(statements, n)
-		}
-		return false
-	})
-	return statements, comment
-}
-
-// swallowedCatch is what is wrong with the body of a catch, or "".
-func swallowedCatch(f *rules.File, body *sitter.Node) string {
-	if body == nil {
-		return ""
-	}
-	statements, comment := swallowedStatements(f, body, 2)
-	switch {
-	case comment || len(statements) > 1:
-		return ""
-	case len(statements) == 0:
-		return swallowedCatchNote
-	case statements[0].Type() != "return_statement":
-		return ""
-	}
-	value := statements[0].NamedChild(0)
-	if value == nil {
-		return swallowedCatchNilNote
-	}
-	switch value.Type() {
-	case "null", "undefined":
-		return swallowedCatchNilNote
-	case "identifier", "string", "array", "object":
-		switch strings.Join(strings.Fields(scriptText(f, value)), "") {
-		case "undefined", `""`, "''", "[]", "{}":
-			return swallowedCatchNilNote
-		}
-	}
-	return ""
-}
-
-// swallowedAsks reports a try that only asks whether something is there, or is
-// what it should be: the error is the answer no. So does one that gives back
-// true, and one that calls nothing.
-func swallowedAsks(f *rules.File, body *sitter.Node) bool {
-	if body == nil {
-		return false
-	}
-	asks, does, yes, calls := false, false, false, false
-	f.Walk(body, func(n *sitter.Node) bool {
-		name, kind := "", n.Type()
-		if scriptIsFunc(kind) {
-			return false
-		}
-		switch kind {
-		case "return_statement":
-			value := n.NamedChild(0)
-			yes = yes || value != nil && value.Type() == "true"
-			return true
-		case "call_expression":
-			callee := n.ChildByFieldName("function")
-			if callee != nil && callee.Type() == "call_expression" {
-				return true // require("x")(y)
-			}
-			name = scriptName(f, callee)
-		case "new_expression":
-			// What is made of a thing shows whether it can be: new URL(s).
-			calls = true
-			if scriptName(f, n.ChildByFieldName("constructor")) == "Promise" {
-				does = true
-			}
-			asks = true
-			return true
-		default:
-			return true
-		}
-		calls = true
-		switch name {
-		case "stat", "statSync", "lstat", "lstatSync", "access", "accessSync", "require", "resolve":
-			asks = true
-		case "String", "Boolean", "trim", "replace", "toString", "toLowerCase", "isFile", "isDirectory", "isSymbolicLink":
-		default:
-			does = true
-		}
-		return true
-	})
-	return yes || !calls || asks && !does
-}
-
-// swallowedTidiesUp reports a try that only lets go of something: that it was
-// gone already is no trouble, as with a deferred Close.
-func swallowedTidiesUp(f *rules.File, body *sitter.Node) bool {
-	if body == nil {
-		return false
-	}
-	statements, _ := swallowedStatements(f, body, 4)
-	for _, s := range statements {
-		if s.Type() != "expression_statement" {
-			return false
-		}
-		call := s.NamedChild(0)
-		if call != nil && call.Type() == "await_expression" {
-			call = call.NamedChild(0)
-		}
-		if call == nil || call.Type() != "call_expression" {
-			return false
-		}
-		words := goCodeWords(scriptName(f, call.ChildByFieldName("function")))
-		if len(words) == 0 || !slices.Contains([]string{
-			"close", "destroy", "kill", "unlink", "rm", "rmdir", "remove", "abort", "cancel", "end", "dispose", "terminate", "release",
-			"disconnect", "stop", "revoke", "unref", "cleanup",
-		}, words[0]) {
-			return false
-		}
-	}
-	return len(statements) > 0 && len(statements) < 4
 }

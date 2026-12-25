@@ -20,6 +20,10 @@ type goCode struct {
 	file      *ast.File
 	packages  map[string]string // the paths of the imports, by their names in the file
 	commented map[int]bool      // lines with a comment on them; made when first asked
+	// What was found out once is not again, whichever check asked first.
+	declared []*goFunc
+	opened   map[*goFunc]*unclosedFunc
+	errors   *swallowedFact
 }
 
 // goFunc is a function declared at the top of a file with all that is in it,
@@ -72,7 +76,10 @@ func goCodePackageName(of string) string {
 
 // funcs are the declarations of the file but its imports.
 func (g *goCode) funcs() []*goFunc {
-	var out []*goFunc
+	if g.declared != nil {
+		return g.declared
+	}
+	out := []*goFunc{}
 	for _, d := range g.file.Decls {
 		fn := &goFunc{node: d, locals: map[string]bool{}}
 		switch d := d.(type) {
@@ -109,6 +116,7 @@ func (g *goCode) funcs() []*goFunc {
 		})
 		out = append(out, fn)
 	}
+	g.declared = out
 	return out
 }
 
@@ -216,7 +224,9 @@ func (g *goCode) walk(node ast.Node, visit func(n ast.Node, above []ast.Node) bo
 	})
 }
 
-func (g *goCode) line(at token.Pos) int { return g.set.Position(at).Line }
+// line is where something stands in the file, whatever a //line comment says:
+// one may name a line that is not there, or a million of them.
+func (g *goCode) line(at token.Pos) int { return g.set.PositionFor(at, false).Line }
 
 // explained reports a comment on the lines of a statement or on the one
 // before it.
@@ -284,4 +294,9 @@ func goCodeWords(name string) []string {
 	}
 	flush()
 	return words
+}
+
+// codeIsUnder reports a folder that is another or is in it.
+func codeIsUnder(dir, in string) bool {
+	return in == "." || dir == in || strings.HasPrefix(dir, in+"/")
 }

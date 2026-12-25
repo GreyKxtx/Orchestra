@@ -18,26 +18,23 @@ func init() {
 		On:    true,
 		Trial: "eight projects and two collections of some 280 packages each, in Go, TypeScript and JavaScript: 166 found, 83 looked at, 80 right",
 		Langs: append([]string{"go"}, rules.Scripts...),
-		File:  timeoutHits,
+		File:  placeHits("errors.no_timeout"),
 	})
 }
 
 const (
-	timeoutRequestNote = "it waits for the answer for as long as the other side likes"
+	timeoutRequestNote = "nothing in this file limits the wait for the answer: it may last as long as the other side likes"
 	timeoutCommandNote = "it waits for the program for as long as that runs"
 	timeoutServerNote  = "without ReadHeaderTimeout a client that sends nothing holds its connection for ever"
 )
 
-// timeoutHits finds what waits for another side and has no limit. Tests have
-// one of their own.
-func timeoutHits(f *rules.File) []rules.Hit {
-	switch {
-	case f.Test:
-		return nil
-	case f.Language == "go":
-		return timeoutGoHits(f)
+// timeoutFaults finds what waits for another side and has no limit. Tests have
+// one of their own, and are not looked at.
+func timeoutFaults(c *codeFile) []fault {
+	if c.g != nil {
+		return timeoutGoFaults(c.g)
 	}
-	return timeoutScriptHits(f)
+	return timeoutScriptFaults(c.f)
 }
 
 // --- Go ---
@@ -51,34 +48,24 @@ type timeoutFile struct {
 	limited  map[string]bool
 }
 
-// timeoutCall is a method called on a variable.
-type timeoutCall struct {
-	method string
-	arg    string       // the name of its first argument
-	in     *ast.FuncLit // the closure it is called in
+// timeoutCalls are the methods called on a variable, as far as they matter.
+type timeoutCalls struct {
+	waits   bool // it is asked for something, without a context
+	context bool // it is a request that was given one
+	in      map[*ast.FuncLit]*timeoutProgram
 }
 
-func timeoutGoHits(f *rules.File) []rules.Hit {
-	g, ok := goCodeOf(f)
-	if !ok {
-		return nil
-	}
+// timeoutProgram is what one closure does with a command.
+type timeoutProgram struct{ ends, starts, waits bool }
+
+func timeoutGoFaults(g *goCode) []fault {
 	fns := g.funcs()
 	file := timeoutLookAtFile(g, fns)
-	var hits []rules.Hit
+	var faults []fault
 	for _, fn := range fns {
-		hits = append(hits, timeoutGoFunc(g, fn, file)...)
+		faults = append(faults, timeoutGoFunc(g, fn, file)...)
 	}
-	if len(hits) == 0 {
-		return nil
-	}
-	// One place is one finding: an error thrown away is errors.swallowed's, and
-	// what a call leaves open errors.unclosed's.
-	taken := swallowedLines(g)
-	for _, h := range unclosedHits(g) {
-		taken[h.Line] = true
-	}
-	return slices.DeleteFunc(hits, func(h rules.Hit) bool { return taken[h.Line] })
+	return faults
 }
 
 func timeoutLookAtFile(g *goCode, fns []*goFunc) *timeoutFile {
@@ -118,8 +105,9 @@ func timeoutLookAtFile(g *goCode, fns []*goFunc) *timeoutFile {
 
 func timeoutLast(path string) string { return path[strings.LastIndex(path, ".")+1:] }
 
-func timeoutGoFunc(g *goCode, fn *goFunc, file *timeoutFile) (hits []rules.Hit) {
-	calls := map[string][]timeoutCall{}
+func timeoutGoFunc(g *goCode, fn *goFunc, file *timeoutFile) (faults []fault) {
+	calls := map[string]*timeoutCalls{}
+	sent := map[string][]string{} // the requests a client is given
 	requests := map[string]bool{} // made without a context
 	var stopped, person bool      // a program ended by hand, or one a person sits at
 	g.walk(fn.node, func(n ast.Node, above []ast.Node) bool {
@@ -127,11 +115,27 @@ func timeoutGoFunc(g *goCode, fn *goFunc, file *timeoutFile) (hits []rules.Hit) 
 		case *ast.CallExpr:
 			if s, ok := n.Fun.(*ast.SelectorExpr); ok {
 				if on := goCodePath(s.X); on != "" {
-					c := timeoutCall{method: s.Sel.Name, in: timeoutClosure(above)}
-					if len(n.Args) > 0 {
-						c.arg = goCodePath(n.Args[0])
+					c := calls[on]
+					if c == nil {
+						c = &timeoutCalls{in: map[*ast.FuncLit]*timeoutProgram{}}
+						calls[on] = c
 					}
-					calls[on] = append(calls[on], c)
+					switch name := s.Sel.Name; {
+					case slices.Contains(unclosedHTTP, name):
+						c.waits = true
+					case name == "Do" && len(n.Args) > 0:
+						sent[on] = append(sent[on], goCodePath(n.Args[0]))
+					case name == "WithContext", name == "Clone":
+						c.context = true
+					case timeoutEnds(name), name == "Start", name == "Wait":
+						in := timeoutClosure(above)
+						p := c.in[in]
+						if p == nil {
+							p = &timeoutProgram{}
+							c.in[in] = p
+						}
+						p.ends, p.starts, p.waits = p.ends || timeoutEnds(name), p.starts || name == "Start", p.waits || name == "Wait"
+					}
 				}
 			}
 		case *ast.SelectorExpr:
@@ -155,10 +159,15 @@ func timeoutGoFunc(g *goCode, fn *goFunc, file *timeoutFile) (hits []rules.Hit) 
 	})
 	// bare reports a request that was given no context in this function.
 	bare := func(name string) bool {
-		return requests[name] && !slices.ContainsFunc(calls[name], func(c timeoutCall) bool { return c.method == "WithContext" || c.method == "Clone" })
+		return requests[name] && (calls[name] == nil || !calls[name].context)
+	}
+	for on, all := range sent {
+		calls[on].waits = calls[on].waits || slices.ContainsFunc(all, bare)
 	}
 	add := func(at ast.Node, subject, note string) {
-		hits = append(hits, rules.Hit{Kind: "no_timeout", Line: g.line(at.Pos()), Symbol: fn.name, Subject: subject, Note: note})
+		faults = append(faults, fault{
+			rules.Hit{Kind: "no_timeout", Line: g.line(at.Pos()), Symbol: fn.name, Subject: subject, Note: note}, []int{int(at.Pos())},
+		})
 	}
 	g.walk(fn.node, func(n ast.Node, above []ast.Node) bool {
 		switch n := n.(type) {
@@ -206,21 +215,22 @@ func timeoutGoFunc(g *goCode, fn *goFunc, file *timeoutFile) (hits []rules.Hit) 
 			if timeoutHasField(n, "Timeout") || file.headers {
 				break
 			}
-			waits := func(c timeoutCall) bool {
-				return slices.Contains(unclosedHTTP, c.method) || c.method == "Do" && bare(c.arg)
-			}
 			switch {
 			case method != "":
-				if waits(timeoutCall{method: method, arg: arg}) {
+				if slices.Contains(unclosedHTTP, method) || method == "Do" && bare(arg) {
 					add(n, "http.Client", timeoutRequestNote)
 				}
-			case slices.ContainsFunc(calls[target], waits), file.bare && !file.contexts && !fn.locals[target]:
+			case calls[target] != nil && calls[target].waits, file.bare && !file.contexts && !fn.locals[target]:
 				add(n, "http.Client", timeoutRequestNote)
 			}
 		}
 		return true
 	})
-	return hits
+	return faults
+}
+
+func timeoutEnds(method string) bool {
+	return method == "Run" || method == "Output" || method == "CombinedOutput"
 }
 
 func timeoutClosure(above []ast.Node) *ast.FuncLit {
@@ -239,32 +249,22 @@ func timeoutNeverWaits(network ast.Expr) bool {
 	if !ok || b.Kind != token.STRING {
 		return false
 	}
-	name, _ := strconv.Unquote(b.Value)
-	return strings.HasPrefix(name, "udp") || strings.HasPrefix(name, "unix") || strings.HasPrefix(name, "ip")
+	name, err := strconv.Unquote(b.Value)
+	return err == nil && (strings.HasPrefix(name, "udp") || strings.HasPrefix(name, "unix") || strings.HasPrefix(name, "ip"))
 }
 
 // timeoutWaitsForProgram reports a command that is waited for where it is made.
 // One that is started here and waited for elsewhere is meant to run long.
-func timeoutWaitsForProgram(call *ast.CallExpr, above []ast.Node, calls map[string][]timeoutCall) bool {
+func timeoutWaitsForProgram(call *ast.CallExpr, above []ast.Node, calls map[string]*timeoutCalls) bool {
 	target, method, _ := timeoutPutInto(call, above)
-	ends := []string{"Run", "Output", "CombinedOutput"}
 	if method != "" {
-		return slices.Contains(ends, method)
+		return timeoutEnds(method)
 	}
-	if target == "" {
+	if target == "" || calls[target] == nil {
 		return false
 	}
-	in, starts, waits := timeoutClosure(above), false, false
-	for _, c := range calls[target] {
-		if c.in != in {
-			continue
-		}
-		if slices.Contains(ends, c.method) {
-			return true
-		}
-		starts, waits = starts || c.method == "Start", waits || c.method == "Wait"
-	}
-	return starts && waits
+	p := calls[target].in[timeoutClosure(above)]
+	return p != nil && (p.ends || p.starts && p.waits)
 }
 
 // timeoutPutInto is the name a value is given, or the method called on it at
@@ -325,7 +325,7 @@ type timeoutNames struct {
 	ownFetch bool              // fetch is something else here
 }
 
-func timeoutScriptHits(f *rules.File) []rules.Hit {
+func timeoutScriptFaults(f *rules.File) []fault {
 	if scriptIsMinified(f) {
 		return nil
 	}
@@ -334,13 +334,15 @@ func timeoutScriptHits(f *rules.File) []rules.Hit {
 		return nil
 	}
 	names := timeoutScriptNames(f, root)
-	var hits []rules.Hit
+	var faults []fault
 	scriptWalk(f, root, func(n *sitter.Node, kind string, above []scriptAbove, fn *scriptFunc) bool {
 		if kind != "call_expression" {
 			return true
 		}
 		add := func(subject, note string) {
-			hits = append(hits, rules.Hit{Kind: "no_timeout", Line: scriptLine(n), Symbol: fn.name, Subject: subject, Note: note})
+			faults = append(faults, fault{
+				rules.Hit{Kind: "no_timeout", Line: scriptLine(n), Symbol: fn.name, Subject: subject, Note: note}, []int{int(n.StartByte())},
+			})
 		}
 		callee := n.ChildByFieldName("function")
 		if timeoutIsFetch(f, names, callee) {
@@ -352,7 +354,7 @@ func timeoutScriptHits(f *rules.File) []rules.Hit {
 		}
 		return true
 	})
-	return hits
+	return faults
 }
 
 // timeoutScriptNames goes through the file for what its names mean.
@@ -474,7 +476,7 @@ func (names *timeoutNames) program(f *rules.File, n *sitter.Node) string {
 	case "identifier":
 		name = names.programs[scriptText(f, n)]
 	case "member_expression":
-		if x := n.ChildByFieldName("object"); x.Type() == "identifier" && names.modules[scriptText(f, x)] {
+		if x := n.ChildByFieldName("object"); scriptKind(x) == "identifier" && names.modules[scriptText(f, x)] {
 			name = scriptName(f, n)
 		}
 	}
@@ -525,7 +527,7 @@ func timeoutIsFetch(f *rules.File, names *timeoutNames, callee *sitter.Node) boo
 		return !names.ownFetch
 	case "member_expression":
 		x := callee.ChildByFieldName("object")
-		return x.Type() == "identifier" && slices.Contains([]string{"window", "globalThis", "self"}, scriptText(f, x))
+		return scriptKind(x) == "identifier" && slices.Contains([]string{"window", "globalThis", "self"}, scriptText(f, x))
 	}
 	return false
 }

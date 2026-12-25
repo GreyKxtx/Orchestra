@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
@@ -13,7 +14,11 @@ import (
 // order of the lines.
 func kindsIn(t *testing.T, sub string, files map[string]string) []string {
 	t.Helper()
-	o := outcomeOf(t, registered(t, sub), files)
+	c := registered(t, sub)
+	if sub == "errors.swallowed" {
+		c.Langs = swallowedLangs // a test may turn scripts on
+	}
+	o := outcomeOf(t, c, files)
 	if o.State != rules.StateDone || len(o.Unseen) > 0 {
 		t.Fatalf("%s: %s, unseen %q\n%v", o.State, o.Why, o.Unseen, files)
 	}
@@ -60,6 +65,7 @@ func TestSecurityWeak_HashOfAPassword(t *testing.T) {
 		{"the function says it", inGo("crypto/md5", `func hashPassword(s string) { _ = md5.Sum([]byte(s)) }`), []string{"weak_hash MD5 in hashPassword"}},
 		{"an import by another name", map[string]string{"a.go": "package a\n\nimport weak \"crypto/md5\"\n\nfunc f(password string) { _ = weak.Sum([]byte(password)) }\n"}, []string{"weak_hash MD5 of password"}},
 
+		{"another hash by the same name", inGo("crypto/md5 crypto/sha512", `func f(password string) { h := md5.New(); h.Write(data); h = sha512.New(); h.Write([]byte(password)) }`), nil},
 		{"a hash many times over", inGo("crypto/sha256", `func f(password string) { sum := sha256.Sum256([]byte(password)); for i := 0; i < 100000; i++ { sum = sha256.Sum256(sum[:]) } }`), nil},
 		{"content", inGo("crypto/md5 os", `func f(name string) { data, _ := os.ReadFile(name); _ = md5.Sum(data) }`), nil},
 		{"the name of a file with passwords", inGo("crypto/md5", `func f(passwordFile string) { _ = md5.Sum([]byte(passwordFile)) }`), nil},
@@ -75,6 +81,7 @@ func TestSecurityWeak_HashOfAPassword(t *testing.T) {
 		{"a library", inTS("const h = CryptoJS.SHA256(newPassword + salt); const g = md5(`${password}:x`)"), []string{"weak_hash SHA-256 of newPassword", "weak_hash MD5 of password"}},
 		{"the browser's own", inTS("async function f(password: string) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(password)) }"), []string{"weak_hash SHA-256 of password"}},
 		{"the function says it in TypeScript", inTS("const encryptPassword = (s: string) => createHash('sha256').update(s).digest('hex')"), []string{"weak_hash SHA-256 in encryptPassword"}},
+		{"another hash by the same name in TypeScript", inTS("function f(password: string) { let h = createHash('md5'); h.update(x); h = createHash('sha512'); h.update(password) }"), nil},
 		{"content in TypeScript", inTS("const h = createHash('md5').update(content).digest('hex')"), nil},
 		{"a strong one", inTS("const h = createHash('sha512').update(password); bcrypt.hash(password, 10)"), nil},
 		{"many times over in TypeScript", inTS("function f(password: string) { let h = sha256(password); for (let i = 0; i < 100000; i++) h = sha256(h); return h }"), nil},
@@ -110,6 +117,8 @@ func TestSecurityWeak_RandomSecrets(t *testing.T) {
 		{"the function says it", inGo("math/rand", `func newSalt() string { b := []byte{}; for i := 0; i < 8; i++ { b = append(b, byte(rand.Intn(256))) }; return string(b) }`), []string{"weak_random newSalt"}},
 		{"a source of one's own", inGo("math/rand", `func f() { r := rand.New(rand.NewSource(1)); apiKey := r.Int63(); use(apiKey) }`), []string{"weak_random apiKey"}},
 		{"filled", inGo("math/rand", `func f(secret []byte) { rand.Read(secret) }`), []string{"weak_random secret"}},
+		{"a key of a map in quotes", inGo("math/rand", `var m = map[string]int{"session-token": rand.Int()}`), []string{"weak_random session-token"}},
+		{"words are no name", inGo("math/rand", `var m = map[string]int{"hunter2 is the admin password, or token": rand.Int()}`), nil},
 		{"crypto/rand", inGo("crypto/rand", `func f(secret []byte) { rand.Read(secret) }`), nil},
 		{"a delay", inGo("math/rand time", `func f() { delay := time.Duration(rand.Intn(100)); time.Sleep(delay) }`), nil},
 		{"how many tokens", inGo("math/rand", `func f() { maxTokens, tokenCount, statusCode := rand.Intn(9), rand.Intn(9), rand.Intn(9); use(maxTokens, tokenCount, statusCode) }`), nil},
@@ -121,6 +130,7 @@ func TestSecurityWeak_RandomSecrets(t *testing.T) {
 		{"letter by letter", inTS("function f() { let password = ''; for (let i = 0; i < 9; i++) password += chars[Math.floor(Math.random() * chars.length)]; return password }"), []string{"weak_random password"}},
 		{"the function says it in TypeScript", inTS("function generateToken() { let s = ''; for (let i = 0; i < 9; i++) { s += chars.charAt(Math.floor(Math.random() * 62)) } return s }"), []string{"weak_random generateToken"}},
 		{"a list of letters", inTS("const secret = Array.from({ length: 32 }, () => chars[Math.floor(Math.random() * 62)]).join('')"), []string{"weak_random secret"}},
+		{"words are no name in TypeScript", inTS("const o = { 'hunter2 is the admin password, or token': Math.random(), 'api-token': Math.random(), 'hunter2 has a token': () => Math.random() }"), []string{"weak_random api-token"}},
 		{"a key of a list", map[string]string{"a.tsx": "const a = <Row key={Math.random()} />\nconst key = Math.random().toString(36)\nconst o = { key: Math.random() }\n"}, nil},
 		{"an address nobody may keep", inTS("const token = await get('/t?' + Math.random())"), nil},
 		{"a delay in TypeScript", inTS("const delay = Math.random() * 100; const statusCode = Math.floor(Math.random() * 5)"), nil},
@@ -132,4 +142,14 @@ func TestSecurityWeak_AnotherNameIsOfItsFunction(t *testing.T) {
 		{"Go", inGo("crypto/md5", "func f(password string) { data := []byte(password); use(data) }\n\nfunc g(data []byte) { _ = md5.Sum(data) }"), nil},
 		{"TypeScript", inTS("function f(password) { const data = password; use(data) }\nfunction g(data) { return md5(data) }"), nil},
 	})
+}
+
+// A name is cut between two characters.
+func TestSecurityWeak_ALongNameIsWholeCharacters(t *testing.T) {
+	for _, name := range []string{"hashPassword_" + strings.Repeat("ж", 60), "hashPasswordA_" + strings.Repeat("ж", 60)} {
+		got := kindsIn(t, "security.weak_protection", inTS("function "+name+"(s: string) { return md5(s) }"))
+		if len(got) != 1 || !utf8.ValidString(got[0]) || len(got[0]) > 130 {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
 }

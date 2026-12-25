@@ -1,0 +1,101 @@
+package checks
+
+import (
+	"slices"
+
+	"github.com/orchestra/orchestra/internal/projectcheck/rules"
+)
+
+// fault is a hit whose place another check may have.
+type fault struct {
+	rules.Hit
+	// at is where in the file the call or the literal at fault begins, and
+	// whatever else the fault is one of: a setting is one of the literals it
+	// stands in.
+	at []int
+}
+
+// placeOwners are the checks that may find fault with the same place, the one
+// that gets it first: a place is one finding. Whoever adds a check that finds
+// fault with calls these look at adds it here, one of security.* before all of
+// errors.*.
+var placeOwners = []struct {
+	sub    string
+	faults func(*codeFile) []fault
+}{
+	{"security.weak_protection", weakFaults},
+	{"errors.swallowed", swallowedFaults},
+	{"errors.unclosed", unclosedFaults},
+	{"errors.no_timeout", timeoutFaults},
+}
+
+// codeFile is a file while checks go through it. What one of them found out
+// another need not again.
+type codeFile struct {
+	f  *rules.File
+	g  *goCode // nil for a script, and for a Go file that cannot be parsed
+	ok bool
+	// taken are the places the checks before one have, by its name.
+	taken map[string]map[place]bool
+}
+
+type place struct{ line, at int }
+
+func codeFileOf(f *rules.File) *codeFile {
+	c := &codeFile{f: f, ok: !f.Test, taken: map[string]map[place]bool{}}
+	if c.ok && f.Language == "go" {
+		c.g, c.ok = goCodeOf(f)
+	}
+	return c
+}
+
+// free are the faults of a check whose places no check before it has. Two
+// faults have one place when they begin at the same thing on the same line:
+// two calls on a line are two places.
+func (c *codeFile) free(sub string, faults []fault) []fault {
+	if len(faults) == 0 {
+		return nil
+	}
+	taken := c.taken[sub]
+	if taken == nil {
+		taken = map[place]bool{}
+		c.taken[sub] = taken
+		for _, o := range placeOwners {
+			if o.sub == sub {
+				break
+			}
+			for _, t := range o.faults(c) {
+				for _, at := range t.at {
+					taken[place{t.Line, at}] = true
+				}
+			}
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(faults), func(t fault) bool {
+		return slices.ContainsFunc(t.at, func(at int) bool { return taken[place{t.Line, at}] })
+	})
+}
+
+// placeHits is the File of a check among placeOwners.
+func placeHits(sub string) func(*rules.File) []rules.Hit {
+	return func(f *rules.File) []rules.Hit {
+		c := codeFileOf(f)
+		if !c.ok {
+			return nil
+		}
+		for _, o := range placeOwners {
+			if o.sub == sub {
+				return hitsOf(c.free(sub, o.faults(c)))
+			}
+		}
+		return nil
+	}
+}
+
+func hitsOf(faults []fault) []rules.Hit {
+	var hits []rules.Hit
+	for _, t := range faults {
+		hits = append(hits, t.Hit)
+	}
+	return hits
+}

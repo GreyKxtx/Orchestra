@@ -1,7 +1,10 @@
 package checks
 
 import (
+	"bytes"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	sitter "github.com/smacker/go-tree-sitter"
 
@@ -25,8 +28,20 @@ type scriptAbove struct {
 
 // scriptIsMinified reports a file a program wrote for programs, which no name
 // and no first line says: people do not write lines like that. As a file
-// marked as generated it is not the project's to mend.
-func scriptIsMinified(f *rules.File) bool { return len(f.Src) > 250*max(f.Lines, 1) }
+// marked as generated it is not the project's to mend. One with a long line of
+// data and more than a few others, which a licence has too, is a person's.
+func scriptIsMinified(f *rules.File) bool {
+	if len(f.Src) <= 250*max(f.Lines, 1) {
+		return false
+	}
+	short := 0
+	for line := range bytes.Lines(f.Src) {
+		if n := len(bytes.TrimSpace(line)); n > 0 && n < 250 {
+			short++
+		}
+	}
+	return short < 50
+}
 
 // scriptWalk is Walk that also tells what a node is in, the nearest last, and
 // in which function. A node knows its parent, but looks for it from the root.
@@ -96,7 +111,28 @@ func scriptTarget(f *rules.File, in scriptAbove) string {
 	default:
 		return ""
 	}
-	return scriptName(f, in.node.ChildByFieldName(field))
+	n := in.node.ChildByFieldName(field)
+	if name := scriptName(f, n); scriptKind(n) != "string" || codeIsName(name) {
+		return name
+	}
+	return ""
+}
+
+// codeIsName reports what is a name though it stands in quotes, as the key of a
+// map does: a sentence there may be anything, and is not repeated.
+func codeIsName(s string) bool {
+	return s != "" && len(s) <= 60 && !strings.ContainsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_-.$", r)
+	})
+}
+
+// scriptKind is the type of a node, "" for none: a tree with errors in it lacks
+// what its grammar promises.
+func scriptKind(n *sitter.Node) string {
+	if n == nil {
+		return ""
+	}
+	return n.Type()
 }
 
 // scriptName is the last name of an expression: of a.b.c it is c, of list[i]
@@ -126,7 +162,17 @@ func scriptName(f *rules.File, n *sitter.Node) string {
 
 // scriptText is cut: a name is short.
 func scriptText(f *rules.File, n *sitter.Node) string {
-	return string(f.Src[n.StartByte():min(n.EndByte(), n.StartByte()+100)])
+	if n == nil {
+		return ""
+	}
+	from, to := n.StartByte(), n.EndByte()
+	if to-from > 100 {
+		to = from + 100
+		for to > from && !utf8.RuneStart(f.Src[to]) {
+			to--
+		}
+	}
+	return string(f.Src[from:to])
 }
 
 // scriptString is what stands in the quotes, "" when it is no plain string.
@@ -139,6 +185,9 @@ func scriptString(f *rules.File, n *sitter.Node) string {
 
 // scriptArgs are the arguments of a call, at most the first eight.
 func scriptArgs(f *rules.File, call *sitter.Node) []*sitter.Node {
+	if call == nil {
+		return nil
+	}
 	var out []*sitter.Node
 	args := call.ChildByFieldName("arguments")
 	if args == nil {
@@ -160,6 +209,9 @@ func scriptArgs(f *rules.File, call *sitter.Node) []*sitter.Node {
 // more than can be read off it.
 func scriptKeys(f *rules.File, object *sitter.Node) (keys map[string]*sitter.Node, open bool) {
 	keys = map[string]*sitter.Node{}
+	if object == nil {
+		return keys, true
+	}
 	f.Walk(object, func(n *sitter.Node) bool {
 		if n.Equal(object) {
 			return true
