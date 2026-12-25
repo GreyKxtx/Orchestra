@@ -16,8 +16,9 @@ type key struct {
 	prefix string
 	rest   *regexp.Regexp // what follows the prefix
 	must   func(string) bool
-	known  bool // its provider or a public list of rules says that keys look so
-	named  bool // the prefix is a name, not a part of the key; it stays
+	known  bool              // its provider or a public list of rules says that keys look so
+	sure   func(string) bool // of a known form: what else must be true to be certain; nil is nothing
+	named  bool              // the prefix is a name, not a part of the key; it stays
 }
 
 func compiled(kind, prefix, rest string, must func(string) bool) key {
@@ -80,12 +81,12 @@ var keys = []key{
 	randomForm("nvidia", "nvapi-", `[\w\-]{40,}`),
 
 	// Clouds.
-	form("aws", "AKIA", `[A-Z0-9]{16}\b`),
-	form("aws", "ASIA", `[A-Z0-9]{16}\b`),
-	form("aws", "ABIA", `[A-Z0-9]{16}\b`),
-	form("aws", "ACCA", `[A-Z0-9]{16}\b`),
+	awsID("AKIA"),
+	awsID("ASIA"),
+	awsID("ABIA"),
+	awsID("ACCA"),
 	mixedForm("aws", "ABSK", `[A-Za-z0-9+/]{100,}={0,2}`),
-	guessedForm("google", "GOCSPX-", `[\w\-]{24,}`),
+	compiled("google", "GOCSPX-", `[\w\-]{24,}`, isMixed),
 	guessedForm("google", "ya29.", `[\w\-.]{40,}`),
 	afterName("azure", "AccountKey=", `[A-Za-z0-9+/]{40,}={0,2}`),
 	mixedForm("alibaba", "LTAI", `[A-Za-z0-9]{16,}`),
@@ -126,7 +127,6 @@ var keys = []key{
 	form("stripe", "rk_prod_", `[A-Za-z0-9]{10,}`),
 	mixedForm("stripe", "whsec_", `[A-Za-z0-9+/]{24,}=*`),
 	form("square", "sq0atp-", `[\w\-]{20,}`),
-	randomForm("square", "EAAA", `[\w\-]{40,}`),
 	guessedForm("square", "sq0csp-", `[\w\-]{40,}`),
 	form("shopify", "shpat_", `[A-Fa-f0-9]{32,}`),
 	form("shopify", "shpca_", `[A-Fa-f0-9]{32,}`),
@@ -146,6 +146,7 @@ var keys = []key{
 	form("slack", "xoxe-", `[A-Za-z0-9\-]{20,}`),
 	form("slack", "xoxe.xox", `[bp]-[A-Za-z0-9\-]{20,}`),
 	form("slack", "xapp-", `[A-Za-z0-9\-]{20,}`),
+	form("slack", "xwfp-", `[A-Za-z0-9\-]{20,}`),
 	form("sendgrid", "SG.", `[\w\-]{16,}\.[\w\-]{30,}`),
 	guessedForm("mailgun", "key-", `[a-f0-9]{32}\b`),
 
@@ -154,6 +155,15 @@ var keys = []key{
 	afterName("bearer", "Bearer ", `[\w.~+/\-]{16,}=*`),
 	afterName("bearer", "bearer ", `[\w.~+/\-]{16,}=*`),
 	afterName("bearer", "Basic ", `[\w.~+/\-]{16,}=*`),
+}
+
+// awsID is an id of an AWS credential. Four letters begin a word or a string
+// of DNA too: only an id with a digit is certain.
+func awsID(prefix string) key {
+	k := form("aws", prefix, `[A-Z0-9]{16}\b`)
+	k.must = func(rest string) bool { return strings.Trim(rest, "ACGT") != "" }
+	k.sure = func(rest string) bool { return strings.ContainsAny(rest, "0123456789") }
+	return k
 }
 
 func gitlab(prefix string) key { return mixedForm("gitlab", prefix, `[\w\-.]{20,}`) }
@@ -179,7 +189,7 @@ func appendPrefixed(found []span, text string) []span {
 			// What is no key as a whole has none inside: go on behind it.
 			i += len(rest)
 			if rest != "" && k.must(rest) {
-				found = append(found, span{start: from, end: i, kind: k.kind, known: k.known, example: saysExample(rest)})
+				found = append(found, span{start: from, end: i, kind: k.kind, known: k.known && (k.sure == nil || k.sure(rest)), example: saysExample(rest)})
 			}
 		}
 	}
@@ -493,11 +503,12 @@ func publicKeys(text string) [][]int {
 		if next := rePublicBegin.FindStringIndex(rest); next != nil {
 			rest = rest[:next[0]]
 		}
+		// To where it reads as a block: a program names the two headers in
+		// strings, and what it has between them is no certificate.
 		if end := rePublicEnd.FindStringIndex(rest); end != nil {
-			i = body + end[1]
-		} else {
-			i = body + unfinishedKey(rest)
+			rest = rest[:end[0]]
 		}
+		i = body + unfinishedKey(rest)
 		found = append(found, []int{start, i})
 	}
 	if strings.Contains(text, "AAAA") {
@@ -518,7 +529,7 @@ var (
 	// or "name type".
 	reOwnName = regexp.MustCompile("([A-Za-z_][\\w.\\-]*)[\"'`]?\\]?(?:[ \\t]+([\\w.\\[\\]]+))?[ \\t]*(?::=|=>|[:=]{1,3})[ \\t]*(?:\\[\\]byte\\()?[\"'`]?$")
 	reDigest  = regexp.MustCompile(`^(?:SHA|MD|HASH|DIGEST|CHECKSUM|INTEGRITY|COMMIT|REVISION|REV|ETAG|FINGERPRINT|SUM)[0-9]*(?:SUM)?$`)
-	reKeyName = regexp.MustCompile(`KEY|SALT|HMAC|PASS|SECRET|TOKEN|SEED|SESSION|SIGNATURE`)
+	reKeyName = regexp.MustCompile(`API_HASH|KEY|SALT|HMAC|PASS|SECRET|TOKEN|SEED|SESSION|SIGNATURE`)
 )
 
 // isDigest says whether run is a checksum, a commit or a UUID: it has the
@@ -643,7 +654,7 @@ func isSecretName(name string) bool {
 	if execpolicy.IsSecretEnvName(upper) {
 		return true
 	}
-	for _, end := range []string{"PASSWORD", "PASSWD", "PASSPHRASE", "APIKEY", "AUTHTOKEN", "ACCESSTOKEN", "AUTHORIZATION"} {
+	for _, end := range []string{"PASSWORD", "PASSWD", "PASSPHRASE", "APIKEY", "AUTHTOKEN", "ACCESSTOKEN", "AUTHORIZATION", "API_HASH"} {
 		if strings.HasSuffix(upper, end) {
 			return true
 		}

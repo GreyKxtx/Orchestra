@@ -127,7 +127,6 @@ func knownKinds() []knownKind {
 		{"stripe", "rk" + "_test_" + n(24, 36), true},
 		{"stripe", "wh" + "sec_" + n(32, 37), true},
 		{"square", "sq0" + "atp-" + n(22, 38), true},
-		{"square", "EA" + "AA" + n(60, 39), true},
 		{"square", "sq0" + "csp-" + n(43, 38), false},
 		{"shopify", "shp" + "at_" + hex(32, 39), true},
 		{"braintree", "access_token$" + "production$" + noise(lowers+digits, 16, 41) + "$" + hex(32, 42), false},
@@ -135,6 +134,7 @@ func knownKinds() []knownKind {
 		{"mailgun", "ke" + "y-" + hex(32, 44), false},
 		{"slack", "xo" + "xb-" + noise(digits, 12, 44) + "-" + n(24, 45), true},
 		{"slack", "xo" + "xe-" + "1-" + n(146, 46), true},
+		{"slack", "xw" + "fp-" + noise(digits, 12, 47) + "-" + n(24, 48), true},
 		{"sendgrid", "S" + "G." + n(22, 46) + "." + n(43, 47), true},
 		{"private_key", pemKey("", "\n"), true},
 		{"private_key", pemKey("RSA ", "\n"), true},
@@ -510,6 +510,13 @@ func TestMask_ValueOnTheNextLine(t *testing.T) {
 		{"a.ts", "const token = process.env.API_TOKEN ??\n  '%s';"},
 		{"a.ts", "const token = process.env['API_TOKEN'] || '%s';"},
 		{"a.py", "token = os.getenv('API_TOKEN') or '%s'"},
+		{"a.ts", "const token = process.env.X || \"%s\";"},
+		{"a.ts", "const token: string = process.env[\"X\"] ?? opts.x\n    ?? \"%s\";"},
+		{"a.ts", "run({ token: opts.t || '%s' })"},
+		{"a.ts", "const t = process.env.API_TOKEN || '%s';"},
+		{"a.py", "password = os.environ.get('X', '') or '%s'"},
+		{"README.md", "    const token = process.env.X || '%s'"},
+		{"a.py", "d = {\n    'password':\n        '%s'}"},
 	} {
 		text := strings.Replace(c.frame, "%s", word, 1)
 		if masked, hidden := Mask(c.path, text); masked != strings.Replace(c.frame, "%s", "‹скрыто:named›", 1) || hidden != 1 {
@@ -664,6 +671,61 @@ func TestMask_LongLinesTakeNoLongTime(t *testing.T) {
 		}
 		if strings.HasPrefix(name, "one") && strings.Contains(masked, "ab12") {
 			t.Errorf("%s: a part of it is left", name)
+		}
+	}
+}
+
+func TestMask_WhatFollowsANameIsNoValue(t *testing.T) {
+	sum := noise(letters+"+/", 40, 90)
+	for _, c := range []struct{ path, text string }{
+		{"a.py", "async def login(form) -> Token:\n    \"\"\"Log the user in.\n\n    More of it.\n    \"\"\"\n"},
+		{"a.py", "class ApiToken:\n    'What a client sends'\n"},
+		{"a.pyi", "class Token:\r\n    \"What a client sends\"\r\n"},
+		{"a.py", "if password:\n    \"\"\"nothing to do\"\"\"\n"},
+		{"a.py", "except BadToken:\n    \"ignored on purpose\"\n"},
+		{"a.md", "The password:\n\"it must be long\"\n"},
+		{"", "The \"password\":\n\"it must be long\"\n"},
+		{"a.md", "Enter the token or 'q' to quit"},
+		{"a.txt", "note: the token or 'quit it' ends this"},
+		{"a.py", "if token or \"abc def\" in name:"},
+		{"a.js", "if (!token || 'x1y2' === y) {"},
+		{"a.js", "if (a === token || 'x1y2' === y) {"},
+		{"a.json", `{"scripts": {"release": "npm publish --token=$NPM_TOKEN"}}`},
+		{"a.ini", "password = $DB_PASS"},
+		{"Jenkinsfile", `def token = "$TOKEN_X"`},
+		{"a.scala", `val token = s"$prefix"`},
+		{"a.swift", `let token = "\(prefix)"`},
+		{"a.txt", "ACCA" + "ACGTTGCAACGTTGCA"},
+		{"a.html", "<img src=\"data:image/png;base64," + sum + "/EA" + "AA" + noise(letters, 60, 91) + "\">"},
+	} {
+		if masked, _ := Mask(c.path, c.text); masked != c.text {
+			t.Errorf("%s: %q became %q", c.path, c.text, masked)
+		}
+	}
+}
+
+func TestMask_SecretsThatLookLikeSomethingElse(t *testing.T) {
+	key := noise(letters, 64, 92)
+	for _, c := range []struct{ path, frame, value, kind string }{
+		{"a.go", `password = "%s"`, "TOP_SECRET" + "_123", "named"},
+		{"a.py", `api_hash = "%s"`, noise(hexes, 32, 93), "named"},
+		{"a.py", `apiHash = "%s"`, noise(hexes, 32, 94), "named"},
+		{"a.swift", `let token = "\(prefix)%s"`, "hunter2hunter", "named"},
+		{"a.go", "begin := \"-----BEGIN CERTIFICATE-----\"\nk := \"%s\"\nend := \"-----END CERTIFICATE-----\"", key, "random"},
+		{"a.go", "x := \"%s\"", "AK" + "IA" + "QWERTYUIOPASDFGH", "aws"},
+	} {
+		text := strings.Replace(c.frame, "%s", c.value, 1)
+		if masked, hidden := Mask(c.path, text); hidden != 1 || strings.Contains(masked, c.value) {
+			t.Errorf("%s: %q, %d hidden", c.frame, masked, hidden)
+		}
+		if found := Find(c.path, text); len(found) != 1 || found[0].Kind != c.kind || found[0].Known {
+			t.Errorf("%s: found %+v", c.frame, found)
+		}
+	}
+	// The mark of a client secret is enough: its tail can be cut by "-" and "_".
+	for seed := range uint32(2000) {
+		if value := "GOC" + "SPX-" + noise(letters+"-_", 28, seed); len(Find("a.go", "x := \""+value+"\"")) != 1 {
+			t.Errorf("the client secret of seed %d is missed", seed)
 		}
 	}
 }

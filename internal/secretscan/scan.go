@@ -239,6 +239,8 @@ func languageOf(path string) language {
 		return language{config, "make"}
 	case strings.Contains(name, "dockerfile"):
 		return language{shell, ""}
+	case strings.HasPrefix(name, "jenkinsfile"):
+		return language{code, "groovy"}
 	}
 	ext := name[strings.LastIndexByte(name, '.')+1:]
 	switch ext {
@@ -258,8 +260,43 @@ func languageOf(path string) language {
 	return language{code, ext}
 }
 
-// wraps says whether a value may stand on the line after its name.
-func (l language) wraps() bool { return l.syntax == code || l.syntax == prose || l.name == "json" }
+// valueForm is how a name is followed by a value in quotes. The value may
+// stand on the next line where a line does not end what was begun. A colon
+// does not begin a value everywhere: in Python it opens a block, whose first
+// string is a comment, and in prose it ends a sentence.
+func (l language) valueForm() *regexp.Regexp {
+	switch {
+	case l.name == "py" || l.name == "pyi":
+		return rePythonValue
+	case l.syntax == prose:
+		return reProseValue
+	case l.syntax == code || l.name == "json":
+		return reCodeValue
+	}
+	return reLineValue
+}
+
+// fallback finds the literal of token = given || "literal", and of
+// t = token || "literal"; before is the line up to the end of the name.
+func (l language) fallback(after, before string) []int {
+	form := reFallback
+	switch l.name {
+	case "py", "pyi", "rb", "lua", "pl", "pm", "php":
+		form = reWordFallback
+	default:
+		if l.syntax != code && l.syntax != prose {
+			return nil
+		}
+	}
+	m := form.FindStringSubmatchIndex(after)
+	if m == nil {
+		return nil
+	}
+	if m[2] < 0 && !reGiven.MatchString(before) {
+		return nil // a condition: if token || "x" === y
+	}
+	return append(m[:2:2], m[4:]...)
+}
 
 // references is what stands for a value from elsewhere between such quotes; 0
 // is no quotes. "$name" is a variable in some languages and a password that
@@ -267,20 +304,22 @@ func (l language) wraps() bool { return l.syntax == code || l.syntax == prose ||
 // capitals is taken for a variable.
 func (l language) references(quote byte) *regexp.Regexp {
 	switch l.name {
-	case "php", "pl", "pm", "kt", "kts", "groovy", "gradle":
+	case "php", "pl", "pm", "kt", "kts", "groovy", "gradle", "scala":
 		if quote == '"' {
 			return reAnyDollar
 		}
 		return reReference
 	case "dart", "make":
 		return reAnyDollar
+	case "swift":
+		return reSwift
 	}
 	switch {
 	case quote == '\'':
 		return reReference
 	case l.syntax == shell:
 		return reAnyDollar
-	case l.syntax == yaml, l.syntax == prose, l.name == "env", l.syntax == code && quote == 0:
+	case l.syntax == yaml, l.syntax == prose, l.name == "env", quote == 0:
 		return reCapitalDollar
 	}
 	return reReference
@@ -291,10 +330,17 @@ const typeName = `(?:&(?:'static )?)?[A-Za-z*\[][\w.*\[\]<>|? ]{0,60}`
 var (
 	// From the end of a name to the opening quote of its value. A name in
 	// quotes is a key of a map; a bare one may have a type before the "=".
-	// After "||" stands what is used when there is nothing by that name.
-	reQuoted  = quotedAfter(``, `[ \t]*`)
-	reWrapped = quotedAfter(`(?:\r?\n[ \t]*)?`, `[ \t]*(?:\\?\r?\n[ \t]*)?(?:\([ \t]*(?:\r?\n[ \t]*)?)?`)
-	rePlus    = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
+	reCodeValue   = valueAfter(wrapGap, wrapGap, wrapGap)
+	rePythonValue = valueAfter(wrapGap, wrapGap, lineGap)
+	reProseValue  = valueAfter(wrapGap, lineGap, lineGap)
+	reLineValue   = valueAfter(lineGap, lineGap, lineGap)
+	// From the end of a name to a literal that is used when there is nothing
+	// in the variable the name is given, or in the name itself.
+	reFallback     = fallbackAfter(`\|\||\?\?|\?:`)
+	reWordFallback = fallbackAfter(`\|\||\?\?|\?:|or\b`)
+	// What a line has before a name whose value goes to something.
+	reGiven = regexp.MustCompile("(?:(?:^|[^=!<>])=|:)[ \\t]*[\\w.$?(\\[\"'`| ]*$")
+	rePlus  = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
 
 	reAssign    = regexp.MustCompile(`^["']?[ \t]*(?:=>|:=|\?=|[:=])[ \t]*`)
 	reLineStart = regexp.MustCompile(`^[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+)?["']?[^\s"'=#]*$`)
@@ -308,10 +354,25 @@ var (
 	reDotted    = regexp.MustCompile(`^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$`)
 )
 
-func quotedAfter(wrap, gap string) *regexp.Regexp {
-	fallback := `|[ \t]*` + wrap + `(?:\|\||\?\?|\?:|or\b)`
-	return regexp.MustCompile("^(?:\\\\*[\"'`]\\]?\\)?(?:[ \\t]*(?:=>|:=|[:=])" + fallback + ")|[ \\t]*(?:=>|:=|\\?=|[:=]|:?[ \\t]*" + typeName + "=)" + fallback + ")" +
-		gap + `(?:\[\]byte\(|Some\(|String::from\(|Buffer\.from\(|SecretStr\()?[A-Za-z]{0,2}` + "(\\\\*)(\"\"\"|'''|[\"'`])")
+const (
+	lineGap = `[ \t]*`
+	wrapGap = `[ \t]*(?:\\?\r?\n[ \t]*)?(?:\([ \t]*(?:\r?\n[ \t]*)?)?`
+	// A call that only wraps the literal, a prefix such as b"", the quote.
+	openQuote = `(?:\[\]byte\(|Some\(|String::from\(|Buffer\.from\(|SecretStr\()?[A-Za-z]{0,2}` + "(\\\\*)(\"\"\"|'''|[\"'`])"
+	// A variable, a member, a call or an index: process.env["X"], getenv('X', '').
+	operand = "(?:[\\w.$!]|\\?\\.|\\((?:[^()\"'\n]|\"[^\"\n]*\"|'[^'\n]*')*\\)|\\[(?:[^\\[\\]\"'\n]|\"[^\"\n]*\"|'[^'\n]*')*\\])+"
+)
+
+// valueAfter takes what may stand between "=", between the colon after a name
+// in quotes, between the colon after a bare one, and the value.
+func valueAfter(equals, quotedColon, bareColon string) *regexp.Regexp {
+	return regexp.MustCompile("^(?:\\\\*[\"'`]\\]?[ \\t]*(?:(?:=>|:=|=)" + equals + "|:" + quotedColon + ")" +
+		`|[ \t]*(?:(?:=>|:=|\?=|=|:?[ \t]*` + typeName + "=)" + equals + "|:" + bareColon + "))" + openQuote)
+}
+
+func fallbackAfter(sign string) *regexp.Regexp {
+	or := `[ \t]*(?:\r?\n[ \t]*)?(?:` + sign + `)[ \t]*(?:\r?\n[ \t]*)?`
+	return regexp.MustCompile("^[\"'`]?(?:\\]?[ \\t]*(?::=|=|:[ \\t]*" + typeName + "=|:)" + wrapGap + "(" + operand + or + ")+|[\\])]*" + or + ")" + openQuote)
 }
 
 // appendNamed adds the values given to the names of secrets.
@@ -396,17 +457,19 @@ func (l *lineReader) read(text string, to int) {
 	}
 }
 
+// before is the last of the line up to i.
+func (l *lineReader) before(text string, i int) string { return text[max(l.start, i-256):i] }
+
 // quotedValue reads the value in quotes that follows a name ending at i, and
 // whatever is added to it. It says false when no quote follows, or when the
 // quote closes the string the name stands in: "token=" + t.
 func quotedValue(lang language, text string, i int, line *lineReader) ([]span, bool) {
-	form := reQuoted
-	if lang.wraps() {
-		form = reWrapped
-	}
-	m := form.FindStringSubmatchIndex(text[i:min(len(text), i+256)])
+	after := text[i:min(len(text), i+256)]
+	m := lang.valueForm().FindStringSubmatchIndex(after)
 	if m == nil {
-		return nil, false
+		if m = lang.fallback(after, line.before(text, i)); m == nil {
+			return nil, false
+		}
 	}
 	var found []span
 	closing := text[i+m[2] : i+m[5]] // with the backslashes of a string inside a string
@@ -595,6 +658,7 @@ var (
 	reReference     = regexp.MustCompile(anyReference)
 	reCapitalDollar = regexp.MustCompile(anyReference + `|\$\([^()]*\)|\$[0-9@*]|\$[A-Z_][A-Z0-9_]*\b`)
 	reAnyDollar     = regexp.MustCompile(anyReference + `|\$\([^()]*\)|\$[0-9@*]|\$[A-Za-z_]\w*`)
+	reSwift         = regexp.MustCompile(anyReference + `|\\\([^()]*\)`)
 
 	reDefault  = regexp.MustCompile(`^\$\{\w+:?[-=]?([^{}]*)\}$`)
 	reVariable = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`)
@@ -614,7 +678,7 @@ func appendValue(found []span, text string, from, to int, references *regexp.Reg
 	}
 	example := isExample(value)
 	if !example {
-		if reVariable.MatchString(value) && (isSecretName(value) || !strings.ContainsAny(value, "0123456789")) {
+		if reVariable.MatchString(value) && !strings.ContainsAny(value, "0123456789") {
 			return found // the name of a variable
 		}
 		own := strings.TrimSpace(references.ReplaceAllString(value, ""))
