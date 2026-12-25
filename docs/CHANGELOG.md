@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Fixed — a closed project keeps no programs (2026-12)
+
+- **Nothing a language server, an MCP server or the browser server started outlives it**, whether it was closed, crashed or did not start. On Windows such a program kept the project's folder from being deleted or renamed. A helper an MCP server means to leave running ends with it too.
+- **Closing them always ends**, also when a server reads nothing or a program it started holds its output. Language servers are closed side by side.
+- **gopls is started without `-remote=auto`**: the shared daemon it starts would end with it, under other editors. The address of a daemon that runs already is kept.
+
 ### Changed — text from outside in a turn (2026-12)
 
 - **One set of rules for text from outside.** Web pages, MCP results and errors, and notes and results of agents that read them go through `internal/defuse` before the model sees them. The mark around them stays whole when a long result is shortened. Files of the project reach the model as they are.

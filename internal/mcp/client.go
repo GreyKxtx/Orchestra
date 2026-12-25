@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -72,7 +73,7 @@ type rpcError struct {
 // responses (which unblock the writer) even when stdin is back-pressured.
 type Client struct {
 	name        string
-	cmd         *exec.Cmd
+	proc        *subproc.Group
 	stdin       io.WriteCloser
 	stdout      *bufio.Scanner
 	tools       []MCPTool
@@ -171,7 +172,6 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 		so = opts[0]
 	}
 	cmd.Dir = so.WorkDir
-	subproc.SetProcessGroup(cmd) // S2 consolidation; H13 rationale (audit ledger)
 	if err := subproc.KeepArguments(cmd); err != nil {
 		return nil, fmt.Errorf("mcp %q: start: %w", name, err)
 	}
@@ -192,13 +192,15 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 		return nil, fmt.Errorf("mcp %q: stderr pipe: %w", name, err)
 	}
 
-	if err := cmd.Start(); err != nil {
+	// In a group, so that Close reaches what the server starts (npx starts node).
+	proc, err := subproc.StartGroup(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("mcp %q: start: %w", name, err)
 	}
 
 	c := &Client{
 		name:        name,
-		cmd:         cmd,
+		proc:        proc,
 		stdin:       stdin,
 		stdout:      bufio.NewScanner(stdoutPipe),
 		callTimeout: so.CallTimeout,
@@ -248,11 +250,8 @@ const startSaid = 600
 func (c *Client) closeAndQuote() string {
 	// Wait closes the pipe under the reader, so the rest is read first; a
 	// grandchild that holds it open is not waited for.
-	_ = c.stdin.Close()
-	select {
-	case <-c.stderrDone:
-	case <-time.After(time.Second):
-	}
+	go c.stdin.Close() //nolint:errcheck // see Close
+	c.stderrRead()
 	_ = c.Close()
 	said := strings.TrimSpace(c.StderrTail())
 	if said == "" {
@@ -262,6 +261,14 @@ func (c *Client) closeAndQuote() string {
 		said = "…" + strings.ToValidUTF8(said[len(said)-startSaid:], "")
 	}
 	return "; it printed: " + said
+}
+
+// stderrRead waits, not for long, until the server's stderr is read to its end.
+func (c *Client) stderrRead() {
+	select {
+	case <-c.stderrDone:
+	case <-time.After(time.Second):
+	}
 }
 
 // SetAllowedTools sets a per-server tool allowlist. Names are bare MCP
@@ -362,20 +369,22 @@ func (c *Client) CallRich(ctx context.Context, toolName string, arguments json.R
 	return text, images, nil
 }
 
-// Close stops the MCP server subprocess. After a 5s wait for graceful exit
-// (the server should react to stdin EOF) we kill the entire process tree —
-// see subproc.KillProcessTree / SetProcessGroup for the H13 rationale
-// (npx → node orphans on Windows, unkilled children on Unix without Setpgid).
+// Close stops the MCP server: it has closeGrace to exit once its input ends, then
+// it is ended, and in any case what it started is, before Close returns. The error
+// is how the server ended.
 func (c *Client) Close() error {
-	_ = c.stdin.Close()
+	// Not waited for: a write that the server does not read may hold it up until
+	// the server is gone.
+	go c.stdin.Close() //nolint:errcheck // a second close is fine
+	err := c.proc.Close(closeGrace)
 	select {
 	case <-c.done:
-	case <-time.After(5 * time.Second):
-		subproc.KillProcessTree(c.cmd)
-		<-c.done
+	case <-time.After(time.Second):
 	}
-	return c.cmd.Wait()
+	return err
 }
+
+const closeGrace = 5 * time.Second
 
 func (c *Client) initialize(ctx context.Context) error {
 	params := map[string]any{
@@ -479,7 +488,18 @@ func (c *Client) send(req rpcRequest) error {
 }
 
 func (c *Client) readLoop() {
-	defer close(c.done)
+	defer func() {
+		close(c.done)
+		// A server that is gone, or no longer talks, may have left programs in the
+		// project's folder: they end now, not at the next call or Close. Its last
+		// words are read first, as the end of the process closes the pipe.
+		if c.proc != nil {
+			go func() {
+				c.stderrRead()
+				_ = c.Close()
+			}()
+		}
+	}()
 	for c.stdout.Scan() {
 		line := c.stdout.Bytes()
 		var resp rpcResponse
@@ -544,7 +564,7 @@ func (c *Client) readLoop() {
 	// tools/list result, error trace) causes Scan to return false silently
 	// → all subsequent Calls report "server exited" with no actual exit.
 	// Logging the underlying error makes the failure mode visible.
-	if err := c.stdout.Err(); err != nil {
+	if err := c.stdout.Err(); err != nil && !errors.Is(err, os.ErrClosed) {
 		fmt.Fprintf(os.Stderr, "mcp: server %q stdout reader exited: %v\n", c.name, err)
 	}
 }

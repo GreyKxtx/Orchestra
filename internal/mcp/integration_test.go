@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,13 @@ import (
 // TestMain detects when running as a fake MCP server subprocess.
 // When ORCH_TEST_MCP_SERVER=1, serves the MCP protocol on stdin/stdout.
 func TestMain(m *testing.M) {
+	if os.Getenv("ORCH_TEST_MCP_HELPER") == "run" {
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
+	if how := os.Getenv("ORCH_TEST_MCP_HELPER"); how != "" {
+		startHelper(how == "holds the output")
+	}
 	if said := os.Getenv("ORCH_TEST_MCP_SAYS"); said != "" {
 		fmt.Fprint(os.Stderr, said)
 		os.Exit(1)
@@ -30,7 +38,8 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv("ORCH_TEST_MCP_SERVER") == "1" {
 		runFakeMCPServer()
-		os.Exit(0)
+		code, _ := strconv.Atoi(os.Getenv("ORCH_TEST_MCP_EXIT"))
+		os.Exit(code)
 	}
 	os.Unsetenv("ORCH_TEST_MCP_SERVER") // prevent inherited env from infecting child processes
 	os.Exit(m.Run())
