@@ -378,3 +378,32 @@ test("a refused step shows why", async () => {
   call(b, "bash", { command: "rm" }, "skipped: denied by the user");
   assert.equal(log.querySelector(".tool-body").classList.contains("hidden"), false);
 });
+
+test("older messages shown on request are folded though the reader is up the log", async () => {
+  const { b, log } = await page();
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 200, scrollTop: 800 });
+  const tools = [1, 2, 3].map((i) => ({ id: "h" + i, name: "read", argsRaw: `{"path":"${i}.go"}`, status: "completed", result: "{}" }));
+  const old = { role: "assistant", segments: [{ kind: "tools", tools }] };
+  b.post({ type: "history", messages: [old, ...Array.from({ length: 61 }, (_, i) => ({ role: "user", text: "m" + i }))] });
+  log.dispatchEvent({ type: "scroll" });
+  log.scrollTop = 0;
+  log.dispatchEvent({ type: "scroll" });
+  log.querySelector(".history-more").click();
+  assert.deepEqual(kept(groups(log)[0]), []);
+});
+
+test("the button that unfolds a long edit is the same button when the card is drawn again", async () => {
+  const { b, log } = await page();
+  const lines = (w) => Array.from({ length: 40 }, (_, i) => w + i).join("\n");
+  const head = { type: "toolBlock", toolCallId: "l1", toolName: "edit" };
+  b.post({ ...head, phase: "start" });
+  b.post({ ...head, phase: "update", argsDelta: JSON.stringify({ path: "a.go", search: lines("a"), replace: lines("b") }) });
+  await settled();
+  const fold = log.querySelector(".diff-fold-btn");
+  assert.ok(fold, "no fold button");
+  fold.click();
+  b.post({ ...head, phase: "complete", content: "{}" });
+  await settled();
+  assert.equal(log.querySelector(".diff-fold-btn"), fold);
+  assert.equal(fold.getAttribute("aria-expanded"), "true");
+});

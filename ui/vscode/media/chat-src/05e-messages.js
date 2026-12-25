@@ -42,6 +42,16 @@
    * @param {any} m a "history" row
    */
   function drawSavedAnswer(m) {
+    feedRestoring = true;
+    try {
+      drawSavedParts(m);
+    } finally {
+      feedRestoring = false;
+    }
+  }
+
+  /** @param {any} m a "history" row */
+  function drawSavedParts(m) {
     resetTurnState();
     for (const part of savedParts(m)) {
       switch (part.kind) {

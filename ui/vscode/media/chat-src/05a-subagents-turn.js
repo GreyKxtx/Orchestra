@@ -325,6 +325,8 @@
   const feedChoices = new Map();
   /** What each group has counted so far. */
   const feedStats = new WeakMap();
+  /** True while a saved answer is drawn: nobody is reading what is not there yet. */
+  let feedRestoring = false;
   /** Rows due to fold that the pointer or the focus is still on. */
   const feedLater = new Set();
   let feedPressed = null;
@@ -422,7 +424,7 @@
       (s.live && s.last === row) ||
       Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
     // What is in sight stays while the reader is up the log, or on it.
-    if (!keep && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
+    if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
       feedLater.add(row);
       return;
     }

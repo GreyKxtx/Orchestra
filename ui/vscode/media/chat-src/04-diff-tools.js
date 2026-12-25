@@ -290,26 +290,33 @@
   const DIFF_FOLD_ROWS = 6;
 
   function applyDiffFold(block, card, lines, stats) {
-    card.querySelector(".diff-fold-btn")?.remove();
+    let btn = card.querySelector(".diff-fold-btn");
     const rows = lines.querySelectorAll(".diff-u-row").length;
     const total = Math.max(rows, (stats?.add || 0) + (stats?.del || 0));
     // Folding away one or two lines costs a click and saves nothing.
     const foldable = rows > DIFF_FOLD_ROWS + 2;
     const open = block.dataset.diffOpen === "1";
     card.classList.toggle("folded", foldable && !open);
-    if (!foldable) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "diff-fold-btn";
+    if (!foldable) {
+      btn?.remove();
+      return;
+    }
+    // The same button however often the card is drawn: it may be pressed
+    // while the edit is still coming in.
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "diff-fold-btn";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        block.dataset.diffOpen = block.dataset.diffOpen === "1" ? "0" : "1";
+        applyDiffFold(block, card, lines, stats);
+      });
+    }
     btn.textContent = open ? i18n("diff.fold") : i18n("diff.unfold", { n: total - DIFF_FOLD_ROWS });
     btn.setAttribute("aria-expanded", String(open));
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      block.dataset.diffOpen = open ? "0" : "1";
-      applyDiffFold(block, card, lines, stats);
-    });
-    card.appendChild(btn);
+    if (btn.parentNode !== card) card.appendChild(btn);
     if (!lines.dataset.foldBound) {
       lines.dataset.foldBound = "1";
       lines.addEventListener("click", () => {

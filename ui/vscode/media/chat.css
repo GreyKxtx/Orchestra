@@ -5753,7 +5753,9 @@ body {
   .tool-spinner,
   .workflow-spin,
   .todo-glyph.spinning,
-  .todos-chip-glyph.spinning {
+  .todos-chip-glyph.spinning,
+  .composer-status-spinner,
+  .context-btn.busy .context-ring-fill {
     animation: none;
   }
 }
