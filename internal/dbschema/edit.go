@@ -47,6 +47,9 @@ type Proposal struct {
 	Files  []FileChange `json:"files"`
 	ByHand []Hand       `json:"by_hand,omitempty"`
 	Notes  []string     `json:"notes,omitempty"` // codes, see Note*
+	// Rebuilt is the tables that are made anew in a database that is there, and
+	// lose their rows; see NoteTableIsRebuilt.
+	Rebuilt []string `json:"rebuilt,omitempty"`
 }
 
 // The notes of a proposal.
@@ -189,7 +192,7 @@ func (r *Reader) Propose(ctx context.Context, in Input, dbID, version string, ed
 	if step != nil {
 		files = slices.Concat(step.files, changed)
 	}
-	out := &Proposal{Files: files, ByHand: e.hands(), Notes: e.notesWith(step)}
+	out := &Proposal{Files: files, ByHand: e.hands(), Notes: e.notesWith(step), Rebuilt: e.rebuilt}
 	if p.stopped() {
 		return nil, p.err
 	}
@@ -225,6 +228,7 @@ type editor struct {
 	hand     []Hand
 	dropped  []droppedIndex
 	notes    map[string]bool
+	rebuilt  []string
 }
 
 // droppedIndex is an index that is gone, in small letters.

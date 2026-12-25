@@ -29,7 +29,12 @@ type inGo struct {
 	cuts    map[string][]splice
 	left    map[*goText]int // how many statements are left of a text
 	version map[string][]splice
+	number  int                // the one it has
+	raised  bool               // it is to have the next one
+	again   map[int]bool       // the tables that have to be made again
+	rebuilt []string           // those that are, when it has the next one
 	rows    map[Place][]string // the new elements of a list, by its end
+	program *program
 }
 
 // goStatement is a statement of the texts that make the schema.
@@ -73,7 +78,7 @@ func noWay(at *Place) *Refusal { return refuse(RefuseNoUpgradePath, at) }
 func (e *editor) openGo() *Refusal {
 	g := &inGo{
 		made: map[int]int{}, lists: map[int]*columnList{}, defs: map[int][]string{}, spots: map[int]map[string][]spot{},
-		cuts: map[string][]splice{}, left: map[*goText]int{}, rows: map[Place][]string{},
+		cuts: map[string][]splice{}, left: map[*goText]int{}, rows: map[Place][]string{}, again: map[int]bool{},
 	}
 	for _, pkg := range e.p.packages {
 		if slices.ContainsFunc(pkg.files, func(f packageFile) bool { return f.path == e.db.Sources[0].File }) {
@@ -216,6 +221,9 @@ func (e *editor) addInGo(n int, name, def string) (int, *Refusal) {
 			}
 		}
 	}
+	if refused := e.way(); refused != nil {
+		return 0, refused
+	}
 	g.defs[n] = append(g.defs[n], def)
 	return g.made[n] + len(g.defs[n]) - 1, nil
 }
@@ -280,32 +288,29 @@ func rowLiteral(x ast.Expr) *ast.CompositeLit {
 	return lit
 }
 
-// madeAgain reports whether a new version of the program makes the table anew:
-// it is dropped, made without IF NOT EXISTS, and all of that hangs on one number.
+// madeAgain asks for the table to be made anew by a new version of the program;
+// see way.
 func (e *editor) madeAgain(n int, creates []*goStatement) *Refusal {
 	for _, s := range creates {
 		if at := s.whole(); s.keeps || !s.editable() {
 			return noWay(&at)
 		}
 	}
-	name := lastName(e.tables[n].Name)
-	if !slices.ContainsFunc(e.goes.stmts, func(s goStatement) bool {
-		if s.verb != "DROP" || s.index || s.sees.back {
-			return false
+	e.goes.again[n] = true
+	return nil
+}
+
+// packageFiles is the files of the package of the database, but for its tests
+// and what a program writes.
+func (e *editor) packageFiles() (files []string) {
+	pkg := e.goes.pkg
+	name := e.p.now.gos[pkg.files[0].path].name
+	for _, file := range e.p.gos[pkg.folder] {
+		if of := e.p.now.gos[file]; of != nil && !of.skipped && of.name == name {
+			files = append(files, file)
 		}
-		if s.table == name {
-			return true
-		}
-		for _, item := range splitCommas(s.toks[s.rest:]) { // DROP TABLE a, b
-			if len(item) > 0 && lastName(nameOf(e.dialect, item[len(item)-1])) == name {
-				return true
-			}
-		}
-		return false
-	}) {
-		return noWay(&e.tables[n].At)
 	}
-	return e.nextNumber()
+	return files
 }
 
 // nextNumber finds the version of the database in the package, and every place
@@ -315,30 +320,22 @@ func (e *editor) nextNumber() *Refusal {
 	if g.version != nil {
 		return nil
 	}
-	name := e.p.now.gos[g.pkg.files[0].path].name
 	var numbers []versionNumber
-	var files []string
-	for _, file := range e.p.gos[g.pkg.folder] {
-		if of := e.p.now.gos[file]; of != nil && !of.skipped && of.name == name {
-			files = append(files, file)
-			read := &of.alone
-			if of.joinedKey != "" {
-				read = &of.joined
-			}
-			numbers = append(numbers, read.Versions...)
+	files := e.packageFiles()
+	for _, file := range files {
+		of := e.p.now.gos[file]
+		read := &of.alone
+		if of.joinedKey != "" {
+			read = &of.joined
 		}
+		numbers = append(numbers, read.Versions...)
 	}
-	compared := false
 	for i, v := range numbers {
 		if v.Value < 0 || v.Value != numbers[0].Value {
 			return noWay(&numbers[i].At)
 		}
-		compared = compared || v.Compared
 	}
-	if !compared { // the program asks for the number to make what is not there, or does not ask
-		if len(numbers) > 0 {
-			return noWay(&numbers[0].At)
-		}
+	if len(numbers) == 0 {
 		return noWay(nil)
 	}
 	was := strconv.Itoa(numbers[0].Value)
@@ -363,7 +360,7 @@ func (e *editor) nextNumber() *Refusal {
 		}
 		places[at.File] = append(places[at.File], splice{start: at.Start, end: at.End, was: was, text: strconv.Itoa(numbers[0].Value + 1)})
 	}
-	g.version = places
+	g.version, g.number = places, numbers[0].Value
 	return nil
 }
 
@@ -400,6 +397,9 @@ func (e *editor) renameInGo(n int, old string) *Refusal {
 		return noWay(&e.tables[n].At)
 	}
 	if refused := e.madeAgain(n, creates); refused != nil {
+		return refused
+	}
+	if refused := e.way(); refused != nil {
 		return refused
 	}
 	if g.reader == nil {
@@ -637,9 +637,7 @@ func cutOf(src string, first, last, start, end int) (from, to int) {
 // goChanges writes down all the edits, at the places the files have them in.
 func (e *editor) goChanges() *Refusal {
 	g := e.goes
-	again := false
 	for n, names := range e.renamings() {
-		again = true
 		for old, name := range names {
 			for _, s := range g.spots[n][old] {
 				text, ok := written(s.tok, name, s.quotes)
@@ -670,7 +668,6 @@ func (e *editor) goChanges() *Refusal {
 		}
 		list := g.lists[n]
 		if list == nil {
-			again = true
 			continue
 		}
 		src, code := e.contentOf(list.End.File)
@@ -686,11 +683,19 @@ func (e *editor) goChanges() *Refusal {
 		}
 		e.put(end.File, rowsAt(literalAt(end, src), src, rows))
 	}
-	if again {
+	if g.raised {
 		for file, list := range g.version {
 			e.put(file, list...)
 		}
-		e.notes[NoteTableIsRebuilt] = true
+		for _, name := range g.rebuilt {
+			e.notes[NoteTableIsRebuilt] = true
+			for _, t := range e.tables {
+				if lastName(t.Name) == name {
+					name = t.Name
+				}
+			}
+			e.rebuilt = append(e.rebuilt, name)
+		}
 	}
 	for file, list := range g.cuts {
 		e.put(file, list...)

@@ -16,6 +16,7 @@ import (
 // the version is another one, one gets its new fields out of a list, and one is
 // only made where there is none.
 var goStore = goFileOf(`import (
+	"database/sql"
 	"fmt"
 
 	_ "modernc.org/sqlite"
@@ -23,6 +24,23 @@ var goStore = goFileOf(`import (
 
 // Схема хранилища.
 const schemaVersion = 5 // версия
+
+type Store struct{ db *sql.DB }
+
+func Open(path string) error {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return (&Store{db: db}).open()
+}
+
+func (s *Store) has(table, column string) bool {
+	n := 0
+	_ = s.db.QueryRow("SELECT count(*) FROM pragma_table_xinfo(?) AS t WHERE t.name = ?", table, column).Scan(&n)
+	return n > 0
+}
 
 func (s *Store) open() error {
 	var v int
@@ -433,7 +451,7 @@ func TestGoEdit_NameThatNeedsQuotes(t *testing.T) {
 // The name of a field may be another thing in the same text.
 func TestGoEdit_RenamesOnlyTheField(t *testing.T) {
 	rename := Edit{Kind: EditRenameColumn, Table: "a", Column: "date", To: "day"}
-	const refs = "db.Exec(~CREATE TABLE q (date text PRIMARY KEY)~)\n\t\tdb.Exec(~"
+	const refs = "db.Exec(~DROP TABLE IF EXISTS q~)\n\t\tdb.Exec(~CREATE TABLE q (date text PRIMARY KEY)~)\n\t\tdb.Exec(~"
 	for was, now := range map[string]string{
 		"CREATE TABLE a (date date, x date)":                                                                            "CREATE TABLE a (day date, x date)",
 		"CREATE TABLE a (x text, date text REFERENCES q(date))":                                                         "CREATE TABLE a (x text, day text REFERENCES q(date))",
@@ -456,13 +474,13 @@ func TestGoEdit_RenamesOnlyTheField(t *testing.T) {
 	}
 	// What puts rows into the new table would stop it from being made.
 	for _, more := range []string{"INSERT INTO a (date) VALUES ('x')", "INSERT INTO a (date) SELECT date FROM q", "ALTER TABLE a ADD COLUMN x text CHECK (date > 1)"} {
-		src := goTable("~CREATE TABLE a (id integer, date text); CREATE TABLE q (date text); " + more + "~")
+		src := goTable("~CREATE TABLE a (id integer, date text); DROP TABLE IF EXISTS q; CREATE TABLE q (date text); " + more + "~")
 		if _, err := propose(t, files{"s/s.go": src}, rename); codeOf(err) != RefuseInUse {
 			t.Errorf("%s: %v", more, err)
 		}
 	}
 	// Views and triggers are told.
-	for _, more := range []string{"CREATE VIEW v AS SELECT date FROM a", "CREATE TRIGGER t AFTER INSERT ON a BEGIN DELETE FROM a WHERE date = ''; END"} {
+	for _, more := range []string{"DROP VIEW IF EXISTS v; CREATE VIEW v AS SELECT date FROM a", "CREATE TRIGGER t AFTER INSERT ON a BEGIN DELETE FROM a WHERE date = ''; END"} {
 		f := files{"s/s.go": goTable("~CREATE TABLE a (id integer, date text); " + more + "~")}
 		if p := proposed(t, f, rename); !strings.Contains(p.Files[0].After, more) || len(p.ByHand) == 0 {
 			t.Errorf("%s: by hand %s\n%s", more, leftOf(f, p), p.Files[0].After)
