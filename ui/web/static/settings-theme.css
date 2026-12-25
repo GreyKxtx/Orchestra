@@ -939,6 +939,7 @@ textarea.st-input {
 }
 
 .st-env-cover {
+  align-self: center;
   flex: 1;
   min-width: 0;
   color: var(--muted-foreground);
