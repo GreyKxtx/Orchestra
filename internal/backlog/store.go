@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -427,6 +428,9 @@ func (s *Store) scan(ctx context.Context, dir string) (folder, error) {
 		return folder{}, err
 	}
 	for i, e := range entries {
+		if isLeftover(e) {
+			continue
+		}
 		f.names = append(f.names, e.Name())
 		t, err := files[i], errs[i]
 		switch {
@@ -509,8 +513,6 @@ func readPatiently(ctx context.Context, path string, read func() ([]byte, error)
 	return nil, fmt.Errorf("%s cannot be read: %w", filepath.Base(path), err)
 }
 
-// readHead is fsutil.ReadInWorkspace with an end: the path, its links resolved,
-// must lead inside the project.
 func (s *Store) readHead(path string) ([]byte, error) {
 	root, err := filepath.Abs(s.root)
 	if err != nil {
@@ -519,6 +521,12 @@ func (s *Store) readHead(path string) ([]byte, error) {
 	if path, err = filepath.Abs(path); err != nil {
 		return nil, err
 	}
+	return readInside(root, path, MaxFile)
+}
+
+// readInside is fsutil.ReadInWorkspace with an end, limit and one byte more:
+// the path, its links resolved, must lead inside root. Both are full paths.
+func readInside(root, path string, limit int64) ([]byte, error) {
 	abs, _, err := fsutil.ResolveInWorkspace(root, path)
 	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
 		return nil, fsutil.ErrOutsideWorkspace // without the full path, which a client would show
@@ -531,7 +539,7 @@ func (s *Store) readHead(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, MaxFile+1))
+	return io.ReadAll(io.LimitReader(f, limit+1))
 }
 
 const (
@@ -596,6 +604,26 @@ func modeOf(path string) fs.FileMode {
 		return st.Mode().Perm()
 	}
 	return newMode
+}
+
+// leftoverRe is what a file is written into before it gets its name: by create
+// and by fsutil.AtomicWriteFile, or by the second for the first.
+var leftoverRe = regexp.MustCompile(`^(.+\.md)(?:\.tmp-[0-9]+){1,2}$`)
+
+func isLeftover(e fs.DirEntry) bool {
+	m := leftoverRe.FindStringSubmatch(e.Name())
+	return m != nil && e.Type().IsRegular() && idOfFile(m[1])+".md" == m[1]
+}
+
+// sweep removes what a write that was cut short has left in the folder. The
+// caller holds the lock, so nobody is writing now.
+func (s *Store) sweep(dir string) {
+	entries, _ := os.ReadDir(dir) // a folder that cannot be read is the caller's to report
+	for _, e := range entries {
+		if isLeftover(e) {
+			_ = os.Remove(filepath.Join(dir, e.Name())) // in use for a moment, it goes next time
+		}
+	}
 }
 
 // linkFile is a variable so that a test can be a disk without hard links.

@@ -386,8 +386,8 @@ func ourHeading(text string) (kind sectionKind, lang string, level int, ok bool)
 }
 
 // fencedLines tells which lines are code between fences, the fences included,
-// and whether the last fence was left open.
-func fencedLines(lines []line) (in []bool, open bool) {
+// and the last fence if it was left open.
+func fencedLines(lines []line) (in []bool, open string) {
 	in = make([]bool, len(lines))
 	fence := ""
 	for i, l := range lines {
@@ -403,7 +403,7 @@ func fencedLines(lines []line) (in []bool, open bool) {
 			fence = m[1]
 		}
 	}
-	return in, fence != ""
+	return in, fence
 }
 
 func (d *document) readBody() {
@@ -508,9 +508,14 @@ func (d *document) goesOn(at int) bool {
 	if strings.HasPrefix(text, ">") {
 		return false
 	}
-	// A rule, or the underline of a heading: nothing but signs of one kind.
+	return !isMarkdownRule(text)
+}
+
+// isMarkdownRule reports a rule, or the underline of a heading: nothing but
+// signs of one kind.
+func isMarkdownRule(text string) bool {
 	signs := strings.Join(strings.Fields(text), "")
-	return strings.Trim(signs, signs[:1]) != "" || !strings.Contains("*-_=", signs[:1])
+	return signs != "" && strings.Trim(signs, signs[:1]) == "" && strings.Contains("*-_=", signs[:1])
 }
 
 // listItem is the line at with all that hangs on it: the lines set in below and

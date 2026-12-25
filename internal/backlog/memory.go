@@ -122,6 +122,7 @@ func (s *Store) lock() (mem memory, dir string, unlock func(), err error) {
 	if dir, err = s.folder(); err != nil {
 		return mem, "", nil, err
 	}
+	s.sweep(dir)
 	return mem, dir, func() { unlockMemory(); unlockFolder() }, nil
 }
 

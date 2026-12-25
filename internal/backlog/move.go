@@ -151,8 +151,9 @@ func SuggestDir(root string) string {
 // Move takes the tasks to another folder and saves the choice in between: at
 // any moment they are all where the saved setting says. Foreign files stay.
 // A name that is taken in the new place is fs.ErrExist, before anything is
-// copied; an error of save leaves everything as it was. After ErrLeftBehind
-// the move is made.
+// copied. An error of save leaves everything as it was, unless the setting names
+// the new place all the same: then the move is made, and moved is not 0 beside
+// the error. After ErrLeftBehind the move is made too.
 //
 // save runs under the store's locks: it must not change tasks, and a List in it
 // waits its time out first. After it Options.Dir has to answer with the new
@@ -181,11 +182,21 @@ func (s *Store) Move(to string, save func() error) (moved int, err error) {
 		undo()
 		return 0, err
 	}
-	if err := save(); err != nil {
-		undo()
-		return 0, err
-	}
+	saveErr := save()
 	saved, err := s.folder()
+	if saveErr != nil {
+		// An error does not say that nothing was written, and the list is where
+		// the setting says. The copies go only when it still says the old place.
+		switch {
+		case len(files) == 0 || err == nil && saved != target:
+			undo()
+			return 0, saveErr
+		case err != nil:
+			return 0, fmt.Errorf("%w; the tasks are in both folders, because the setting cannot be read: %w", saveErr, err)
+		}
+		saveErr = fmt.Errorf("the tasks have moved and the setting is saved, but saving it gave an error: %w", saveErr)
+		return copied, errors.Join(s.removeOld(from, files), saveErr)
+	}
 	if err != nil {
 		// Which folder is the one now cannot be told, so both keep the tasks.
 		return copied, fmt.Errorf("%w, all of them: %w", ErrLeftBehind, err)
@@ -214,6 +225,7 @@ func (s *Store) toMove(from, target string) ([]file, error) {
 		p := f.problems[0]
 		return nil, fmt.Errorf("%w: %s cannot be moved (%s)", ErrInvalid, p.File, p.Why)
 	}
+	s.sweep(target)
 	entries, err := os.ReadDir(target)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
