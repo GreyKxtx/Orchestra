@@ -304,7 +304,8 @@ var (
 	reKeyBegin = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
 	reKeyEnd   = regexp.MustCompile(`-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
 	reKeyBody  = regexp.MustCompile(`[A-Za-z0-9+/=]{40}`)
-	reKeyLine  = regexp.MustCompile(`^(?:[A-Za-z0-9+/=]*|[A-Z][A-Za-z\-]+: .*)$`)
+	// The lines of a key can be joined by spaces; words are shorter.
+	reKeyLine  = regexp.MustCompile(`^(?:(?:[A-Za-z0-9+/]{40,} +)*[A-Za-z0-9+/=]*|[A-Z][A-Za-z\-]+: .*)$`)
 	reKeyBreak = regexp.MustCompile(`\\r\\n|\\n|\r?\n`)
 )
 

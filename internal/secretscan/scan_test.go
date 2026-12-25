@@ -517,6 +517,9 @@ func TestMask_ValueOnTheNextLine(t *testing.T) {
 		{"a.py", "password = os.environ.get('X', '') or '%s'"},
 		{"README.md", "    const token = process.env.X || '%s'"},
 		{"a.py", "d = {\n    'password':\n        '%s'}"},
+		{"", "{\"password\":\n \"%s\"}"},
+		{"a.md", "```json\n{\n  \"a\": 1, \"password\":\n    \"%s\"\n}\n```"},
+		{"a.md", "{\n  \"password\":\r\n    \"%s\",\n}"},
 	} {
 		text := strings.Replace(c.frame, "%s", word, 1)
 		if masked, hidden := Mask(c.path, text); masked != strings.Replace(c.frame, "%s", "‹скрыто:named›", 1) || hidden != 1 {
@@ -526,6 +529,42 @@ func TestMask_ValueOnTheNextLine(t *testing.T) {
 	for _, text := range []string{"password:\n  \"min_length\": 8\n", "token:\n  'a': 1\n"} {
 		if masked, _ := Mask("a.yaml", text); masked != text {
 			t.Errorf("%q became %q", text, masked)
+		}
+	}
+}
+
+// What is used when a variable is not set is a secret wherever it goes, and
+// not only behind a name of its own.
+func TestMask_FallbackThatIsPassedOn(t *testing.T) {
+	const word = "hunter2" + "hunter"
+	for _, c := range []struct{ path, frame string }{
+		{"a.js", "jwt.sign(payload, process.env.JWT_SECRET || \"%s\")"},
+		{"a.js", "return process.env.API_TOKEN || \"%s\";"},
+		{"a.ts", "app.use(session(process.env.SESSION_SECRET ?? '%s'))"},
+		{"a.ts", "const f = () => process.env.API_TOKEN || \"%s\""},
+		{"a.ts", "const c = make(a, process.env.API_TOKEN || \"%s\")"},
+		{"a.ts", "const t =\n  process.env.API_TOKEN || '%s'"},
+		{"a.ts", "const c = make<Client>(process.env.API_TOKEN || '%s')"},
+		{"a.js", "if (!a) return process.env.API_TOKEN || '%s'"},
+		{"a.js", "if (!a) connect(process.env.API_TOKEN || '%s')"},
+		{"a.js", "if (!jwt.verify(t, process.env.JWT_SECRET || '%s')) {"},
+		{"a.js", "if (verify(process.env.JWT_SECRET || '%s')) {"},
+		{"a.py", "return os.environ.get(\"API_TOKEN\") or \"%s\""},
+		{"a.py", "connect(os.getenv(\"DB_PASSWORD\") or \"%s\")"},
+		{"a.py", "if a: return os.getenv(\"API_TOKEN\") or \"%s\""},
+		{"a.rb", "return ENV['API_TOKEN'] || '%s'"},
+		{"a.rb", "connect(ENV[\"DB_PASSWORD\"] || \"%s\")"},
+		{"a.php", "return getenv('API_TOKEN') ?: '%s';"},
+		{"a.php", "connect($host, $_ENV['DB_PASSWORD'] ?? '%s');"},
+		{"a.php", "return $this->token ?: '%s';"},
+		{"a.kt", "return System.getenv(\"API_TOKEN\") ?: \"%s\""},
+		{"a.kt", "connect(System.getenv(\"DB_PASSWORD\") ?: \"%s\")"},
+		{"a.cs", "return Environment.GetEnvironmentVariable(\"API_TOKEN\") ?? \"%s\";"},
+		{"a.cs", "Connect(config[\"Password\"] ?? \"%s\");"},
+	} {
+		text := strings.Replace(c.frame, "%s", word, 1)
+		if masked, hidden := Mask(c.path, text); masked != strings.Replace(c.frame, "%s", "‹скрыто:named›", 1) || hidden != 1 {
+			t.Errorf("%s: %q, %d hidden", c.path, masked, hidden)
 		}
 	}
 }
@@ -621,6 +660,7 @@ func TestMask_PublicKeysStay(t *testing.T) {
 	lines := strings.Join(body, "\n")
 	for _, text := range []string{
 		"-----BEGIN CERTIFICATE-----\n" + lines + "\n-----END CERTIFICATE-----\n",
+		"-----BEGIN CERTIFICATE----- " + strings.Join(body, " ") + " " + body[0][:20] + "== -----END CERTIFICATE-----",
 		"-----BEGIN PUBLIC KEY-----\n" + lines + "\n-----END PUBLIC KEY-----\n",
 		"ca := \"-----BEGIN CERTIFICATE-----\\n" + strings.Join(body, "\\n") + "\\n-----END CERTIFICATE-----\"",
 		"ssh-ed25519 AAAAC3Nza" + noise(letters, 60, 5) + " me@host",
@@ -660,6 +700,7 @@ func TestMask_LongLinesTakeNoLongTime(t *testing.T) {
 		"key headers":      {"a.go", repeat("-----BEGIN PRIVATE KEY-----")},
 		"public headers":   {"a.go", repeat("-----BEGIN CERTIFICATE-----")},
 		"slashes":          {"a.go", repeat("a1/")},
+		"fallbacks":        {"a.js", repeat("f(a.token || 'b1',")},
 		"json":             {"a.json", repeat(`{"password":"p4ss","token":x,`)},
 	} {
 		began := time.Now()
@@ -690,6 +731,22 @@ func TestMask_WhatFollowsANameIsNoValue(t *testing.T) {
 		{"a.py", "if token or \"abc def\" in name:"},
 		{"a.js", "if (!token || 'x1y2' === y) {"},
 		{"a.js", "if (a === token || 'x1y2' === y) {"},
+		{"a.js", "if (token || 'x1y2') {"},
+		{"a.js", "} else if (a && process.env.API_TOKEN || 'x1y2') {"},
+		{"a.js", "while (!a.token || 'x1y2' in seen) {"},
+		{"a.js", "return token || 'x1y2' === y"},
+		{"a.js", "const ok = a.b !== this.token || 'x1y2'"},
+		{"a.js", "const ok = !process.env['API_TOKEN'] || 'x1y2'"},
+		{"a.py", "elif os.getenv(\"API_TOKEN\") or 'x1y2':"},
+		{"a.py", "return token or 'x1y2' in names"},
+		{"a.py", "return token or 'x1y2' not in names"},
+		{"a.py", "ok = not token or 'x1y2'"},
+		{"a.rb", "if ENV['API_TOKEN'] || 'x1y2'"},
+		{"a.php", "if ($this->token ?: 'x1y2') {"},
+		{"a.php", "return $a == $this->token || 'x1y2';"},
+		{"a.kt", "while (token ?: 'x1y2') {"},
+		{"a.cs", "if (a > b.Token || \"x1y2\" != c)"},
+		{"a.md", "Use your token || 'x1y2z3' here"},
 		{"a.json", `{"scripts": {"release": "npm publish --token=$NPM_TOKEN"}}`},
 		{"a.ini", "password = $DB_PASS"},
 		{"Jenkinsfile", `def token = "$TOKEN_X"`},

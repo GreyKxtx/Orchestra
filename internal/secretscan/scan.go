@@ -5,6 +5,7 @@
 // caller that sends text away must not promise that no secret is in it. Unless
 // the value has a known form or is a long random string, it does not see
 //   - a value handed to a call: Setenv("API_TOKEN", "v");
+//   - a second literal behind a fallback: token || "v" || "w" is hidden up to "v";
 //   - a value compared with: password == "v";
 //   - the text of an XML element: <password>v</password>;
 //   - a name and its value in fields of their own: {"name": "API_TOKEN", "value": "v"};
@@ -263,12 +264,16 @@ func languageOf(path string) language {
 // valueForm is how a name is followed by a value in quotes. The value may
 // stand on the next line where a line does not end what was begun. A colon
 // does not begin a value everywhere: in Python it opens a block, whose first
-// string is a comment, and in prose it ends a sentence.
-func (l language) valueForm() *regexp.Regexp {
+// string is a comment, and in prose it ends a sentence. before is the line up
+// to the end of the name.
+func (l language) valueForm(before string) *regexp.Regexp {
 	switch {
 	case l.name == "py" || l.name == "pyi":
 		return rePythonValue
 	case l.syntax == prose:
+		if rePairName.MatchString(before) {
+			return rePythonValue // JSON in a text
+		}
 		return reProseValue
 	case l.syntax == code || l.name == "json":
 		return reCodeValue
@@ -277,7 +282,9 @@ func (l language) valueForm() *regexp.Regexp {
 }
 
 // fallback finds the literal of token = given || "literal", and of
-// t = token || "literal"; before is the line up to the end of the name.
+// f(token || "literal"); before is the line up to the end of the name. What a
+// condition compares with is no secret. Code shows that it is one, in prose
+// the literal has to be given to something.
 func (l language) fallback(after, before string) []int {
 	form := reFallback
 	switch l.name {
@@ -292,10 +299,57 @@ func (l language) fallback(after, before string) []int {
 	if m == nil {
 		return nil
 	}
-	if m[2] < 0 && !reGiven.MatchString(before) {
-		return nil // a condition: if token || "x" === y
+	own := m[2] < 0 // the name itself is what may be empty
+	if l.syntax == prose {
+		if own && !reGiven.MatchString(before) {
+			return nil
+		}
+	} else if own && isCondition(before) || isCompared(after[m[1]:], after[m[6]:m[7]]) {
+		return nil
 	}
 	return append(m[:2:2], m[4:]...)
+}
+
+// isCondition says whether the name at the end of a line is a part of a
+// condition: !token, a === token, if (token. The argument of a call is not,
+// wherever the call stands, and neither is what follows the condition.
+func isCondition(before string) bool {
+	if reNegated.MatchString(before[max(0, len(before)-96):]) { // near by: it is asked for every name
+		return true
+	}
+	m := reIf.FindStringIndex(before)
+	if m == nil {
+		return false
+	}
+	head := before[m[1]:]
+	if reStatement.MatchString(head) {
+		return false
+	}
+	var calls []bool // of the parentheses that are open: does a call open them
+	for i := range len(head) {
+		switch head[i] {
+		case '(':
+			calls = append(calls, i > 0 && (isLetter(head[i-1]) || isDigit(head[i-1]) || strings.IndexByte("_>", head[i-1]) >= 0))
+		case ')':
+			if len(calls) > 0 {
+				calls = calls[:len(calls)-1]
+			}
+			if len(calls) == 0 && strings.HasPrefix(strings.TrimLeft(head, " \t"), "(") && reAfterIf.MatchString(head[i+1:]) && !reAndOr.MatchString(head[i+1:]) {
+				return false
+			}
+		}
+	}
+	if len(calls) > 0 && reGetter.MatchString(head) {
+		calls = calls[:len(calls)-1]
+	}
+	return len(calls) == 0 || !calls[len(calls)-1]
+}
+
+// isCompared says whether the literal at the start of text, which its quote
+// closes, is compared with something: "x" === y, "x" in names.
+func isCompared(text, quote string) bool {
+	end := strings.Index(text, quote)
+	return end >= 0 && reCompared.MatchString(text[end+len(quote):])
 }
 
 // references is what stands for a value from elsewhere between such quotes; 0
@@ -340,7 +394,19 @@ var (
 	reWordFallback = fallbackAfter(`\|\||\?\?|\?:|or\b`)
 	// What a line has before a name whose value goes to something.
 	reGiven = regexp.MustCompile("(?:(?:^|[^=!<>])=|:)[ \\t]*[\\w.$?(\\[\"'`| ]*$")
-	rePlus  = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
+	// What code has before a name that it only asks about.
+	reNegated = regexp.MustCompile("(?:!|[=!~<>]=|(?:^|[^=\\-])[<>][ \\t]|\\b(?:not|is|in|eq|ne)[ \\t])[ \\t]*\\(*(?:[\\w.$?@\\[\\]:\\-]|->|\\(\\))*(?:[\\[(][\"'`])?[\\w.\\-]*$")
+	reIf      = regexp.MustCompile(`^[ \t]*(?:\}[ \t]*)?(?:else[ \t]+)?(?:if|elif|elsif|elseif|unless|while|until)\b`)
+	// Behind these the condition is over.
+	reStatement = regexp.MustCompile(`\b(?:return|throw|yield|then|do)\b|[{;]|[^=!<>~]=(?:[^=~>]|$)`)
+	reAfterIf   = regexp.MustCompile(`^[ \t]*[\w$@]`)
+	reAndOr     = regexp.MustCompile(`^[ \t]*(?:and|or|is|in|not|eq|ne)\b`)
+	// getenv("name
+	reGetter   = regexp.MustCompile("\\([\"'`][\\w.\\-]*$")
+	reCompared = regexp.MustCompile(`^[ \t]*(?:\r?\n[ \t]*)?(?:[=!~]=|=~|<|>|(?:not[ \t]+)?in\b|!in\b|is\b|eq\b|ne\b)`)
+	// A name in quotes that begins a line or follows a bracket or a comma.
+	rePairName = regexp.MustCompile(`(?:^[ \t>]*|[{,][ \t]*)"[\w.\-]+$`)
+	rePlus     = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
 
 	reAssign    = regexp.MustCompile(`^["']?[ \t]*(?:=>|:=|\?=|[:=])[ \t]*`)
 	reLineStart = regexp.MustCompile(`^[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+)?["']?[^\s"'=#]*$`)
@@ -464,10 +530,10 @@ func (l *lineReader) before(text string, i int) string { return text[max(l.start
 // whatever is added to it. It says false when no quote follows, or when the
 // quote closes the string the name stands in: "token=" + t.
 func quotedValue(lang language, text string, i int, line *lineReader) ([]span, bool) {
-	after := text[i:min(len(text), i+256)]
-	m := lang.valueForm().FindStringSubmatchIndex(after)
+	after, before := text[i:min(len(text), i+256)], line.before(text, i)
+	m := lang.valueForm(before).FindStringSubmatchIndex(after)
 	if m == nil {
-		if m = lang.fallback(after, line.before(text, i)); m == nil {
+		if m = lang.fallback(after, before); m == nil {
 			return nil, false
 		}
 	}
