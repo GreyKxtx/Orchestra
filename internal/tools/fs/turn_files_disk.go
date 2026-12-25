@@ -16,8 +16,21 @@ import (
 )
 
 // turnHashMaxBytes is how much of the files that are too large to hold one
-// delete or rename of a folder reads to tell them apart.
-const turnHashMaxBytes int64 = 256 << 20
+// delete or rename of a folder reads to tell them apart. A variable so a test
+// can lower it.
+var turnHashMaxBytes int64 = 256 << 20
+
+// lookRoom is how much of a large file at key may be read: what is left of
+// hashRoom, which the files of one call share, or the whole limit when there is
+// none. A file the turn changed before has a limit of its own, because it is
+// compared with what the turn left there.
+func (t *turnFiles) lookRoom(key string, hashRoom *int64) *int64 {
+	if hashRoom == nil || t.knows(key) {
+		own := turnHashMaxBytes
+		return &own
+	}
+	return hashRoom
+}
 
 // fileState is what a path holds. The zero value is a file nothing is known of
 // but that it is not there.
@@ -61,7 +74,7 @@ func sameFile(a, b iofs.FileInfo) bool {
 
 // diskState reads what abs holds. A link is not followed: the file it leads to
 // has a name of its own. A text that is larger than room is hashed and not held;
-// hashRoom, when it is not nil, is how much may still be read for that.
+// hashRoom is how much may still be read for that.
 func diskState(abs string, room int64, hashRoom *int64) fileState {
 	info, err := os.Lstat(abs)
 	if errors.Is(err, iofs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || err == nil && info.IsDir() {
@@ -78,12 +91,10 @@ func diskState(abs string, room int64, hashRoom *int64) fileState {
 		}
 		return s
 	}
-	if hashRoom != nil {
-		if info.Size() > *hashRoom {
-			return s
-		}
-		*hashRoom -= info.Size()
+	if info.Size() > *hashRoom {
+		return s
 	}
+	*hashRoom -= info.Size()
 	s.hash = hashOf(abs)
 	return s
 }
@@ -158,9 +169,16 @@ func (o *Overlay) changingDisk(relSrc, relDst string) (tried func()) {
 			if f.from >= 0 {
 				moved = &files[f.from].now
 			}
-			if after := turn.lookAgain(f, moved, &hashRoom); !sameState(f.now, after) {
-				turn.files.change(f.noted, f.own, f.now, after, true)
+			after, staged := turn.lookAgain(f, moved, &hashRoom)
+			if sameState(f.now, after) {
+				continue
 			}
+			written := after
+			if staged {
+				// An edit that waits moved along: the disk has the text below it.
+				written = turn.onDisk(f, &hashRoom)
+			}
+			turn.files.change(f.noted, f.own, f.now, after, &written)
 		}
 	}
 }
@@ -169,35 +187,32 @@ func (o *Overlay) changingDisk(relSrc, relDst string) (tried func()) {
 func (o *Overlay) look(f touched, room int64, hashRoom *int64) fileState {
 	o.mu.RLock()
 	defer o.mu.RUnlock()
-	if s, ok := o.stagedStateLocked(f.key); ok {
-		return s
-	}
-	if o.files.knows(f.noted) {
-		hashRoom = nil // it is compared with what the turn left there
-	}
-	abs := filepath.Join(o.root, filepath.FromSlash(f.path))
-	file := fileAt(abs)
-	s := diskState(abs, room, hashRoom)
-	s.file = file
-	return s
+	return o.stateLocked(f.key, f.path, room, o.files.lookRoom(f.noted, hashRoom))
 }
 
-// lookAgain is look once it was tried. A file that is the one that was there, or
-// at the place it came from (moved), is not read again.
-func (o *Overlay) lookAgain(f touched, moved *fileState, hashRoom *int64) fileState {
+// onDisk is what the disk holds at f, whatever is staged over it.
+func (o *Overlay) onDisk(f touched, hashRoom *int64) fileState {
+	abs := filepath.Join(o.root, filepath.FromSlash(f.path))
+	return diskState(abs, o.files.room(), o.files.lookRoom(f.noted, hashRoom))
+}
+
+// lookAgain is look once it was tried; staged: the overlay said it, not the
+// disk. A file that is the one that was there, or at the place it came from
+// (moved), is not read again.
+func (o *Overlay) lookAgain(f touched, moved *fileState, hashRoom *int64) (after fileState, staged bool) {
 	o.mu.RLock()
-	_, staged := o.stagedStateLocked(f.key)
+	_, staged = o.stagedStateLocked(f.key)
 	o.mu.RUnlock()
 	if !staged {
 		file := fileAt(filepath.Join(o.root, filepath.FromSlash(f.path)))
 		switch {
 		case sameFile(f.now.file, file):
-			return f.now
+			return f.now, false
 		case moved != nil && sameFile(moved.file, file):
-			return *moved
+			return *moved, false
 		}
 	}
-	return o.look(f, o.files.room(), hashRoom)
+	return o.look(f, o.files.room(), hashRoom), staged
 }
 
 // filesUnder are the files at relSrc or below it, on disk and staged. Excluded
@@ -289,6 +304,6 @@ func (w *diskWrites) wrote(err error) {
 		}
 		now.onDisk = true
 		key, own := w.turn.ownPath(w.turn.Spelling(f.path))
-		w.turn.files.change(key, own, now, after, true)
+		w.turn.files.change(key, own, now, after, &after)
 	}
 }

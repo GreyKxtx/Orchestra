@@ -121,18 +121,68 @@ func TestTurnFiles_TheCountOfBytesHolds(t *testing.T) {
 	o.DropStaged("new.txt")
 	stage(t, o, "a.txt", "disk\n")
 	wantFiles(t, o, `d/b.txt: "disk b\n" > -`, `e/b.txt: - > "disk b\n"`)
+	wantCounted(t, o)
+	// Written, and written back.
+	commit(t, c, o, "a.txt", "other\n")
+	wantCounted(t, o)
+	commit(t, c, o, "a.txt", "disk\n")
+	wantCounted(t, o)
+	stage(t, o, "a.txt", "waits\n")
+	wantCounted(t, o)
+	o.DropStaged("a.txt")
+	wantCounted(t, o)
+	wantFiles(t, o, `d/b.txt: "disk b\n" > -`, `e/b.txt: - > "disk b\n"`)
+}
+
+// wantCounted compares the bytes the turn holds with those it counts.
+func wantCounted(t *testing.T, o *Overlay) {
+	t.Helper()
 	var held int64
 	for _, f := range o.files.byKey {
 		held += int64(len(f.before.text) + len(f.after.text))
-		if f.same() && f.after.text != "" {
+		if f.written != nil && (!f.after.held || f.written.text != f.after.text) {
+			held += int64(len(f.written.text))
+		}
+		if f.same() && (f.after.text != "" || f.written != nil && f.written.text != "") {
 			t.Errorf("%s is back as it was and is held twice", f.path)
 		}
 	}
 	if held != o.files.bytes {
 		t.Errorf("%d bytes are held, %d are counted", held, o.files.bytes)
 	}
-	o.ClearStaged()
-	o.StopFiles()
+}
+
+// A folder that is deleted in the overlay alone is read no further than the
+// limit, like one that is deleted on the disk.
+func TestTurnFiles_AStagedDeleteReadsNoMoreThanTheLimit(t *testing.T) {
+	lowerTurnLimits(t, 10, 1000)
+	was := turnHashMaxBytes
+	turnHashMaxBytes = 250
+	t.Cleanup(func() { turnHashMaxBytes = was })
+	disk := map[string]string{}
+	for i := range 5 {
+		disk[fmt.Sprintf("d/%d.txt", i)] = strings.Repeat("x", 100)
+	}
+	for name, onDisk := range map[string]bool{"in the overlay": false, "on the disk": true} {
+		t.Run(name, func(t *testing.T) {
+			c, o, _ := recorded(t, disk)
+			o.SetCommitsToDisk(onDisk)
+			o.SetAppliesAtEnd(!onDisk)
+			if _, err := c.Delete(context.Background(), FSDeleteRequest{Path: "d", Recursive: true}); err != nil {
+				t.Fatal(err)
+			}
+			wantFiles(t, o, "d/0.txt: ? > -", "d/1.txt: ? > -", "d/2.txt: ? > -", "d/3.txt: ? > -", "d/4.txt: ? > -")
+			read := 0
+			for _, f := range o.files.byKey {
+				if f.before.hash != "" {
+					read++
+				}
+			}
+			if read != 2 {
+				t.Errorf("%d files of 100 bytes were read, want the 2 that fit in 250", read)
+			}
+		})
+	}
 }
 
 func TestTurnFiles_NamesThatDifferByCaseAreOneFile(t *testing.T) {

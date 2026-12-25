@@ -150,11 +150,12 @@ func (o *Overlay) Commit() ([]string, error) {
 		parent.mergeLocked(key, sf, o.base[key])
 		paths = append(paths, sf.path)
 	}
+	hashRoom := turnHashMaxBytes
 	for key, r := range o.removed {
 		if _, ok := parent.base[key]; !ok && parent.parent != nil {
 			parent.base[key] = o.base[key]
 		}
-		parent.removeLocked(key, r)
+		parent.removeLocked(key, r, &hashRoom)
 		paths = append(paths, r.path)
 	}
 	parent.removedDirs = append(parent.removedDirs, o.removedDirs...)

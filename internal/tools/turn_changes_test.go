@@ -499,6 +499,18 @@ func TestTurnChanges_ADiscardedEditIsNone(t *testing.T) {
 	b.want(`a.txt: "disk\n" > "written\n"`)
 }
 
+// The person throws away an edit whose file the turn had renamed: the disk has
+// the renamed file with the text below the edit, and that is what the turn left.
+func TestTurnChanges_ADiscardedEditOfARenamedFile(t *testing.T) {
+	b := newTurnBench(t, previews, map[string]string{"b.txt": "disk b\n"})
+	b.write("b.txt", "waits\n")
+	b.next(true)
+	b.move("b.txt", "c.txt")
+	b.want(`b.txt: "waits\n" > -`, `c.txt: - > "waits\n"`)
+	b.turn.DropStaged([]string{"c.txt"})
+	b.want(`b.txt: "waits\n" > -`, `c.txt: - > "disk b\n"`)
+}
+
 // What a preview's command wrote in the shadow is the turn's edit, against the
 // version the command found. What stays in the shadow is none.
 func TestTurnChanges_ACommandsEditsFromTheShadow(t *testing.T) {
@@ -664,7 +676,7 @@ func TestTurnChanges_EveryWritingToolIsCovered(t *testing.T) {
 		"lesson_promote":       {none: ownRecords},
 		"playbook_promote":     {none: ownRecords},
 		"update_working_state": {none: ownRecords},
-		"contract_freeze":      {none: ownRecords},
+		"contract_freeze":      {none: ownRecords + "; the linter it may start tells the turn itself (spectralLint in internal/agent)"},
 
 		"question":    {none: talks},
 		"plan_exit":   {none: talks},

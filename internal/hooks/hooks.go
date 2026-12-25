@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/diskrun"
 	"github.com/orchestra/orchestra/internal/subproc"
-	"github.com/orchestra/orchestra/internal/tools"
 )
 
 // Runner executes tool-call and lifecycle hooks as subprocesses.
@@ -176,7 +176,7 @@ func (r *Runner) run(ctx context.Context, spec config.HookSpec, eventName, subje
 	cmd.Stderr = &stderr
 
 	// It runs in the workspace itself, in a preview too.
-	tools.TurnFrom(ctx).CommandOnDisk()
+	diskrun.Ran(ctx)
 	if err := subproc.NewTree(cmd).Run(); err != nil {
 		msg := err.Error()
 		if s := strings.TrimSpace(stderr.String()); s != "" {

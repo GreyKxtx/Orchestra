@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/diskrun"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/ops"
@@ -66,7 +67,8 @@ func WithTurn(ctx context.Context, t *Turn) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return fs.WithOverlay(context.WithValue(ctx, turnKey{}, t), t.overlay)
+	ctx = diskrun.WithMark(context.WithValue(ctx, turnKey{}, t), t.CommandOnDisk)
+	return fs.WithOverlay(ctx, t.overlay)
 }
 
 // TurnFrom returns the turn ctx runs in, or nil.

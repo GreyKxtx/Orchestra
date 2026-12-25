@@ -76,6 +76,9 @@ type turnFile struct {
 	// there. Discarding the edit that is staged on top leaves this.
 	written *fileState
 	// shared: somebody else wrote to the file between two changes of the turn.
+	// Two tasks of the turn that delete or rename in one folder at the same time
+	// count as somebody else to each other: each looks at the files before and
+	// after its own work, and the other's falls in between.
 	shared bool
 }
 
@@ -198,8 +201,9 @@ func (t *turnFiles) isExcluded(key string) bool {
 func parentKey(key string) string { return key[:max(strings.LastIndexByte(key, '/'), 0)] }
 
 // change notes that the turn made after of now, which is what the file held a
-// moment ago. disk: it did so on the disk, not in the overlay.
-func (t *turnFiles) change(key, path string, now, after fileState, disk bool) {
+// moment ago. written is what the disk holds of the turn's now, nil when it
+// did not write there.
+func (t *turnFiles) change(key, path string, now, after fileState, written *fileState) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.on || strings.HasPrefix(key, ".orchestra/") {
@@ -217,7 +221,7 @@ func (t *turnFiles) change(key, path string, now, after fileState, disk bool) {
 	case !sameState(f.after, now):
 		f.shared = true
 	}
-	t.setLocked(f, after, disk)
+	t.setLocked(f, after, written)
 }
 
 func (t *turnFiles) addLocked(key, path string, before fileState) *turnFile {
@@ -234,18 +238,20 @@ func (t *turnFiles) addLocked(key, path string, before fileState) *turnFile {
 	return f
 }
 
-// setLocked notes what the turn left in f. A text that is not told of is not
-// kept: of a file that is back as it was, or whose former text is not known.
-func (t *turnFiles) setLocked(f *turnFile, after fileState, disk bool) {
+// setLocked notes what the turn left in f, and on the disk when written is not
+// nil. A text that is not told of is not kept: of a file that is back as it was,
+// or whose former text is not known.
+func (t *turnFiles) setLocked(f *turnFile, after fileState, written *fileState) {
 	t.bytes -= f.cost()
 	f.after = after
-	if disk {
-		f.written = &after
+	if written != nil {
+		f.written = written
 	}
 	if f.shared {
 		f.before.drop()
 	}
-	if f.written != nil && (!f.before.held || t.bytes+f.cost() > turnFilesMaxBytes) {
+	if f.written != nil && f.written.exists &&
+		(!f.before.held || sameState(*f.written, f.before) || t.bytes+f.cost() > turnFilesMaxBytes) {
 		w := *f.written
 		w.drop()
 		f.written = &w
@@ -279,30 +285,35 @@ func (o *Overlay) ownPath(path string) (key, own string) {
 
 // noteLocked notes that the file now holds after. The caller holds o.mu and has
 // not changed o yet. from is the hash of the version the change was made to when
-// that may not be the one of this moment (stageChange).
-func (o *Overlay) noteLocked(key, path string, after fileState, from *string) {
+// that may not be the one of this moment (stageChange). hashRoom is as in
+// lookRoom.
+func (o *Overlay) noteLocked(key, path string, after fileState, from *string, hashRoom *int64) {
 	if !o.files.running() {
 		return
 	}
-	now := o.stateLocked(key, path)
+	noted, own := o.ownPath(path)
+	now := o.stateLocked(key, path, o.files.room(), o.files.lookRoom(noted, hashRoom))
 	if from != nil && *from != now.hash {
 		now = fileState{exists: *from != ""}
 	}
-	noted, own := o.ownPath(path)
-	o.files.change(noted, own, now, after, false)
+	o.files.change(noted, own, now, after, nil)
 }
 
 func (o *Overlay) noteStagedLocked(key, path, content, hash string, from *string) {
-	o.noteLocked(key, path, textState(content, hash), from)
+	o.noteLocked(key, path, textState(content, hash), from, nil)
 }
 
 // stateLocked is what the turn sees at path: staged, or on disk. The caller
 // holds o.mu, for reading at least.
-func (o *Overlay) stateLocked(key, path string) fileState {
+func (o *Overlay) stateLocked(key, path string, room int64, hashRoom *int64) fileState {
 	if s, ok := o.stagedStateLocked(key); ok {
 		return s
 	}
-	return diskState(filepath.Join(o.root, filepath.FromSlash(path)), o.files.room(), nil)
+	abs := filepath.Join(o.root, filepath.FromSlash(path))
+	file := fileAt(abs)
+	s := diskState(abs, room, hashRoom)
+	s.file = file
+	return s
 }
 
 // stagedStateLocked is what the overlay itself says of the file.
@@ -339,10 +350,7 @@ func (t *turnFiles) landed(key string, written fileState) {
 	if f == nil {
 		return
 	}
-	t.bytes -= f.cost()
-	f.written = &written
-	t.bytes += f.cost()
-	t.setLocked(f, f.after, false)
+	t.setLocked(f, f.after, &written)
 }
 
 // DropStaged unstages a file whose edit the person threw away. It is nowhere
@@ -370,7 +378,7 @@ func (t *turnFiles) dropped(key string) {
 
 func (t *turnFiles) droppedLocked(key string, f *turnFile) {
 	if f.written != nil {
-		t.setLocked(f, *f.written, false)
+		t.setLocked(f, *f.written, nil)
 		return
 	}
 	t.bytes -= f.cost()
@@ -396,11 +404,11 @@ func (o *Overlay) noteResumedLocked(f StagedSnapshot, after fileState, disk bool
 	if err != nil || !o.files.running() {
 		return
 	}
-	before := diskState(abs, o.files.room(), nil)
+	key, own := o.ownPath(f.Path)
+	before := diskState(abs, o.files.room(), o.files.lookRoom(key, nil))
 	if f.Waited || f.Rewritten || before.exists == f.IsNew || before.hash != f.DiskHash {
 		before = fileState{exists: f.Waited || !f.IsNew}
 	}
-	key, own := o.ownPath(f.Path)
 	if strings.HasPrefix(key, ".orchestra/") {
 		return
 	}
@@ -411,7 +419,11 @@ func (o *Overlay) noteResumedLocked(f StagedSnapshot, after fileState, disk bool
 	if noted == nil {
 		noted = t.addLocked(key, own, before)
 	}
-	t.setLocked(noted, after, disk)
+	var written *fileState
+	if disk {
+		written = &after
+	}
+	t.setLocked(noted, after, written)
 }
 
 // rewrittenLocked reports a staged file of the turn whose former text its

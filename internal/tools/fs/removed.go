@@ -138,8 +138,8 @@ func (o *Overlay) hideRemoved(files []FSFileMeta) []FSFileMeta {
 	return kept
 }
 
-// remove deletes a file in this overlay's view.
-func (o *Overlay) remove(relSlash string) {
+// remove deletes a file in this overlay's view. hashRoom is as in lookRoom.
+func (o *Overlay) remove(relSlash string, hashRoom *int64) {
 	relSlash = o.Spelling(relSlash)
 	r := removal{path: relSlash}
 	if info, err := os.Lstat(filepath.Join(o.root, filepath.FromSlash(relSlash))); err == nil {
@@ -152,13 +152,13 @@ func (o *Overlay) remove(relSlash string) {
 	if o.parent != nil && !owned {
 		o.base[key] = o.parent.currentHash(relSlash)
 	}
-	o.removeLocked(key, r)
+	o.removeLocked(key, r, hashRoom)
 }
 
 // removeLocked takes the file out of this overlay, and records the deletion
 // when something below still has the file. The caller has set the layer's base.
-func (o *Overlay) removeLocked(key string, r removal) {
-	o.noteLocked(key, r.path, noFile, nil)
+func (o *Overlay) removeLocked(key string, r removal, hashRoom *int64) {
+	o.noteLocked(key, r.path, noFile, nil, hashRoom)
 	delete(o.staged, key)
 	below := r.onDisk
 	if !below && o.parent != nil {
@@ -259,8 +259,9 @@ func (c *Client) deleteStaged(ctx context.Context, abs, relSlash string, recursi
 		return protocol.NewError(protocol.ExecFailed, "delete failed: "+relSlash+" is a directory that is not empty — pass recursive to delete what is in it",
 			map[string]any{"path": relSlash, "recursive": recursive})
 	}
+	hashRoom := turnHashMaxBytes
 	for _, rel := range t.files {
-		c.Overlay.remove(rel)
+		c.Overlay.remove(rel, &hashRoom)
 		if c.Hooks.OnDidClose != nil {
 			c.Hooks.OnDidClose(ctx, rel)
 		}
@@ -304,9 +305,10 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 		}
 		moves = append(moves, move{rel, to, content})
 	}
+	hashRoom := turnHashMaxBytes
 	for _, m := range moves {
 		c.Overlay.stageMoved(m.from, m.to, m.content)
-		c.Overlay.remove(m.from)
+		c.Overlay.remove(m.from, &hashRoom)
 		if c.Hooks.OnDidClose != nil {
 			c.Hooks.OnDidClose(ctx, m.from)
 		}
