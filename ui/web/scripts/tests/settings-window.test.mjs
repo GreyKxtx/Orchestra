@@ -754,7 +754,7 @@ test("a server's variables are covered until asked for, and saved exactly as the
   assert.equal(row.querySelectorAll("textarea").length, 0);
   assert.doesNotMatch(w.row("server:gh").textContent, /planted-token/);
   const save = () => (w.row("server:gh").querySelector('[data-act="upsertMCP"]').click(), w.last("upsertMCP").env);
-  assert.equal(save(), "API_TOKEN=planted-token-value\nPLAIN=a=b c", "covered is how it looks, not what is saved");
+  assert.deepEqual(save(), env, "covered is how it looks, not what is saved");
   w.settle("upsertMCP", true);
   row.querySelector("[data-env-show]").click();
   assert.deepEqual([value(0).type, value(1).type], ["text", "password"], "one value at a time");
@@ -766,7 +766,7 @@ test("a server's variables are covered until asked for, and saved exactly as the
   w.type(inputs()[5], "1");
   row.querySelector("[data-env-remove]").click();
   w.send(state({ mcp: { servers: [{ name: "gh", command: ["npx"], env, status: "running" }] } }));
-  assert.equal(save(), "PLAIN=a=b c\nNEW=1");
+  assert.deepEqual(save(), { PLAIN: "a=b c", NEW: "1" });
 });
 
 // ---- the window and the page around it --------------------------------------
@@ -995,7 +995,7 @@ test("removing a variable leaves the focus where a held key presses nothing", ()
     assert.equal(row.querySelectorAll("[data-env-name]").length, left);
   }
   w.row("server:gh").querySelector('[data-act="upsertMCP"]').click();
-  assert.equal(w.last("upsertMCP").env, "");
+  assert.deepEqual(w.last("upsertMCP").env, {});
 });
 
 test("a skill of the person's own is not said to belong to the project", () => {
@@ -1074,4 +1074,112 @@ test("a provider the window does not know leaves it at the section", () => {
   early.send(host());
   early.send(state({ providerCatalog: { providers: [...PROVIDERS, { key: "nobody", name: "Late" }], activeProvider: "p" } }));
   assert.equal(early.row("provider:nobody").querySelector(".st-item-head").getAttribute("aria-expanded"), "false");
+});
+
+// ---- defaults, variables of several lines, what stays put --------------------
+
+test("the default tier is picked among the tiers the config has", () => {
+  const w = filled();
+  const offered = () => w.field("orchDefaultTier").querySelectorAll("option").map((o) => o.value);
+  const orchestra = (over) => state({ orchestra: { ...state().orchestra, ...over } });
+  assert.deepEqual(offered(), ["lead", "complex", "focused", "micro"], "all four when it has none");
+  w.send(orchestra({ tiers: ["complex", "focused"] }));
+  assert.deepEqual(offered(), ["complex", "focused"]);
+  assert.equal(w.field("orchDefaultTier").value, "focused");
+  // One the config does not have is not shown as if it were picked.
+  w.send(orchestra({ tiers: ["complex"], defaultTier: "focused" }));
+  assert.deepEqual(offered(), ["", "complex"]);
+  assert.equal(w.field("orchDefaultTier").value, "");
+});
+
+const PEM = "-----BEGIN KEY-----\nSECRETBODY\n-----END KEY-----";
+const AWKWARD = { PEM, SPACED: "  a b  ", EQUALS: "k=v==", EMPTY: "" };
+const withEnv = (env) => state({ mcp: { servers: [{ name: "gh", command: ["npx"], env, status: "running" }] } });
+
+test("a value of several lines is covered, counted, and goes back as it came", () => {
+  const w = filled();
+  w.send(withEnv(AWKWARD));
+  w.open("server:gh");
+  const row = w.row("mcpEnv:gh");
+  const names = () => row.querySelectorAll("[data-env-name]").map((i) => i.value);
+  assert.deepEqual(names(), ["PEM", "SPACED", "EQUALS", "EMPTY"]);
+  const onScreen = () => row.textContent + row.querySelectorAll("input, textarea").filter((i) => i.type !== "password" && !i.hidden).map((i) => i.value).join(" ");
+  assert.doesNotMatch(onScreen(), /SECRETBODY/);
+  assert.match(row.textContent, /3 lines/);
+  const save = () => (w.row("server:gh").querySelector('[data-act="upsertMCP"]').click(), w.last("upsertMCP").env);
+  assert.deepEqual(save(), AWKWARD);
+  w.settle("upsertMCP", true);
+  // A switch of a tool, or another row, leaves it alone.
+  w.type(row.querySelectorAll("[data-env-value]")[1], "changed");
+  assert.deepEqual(save(), { ...AWKWARD, SPACED: "changed" });
+  w.settle("upsertMCP", true);
+  w.send(withEnv(AWKWARD));
+  // Shown, it is edited where lines can be.
+  const show = row.querySelectorAll("[data-env-show]")[0];
+  show.click();
+  const area = row.querySelector("textarea");
+  assert.equal(area.value, PEM);
+  assert.equal(area.hidden, false);
+  w.type(area, PEM + "\nmore");
+  show.click();
+  assert.equal(area.hidden, true);
+  assert.doesNotMatch(onScreen(), /SECRETBODY/);
+  assert.match(row.textContent, /4 lines/);
+  assert.equal(save().PEM, PEM + "\nmore");
+});
+
+test("variables reach the core as they are, from the page and from the editor's text", async () => {
+  const s = await inChat();
+  const sent = async (env) => {
+    s.b.postFromFrame("settings-frame", { type: "upsertMCP", name: "gh", command: "npx", env, rid: 1 });
+    await s.answer();
+    return plain([...s.b.sent].reverse().find((m) => m.method === "mcp.upsert").params.server.env);
+  };
+  assert.deepEqual(await sent(AWKWARD), AWKWARD);
+  assert.deepEqual(await sent("A=1\nB=x=y"), { A: "1", B: "x=y" });
+});
+
+test("a check that did not happen is not coloured as one that passed", () => {
+  const w = filled();
+  w.open("q");
+  w.row("provider:q").querySelector('[data-act="refreshModels"]').click();
+  w.send({ type: "providerCatalog", probeKey: "q", catalog: { providers: PROVIDERS, activeProvider: "p", activeModel: "old" } });
+  w.settle("refreshModels", true);
+  const line = w.row("provider:q").querySelector(".st-actions").nextElementSibling;
+  assert.match(line.textContent, /credentials/i);
+  assert.equal(line.classList.contains("st-ok"), false, line.className);
+});
+
+test("checking a server keeps a tool switch that was not saved", () => {
+  const w = filled();
+  w.open("server:gh");
+  const box = () => w.row("server:gh").querySelector('[data-tool="read_issue"]');
+  w.change(box(), false);
+  w.row("server:gh").querySelector('[data-act="testMCP"]').click();
+  w.send({ type: "mcpTestResult", result: { name: "gh", ok: true, tools: ["read_issue", "close_issue"], elapsed: "1s" } });
+  assert.equal(box().checked, false);
+});
+
+test("the focus stays on a section link when a state arrives", () => {
+  const w = filled();
+  w.one('[data-go="index"]').click();
+  const link = w.all("[data-sect]")[1];
+  link.focus();
+  w.send(state());
+  w.send(host());
+  assert.ok(w.document.activeElement === w.all("[data-sect]")[1], "the focus fell off");
+  assert.equal(w.document.activeElement.textContent, link.textContent);
+});
+
+test("a row's tag says what a page's head says", () => {
+  const w = loadWindow();
+  w.send(state({ skills: [{ name: "mine", origin: "user" }, { name: "theirs", origin: "project" }] }));
+  w.send(host());
+  // The project is named after its rows were drawn.
+  w.send({ type: "workspace", name: "shop", path: "/shop" });
+  const tag = (name) => w.row("skill:" + name).querySelector(".st-scope").textContent;
+  assert.deepEqual(["mine", "theirs"].map(tag), ["All projects", "shop"]);
+  w.open("server:gh");
+  assert.equal(w.row("mcpEnv:gh").querySelector(".st-scope").textContent, "shop");
+  assert.equal(headScope(w, "appearance"), "All projects");
 });

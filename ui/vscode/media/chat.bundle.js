@@ -1074,7 +1074,6 @@
       // The web client's settings window.
       "st.search": "Search settings",
       "st.search_none": "Nothing found for “{q}”",
-      "st.scope.app": "App",
       "st.scope.all": "All projects",
       "st.scope.project": "Project",
       "st.saving": "Saving…",
@@ -1127,6 +1126,7 @@
       "st.mcp.env_name": "Variable name",
       "st.mcp.env_value": "Variable value",
       "st.mcp.env_add": "Add a variable",
+      "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_remove": "Remove",
       "st.index.graph": "Code graph",
       "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
@@ -2189,7 +2189,6 @@
       // The web client's settings window.
       "st.search": "Найти настройку",
       "st.search_none": "По запросу «{q}» ничего не найдено",
-      "st.scope.app": "Приложение",
       "st.scope.all": "Для всех проектов",
       "st.scope.project": "Проект",
       "st.saving": "Сохраняю…",
@@ -2242,6 +2241,7 @@
       "st.mcp.env_name": "Имя переменной",
       "st.mcp.env_value": "Значение переменной",
       "st.mcp.env_add": "Добавить переменную",
+      "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_remove": "Убрать",
       "st.index.graph": "Граф кода",
       "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",

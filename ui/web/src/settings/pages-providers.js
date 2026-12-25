@@ -107,14 +107,16 @@
       // What the server said to the check: the core asks it before it answers.
       const checked = (keyKept) => {
         const cur = now();
+        const answered = !cur.models_error && Boolean(cur.ready || cur.model_count > 0);
         const found = cur.models_error
           ? i18n("st.prov.check_failed", { detail: cur.models_error })
-          : cur.ready || cur.model_count > 0
+          : answered
             ? i18n("st.prov.check_ok", { n: cur.model_count || (cur.models || []).length })
+            // Nothing was asked: there is not enough to ask with.
             : i18n("set.models.configure_first");
         // Only a key makes the check keep anything.
         const unsaved = !keyKept && st.drafts.has("apiBase:" + key);
-        stSay(actions.status, found + (unsaved ? " " + i18n("st.prov.not_saved_yet") : ""), cur.models_error ? "error" : "ok");
+        stSay(actions.status, found + (unsaved ? " " + i18n("st.prov.not_saved_yet") : ""), cur.models_error ? "error" : answered ? "ok" : "");
       };
       const actions = stActions(body);
       const test = stButton(i18n("st.prov.test"), () => {

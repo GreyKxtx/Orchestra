@@ -62,6 +62,11 @@ function commandIn(v) {
 
 /** @param {unknown} v NAME=value lines @returns {Record<string, string> | undefined} */
 function envIn(v) {
+  // An object is the variables as they are: nothing is trimmed or split.
+  if (v && typeof v === "object") {
+    const entries = Object.entries(v).filter(([name]) => name.trim());
+    return entries.length > 0 ? Object.fromEntries(entries.map(([name, value]) => [name, String(value)])) : undefined;
+  }
   /** @type {Record<string, string>} */
   const env = {};
   for (const line of String(v ?? "").split(/\r?\n/)) {

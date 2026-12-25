@@ -1074,7 +1074,6 @@
       // The web client's settings window.
       "st.search": "Search settings",
       "st.search_none": "Nothing found for “{q}”",
-      "st.scope.app": "App",
       "st.scope.all": "All projects",
       "st.scope.project": "Project",
       "st.saving": "Saving…",
@@ -1127,6 +1126,7 @@
       "st.mcp.env_name": "Variable name",
       "st.mcp.env_value": "Variable value",
       "st.mcp.env_add": "Add a variable",
+      "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_remove": "Remove",
       "st.index.graph": "Code graph",
       "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
@@ -2189,7 +2189,6 @@
       // The web client's settings window.
       "st.search": "Найти настройку",
       "st.search_none": "По запросу «{q}» ничего не найдено",
-      "st.scope.app": "Приложение",
       "st.scope.all": "Для всех проектов",
       "st.scope.project": "Проект",
       "st.saving": "Сохраняю…",
@@ -2242,6 +2241,7 @@
       "st.mcp.env_name": "Имя переменной",
       "st.mcp.env_value": "Значение переменной",
       "st.mcp.env_add": "Добавить переменную",
+      "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_remove": "Убрать",
       "st.index.graph": "Граф кода",
       "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
@@ -4688,6 +4688,7 @@
             models: listOf(o.models).filter((m) => typeof m === "string"),
           })),
           defaultTier: String(r.default_tier || "focused"),
+          tiers: listOf(r.tiers).map(String),
           maxWorkerRetries: typeof r.max_worker_retries === "number" ? r.max_worker_retries : 3,
           workerVerifyEnabled: r.worker_verify_enabled !== false,
           maxWorkerVerifyRetries: typeof r.max_worker_verify_retries === "number" ? r.max_worker_verify_retries : 1,
@@ -4767,6 +4768,11 @@
 
   /** @param {unknown} v NAME=value lines @returns {Record<string, string> | undefined} */
   function envIn(v) {
+    // An object is the variables as they are: nothing is trimmed or split.
+    if (v && typeof v === "object") {
+      const entries = Object.entries(v).filter(([name]) => name.trim());
+      return entries.length > 0 ? Object.fromEntries(entries.map(([name, value]) => [name, String(value)])) : undefined;
+    }
     /** @type {Record<string, string>} */
     const env = {};
     for (const line of String(v ?? "").split(/\r?\n/)) {
@@ -16747,7 +16753,6 @@
   const railSettingsModal = document.getElementById("rail-settings-modal");
   const railSettingsCloseBtn = document.getElementById("rail-settings-close");
 
-  /** @param {boolean} open */
   /** Tab must not walk out of the window into what it covers. */
   function behindSettings(inert) {
     for (const id of ["project-rail", "rail-resizer", "app", "start-screen"]) {
@@ -16756,6 +16761,7 @@
     }
   }
 
+  /** @param {boolean} open @param {string=} section */
   function showRailSettings(open, section) {
     if (railSettingsModal) railSettingsModal.hidden = !open;
     if (railSettingsBtn && railSettingsBtn.setAttribute) {

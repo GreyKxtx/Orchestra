@@ -195,38 +195,47 @@
 
   /** When every row of a page belongs to one place, its head says it for them. */
   function stScopeOf(page) {
-    const found = new Set(Array.from(page.box.querySelectorAll(".st-scope"), (t) => t.getAttribute("data-scope")));
+    const tags = Array.from(page.box.querySelectorAll(".st-scope"));
+    // The project may have been named since its rows were drawn.
+    for (const t of tags) t.textContent = stScopeWord(t.getAttribute("data-scope"));
+    const found = new Set(tags.map((t) => t.getAttribute("data-scope")));
     const one = found.size === 1 ? [...found][0] : page.scope === "app" ? "app" : "";
     page.box.classList.toggle("st-one-scope", Boolean(one));
     const away = page.scope !== "app" && !st.host.project;
-    page.said.textContent = !one || away ? "" : one === "app" ? i18n("st.scope.all") : st.workspace.name || i18n("st.scope.project");
+    page.said.textContent = !one || away ? "" : stScopeWord(one);
   }
 
-  /** The titled sections of the open page, under it in the menu. */
+  /**
+   * The titled sections of the open page, under it in the menu. A list that
+   * still says the same is left alone, with the focus that may be on it.
+   */
   function stSections() {
     const nav = stNode("st-nav");
     const old = nav.querySelector(".st-sects");
-    const at = old ? Array.from(old.children).indexOf(document.activeElement) : -1;
-    if (old) old.remove();
     const page = st.pages.find((p) => p.id === st.current);
     const item = page && page.body && nav.querySelector(`[data-go="${page.id}"]`);
-    if (!item) return;
-    const titles = Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen);
-    if (titles.length < 2) return;
+    const titles = item ? Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen) : [];
+    const sig = titles.length < 2 ? "" : JSON.stringify([page.id, titles.map((t) => t.textContent)]);
+    if (old && old.getAttribute("data-sig") === sig) return;
+    const at = old ? Array.from(old.children).indexOf(document.activeElement) : -1;
+    if (old) old.remove();
+    if (!sig) return;
     const list = stEl("div", "st-sects");
-    for (const title of titles) {
-      const b = stEl("button", "st-nav-item", title.textContent);
+    list.setAttribute("data-sig", sig);
+    titles.forEach((_, i) => {
+      const b = stEl("button", "st-nav-item", titles[i].textContent);
       b.type = "button";
       b.setAttribute("data-sect", "");
       b.addEventListener("click", () => {
+        const title = Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen)[i];
+        if (!title) return;
         title.setAttribute("tabindex", "-1");
         title.scrollIntoView({ block: "start" });
         title.focus();
       });
       list.appendChild(b);
-    }
-    const siblings = Array.from(item.parentNode.children);
-    item.parentNode.insertBefore(list, siblings[siblings.indexOf(item) + 1] || null);
+    });
+    item.parentNode.appendChild(list);
     if (at >= 0 && list.children[at]) list.children[at].focus();
   }
 
@@ -254,6 +263,8 @@
           g.pages,
           (p) => p.id,
           (p) => {
+            // The button, and room under it for the page's sections.
+            const entry = stEl("div", "st-nav-entry");
             const b = stEl("button", "st-nav-item");
             b.type = "button";
             b.setAttribute("data-go", p.id);
@@ -264,9 +275,11 @@
               stSearch("");
               stOpen(p.id);
             });
-            return b;
+            entry.appendChild(b);
+            return entry;
           },
-          (b, p) => {
+          (entry, p) => {
+            const b = entry.children[0];
             b.children[1].textContent = i18n(p.title);
             b.title = i18n(p.title);
             b.setAttribute("aria-current", p.id === st.current ? "page" : "false");

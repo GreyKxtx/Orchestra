@@ -58,9 +58,12 @@
     return card;
   }
 
+  /** What a setting belongs to: every project, or the one that is open. */
+  const stScopeWord = (scope) => (scope === "app" ? i18n("st.scope.all") : st.workspace.name || i18n("st.scope.project"));
+
   /** What a row belongs to; a page of one kind says it at its head instead. */
   function stScope(scope = "project") {
-    const tag = stEl("span", "st-scope", i18n("st.scope." + scope));
+    const tag = stEl("span", "st-scope", stScopeWord(scope));
     tag.setAttribute("data-scope", scope);
     return tag;
   }

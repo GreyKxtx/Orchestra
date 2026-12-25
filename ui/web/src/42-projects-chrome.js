@@ -380,7 +380,6 @@
   const railSettingsModal = document.getElementById("rail-settings-modal");
   const railSettingsCloseBtn = document.getElementById("rail-settings-close");
 
-  /** @param {boolean} open */
   /** Tab must not walk out of the window into what it covers. */
   function behindSettings(inert) {
     for (const id of ["project-rail", "rail-resizer", "app", "start-screen"]) {
@@ -389,6 +388,7 @@
     }
   }
 
+  /** @param {boolean} open @param {string=} section */
   function showRailSettings(open, section) {
     if (railSettingsModal) railSettingsModal.hidden = !open;
     if (railSettingsBtn && railSettingsBtn.setAttribute) {

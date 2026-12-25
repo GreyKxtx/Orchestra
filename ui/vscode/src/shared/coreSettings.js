@@ -235,6 +235,7 @@ function coreSettings(request) {
           models: listOf(o.models).filter((m) => typeof m === "string"),
         })),
         defaultTier: String(r.default_tier || "focused"),
+        tiers: listOf(r.tiers).map(String),
         maxWorkerRetries: typeof r.max_worker_retries === "number" ? r.max_worker_retries : 3,
         workerVerifyEnabled: r.worker_verify_enabled !== false,
         maxWorkerVerifyRetries: typeof r.max_worker_verify_retries === "number" ? r.max_worker_verify_retries : 1,

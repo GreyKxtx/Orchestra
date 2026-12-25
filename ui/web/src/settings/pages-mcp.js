@@ -8,35 +8,45 @@
   const stCommandLine = (command) =>
     (command || []).map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
 
-  const stEnvText = (env) =>
-    typeof env === "string" ? env : Object.keys(env || {}).map((k) => `${k}=${env[k]}`).join("\n");
+  /** NAME=value lines, as the catalogue and an older core write them. */
+  const stEnvLines = (lines) =>
+    Object.fromEntries(
+      lines
+        .filter((line) => line.trim())
+        .map((line) => {
+          const eq = line.indexOf("=");
+          return eq < 0 ? [line, ""] : [line.slice(0, eq), line.slice(eq + 1)];
+        })
+    );
+
+  /** The variables as the editor holds them: one text a draft can be kept in. */
+  const stEnvText = (env) => JSON.stringify(typeof env === "string" ? stEnvLines(env.split("\n")) : env || {});
 
   /**
-   * NAME=value lines as a row each, the value covered until it is asked for. It
-   * reads and writes the text a text area would, so what is saved is what the
-   * config has, not what is on screen. `changed` is told of a removed row,
-   * which no typing announces.
+   * The variables as a row each, the value covered until it is asked for. A
+   * value that was not typed over goes back exactly as it came, whatever a
+   * field would make of it; one of several lines is edited in a text area.
+   * `changed` is told of a removed row, which no typing announces.
    * @param {() => void} changed
    */
   function stEnvEditor(changed) {
     const node = stEl("div", "st-env");
     const rows = stEl("div", "st-env-rows");
-    const parse = (text) =>
-      String(text)
-        .split("\n")
-        .filter((line) => line.trim())
-        .map((line) => {
-          const eq = line.indexOf("=");
-          return eq < 0 ? [line, ""] : [line.slice(0, eq), line.slice(eq + 1)];
-        });
-    const join = (pairs) => pairs.filter(([n, v]) => n || v).map(([n, v]) => n + "=" + v).join("\n");
-    const read = () => join(Array.from(rows.children).map((r) => [r.stName.value, r.stValue.value]));
+    const valueOf = (row) => (row.stRaw === null ? row.stValue.value : row.stRaw);
+    const read = () =>
+      JSON.stringify(
+        Object.fromEntries(
+          Array.from(rows.children)
+            .map((row) => [row.stRaw === null || row.stTyped ? row.stName.value : row.stKey, valueOf(row)])
+            .filter(([name, value]) => name || value)
+        )
+      );
 
     function line(name, value) {
       const row = stEl("div", "st-env-row");
-      const field = (type, text, attr, label) => {
-        const input = stEl("input", "st-input st-mono");
-        input.type = type;
+      const field = (tag, type, text, attr, label) => {
+        const input = stEl(tag, "st-input st-mono");
+        if (type) input.type = type;
         input.value = text;
         input.autocomplete = "off";
         input.spellcheck = false;
@@ -44,11 +54,37 @@
         input.setAttribute("aria-label", label);
         return input;
       };
-      row.stName = field("text", name, "data-env-name", i18n("st.mcp.env_name"));
-      row.stValue = field("password", value, "data-env-value", i18n("st.mcp.env_value"));
+      const lines = () => String(valueOf(row)).split("\n").length;
+      const several = String(value).includes("\n");
+      row.stKey = name;
+      row.stTyped = false;
+      row.stRaw = value;
+      row.stName = field("input", "text", name, "data-env-name", i18n("st.mcp.env_name"));
+      row.stName.addEventListener("input", () => (row.stTyped = true));
+      row.stValue = several
+        ? field("textarea", "", value, "data-env-value", i18n("st.mcp.env_value"))
+        : field("input", "password", value, "data-env-value", i18n("st.mcp.env_value"));
+      row.stValue.addEventListener("input", () => (row.stRaw = null));
+      // Several lines have no covered field of their own: a line stands for them.
+      let cover = null;
+      const count = () => (cover.textContent = "•••••• · " + i18n("st.mcp.env_lines", { n: lines() }));
+      if (several) {
+        row.stValue.rows = 4;
+        row.stValue.hidden = true;
+        cover = stEl("span", "st-env-cover");
+        count();
+      }
       const show = stButton(i18n("set.prov.show"), () => {
-        const covered = row.stValue.type === "password";
-        row.stValue.type = covered ? "text" : "password";
+        let covered;
+        if (cover) {
+          covered = row.stValue.hidden;
+          row.stValue.hidden = !covered;
+          cover.hidden = covered;
+          count();
+        } else {
+          covered = row.stValue.type === "password";
+          row.stValue.type = covered ? "text" : "password";
+        }
         show.textContent = i18n(covered ? "set.prov.hide" : "set.prov.show");
       }, "quiet");
       show.setAttribute("data-env-show", "");
@@ -61,7 +97,9 @@
         (rows.children[at] || rows.children[at - 1] || line("", "")).stName.focus();
       }, "quiet");
       remove.setAttribute("data-env-remove", "");
-      row.append(row.stName, row.stValue, show, remove);
+      row.append(row.stName, row.stValue);
+      if (cover) row.append(cover);
+      row.append(show, remove);
       rows.appendChild(row);
       return row;
     }
@@ -72,13 +110,15 @@
     Object.defineProperty(node, "value", {
       get: read,
       set: (text) => {
-        const pairs = parse(text);
-        if (join(pairs) === read()) return;
+        if (text === read()) return;
         rows.textContent = "";
-        for (const [name, value] of pairs) line(name, value);
+        for (const [name, value] of Object.entries(JSON.parse(text || "{}"))) line(name, String(value));
       },
     });
-    node.focus = () => (rows.children[0] ? rows.children[0].stValue : add).focus();
+    node.focus = () => {
+      const first = rows.children[0];
+      (first ? (first.stValue.hidden ? first.stName : first.stValue) : add).focus();
+    };
     return node;
   }
 
@@ -143,11 +183,13 @@
       const moved = stMoved(list);
       saved = allowed.slice();
       known = Boolean((found && found.length) || (s.tools && s.tools.length));
-      list.textContent = "";
+      // The switches stand while the server is asked: one moved and not saved
+      // is read from them when its answer comes.
       if (asked) {
         note.textContent = i18n("set.mcp.loading_tools");
         return;
       }
+      list.textContent = "";
       note.textContent = names.length
         ? i18n(names.length === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n: names.length })
         : i18n(s.disabled ? "set.mcp.turn_on" : "set.mcp.no_tools");
@@ -175,7 +217,7 @@
     const payload = () => ({
       name: (st.fields.get("mcpName:" + id).control.value || "").trim(),
       command: command.input.value,
-      env: env.input.value,
+      env: JSON.parse(env.input.value),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
 

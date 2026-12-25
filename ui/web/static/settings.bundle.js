@@ -1072,7 +1072,6 @@
       // The web client's settings window.
       "st.search": "Search settings",
       "st.search_none": "Nothing found for “{q}”",
-      "st.scope.app": "App",
       "st.scope.all": "All projects",
       "st.scope.project": "Project",
       "st.saving": "Saving…",
@@ -1125,6 +1124,7 @@
       "st.mcp.env_name": "Variable name",
       "st.mcp.env_value": "Variable value",
       "st.mcp.env_add": "Add a variable",
+      "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_remove": "Remove",
       "st.index.graph": "Code graph",
       "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
@@ -2187,7 +2187,6 @@
       // The web client's settings window.
       "st.search": "Найти настройку",
       "st.search_none": "По запросу «{q}» ничего не найдено",
-      "st.scope.app": "Приложение",
       "st.scope.all": "Для всех проектов",
       "st.scope.project": "Проект",
       "st.saving": "Сохраняю…",
@@ -2240,6 +2239,7 @@
       "st.mcp.env_name": "Имя переменной",
       "st.mcp.env_value": "Значение переменной",
       "st.mcp.env_add": "Добавить переменную",
+      "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_remove": "Убрать",
       "st.index.graph": "Граф кода",
       "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
@@ -3046,9 +3046,12 @@
     return card;
   }
 
+  /** What a setting belongs to: every project, or the one that is open. */
+  const stScopeWord = (scope) => (scope === "app" ? i18n("st.scope.all") : st.workspace.name || i18n("st.scope.project"));
+
   /** What a row belongs to; a page of one kind says it at its head instead. */
   function stScope(scope = "project") {
-    const tag = stEl("span", "st-scope", i18n("st.scope." + scope));
+    const tag = stEl("span", "st-scope", stScopeWord(scope));
     tag.setAttribute("data-scope", scope);
     return tag;
   }
@@ -3521,38 +3524,47 @@
 
   /** When every row of a page belongs to one place, its head says it for them. */
   function stScopeOf(page) {
-    const found = new Set(Array.from(page.box.querySelectorAll(".st-scope"), (t) => t.getAttribute("data-scope")));
+    const tags = Array.from(page.box.querySelectorAll(".st-scope"));
+    // The project may have been named since its rows were drawn.
+    for (const t of tags) t.textContent = stScopeWord(t.getAttribute("data-scope"));
+    const found = new Set(tags.map((t) => t.getAttribute("data-scope")));
     const one = found.size === 1 ? [...found][0] : page.scope === "app" ? "app" : "";
     page.box.classList.toggle("st-one-scope", Boolean(one));
     const away = page.scope !== "app" && !st.host.project;
-    page.said.textContent = !one || away ? "" : one === "app" ? i18n("st.scope.all") : st.workspace.name || i18n("st.scope.project");
+    page.said.textContent = !one || away ? "" : stScopeWord(one);
   }
 
-  /** The titled sections of the open page, under it in the menu. */
+  /**
+   * The titled sections of the open page, under it in the menu. A list that
+   * still says the same is left alone, with the focus that may be on it.
+   */
   function stSections() {
     const nav = stNode("st-nav");
     const old = nav.querySelector(".st-sects");
-    const at = old ? Array.from(old.children).indexOf(document.activeElement) : -1;
-    if (old) old.remove();
     const page = st.pages.find((p) => p.id === st.current);
     const item = page && page.body && nav.querySelector(`[data-go="${page.id}"]`);
-    if (!item) return;
-    const titles = Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen);
-    if (titles.length < 2) return;
+    const titles = item ? Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen) : [];
+    const sig = titles.length < 2 ? "" : JSON.stringify([page.id, titles.map((t) => t.textContent)]);
+    if (old && old.getAttribute("data-sig") === sig) return;
+    const at = old ? Array.from(old.children).indexOf(document.activeElement) : -1;
+    if (old) old.remove();
+    if (!sig) return;
     const list = stEl("div", "st-sects");
-    for (const title of titles) {
-      const b = stEl("button", "st-nav-item", title.textContent);
+    list.setAttribute("data-sig", sig);
+    titles.forEach((_, i) => {
+      const b = stEl("button", "st-nav-item", titles[i].textContent);
       b.type = "button";
       b.setAttribute("data-sect", "");
       b.addEventListener("click", () => {
+        const title = Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen)[i];
+        if (!title) return;
         title.setAttribute("tabindex", "-1");
         title.scrollIntoView({ block: "start" });
         title.focus();
       });
       list.appendChild(b);
-    }
-    const siblings = Array.from(item.parentNode.children);
-    item.parentNode.insertBefore(list, siblings[siblings.indexOf(item) + 1] || null);
+    });
+    item.parentNode.appendChild(list);
     if (at >= 0 && list.children[at]) list.children[at].focus();
   }
 
@@ -3580,6 +3592,8 @@
           g.pages,
           (p) => p.id,
           (p) => {
+            // The button, and room under it for the page's sections.
+            const entry = stEl("div", "st-nav-entry");
             const b = stEl("button", "st-nav-item");
             b.type = "button";
             b.setAttribute("data-go", p.id);
@@ -3590,9 +3604,11 @@
               stSearch("");
               stOpen(p.id);
             });
-            return b;
+            entry.appendChild(b);
+            return entry;
           },
-          (b, p) => {
+          (entry, p) => {
+            const b = entry.children[0];
             b.children[1].textContent = i18n(p.title);
             b.title = i18n(p.title);
             b.setAttribute("aria-current", p.id === st.current ? "page" : "false");
@@ -4318,7 +4334,7 @@
       const root = (st.state && st.state.workspaceRoot) || ".";
       st.drafts.set("mcpName:+new", e.name || e.id || "");
       st.drafts.set("mcpCommand:+new", String(e.command || "").replace(/\$\{workspaceRoot\}/g, root));
-      st.drafts.set("mcpEnv:+new", (e.env || []).join("\n"));
+      st.drafts.set("mcpEnv:+new", stEnvText((e.env || []).join("\n")));
     }
 
     function install(e) {
@@ -4333,7 +4349,7 @@
         return;
       }
       const command = st.drafts.get("mcpCommand:+new");
-      const env = st.drafts.get("mcpEnv:+new");
+      const env = JSON.parse(st.drafts.get("mcpEnv:+new") || "{}");
       stForgetServer("+new");
       stSend(
         { type: "upsertMCP", name, command, env, allowed_tools: "", call_timeout_s: 0, disabled: false },
@@ -4399,35 +4415,45 @@
   const stCommandLine = (command) =>
     (command || []).map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
 
-  const stEnvText = (env) =>
-    typeof env === "string" ? env : Object.keys(env || {}).map((k) => `${k}=${env[k]}`).join("\n");
+  /** NAME=value lines, as the catalogue and an older core write them. */
+  const stEnvLines = (lines) =>
+    Object.fromEntries(
+      lines
+        .filter((line) => line.trim())
+        .map((line) => {
+          const eq = line.indexOf("=");
+          return eq < 0 ? [line, ""] : [line.slice(0, eq), line.slice(eq + 1)];
+        })
+    );
+
+  /** The variables as the editor holds them: one text a draft can be kept in. */
+  const stEnvText = (env) => JSON.stringify(typeof env === "string" ? stEnvLines(env.split("\n")) : env || {});
 
   /**
-   * NAME=value lines as a row each, the value covered until it is asked for. It
-   * reads and writes the text a text area would, so what is saved is what the
-   * config has, not what is on screen. `changed` is told of a removed row,
-   * which no typing announces.
+   * The variables as a row each, the value covered until it is asked for. A
+   * value that was not typed over goes back exactly as it came, whatever a
+   * field would make of it; one of several lines is edited in a text area.
+   * `changed` is told of a removed row, which no typing announces.
    * @param {() => void} changed
    */
   function stEnvEditor(changed) {
     const node = stEl("div", "st-env");
     const rows = stEl("div", "st-env-rows");
-    const parse = (text) =>
-      String(text)
-        .split("\n")
-        .filter((line) => line.trim())
-        .map((line) => {
-          const eq = line.indexOf("=");
-          return eq < 0 ? [line, ""] : [line.slice(0, eq), line.slice(eq + 1)];
-        });
-    const join = (pairs) => pairs.filter(([n, v]) => n || v).map(([n, v]) => n + "=" + v).join("\n");
-    const read = () => join(Array.from(rows.children).map((r) => [r.stName.value, r.stValue.value]));
+    const valueOf = (row) => (row.stRaw === null ? row.stValue.value : row.stRaw);
+    const read = () =>
+      JSON.stringify(
+        Object.fromEntries(
+          Array.from(rows.children)
+            .map((row) => [row.stRaw === null || row.stTyped ? row.stName.value : row.stKey, valueOf(row)])
+            .filter(([name, value]) => name || value)
+        )
+      );
 
     function line(name, value) {
       const row = stEl("div", "st-env-row");
-      const field = (type, text, attr, label) => {
-        const input = stEl("input", "st-input st-mono");
-        input.type = type;
+      const field = (tag, type, text, attr, label) => {
+        const input = stEl(tag, "st-input st-mono");
+        if (type) input.type = type;
         input.value = text;
         input.autocomplete = "off";
         input.spellcheck = false;
@@ -4435,11 +4461,37 @@
         input.setAttribute("aria-label", label);
         return input;
       };
-      row.stName = field("text", name, "data-env-name", i18n("st.mcp.env_name"));
-      row.stValue = field("password", value, "data-env-value", i18n("st.mcp.env_value"));
+      const lines = () => String(valueOf(row)).split("\n").length;
+      const several = String(value).includes("\n");
+      row.stKey = name;
+      row.stTyped = false;
+      row.stRaw = value;
+      row.stName = field("input", "text", name, "data-env-name", i18n("st.mcp.env_name"));
+      row.stName.addEventListener("input", () => (row.stTyped = true));
+      row.stValue = several
+        ? field("textarea", "", value, "data-env-value", i18n("st.mcp.env_value"))
+        : field("input", "password", value, "data-env-value", i18n("st.mcp.env_value"));
+      row.stValue.addEventListener("input", () => (row.stRaw = null));
+      // Several lines have no covered field of their own: a line stands for them.
+      let cover = null;
+      const count = () => (cover.textContent = "•••••• · " + i18n("st.mcp.env_lines", { n: lines() }));
+      if (several) {
+        row.stValue.rows = 4;
+        row.stValue.hidden = true;
+        cover = stEl("span", "st-env-cover");
+        count();
+      }
       const show = stButton(i18n("set.prov.show"), () => {
-        const covered = row.stValue.type === "password";
-        row.stValue.type = covered ? "text" : "password";
+        let covered;
+        if (cover) {
+          covered = row.stValue.hidden;
+          row.stValue.hidden = !covered;
+          cover.hidden = covered;
+          count();
+        } else {
+          covered = row.stValue.type === "password";
+          row.stValue.type = covered ? "text" : "password";
+        }
         show.textContent = i18n(covered ? "set.prov.hide" : "set.prov.show");
       }, "quiet");
       show.setAttribute("data-env-show", "");
@@ -4452,7 +4504,9 @@
         (rows.children[at] || rows.children[at - 1] || line("", "")).stName.focus();
       }, "quiet");
       remove.setAttribute("data-env-remove", "");
-      row.append(row.stName, row.stValue, show, remove);
+      row.append(row.stName, row.stValue);
+      if (cover) row.append(cover);
+      row.append(show, remove);
       rows.appendChild(row);
       return row;
     }
@@ -4463,13 +4517,15 @@
     Object.defineProperty(node, "value", {
       get: read,
       set: (text) => {
-        const pairs = parse(text);
-        if (join(pairs) === read()) return;
+        if (text === read()) return;
         rows.textContent = "";
-        for (const [name, value] of pairs) line(name, value);
+        for (const [name, value] of Object.entries(JSON.parse(text || "{}"))) line(name, String(value));
       },
     });
-    node.focus = () => (rows.children[0] ? rows.children[0].stValue : add).focus();
+    node.focus = () => {
+      const first = rows.children[0];
+      (first ? (first.stValue.hidden ? first.stName : first.stValue) : add).focus();
+    };
     return node;
   }
 
@@ -4534,11 +4590,13 @@
       const moved = stMoved(list);
       saved = allowed.slice();
       known = Boolean((found && found.length) || (s.tools && s.tools.length));
-      list.textContent = "";
+      // The switches stand while the server is asked: one moved and not saved
+      // is read from them when its answer comes.
       if (asked) {
         note.textContent = i18n("set.mcp.loading_tools");
         return;
       }
+      list.textContent = "";
       note.textContent = names.length
         ? i18n(names.length === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n: names.length })
         : i18n(s.disabled ? "set.mcp.turn_on" : "set.mcp.no_tools");
@@ -4566,7 +4624,7 @@
     const payload = () => ({
       name: (st.fields.get("mcpName:" + id).control.value || "").trim(),
       command: command.input.value,
-      env: env.input.value,
+      env: JSON.parse(env.input.value),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
 
@@ -4836,14 +4894,16 @@
       // What the server said to the check: the core asks it before it answers.
       const checked = (keyKept) => {
         const cur = now();
+        const answered = !cur.models_error && Boolean(cur.ready || cur.model_count > 0);
         const found = cur.models_error
           ? i18n("st.prov.check_failed", { detail: cur.models_error })
-          : cur.ready || cur.model_count > 0
+          : answered
             ? i18n("st.prov.check_ok", { n: cur.model_count || (cur.models || []).length })
+            // Nothing was asked: there is not enough to ask with.
             : i18n("set.models.configure_first");
         // Only a key makes the check keep anything.
         const unsaved = !keyKept && st.drafts.has("apiBase:" + key);
-        stSay(actions.status, found + (unsaved ? " " + i18n("st.prov.not_saved_yet") : ""), cur.models_error ? "error" : "ok");
+        stSay(actions.status, found + (unsaved ? " " + i18n("st.prov.not_saved_yet") : ""), cur.models_error ? "error" : answered ? "ok" : "");
       };
       const actions = stActions(body);
       const test = stButton(i18n("st.prov.test"), () => {
@@ -5187,6 +5247,9 @@
     return node;
   }
 
+  /** The worker tiers by name, with the level each stands for. */
+  const ST_WORKER_TIERS = { lead: "lead · L4", complex: "complex · L3", focused: "focused · L3", micro: "micro · L1" };
+
   const rolesPage = {
     id: "roles",
     category: "models",
@@ -5229,9 +5292,16 @@
         read: () => o().maxWorkerRetries ?? "", save: (v) => save("maxWorkerRetries")(Number(v)) });
       stSetting(knobs, { key: "orchMaxVerifyRetries", name: i18n("set.orch.max_verify_retries"), type: "number", min: 1,
         read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => save("maxWorkerVerifyRetries")(Number(v)) });
-      stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
-        options: [["complex", "complex · L3"], ["focused", "focused · L3"], ["micro", "micro · L1"]],
-        read: () => o().defaultTier || "focused", save: save("defaultTier") });
+      // Only a tier the config has can be its default: all four when it has none.
+      const tiers = () => (o().tiers && o().tiers.length ? o().tiers : Object.keys(ST_WORKER_TIERS));
+      const picked = () => o().defaultTier || "focused";
+      const tier = stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
+        read: () => (tiers().includes(picked()) ? picked() : ""), save: save("defaultTier") });
+      const offer = () =>
+        stOptions(tier.input, [
+          ...(tiers().includes(picked()) ? [] : [["", "—"]]),
+          ...tiers().map((name) => [name, ST_WORKER_TIERS[name] || name]),
+        ]);
 
       stRolesSent = null;
       stRolesSettled = false;
@@ -5245,6 +5315,7 @@
         }
         stKeyed(roles, stRoles(), (r) => r.key, (r) => stRoleRow(roles, r), (node, r) => node.stRefresh(r));
         stOptions(select, stProviderChoices());
+        offer();
         const used = [...new Set(stRoles().map((r) => r.provider || ""))];
         if (document.activeElement !== select && used.length === 1) select.value = used[0];
       };

@@ -50,7 +50,7 @@
       const root = (st.state && st.state.workspaceRoot) || ".";
       st.drafts.set("mcpName:+new", e.name || e.id || "");
       st.drafts.set("mcpCommand:+new", String(e.command || "").replace(/\$\{workspaceRoot\}/g, root));
-      st.drafts.set("mcpEnv:+new", (e.env || []).join("\n"));
+      st.drafts.set("mcpEnv:+new", stEnvText((e.env || []).join("\n")));
     }
 
     function install(e) {
@@ -65,7 +65,7 @@
         return;
       }
       const command = st.drafts.get("mcpCommand:+new");
-      const env = st.drafts.get("mcpEnv:+new");
+      const env = JSON.parse(st.drafts.get("mcpEnv:+new") || "{}");
       stForgetServer("+new");
       stSend(
         { type: "upsertMCP", name, command, env, allowed_tools: "", call_timeout_s: 0, disabled: false },

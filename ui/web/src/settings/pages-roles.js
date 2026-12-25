@@ -192,6 +192,9 @@
     return node;
   }
 
+  /** The worker tiers by name, with the level each stands for. */
+  const ST_WORKER_TIERS = { lead: "lead · L4", complex: "complex · L3", focused: "focused · L3", micro: "micro · L1" };
+
   const rolesPage = {
     id: "roles",
     category: "models",
@@ -234,9 +237,16 @@
         read: () => o().maxWorkerRetries ?? "", save: (v) => save("maxWorkerRetries")(Number(v)) });
       stSetting(knobs, { key: "orchMaxVerifyRetries", name: i18n("set.orch.max_verify_retries"), type: "number", min: 1,
         read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => save("maxWorkerVerifyRetries")(Number(v)) });
-      stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
-        options: [["complex", "complex · L3"], ["focused", "focused · L3"], ["micro", "micro · L1"]],
-        read: () => o().defaultTier || "focused", save: save("defaultTier") });
+      // Only a tier the config has can be its default: all four when it has none.
+      const tiers = () => (o().tiers && o().tiers.length ? o().tiers : Object.keys(ST_WORKER_TIERS));
+      const picked = () => o().defaultTier || "focused";
+      const tier = stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
+        read: () => (tiers().includes(picked()) ? picked() : ""), save: save("defaultTier") });
+      const offer = () =>
+        stOptions(tier.input, [
+          ...(tiers().includes(picked()) ? [] : [["", "—"]]),
+          ...tiers().map((name) => [name, ST_WORKER_TIERS[name] || name]),
+        ]);
 
       stRolesSent = null;
       stRolesSettled = false;
@@ -250,6 +260,7 @@
         }
         stKeyed(roles, stRoles(), (r) => r.key, (r) => stRoleRow(roles, r), (node, r) => node.stRefresh(r));
         stOptions(select, stProviderChoices());
+        offer();
         const used = [...new Set(stRoles().map((r) => r.provider || ""))];
         if (document.activeElement !== select && used.length === 1) select.value = used[0];
       };
