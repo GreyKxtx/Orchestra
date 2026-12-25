@@ -796,6 +796,9 @@ type Agent struct {
 	// contextPressureWarned is set after emitting a soft approaching-threshold
 	// notice once this Run (avoid per-step spam).
 	contextPressureWarned bool
+	// compactionStuckAt is what a summary could have replaced when one did not
+	// converge or did not come; 0 when the last one did.
+	compactionStuckAt int
 
 	// working is the rule-based ledger for the current Run (token economy).
 	working *working.State

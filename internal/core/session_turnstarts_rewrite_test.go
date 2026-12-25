@@ -108,10 +108,12 @@ func seedPriorTurn(t *testing.T, c *Core, root, sid string, atoms int, atomSize 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Tool results: a summary has something to replace only in a history with
+	// more of them than compaction keeps word for word.
 	hist := make([]llm.Message, 0, atoms)
 	for i := 0; i < atoms; i++ {
 		hist = append(hist, llm.Message{
-			Role:    llm.RoleAssistant,
+			Role:    llm.RoleTool,
 			Content: strings.Repeat("x", atomSize),
 		})
 	}

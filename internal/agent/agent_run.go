@@ -138,6 +138,7 @@ func (a *Agent) beginTurn(ctx context.Context, userQuery string) {
 	a.finalsWhileTasksRun = 0
 	a.llmInfraErr = nil
 	a.contextPressureWarned = false
+	a.compactionStuckAt = 0
 	a.runCtx = ctx
 	a.tools.ResetDeptLessonBudget(ctx)
 	a.initWorkingState(userQuery)
@@ -269,7 +270,7 @@ func (l *turnLoop) prepareHistory(history []llm.Message) ([]llm.Message, error) 
 		if warnPct < 50 {
 			warnPct = a.opts.CompactThresholdPct * 3 / 4
 		}
-		if warnPct > 0 && warnPct < a.opts.CompactThresholdPct && a.contextTight(l.userQuery, history, warnPct, true) {
+		if warnPct > 0 && warnPct < a.opts.CompactThresholdPct && a.warnOfContext(l.userQuery, history, warnPct) {
 			a.contextPressureWarned = true
 			l.recoverable("CONTEXT_PRESSURE")
 		}
@@ -323,9 +324,21 @@ func (l *turnLoop) compact(history []llm.Message) ([]llm.Message, error) {
 	}
 	force := a.opts.ForceCompactOnce
 	a.opts.ForceCompactOnce = false
-	need := force || a.contextTight(l.userQuery, history, a.opts.CompactThresholdPct, false)
-	if !need || historyBytes(history) == 0 {
+	if historyBytes(history) == 0 {
 		return history, nil
+	}
+	gain := a.shortenable(l.userQuery, history)
+	if !force {
+		pct := a.opts.CompactThresholdPct
+		switch {
+		case !a.worthAsking(gain, a.measuredTight(history, pct)):
+			if historyBytes(history) > a.opts.MaxPromptBytes {
+				history = l.truncate(history)
+			}
+			return history, nil
+		case !a.contextTight(history, pct):
+			return history, nil
+		}
 	}
 	if a.llmInfraErr != nil {
 		return history, a.llmInfraErr
@@ -338,16 +351,19 @@ func (l *turnLoop) compact(history []llm.Message) ([]llm.Message, error) {
 			return history, compactErr
 		}
 		a.logf("compaction failed (non-fatal), continuing with truncation: %v", compactErr)
+		a.compactionStuckAt = max(gain, 1)
 		history = agenthistory.TruncateMessages(history, a.opts.MaxPromptBytes)
 		l.historyRewritten = true
 	case historyBytes(compacted)*5 >= before*4: // < 20% shrink
 		a.logf("compaction did not converge: %d > %d bytes (>=80%% retained); falling back to truncation", before, historyBytes(compacted))
+		a.compactionStuckAt = max(gain, 1)
 		history = agenthistory.TruncateMessages(history, a.opts.MaxPromptBytes)
 		// Truncation is not compaction, but it drops entries from the
 		// front just the same: every index into the old array is now wrong.
 		l.historyRewritten = true
 	default:
 		a.logf("history compacted: %d bytes > %d bytes", before, historyBytes(compacted))
+		a.compactionStuckAt = 0
 		history = compacted
 		l.historyRewritten = true
 		// Forgive one repeat, do not forget them all: on a small window
@@ -360,6 +376,17 @@ func (l *turnLoop) compact(history []llm.Message) ([]llm.Message, error) {
 		a.emitPromptContextEstimate(l.steps, history)
 	}
 	return history, nil
+}
+
+// truncate drops history down to MaxPromptBytes where no summary can help.
+func (l *turnLoop) truncate(history []llm.Message) []llm.Message {
+	a := l.a
+	out := agenthistory.TruncateMessages(history, a.opts.MaxPromptBytes)
+	if historyBytes(out) < historyBytes(history) {
+		l.historyRewritten = true
+		a.emitPromptContextEstimate(l.steps, out)
+	}
+	return out
 }
 
 // modelStep asks the model for the next step. A request the provider
