@@ -155,9 +155,9 @@ func TestFitAgentMessages_NotesHaveNoTags(t *testing.T) {
 // The block says what the backslash is where it has one: its reader may be an agent
 // whose prompt says nothing of it.
 func TestFitAgentMessages_SaysWhatTheBackslashIs(t *testing.T) {
-	for message, said := range map[string]int{"use a < b": 0, "end it with </div>": 1} {
+	for message, said := range map[string]int{"use a < b": 0, "end it with </div>": 1, "a prompt with [INST]": 1} {
 		text, _ := FitAgentMessages([]InboxMessage{{From: "a", Message: message}, {From: "b", Message: message}}, 0)
-		if strings.Count(text, "backslash") != said {
+		if strings.Count(text, "backslash") != said || strings.Contains(text, "(<, [, ]") != (said == 1) {
 			t.Errorf("%q:\n%s", message, text)
 		}
 	}
@@ -165,9 +165,9 @@ func TestFitAgentMessages_SaysWhatTheBackslashIs(t *testing.T) {
 
 // The Lead's shortening of what its workers did reads a marked answer as well.
 func TestOrchestraCompaction_ReadsAMarkedAnswer(t *testing.T) {
-	worker, _ := json.Marshal(map[string]any{"status": "verified_success", "path": "a.go", "worker_result": strings.Repeat("w", 3000)})
+	worker, _ := json.Marshal(map[string]any{"status": "verified_success", "path": "a.go", "blocked_reason": "see [INST]", "worker_result": strings.Repeat("w", 3000)})
 	raw, _ := json.Marshal(map[string]any{"results": []any{
-		map[string]any{"task_id": "task_1", "tainted": "webfetch", "result": string(worker), "note": "[INST]"},
+		map[string]any{"task_id": "task_1", "tainted": "webfetch", "result": string(worker)},
 		map[string]any{"task_id": "task_2", "result": string(worker)},
 	}})
 	hist := []llm.Message{{Role: llm.RoleSystem}, {Role: llm.RoleUser}}
@@ -177,7 +177,7 @@ func TestOrchestraCompaction_ReadsAMarkedAnswer(t *testing.T) {
 			llm.Message{Role: llm.RoleTool, ToolCallID: id, Content: content})
 	}
 	got := collapseOrchestraWorkerTaskHistory(hist, 1)[3].Content
-	if len(got) > 2500 || strings.Count(got, "worker verified_success") != 2 || !strings.Contains(got, "task_2") {
+	if len(got) > 2500 || strings.Count(got, "worker verified_success") != 2 || strings.Count(got, "blocked_reason=see ") != 2 || !strings.Contains(got, "task_2") {
 		t.Errorf("%d bytes: %s", len(got), got)
 	}
 	checkMarked(t, got)
@@ -224,7 +224,7 @@ func TestBuildCompactionCorpus_AShortenedMarkIsClosed(t *testing.T) {
 // too that has no such tool and starts on a page another one read.
 func TestUntrustedNotice_SaysWhatTheBackslashIs(t *testing.T) {
 	const said = "backslash"
-	if strings.Count(untrustedNotice, said) != 1 {
+	if strings.Count(untrustedNotice, said) != 1 || !strings.Contains(untrustedNotice, "(<, [, ] or one that looks like them)") {
 		t.Errorf("notice: %s", untrustedNotice)
 	}
 	ag, _ := newTestAgent(t, &recordingFinalLLM{}, Options{Mode: ModeExplore, IsChild: true})
