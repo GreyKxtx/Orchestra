@@ -221,6 +221,21 @@ test("a check that failed says so and keeps the last report", async () => {
   assert.doesNotMatch(m.text(), /disk is full/);
 });
 
+test("after a check that failed the next reading of the map does not ask again at once", async () => {
+  const m = await openMap();
+  await answerLast(m.b, "project.check", { available: true });
+  await refuse(m.b, "project.check", "disk is full");
+  const n = requests(m.b, "project.check");
+  m.b.post({ type: "turnComplete", ok: true });
+  await tick();
+  await round(m.b, project());
+  assert.equal(requests(m.b, "project.check"), n);
+  assert.match(m.panel().textContent, /disk is full/);
+  m.panel().querySelectorAll("button").find((x) => x.textContent === "Check again").click();
+  await tick();
+  assert.equal(requests(m.b, "project.check"), n + 1, "asked for, it goes at once");
+});
+
 test("a check does not hang when the project is left while it runs", async () => {
   const b = loadBundle({ dom: true, projects: [{ id: "A", name: "A", path: "/A" }, { id: "B", name: "B", path: "/B" }] });
   await tick();
@@ -353,9 +368,22 @@ test("a problem accepted while the project is being checked is checked again aft
   m.panel().querySelector(".mu-problem").querySelector(".mu-quiet").click();
   m.click("Save");
   await answerLast(m.b, "project.accept", { accepted: true });
+  assert.equal(m.panel().querySelector(".mu-why"), null, "the form does not wait for the check");
   const n = requests(m.b, "project.check");
   await answerLast(m.b, "project.check", report());
   assert.equal(requests(m.b, "project.check"), n + 1);
+});
+
+test("a problem that could not be accepted says so in its own words", async () => {
+  const m = await openChecked();
+  m.tab("Problems").click();
+  m.panel().querySelector(".mu-problem").querySelector(".mu-quiet").click();
+  m.click("Save");
+  await tick();
+  await refuse(m.b, "project.accept", "disk is full");
+  assert.match(m.text(), /Not saved: .*disk is full/);
+  assert.doesNotMatch(m.text(), /did not finish/);
+  assert.ok(m.panel().querySelector(".mu-why"), "the reason is still there to be sent again");
 });
 
 test("Escape in the reason leaves the finding, and the place, as they were", async () => {
@@ -535,7 +563,7 @@ test("in Russian what is under the map has no English words, and names are text"
   attachSettingsFrame(m.b);
   m.b.postFromFrame("settings-frame", { type: "setLanguage", lang: "ru" });
   await settled();
-  const names = /internal|core|tools|read|llm|client|docs|guide|main|rpc|run|\.go|\.md|\bgo\b|\bGo\b|package|<img[^\n]*|\/x|\bw\b/gi;
+  const names = /internal|core|tools|read|llm|client|docs|guide|main|rpc|run|\.go|\.md|\bgo\b|\bGo\b|словом package|<img[^\n]*|\/x|\bw\b/gi;
   const clean = () => {
     const said = m.pane.querySelectorAll("*").filter((n) => n.isConnected)
       .flatMap((n) => [n.childNodes.length === 1 && !n.children.length ? n.textContent : "", n.getAttribute("title"), n.getAttribute("aria-label"), n.getAttribute("placeholder")])
@@ -557,5 +585,11 @@ test("in Russian what is under the map has no English words, and names are text"
   clean();
   m.node("internal/core").click();
   m.tab("Состояние").click();
+  clean();
+  m.node("internal/core/core.go").click();
+  await tick();
+  await answerLast(m.b, "index.outline", outline(...["package", "class", "enum", "func"].map((kind, i) => symbol("run", i + 1, i + 1, { kind, fqn: "core.run" + i }))));
+  m.tab("Код").click();
+  assert.match(m.text(), /пакет/);
   clean();
 });

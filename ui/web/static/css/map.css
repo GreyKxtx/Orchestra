@@ -533,6 +533,8 @@ body[data-grip-drag="y"] {
 
 .mu-title small { font-weight: 400; }
 
+.mu-status > :empty { display: none; }
+
 .mu .mu-note,
 .mu-error {
   padding: var(--sp-1-5) var(--sp-4);
@@ -719,6 +721,10 @@ body[data-grip-drag="y"] {
   .mu-ring { width: 92px; height: 92px; }
   .mu .mu-cat { grid-template-columns: minmax(0, 1fr) 64px 30px; }
   .mu-word { grid-column: 1 / -1; }
+}
+
+@container pn-view (min-width: 900px) {
+  .mu .mu-cat { grid-template-columns: 96px minmax(40px, 1fr) 30px minmax(0, 136px); }
 }
 
 @container pn-view (min-width: 760px) and (max-width: 899px) {

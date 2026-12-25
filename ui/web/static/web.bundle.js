@@ -1061,6 +1061,7 @@
       "mu.other_page": "on another page of the map",
       "mu.problem": "problem",
       "mu.cancel": "Cancel",
+      "mu.accept_failed": "Not saved: {detail}",
       "mu.cut": "Break {from} → {to} at",
       "mu.find.cycle": "Circle of dependencies, parts: {n}",
       "mu.find.layer_break": "Against the order of layers",
@@ -2594,6 +2595,7 @@
       "mu.other_page": "на другой странице карты",
       "mu.problem": "проблема",
       "mu.cancel": "Отмена",
+      "mu.accept_failed": "Не сохранено: {detail}",
       "mu.cut": "Разорвать {from} → {to} здесь:",
       "mu.find.cycle": "Круг зависимостей, частей: {n}",
       "mu.find.layer_break": "Против порядка слоёв",
@@ -28236,7 +28238,7 @@
   /**
    * One project's check, and what is open in it.
    * @typedef {{busy: boolean, again: boolean, done: boolean, stale: boolean, at: number, timer: any, error: string,
-   *   result: any, category: string, picked: string, accepting: string, shown: number, accepted: boolean, more: boolean}} CheckState
+   *   result: any, category: string, picked: string, accepting: string, refused: string, shown: number, accepted: boolean, more: boolean}} CheckState
    */
 
   /**
@@ -28261,7 +28263,7 @@
     const of = (st = o.state()) =>
       (st.check ||= {
         busy: false, again: false, done: false, stale: false, at: 0, timer: 0, error: "", result: null,
-        category: "", picked: "", accepting: "", shown: PAGE, accepted: false, more: false,
+        category: "", picked: "", accepting: "", refused: "", shown: PAGE, accepted: false, more: false,
       });
     const reportOf = (c) => c.result?.report || null;
 
@@ -28272,8 +28274,9 @@
       const projectId = o.project();
       const c = of();
       if (changed) c.stale = true;
-      if (!c.done) return void run();
-      if (!c.stale || c.busy) return;
+      if (c.busy) return; // what changed meanwhile is seen to at its end
+      if (!c.done && !c.at) return void run();
+      if (!c.stale) return;
       const wait = c.at + REST - Date.now();
       if (wait <= 0) return void run();
       o.redraw(); // it says that it is old
@@ -28316,7 +28319,7 @@
       } catch (err) {
         c.error = reasonOf(err);
         c.again = false;
-        c.stale = Boolean(reportOf(c));
+        c.stale = true; // still owed, after a rest like any other
       }
       c.busy = false;
       c.at = Date.now();
@@ -28335,13 +28338,15 @@
       if (!conn) return;
       try {
         await conn.send("project.accept", { id, reason });
-        c.accepting = "";
+        c.accepting = c.refused = "";
       } catch (err) {
-        c.error = reasonOf(err);
+        c.refused = reasonOf(err);
         if (projectId === o.project()) o.redraw();
         return;
       }
-      if (projectId === o.project()) void run();
+      if (projectId !== o.project()) return;
+      o.redraw(); // a check under way would keep the form open
+      void run();
     }
 
     // ---- what was found -------------------------------------------------------------------
@@ -28795,7 +28800,7 @@
                   { tag: "small", text: said },
                 ],
               },
-              !accepted(f) && button("mu-quiet", "graph.check.accept", () => ((c.accepting = c.accepting === f.id ? "" : f.id), o.redraw(), host()?.querySelector(".mu-why")?.focus()), { attrs: { "aria-expanded": String(c.accepting === f.id) } }),
+              !accepted(f) && button("mu-quiet", "graph.check.accept", () => ((c.accepting = c.accepting === f.id ? "" : f.id), (c.refused = ""), o.redraw(), host()?.querySelector(".mu-why")?.focus()), { attrs: { "aria-expanded": String(c.accepting === f.id) } }),
               !accepted(f) && button("mu-btn", "graph.check.fix", () => ask(f, "graph.check.fix_prompt")),
             ],
           },
@@ -28804,6 +28809,7 @@
               { tag: "input", cls: "mu-why", attrs: { type: "text", "data-id": f.id, placeholder: i18n("graph.check.accept_why"), "aria-label": i18n("graph.check.accept_why") } },
               button("mu-btn", "graph.check.accept_ok", () => save(f.id)),
               button("mu-quiet", "mu.cancel", () => ((c.accepting = ""), o.redraw())),
+              c.refused && { tag: "p", cls: "mu-error", key: "refused", attrs: { role: "alert" }, text: i18n("mu.accept_failed", { detail: c.refused }) },
             ],
           },
           isOpen && {
@@ -29420,7 +29426,7 @@
   /** What a symbol is, in words. @param {string} kind */
   function mapKind(kind) {
     const k = String(kind || "").toLowerCase();
-    const known = ["func", "method", "struct", "interface", "type", "test", "const", "var", "element", "style"];
+    const known = ["func", "method", "struct", "interface", "type", "test", "const", "var", "element", "style", "package", "class", "enum"];
     return known.includes(k) ? i18n("map.kind." + k) : k;
   }
 

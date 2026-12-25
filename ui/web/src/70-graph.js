@@ -537,7 +537,7 @@
   /** What a symbol is, in words. @param {string} kind */
   function mapKind(kind) {
     const k = String(kind || "").toLowerCase();
-    const known = ["func", "method", "struct", "interface", "type", "test", "const", "var", "element", "style"];
+    const known = ["func", "method", "struct", "interface", "type", "test", "const", "var", "element", "style", "package", "class", "enum"];
     return known.includes(k) ? i18n("map.kind." + k) : k;
   }
 
