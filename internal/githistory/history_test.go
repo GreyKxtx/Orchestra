@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -161,6 +163,22 @@ func TestRead_BrokenIsNotNone(t *testing.T) {
 
 // Each of these has its commits still, or may have: that is not a project
 // without a history.
+// Where branches are kept in one table, refs/heads is a file, and the branch
+// below it is not there in another way.
+func TestOpen_EmptyRepositoryWithATableOfBranches(t *testing.T) {
+	if !absent(&fs.PathError{Op: "lstat", Path: "x", Err: syscall.ENOTDIR}) || !absent(os.ErrNotExist) || absent(os.ErrPermission) || absent(nil) {
+		t.Error("what is not there and what cannot be read are mixed up")
+	}
+	dir := t.TempDir()
+	home(t)
+	if out, err := exec.Command("git", "init", "--ref-format=reftable", dir).CombinedOutput(); err != nil {
+		t.Skipf("this git has no such tables: %s", out)
+	}
+	if h, err := Read(t.Context(), dir, 0); h != nil || err != nil {
+		t.Errorf("%+v, %v", h, err)
+	}
+}
+
 func TestOpen_NoneIsSaidOnlyWhenThereIsNone(t *testing.T) {
 	ask := func(t *testing.T, dir string) (error, error) {
 		t.Helper()

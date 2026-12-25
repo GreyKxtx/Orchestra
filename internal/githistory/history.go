@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/git"
@@ -203,7 +204,7 @@ func (r *repository) unborn(ctx context.Context) error {
 		if !filepath.IsAbs(file) {
 			file = filepath.Join(r.root, file)
 		}
-		if info, err := os.Lstat(file); err == nil && !info.IsDir() || err != nil && !errors.Is(err, os.ErrNotExist) {
+		if info, err := os.Lstat(file); err == nil && !info.IsDir() || err != nil && !absent(err) {
 			return errors.New("the current branch cannot be read: its history is not known")
 		}
 	}
@@ -215,6 +216,12 @@ func (r *repository) unborn(ctx context.Context) error {
 		return errors.New("the current branch has no commit, though the repository has others")
 	}
 	return nil
+}
+
+// absent: nothing lies there, also because what should be the folder is a file,
+// as refs/heads is where the branches are kept in one table.
+func absent(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // hasStore reports a .git in the folder or in one above it, by the path the
