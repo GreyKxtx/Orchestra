@@ -61,14 +61,14 @@ func (t *tree) withDoc(found List, lines map[string]string) (List, error) {
 		kind := projectdoc.KindNamed(strings.TrimSpace(name))
 		written[kind] = true
 		for line := range strings.SplitSeq(text, "\n") {
-			if line = strings.TrimSpace(line); line == "" {
-				continue
-			}
-			if isCheck(kind) {
+			if line = strings.TrimSpace(line); line != "" {
 				named[kind] = append(named[kind], line)
-			} else if kind != "" {
-				t.never(line)
 			}
+		}
+	}
+	for _, kind := range projectdoc.CommandKinds {
+		if !isCheck(kind) {
+			t.never(named[kind])
 		}
 	}
 

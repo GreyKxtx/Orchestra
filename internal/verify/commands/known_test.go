@@ -358,3 +358,76 @@ func TestKey_TheManagersSetUp(t *testing.T) {
 		}
 	}
 }
+
+func TestCommands_AWrapperGivesWhatFollowsItsOwnOptions(t *testing.T) {
+	fs := files{"package.json": pkg("deploy", "./up", "unit", "jest")}
+	for _, line := range []string{"cross-env CI=1 npm run deploy -- true", "cross-env CI=1 npm run deploy -- --x", "time npm run deploy -- true", "dotenv -e .env -- npm run deploy"} {
+		if got := allWithDoc(t, project(t, fs), map[string]string{"test": line}); len(got.Commands) != 0 {
+			t.Errorf("%s: %+v", line, got.Commands)
+		}
+	}
+	c := one(t, project(t, fs), "cross-env NODE_ENV=test npm run unit -- --coverage")
+	if !slices.Equal(c.Script, []string{"jest"}) || c.Unsure() {
+		t.Errorf("%+v", c)
+	}
+	fs["cross-env.js"] = "x"
+	if c := one(t, project(t, fs), "cross-env CI=1 npm run unit"); !c.Unsure() || len(c.Files) != 1 {
+		t.Errorf("a file runs in the wrapper's place: %+v", c)
+	}
+}
+
+func TestCommands_AFolderHoldsAsLongAsItsChain(t *testing.T) {
+	fs := files{"go.mod": goMod, "package.json": pkg("lint", "root lint"), "web/package.json": pkg("lint", "web lint", "build", "vite build")}
+	for line, want := range map[string][]string{
+		"go vet ./... && cd web && npm run build || npm run lint": {"vite build"},
+		"go vet ./... && cd web; npm run lint":                    nil,
+		"go vet ./... && cd web || (npm run lint)":                nil,
+		"go vet ./... && cd web && npm run build && npm run lint": {"vite build", "web lint"},
+		"go vet ./... && cd web && true | npm run lint":           {"web lint"},
+		"cd web && npm run build || npm run lint":                 {"vite build", "web lint"},
+		"echo `cd web` && npm run lint":                           {"root lint"},
+		"echo $(cd web && npm run build) && npm run lint":         {"vite build", "root lint"},
+	} {
+		if c := one(t, project(t, fs), line); !slices.Equal(c.Script, want) || strings.Contains(line, "&& cd web && npm run build ||") && !c.Unsure() {
+			t.Errorf("%s: script %q, want %q, unsure %v", line, c.Script, want, c.Unsure())
+		}
+	}
+}
+
+// A row for production that tests first does not take the tests away.
+func TestWithDoc_ALongRowForProductionLeavesTheChecks(t *testing.T) {
+	fs := files{"package.json": pkg("test", "jest", "build", "tsc", "rollit", "./x"), "Makefile": "test:\n"}
+	for _, prod := range []string{"npm test && npm run build && npm run rollit", "npm run test\nnpm run rollit", "npm run build\n./ship.sh"} {
+		same(t, prod, told(withDoc(t, project(t, fs), map[string]string{"prod": prod})), []string{"build: npm run build", "test: npm run test"})
+		if got := allWithDoc(t, project(t, fs), map[string]string{"prod": prod, "test": "npm run-script rollit"}); strings.Contains(prod, "rollit") && slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Kind == Test }) {
+			t.Errorf("%s: %v", prod, told(got.Commands))
+		}
+	}
+	if got := withDoc(t, project(t, fs), map[string]string{"prod": "make test ship", "test": "make test"}); got[len(got)-1].Text() != "make test" {
+		t.Errorf("%v", told(got))
+	}
+	same(t, "alone", told(withDoc(t, project(t, fs), map[string]string{"prod": "cd . && npm run-script build"})), []string{"test: npm run test"})
+}
+
+func TestDetect_ALongScriptIsBounded(t *testing.T) {
+	for name, body := range map[string]string{
+		"go": strings.Repeat("go vet&&", 25_000) + "true", "a tool": strings.Repeat("yarn jest&&", 20_000) + "true", "all packages": strings.Repeat("npm run a -w b&&", 14_000) + "true",
+		"a pattern": strings.Repeat("run-s a*&&", 20_000) + "true", "turbo": strings.Repeat("turbo run a&&", 18_000) + "true", "an installed file": strings.Repeat("node node_modules/x.js&&", 10_000) + "true",
+	} {
+		fs := manyPackages("")
+		scripts := []string{"test", body, "a", "true"}
+		for i := range 3000 {
+			scripts = append(scripts, "s"+strings.Repeat("x", i%50)+string(rune('a'+i%26))+string(rune('a'+i/26%26))+string(rune('a'+i/676)), "true")
+		}
+		fs["package.json"], fs["go.mod"], fs["node_modules/.bin/jest"], fs["node_modules/x.js"] = pkg(scripts...), goMod, "", ""
+		root := project(t, fs)
+		begun := time.Now()
+		got := list(Detect(context.Background(), root))(t)
+		if took := time.Since(begun); took > 20*time.Second {
+			t.Errorf("%s: it took %v", name, took)
+		}
+		if !slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Kind == Test && c.Program != "go" }) && !slices.ContainsFunc(got.LeftOut, func(l LeftOut) bool { return l.Kind == Test && l.Reason == OverLimit }) {
+			t.Errorf("%s: it is gone: %v", name, left(got))
+		}
+	}
+}

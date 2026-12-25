@@ -16,7 +16,7 @@ type word struct {
 
 // part is one command of a line, or a bracket around some.
 type part struct {
-	bracket byte // '(' or ')', 0 for a command
+	bracket byte // '(' or ')', of a subshell of any kind; 0 for a command
 	words   []word
 	targets []string // the files it writes to and reads from
 	// before and after are what stands between it and its neighbours: "&&",
@@ -40,6 +40,7 @@ func split(line string) (parts []part, odd string) {
 		begun     bool
 		quote     byte
 		redirects bool // the next word is the file of a ">" or a "<"
+		ticks     bool // a "`" is open
 	)
 	strange := func(what string) {
 		if odd == "" {
@@ -69,6 +70,15 @@ func split(line string) (parts []part, odd string) {
 			parts = append(parts, cur)
 		}
 		cur = part{before: op}
+	}
+	bracket := func(c byte) {
+		endWord()
+		op := cur.before
+		if len(cur.words)+len(cur.targets) > 0 {
+			op = ""
+		}
+		endCommand("")
+		parts = append(parts, part{bracket: c, before: op})
 	}
 	for i := 0; i < len(line); i++ {
 		next := byte(0)
@@ -108,11 +118,14 @@ func split(line string) (parts []part, odd string) {
 			endCommand(";")
 		case '(', ')':
 			strange("(")
-			endCommand("")
-			parts = append(parts, part{bracket: c})
+			bracket(c)
 		case '`':
 			strange("`")
-			endCommand("")
+			if ticks = !ticks; ticks {
+				bracket('(')
+			} else {
+				bracket(')')
+			}
 		case '"', '\'':
 			if c == '\'' {
 				strange("'")

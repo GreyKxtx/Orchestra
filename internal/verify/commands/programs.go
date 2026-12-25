@@ -29,10 +29,16 @@ var (
 	nameRe     = regexp.MustCompile(`[:._/-]+`)
 )
 
+// isCheckName reports the name of a script or a target that checks or makes
+// something.
+func isCheckName(name string) bool {
+	return checkWords[nameRe.Split(strings.ToLower(name), 2)[0]]
+}
+
 // servesOrShips reports the name of a script or a target that is not a check.
 func servesOrShips(name string) bool {
 	words := nameRe.Split(strings.ToLower(name), -1)
-	check := checkWords[words[0]]
+	check := isCheckName(name)
 	return slices.ContainsFunc(words, func(w string) bool {
 		if check {
 			return w == "watch" || w == "deploy" || w == "publish" || w == "serve"
@@ -173,14 +179,7 @@ func (in *inspection) program(at place, program string, args, bases []string) {
 // The words it is given may be scripts or not; the ones that are, are followed.
 func (in *inspection) everywhere(at place, words []string) {
 	in.everyPackage()
-	has := map[string]bool{}
-	for _, dir := range in.t.folders {
-		if p := in.t.readPackage(dir); p.state == aFile {
-			for n := range p.Scripts {
-				has[n] = true
-			}
-		}
-	}
+	has := in.t.scriptNames()
 	seen := map[string]bool{}
 	for _, w := range words {
 		if seen[w] || in.refused || in.t.ctx.Err() != nil {
@@ -195,12 +194,27 @@ func (in *inspection) everywhere(at place, words []string) {
 	}
 }
 
+// scriptNames are the names of all scripts of the project.
+func (t *tree) scriptNames() map[string]bool {
+	if t.names == nil {
+		t.names = map[string]bool{}
+		for _, dir := range t.folders {
+			if p := t.readPackage(dir); p.state == aFile {
+				for n := range p.Scripts {
+					t.names[n] = true
+				}
+			}
+		}
+	}
+	return t.names
+}
+
 func (in *inspection) runner(at place, name string, files, plain, bases []string) {
 	in.c.Hidden = true
 	for _, target := range plain {
 		id := name + "\x00" + at.dir + "\x00" + target
 		if in.collect {
-			in.t.notCalled[id] = true
+			in.calls = append(in.calls, id)
 			continue
 		}
 		bad := servesOrShips(target) || target == "run" && name != "cargo"

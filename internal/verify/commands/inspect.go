@@ -49,28 +49,56 @@ type inspection struct {
 	// collect: this is a line that is not to be run, and only the scripts and
 	// targets it calls itself are wanted.
 	collect bool
+	calls   []string
 
 	refused bool
 	why     Note
 }
 
 // place is where a command runs. lost: nobody here can tell, and dir is only
-// where it was before.
+// where it was before. chained: it is so only as long as each command waits for
+// the one before to end well, as the cd itself did.
 type place struct {
-	dir  string
-	lost bool
+	dir           string
+	lost, chained bool
 }
 
 func (t *tree) inspection(c *Command) *inspection {
 	return &inspection{t: t, c: c, bodies: map[string]bool{}, called: map[string]bool{}, files: map[string]bool{}, setUp: map[string]bool{}}
 }
 
-// never takes down a line the document has for work, a demo or production.
-func (t *tree) never(line string) {
-	t.notRun = append(t.notRun, plainWords(line))
-	in := t.inspection(&Command{})
-	in.collect = true
-	in.line(place{dir: "."}, line)
+// never takes down a row the document has for work, a demo or production. One
+// of several commands may well test and build before it ships: what is called
+// as a check there stays one.
+func (t *tree) never(row []string) {
+	steps := 0
+	calls := make([][]string, len(row))
+	for i, line := range row {
+		in := t.inspection(&Command{})
+		in.collect = true
+		in.line(place{dir: "."}, line)
+		calls[i] = in.calls
+		parts, _ := split(line)
+		for _, p := range parts {
+			if len(p.words) > 0 && p.words[0].text != "cd" {
+				steps++
+			}
+		}
+		steps += max(0, len(in.calls)-1) // make test ship
+	}
+	for i, line := range row {
+		checks := 0
+		for _, id := range calls[i] {
+			if steps > 1 && isCheckName(id[strings.LastIndex(id, "\x00")+1:]) {
+				checks++
+				continue
+			}
+			t.notCalled[id] = true
+		}
+		if checks == 0 || checks < len(calls[i]) {
+			t.notRun = append(t.notRun, plainWords(line))
+		}
+	}
 }
 
 // inspect fills in what stands behind a command's words and reports whether it
@@ -154,6 +182,7 @@ func (in *inspection) line(at place, text string) {
 		case in.refused || in.t.ctx.Err() != nil:
 			return
 		case p.bracket == '(':
+			at = at.after(p.before)
 			outside = append(outside, at)
 		case p.bracket == ')':
 			if n := len(outside); n > 0 {
@@ -162,9 +191,15 @@ func (in *inspection) line(at place, text string) {
 		case !in.collect && slices.Contains(in.t.notRun, joined(p.words)):
 			in.refuse(NotACheck, joined(p.words))
 		default:
-			at = in.command(at, p)
+			at = in.command(at.after(p.before), p)
 		}
 	}
+}
+
+// after is the place behind an operator.
+func (at place) after(op string) place {
+	at.lost = at.lost || at.chained && op != "" && op != "&&" && op != "|"
+	return at
 }
 
 var (
@@ -191,7 +226,16 @@ func (in *inspection) command(at place, p part) place {
 	if at.lost {
 		in.doubt(UnknownFolder, "")
 	}
-	prog := in.programOf(words)
+	prog := in.programOf(at.dir, words)
+	if prog > 0 {
+		// What some of the wrappers run stands after a "--". Where it is not
+		// theirs but the program's, it does no harm to look.
+		if end := slices.IndexFunc(words, func(w word) bool { return w.text == "--" }); end > prog && slices.ContainsFunc(words[:prog], func(w word) bool { return wrappers[programName(w.text)] && w.text != "cross-env" }) {
+			in.quiet++
+			in.command(at, part{words: words[end+1:]})
+			in.quiet--
+		}
+	}
 	for i, w := range words {
 		if !in.legible(at.dir, w, i == prog) || strings.Contains(w.text, "\n") && strings.Contains(w.text, "/") && !said(words, i, prog) {
 			in.refuse(Unseen, w.text)
@@ -217,7 +261,7 @@ func (in *inspection) command(at place, p part) place {
 		return in.changeFolder(at, p, prog, args)
 	case "pushd", "popd":
 		in.doubt(UnknownFolder, program)
-		return place{at.dir, true}
+		return place{dir: at.dir, lost: true}
 	}
 	if strings.ContainsAny(program, "$%") {
 		in.doubt(UnknownProgram, program)
@@ -232,7 +276,7 @@ func (in *inspection) command(at place, p part) place {
 
 // programOf is where the program stands among the words, after the variables
 // set for it and the programs that only run another; -1 for none.
-func (in *inspection) programOf(words []word) int {
+func (in *inspection) programOf(dir string, words []word) int {
 	i := 0
 	for {
 		for ; i < len(words) && assignRe.MatchString(words[i].text); i++ {
@@ -250,12 +294,14 @@ func (in *inspection) programOf(words []word) int {
 		if name != "cross-env" || words[i].text != name {
 			in.doubt(UnknownProgram, name)
 		}
+		in.shadowed(dir, words[i].text)
 		i++
-		if end := slices.IndexFunc(words[i:], func(w word) bool { return w.text == "--" }); end >= 0 {
-			i += end + 1
-		}
-		for ; i < len(words) && (strings.HasPrefix(words[i].text, "-") || numberRe.MatchString(words[i].text)); i++ {
+		for ; i < len(words) && words[i].text != "--" && (strings.HasPrefix(words[i].text, "-") || numberRe.MatchString(words[i].text)); i++ {
 			in.doubt(UnknownOption, name+" "+words[i].text)
+		}
+		if i < len(words) && words[i].text == "--" {
+			in.doubt(UnknownOption, name+" --")
+			i++
 		}
 	}
 }
@@ -319,11 +365,11 @@ func (in *inspection) changeFolder(at place, p part, prog int, args []string) pl
 			if to.linked {
 				in.doubt(UnknownFolder, args[0])
 			}
-			return place{dir: to.rel}
+			return place{dir: to.rel, chained: at.chained || p.before == "&&"}
 		}
 	}
 	in.doubt(UnknownFolder, strings.Join(args, " "))
-	return place{at.dir, true}
+	return place{dir: at.dir, lost: true}
 }
 
 // programName is a program without its folder and the ending Windows gives it.
@@ -468,7 +514,7 @@ func (in *inspection) file(dir, name string, program bool) fileState {
 	}
 	if ofPackages(rel) {
 		// What is installed is not in the key, and whoever asks says so.
-		if st, err := os.Stat(filepath.Join(in.t.root, filepath.FromSlash(rel))); err == nil && st.Mode().IsRegular() {
+		if in.t.isThere(rel) {
 			return installed
 		}
 		if runs {
@@ -734,6 +780,26 @@ func (in *inspection) pin(name, value string) {
 	in.add(File{Path: name, Sum: hex.EncodeToString(sum[:])})
 }
 
+type goLines struct {
+	text  string
+	state fileState
+}
+
+// goLines are the lines of a go.mod or a go.work that choose the toolchain.
+func (t *tree) goLines(file string) goLines {
+	got, ok := t.pins[file]
+	if !ok {
+		if got.state = t.takes(file); got.state == aFile {
+			lines, ok := projectdoc.ReadGoLines(t.root, file)
+			if got.text = strings.Join(lines, "\n"); !ok {
+				got.state = unreadable
+			}
+		}
+		t.pins[file] = got
+	}
+	return got
+}
+
 // goPins takes down the toolchain the go command is told to use: the one that
 // is installed loads it and hands over.
 func (in *inspection) goPins(at place) {
@@ -741,12 +807,11 @@ func (in *inspection) goPins(at place) {
 	for _, name := range []string{"go.mod", "go.work"} {
 		for dir := at.dir; ; dir = path.Dir(dir) {
 			file := path.Join(dir, name)
-			if is := in.t.takes(file); is != missing {
-				lines, ok := projectdoc.ReadGoLines(in.t.root, file)
-				if is != aFile || !ok {
+			if lines := in.t.goLines(file); lines.state != missing {
+				if lines.state != aFile {
 					in.doubt(UnreadFile, file)
 				} else {
-					in.pin(file+"#go", strings.Join(lines, "\n"))
+					in.pin(file+"#go", lines.text)
 				}
 				module = true
 				break
@@ -809,6 +874,11 @@ func (in *inspection) script(at place, manager, name string, extra []string, eve
 	}
 	if everywhere || at.lost {
 		in.everyPackage()
+		again := "\x00" + name + "\x00" + strings.Join(extra, "\x00")
+		if in.called[again] {
+			return
+		}
+		in.called[again] = true
 		in.quiet++
 		defer func() { in.quiet-- }()
 		any := false
@@ -817,6 +887,9 @@ func (in *inspection) script(at place, manager, name string, extra []string, eve
 				return
 			}
 			if p := in.t.readPackage(dir); p.state == aFile {
+				if !in.works(len(p.Scripts), name) {
+					return
+				}
 				for _, n := range matching(p.Package, name) {
 					any = true
 					in.call(dir, manager, n, extra)
@@ -843,6 +916,9 @@ func (in *inspection) script(at place, manager, name string, extra []string, eve
 	}
 	names := []string{name}
 	if pattern {
+		if !in.works(len(p.Scripts), name) {
+			return
+		}
 		names = matching(p.Package, name)
 	} else if strings.TrimSpace(p.Scripts[name]) == "" {
 		names = nil
@@ -854,6 +930,19 @@ func (in *inspection) script(at place, manager, name string, extra []string, eve
 	for _, n := range names {
 		in.call(dir, manager, n, extra)
 	}
+}
+
+// works counts how many names a pattern is held against, and one for a plain
+// name; past the bound the command is not followed further.
+func (in *inspection) works(names int, pattern string) bool {
+	if !strings.ContainsAny(pattern, "*/") {
+		names = 1
+	}
+	if in.t.work += names; in.t.work > maxWork {
+		in.refuse(OverLimit, "names of scripts")
+		return false
+	}
+	return true
 }
 
 // ownPrefix: npm also stops at a folder with node_modules in it, and finds no
@@ -874,7 +963,7 @@ func (in *inspection) call(dir, manager, name string, extra []string) {
 		// With words of its own it is another command: a test run that watches
 		// does not take the tests off the list.
 		if len(extra) == 0 {
-			in.t.notCalled[id] = true
+			in.calls = append(in.calls, id)
 		}
 		return
 	}

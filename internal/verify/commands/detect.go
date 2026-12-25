@@ -21,6 +21,8 @@ const (
 	// commands it was about are not Known.
 	maxLooks = 20_000
 	maxBytes = 64 << 20
+	// maxWork is how many names of scripts are compared for one call.
+	maxWork = 2_000_000
 )
 
 // tree is a project's folders that have build files, from its root, "." first,
@@ -32,10 +34,14 @@ type tree struct {
 	leftOut []LeftOut
 	looks   int
 	bytes   int64
+	work    int
 
 	packages map[string]found
 	sums     map[string]summed
 	dirs     map[string]folder
+	pins     map[string]goLines
+	there    map[string]bool // by path, of the installed packages
+	names    map[string]bool // of all scripts
 
 	// notRun are the lines the document names for work, a demo or production,
 	// and notCalled the scripts and targets they call.
@@ -54,7 +60,7 @@ func readTree(ctx context.Context, root string) (*tree, error) {
 	} else if !st.IsDir() {
 		return nil, fmt.Errorf("the project's folder: %s is a file", root)
 	}
-	t := &tree{ctx: ctx, root: root, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, notCalled: map[string]bool{}}
+	t := &tree{ctx: ctx, root: root, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, pins: map[string]goLines{}, there: map[string]bool{}, notCalled: map[string]bool{}}
 	seen := 0
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
@@ -149,7 +155,7 @@ func (t *tree) readPackage(dir string) found {
 
 // Detect finds the commands of a project's Go modules and JavaScript packages.
 // Folders that begin with "." or "_", node_modules, vendor and testdata are
-// not looked into. A project without any gives an empty list. When ctx ends,
+// not looked into, nor is a folder behind a link. A project without any gives an empty list. When ctx ends,
 // so does the reading, with its error.
 func Detect(ctx context.Context, root string) (List, error) {
 	t, err := readTree(ctx, root)
@@ -267,6 +273,18 @@ func (t *tree) fromAbove(dir, script string) Reason {
 	return ""
 }
 
+// isThere reports a file of node_modules.
+func (t *tree) isThere(rel string) bool {
+	is, ok := t.there[rel]
+	if !ok && t.looks < maxLooks {
+		t.looks++
+		st, err := os.Stat(filepath.Join(t.root, filepath.FromSlash(rel)))
+		is = err == nil && st.Mode().IsRegular()
+		t.there[rel] = is
+	}
+	return is
+}
+
 // installed finds a file of node_modules as node does: from the folder up to
 // the project's root. The path is from the folder; "" when it is not there. A
 // copy of the project may have its node_modules linked in, so where the file
@@ -275,7 +293,7 @@ func (t *tree) installed(dir, file string) string {
 	up := ""
 	for {
 		name := path.Join("node_modules", file)
-		if st, err := os.Stat(filepath.Join(t.root, filepath.FromSlash(path.Join(dir, name)))); err == nil && st.Mode().IsRegular() {
+		if t.isThere(path.Join(dir, name)) {
 			return up + name
 		}
 		if dir == "." {
