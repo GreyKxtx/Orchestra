@@ -163,13 +163,14 @@ func TestCompareWithin_AFileNotLookedAtStaysAsItWas(t *testing.T) {
 		{ID: "seen by its check", Kind: "disabled_test", Sub: "tests.disabled", File: "b.go"},
 		{ID: "deleted", Kind: "empty_test", Sub: "tests.empty", File: "gone.go"},
 		{ID: "of an old baseline", Kind: "empty_test", Sub: "tests.empty"},
+		{ID: "of an old baseline, all seen", Kind: "disabled_test", Sub: "tests.disabled"},
 	}}
 	now := []Finding{
 		{ID: "x", Kind: "empty_test", Sub: "tests.empty", Places: []Place{{File: "b.go"}}},
 		{ID: "y", Kind: "empty_test", Sub: "tests.empty", Places: []Place{{File: "a.go"}}},
 	}
 	c := CompareWithin(now, was, Ran{Revs: was.Checks, Unseen: map[string][]string{"tests.empty": {"b.go"}}})
-	expect(t, "gone", knownIDs(c.Gone), []string{"seen by its check", "deleted", "of an old baseline"})
+	expect(t, "gone", knownIDs(c.Gone), []string{"seen by its check", "deleted", "of an old baseline, all seen"})
 	expect(t, "statuses", statuses(now), []string{StatusKnown, StatusNew})
 }
 
@@ -221,6 +222,49 @@ func TestCompareWithin_WhatARaisedCheckDropsIsNotGone(t *testing.T) {
 	expect(t, "rechecked of an old baseline", knownIDs(c.Rechecked), []string{"u"})
 }
 
+// Some findings rest on more than the files they name: a hub names none, a
+// cycle only the edges to cut, and a place without a file is the whole project.
+func TestCompareWithin_WhatRestsOnTheWholeProjectIsGoneWhenAllWasSeen(t *testing.T) {
+	findings := []Finding{
+		{ID: "hub", Kind: KindHub},
+		{ID: "cycle", Kind: KindCycle, Units: []string{"a", "b"}, Places: []Place{{File: "a/a.go", Line: 3}}},
+		{ID: "no readme", Kind: "no_readme", Sub: "docs.start", Places: []Place{{}}},
+		{ID: "a.go and all", Kind: "x", Sub: "docs.start", Places: []Place{{File: "a.go"}, {}}},
+		{ID: "a.go", Kind: "x", Sub: "docs.start", Places: []Place{{File: "a.go"}}},
+	}
+	checks := map[string]int{"arch.hubs": 1, "arch.cycles": 1, "docs.start": 1}
+	was := BaselineOf(findings, Baseline{Checks: checks})
+	// Of before there were files, or lines of a catalogue.
+	old := Baseline{Findings: []Known{{ID: "hub", Kind: KindHub}, {ID: "cycle", Kind: KindCycle}, {ID: "heavy", Kind: KindHeavy}}}
+	code := func(file string) bool { return file == "core/b.go" }
+	for _, c := range []struct {
+		name, unseen string
+		code         func(string) bool
+		gone, old    []string
+	}{
+		{"everything seen", "", code, []string{"hub", "cycle", "no readme", "a.go and all", "a.go"}, []string{"hub", "cycle", "heavy"}},
+		{"code", "core/b.go", code, []string{"a.go"}, nil},
+		{"a picture", "logo.png", code, []string{"hub", "cycle", "a.go"}, []string{"hub", "cycle"}},
+		{"a picture, and nobody says what is code", "logo.png", nil, []string{"a.go"}, nil},
+	} {
+		ran := Ran{Revs: map[string]int{"arch.hubs": 1, "arch.cycles": 1, "docs.start": 1, "clean.heavy": 1}, Unseen: map[string][]string{}, Code: c.code}
+		if c.unseen != "" {
+			for sub := range ran.Revs {
+				ran.Unseen[sub] = []string{c.unseen}
+			}
+		}
+		expect(t, c.name+", gone", knownIDs(CompareWithin(nil, was, ran).Gone), c.gone)
+		expect(t, c.name+", gone of an old baseline", knownIDs(CompareWithin(nil, old, ran).Gone), c.old)
+		// What is found is there, whatever else was not looked at.
+		now := []Finding{{ID: "another hub", Kind: KindHub}, {ID: "another cycle", Kind: KindCycle, Units: []string{"x", "y"}}}
+		CompareWithin(now, was, ran)
+		expect(t, c.name+", new", statuses(now), []string{StatusNew, StatusNew})
+	}
+	// Another line's unseen file is no matter of this one.
+	ran := Ran{Revs: checks, Unseen: map[string][]string{"arch.cycles": {"core/b.go"}}, Code: code}
+	expect(t, "of another line", knownIDs(CompareWithin(nil, was, ran).Gone), []string{"hub", "no readme", "a.go and all", "a.go"})
+}
+
 // Before there were Files a baseline had the first one alone.
 func TestCompareWithin_ABaselineWithOneFileStillReads(t *testing.T) {
 	var was Baseline
@@ -238,10 +282,10 @@ func TestBaselineOf_RemembersTheFilesAndSharesNothing(t *testing.T) {
 		{ID: "x", Places: []Place{{File: "b.go", Line: 3}, {File: "a.go"}, {}, {File: "b.go", Line: 9}}},
 		{ID: "nowhere", Places: []Place{{}}},
 	}, was)
-	expect(t, "files", b.Findings[0].Files, []string{"b.go", "a.go"})
-	expect(t, "files of what is in none", b.Findings[1].Files, nil)
+	expect(t, "files", b.Findings[0].Files, []string{"b.go", "a.go", ""})
+	expect(t, "files of what is in none", b.Findings[1].Files, []string{""})
 	data, err := json.Marshal(b.Findings)
-	if want := `[{"id":"x","kind":"","files":["b.go","a.go"]},{"id":"nowhere","kind":""}]`; err != nil || string(data) != want {
+	if want := `[{"id":"x","kind":"","files":["b.go","a.go",""]},{"id":"nowhere","kind":"","files":[""]}]`; err != nil || string(data) != want {
 		t.Errorf("%s, %v\nwant %s", data, err, want)
 	}
 	b.Checks["tests.empty"] = 2

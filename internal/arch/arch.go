@@ -119,7 +119,9 @@ type Finding struct {
 	Subject   string   `json:"subject"`
 	Units     []string `json:"units,omitempty"`
 	// Places name every file the finding rests on, not only the one to look
-	// at: it is gone when all of them were looked at and it was not found.
+	// at: it is gone when all of them were looked at and it was not found. One
+	// without a file is the whole project. A cycle and a hub rest on all the
+	// code, whatever is named here.
 	Places []Place `json:"places,omitempty"`
 	// Circle is the shortest way round a cycle, the first unit repeated last.
 	Circle []string `json:"circle,omitempty"`
