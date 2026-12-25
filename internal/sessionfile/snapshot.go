@@ -27,12 +27,14 @@ type Snapshot struct {
 	// Stamp, which is read without the conversation: both stay above History.
 	// Additive: a version of Orchestra that does not know it drops it.
 	Revision int64 `json:"revision,omitempty"`
-	// Pinned and Archived, with Title, are the chat's Marks. MarksRevision
-	// counts their changes: a save by a copy that is behind takes the file's.
-	// Above History too, since every save reads them from the file.
+	// Pinned, Archived and BacklogID, with Title, are the chat's Marks.
+	// MarksRevision counts their changes: a save by a copy that is behind takes
+	// the file's. BacklogID is a task of the project, "ORC-12". Above History too,
+	// since every save reads them from the file.
 	Pinned        bool          `json:"pinned,omitempty"`
 	Archived      bool          `json:"archived,omitempty"`
 	MarksRevision int64         `json:"marks_revision,omitempty"`
+	BacklogID     string        `json:"backlog_id,omitempty"`
 	History       []llm.Message `json:"history"`
 	PendingOps    []ops.AnyOp   `json:"pending_ops,omitempty"`
 	Todos         []TodoItem    `json:"todos,omitempty"`
@@ -93,6 +95,8 @@ type Meta struct {
 	MsgCount  int       `json:"msg_count"`
 	Pinned    bool      `json:"pinned,omitempty"`
 	Archived  bool      `json:"archived,omitempty"`
+	// BacklogID is the project's task the chat belongs to, "" for none.
+	BacklogID string `json:"backlog_id,omitempty"`
 	// HasPending: the file has edits that wait for the user.
 	HasPending bool `json:"has_pending,omitempty"`
 	// LastTurnID is the turn of the chat's last user message, "" when no core
@@ -110,6 +114,7 @@ func metaOf(snap *Snapshot) Meta {
 		MsgCount:   snap.MsgCount,
 		Pinned:     snap.Pinned,
 		Archived:   snap.Archived,
+		BacklogID:  snap.BacklogID,
 		HasPending: len(snap.PendingOps) > 0,
 	}
 	for i := len(snap.UIMessages) - 1; i >= 0; i-- {

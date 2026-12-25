@@ -7,25 +7,28 @@ import (
 )
 
 // Marks are what a person says about a chat: its name, that it is pinned,
-// that it is archived. They change at any time, under a running turn too, so
-// they are written past the copies of the chat that cores hold in memory:
-// UpdateMarks changes the file, and a copy that is saved later takes the
-// file's marks when they are newer than its own (SaveIf).
+// that it is archived, which of the project's tasks it belongs to. They change
+// at any time, under a running turn too, so they are written past the copies
+// of the chat that cores hold in memory: UpdateMarks changes the file, and a
+// copy that is saved later takes the file's marks when they are newer than its
+// own (SaveIf).
 type Marks struct {
 	Title    string
 	Pinned   bool
 	Archived bool
-	Revision int64
+	// BacklogID is the project's task the chat belongs to.
+	BacklogID string
+	Revision  int64
 }
 
 // Marks are the snapshot's.
 func (s *Snapshot) Marks() Marks {
-	return Marks{Title: s.Title, Pinned: s.Pinned, Archived: s.Archived, Revision: s.MarksRevision}
+	return Marks{Title: s.Title, Pinned: s.Pinned, Archived: s.Archived, BacklogID: s.BacklogID, Revision: s.MarksRevision}
 }
 
 // SetMarks makes m the snapshot's marks.
 func (s *Snapshot) SetMarks(m Marks) {
-	s.Title, s.Pinned, s.Archived, s.MarksRevision = m.Title, m.Pinned, m.Archived, m.Revision
+	s.Title, s.Pinned, s.Archived, s.BacklogID, s.MarksRevision = m.Title, m.Pinned, m.Archived, m.BacklogID, m.Revision
 }
 
 // newerMarks takes the marks the file has into snap when somebody changed them

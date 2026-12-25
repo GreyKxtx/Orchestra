@@ -50,6 +50,7 @@ func Export(workspaceRoot, id string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	snap.BacklogID = "" // the number means nothing in another project
 	bundle := ExportBundle{
 		Format:     ExportFormat,
 		ExportedAt: time.Now().UTC(),
@@ -117,6 +118,8 @@ func Import(workspaceRoot string, data []byte, opts ImportOptions) (string, erro
 	}
 
 	snap.ID = targetID
+	// A raw session file has it, and so may a bundle somebody else made.
+	snap.BacklogID = ""
 	normalizeSnapshot(snap, targetID)
 	if err := Save(workspaceRoot, snap); err != nil {
 		return "", err
