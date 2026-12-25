@@ -56,7 +56,7 @@ func TestFindingID_IsWhatItWas(t *testing.T) {
 
 func TestSubOfKind(t *testing.T) {
 	for kind, want := range map[string]string{
-		KindCycle: "arch.cycles", KindLayer: "arch.layers", KindHub: "arch.hubs", KindHeavy: "clean.heavy", "empty_test": "",
+		KindCycle: "arch.cycles", KindLayer: "arch.layers", KindHub: "arch.hubs", KindHeavy: "clean.heavy", KindBoundary: "arch.bounds", "empty_test": "",
 	} {
 		if got := SubOfKind(kind); got != want {
 			t.Errorf("%s: %q, want %q", kind, got, want)

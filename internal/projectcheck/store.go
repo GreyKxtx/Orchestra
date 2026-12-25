@@ -111,7 +111,8 @@ func without(b arch.Baseline, gone []arch.Known) arch.Baseline {
 	for _, k := range gone {
 		is[k.ID] = k.Accepted == ""
 	}
-	kept := arch.Baseline{Findings: []arch.Known{}}
+	kept := b
+	kept.Findings = []arch.Known{}
 	for _, k := range b.Findings {
 		if !is[k.ID] {
 			kept.Findings = append(kept.Findings, k)

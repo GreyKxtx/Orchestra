@@ -88,8 +88,29 @@ func archMark(findings []arch.Finding, s seen) Category {
 		return c
 	}
 	c.Counts = map[string]int{"cycles": kinds[arch.KindCycle], "layer_breaks": kinds[arch.KindLayer], "hubs": kinds[arch.KindHub]}
-	c.mark(fullScore-costProblem*float64(c.Problems)-costHint*float64(c.Hints), s.blind || s.unread)
+	if n := kinds[arch.KindBoundary]; n > 0 { // most projects have no boundaries to count
+		c.Counts["boundaries"] = n
+	}
+	c.mark(fullScore-costProblem*float64(c.Problems-toldTwice(findings))-costHint*float64(c.Hints), s.blind || s.unread)
 	return c
+}
+
+// toldTwice is how many links are against the order of layers and cross a
+// boundary as well: two findings, and one thing to mend.
+func toldTwice(findings []arch.Finding) int {
+	pairs := map[string]map[string]bool{arch.KindLayer: {}, arch.KindBoundary: {}}
+	for _, f := range findings {
+		if of := pairs[f.Kind]; of != nil && f.Status != arch.StatusAccepted {
+			of[f.Subject] = true
+		}
+	}
+	n := 0
+	for pair := range pairs[arch.KindBoundary] {
+		if pairs[arch.KindLayer][pair] {
+			n++
+		}
+	}
+	return n
 }
 
 func cleanMark(findings []arch.Finding, s seen) Category {

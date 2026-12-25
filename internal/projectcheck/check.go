@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -99,11 +100,13 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if r.First {
 		base = arch.BaselineOf(r.Findings, base)
 	}
-	r.Fixed = arch.Compare(r.Findings, base)
+	base, met := base.MeetBoundaries(r.Findings, o.Rules.Deny)
+	gone := arch.Compare(r.Findings, base)
+	r.Fixed = mended(gone, g.Deps)
 	r.Criteria = r.judge()
 	r.measure(sources, links)
-	if r.First || len(r.Fixed) > 0 {
-		if err := writeBaseline(o.Root, without(base, r.Fixed)); err != nil {
+	if r.First || met || len(gone) > 0 {
+		if err := writeBaseline(o.Root, without(base, gone)); err != nil {
 			return nil, err
 		}
 	}
@@ -111,6 +114,18 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		return nil, err
 	}
 	return r, nil
+}
+
+// mended is what is gone because the code changed. A link that is there still,
+// while the boundary it crossed was taken away, is not.
+func mended(gone []arch.Known, deps []arch.Dep) []arch.Known {
+	there := map[string]bool{}
+	for _, d := range deps {
+		if !d.Test {
+			there[arch.FindingID(arch.KindBoundary, d.From, d.To)] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(gone), func(k arch.Known) bool { return there[k.ID] })
 }
 
 // measure fills in the marks, the size and the kind of the project.
@@ -156,41 +171,11 @@ func (r *Report) measure(sources []source, links int) {
 // also returns the files as read, and the number of links between them and
 // what they import.
 func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, int, error) {
-	var g arch.Graph
 	links, err := o.Graph.ImportLinks(ctx)
 	if err != nil {
-		return g, nil, 0, err
+		return arch.Graph{}, nil, 0, err
 	}
-	linked := map[[2]string]bool{} // a file and what it imports, once
-	units := map[string]string{}
-	for _, l := range links {
-		c := r.Coverage[l.Language]
-		switch l.State {
-		case ckg.ImportExternal:
-			c.External++
-		case ckg.ImportLinked:
-			c.Linked++
-			if l.File != l.Target {
-				linked[[2]string{l.File, l.Target}] = true
-			}
-			from := l.File
-			if l.Language == "go" {
-				from = path.Dir(l.File)
-			}
-			units[from], units[l.Target] = l.Language, l.Language
-			g.Deps = append(g.Deps, arch.Dep{
-				From: from, To: l.Target, At: arch.Place{File: l.File, Line: l.Line},
-				TypeOnly: l.TypeOnly, Lazy: l.Lazy, Test: isTestFile(l.File),
-			})
-		default: // meant for the project, and nobody can say for what in it
-			c.Unresolved++
-		}
-		r.Coverage[l.Language] = c
-	}
-	for id, lang := range units {
-		g.Units = append(g.Units, arch.Unit{ID: id, Language: lang, Door: isDoor(id)})
-	}
-	sort.Slice(g.Units, func(a, b int) bool { return g.Units[a].ID < g.Units[b].ID })
+	g, imported := r.imports(links)
 
 	files, err := o.Graph.ProjectFiles(ctx)
 	if err != nil {
@@ -229,7 +214,40 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, i
 			r.Unread[lang] = n
 		}
 	}
-	return g, sources, len(linked), nil
+	return g, sources, imported, nil
+}
+
+// imports makes the units and the dependencies of the graph, counts what became
+// of the imports, and returns the number of links between a file and what it
+// imports.
+func (r *Report) imports(links []ckg.ImportLink) (arch.Graph, int) {
+	var g arch.Graph
+	linked := map[[2]string]bool{} // a file and what it imports, once
+	units := map[string]string{}
+	for _, l := range links {
+		c := r.Coverage[l.Language]
+		switch l.State {
+		case ckg.ImportExternal:
+			c.External++
+		case ckg.ImportLinked:
+			c.Linked++
+			if l.File != l.Target {
+				linked[[2]string{l.File, l.Target}] = true
+			}
+		default: // meant for the project, and nobody can say for what in it
+			c.Unresolved++
+		}
+		r.Coverage[l.Language] = c
+		if d, ok := depOf(l); ok {
+			units[d.From], units[d.To] = l.Language, l.Language
+			g.Deps = append(g.Deps, d)
+		}
+	}
+	for id, lang := range units {
+		g.Units = append(g.Units, arch.Unit{ID: id, Language: lang, Door: isDoor(id)})
+	}
+	sort.Slice(g.Units, func(a, b int) bool { return g.Units[a].ID < g.Units[b].ID })
+	return g, len(linked)
 }
 
 // judge sums the findings up by criterion.
