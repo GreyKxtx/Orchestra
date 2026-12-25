@@ -191,6 +191,10 @@ func (s *Store) Accept(id, line string, w Write) (State, error) {
 	if strings.TrimSpace(line) == "" {
 		line = p.Line
 	}
+	key := proposalKey(line)
+	if key == "" {
+		return State{}, fmt.Errorf("%w: it is empty", ErrBadLine)
+	}
 	if err := fsutil.CheckWriteInWorkspace(s.root, s.path(proposalsFile)); err != nil {
 		return State{}, err
 	}
@@ -199,7 +203,7 @@ func (s *Store) Accept(id, line string, w Write) (State, error) {
 		return State{}, err
 	}
 	var st State
-	if d := Parse(own); d.Adopted() && d.hasLine(proposalKey(line)) {
+	if d := Parse(own); d.Adopted() && d.hasLine(key) {
 		// Written by an Accept that did not get to close it, or by hand.
 		st, err = s.Read()
 	} else {

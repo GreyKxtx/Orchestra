@@ -235,3 +235,16 @@ func TestLockOrder_NoDeadlockBetweenDocumentAndProposals(t *testing.T) {
 		t.Fatal("they wait for each other")
 	}
 }
+
+func TestAccept_AnEmptyLineKeepsTheProposal(t *testing.T) {
+	s, st := openProject(t, nil)
+	p := propose(t, s, TopicDecisions, "One file.", ProposeRecorded)
+	for _, line := range []string{"-", ".", "2026-03-04:"} {
+		if err := unchanged(t, s, func() error { _, err := s.Accept(p.ID, line, Write{Hash: st.Hash}); return err }); !errors.Is(err, ErrBadLine) {
+			t.Errorf("%q: %v", line, err)
+		}
+		if open, err := s.Proposals(); err != nil || len(open) != 1 {
+			t.Errorf("%q closed it: %v, %v", line, open, err)
+		}
+	}
+}

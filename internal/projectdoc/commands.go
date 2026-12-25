@@ -3,7 +3,7 @@ package projectdoc
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -52,10 +52,13 @@ type Command struct {
 // Key is a print of the command's text (Kind and Lines) and of nothing else:
 // consent given to one text does not pass to another.
 func (c Command) Key() string {
-	// Never fails: a string and a list of strings.
-	data, _ := json.Marshal(append([]string{string(c.Kind)}, c.Lines...))
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	// Each part with its length in front, byte for byte: no two texts are
+	// written the same.
+	h := sha256.New()
+	for _, s := range append([]string{string(c.Kind)}, c.Lines...) {
+		fmt.Fprintf(h, "%d:%s", len(s), s)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Commands are a project's commands, one of a kind, in the order of CommandKinds.

@@ -66,6 +66,9 @@ func TestCommandKey_ChangesWithAnyEdit(t *testing.T) {
 			t.Errorf("%+v has the key of %+v", other, base)
 		}
 	}
+	if (Command{Lines: []string{"sh a\xff.sh"}}).Key() == (Command{Lines: []string{"sh a\xfe.sh"}}).Key() {
+		t.Error("two broken letters have one key")
+	}
 	same := base
 	same.Text, same.Source, same.From = "other words", SourceManifest, "go.mod"
 	if same.Key() != base.Key() {

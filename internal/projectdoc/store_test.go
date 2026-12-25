@@ -348,3 +348,30 @@ func TestProtects_OnlyTheProjectsOwnDocument(t *testing.T) {
 		t.Error("a document that is not there is protected")
 	}
 }
+
+func TestSetTopic_ALinkInsideTheProjectStaysALink(t *testing.T) {
+	s, _ := openProject(t, map[string]string{FileName: "", "docs/x.md": string(blank("en").Bytes())})
+	link := s.path(FileName)
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("docs", "x.md"), link); err != nil {
+		t.Skipf("cannot make a file symlink here: %v", err)
+	}
+	st, err := s.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !Protects(s.root, "docs/x.md") {
+		t.Error("the document is not protected under its other name")
+	}
+	if err := setTopic(s, TopicAbout, "x", Write{Hash: st.Hash}); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link was replaced: %v", err)
+	}
+	if Parse([]byte(readFile(t, s.root, "docs/x.md"))).Text(TopicAbout) != "x" {
+		t.Error("the file it leads to did not change")
+	}
+}
