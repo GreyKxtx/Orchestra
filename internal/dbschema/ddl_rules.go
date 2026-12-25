@@ -329,6 +329,7 @@ func (s *schemaState) addIndex(t *Table, x Index) bool {
 	if s.indexed[key] && (s.dialect == SQLite || s.dialect == Postgres) {
 		return false
 	}
+	s.touch(t.Name)
 	t.Indexes = append(t.Indexes, x)
 	s.indexed[key], s.taken[key] = true, true
 	return true

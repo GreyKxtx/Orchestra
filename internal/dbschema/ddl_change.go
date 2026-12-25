@@ -61,6 +61,7 @@ func (s *schemaState) alterTable(c *cursor) {
 
 // action takes in one action of ALTER TABLE.
 func (s *schemaState) action(t *Table, c *cursor) {
+	s.touch(t.Name)
 	switch {
 	case c.take("ADD"):
 		s.addAction(t, c)
@@ -83,7 +84,7 @@ func (s *schemaState) action(t *Table, c *cursor) {
 	case c.take("SET", "SCHEMA"):
 		schema := nameOf(s.dialect, c.next())
 		_, last := cutSchema(t.Name)
-		if sameName(s.dialect, schema, "public") {
+		if s.isPlain(schema) {
 			s.renameTable(t, last, t.At)
 		} else {
 			s.renameTable(t, s.inSchema(schema, last), t.At)
@@ -276,10 +277,10 @@ func (s *schemaState) drop(c *cursor) {
 		s.eachName(c, func(name sqlName, _ bool) { s.forget(name.text, "view") })
 	case c.take("TRIGGER"):
 		s.eachName(c, func(name sqlName, _ bool) { s.forget(name.plain, "trigger") })
-	case c.take("SCHEMA"), (s.dialect == MySQL || s.home != "") && c.take("DATABASE"):
+	case c.take("SCHEMA"), (s.dialect == MySQL || s.db != "") && c.take("DATABASE"):
 		s.eachName(c, func(name sqlName, cascade bool) {
 			// PostgreSQL drops one that is not empty only by force.
-			if cascade || s.dialect == MySQL || s.home != "" {
+			if cascade || s.dialect == MySQL || s.db != "" {
 				s.dropSchema(name.plain)
 			}
 		})
@@ -320,6 +321,7 @@ func (s *schemaState) dropTable(name string, cascade bool) {
 	if t == nil {
 		return
 	}
+	s.touch(name)
 	key := s.fold(name)
 	rules := s.rules[key]
 	for x := range s.steps(len(t.Indexes)) {
@@ -346,6 +348,7 @@ func (s *schemaState) dropSchema(schema string) {
 	for i := range s.steps(len(s.tables)) {
 		if s.isIn(s.tables[i].Name, schema) {
 			gone[s.fold(s.tables[i].Name)] = true
+			s.touch(s.tables[i].Name)
 		}
 	}
 	if len(gone) > 0 {
@@ -374,20 +377,20 @@ func (s *schemaState) dropSchema(schema string) {
 func (s *schemaState) isIn(name, schema string) bool {
 	s.spend(1 + len(name)/8)
 	in, _ := cutSchema(name)
-	if in == "" {
-		in = "public"
-		if s.home != "" {
-			in = s.home
-		}
+	if in != "" {
+		return s.same(in, schema)
 	}
-	return s.same(in, schema)
+	if home := s.homeOr(s.db); home != "" {
+		return s.same(home, schema)
+	}
+	return s.isPlain(schema)
 }
 
 func (s *schemaState) renameSchema(old, to string) {
 	if s.same(old, to) {
 		return
 	}
-	if s.same(to, "public") {
+	if s.isPlain(to) {
 		to = ""
 	}
 	stays := map[string]bool{} // its name is taken in the other schema
@@ -423,6 +426,8 @@ func (s *schemaState) renameSchema(old, to string) {
 
 // rekey gives a table another name, one that no other has.
 func (s *schemaState) rekey(t *Table, to string) {
+	s.touch(t.Name)
+	s.touch(to)
 	was, is := s.fold(t.Name), s.fold(to)
 	t.Name = to
 	if was == is {
@@ -447,7 +452,10 @@ func (s *schemaState) follow(moved func(name string) (string, bool), only *Table
 			continue
 		}
 		for l := range s.steps(len(t.Links)) {
-			t.Links[l].Table, _ = moved(t.Links[l].Table)
+			if to, ok := moved(t.Links[l].Table); ok {
+				s.touch(t.Name)
+				t.Links[l].Table = to
+			}
 		}
 	}
 }
@@ -472,6 +480,7 @@ func (s *schemaState) removeLinks(t *Table, fits func(i int) bool) {
 	if len(gone) == 0 {
 		return
 	}
+	s.touch(t.Name)
 	key := s.fold(t.Name)
 	rules, links := s.rules[key], t.Links
 	s.spend(len(rules) + len(links))
@@ -609,6 +618,7 @@ func (s *schemaState) dropIndex(t *Table, name string, cascade bool) bool {
 		// In MySQL a UNIQUE is dropped as the index it is.
 		return s.dialect == MySQL && s.dropRule(t, func(k constraint) bool { return k.kind == uniqueRule && s.same(k.name, name) }, false)
 	}
+	s.touch(t.Name)
 	x := t.Indexes[i]
 	t.Indexes = slices.Delete(t.Indexes, i, i+1)
 	key := s.fold(t.Name)
@@ -792,6 +802,7 @@ func (s *schemaState) renameColumn(t *Table, i int, to string, at Place) {
 		links := s.tables[i].Links
 		for l := range s.steps(len(links)) {
 			if s.same(links[l].Table, t.Name) {
+				s.touch(s.tables[i].Name)
 				rename(links[l].To)
 			}
 		}
@@ -833,6 +844,7 @@ func (s *schemaState) renameIn(sql, old, to string) string {
 
 func (s *schemaState) renameIndex(t *Table, old, to string) {
 	if i := s.index(t, old); i >= 0 {
+		s.touch(t.Name)
 		t.Indexes[i].Name = to
 		s.freed(t, old)
 		if s.taken != nil {
@@ -847,6 +859,7 @@ func (s *schemaState) renameRule(t *Table, old, to string) {
 	rules := s.rules[s.fold(t.Name)]
 	for i := range s.steps(len(rules)) {
 		if rule := &rules[i]; rule.name != "" && s.same(rule.name, old) {
+			s.touch(t.Name)
 			rule.name = to
 			s.freed(t, old)
 			if s.taken != nil {

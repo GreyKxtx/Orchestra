@@ -257,9 +257,9 @@ func (s *schemaState) applyOne(toks []token) {
 	case c.take("BEGIN"), c.take("START", "TRANSACTION"):
 		s.begin()
 	case c.take("COMMIT"), c.take("END"), c.take("PREPARE", "TRANSACTION"):
-		s.endOf(c, s.tx.kept)
+		s.endOf(c, false)
 	case c.take("ROLLBACK"), c.take("ABORT"):
-		s.endOf(c, s.tx.before)
+		s.endOf(c, true)
 	case c.see("PREPARE"):
 		s.dynamic(c.toks)
 	case c.take("RESET", "search_path"), c.take("RESET", "ALL"):
@@ -385,6 +385,10 @@ func (s *schemaState) create(c *cursor) {
 
 // addTable puts a table into the schema.
 func (s *schemaState) addTable(t Table) *Table {
+	if s.home == "" {
+		s.home = s.db
+	}
+	s.touch(t.Name)
 	s.table(t.Name) // so that byName is there
 	s.byName[s.fold(t.Name)] = len(s.tables)
 	s.tables = append(s.tables, t)
@@ -792,12 +796,16 @@ func (s *schemaState) name(c *cursor) (sqlName, bool) {
 		n.end = last.end
 	}
 	if len(parts) > 1 {
+		home := s.homeOr(s.db)
+		if home != "" && s.same(parts[0], home) {
+			parts = parts[1:]
+		}
 		of := strings.ToLower(parts[0])
 		switch {
-		case s.home != "":
-			if s.same(parts[0], s.home) {
-				parts = parts[1:]
-			}
+		case len(parts) == 1:
+		case of == "dbo" && s.dialect == "":
+			parts = parts[1:]
+		case home != "":
 		case of == "public", of == "main":
 			parts = parts[1:]
 		case of == "temp", of == "pg_temp":

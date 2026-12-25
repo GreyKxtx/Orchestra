@@ -465,7 +465,7 @@ func TestDDL_MissingSignsAreSaid(t *testing.T) {
 		tables             []string
 	}{
 		{"between two tables", Postgres, "CREATE TABLE a (id int)\nCREATE TABLE b (id int);", []string{"a", "b"}},
-		{"GO", "", "SET ANSI_NULLS ON\nGO\nCREATE TABLE [dbo].[A] (id int)\nGO\nCREATE TABLE [dbo].[B] (id int)\nGO\n", []string{"dbo.A", "dbo.B"}},
+		{"GO", "", "SET ANSI_NULLS ON\nGO\nCREATE TABLE [dbo].[A] (id int)\nGO\nCREATE TABLE [dbo].[B] (id int)\nGO\n", []string{"A", "B"}},
 		{"after ALTER", Postgres, "CREATE TABLE a (id int); ALTER TABLE a ADD c int\nCREATE TABLE b (id int);", []string{"a", "b"}},
 		{"after PRAGMA", SQLite, "PRAGMA foreign_keys = ON\nCREATE TABLE b (id int);", []string{"b"}},
 		{"after an index", Postgres, "CREATE TABLE a (id int); CREATE INDEX i ON a (id)\nCREATE TABLE b (id int);", []string{"a", "b"}},
@@ -1005,6 +1005,8 @@ func TestDDL_UseDatabase(t *testing.T) {
 			"b.o->b.men(id), b.o->users(id), p->users(id), p->b.men(id)", []string{"users", "b.men", "b.o", "p"}, true},
 		{"a database dropped", "USE a; " + users + "USE b; " + users + "DROP DATABASE a;", "", []string{"b.users"}, true},
 		{"a transaction rolled back", "USE a; " + users + "START TRANSACTION; USE b; ROLLBACK; " + users, "", []string{"users", "b.users"}, true},
+		{"the first is only passed through", "USE mysql; CREATE USER x; USE shop; " + users + "CREATE TABLE o (u int REFERENCES shop.users (id)); USE mysql; CREATE TABLE m (id int);", "o->users(id)", []string{"users", "o", "mysql.m"}, true},
+		{"the first table is of another", "USE a; CREATE TABLE b.t (id int); " + users + "USE b; CREATE TABLE o (u int REFERENCES t (id), v int REFERENCES a.users (id));", "b.o->b.t(id), b.o->users(id)", []string{"b.t", "users", "b.o"}, true},
 		{"after tables of who knows where", users + "USE shop; CREATE TABLE o (u int REFERENCES users (id));", "o->users(id)", []string{"users", "o"}, false},
 	} {
 		for _, dialect := range []string{MySQL, ""} {
@@ -1049,5 +1051,132 @@ func TestDDL_UnnamedKeysOfMySQL(t *testing.T) {
 	s := readDDL(t, "a.sql", "CREATE TABLE t (a int UNIQUE, b int, KEY (a), UNIQUE (a, b)); ALTER TABLE t DROP INDEX a_3", MySQL)
 	if tab := s.tables[0]; names(s) != "a_2(a)" || len(tab.Indexes) != 2 || !tab.Whole {
 		t.Errorf("indexes %+v, whole %v", tab.Indexes, tab.Whole)
+	}
+}
+
+// What a ROLLBACK takes back is in the model as if it had stayed, so neither
+// the tables it is about nor the schema are said to be whole.
+func TestDDL_RollbackOfDDL(t *testing.T) {
+	const made = "CREATE TABLE a (id int PRIMARY KEY, x int); CREATE TABLE b (i int REFERENCES a (id)); CREATE INDEX i ON a (x); "
+	for _, c := range []struct {
+		sql    string
+		doubts string // the tables that are not whole
+		whole  bool
+	}{
+		{"BEGIN; CREATE TABLE c (id int); ROLLBACK;", "c", false},
+		{"BEGIN; SELECT * INTO c FROM a; ROLLBACK;", "c", false},
+		{"BEGIN; DROP TABLE a; ROLLBACK;", "", false},
+		{"BEGIN; DROP TABLE a CASCADE; ROLLBACK;", "b", false},
+		{"BEGIN; DROP SCHEMA public CASCADE; ROLLBACK;", "", false},
+		{"BEGIN; ALTER TABLE a ADD y int; ROLLBACK;", "a", false},
+		{"BEGIN; ALTER TABLE a RENAME TO c; ROLLBACK;", "c b", false},
+		{"BEGIN; ALTER TABLE a RENAME id TO y; ROLLBACK;", "a b", false},
+		{"BEGIN; ALTER SCHEMA public RENAME TO z; ROLLBACK;", "z.a z.b", false},
+		{"BEGIN; CREATE INDEX j ON b (i); ROLLBACK;", "b", false},
+		{"BEGIN; DROP INDEX i; ABORT;", "a", false},
+		{"BEGIN; ALTER INDEX i RENAME TO j; ROLLBACK;", "a", false},
+		{"BEGIN; DO $$ BEGIN ALTER TABLE a ADD y int; END $$; ROLLBACK;", "a", false},
+		{"BEGIN; SAVEPOINT s; ALTER TABLE b ADD y int; ROLLBACK TO SAVEPOINT s; COMMIT;", "b", false},
+		{"BEGIN; ALTER TABLE a ADD y int; COMMIT; BEGIN; INSERT INTO a VALUES (1); ROLLBACK;", "", true},
+		{"BEGIN; ALTER TABLE a ADD y int; COMMIT AND CHAIN; ALTER TABLE b ADD y int; ROLLBACK;", "b", false},
+		{"BEGIN; DROP INDEX IF EXISTS no; DROP TABLE IF EXISTS no; CREATE VIEW v AS SELECT id FROM a; ROLLBACK;", "", true},
+	} {
+		s := readDDL(t, "a.sql", made+c.sql, Postgres)
+		var doubts []string
+		for _, tab := range s.tables {
+			if !tab.Whole && tab.Why != WhyCopied && tab.Why != WhyUnknownStatement {
+				t.Errorf("%s: %s: %s", c.sql, tab.Name, tab.Why)
+			}
+			if !tab.Whole {
+				doubts = append(doubts, tab.Name)
+			}
+		}
+		if got := strings.Join(doubts, " "); got != c.doubts || s.whole != c.whole {
+			t.Errorf("%s: %q are not whole, want %q, the schema whole %v", c.sql, got, c.doubts, s.whole)
+		}
+	}
+	// SQLite takes it back as well. MySQL does not: every such statement commits.
+	for dialect, whole := range map[string]bool{SQLite: false, "": false, MySQL: true} {
+		s := readDDL(t, "a.sql", "BEGIN; CREATE TABLE a (id int); ROLLBACK;", dialect)
+		if a := table(t, s, "a"); a.Whole != whole || s.whole != whole {
+			t.Errorf("%q: a whole %v, the schema %v, want %v", dialect, a.Whole, s.whole, whole)
+		}
+	}
+}
+
+// dbo of SQL Server is the schema of a plain name.
+func TestDDL_Dbo(t *testing.T) {
+	s := readDDL(t, "a.sql", "USE [Shop]; CREATE TABLE [dbo].[A] (id int); CREATE TABLE B (x int REFERENCES A (id), y int REFERENCES Shop.dbo.A (id)); ALTER TABLE dbo.B ADD z int", "")
+	if !s.whole || !reflect.DeepEqual(tableNames(s), []string{"A", "B"}) || links(s) != "B->A(id), B->A(id)" {
+		t.Errorf("tables %v, links %s, whole %v (%s)", tableNames(s), links(s), s.whole, s.why)
+	}
+	s = readDDL(t, "a.sql", "CREATE TABLE a (id int); CREATE TABLE dbo.a (x int)", Postgres)
+	if !s.whole || !reflect.DeepEqual(tableNames(s), []string{"a", "dbo.a"}) || !s.tables[0].Whole {
+		t.Errorf("in PostgreSQL it is a schema as any other: tables %v", tableNames(s))
+	}
+}
+
+// PostgreSQL keeps 63 bytes of a name. The model shows it as it is written.
+func TestDDL_LongNamesOfPostgres(t *testing.T) {
+	long := strings.Repeat("t", 70)
+	s := readDDL(t, "a.sql", "CREATE TABLE "+long+" ("+long+" int UNIQUE); CREATE TABLE b (x int REFERENCES "+long[:63]+" ("+long[:65]+")); ALTER TABLE "+long[:64]+" ADD y int;", Postgres)
+	if !s.whole || !reflect.DeepEqual(tableNames(s), []string{long, "b"}) || columnNames(s.tables[0]) != long+" y" {
+		t.Errorf("tables %v, whole %v (%s)", tableNames(s), s.whole, s.why)
+	}
+	for _, c := range []struct {
+		dialect, a, b string
+		same          bool
+	}{
+		{Postgres, long, long[:63], true},
+		{Postgres, long, long[:62], false},
+		{Postgres, long, strings.ToUpper(long[:63]) + "x", true},
+		{Postgres, `"` + long + `"`, long[:63], true},
+		{Postgres, "auth." + long, "auth." + long[:63], true},
+		{Postgres, "auth." + long, "auth2." + long, false},
+		{Postgres, long + ".a", long[:63] + ".a", true},
+		{Postgres, long + ".a", long + ".b", false},
+		{Postgres, `"A` + long + `".b`, `"A` + long[:62] + `"."b"`, true},
+		{Postgres, strings.Repeat("ж", 32), strings.Repeat("ж", 31), true},
+		{SQLite, long, long[:63], false},
+	} {
+		if got := sameName(c.dialect, c.a, c.b); got != c.same {
+			t.Errorf("%s and %s in %s: same %v", c.a, c.b, c.dialect, got)
+		}
+		if c.dialect == Postgres && (foldPostgres(c.a) == foldPostgres(c.b)) != c.same {
+			t.Errorf("%s and %s do not fold as they compare", c.a, c.b)
+		}
+	}
+}
+
+// Every file is read by a session of its own; the home database stays.
+func TestDDL_NewFile(t *testing.T) {
+	read := func(dialect string, files ...string) *schemaState {
+		s := newSchemaState(dialect)
+		for _, sql := range files {
+			s.newFile()
+			toks, _ := lexFor(dialect, sql)
+			for _, stmt := range split(toks) {
+				s.apply(stmt, func(start, end int) Place { return Place{Start: start, End: end} })
+			}
+		}
+		return s
+	}
+	for _, c := range []struct {
+		name, dialect string
+		files         []string
+		tables        []string
+	}{
+		{"the path", Postgres, []string{"SET search_path = app; CREATE TABLE a (id int)", "CREATE TABLE b (id int)"}, []string{"app.a", "b"}},
+		{"a transaction", Postgres, []string{"BEGIN; CREATE TABLE a (id int)", "ROLLBACK; CREATE TABLE b (id int)"}, []string{"a", "b"}},
+		{"a temporary table", Postgres, []string{"CREATE TABLE a (id int); CREATE TEMP TABLE a (id int)", "DROP TABLE a; CREATE TABLE b (id int)"}, []string{"b"}},
+		{"the home database", MySQL, []string{"USE shop; CREATE TABLE a (id int); USE other; CREATE TABLE a (id int)", "CREATE TABLE b (id int)", "USE shop; CREATE TABLE c (id int); CREATE TABLE shop.d (id int)"}, []string{"a", "other.a", "b", "c", "d"}},
+		{"a database without tables", MySQL, []string{"USE mysql; CREATE USER x", "USE shop; CREATE TABLE a (id int)"}, []string{"a"}},
+	} {
+		if s := read(c.dialect, c.files...); !s.whole || !reflect.DeepEqual(tableNames(s), c.tables) {
+			t.Errorf("%s: tables %v, want %v, whole %v (%s)", c.name, tableNames(s), c.tables, s.whole, s.why)
+		}
+	}
+	if s := read(SQLite, "PRAGMA legacy_alter_table = ON", ""); s.legacyRename {
+		t.Error("a PRAGMA is of its session")
 	}
 }

@@ -14,7 +14,11 @@
 // PostgreSQL name keeps its quotes only where they mean something ("userId",
 // "two words"), as the server's own quote_ident does. The schema of a table is
 // a part of its name ("auth.users"), except public and main, which are the
-// ones a plain name is looked up in. So it is with a database MySQL is told to
-// USE: the tables of the first one named are written without it. nameOf makes
-// such a name out of a token.
+// ones a plain name is looked up in; so is dbo while the dialect is not known.
+// It is the same with a database MySQL is told to USE: the tables of the one in
+// force when the first table is made are written without it. nameOf makes such a
+// name out of a token.
+//
+// A PostgreSQL name is compared by the 63 bytes the server keeps of it, and
+// shown as it is written.
 package dbschema

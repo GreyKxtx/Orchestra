@@ -562,15 +562,16 @@ func plainName(s string) bool {
 }
 
 // sameName compares two names, each as the model keeps it or as SQL writes it.
-// Case matters only in a quoted name of PostgreSQL.
+// Case matters only in a quoted name of PostgreSQL, and of a name longer than
+// it keeps only the beginning does.
 func sameName(dialect, a, b string) bool {
 	if dialect == Postgres {
-		if strings.IndexByte(a, '"') < 0 && strings.IndexByte(b, '"') < 0 {
+		if easyName(a) && easyName(b) {
 			return strings.EqualFold(a, b)
 		}
 		// Most names differ, and most of those in their last letter.
 		x, y := strings.TrimSuffix(a, `"`), strings.TrimSuffix(b, `"`)
-		if x != "" && y != "" {
+		if x != "" && y != "" && max(len(x), len(y)) <= maxName {
 			if x, y := x[len(x)-1], y[len(y)-1]; x < utf8.RuneSelf && y < utf8.RuneSelf && x|0x20 != y|0x20 {
 				return false
 			}
@@ -580,29 +581,53 @@ func sameName(dialect, a, b string) bool {
 	return strings.EqualFold(unquote(a), unquote(b))
 }
 
+// easyName reports whether PostgreSQL's name has no quotes and is not cut.
+func easyName(name string) bool {
+	return len(name) <= maxName && strings.IndexByte(name, '"') < 0
+}
+
 // foldPostgres is the name the server keeps, with its parts set apart by a
 // sign no name has, so that "a.b" is not b of a.
 func foldPostgres(name string) string {
-	if !strings.ContainsRune(name, '"') {
+	if easyName(name) {
 		return strings.ReplaceAll(strings.ToLower(name), ".", "\x00")
+	}
+	if strings.IndexByte(name, '"') < 0 {
+		parts := strings.Split(name, ".")
+		for i, part := range parts {
+			parts[i] = strings.ToLower(cut(part, maxName))
+		}
+		return strings.Join(parts, "\x00")
 	}
 	var b strings.Builder
 	in := false
+	part := make([]byte, 0, maxName+1) // one letter more is enough to see where to cut
+	put := func(c byte) {
+		if len(part) <= maxName {
+			part = append(part, c)
+		}
+	}
+	end := func() {
+		b.WriteString(cut(string(part), maxName))
+		part = part[:0]
+	}
 	for i := 0; i < len(name); i++ {
 		c := name[i]
 		switch {
 		case c == '"' && in && i+1 < len(name) && name[i+1] == '"':
-			b.WriteByte(c)
+			put(c)
 			i++
 		case c == '"':
 			in = !in
 		case c == '.' && !in:
+			end()
 			b.WriteByte(0)
 		case !in && c >= 'A' && c <= 'Z':
-			b.WriteByte(c + 'a' - 'A')
+			put(c + 'a' - 'A')
 		default:
-			b.WriteByte(c)
+			put(c)
 		}
 	}
+	end()
 	return b.String()
 }

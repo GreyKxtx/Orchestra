@@ -62,7 +62,7 @@ func (s *schemaState) giveUp() {
 
 // same is sameName, with what a long or a quoted name costs more.
 func (s *schemaState) same(a, b string) bool {
-	if s.dialect == Postgres && (strings.IndexByte(a, '"') >= 0 || strings.IndexByte(b, '"') >= 0) {
+	if s.dialect == Postgres && !(easyName(a) && easyName(b)) {
 		s.work += 2 + (len(a)+len(b))/8
 	} else {
 		s.work += min(len(a), len(b)) / 32
