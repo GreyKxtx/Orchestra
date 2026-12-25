@@ -2,7 +2,9 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -172,6 +174,39 @@ func persistDefaultTrue(persist *bool) bool {
 	return *persist
 }
 
+// mayStart is the one gate before a request makes an MCP server run or connect:
+// none does in a workspace the user has not trusted, whoever asks. again
+// lets through what such a workspace starts by itself, the servers of the
+// user's own config, for a change that starts all of them again.
+//
+// It asks the files, not the config in effect: trust may have been taken back
+// from outside meanwhile.
+func (c *Core) mayStart(servers []config.MCPServerConfig, again bool) error {
+	path := c.configFilePath()
+	fail := func(err error) error { return protocol.NewError(protocol.ExecFailed, err.Error(), nil) }
+	st, err := config.WorkspaceTrustStatus(path)
+	if err != nil {
+		return fail(err)
+	}
+	if st.Trusted {
+		return nil
+	}
+	var own []config.MCPServerConfig
+	if again {
+		cfg, err := config.Load(path)
+		if err != nil {
+			return fail(err)
+		}
+		own = cfg.MCP.Servers
+	}
+	for _, srv := range servers {
+		if !srv.Disabled && !slices.ContainsFunc(own, func(o config.MCPServerConfig) bool { return reflect.DeepEqual(o, srv) }) {
+			return fail(fmt.Errorf("MCP server %q is not started: this workspace is not trusted. Trust it first, in the settings or with `orchestra trust`", srv.Name))
+		}
+	}
+	return nil
+}
+
 // changeMCP is every change to the configured servers: edit works on a copy of
 // the config, the servers restart on what it left, and the config is published
 // and saved with them. A running turn is calling these servers, so the change
@@ -191,11 +226,17 @@ func (c *Core) changeMCP(ctx context.Context, persist *bool, edit func(cfg *conf
 		return false, nil, err
 	}
 	// Before the servers restart on it: a refused change leaves them as they are.
+	if err := c.mayStart(e.cfg.MCP.Servers, true); err != nil {
+		return false, nil, err
+	}
 	if err := e.check(persistDefaultTrue(persist)); err != nil {
 		return false, nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
 	warnings = c.ReplaceMCP(ctx, e.cfg.MCP)
 	persisted, err = e.commit(persistDefaultTrue(persist))
+	if err != nil && c.pinned().cfg != e.cfg { // refused after all: the servers with it
+		c.ReplaceMCP(ctx, e.was.cfg.MCP)
+	}
 	if err != nil {
 		return false, nil, protocol.NewError(protocol.ExecFailed, "failed to persist mcp config: "+err.Error(), nil)
 	}
@@ -334,6 +375,12 @@ func (c *Core) MCPTest(ctx context.Context, params MCPTestParams) (*MCPTestResul
 	}
 	if len(srv.Command) == 0 && strings.TrimSpace(srv.URL) == "" {
 		return &MCPTestResult{OK: false, Name: srv.Name, Error: "command is empty"}, nil
+	}
+
+	asked := srv
+	asked.Disabled = false // it is started all the same
+	if err := c.mayStart([]config.MCPServerConfig{asked}, false); err != nil {
+		return nil, err
 	}
 
 	missing := missingEnv(srv)
