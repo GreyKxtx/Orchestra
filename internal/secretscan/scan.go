@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Match is one secret in a text. It says where and of what kind, never what:
@@ -182,9 +183,18 @@ func merge(found []span) []span {
 // would be read again from every name in it.
 const maxValue = 16 << 10
 
+// reach is text from i, at most maxValue of it, not cut inside a character.
+func reach(text string, i int) string {
+	end := min(len(text), i+maxValue)
+	for back := 0; back < utf8.UTFMax && end < len(text) && !utf8.RuneStart(text[end]); back++ {
+		end--
+	}
+	return text[i:end]
+}
+
 // window is text from i to the end of its line, at most maxValue of it.
 func window(text string, i int) string {
-	rest := text[i:min(len(text), i+maxValue)]
+	rest := reach(text, i)
 	if end := strings.IndexByte(rest, '\n'); end >= 0 {
 		rest = strings.TrimSuffix(rest[:end], "\r")
 	}
@@ -263,8 +273,12 @@ func appendNamed(found []span, path, text string) []span {
 		for i < len(text) && (isLetter(text[i]) || isDigit(text[i]) || strings.IndexByte("_.-", text[i]) >= 0) {
 			i++
 		}
-		if !isSecretName(text[start:i]) {
-			continue
+		if !isSecretName(text[start:i]) && !isAddressKey(text, start, i) {
+			// The letter of an escape before a name is not a part of it.
+			if start == 0 || text[start-1] != '\\' || strings.IndexByte("nrt", text[start]) < 0 || !isSecretName(text[start+1:i]) {
+				continue
+			}
+			start++
 		}
 		end := start + len(strings.TrimRight(text[start:i], ".-"))
 		line.read(text, start)
@@ -275,6 +289,11 @@ func appendNamed(found []span, path, text string) []span {
 		}
 	}
 	return found
+}
+
+// isAddressKey: "key" names a secret in the query of an address only.
+func isAddressKey(text string, start, end int) bool {
+	return text[start:end] == "key" && start > 0 && (text[start-1] == '?' || text[start-1] == '&') && strings.HasPrefix(text[end:], "=")
 }
 
 // lineReader goes through a text once and knows, where it stands, the start of
@@ -336,7 +355,7 @@ func quotedValue(text string, i int, open byte) ([]span, bool) {
 func closingQuote(text string, i int, closing string) (end, after int) {
 	rest := window(text, i)
 	if closing == "`" || len(closing) == 3 && closing[0] != '\\' {
-		rest = text[i:min(len(text), i+maxValue)]
+		rest = reach(text, i)
 		if !strings.Contains(rest, closing) {
 			rest = window(text, i)
 		}
@@ -410,7 +429,7 @@ func bareValue(how syntax, text string, at lineReader, start, end int) (from, to
 		}
 	case comment && !tight:
 		word, note, _ := strings.Cut(value, " ")
-		if strings.TrimSpace(note) != "" {
+		if strings.TrimSpace(note) != "" && !isMixed(word) {
 			return 0, 0 // a sentence about it
 		}
 		if reCode.MatchString(word) {

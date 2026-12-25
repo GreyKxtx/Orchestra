@@ -67,6 +67,7 @@ func knownKinds() []knownKind {
 		{"openrouter", "sk-" + "or-v1-" + noise(hexes, 64, 4)},
 		{"model_key", "sk-" + n(48, 5)},
 		{"model_key", "sk-" + noise(hexes, 32, 6)},
+		{"model_key", "sk-" + "ab-" + noise(hexes, 8, 7) + "-" + noise(hexes, 4, 8) + "-" + noise(hexes, 4, 9) + "-" + noise(hexes, 12, 10)},
 		{"google", "AI" + "za" + n(35, 7)},
 		{"groq", "gs" + "k_" + n(52, 8)},
 		{"xai", "xa" + "i-" + n(80, 9)},
@@ -145,6 +146,8 @@ func TestMask_UnnamedValues(t *testing.T) {
 		{"random", `v := "%s"`, noise(letters, 40, 52)},
 		{"random", `v := "%s"`, noise(lowers+digits, 40, 53)},
 		{"random", `v := "%s"`, noise(hexes, 64, 54)},
+		{"random", `v := "%s"`, noise(hexes, 40, 55)},
+		{"random", `{"commit":"abc","x":"%s"}`, noise(letters, 40, 56)},
 	} {
 		text := strings.Replace(c.frame, "%s", c.value, 1)
 		masked, hidden := Mask("main.go", text)
@@ -219,6 +222,9 @@ func TestMask_NamedValues(t *testing.T) {
 		{"a.go", "s.token = `%s`"},
 		{"a.go", `// password: %s`},
 		{"a.go", `dsn := "host=db password=%s"`},
+		{"a.go", `s := "host=x\ntoken=%s"`},
+		{"a.go", `s := "\tapi_key=%s"`},
+		{"a.json", `{"Authorization": "%s"}`},
 		{"a.ts", `const password: string = '%s';`},
 		{"a.py", `PASSWORD = """%s"""`},
 		{"a.rs", `let access_token: &str = "%s";`},
@@ -255,17 +261,28 @@ func TestMask_NamedValues(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]string{
-		`fmt.Errorf("token: %w", err)`:      `fmt.Errorf("token: %w", err)`,
-		`{"password": 12345678, "a": 1}`:    `{"password": ‹скрыто:named›, "a": 1}`,
-		`fail("token: want 2 words")`:       `fail("token: want 2 words")`,
-		`password = "ab\"cd12"; x("y")`:     `password = "‹скрыто:named›"; x("y")`,
-		"password: 'it''s 12'\nx: 1":        "password: '‹скрыто:named›'\nx: 1",
-		`password := "ab12" + "cd34"; f()`:  `password := "‹скрыто:named›" + "‹скрыто:named›"; f()`,
-		"password = \"never closed 1\nnext": "password = \"‹скрыто:named›\nnext",
+		`fmt.Errorf("token: %w", err)`:               `fmt.Errorf("token: %w", err)`,
+		`{"password": 12345678, "a": 1}`:             `{"password": ‹скрыто:named›, "a": 1}`,
+		`get("https://host/x?a=1&key=ab12cd34&b=2")`: `get("https://host/x?a=1&key=‹скрыто:named›&b=2")`,
+		`fail("token: want 2 words")`:                `fail("token: want 2 words")`,
+		`password = "ab\"cd12"; x("y")`:              `password = "‹скрыто:named›"; x("y")`,
+		"// password: ab12cd34 for staging":          "// password: ‹скрыто:named› for staging",
+		"password: 'it''s 12'\nx: 1":                 "password: '‹скрыто:named›'\nx: 1",
+		`password := "ab12" + "cd34"; f()`:           `password := "‹скрыто:named›" + "‹скрыто:named›"; f()`,
+		"password = \"never closed 1\nnext":          "password = \"‹скрыто:named›\nnext",
 	} {
 		if masked, _ := Mask("a.txt", text); masked != want {
 			t.Errorf("%q became %q", text, masked)
 		}
+	}
+}
+
+// A value longer than one reading of it is hidden to its end.
+func TestMask_LongValue(t *testing.T) {
+	value := strings.Repeat("пароль", 40<<10/12)
+	masked, _ := Mask("a.go", `password = "`+value+`"`+"\nnext")
+	if masked != "password = \"‹скрыто:named›\"\nnext" {
+		t.Errorf("%d bytes are left of %d", len(masked), len(value))
 	}
 }
 

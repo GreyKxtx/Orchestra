@@ -45,7 +45,7 @@ var keys = []key{
 	form("openai", "sk-svcacct-", `[\w\-]{16,}`),
 	form("openai", "sk-admin-", `[\w\-]{16,}`),
 	form("openrouter", "sk-or-", `[\w\-]{16,}`),
-	mixedForm("model_key", "sk-", `[A-Za-z0-9]{20,}[\w\-]*`),
+	mixedForm("model_key", "sk-", `[\w\-]{20,}`),
 	form("google", "AIza", `[\w\-]{20,}`),
 	mixedForm("groq", "gsk_", `[\w\-]{20,}`),
 	mixedForm("xai", "xai-", `[\w\-]{20,}`),
@@ -278,22 +278,27 @@ const (
 	// A random string shorter than this is not told from a name.
 	minRandom = 32
 	// In bits a character. 32 random letters and digits have about 4.5,
-	// hexadecimal ones about 3.6; an identifier has less than 4.
-	randomBits = 4.0
+	// hexadecimal ones about 3.6; an identifier has about 4 at most.
+	randomBits = 3.8
 	hexBits    = 3.0
 	// How often a character is of another class (small, capital, digit) than
 	// the one before: 4 times of 10 in a random string, 1 in words. A small
 	// letter after a capital is not counted, words are written so.
-	randomTurns = 0.25
+	randomTurns = 0.2
 	// A name of many short parts has as many turns; a random string has few
 	// separators and so a long part.
-	randomPart = 16
+	randomPart = 12
+	// How much of a mixed-case string stands in runs of three small letters or
+	// more: a quarter of a random one, most of ThisKindOfName_2.
+	randomWords = 0.5
 )
 
 var (
 	// A checksum says so before it, on its line.
-	reDigestName = regexp.MustCompile(`(?i)sha-?\d|md5|digest|checksum|integrity|hash|commit|revision|etag|fingerprint|\bh1:|\bsum\b|\brev\b`)
-	lockFiles    = []string{"go.sum", "go.work.sum", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
+	reDigestName   = regexp.MustCompile(`(?i)sha-?\d|md5|digest|checksum|integrity|hash|commit|revision|etag|fingerprint|\bh1:|\bsum\b|\brev\b`)
+	reDigestPrefix = regexp.MustCompile(`^(?i:sha\d{1,3}|md5)-`)
+	reUUID         = regexp.MustCompile(`^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+	lockFiles      = []string{"go.sum", "go.work.sum", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
 		"cargo.lock", "poetry.lock", "pipfile.lock", "uv.lock", "composer.lock", "gemfile.lock", "pubspec.lock", "flake.lock"}
 )
 
@@ -337,23 +342,51 @@ func isLockFile(path string) bool {
 	return slices.Contains(lockFiles, strings.ToLower(path[strings.LastIndexAny(path, `/\`)+1:]))
 }
 
+// isDigest says whether run is a checksum, a commit or a UUID: it has the
+// shape of one, and what stands right before it says so.
 func isDigest(text string, start int, run string) bool {
-	if isHex(strings.ReplaceAll(run, "-", "")) && (len(run) == 40 || strings.Contains(run, "-")) {
-		return true // a commit, or a UUID
+	if reUUID.MatchString(run) {
+		return true
 	}
-	before := text[max(0, start-200):start]
+	before := text[max(0, start-60):start]
 	before = before[strings.LastIndexByte(before, '\n')+1:]
-	return strings.HasSuffix(before, "base64,") || reDigestName.MatchString(before+run[:min(len(run), 7)])
+	if strings.HasSuffix(before, ";base64,") {
+		return true // a picture inside a page
+	}
+	name := reDigestPrefix.FindString(run)
+	size := len(run) - len(name)
+	switch {
+	case isHex(run[len(name):]):
+		if size == 40 && (strings.HasSuffix(before, "@") || strings.HasSuffix(before, "#")) {
+			return true
+		}
+		if !slices.Contains([]int{32, 40, 56, 64, 96, 128}, size) {
+			return false
+		}
+	case !slices.Contains([]int{43, 64, 86}, size): // base64 of 32, 48 and 64 bytes
+		return false
+	}
+	return name != "" || reDigestName.MatchString(before)
 }
 
 func isRandom(s string) bool {
 	var count [256]int
-	var small, capital, digit, turns, part, longest int
+	var small, capital, digit, turns, part, longest, row, inWords int
 	last := byte(0)
 	for i := range len(s) {
 		c := s[i]
 		count[c]++
 		class := byte(0)
+		if c >= 'a' && c <= 'z' {
+			row++
+			if row == 3 {
+				inWords += 3
+			} else if row > 3 {
+				inWords++
+			}
+		} else {
+			row = 0
+		}
 		switch {
 		case isDigit(c):
 			digit++
@@ -375,7 +408,10 @@ func isRandom(s string) bool {
 		part++
 		longest = max(longest, part)
 	}
-	if longest < randomPart || digit < 2 || small+capital == 0 {
+	if longest < randomPart || digit == 0 || small+capital == 0 {
+		return false
+	}
+	if capital > 0 && float64(inWords) > randomWords*float64(len(s)) {
 		return false
 	}
 	bits := 0.0
@@ -414,7 +450,7 @@ func isSecretName(name string) bool {
 	if execpolicy.IsSecretEnvName(snake) {
 		return true
 	}
-	for _, end := range []string{"PASSWORD", "PASSWD", "PASSPHRASE", "APIKEY", "AUTHTOKEN", "ACCESSTOKEN"} {
+	for _, end := range []string{"PASSWORD", "PASSWD", "PASSPHRASE", "APIKEY", "AUTHTOKEN", "ACCESSTOKEN", "AUTHORIZATION"} {
 		if strings.HasSuffix(snake, end) {
 			return true
 		}
