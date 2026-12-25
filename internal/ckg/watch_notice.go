@@ -1,8 +1,12 @@
 package ckg
 
 import (
+	"log"
 	"maps"
+	"regexp"
+	"runtime/debug"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -33,10 +37,11 @@ const (
 // OnChange calls fn when files of the project change, one call at a time and
 // each on what changed since the one before. It is told of what the graph
 // follows and of the project's other files, and of nothing in the directories
-// both leave out, the tool's own records among them.
+// both leave out, the tool's own records among them, nor of the copies and the
+// half-written files the tool puts beside a file it edits.
 //
 // fn runs on a goroutine of its own: one that takes long delays nobody but
-// itself. stop and Close end the calls and do not wait for one that is running
+// itself, and one that panics loses that call and gets the next. stop and Close end the calls and do not wait for one that is running
 // or just starting, so both may be called from fn.
 func (w *Watcher) OnChange(fn func(FilesChanged)) (stop func()) {
 	if w == nil || fn == nil {
@@ -73,9 +78,21 @@ func (n *notices) listen(fn func(FilesChanged)) (stop func()) {
 	}
 }
 
+// halfWritten is a file on its way to another's place (fsutil.AtomicWriteFile).
+var halfWritten = regexp.MustCompile(`\.tmp-\d+$`)
+
+// ownFile reports what the tool writes beside an edited file: its backup and
+// its new version before it takes the name.
+func ownFile(rel string) bool {
+	return strings.HasSuffix(rel, ".orchestra.bak") || halfWritten.MatchString(rel)
+}
+
 // add tells every listener of a path, or, with whole, of a change that has
 // none. It only notes: the watcher's own goroutines call it.
 func (n *notices) add(rel string, whole bool) {
+	if !whole && ownFile(rel) {
+		return
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	for l := range n.listeners {
@@ -195,6 +212,17 @@ func (l *listener) deliver() bool {
 	}
 	l.paths, l.whole, l.first, l.last = map[string]bool{}, false, time.Time{}, time.Time{}
 	l.mu.Unlock()
-	l.fn(c)
+	l.call(c)
 	return true
+}
+
+// call keeps a panic of fn from ending the process, which nobody else on this
+// goroutine would.
+func (l *listener) call(c FilesChanged) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("[ckg] a listener to changed files panicked: %v\n%s", rec, debug.Stack())
+		}
+	}()
+	l.fn(c)
 }

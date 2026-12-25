@@ -2,6 +2,8 @@ package ckg
 
 import (
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -305,4 +307,53 @@ func TestWatcher_StopAndCloseEndTheGoroutine(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWatcher_AListenerThatPanicsIsCalledAgain(t *testing.T) {
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+	synctest.Test(t, func(t *testing.T) {
+		w := bareWatcher()
+		var calls []string
+		stop := w.OnChange(func(c FilesChanged) {
+			calls = append(calls, c.Paths...)
+			if len(calls) == 1 {
+				panic("no")
+			}
+		})
+		for _, p := range []string{"a.go", "b.go"} {
+			w.mark(p)
+			time.Sleep(time.Second)
+			synctest.Wait()
+		}
+		stop()
+		synctest.Wait()
+		if !slices.Equal(calls, []string{"a.go", "b.go"}) {
+			t.Errorf("told of %v", calls)
+		}
+	})
+}
+
+// What an applied edit leaves beside the file is not a change of the project.
+func TestWatcher_TheToolsOwnFilesAreNoChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := bareWatcher()
+		got := listenTo(t, w)
+		for _, p := range []string{"d/a.go.orchestra.bak", "d/a.go.tmp-1234567", "a.go.tmp-9"} {
+			w.mark(p)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if len(got()) != 0 {
+			t.Fatalf("told of %+v", got())
+		}
+		for _, p := range []string{"d/a.go", "d/a.go.orchestra.bak", "notes.tmp-x", "bak"} {
+			w.mark(p)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if len(got()) != 1 || !slices.Equal(got()[0].Paths, []string{"bak", "d/a.go", "notes.tmp-x"}) {
+			t.Errorf("told of %+v", got())
+		}
+	})
 }
