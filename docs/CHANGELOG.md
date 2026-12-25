@@ -13,6 +13,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **One set of rules for text from outside.** Web pages, MCP results and errors, and notes and results of agents that read them go through `internal/defuse` before the model sees them. The mark around them stays whole when a long result is shortened. Files of the project reach the model as they are.
 - **MCP tools need plain names**: letters, digits and `_ - . / :`, up to 128. A tool with another name is left out, and stderr says so.
 
+### Added — access, a chat's model and the commit in the window (2026-12)
+
+- **Three levels of access under the message field, each chat with its own**: Ask, Almost everything itself, Full access. The former Auto did everything without a question; where it was saved it is now the middle level, which is stricter, and the window says so once. With an older core there is no middle level.
+- **The model you pick is the chat's**, from its next message on, with its own reasoning. "Make this the project's model" is a line of its own. The switch that was called Effort is now Thoroughness.
+- **A provider that was refused says what can be done**: trust the project and send, choose a model, or take the message back. Nothing has to be typed again. A switch to another provider is a line in the chat.
+- **After its edits are on the disk, a chat offers to commit them**: its own files only, under a message you can edit. The text of a hook that refused is shown, and the message stays. A push is asked about every time, by branch and remote.
+- **The context menu counts parts it does not know as Other**, in your language.
+- **The VS Code panel has the levels, the chat's model and the offers to trust.** The commit stage is in the window only.
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
