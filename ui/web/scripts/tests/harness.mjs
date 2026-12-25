@@ -415,7 +415,7 @@ export function loadBundle(opts = {}) {
      * channel — every other message there belongs to the renderer.
      */
     postFromFrame: (frameId, msg) => {
-      const frame = elementsById.get(frameId);
+      const frame = opts.dom ? sandbox.document.getElementById(frameId) : elementsById.get(frameId);
       assert.ok(frame && frame.contentWindow, `frame ${frameId} has no contentWindow`);
       const cloned = JSON.parse(JSON.stringify(msg));
       for (const fn of handlers.slice()) {

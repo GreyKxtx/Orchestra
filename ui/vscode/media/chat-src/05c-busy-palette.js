@@ -145,7 +145,6 @@
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
-    composerMenus?.redraw();
   }
 
   function setChromeHint(text, isError) {
@@ -196,6 +195,9 @@
       busyStatusText = i18n("turn.working");
     }
     updateBusyUi();
+    // The menus are drawn again here and not in updateBusyUi, which runs for
+    // every piece of the answer.
+    syncAccessUi();
     if (todos.length) {
       renderTodos();
     }

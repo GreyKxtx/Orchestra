@@ -28,6 +28,10 @@
         void applyModel(String(msg.model || ""), msg.provider);
         return true;
 
+      case "accessChanged":
+        // For a host that cannot see the menu; the queue here reads it as it is.
+        return true;
+
       case "listOrchestraRoles":
         void pushOrchestraRoles();
         return true;
@@ -308,9 +312,11 @@
    * @typedef {{ id: string, owner: string, window: number }} ModelRow
    * @typedef {{ base: string, models: ModelRow[] }} KnownModels
    * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
-   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: boolean, absorbed: boolean }} ModelCatalogue
+   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<void> | null }} ModelCatalogue
    * providers: what the core lists; trouble: why a provider gave no models, as
-   * troubleOf names it; asking: the address each open question went to.
+   * troubleOf names it; asking: the address each open question went to; failed:
+   * the providers were not read, because the connection was lost or the core
+   * refused.
    */
 
   /** @param {string} projectId @returns {ModelCatalogue} */
@@ -319,7 +325,7 @@
     if (!st.models) {
       st.models = {
         providers: [], active: "", known: new Map(), trouble: new Map(), asking: new Map(),
-        reading: false, failed: false, absorbed: false,
+        reading: false, failed: "", absorbed: null,
       };
     }
     return st.models;
@@ -370,10 +376,14 @@
   const modelsAskable = (p) => Boolean(p.ready && (p.configured || p.active));
 
   /** What was kept from last time, under what has been answered since. @param {string} projectId */
-  async function absorbKeptModels(projectId) {
+  function absorbKeptModels(projectId) {
     const cat = modelsOf(projectId);
-    if (cat.absorbed) return;
-    cat.absorbed = true;
+    if (!cat.absorbed) cat.absorbed = readKeptModels(projectId, cat);
+    return cat.absorbed;
+  }
+
+  /** @param {string} projectId @param {ModelCatalogue} cat */
+  async function readKeptModels(projectId, cat) {
     const scope = prefs.project(projectId);
     await scope.ready;
     let kept;
@@ -423,13 +433,15 @@
     const cat = modelsOf(projectId);
     const entry = cat.providers.find((p) => p.key === key);
     const conn = connFor(projectId);
-    if (!entry || !conn || !conn.isOpen()) return;
+    if (!entry) return;
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
     const base = String(entry.api_base || "");
     if (cat.asking.get(key) === base) return;
     cat.asking.set(key, base);
     modelsChanged(projectId);
     let found;
     let error = "";
+    let lost = false;
     try {
       const r = await (key ? conn.send("runtime.list_providers", { probe_key: key }) : conn.send("runtime.list_models", {}));
       found = key ? (Array.isArray(r && r.providers) ? r.providers : []).find((p) => p.key === key) : r;
@@ -437,6 +449,7 @@
       error = key ? String(found.models_error || "") : "";
     } catch (err) {
       error = reasonOf(err);
+      lost = err.rpcCode === undefined;
     } finally {
       // The address was changed meanwhile: another question is on its way.
       if (cat.asking.get(key) === base) cat.asking.delete(key);
@@ -444,22 +457,33 @@
     }
     const now = cat.providers.find((p) => p.key === key);
     if (!now || String(now.api_base || "") !== base) return;
+    // Our own connection went: that says nothing about the provider.
+    if (lost) return modelsUnread(projectId, "lost");
+    if (cat.failed === "lost") cat.failed = "";
     if (error) {
       cat.trouble.set(key, troubleOf(error));
     } else {
       cat.trouble.delete(key);
       cat.known.set(key, { base: plainAddress(base), models: modelRows(found.models) });
-      if (key) keepModels(projectId, cat);
+      // The whole store is written, so what is in it is read first.
+      if (key) void absorbKeptModels(projectId).then(() => keepModels(projectId, cat));
     }
+    modelsChanged(projectId);
+  }
+
+  /** @param {string} projectId @param {"lost" | "unread"} why */
+  function modelsUnread(projectId, why) {
+    modelsOf(projectId).failed = why;
     modelsChanged(projectId);
   }
 
   /** Read the providers again, and ask each for its models. @param {string} projectId */
   async function refreshModels(projectId) {
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) return;
+    if (!projectId) return;
+    const conn = connFor(projectId);
     const cat = modelsOf(projectId);
     void absorbKeptModels(projectId);
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
     if (cat.reading) return;
     cat.reading = true;
     modelsChanged(projectId);
@@ -473,14 +497,15 @@
       }
       cat.providers = providers;
       cat.active = String(r.active_provider || (active && active.key) || "");
-      cat.failed = false;
+      cat.failed = "";
       dropMovedModels(cat);
     } catch (err) {
-      cat.failed = true;
+      cat.failed = err.rpcCode === undefined ? "lost" : "unread";
     } finally {
       cat.reading = false;
       modelsChanged(projectId);
     }
+    if (cat.failed) return;
     for (const p of cat.providers) if (modelsAskable(p)) void askModels(projectId, p.key);
   }
 
@@ -534,7 +559,10 @@
   async function setModelRef(which, ref, on) {
     if (!ref[0]) return;
     // A whole list is written, so the server's has to be seen first.
-    if (!(await prefs.read())) return;
+    if (!(await prefs.read())) {
+      if (which === "pinned") UI.toast(i18n("mp.pin_failed"));
+      return;
+    }
     const rest = modelRefs(which).filter((r) => r[0] !== ref[0] || r[1] !== ref[1]);
     prefs.set("models." + which, JSON.stringify((on ? [ref, ...rest] : rest).slice(0, which === "recent" ? 8 : 40)));
     composerMenus?.redraw();

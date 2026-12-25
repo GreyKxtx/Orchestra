@@ -59,6 +59,12 @@
       "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
       "access.confirm.yes": "Turn on",
       "access.confirm.no": "Don't turn on",
+      "access.held": "This turn will finish with full access.",
+      "access.held.label": "Still full access",
+      "mp.no_address": "needs an address",
+      "mp.lost": "The project is not connected.",
+      "mp.unread": "Could not read the list of providers.",
+      "mp.pin_failed": "Could not pin the model: the settings did not answer.",
       "ctx.part.system": "Agent instructions",
       "ctx.part.tools": "Tool descriptions",
       "ctx.part.project_doc": "Project instructions",
@@ -1162,9 +1168,9 @@
       "mode.menu": "Как работает агент",
       "mp.roles_hint": "Какая модель что делает в режиме «Оркестр»",
       "access.browser.look": "Смотреть страницы",
-      "mode.name.build": "Build",
+      "mode.name.build": "Код",
       "mode.name.plan": "План",
-      "mode.name.explore": "Explore",
+      "mode.name.explore": "Изучение",
       "mode.name.ask": "Вопрос",
       "mode.name.debug": "Отладка",
       "mode.name.architecture": "Архитектура",
@@ -1186,6 +1192,12 @@
       "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
       "access.confirm.yes": "Включить",
       "access.confirm.no": "Не включать",
+      "access.held": "Текущий ход закончится с полным доступом.",
+      "access.held.label": "Пока полный доступ",
+      "mp.no_address": "нужен адрес",
+      "mp.lost": "Нет связи с проектом.",
+      "mp.unread": "Не удалось прочитать список провайдеров.",
+      "mp.pin_failed": "Не удалось закрепить модель: настройки не ответили.",
       "ctx.part.system": "Инструкции агента",
       "ctx.part.tools": "Описания инструментов",
       "ctx.part.project_doc": "Инструкции проекта",
@@ -2933,6 +2945,8 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
+  /** The running turn was sent with full access, and keeps it to its end. */
+  let turnFullAccess = false;
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.
@@ -3206,6 +3220,21 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
   }
 
+  /** Access was lowered, and the running turn still has what it was sent with. */
+  function accessHeldByTurn() {
+    return busy && turnFullAccess && accessId !== "auto";
+  }
+
+  /** What the access menu allows now, as a message carries it. */
+  function accessFlags() {
+    return {
+      allowExec: accessId === "auto",
+      allowBrowser: browserOn,
+      allowBrowserDrive: browserDriveOn,
+      allowBrowserEval: browserEvalOn,
+    };
+  }
+
   function initAccessMenu() {
     if (!accessMenu) {
       return;
@@ -3215,6 +3244,13 @@
     head.className = "menu-section";
     head.textContent = i18n("access.section");
     accessMenu.appendChild(head);
+    const held = document.createElement("div");
+    held.id = "access-held";
+    held.className = "menu-hint access-held hidden";
+    held.innerHTML =
+      `<span>${escapeHtml(i18n("access.held"))}</span>` +
+      `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>`;
+    accessMenu.appendChild(held);
     ACCESS_MODES.forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -3264,17 +3300,20 @@
 
   function syncAccessUi() {
     const m = currentAccess();
+    const held = accessHeldByTurn();
+    // The control says what is in force, not what the next turn will have.
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
     if (accessLabel) {
-      accessLabel.textContent = i18n(m.labelKey);
+      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
     }
+    accessMenu?.querySelector(".access-held")?.classList.toggle("hidden", !held);
     const icon = document.getElementById("access-icon");
     if (icon) {
-      icon.innerHTML = orchIconMarkup(m.icon, { size: "sm" });
-      icon.className = `ico access-icon access-${m.id}`;
+      icon.innerHTML = orchIconMarkup(drawn.icon, { size: "sm" });
+      icon.className = `ico access-icon access-${drawn.id}`;
     }
     if (accessBtn) {
-      accessBtn.dataset.access = accessId;
-      accessBtn.title = i18n(m.hintKey);
+      accessBtn.dataset.access = drawn.id;
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
@@ -3291,9 +3330,8 @@
       toggle.setAttribute("aria-checked", on ? "true" : "false");
     }
     if (accessBtn) {
-      accessBtn.title = browserOn
-        ? i18n("access.browser.on", { hint: i18n(m.hintKey) })
-        : i18n(m.hintKey);
+      const hint = i18n(held ? "access.held" : m.hintKey);
+      accessBtn.title = browserOn ? i18n("access.browser.on", { hint }) : hint;
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
@@ -5378,7 +5416,6 @@
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
-    composerMenus?.redraw();
   }
 
   function setChromeHint(text, isError) {
@@ -5429,6 +5466,9 @@
       busyStatusText = i18n("turn.working");
     }
     updateBusyUi();
+    // The menus are drawn again here and not in updateBusyUi, which runs for
+    // every piece of the answer.
+    syncAccessUi();
     if (todos.length) {
       renderTodos();
     }
@@ -7642,14 +7682,20 @@
     const sum = parts.reduce((n, c) => n + c.tokens, 0);
     let seen = 0;
     let given = 0;
-    return parts.map((c) => {
+    // One row for one name: a part nobody knows and "other" are the same to a reader.
+    /** @type {Map<string, { key: string, label: string, tokens: number }>} */
+    const rows = new Map();
+    for (const c of parts) {
       seen += c.tokens;
       const upTo = Math.round((seen / sum) * used);
       const tokens = upTo - given;
       given = upTo;
       const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
-      return { key: c.key, label, tokens };
-    });
+      const row = rows.get(c.key + label);
+      if (row) row.tokens += tokens;
+      else rows.set(c.key + label, { key: c.key, label, tokens });
+    }
+    return [...rows.values()];
   }
 
   /** Rows for the context popover: the prompt's parts and the last answer. */
@@ -9320,6 +9366,8 @@
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
     syncAccessUi();
+    // What waits to be sent goes out with no more than this.
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
     // what was left for review before Auto was on.
     if (busy) maybeAutoApplyPending();
@@ -9356,6 +9404,7 @@
       }
     }
     syncAccessUi();
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -9638,10 +9687,7 @@
       mode: currentMode().mode,
       profile: effectiveProfile(),
       apply: false,
-      allowExec: accessId === "auto",
-      allowBrowser: browserOn,
-      allowBrowserDrive: browserDriveOn,
-      allowBrowserEval: browserEvalOn,
+      ...accessFlags(),
       files: files.map((f) => ({
         name: f.name,
         path: f.path,
@@ -9891,12 +9937,13 @@
   }
   costBtn?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
   costBtn?.addEventListener("mouseleave", () => {
+    if (composerMenus) return;
     window.setTimeout(() => {
       if (!costPopover?.matches(":hover")) showCostPopover(false);
     }, 120);
   });
-  costPopover?.addEventListener("mouseenter", () => showCostPopover(true));
-  costPopover?.addEventListener("mouseleave", () => showCostPopover(false));
+  costPopover?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
+  costPopover?.addEventListener("mouseleave", () => composerMenus || showCostPopover(false));
   costBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     if (composerMenus) return composerMenus.open("cost");
@@ -9965,14 +10012,20 @@
     if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
     if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
     if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
+    if (target.closest(".access-held-stop")) {
+      closeMenus();
+      host.postMessage({ type: "cancelTurn" });
+      return;
+    }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
     if (!item || !accessMenu.contains(item)) {
       return;
     }
     const id = item.getAttribute("data-access");
     if (id) {
-      closeMenus();
       chooseAccess(id);
+      // It stays open to say what the running turn still has.
+      if (!accessHeldByTurn()) closeMenus();
     }
   });
 
@@ -10307,6 +10360,7 @@
         // Webview was rebuilt (e.g. returning from Settings) while the agent
         // turn is still running — re-arm the busy UI before the replayed
         // projection arrives.
+        turnFullAccess = msg.fullAccess === true;
         setBusy(true);
         break;
       case "header":
@@ -10611,6 +10665,7 @@
         renderSendQueue();
         break;
       case "turnStart":
+        turnFullAccess = msg.fullAccess === true;
         beginTurn();
         noteLeadTurn("start");
         break;
@@ -10882,6 +10937,7 @@
       case "turnComplete":
         noteLeadTurn("end");
         closeAnswer();
+        turnFullAccess = false;
         if (!msg.queuedNext) {
           setBusy(false);
         }

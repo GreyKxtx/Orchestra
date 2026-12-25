@@ -1913,14 +1913,20 @@
     const sum = parts.reduce((n, c) => n + c.tokens, 0);
     let seen = 0;
     let given = 0;
-    return parts.map((c) => {
+    // One row for one name: a part nobody knows and "other" are the same to a reader.
+    /** @type {Map<string, { key: string, label: string, tokens: number }>} */
+    const rows = new Map();
+    for (const c of parts) {
       seen += c.tokens;
       const upTo = Math.round((seen / sum) * used);
       const tokens = upTo - given;
       given = upTo;
       const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
-      return { key: c.key, label, tokens };
-    });
+      const row = rows.get(c.key + label);
+      if (row) row.tokens += tokens;
+      else rows.set(c.key + label, { key: c.key, label, tokens });
+    }
+    return [...rows.values()];
   }
 
   /** Rows for the context popover: the prompt's parts and the last answer. */

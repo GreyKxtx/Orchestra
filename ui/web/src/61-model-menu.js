@@ -8,6 +8,8 @@
   // Names of models and providers come from outside: they are only ever text.
   function createModelPicker() {
     const RECENT = 3;
+    /** The project the list was opened for. */
+    let subject = "";
     const search = UI.el("input", "mp-input");
     search.type = "text";
     search.autocomplete = "off";
@@ -81,6 +83,9 @@
       const found = new Map(usable.map((p) => [p.key, new Map((cat.known.get(p.key)?.models || []).map((m) => [m.id, m]))]));
       const out = [];
       const drawn = new Set();
+      if (cat.failed) {
+        out.push({ kind: "note", key: "f:", provider: null, text: i18n("mp." + cat.failed), asking: cat.reading, wait: false });
+      }
 
       const row = (p, m, gone) => {
         drawn.add(refKey(p.key, m.id));
@@ -129,6 +134,8 @@
           } else if (!models.length) {
             // Not asked yet, asked now, or it answered and has none.
             const none = cat.known.has(p.key) && !asking;
+            // Nobody is asking: the note above the list says why.
+            if (!none && !asking && cat.failed) continue;
             const text = none ? i18n("mp.none_at", { name: p.name }) : `${p.name}: ${i18n("mp.checking")}`;
             items.push({ kind: "note", key: "t:" + p.key, provider: p, text, asking, wait: !none });
           }
@@ -180,7 +187,10 @@
       if (item.kind === "note") {
         const el = UI.el("div", "mp-note");
         el.setAttribute("role", "presentation");
-        const again = button("mp-link", "", () => void askModels(currentProjectId, el.dataset.provider));
+        const again = button("mp-link", "", () => {
+          if (item.provider) void askModels(currentProjectId, item.provider.key);
+          else void refreshModels(currentProjectId);
+        });
         el.append(UI.el("span", "mp-note-text"), again);
         return el;
       }
@@ -201,15 +211,13 @@
     }
     let made = 0;
 
-    /** Set only what differs: hundreds of rows are drawn again at a time. */
-    const say = (el, text) => {
-      if (el.textContent !== text) el.textContent = text;
-    };
+    const say = putText;
+    /** What a provider lacks, where that is known. @param {any} p */
+    const lacks = (p) => (p.needs_key && !p.api_key_set ? i18n("mp.no_key") : p.api_base ? "" : i18n("mp.no_address"));
 
     function update(el, item) {
       if (item.kind === "head" || item.kind === "empty") return say(el, item.text);
       if (item.kind === "note") {
-        el.dataset.provider = item.provider.key;
         say(el.children[0], item.text);
         const again = el.children[1];
         again.hidden = item.wait;
@@ -219,7 +227,7 @@
       }
       if (item.kind !== "model") {
         say(el.children[1], item.kind === "more" ? item.text : item.provider.name);
-        say(el.children[2], item.kind === "more" ? "" : i18n("mp.no_key"));
+        say(el.children[2], item.kind === "more" ? "" : lacks(item.provider));
         el.title = item.kind === "more" ? item.text : "";
         say(el.children[3], i18n("mp.connect"));
         return;
@@ -338,16 +346,20 @@
 
     // ---- what the person does ------------------------------------------------
 
-    function openProviders() {
+    /** @param {string} [provider] the one to open at */
+    function openProviders(provider) {
       close();
       showRailSettings(true, "models");
+      if (provider) leadSettingsTo(provider);
     }
 
     /** @param {string} key */
     function pick(key) {
       const item = rows.find((r) => r.key === key);
       if (!item || !pickable(item)) return;
-      if (item.kind !== "model") return openProviders();
+      // The rows are one project's; another may have come on screen since.
+      if (subject !== currentProjectId) return close();
+      if (item.kind !== "model") return openProviders(item.provider?.key);
       close();
       if (!item.now) void applyModel(item.model.id, item.provider.key);
       document.getElementById("input")?.focus();
@@ -389,7 +401,8 @@
         step(by);
       } else if (e.key === "Enter" && e.target === search && !e.isComposing) {
         e.preventDefault();
-        pick(active);
+        // Still held from the press that opened the list.
+        if (!e.repeat) pick(active);
       }
     });
 
@@ -424,7 +437,12 @@
         under = null;
         first = { recent, pinned: modelRefs("pinned") };
         active = "";
-        shown = UI.popup(anchor, node, { align: "end", onClose: () => { shown = null; } });
+        subject = currentProjectId;
+        // The button may be hidden: then it has closed before this returns.
+        let gone = false;
+        const popup = UI.popup(anchor, node, { align: "end", onClose: () => { gone = true; shown = null; } });
+        if (gone) return;
+        shown = popup;
         list.scrollTop = 0;
         render(false);
         mark(true);
@@ -433,6 +451,35 @@
       },
     };
   }
+
+  /** Set only what differs: what is drawn again stays as it is under a press.
+   * @param {any} el @param {string} text */
+  function putText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  /** The settings page has said it is there. */
+  let settingsHear = false;
+  let settingsLead = "";
+
+  /**
+   * Lead the settings to one provider. A page that does not know it stays at
+   * the section, which showRailSettings has asked for.
+   * @param {string} provider its key
+   */
+  function leadSettingsTo(provider) {
+    settingsLead = provider;
+    if (!settingsHear) return;
+    postToSettings({ type: "navigate", section: "models", provider: settingsLead });
+    settingsLead = "";
+  }
+
+  window.addEventListener?.("message", (event) => {
+    if (!event.source || event.source !== settingsFrame?.contentWindow || event.origin !== window.location.origin) return;
+    if (event.data?.type !== "ready") return;
+    settingsHear = true;
+    if (settingsLead) leadSettingsTo(settingsLead);
+  });
 
   /**
    * A provider's logo, or its first letter where the client has none.
@@ -468,11 +515,11 @@
       group.append(b);
     }
     node.redraw = () => {
-      caption.textContent = i18n("effort.head");
+      putText(caption, i18n("effort.head"));
       group.setAttribute("aria-label", caption.textContent);
       EFFORTS.forEach((e, i) => {
         const b = group.children[i];
-        b.textContent = i18n(e.labelKey);
+        putText(b, i18n(e.labelKey));
         b.setAttribute("aria-pressed", String(effortId === e.id));
       });
     };

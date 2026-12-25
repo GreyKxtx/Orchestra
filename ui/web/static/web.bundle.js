@@ -59,6 +59,12 @@
       "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
       "access.confirm.yes": "Turn on",
       "access.confirm.no": "Don't turn on",
+      "access.held": "This turn will finish with full access.",
+      "access.held.label": "Still full access",
+      "mp.no_address": "needs an address",
+      "mp.lost": "The project is not connected.",
+      "mp.unread": "Could not read the list of providers.",
+      "mp.pin_failed": "Could not pin the model: the settings did not answer.",
       "ctx.part.system": "Agent instructions",
       "ctx.part.tools": "Tool descriptions",
       "ctx.part.project_doc": "Project instructions",
@@ -1162,9 +1168,9 @@
       "mode.menu": "Как работает агент",
       "mp.roles_hint": "Какая модель что делает в режиме «Оркестр»",
       "access.browser.look": "Смотреть страницы",
-      "mode.name.build": "Build",
+      "mode.name.build": "Код",
       "mode.name.plan": "План",
-      "mode.name.explore": "Explore",
+      "mode.name.explore": "Изучение",
       "mode.name.ask": "Вопрос",
       "mode.name.debug": "Отладка",
       "mode.name.architecture": "Архитектура",
@@ -1186,6 +1192,12 @@
       "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
       "access.confirm.yes": "Включить",
       "access.confirm.no": "Не включать",
+      "access.held": "Текущий ход закончится с полным доступом.",
+      "access.held.label": "Пока полный доступ",
+      "mp.no_address": "нужен адрес",
+      "mp.lost": "Нет связи с проектом.",
+      "mp.unread": "Не удалось прочитать список провайдеров.",
+      "mp.pin_failed": "Не удалось закрепить модель: настройки не ответили.",
       "ctx.part.system": "Инструкции агента",
       "ctx.part.tools": "Описания инструментов",
       "ctx.part.project_doc": "Инструкции проекта",
@@ -5445,6 +5457,8 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
+  /** The running turn was sent with full access, and keeps it to its end. */
+  let turnFullAccess = false;
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.
@@ -5718,6 +5732,21 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
   }
 
+  /** Access was lowered, and the running turn still has what it was sent with. */
+  function accessHeldByTurn() {
+    return busy && turnFullAccess && accessId !== "auto";
+  }
+
+  /** What the access menu allows now, as a message carries it. */
+  function accessFlags() {
+    return {
+      allowExec: accessId === "auto",
+      allowBrowser: browserOn,
+      allowBrowserDrive: browserDriveOn,
+      allowBrowserEval: browserEvalOn,
+    };
+  }
+
   function initAccessMenu() {
     if (!accessMenu) {
       return;
@@ -5727,6 +5756,13 @@
     head.className = "menu-section";
     head.textContent = i18n("access.section");
     accessMenu.appendChild(head);
+    const held = document.createElement("div");
+    held.id = "access-held";
+    held.className = "menu-hint access-held hidden";
+    held.innerHTML =
+      `<span>${escapeHtml(i18n("access.held"))}</span>` +
+      `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>`;
+    accessMenu.appendChild(held);
     ACCESS_MODES.forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -5776,17 +5812,20 @@
 
   function syncAccessUi() {
     const m = currentAccess();
+    const held = accessHeldByTurn();
+    // The control says what is in force, not what the next turn will have.
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
     if (accessLabel) {
-      accessLabel.textContent = i18n(m.labelKey);
+      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
     }
+    accessMenu?.querySelector(".access-held")?.classList.toggle("hidden", !held);
     const icon = document.getElementById("access-icon");
     if (icon) {
-      icon.innerHTML = orchIconMarkup(m.icon, { size: "sm" });
-      icon.className = `ico access-icon access-${m.id}`;
+      icon.innerHTML = orchIconMarkup(drawn.icon, { size: "sm" });
+      icon.className = `ico access-icon access-${drawn.id}`;
     }
     if (accessBtn) {
-      accessBtn.dataset.access = accessId;
-      accessBtn.title = i18n(m.hintKey);
+      accessBtn.dataset.access = drawn.id;
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
@@ -5803,9 +5842,8 @@
       toggle.setAttribute("aria-checked", on ? "true" : "false");
     }
     if (accessBtn) {
-      accessBtn.title = browserOn
-        ? i18n("access.browser.on", { hint: i18n(m.hintKey) })
-        : i18n(m.hintKey);
+      const hint = i18n(held ? "access.held" : m.hintKey);
+      accessBtn.title = browserOn ? i18n("access.browser.on", { hint }) : hint;
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
@@ -7890,7 +7928,6 @@
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
-    composerMenus?.redraw();
   }
 
   function setChromeHint(text, isError) {
@@ -7941,6 +7978,9 @@
       busyStatusText = i18n("turn.working");
     }
     updateBusyUi();
+    // The menus are drawn again here and not in updateBusyUi, which runs for
+    // every piece of the answer.
+    syncAccessUi();
     if (todos.length) {
       renderTodos();
     }
@@ -10154,14 +10194,20 @@
     const sum = parts.reduce((n, c) => n + c.tokens, 0);
     let seen = 0;
     let given = 0;
-    return parts.map((c) => {
+    // One row for one name: a part nobody knows and "other" are the same to a reader.
+    /** @type {Map<string, { key: string, label: string, tokens: number }>} */
+    const rows = new Map();
+    for (const c of parts) {
       seen += c.tokens;
       const upTo = Math.round((seen / sum) * used);
       const tokens = upTo - given;
       given = upTo;
       const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
-      return { key: c.key, label, tokens };
-    });
+      const row = rows.get(c.key + label);
+      if (row) row.tokens += tokens;
+      else rows.set(c.key + label, { key: c.key, label, tokens });
+    }
+    return [...rows.values()];
   }
 
   /** Rows for the context popover: the prompt's parts and the last answer. */
@@ -11832,6 +11878,8 @@
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
     syncAccessUi();
+    // What waits to be sent goes out with no more than this.
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
     // what was left for review before Auto was on.
     if (busy) maybeAutoApplyPending();
@@ -11868,6 +11916,7 @@
       }
     }
     syncAccessUi();
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -12150,10 +12199,7 @@
       mode: currentMode().mode,
       profile: effectiveProfile(),
       apply: false,
-      allowExec: accessId === "auto",
-      allowBrowser: browserOn,
-      allowBrowserDrive: browserDriveOn,
-      allowBrowserEval: browserEvalOn,
+      ...accessFlags(),
       files: files.map((f) => ({
         name: f.name,
         path: f.path,
@@ -12403,12 +12449,13 @@
   }
   costBtn?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
   costBtn?.addEventListener("mouseleave", () => {
+    if (composerMenus) return;
     window.setTimeout(() => {
       if (!costPopover?.matches(":hover")) showCostPopover(false);
     }, 120);
   });
-  costPopover?.addEventListener("mouseenter", () => showCostPopover(true));
-  costPopover?.addEventListener("mouseleave", () => showCostPopover(false));
+  costPopover?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
+  costPopover?.addEventListener("mouseleave", () => composerMenus || showCostPopover(false));
   costBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     if (composerMenus) return composerMenus.open("cost");
@@ -12477,14 +12524,20 @@
     if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
     if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
     if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
+    if (target.closest(".access-held-stop")) {
+      closeMenus();
+      host.postMessage({ type: "cancelTurn" });
+      return;
+    }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
     if (!item || !accessMenu.contains(item)) {
       return;
     }
     const id = item.getAttribute("data-access");
     if (id) {
-      closeMenus();
       chooseAccess(id);
+      // It stays open to say what the running turn still has.
+      if (!accessHeldByTurn()) closeMenus();
     }
   });
 
@@ -12819,6 +12872,7 @@
         // Webview was rebuilt (e.g. returning from Settings) while the agent
         // turn is still running — re-arm the busy UI before the replayed
         // projection arrives.
+        turnFullAccess = msg.fullAccess === true;
         setBusy(true);
         break;
       case "header":
@@ -13123,6 +13177,7 @@
         renderSendQueue();
         break;
       case "turnStart":
+        turnFullAccess = msg.fullAccess === true;
         beginTurn();
         noteLeadTurn("start");
         break;
@@ -13394,6 +13449,7 @@
       case "turnComplete":
         noteLeadTurn("end");
         closeAnswer();
+        turnFullAccess = false;
         if (!msg.queuedNext) {
           setBusy(false);
         }
@@ -14103,7 +14159,7 @@
     }
     const running = turnRunsIn(projectId, sessionId);
     if (running) {
-      toRenderer({ type: "turnInFlight", inFlight: true });
+      toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess === true });
     }
     if (failure) {
       if (o.onError) {
@@ -14175,6 +14231,8 @@
    * @param {string} projectId
    */
   async function activateProject(projectId) {
+    // An open menu is about the project that is leaving.
+    composerMenus?.close();
     currentProjectId = projectId;
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -14495,7 +14553,8 @@
       toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
-    toRenderer({ type: "turnInFlight", inFlight: true });
+    st.turnFullAccess = msg.allowExec === true;
+    toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess });
     st.status = "working";
     renderProjects();
 
@@ -18648,6 +18707,10 @@
         void applyModel(String(msg.model || ""), msg.provider);
         return true;
 
+      case "accessChanged":
+        // For a host that cannot see the menu; the queue here reads it as it is.
+        return true;
+
       case "listOrchestraRoles":
         void pushOrchestraRoles();
         return true;
@@ -18928,9 +18991,11 @@
    * @typedef {{ id: string, owner: string, window: number }} ModelRow
    * @typedef {{ base: string, models: ModelRow[] }} KnownModels
    * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
-   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: boolean, absorbed: boolean }} ModelCatalogue
+   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<void> | null }} ModelCatalogue
    * providers: what the core lists; trouble: why a provider gave no models, as
-   * troubleOf names it; asking: the address each open question went to.
+   * troubleOf names it; asking: the address each open question went to; failed:
+   * the providers were not read, because the connection was lost or the core
+   * refused.
    */
 
   /** @param {string} projectId @returns {ModelCatalogue} */
@@ -18939,7 +19004,7 @@
     if (!st.models) {
       st.models = {
         providers: [], active: "", known: new Map(), trouble: new Map(), asking: new Map(),
-        reading: false, failed: false, absorbed: false,
+        reading: false, failed: "", absorbed: null,
       };
     }
     return st.models;
@@ -18990,10 +19055,14 @@
   const modelsAskable = (p) => Boolean(p.ready && (p.configured || p.active));
 
   /** What was kept from last time, under what has been answered since. @param {string} projectId */
-  async function absorbKeptModels(projectId) {
+  function absorbKeptModels(projectId) {
     const cat = modelsOf(projectId);
-    if (cat.absorbed) return;
-    cat.absorbed = true;
+    if (!cat.absorbed) cat.absorbed = readKeptModels(projectId, cat);
+    return cat.absorbed;
+  }
+
+  /** @param {string} projectId @param {ModelCatalogue} cat */
+  async function readKeptModels(projectId, cat) {
     const scope = prefs.project(projectId);
     await scope.ready;
     let kept;
@@ -19043,13 +19112,15 @@
     const cat = modelsOf(projectId);
     const entry = cat.providers.find((p) => p.key === key);
     const conn = connFor(projectId);
-    if (!entry || !conn || !conn.isOpen()) return;
+    if (!entry) return;
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
     const base = String(entry.api_base || "");
     if (cat.asking.get(key) === base) return;
     cat.asking.set(key, base);
     modelsChanged(projectId);
     let found;
     let error = "";
+    let lost = false;
     try {
       const r = await (key ? conn.send("runtime.list_providers", { probe_key: key }) : conn.send("runtime.list_models", {}));
       found = key ? (Array.isArray(r && r.providers) ? r.providers : []).find((p) => p.key === key) : r;
@@ -19057,6 +19128,7 @@
       error = key ? String(found.models_error || "") : "";
     } catch (err) {
       error = reasonOf(err);
+      lost = err.rpcCode === undefined;
     } finally {
       // The address was changed meanwhile: another question is on its way.
       if (cat.asking.get(key) === base) cat.asking.delete(key);
@@ -19064,22 +19136,33 @@
     }
     const now = cat.providers.find((p) => p.key === key);
     if (!now || String(now.api_base || "") !== base) return;
+    // Our own connection went: that says nothing about the provider.
+    if (lost) return modelsUnread(projectId, "lost");
+    if (cat.failed === "lost") cat.failed = "";
     if (error) {
       cat.trouble.set(key, troubleOf(error));
     } else {
       cat.trouble.delete(key);
       cat.known.set(key, { base: plainAddress(base), models: modelRows(found.models) });
-      if (key) keepModels(projectId, cat);
+      // The whole store is written, so what is in it is read first.
+      if (key) void absorbKeptModels(projectId).then(() => keepModels(projectId, cat));
     }
+    modelsChanged(projectId);
+  }
+
+  /** @param {string} projectId @param {"lost" | "unread"} why */
+  function modelsUnread(projectId, why) {
+    modelsOf(projectId).failed = why;
     modelsChanged(projectId);
   }
 
   /** Read the providers again, and ask each for its models. @param {string} projectId */
   async function refreshModels(projectId) {
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) return;
+    if (!projectId) return;
+    const conn = connFor(projectId);
     const cat = modelsOf(projectId);
     void absorbKeptModels(projectId);
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
     if (cat.reading) return;
     cat.reading = true;
     modelsChanged(projectId);
@@ -19093,14 +19176,15 @@
       }
       cat.providers = providers;
       cat.active = String(r.active_provider || (active && active.key) || "");
-      cat.failed = false;
+      cat.failed = "";
       dropMovedModels(cat);
     } catch (err) {
-      cat.failed = true;
+      cat.failed = err.rpcCode === undefined ? "lost" : "unread";
     } finally {
       cat.reading = false;
       modelsChanged(projectId);
     }
+    if (cat.failed) return;
     for (const p of cat.providers) if (modelsAskable(p)) void askModels(projectId, p.key);
   }
 
@@ -19154,7 +19238,10 @@
   async function setModelRef(which, ref, on) {
     if (!ref[0]) return;
     // A whole list is written, so the server's has to be seen first.
-    if (!(await prefs.read())) return;
+    if (!(await prefs.read())) {
+      if (which === "pinned") UI.toast(i18n("mp.pin_failed"));
+      return;
+    }
     const rest = modelRefs(which).filter((r) => r[0] !== ref[0] || r[1] !== ref[1]);
     prefs.set("models." + which, JSON.stringify((on ? [ref, ...rest] : rest).slice(0, which === "recent" ? 8 : 40)));
     composerMenus?.redraw();
@@ -19738,6 +19825,8 @@
   // Names of models and providers come from outside: they are only ever text.
   function createModelPicker() {
     const RECENT = 3;
+    /** The project the list was opened for. */
+    let subject = "";
     const search = UI.el("input", "mp-input");
     search.type = "text";
     search.autocomplete = "off";
@@ -19811,6 +19900,9 @@
       const found = new Map(usable.map((p) => [p.key, new Map((cat.known.get(p.key)?.models || []).map((m) => [m.id, m]))]));
       const out = [];
       const drawn = new Set();
+      if (cat.failed) {
+        out.push({ kind: "note", key: "f:", provider: null, text: i18n("mp." + cat.failed), asking: cat.reading, wait: false });
+      }
 
       const row = (p, m, gone) => {
         drawn.add(refKey(p.key, m.id));
@@ -19859,6 +19951,8 @@
           } else if (!models.length) {
             // Not asked yet, asked now, or it answered and has none.
             const none = cat.known.has(p.key) && !asking;
+            // Nobody is asking: the note above the list says why.
+            if (!none && !asking && cat.failed) continue;
             const text = none ? i18n("mp.none_at", { name: p.name }) : `${p.name}: ${i18n("mp.checking")}`;
             items.push({ kind: "note", key: "t:" + p.key, provider: p, text, asking, wait: !none });
           }
@@ -19910,7 +20004,10 @@
       if (item.kind === "note") {
         const el = UI.el("div", "mp-note");
         el.setAttribute("role", "presentation");
-        const again = button("mp-link", "", () => void askModels(currentProjectId, el.dataset.provider));
+        const again = button("mp-link", "", () => {
+          if (item.provider) void askModels(currentProjectId, item.provider.key);
+          else void refreshModels(currentProjectId);
+        });
         el.append(UI.el("span", "mp-note-text"), again);
         return el;
       }
@@ -19931,15 +20028,13 @@
     }
     let made = 0;
 
-    /** Set only what differs: hundreds of rows are drawn again at a time. */
-    const say = (el, text) => {
-      if (el.textContent !== text) el.textContent = text;
-    };
+    const say = putText;
+    /** What a provider lacks, where that is known. @param {any} p */
+    const lacks = (p) => (p.needs_key && !p.api_key_set ? i18n("mp.no_key") : p.api_base ? "" : i18n("mp.no_address"));
 
     function update(el, item) {
       if (item.kind === "head" || item.kind === "empty") return say(el, item.text);
       if (item.kind === "note") {
-        el.dataset.provider = item.provider.key;
         say(el.children[0], item.text);
         const again = el.children[1];
         again.hidden = item.wait;
@@ -19949,7 +20044,7 @@
       }
       if (item.kind !== "model") {
         say(el.children[1], item.kind === "more" ? item.text : item.provider.name);
-        say(el.children[2], item.kind === "more" ? "" : i18n("mp.no_key"));
+        say(el.children[2], item.kind === "more" ? "" : lacks(item.provider));
         el.title = item.kind === "more" ? item.text : "";
         say(el.children[3], i18n("mp.connect"));
         return;
@@ -20068,16 +20163,20 @@
 
     // ---- what the person does ------------------------------------------------
 
-    function openProviders() {
+    /** @param {string} [provider] the one to open at */
+    function openProviders(provider) {
       close();
       showRailSettings(true, "models");
+      if (provider) leadSettingsTo(provider);
     }
 
     /** @param {string} key */
     function pick(key) {
       const item = rows.find((r) => r.key === key);
       if (!item || !pickable(item)) return;
-      if (item.kind !== "model") return openProviders();
+      // The rows are one project's; another may have come on screen since.
+      if (subject !== currentProjectId) return close();
+      if (item.kind !== "model") return openProviders(item.provider?.key);
       close();
       if (!item.now) void applyModel(item.model.id, item.provider.key);
       document.getElementById("input")?.focus();
@@ -20119,7 +20218,8 @@
         step(by);
       } else if (e.key === "Enter" && e.target === search && !e.isComposing) {
         e.preventDefault();
-        pick(active);
+        // Still held from the press that opened the list.
+        if (!e.repeat) pick(active);
       }
     });
 
@@ -20154,7 +20254,12 @@
         under = null;
         first = { recent, pinned: modelRefs("pinned") };
         active = "";
-        shown = UI.popup(anchor, node, { align: "end", onClose: () => { shown = null; } });
+        subject = currentProjectId;
+        // The button may be hidden: then it has closed before this returns.
+        let gone = false;
+        const popup = UI.popup(anchor, node, { align: "end", onClose: () => { gone = true; shown = null; } });
+        if (gone) return;
+        shown = popup;
         list.scrollTop = 0;
         render(false);
         mark(true);
@@ -20163,6 +20268,35 @@
       },
     };
   }
+
+  /** Set only what differs: what is drawn again stays as it is under a press.
+   * @param {any} el @param {string} text */
+  function putText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  /** The settings page has said it is there. */
+  let settingsHear = false;
+  let settingsLead = "";
+
+  /**
+   * Lead the settings to one provider. A page that does not know it stays at
+   * the section, which showRailSettings has asked for.
+   * @param {string} provider its key
+   */
+  function leadSettingsTo(provider) {
+    settingsLead = provider;
+    if (!settingsHear) return;
+    postToSettings({ type: "navigate", section: "models", provider: settingsLead });
+    settingsLead = "";
+  }
+
+  window.addEventListener?.("message", (event) => {
+    if (!event.source || event.source !== settingsFrame?.contentWindow || event.origin !== window.location.origin) return;
+    if (event.data?.type !== "ready") return;
+    settingsHear = true;
+    if (settingsLead) leadSettingsTo(settingsLead);
+  });
 
   /**
    * A provider's logo, or its first letter where the client has none.
@@ -20198,11 +20332,11 @@
       group.append(b);
     }
     node.redraw = () => {
-      caption.textContent = i18n("effort.head");
+      putText(caption, i18n("effort.head"));
       group.setAttribute("aria-label", caption.textContent);
       EFFORTS.forEach((e, i) => {
         const b = group.children[i];
-        b.textContent = i18n(e.labelKey);
+        putText(b, i18n(e.labelKey));
         b.setAttribute("aria-pressed", String(effortId === e.id));
       });
     };
@@ -20279,6 +20413,11 @@
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
       }
+      return;
+    }
+    // The turn has the access it was sent with. Typed under a lower one, the
+    // message would be carried out without the questions it was to raise.
+    if (st.turnFullAccess && msg.allowExec !== true) {
       return;
     }
     // session.interject carries text: a message with attachments waits for a
@@ -20383,6 +20522,12 @@
       text: items.map((it) => it.text).filter(Boolean).join("\n\n"),
       files: items.flatMap((it) => it.files),
     });
+    // The lowest access of them all and of the present one: what was taken back
+    // is not given by an old message, nor by the first of several.
+    const now = accessFlags();
+    for (const flag of Object.keys(now)) {
+      next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
+    }
     // Once the turn that has just ended is drawn to its end (sendTurn).
     void Promise.resolve().then(() => {
       const st = projectState(projectId);
@@ -20422,12 +20567,12 @@
     function drawRow() {
       const known = ctxState.prompt > 0 && ctxState.limitKnown;
       const share = Math.min(100, Math.round((ctxState.prompt / Math.max(1, ctxState.limit)) * 100));
-      percent.textContent = known ? share + "%" : "";
+      putText(percent, known ? share + "%" : "");
       contextBtn.title = known ? i18n("ctx.pct_full", { n: share }) : i18n("ctx.title");
       contextBtn.dataset.full = String(known && share >= 85);
       // Read aloud also where a narrow row leaves only the icon.
       modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
-      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(currentAccess().labelKey)}`);
+      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(accessHeldByTurn() ? "access.held" : currentAccess().labelKey)}`);
       contextBtn.setAttribute("aria-label", contextBtn.title);
       const llm = peekProjectState(currentProjectId)?.llm;
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
@@ -20436,7 +20581,7 @@
         pillLogo.replaceChildren(...(key ? [providerLogo({ key }, "cp-logo-img")] : []));
       }
       const effort = EFFORTS.find((e) => e.id === effortId);
-      pillEffort.textContent = effort && effort.id !== "medium" ? i18n(effort.labelKey) : "";
+      putText(pillEffort, effort && effort.id !== "medium" ? i18n(effort.labelKey) : "");
       modelPill.title = [modelLabelEl?.title || "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
     }
 
@@ -20454,6 +20599,10 @@
 
     // A click in a menu is not one on the page: that closes every menu.
     const keepClick = (e) => e.stopPropagation();
+    // Enter still held from the press that opened the menu takes no line of it.
+    const dropHeld = (e) => {
+      if (e.key === "Enter" && e.repeat) e.preventDefault();
+    };
 
     /**
      * @param {string} which @param {any} anchor @param {any} node @param {() => void} draw
@@ -20461,15 +20610,19 @@
      */
     function show(which, anchor, node, draw, opts = {}) {
       node.addEventListener("click", keepClick);
+      node.addEventListener("keydown", dropHeld);
       draw();
+      let gone = false;
       const popup = UI.popup(anchor, node, {
         align: opts.align,
         onClose: () => {
+          gone = true;
           if (shown?.which === which) shown = null;
           opts.onClose?.();
         },
       });
-      shown = { which, close: popup.close, draw };
+      // The button may be hidden: then it has closed before this line.
+      if (!gone) shown = { which, close: popup.close, draw };
     }
 
     /** Arrows go over what can be pressed. @param {any} node */
@@ -20488,37 +20641,81 @@
     const walkButtons = (node) => Array.from(node.querySelectorAll("button")).filter((b) => !b.disabled);
 
     /**
-     * A line of a menu: an icon, a name, what it means, and a tick or a switch.
-     * @param {{ icon?: string, name: string, about?: string, on?: boolean, role: string, run: () => void, key?: string }} o
+     * One line of a menu, by its key. With a role it is a button: an icon, a
+     * name, what it means, and a tick or a switch. Without one it is text of a
+     * class, with buttons in it when there are any.
+     * @typedef {{ key: string, cls?: string, text?: string, buttons?: { key: string, cls: string, text: string, run: () => void }[],
+     *   role?: string, icon?: string, about?: string, on?: boolean, run?: () => void }} Line
      */
-    function item(o) {
-      const b = button("cp-item");
-      b.setAttribute("role", o.role);
-      if (o.key) b.dataset.key = o.key;
-      if (o.on !== undefined) b.setAttribute("aria-checked", String(o.on));
-      const icon = UI.el("span", "cp-ico");
-      if (o.icon) icon.innerHTML = orchIconMarkup(o.icon, { size: "md" });
-      const text = UI.el("span", "cp-text");
-      text.append(UI.el("span", "cp-name", o.name));
-      if (o.about) text.append(UI.el("span", "cp-about", o.about));
-      const end = UI.el("span", o.role === "menuitemcheckbox" ? "cp-switch" : "cp-tick");
-      if (o.role === "menuitemradio" && o.on) end.innerHTML = orchIconMarkup("check", { size: "md" });
-      if (o.role === "menuitem") end.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
-      b.append(icon, text, end);
-      b.addEventListener("click", o.run);
+
+    /** What each button does now. @type {WeakMap<any, () => void>} */
+    const does = new WeakMap();
+
+    /** @param {string} cls @param {string} key */
+    function acting(cls, key) {
+      const b = button(cls);
+      b.dataset.key = key;
+      b.addEventListener("click", () => does.get(b)?.());
       return b;
     }
 
-    /** Draw a menu's lines anew with the focus on the same one. */
-    function fill(node, items) {
-      const key = document.activeElement?.dataset?.key;
-      const held = node.contains(document.activeElement);
-      node.replaceChildren(...items);
-      if (held) (walkButtons(node).find((b) => b.dataset.key === key) || walkButtons(node)[0])?.focus();
+    /** @param {Line} o */
+    function makeLine(o) {
+      if (!o.role) {
+        const node = UI.el("div", o.cls);
+        if (o.buttons) node.append(UI.el("span", "cp-line-text"), ...o.buttons.map((x) => acting(x.cls, x.key)));
+        return node;
+      }
+      const b = acting("cp-item", o.key);
+      b.setAttribute("role", o.role);
+      const icon = UI.el("span", "cp-ico");
+      if (o.icon) icon.innerHTML = orchIconMarkup(o.icon, { size: "md" });
+      const text = UI.el("span", "cp-text");
+      text.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      const end = UI.el("span", o.role === "menuitemcheckbox" ? "cp-switch" : "cp-tick");
+      if (o.role === "menuitem") end.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
+      b.append(icon, text, end);
+      return b;
     }
 
-    const heading = (text) => UI.el("div", "cp-head", text);
-    const rule = () => UI.el("div", "cp-rule");
+    /** @param {any} node @param {Line} o */
+    function updateLine(node, o) {
+      if (!o.role) {
+        putText(o.buttons ? node.children[0] : node, o.text || "");
+        (o.buttons || []).forEach((x, i) => {
+          putText(node.children[i + 1], x.text);
+          does.set(node.children[i + 1], x.run);
+        });
+        return;
+      }
+      does.set(node, o.run);
+      const [, text, end] = node.children;
+      putText(text.children[0], o.text);
+      putText(text.children[1], o.about || "");
+      if (o.on === undefined) return;
+      const on = String(o.on);
+      if (node.getAttribute("aria-checked") === on) return;
+      node.setAttribute("aria-checked", on);
+      if (o.role === "menuitemradio") end.innerHTML = o.on ? orchIconMarkup("check", { size: "md" }) : "";
+    }
+
+    /**
+     * Draw a menu's lines. A line that stays is the same node: the answer
+     * streams under an open menu, and a button replaced between the press and
+     * the release gets no click.
+     * @param {any} node @param {Line[]} lines
+     */
+    function fill(node, lines) {
+      const held = node.contains(document.activeElement);
+      UI.list(node, lines, (o) => o.key, makeLine, updateLine);
+      // The line the focus was on is gone.
+      if (held && !node.contains(document.activeElement)) walkButtons(node)[0]?.focus();
+    }
+
+    /** @param {string} key @param {string} text @returns {Line} */
+    const heading = (key, text) => ({ key: "head-" + key, cls: "cp-head", text });
+    /** @param {string} key @returns {Line} */
+    const rule = (key) => ({ key: "rule-" + key, cls: "cp-rule" });
 
     // ---- modes ------------------------------------------------------------------
 
@@ -20529,36 +20726,32 @@
       arrows(node);
       const extra = MODE_GROUPS[1].ids;
       let more = extra.includes(modeId);
-      const line = (id) => {
-        const mode = MODES.find((m) => m.id === id);
-        return item({
-          key: id, icon: mode.icon, name: i18n("mode.name." + id), about: i18n("mode.about." + id), on: modeId === id, role: "menuitemradio",
-          run: () => {
-            shown?.close();
-            chooseMode(id);
-          },
-        });
-      };
+      /** @param {string} id @returns {Line} */
+      const line = (id) => ({
+        key: id, icon: MODES.find((m) => m.id === id).icon, text: i18n("mode.name." + id), about: i18n("mode.about." + id), on: modeId === id, role: "menuitemradio",
+        run: () => {
+          shown?.close();
+          chooseMode(id);
+        },
+      });
       const draw = () => {
-        const items = MODE_GROUPS[0].ids.map(line);
-        items.push(rule());
-        if (more) items.push(heading(i18n("mode.group.more")), ...extra.map(line));
+        const lines = [heading("modes", i18n("mode.menu")), ...MODE_GROUPS[0].ids.map(line), rule("more")];
+        if (more) lines.push(heading("more", i18n("mode.group.more")), ...extra.map(line));
         else {
-          const names = extra.map((id) => i18n("mode.name." + id)).join(", ");
-          items.push(item({
-            key: "more", icon: "dots", name: i18n("mode.group.more"), about: names, role: "menuitem",
+          lines.push({
+            key: "more", icon: "dots", text: i18n("mode.group.more"), about: extra.map((id) => i18n("mode.name." + id)).join(", "), role: "menuitem",
             run: () => {
               more = true;
               draw();
               walkButtons(node).find((b) => b.dataset.key === extra[0])?.focus();
             },
-          }));
+          });
         }
-        items.push(rule(), item({
-          key: "roles", icon: "sliders", name: i18n("mp.roles"), about: i18n("mp.roles_hint"), role: "menuitem",
+        lines.push(rule("roles"), {
+          key: "roles", icon: "sliders", text: i18n("mp.roles"), about: i18n("mp.roles_hint"), role: "menuitem",
           run: () => openRoles(),
-        }));
-        fill(node, items);
+        });
+        fill(node, lines);
       };
       show("mode", modeBtn, node, draw);
       walkButtons(node).find((b) => b.dataset.key === modeId)?.focus();
@@ -20577,23 +20770,24 @@
       };
       const drawQuestion = () => {
         node.setAttribute("role", "alertdialog");
-        const no = button("cp-btn", i18n("access.confirm.no"));
-        const yes = button("cp-btn cp-btn-warn", i18n("access.confirm.yes"));
-        no.dataset.key = "no";
-        yes.dataset.key = "yes";
-        no.addEventListener("click", settle);
-        yes.addEventListener("click", () => {
-          host.setState({ ...(host.getState() || {}), fullAccessOk: true });
-          settle();
-          chooseAccess("auto");
-        });
-        const row = UI.el("div", "cp-btns");
-        row.append(no, yes);
         fill(node, [
-          UI.el("div", "cp-title", i18n("access.confirm.title")),
-          UI.el("p", "cp-say", i18n("access.confirm.body")),
-          UI.el("p", "cp-say", i18n("access.confirm.taint")),
-          row,
+          { key: "title", cls: "cp-title", text: i18n("access.confirm.title") },
+          { key: "body", cls: "cp-say", text: i18n("access.confirm.body") },
+          { key: "taint", cls: "cp-say", text: i18n("access.confirm.taint") },
+          {
+            key: "answer", cls: "cp-btns",
+            buttons: [
+              { key: "no", cls: "cp-btn", text: i18n("access.confirm.no"), run: settle },
+              {
+                key: "yes", cls: "cp-btn cp-btn-warn", text: i18n("access.confirm.yes"),
+                run: () => {
+                  host.setState({ ...(host.getState() || {}), fullAccessOk: true });
+                  settle();
+                  chooseAccess("auto");
+                },
+              },
+            ],
+          },
         ]);
       };
       const steps = [
@@ -20605,9 +20799,15 @@
         if (asking) return drawQuestion();
         node.setAttribute("role", "menu");
         fill(node, [
-          heading(i18n("access.menu_title")),
-          ...ACCESS_MODES.map((m) => item({
-            key: m.id, icon: m.icon, name: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
+          ...(accessHeldByTurn()
+            ? [{
+                key: "held", cls: "cp-held", text: i18n("access.held"),
+                buttons: [{ key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn" }) }],
+              }]
+            : []),
+          heading("access", i18n("access.menu_title")),
+          ...ACCESS_MODES.map((m) => ({
+            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
             run: () => {
               // Asked once for a window: it holds for every chat in it.
               if (m.id === "auto" && accessId !== "auto" && !host.getState()?.fullAccessOk) {
@@ -20616,14 +20816,15 @@
                 walkButtons(node)[0].focus();
                 return;
               }
-              settle();
               chooseAccess(m.id);
+              // It stays to say what the running turn still has.
+              if (!accessHeldByTurn()) settle();
             },
           })),
-          rule(),
-          heading(i18n("access.browser.label")),
-          ...steps.map(([step, key, on]) => item({
-            key: step, icon: step === "browser" ? "access-browser" : "", name: i18n(key + (step === "browser" ? ".look" : ".label")),
+          rule("browser"),
+          heading("browser", i18n("access.browser.label")),
+          ...steps.map(([step, key, on]) => ({
+            key: step, icon: step === "browser" ? "access-browser" : "", text: i18n(key + (step === "browser" ? ".look" : ".label")),
             about: i18n(key + ".hint"), on: on(), role: "menuitemcheckbox", run: () => toggleBrowserStep(step),
           })),
         ]);
@@ -20652,26 +20853,31 @@
       });
       const foot = UI.el("div", "mp-foot");
       foot.append(effort, main, setup);
-      const title = heading("");
+      const title = UI.el("div", "cp-head");
       node.append(title, rows, foot);
       const draw = () => {
-        title.textContent = i18n("mp.roles");
-        main.textContent = i18n("mp.main");
-        setup.textContent = i18n("orch.configure");
+        putText(title, i18n("mp.roles"));
+        putText(main, i18n("mp.main"));
+        putText(setup, i18n("orch.configure"));
         effort.redraw();
         const info = orchestraRolesInfo;
-        if (!info || info.error || !info.roles.length) {
-          rows.replaceChildren(UI.el("p", "cp-say", (info && info.error) || i18n(info ? "orch.not_set" : "orch.loading_map")));
-          return;
-        }
-        rows.replaceChildren(...info.roles.map((r) => {
+        const known = info && !info.error ? info.roles : [];
+        const lines = known.length
+          ? known.map((r) => ({
+              key: "role:" + r.key, name: orchRoleName(r) + (r.tier ? ` · ${r.tier}` : ""), models: orchRoleModels(r).join(", ") || i18n("orch.not_set"),
+            }))
+          : [{ key: "say", name: (info && info.error) || i18n(info ? "orch.not_set" : "orch.loading_map"), models: "" }];
+        UI.list(rows, lines, (o) => o.key, (o) => {
+          if (o.key === "say") return UI.el("p", "cp-say");
           const row = UI.el("div", "cp-role");
-          const models = orchRoleModels(r);
-          const names = UI.el("span", "cp-role-models", models.join(", ") || i18n("orch.not_set"));
-          names.title = names.textContent;
-          row.append(UI.el("span", "cp-role-name", orchRoleName(r) + (r.tier ? ` · ${r.tier}` : "")), names);
+          row.append(UI.el("span", "cp-role-name"), UI.el("span", "cp-role-models"));
           return row;
-        }));
+        }, (row, o) => {
+          putText(row.children[0] || row, o.name);
+          if (!row.children[1]) return;
+          putText(row.children[1], o.models);
+          row.children[1].title = o.models;
+        });
       };
       show("roles", modelPill, node, draw, { align: "end" });
       main.focus();
@@ -20699,6 +20905,13 @@
       act.addEventListener("click", () => {
         if (act.getAttribute("aria-disabled") !== "true") void compactChat();
       });
+      const used = UI.el("span", "cp-num");
+      head.append(UI.el("span", "cp-title"), used);
+      const icon = UI.el("span", "cp-ico");
+      icon.innerHTML = orchIconMarkup("collapse", { size: "md" });
+      const actText = UI.el("span", "cp-text");
+      actText.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      act.append(icon, actText);
       node.append(head, bar, note, rows, act);
       /** Light up a part in the bar and in the list at once. */
       const light = (key) => {
@@ -20713,10 +20926,8 @@
         const { prompt, limit, limitKnown, estimated } = ctxState;
         const parts = contextParts().sort((a, b) => b.tokens - a.tokens);
         const total = (estimated ? "~" : "") + count(prompt);
-        head.replaceChildren(
-          UI.el("span", "cp-title", i18n("ctx.menu_title")),
-          UI.el("span", "cp-num", prompt > 0 ? (limitKnown ? i18n("ctx.of", { used: total, limit: count(limit) }) : total) : "")
-        );
+        putText(head.children[0], i18n("ctx.menu_title"));
+        putText(used, prompt > 0 ? (limitKnown ? i18n("ctx.of", { used: total, limit: count(limit) }) : total) : "");
         bar.hidden = prompt <= 0;
         // Without a window the bar is the prompt alone, by its parts.
         const whole = limitKnown ? Math.max(limit, prompt) : prompt;
@@ -20724,10 +20935,12 @@
           el.dataset.part = p.key + p.label;
           el.style.setProperty("--cp-share", (p.tokens / Math.max(1, whole)) * 100 + "%");
         });
-        note.textContent =
+        putText(
+          note,
           prompt <= 0
             ? i18n("ctx.empty")
-            : [limitKnown ? i18n("ctx.free", { n: count(Math.max(0, limit - prompt)) }) : i18n("ctx.no_window"), i18n(estimated ? "ctx.is_estimate" : "ctx.is_measured")].join(" ");
+            : [limitKnown ? i18n("ctx.free", { n: count(Math.max(0, limit - prompt)) }) : i18n("ctx.no_window"), i18n(estimated ? "ctx.is_estimate" : "ctx.is_measured")].join(" ")
+        );
         const top = parts.length ? parts[0].tokens : 1;
         UI.list(rows, parts, (p) => p.key + p.label, () => {
           const row = UI.el("div", "cp-ctx-row");
@@ -20735,19 +20948,16 @@
           return row;
         }, (row, p) => {
           row.dataset.part = p.key + p.label;
-          row.children[0].textContent = p.label;
+          putText(row.children[0], p.label);
           row.children[1].style.setProperty("--cp-share", (p.tokens / Math.max(1, top)) * 100 + "%");
-          row.children[2].textContent = count(p.tokens);
+          putText(row.children[2], count(p.tokens));
         });
         const running = compacting.has(projectState(currentProjectId).sessionId);
         const reason = running ? "" : noCompact();
         // Kept in the tab order: why it cannot be pressed is read there.
         act.setAttribute("aria-disabled", String(running || Boolean(reason)));
-        const icon = UI.el("span", "cp-ico");
-        icon.innerHTML = orchIconMarkup("collapse", { size: "md" });
-        const text = UI.el("span", "cp-text");
-        text.append(UI.el("span", "cp-name", i18n(running ? "ctx.compacting" : "ctx.compact")), UI.el("span", "cp-about", reason || i18n("ctx.compact_hint")));
-        act.replaceChildren(icon, text);
+        putText(actText.children[0], i18n(running ? "ctx.compacting" : "ctx.compact"));
+        putText(actText.children[1], reason || i18n("ctx.compact_hint"));
       };
       show("context", contextBtn, node, draw, { align: "end" });
       act.focus({ preventScroll: true });

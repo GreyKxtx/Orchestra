@@ -153,6 +153,8 @@
 .cp-item[aria-disabled="true"] .cp-name { color: var(--muted-foreground); }
 :is(.cp-item, .cp-btn, .mp-link, .mp-seg-item, .mp-pin):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .cp-ico { display: inline-flex; color: var(--muted-foreground); }
+/* Three dots of a thin line are hardly there at all. */
+.cp-item[data-key="more"] .cp-ico svg { stroke-width: 3; }
 .cp-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .cp-name { font-weight: 500; }
 .cp-about { color: var(--muted-foreground); font-size: var(--fs-sm); line-height: 1.4; }
@@ -176,6 +178,10 @@
 }
 .cp-item[aria-checked="true"] .cp-switch { background: var(--success); }
 .cp-item[aria-checked="true"] .cp-switch::after { left: 14px; }
+
+/* Access was lowered, and the running turn still has what it was sent with. */
+.cp-held { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 2px 4px; padding: 6px 6px 6px 8px; border: 1px solid var(--warning); border-radius: var(--radius-md); color: var(--warning); font-size: var(--fs-sm); line-height: 1.4; }
+.cp-btns .cp-line-text { display: none; }
 
 .cp-title { font-weight: 550; }
 .cp-access .cp-title { padding: 10px 10px 0; }

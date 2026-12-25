@@ -434,7 +434,7 @@
     }
     const running = turnRunsIn(projectId, sessionId);
     if (running) {
-      toRenderer({ type: "turnInFlight", inFlight: true });
+      toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess === true });
     }
     if (failure) {
       if (o.onError) {
@@ -506,6 +506,8 @@
    * @param {string} projectId
    */
   async function activateProject(projectId) {
+    // An open menu is about the project that is leaving.
+    composerMenus?.close();
     currentProjectId = projectId;
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -826,7 +828,8 @@
       toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
-    toRenderer({ type: "turnInFlight", inFlight: true });
+    st.turnFullAccess = msg.allowExec === true;
+    toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess });
     st.status = "working";
     renderProjects();
 

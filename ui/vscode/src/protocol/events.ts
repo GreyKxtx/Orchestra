@@ -337,7 +337,7 @@ export type HostToWebview =
       taskId?: string;
     }
   /** A turn is still running — re-arm the busy UI after a webview reload. */
-  | { type: "turnInFlight" }
+  | { type: "turnInFlight"; fullAccess?: boolean }
   | { type: "turnUsage"; usage: TurnUsagePayload; sessionCost?: number }
   | { type: "credits"; supported: boolean; provider?: string; balance?: number }
   | {
@@ -382,7 +382,8 @@ export type HostToWebview =
   /** Nobody waits for the answer any more: the turn that asked was stopped. */
   | { type: "asksDropped" }
   | { type: "error"; message: string }
-  | { type: "turnStart" }
+  /** fullAccess: what the turn was sent with, and keeps to its end. */
+  | { type: "turnStart"; fullAccess?: boolean }
   | { type: "turnComplete"; ok: boolean; queuedNext?: boolean }
   | { type: "queueUpdate"; items: QueuedSendPreview[] }
   | {
@@ -406,6 +407,14 @@ export type WebviewToHost =
       allowBrowserDrive?: boolean;
       allowBrowserEval?: boolean;
       files?: ChatFileRef[];
+    }
+  /** The access menu was changed: queued messages go out with no more than this. */
+  | {
+      type: "accessChanged";
+      allowExec: boolean;
+      allowBrowser: boolean;
+      allowBrowserDrive: boolean;
+      allowBrowserEval: boolean;
     }
   | { type: "attach" }
   | { type: "listSessions" }

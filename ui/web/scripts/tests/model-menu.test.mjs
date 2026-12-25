@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
-import { loadBundle, handshake, handshakeFor, openBackground, openChat, dispatch, tick, settled, byClass, repoRoot, said } from "./harness.mjs";
+import { loadBundle, handshake, handshakeFor, openBackground, openChat, dispatch, tick, settled, byClass, repoRoot, said, attachSettingsFrame } from "./harness.mjs";
 
 const provider = (key, name, base, more = {}) => ({
   key, name, category: "Cloud", api_base: base, active: false, ready: true, configured: true, api_key_set: true, needs_key: true,
@@ -51,6 +51,7 @@ const press = (el, key) => el.dispatchEvent({ type: "keydown", key });
 /** A connected chat on qwen at LM Studio. `keep` are settings from last time. */
 async function page(keep = {}) {
   const b = loadBundle({ dom: true, ...(keep.opts || {}) });
+  if (keep.fetch) b.setFetchResponder(keep.fetch);
   await handshake(b);
   reply(b, asked(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio", num_ctx: 20000, ...(keep.llm || {}) });
   await settled();
@@ -439,4 +440,369 @@ test("every text the menus put together by key is there in both languages", () =
     ...["is_estimate", "is_measured", "compact", "compacting"].map((k) => "ctx." + k),
   ];
   assert.deepEqual(wanted.filter((k) => !en[k] || !ru[k]), []);
+});
+
+// ---- a turn runs under an open menu -------------------------------------------
+
+const running = async (b, text = "go") => {
+  b.elementById("input").value = text;
+  b.elementById("send").click();
+  await settled();
+  return b.sent.filter((m) => m.method === "session.message").pop();
+};
+const fullAccess = (b) => {
+  menuItem(b, "access-btn", "auto").click();
+  menuItem(b, "access-btn", "yes").click();
+};
+
+// A press is a click only when the button that took it is still there at the
+// release. A streamed answer comes in pieces far closer together than that.
+test("the answer coming in changes no node of an open menu", async () => {
+  const b = await page();
+  await running(b);
+  const roles = { roles: [{ key: "planner", tier: "L5", model: "big" }, { key: "micro", model: "small" }], default_tier: "" };
+  const opened = {
+    modes: () => b.elementById("mode-btn").click(),
+    more: () => menuItem(b, "mode-btn", "more").click(),
+    access: () => b.elementById("access-btn").click(),
+    confirmation: () => menuItem(b, "access-btn", "auto").click(),
+    context: () => b.elementById("context-btn").click(),
+    roles: async () => {
+      menuItem(b, "mode-btn", "roles").click();
+      await settled();
+      reply(b, asked(b, "runtime.get_orchestra").pop(), roles);
+      await settled();
+    },
+  };
+  for (const [name, open] of Object.entries(opened)) {
+    // A press beside the menu closes it.
+    b.body.dispatchEvent({ type: "pointerdown" });
+    assert.equal(menu(b), undefined);
+    await open();
+    const before = menu(b).descendants();
+    assert.ok(before.some((n) => n.tagName === "BUTTON"), name);
+    b.post({ type: "delta", content: "a piece " });
+    b.post({ type: "stepUsage", usage: { prompt_tokens: 1000 } });
+    b.post({ type: "stepUsage", usage: { prompt_tokens: 1200 } });
+    b.post({ type: "delta", content: "of the answer" });
+    await settled();
+    const now = new Set(menu(b).descendants());
+    const lost = before.filter((n) => !now.has(n));
+    assert.deepEqual(lost.map((n) => n.tagName + "." + n.className), [], name);
+  }
+});
+
+test("access lowered during a turn says the turn keeps full access, with Stop beside it", async () => {
+  const b = await page();
+  fullAccess(b);
+  const turn = await running(b);
+  assert.equal(turn.params.allow_exec, true);
+  menuItem(b, "access-btn", "ask").click();
+  await settled();
+  assert.ok(menu(b), "the menu closed before it could say so");
+  assert.match(menu(b).textContent, /This turn will finish with full access/);
+  assert.equal(b.elementById("access-label").textContent, "Still full access");
+  assert.match(b.elementById("access-btn").getAttribute("aria-label"), /This turn will finish with full access/);
+  assert.equal(b.elementById("access-btn").dataset.access, "auto", "the control is drawn as if the agent asked");
+  menuItem(b, "access-btn", "stop").click();
+  await settled();
+  assert.ok(b.sent.some((m) => m.method === "$/cancelRequest" && m.params.id === turn.id), "Stop stopped nothing");
+  reply(b, turn, null, "cancelled");
+  await settled();
+  assert.equal(b.elementById("access-label").textContent, "Ask");
+  assert.equal(b.elementById("access-btn").dataset.access, "ask");
+  if (!menu(b)) b.elementById("access-btn").click();
+  assert.doesNotMatch(menu(b).textContent, /will finish with full access/);
+});
+
+test("a turn that asks is not said to have full access, whatever is chosen for the next", async () => {
+  const b = await page();
+  await running(b);
+  fullAccess(b);
+  menuItem(b, "access-btn", "ask").click();
+  await settled();
+  assert.equal(b.elementById("access-label").textContent, "Ask");
+});
+
+test("a queued message goes out with the lower of its own access and the present one", async () => {
+  const b = await page();
+  const next = async (turn) => {
+    reply(b, turn, { text: "done" });
+    await settled();
+    return b.sent.filter((m) => m.method === "session.message").pop();
+  };
+  const flags = (t) => [t.params.content, t.params.apply, t.params.allow_exec];
+
+  // Typed under full access, lowered since.
+  fullAccess(b);
+  let turn = await running(b, "one");
+  await running(b, "two");
+  reply(b, asked(b, "session.interject").pop(), { accepted: false });
+  menuItem(b, "access-btn", "ask").click();
+  turn = await next(turn);
+  assert.deepEqual(flags(turn), ["two", false, false]);
+
+  // Typed under Ask: a level raised later does not raise it.
+  await running(b, "three");
+  reply(b, asked(b, "session.interject").pop(), { accepted: false });
+  menuItem(b, "access-btn", "auto").click();
+  turn = await next(turn);
+  assert.deepEqual(flags(turn), ["three", false, false]);
+
+  // Merged: the lowest of them all, whichever came first.
+  await running(b, "four");
+  reply(b, asked(b, "session.interject").pop(), { accepted: false });
+  menuItem(b, "access-btn", "ask").click();
+  await running(b, "five");
+  reply(b, asked(b, "session.interject").pop(), { accepted: false });
+  menuItem(b, "access-btn", "auto").click();
+  turn = await next(turn);
+  assert.deepEqual(flags(turn), ["four\n\nfive", false, false]);
+
+  await running(b, "six");
+  reply(b, asked(b, "session.interject").pop(), { accepted: false });
+  turn = await next(turn);
+  assert.deepEqual(flags(turn), ["six", true, true]);
+});
+
+test("a message typed under Ask is not given to a turn with full access", async () => {
+  const b = await page();
+  fullAccess(b);
+  const turn = await running(b, "one");
+  menuItem(b, "access-btn", "ask").click();
+  await running(b, "careful now");
+  assert.equal(asked(b, "session.interject").length, 0, "it would be done without asking");
+  reply(b, turn, { text: "done" });
+  await settled();
+  const next = b.sent.filter((m) => m.method === "session.message").pop();
+  assert.deepEqual([next.params.content, next.params.allow_exec], ["careful now", false]);
+});
+
+test("the browser switches turned off since are off for a queued message too", async () => {
+  const b = await page();
+  menuItem(b, "access-btn", "eval").click();
+  const turn = await running(b, "one");
+  assert.equal(turn.params.allow_browser_eval, true);
+  await running(b, "two");
+  reply(b, asked(b, "session.interject").pop(), { accepted: false });
+  menuItem(b, "access-btn", "drive").click();
+  reply(b, turn, { text: "done" });
+  await settled();
+  const next = b.sent.filter((m) => m.method === "session.message").pop().params;
+  assert.deepEqual([next.allow_browser, next.allow_browser_drive, next.allow_browser_eval], [true, undefined, undefined]);
+});
+
+test("the spend stays open when the pointer leaves the chip, and one press closes it", async () => {
+  const b = await page();
+  const chip = b.elementById("cost-btn");
+  const card = b.elementById("cost-popover");
+  card.classList.add("hidden");
+  b.elementById("cost-wrap").append(card);
+  const seen = () => card.parentNode === b.body && !card.classList.contains("hidden");
+  chip.dispatchEvent({ type: "mouseenter" });
+  chip.click();
+  assert.ok(seen());
+  chip.dispatchEvent({ type: "mouseleave" });
+  card.dispatchEvent({ type: "mouseenter" });
+  card.dispatchEvent({ type: "mouseleave" });
+  await new Promise((r) => setTimeout(r, 160));
+  assert.ok(seen(), "it is open and not to be seen");
+  chip.click();
+  assert.ok(!seen());
+  chip.click();
+  assert.ok(seen(), "a press was swallowed");
+});
+
+// ---- connecting a provider ------------------------------------------------------
+
+test("only a provider that lacks a key is said to need one", async () => {
+  const b = await page();
+  const idle = { configured: false, api_key_set: false };
+  const list = [
+    LMSTUDIO,
+    provider("ollama", "Ollama", "http://127.0.0.1:11434/v1", { ...idle, needs_key: false, category: "Local" }),
+    provider("custom", "Custom", "", { ...idle, needs_key: false, ready: false, custom: true }),
+    provider("groq", "Groq", "https://api.groq.com/v1", { ...idle, ready: false }),
+  ];
+  await openList(b, list, { lmstudio: models("qwen") });
+  const lacks = {};
+  for (const name of ["Ollama", "Custom", "Groq"]) {
+    await type(b, name);
+    const [row] = rowsOf(b).filter((r) => r.kind === "c");
+    lacks[row.name] = byClass(row.el, "mp-off")[0].textContent;
+  }
+  assert.deepEqual(lacks, { Ollama: "", Custom: "needs an address", Groq: "needs a key" });
+});
+
+test("Connect leads the settings to that provider, also before their page has loaded", async () => {
+  const b = await page();
+  const posted = attachSettingsFrame(b);
+  const led = () => posted.splice(0).filter((m) => m.type === "navigate");
+  const noKey = { ...MISTRAL, ready: false, api_key_set: false };
+  const connect = async () => {
+    await openList(b, [LMSTUDIO, noKey], {});
+    rowsOf(b).find((r) => r.kind === "c").el.click();
+    await settled();
+  };
+  await connect();
+  assert.deepEqual(led(), [], "the page was not there to hear it");
+  b.postFromFrame("settings-frame", { type: "ready" });
+  await settled();
+  const message = { type: "navigate", section: "models", provider: "mistral" };
+  assert.deepEqual(led(), [message]);
+  b.postFromFrame("settings-frame", { type: "ready" });
+  await settled();
+  assert.deepEqual(led(), [], "it is led there once");
+  await connect();
+  assert.deepEqual(led(), [message]);
+});
+
+// ---- the list and its project, its connection, its store ----------------------------
+
+test("one answer does not wipe out what was kept of a provider that is silent", async () => {
+  const kept = { openrouter: { base: "https://openrouter.ai/api/v1", models: [["x", "", 1000]] } };
+  const store = new Map();
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) };
+  let give;
+  const slow = new Promise((r) => { give = () => r({ "models.known": JSON.stringify(kept) }); });
+  const b = await page({
+    opts: { localStorage, uiState: {} },
+    fetch: (url) => (url.includes("scope=p-default") ? slow : { projects: [{ id: "p-default", path: "/w", name: "w", state: "ready", sessions: 0 }] }),
+  });
+  await openList(b, [LMSTUDIO, ROUTER], { lmstudio: models("qwen") });
+  give();
+  await settled();
+  const now = JSON.parse(store.get("orchestra.project.p-default.models.known") || "{}");
+  assert.deepEqual(Object.keys(now).sort(), ["lmstudio", "openrouter"]);
+});
+
+test("the list closes with its project, and picks nothing for another", async () => {
+  const b = loadBundle({ dom: true, search: "?project=A" });
+  b.setFetchResponder(() => ({ projects: ["A", "B"].map((id) => ({ id, path: "/" + id, name: id, state: "ready", error: "", opened_at: 1 })) }));
+  await tick();
+  await handshakeFor(b, "A");
+  await openBackground(b, "B");
+  b.elementById("model-pill").click();
+  await settled();
+  assert.ok(shown(b));
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await settled();
+  assert.equal(shown(b), undefined);
+});
+
+test("a lost connection is not blamed on the provider, and does not check without end", async () => {
+  const b = await page();
+  const list = [LMSTUDIO, ROUTER];
+  await openList(b, list, { lmstudio: models("qwen", "gemma") });
+  b.close();
+  await settled();
+  assert.doesNotMatch(shown(b).textContent, /did not give|Checking/);
+  assert.match(shown(b).textContent, /The project is not connected/);
+  assert.ok(names(b).includes("gemma @ LM Studio"), "what is known went with the connection");
+  b.elementById("model-pill").click();
+  b.elementById("model-pill").click();
+  await settled();
+  assert.doesNotMatch(shown(b).textContent, /Checking/);
+});
+
+test("providers that could not be read are not said to be none", async () => {
+  const b = await page();
+  b.elementById("model-pill").click();
+  await settled();
+  reply(b, asked(b, "runtime.list_providers")[0], null, "broken");
+  await settled();
+  assert.match(shown(b).textContent, /Could not read the list of providers/);
+  assert.doesNotMatch(shown(b).textContent, /No providers/);
+  byClass(shown(b), "mp-link")[0].click();
+  await settled();
+  assert.equal(asked(b, "runtime.list_providers").length, 1, "there is no way to try again");
+});
+
+test("a pin that could not be kept says so", async () => {
+  const b = await page({ opts: { uiState: {} } });
+  b.setFetchResponder(() => { throw new Error("offline"); });
+  await openList(b, [LMSTUDIO], { lmstudio: models("qwen", "gemma") });
+  byClass(rowsOf(b)[1].el, "mp-pin")[0].click();
+  await settled();
+  assert.match(byClass(b.body, "ui-toasts")[0].textContent, /Could not pin/);
+});
+
+test("a held Enter that opened the list picks nothing in it", async () => {
+  const b = await page();
+  await openList(b, [LMSTUDIO], { lmstudio: models("qwen", "gemma") });
+  press(input(b), "ArrowDown");
+  input(b).dispatchEvent({ type: "keydown", key: "Enter", repeat: true });
+  await settled();
+  assert.ok(shown(b));
+  assert.equal(asked(b, "runtime.set_model").length, 0);
+});
+
+test("a menu whose button is hidden leaves nothing behind it", async () => {
+  const b = await page();
+  for (const [button, open] of [["access-btn", () => menu(b)], ["model-pill", () => shown(b)]]) {
+    const el = b.elementById(button);
+    el.checkVisibility = () => false;
+    el.click();
+    assert.equal(open(), undefined);
+    el.checkVisibility = () => true;
+    el.click();
+    assert.ok(open(), button + ": the press was swallowed");
+    el.click();
+  }
+});
+
+test("two parts of one name are one row, and the sum holds", async () => {
+  const b = await page();
+  usage(b, { prompt_tokens: 100, breakdown: [{ key: "other", label: "", tokens: 30 }, { key: "system", label: "", tokens: 45 }, { key: "other", label: "", tokens: 25 }] });
+  b.elementById("context-btn").click();
+  assert.deepEqual(parts(b), [["Other", "55"], ["Agent instructions", "45"]]);
+});
+
+test("the list opened anew does not hold the row last pointed at", async () => {
+  const b = await page();
+  const list = [LMSTUDIO, ROUTER];
+  const many = models(...Array.from({ length: 20 }, (_, i) => "r" + i));
+  await openList(b, list, { lmstudio: models("qwen", "gemma"), openrouter: many });
+  const box = byClass(shown(b), "mp-list")[0];
+  // Laid out for once: a row is 32 high and stands where it is in the list.
+  const proto = Object.getPrototypeOf(box);
+  Object.defineProperty(proto, "offsetTop", { configurable: true, get() { return this.parentNode ? this.parentNode.children.indexOf(this) * 32 : 0; } });
+  try {
+    box.clientHeight = 300;
+    box.scrollHeight = 2000;
+    const deep = rowsOf(b).find((r) => r.id === "r15").el;
+    deep.dispatchEvent({ type: "pointerover" });
+    b.elementById("model-pill").click();
+    await openList(b, list, { lmstudio: models("qwen", "gemma", "one", "two", "three") });
+    assert.equal(box.scrollTop, 0);
+  } finally {
+    delete proto.offsetTop;
+  }
+});
+
+test("every mode has a name in Russian, and the menu says what it is of", async () => {
+  const b = await page();
+  b.post({ type: "uiLang", lang: "ru" });
+  menuItem(b, "mode-btn", "more").click();
+  assert.equal(byClass(menu(b), "cp-head")[0].textContent, "Как работает агент");
+  const text = (key) => byClass(menuItem(b, "mode-btn", key), "cp-name")[0].textContent;
+  assert.deepEqual([text("build"), text("explore")], ["Код", "Изучение"]);
+});
+
+// The editor opens the shared menu and not this client's; it is on the page here too.
+test("the editor's access menu says it as well, and stays open to say it", async () => {
+  const b = await page();
+  fullAccess(b);
+  const turn = await running(b);
+  const old = b.elementById("access-menu");
+  const held = () => old.querySelector(".access-held");
+  assert.ok(held().classList.contains("hidden"));
+  old.classList.add("open");
+  old.querySelector('[data-access="ask"]').click();
+  assert.ok(old.classList.contains("open") && !held().classList.contains("hidden"));
+  assert.match(held().textContent, /This turn will finish with full access/);
+  held().querySelector(".access-held-stop").click();
+  await settled();
+  assert.ok(b.sent.some((m) => m.method === "$/cancelRequest" && m.params.id === turn.id));
+  assert.ok(!old.classList.contains("open"));
 });

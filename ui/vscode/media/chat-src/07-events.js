@@ -28,6 +28,7 @@
         // Webview was rebuilt (e.g. returning from Settings) while the agent
         // turn is still running — re-arm the busy UI before the replayed
         // projection arrives.
+        turnFullAccess = msg.fullAccess === true;
         setBusy(true);
         break;
       case "header":
@@ -332,6 +333,7 @@
         renderSendQueue();
         break;
       case "turnStart":
+        turnFullAccess = msg.fullAccess === true;
         beginTurn();
         noteLeadTurn("start");
         break;
@@ -603,6 +605,7 @@
       case "turnComplete":
         noteLeadTurn("end");
         closeAnswer();
+        turnFullAccess = false;
         if (!msg.queuedNext) {
           setBusy(false);
         }

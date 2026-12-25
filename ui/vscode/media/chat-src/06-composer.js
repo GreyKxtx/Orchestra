@@ -83,6 +83,8 @@
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
     syncAccessUi();
+    // What waits to be sent goes out with no more than this.
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
     // what was left for review before Auto was on.
     if (busy) maybeAutoApplyPending();
@@ -119,6 +121,7 @@
       }
     }
     syncAccessUi();
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -401,10 +404,7 @@
       mode: currentMode().mode,
       profile: effectiveProfile(),
       apply: false,
-      allowExec: accessId === "auto",
-      allowBrowser: browserOn,
-      allowBrowserDrive: browserDriveOn,
-      allowBrowserEval: browserEvalOn,
+      ...accessFlags(),
       files: files.map((f) => ({
         name: f.name,
         path: f.path,
@@ -654,12 +654,13 @@
   }
   costBtn?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
   costBtn?.addEventListener("mouseleave", () => {
+    if (composerMenus) return;
     window.setTimeout(() => {
       if (!costPopover?.matches(":hover")) showCostPopover(false);
     }, 120);
   });
-  costPopover?.addEventListener("mouseenter", () => showCostPopover(true));
-  costPopover?.addEventListener("mouseleave", () => showCostPopover(false));
+  costPopover?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
+  costPopover?.addEventListener("mouseleave", () => composerMenus || showCostPopover(false));
   costBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     if (composerMenus) return composerMenus.open("cost");
@@ -728,14 +729,20 @@
     if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
     if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
     if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
+    if (target.closest(".access-held-stop")) {
+      closeMenus();
+      host.postMessage({ type: "cancelTurn" });
+      return;
+    }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
     if (!item || !accessMenu.contains(item)) {
       return;
     }
     const id = item.getAttribute("data-access");
     if (id) {
-      closeMenus();
       chooseAccess(id);
+      // It stays open to say what the running turn still has.
+      if (!accessHeldByTurn()) closeMenus();
     }
   });
 

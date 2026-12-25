@@ -25,12 +25,12 @@
     function drawRow() {
       const known = ctxState.prompt > 0 && ctxState.limitKnown;
       const share = Math.min(100, Math.round((ctxState.prompt / Math.max(1, ctxState.limit)) * 100));
-      percent.textContent = known ? share + "%" : "";
+      putText(percent, known ? share + "%" : "");
       contextBtn.title = known ? i18n("ctx.pct_full", { n: share }) : i18n("ctx.title");
       contextBtn.dataset.full = String(known && share >= 85);
       // Read aloud also where a narrow row leaves only the icon.
       modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
-      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(currentAccess().labelKey)}`);
+      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(accessHeldByTurn() ? "access.held" : currentAccess().labelKey)}`);
       contextBtn.setAttribute("aria-label", contextBtn.title);
       const llm = peekProjectState(currentProjectId)?.llm;
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
@@ -39,7 +39,7 @@
         pillLogo.replaceChildren(...(key ? [providerLogo({ key }, "cp-logo-img")] : []));
       }
       const effort = EFFORTS.find((e) => e.id === effortId);
-      pillEffort.textContent = effort && effort.id !== "medium" ? i18n(effort.labelKey) : "";
+      putText(pillEffort, effort && effort.id !== "medium" ? i18n(effort.labelKey) : "");
       modelPill.title = [modelLabelEl?.title || "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
     }
 
@@ -57,6 +57,10 @@
 
     // A click in a menu is not one on the page: that closes every menu.
     const keepClick = (e) => e.stopPropagation();
+    // Enter still held from the press that opened the menu takes no line of it.
+    const dropHeld = (e) => {
+      if (e.key === "Enter" && e.repeat) e.preventDefault();
+    };
 
     /**
      * @param {string} which @param {any} anchor @param {any} node @param {() => void} draw
@@ -64,15 +68,19 @@
      */
     function show(which, anchor, node, draw, opts = {}) {
       node.addEventListener("click", keepClick);
+      node.addEventListener("keydown", dropHeld);
       draw();
+      let gone = false;
       const popup = UI.popup(anchor, node, {
         align: opts.align,
         onClose: () => {
+          gone = true;
           if (shown?.which === which) shown = null;
           opts.onClose?.();
         },
       });
-      shown = { which, close: popup.close, draw };
+      // The button may be hidden: then it has closed before this line.
+      if (!gone) shown = { which, close: popup.close, draw };
     }
 
     /** Arrows go over what can be pressed. @param {any} node */
@@ -91,37 +99,81 @@
     const walkButtons = (node) => Array.from(node.querySelectorAll("button")).filter((b) => !b.disabled);
 
     /**
-     * A line of a menu: an icon, a name, what it means, and a tick or a switch.
-     * @param {{ icon?: string, name: string, about?: string, on?: boolean, role: string, run: () => void, key?: string }} o
+     * One line of a menu, by its key. With a role it is a button: an icon, a
+     * name, what it means, and a tick or a switch. Without one it is text of a
+     * class, with buttons in it when there are any.
+     * @typedef {{ key: string, cls?: string, text?: string, buttons?: { key: string, cls: string, text: string, run: () => void }[],
+     *   role?: string, icon?: string, about?: string, on?: boolean, run?: () => void }} Line
      */
-    function item(o) {
-      const b = button("cp-item");
-      b.setAttribute("role", o.role);
-      if (o.key) b.dataset.key = o.key;
-      if (o.on !== undefined) b.setAttribute("aria-checked", String(o.on));
-      const icon = UI.el("span", "cp-ico");
-      if (o.icon) icon.innerHTML = orchIconMarkup(o.icon, { size: "md" });
-      const text = UI.el("span", "cp-text");
-      text.append(UI.el("span", "cp-name", o.name));
-      if (o.about) text.append(UI.el("span", "cp-about", o.about));
-      const end = UI.el("span", o.role === "menuitemcheckbox" ? "cp-switch" : "cp-tick");
-      if (o.role === "menuitemradio" && o.on) end.innerHTML = orchIconMarkup("check", { size: "md" });
-      if (o.role === "menuitem") end.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
-      b.append(icon, text, end);
-      b.addEventListener("click", o.run);
+
+    /** What each button does now. @type {WeakMap<any, () => void>} */
+    const does = new WeakMap();
+
+    /** @param {string} cls @param {string} key */
+    function acting(cls, key) {
+      const b = button(cls);
+      b.dataset.key = key;
+      b.addEventListener("click", () => does.get(b)?.());
       return b;
     }
 
-    /** Draw a menu's lines anew with the focus on the same one. */
-    function fill(node, items) {
-      const key = document.activeElement?.dataset?.key;
-      const held = node.contains(document.activeElement);
-      node.replaceChildren(...items);
-      if (held) (walkButtons(node).find((b) => b.dataset.key === key) || walkButtons(node)[0])?.focus();
+    /** @param {Line} o */
+    function makeLine(o) {
+      if (!o.role) {
+        const node = UI.el("div", o.cls);
+        if (o.buttons) node.append(UI.el("span", "cp-line-text"), ...o.buttons.map((x) => acting(x.cls, x.key)));
+        return node;
+      }
+      const b = acting("cp-item", o.key);
+      b.setAttribute("role", o.role);
+      const icon = UI.el("span", "cp-ico");
+      if (o.icon) icon.innerHTML = orchIconMarkup(o.icon, { size: "md" });
+      const text = UI.el("span", "cp-text");
+      text.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      const end = UI.el("span", o.role === "menuitemcheckbox" ? "cp-switch" : "cp-tick");
+      if (o.role === "menuitem") end.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
+      b.append(icon, text, end);
+      return b;
     }
 
-    const heading = (text) => UI.el("div", "cp-head", text);
-    const rule = () => UI.el("div", "cp-rule");
+    /** @param {any} node @param {Line} o */
+    function updateLine(node, o) {
+      if (!o.role) {
+        putText(o.buttons ? node.children[0] : node, o.text || "");
+        (o.buttons || []).forEach((x, i) => {
+          putText(node.children[i + 1], x.text);
+          does.set(node.children[i + 1], x.run);
+        });
+        return;
+      }
+      does.set(node, o.run);
+      const [, text, end] = node.children;
+      putText(text.children[0], o.text);
+      putText(text.children[1], o.about || "");
+      if (o.on === undefined) return;
+      const on = String(o.on);
+      if (node.getAttribute("aria-checked") === on) return;
+      node.setAttribute("aria-checked", on);
+      if (o.role === "menuitemradio") end.innerHTML = o.on ? orchIconMarkup("check", { size: "md" }) : "";
+    }
+
+    /**
+     * Draw a menu's lines. A line that stays is the same node: the answer
+     * streams under an open menu, and a button replaced between the press and
+     * the release gets no click.
+     * @param {any} node @param {Line[]} lines
+     */
+    function fill(node, lines) {
+      const held = node.contains(document.activeElement);
+      UI.list(node, lines, (o) => o.key, makeLine, updateLine);
+      // The line the focus was on is gone.
+      if (held && !node.contains(document.activeElement)) walkButtons(node)[0]?.focus();
+    }
+
+    /** @param {string} key @param {string} text @returns {Line} */
+    const heading = (key, text) => ({ key: "head-" + key, cls: "cp-head", text });
+    /** @param {string} key @returns {Line} */
+    const rule = (key) => ({ key: "rule-" + key, cls: "cp-rule" });
 
     // ---- modes ------------------------------------------------------------------
 
@@ -132,36 +184,32 @@
       arrows(node);
       const extra = MODE_GROUPS[1].ids;
       let more = extra.includes(modeId);
-      const line = (id) => {
-        const mode = MODES.find((m) => m.id === id);
-        return item({
-          key: id, icon: mode.icon, name: i18n("mode.name." + id), about: i18n("mode.about." + id), on: modeId === id, role: "menuitemradio",
-          run: () => {
-            shown?.close();
-            chooseMode(id);
-          },
-        });
-      };
+      /** @param {string} id @returns {Line} */
+      const line = (id) => ({
+        key: id, icon: MODES.find((m) => m.id === id).icon, text: i18n("mode.name." + id), about: i18n("mode.about." + id), on: modeId === id, role: "menuitemradio",
+        run: () => {
+          shown?.close();
+          chooseMode(id);
+        },
+      });
       const draw = () => {
-        const items = MODE_GROUPS[0].ids.map(line);
-        items.push(rule());
-        if (more) items.push(heading(i18n("mode.group.more")), ...extra.map(line));
+        const lines = [heading("modes", i18n("mode.menu")), ...MODE_GROUPS[0].ids.map(line), rule("more")];
+        if (more) lines.push(heading("more", i18n("mode.group.more")), ...extra.map(line));
         else {
-          const names = extra.map((id) => i18n("mode.name." + id)).join(", ");
-          items.push(item({
-            key: "more", icon: "dots", name: i18n("mode.group.more"), about: names, role: "menuitem",
+          lines.push({
+            key: "more", icon: "dots", text: i18n("mode.group.more"), about: extra.map((id) => i18n("mode.name." + id)).join(", "), role: "menuitem",
             run: () => {
               more = true;
               draw();
               walkButtons(node).find((b) => b.dataset.key === extra[0])?.focus();
             },
-          }));
+          });
         }
-        items.push(rule(), item({
-          key: "roles", icon: "sliders", name: i18n("mp.roles"), about: i18n("mp.roles_hint"), role: "menuitem",
+        lines.push(rule("roles"), {
+          key: "roles", icon: "sliders", text: i18n("mp.roles"), about: i18n("mp.roles_hint"), role: "menuitem",
           run: () => openRoles(),
-        }));
-        fill(node, items);
+        });
+        fill(node, lines);
       };
       show("mode", modeBtn, node, draw);
       walkButtons(node).find((b) => b.dataset.key === modeId)?.focus();
@@ -180,23 +228,24 @@
       };
       const drawQuestion = () => {
         node.setAttribute("role", "alertdialog");
-        const no = button("cp-btn", i18n("access.confirm.no"));
-        const yes = button("cp-btn cp-btn-warn", i18n("access.confirm.yes"));
-        no.dataset.key = "no";
-        yes.dataset.key = "yes";
-        no.addEventListener("click", settle);
-        yes.addEventListener("click", () => {
-          host.setState({ ...(host.getState() || {}), fullAccessOk: true });
-          settle();
-          chooseAccess("auto");
-        });
-        const row = UI.el("div", "cp-btns");
-        row.append(no, yes);
         fill(node, [
-          UI.el("div", "cp-title", i18n("access.confirm.title")),
-          UI.el("p", "cp-say", i18n("access.confirm.body")),
-          UI.el("p", "cp-say", i18n("access.confirm.taint")),
-          row,
+          { key: "title", cls: "cp-title", text: i18n("access.confirm.title") },
+          { key: "body", cls: "cp-say", text: i18n("access.confirm.body") },
+          { key: "taint", cls: "cp-say", text: i18n("access.confirm.taint") },
+          {
+            key: "answer", cls: "cp-btns",
+            buttons: [
+              { key: "no", cls: "cp-btn", text: i18n("access.confirm.no"), run: settle },
+              {
+                key: "yes", cls: "cp-btn cp-btn-warn", text: i18n("access.confirm.yes"),
+                run: () => {
+                  host.setState({ ...(host.getState() || {}), fullAccessOk: true });
+                  settle();
+                  chooseAccess("auto");
+                },
+              },
+            ],
+          },
         ]);
       };
       const steps = [
@@ -208,9 +257,15 @@
         if (asking) return drawQuestion();
         node.setAttribute("role", "menu");
         fill(node, [
-          heading(i18n("access.menu_title")),
-          ...ACCESS_MODES.map((m) => item({
-            key: m.id, icon: m.icon, name: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
+          ...(accessHeldByTurn()
+            ? [{
+                key: "held", cls: "cp-held", text: i18n("access.held"),
+                buttons: [{ key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn" }) }],
+              }]
+            : []),
+          heading("access", i18n("access.menu_title")),
+          ...ACCESS_MODES.map((m) => ({
+            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
             run: () => {
               // Asked once for a window: it holds for every chat in it.
               if (m.id === "auto" && accessId !== "auto" && !host.getState()?.fullAccessOk) {
@@ -219,14 +274,15 @@
                 walkButtons(node)[0].focus();
                 return;
               }
-              settle();
               chooseAccess(m.id);
+              // It stays to say what the running turn still has.
+              if (!accessHeldByTurn()) settle();
             },
           })),
-          rule(),
-          heading(i18n("access.browser.label")),
-          ...steps.map(([step, key, on]) => item({
-            key: step, icon: step === "browser" ? "access-browser" : "", name: i18n(key + (step === "browser" ? ".look" : ".label")),
+          rule("browser"),
+          heading("browser", i18n("access.browser.label")),
+          ...steps.map(([step, key, on]) => ({
+            key: step, icon: step === "browser" ? "access-browser" : "", text: i18n(key + (step === "browser" ? ".look" : ".label")),
             about: i18n(key + ".hint"), on: on(), role: "menuitemcheckbox", run: () => toggleBrowserStep(step),
           })),
         ]);
@@ -255,26 +311,31 @@
       });
       const foot = UI.el("div", "mp-foot");
       foot.append(effort, main, setup);
-      const title = heading("");
+      const title = UI.el("div", "cp-head");
       node.append(title, rows, foot);
       const draw = () => {
-        title.textContent = i18n("mp.roles");
-        main.textContent = i18n("mp.main");
-        setup.textContent = i18n("orch.configure");
+        putText(title, i18n("mp.roles"));
+        putText(main, i18n("mp.main"));
+        putText(setup, i18n("orch.configure"));
         effort.redraw();
         const info = orchestraRolesInfo;
-        if (!info || info.error || !info.roles.length) {
-          rows.replaceChildren(UI.el("p", "cp-say", (info && info.error) || i18n(info ? "orch.not_set" : "orch.loading_map")));
-          return;
-        }
-        rows.replaceChildren(...info.roles.map((r) => {
+        const known = info && !info.error ? info.roles : [];
+        const lines = known.length
+          ? known.map((r) => ({
+              key: "role:" + r.key, name: orchRoleName(r) + (r.tier ? ` · ${r.tier}` : ""), models: orchRoleModels(r).join(", ") || i18n("orch.not_set"),
+            }))
+          : [{ key: "say", name: (info && info.error) || i18n(info ? "orch.not_set" : "orch.loading_map"), models: "" }];
+        UI.list(rows, lines, (o) => o.key, (o) => {
+          if (o.key === "say") return UI.el("p", "cp-say");
           const row = UI.el("div", "cp-role");
-          const models = orchRoleModels(r);
-          const names = UI.el("span", "cp-role-models", models.join(", ") || i18n("orch.not_set"));
-          names.title = names.textContent;
-          row.append(UI.el("span", "cp-role-name", orchRoleName(r) + (r.tier ? ` · ${r.tier}` : "")), names);
+          row.append(UI.el("span", "cp-role-name"), UI.el("span", "cp-role-models"));
           return row;
-        }));
+        }, (row, o) => {
+          putText(row.children[0] || row, o.name);
+          if (!row.children[1]) return;
+          putText(row.children[1], o.models);
+          row.children[1].title = o.models;
+        });
       };
       show("roles", modelPill, node, draw, { align: "end" });
       main.focus();
@@ -302,6 +363,13 @@
       act.addEventListener("click", () => {
         if (act.getAttribute("aria-disabled") !== "true") void compactChat();
       });
+      const used = UI.el("span", "cp-num");
+      head.append(UI.el("span", "cp-title"), used);
+      const icon = UI.el("span", "cp-ico");
+      icon.innerHTML = orchIconMarkup("collapse", { size: "md" });
+      const actText = UI.el("span", "cp-text");
+      actText.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      act.append(icon, actText);
       node.append(head, bar, note, rows, act);
       /** Light up a part in the bar and in the list at once. */
       const light = (key) => {
@@ -316,10 +384,8 @@
         const { prompt, limit, limitKnown, estimated } = ctxState;
         const parts = contextParts().sort((a, b) => b.tokens - a.tokens);
         const total = (estimated ? "~" : "") + count(prompt);
-        head.replaceChildren(
-          UI.el("span", "cp-title", i18n("ctx.menu_title")),
-          UI.el("span", "cp-num", prompt > 0 ? (limitKnown ? i18n("ctx.of", { used: total, limit: count(limit) }) : total) : "")
-        );
+        putText(head.children[0], i18n("ctx.menu_title"));
+        putText(used, prompt > 0 ? (limitKnown ? i18n("ctx.of", { used: total, limit: count(limit) }) : total) : "");
         bar.hidden = prompt <= 0;
         // Without a window the bar is the prompt alone, by its parts.
         const whole = limitKnown ? Math.max(limit, prompt) : prompt;
@@ -327,10 +393,12 @@
           el.dataset.part = p.key + p.label;
           el.style.setProperty("--cp-share", (p.tokens / Math.max(1, whole)) * 100 + "%");
         });
-        note.textContent =
+        putText(
+          note,
           prompt <= 0
             ? i18n("ctx.empty")
-            : [limitKnown ? i18n("ctx.free", { n: count(Math.max(0, limit - prompt)) }) : i18n("ctx.no_window"), i18n(estimated ? "ctx.is_estimate" : "ctx.is_measured")].join(" ");
+            : [limitKnown ? i18n("ctx.free", { n: count(Math.max(0, limit - prompt)) }) : i18n("ctx.no_window"), i18n(estimated ? "ctx.is_estimate" : "ctx.is_measured")].join(" ")
+        );
         const top = parts.length ? parts[0].tokens : 1;
         UI.list(rows, parts, (p) => p.key + p.label, () => {
           const row = UI.el("div", "cp-ctx-row");
@@ -338,19 +406,16 @@
           return row;
         }, (row, p) => {
           row.dataset.part = p.key + p.label;
-          row.children[0].textContent = p.label;
+          putText(row.children[0], p.label);
           row.children[1].style.setProperty("--cp-share", (p.tokens / Math.max(1, top)) * 100 + "%");
-          row.children[2].textContent = count(p.tokens);
+          putText(row.children[2], count(p.tokens));
         });
         const running = compacting.has(projectState(currentProjectId).sessionId);
         const reason = running ? "" : noCompact();
         // Kept in the tab order: why it cannot be pressed is read there.
         act.setAttribute("aria-disabled", String(running || Boolean(reason)));
-        const icon = UI.el("span", "cp-ico");
-        icon.innerHTML = orchIconMarkup("collapse", { size: "md" });
-        const text = UI.el("span", "cp-text");
-        text.append(UI.el("span", "cp-name", i18n(running ? "ctx.compacting" : "ctx.compact")), UI.el("span", "cp-about", reason || i18n("ctx.compact_hint")));
-        act.replaceChildren(icon, text);
+        putText(actText.children[0], i18n(running ? "ctx.compacting" : "ctx.compact"));
+        putText(actText.children[1], reason || i18n("ctx.compact_hint"));
       };
       show("context", contextBtn, node, draw, { align: "end" });
       act.focus({ preventScroll: true });
