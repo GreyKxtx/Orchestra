@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/sahilm/fuzzy"
 
+	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/llm/lmstudio"
 )
 
@@ -105,9 +106,9 @@ type ModelsLoadedMsg struct {
 }
 
 // FetchModelsCmd fetches models from an OpenAI-compatible /v1/models endpoint.
-func FetchModelsCmd(providerKey, endpoint, apiKey string) tea.Cmd {
+func FetchModelsCmd(providerKey string, l llm.LLMConfig) tea.Cmd {
 	return func() tea.Msg {
-		client := lmstudio.NewClient(endpoint, apiKey)
+		client := lmstudio.NewClient(l.APIBase, l.APIKey)
 		raw, err := client.ListModels()
 		if err != nil {
 			return ModelsLoadedMsg{ProviderKey: providerKey, Err: err.Error()}

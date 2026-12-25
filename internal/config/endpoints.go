@@ -444,7 +444,11 @@ func (c *ProjectConfig) ownExtraBody() map[string]any {
 // different places, and nothing of llm is put into the entry: with its address
 // there, llm would get the credentials the entry has for the other.
 func (c *ProjectConfig) EntryElsewhere(name string) bool {
-	base := c.Providers[name].APIBase
+	entry := c.Providers[name]
+	base := entry.APIBase
+	if strings.TrimSpace(base) == "" && c.ownEndpoint["providers."+name] && (entry.APIKey != "" || entry.Auth != nil) {
+		base = llmpkg.DefaultAddress(entry.Provider, name) // where it goes (FindProvider)
+	}
 	return strings.TrimSpace(base) != "" && strings.TrimSpace(c.LLM.APIBase) != "" && !sameEndpoint(base, c.LLM.APIBase)
 }
 

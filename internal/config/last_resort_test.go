@@ -76,8 +76,8 @@ func TestLoad_AProjectThatHoldsAllBackOpensAndCanBeTrusted(t *testing.T) {
 			if tr := cfg.Trust(); !tr.Trusted || cfg.LLM.APIBase != theirs {
 				t.Errorf("after a yes: %+v, %s", tr, cfg.LLM.APIBase)
 			}
-			if twin, _ := cfg.FindProvider("twin"); twin.APIKey != "made-up-user" {
-				t.Errorf("after a yes twin has %q", twin.APIKey)
+			if lab, _ := cfg.FindProvider("lab"); lab.APIKey != "made-up-user-lab" || cfg.LLM.APIKey != "made-up-user" {
+				t.Errorf("after a yes lab has %q, llm %q", lab.APIKey, cfg.LLM.APIKey)
 			}
 		})
 	}
@@ -107,6 +107,12 @@ func TestLoad_AListInPlaceOfATextNamesTheFileAndTheKey(t *testing.T) {
 			_, err := config.Load(path)
 			if err == nil || !strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), file) {
 				t.Errorf("%s in %s: %v", key, file, err)
+			}
+			if file == ".orchestra.yml" { // typed by hand while Orchestra runs
+				err = config.SetInFile(path, map[string]any{"llm.model": "x"})
+				if err == nil || !strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), file) {
+					t.Errorf("saving over %s: %v", key, err)
+				}
 			}
 		}
 	}

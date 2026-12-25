@@ -21,13 +21,16 @@ type EndpointDialog struct {
 	provider    ProviderEntry
 	url         string
 	apiKey      string
-	field       int // 0=url, 1=api key
+	savedURL    string // where the stored key is for, "" if there is none
+	field       int    // 0=url, 1=api key
 	urlEditable bool
 	errMsg      string
 }
 
-// NewEndpointDialog pre-fills URL/key from saved config or catalog defaults.
-func NewEndpointDialog(provider ProviderEntry, savedURL, savedAPIKey string) *EndpointDialog {
+// NewEndpointDialog pre-fills the URL from saved config or catalog defaults.
+// keySaved: there is a key for that very URL already. Left empty, the field
+// keeps it; for another URL it has to be typed again.
+func NewEndpointDialog(provider ProviderEntry, savedURL string, keySaved bool) *EndpointDialog {
 	url := provider.Endpoint
 	if savedURL != "" {
 		url = savedURL
@@ -41,8 +44,10 @@ func NewEndpointDialog(provider ProviderEntry, savedURL, savedAPIKey string) *En
 	d := &EndpointDialog{
 		provider:    provider,
 		url:         url,
-		apiKey:      savedAPIKey,
 		urlEditable: provider.EndpointEditable,
+	}
+	if keySaved {
+		d.savedURL = NormalizeEndpoint(url)
 	}
 	// Cloud / gateway: jump straight to API key.
 	if !d.urlEditable {
@@ -92,7 +97,7 @@ func (d *EndpointDialog) Update(msg tea.Msg) (Dialog, tea.Cmd) {
 			return d, nil
 		}
 		key := strings.TrimSpace(d.apiKey)
-		if p.NeedsKey && key == "" {
+		if p.NeedsKey && key == "" && !d.keepsKey() {
 			d.field = 1
 			d.errMsg = "нужен API key"
 			return d, nil
@@ -211,7 +216,9 @@ func (d *EndpointDialog) Render(screenW, screenH int) string {
 	keyHint := false
 	if d.field != 1 {
 		if keyVal == "" {
-			if d.provider.NeedsKey {
+			if d.keepsKey() {
+				keyVal = "•••• (сохранён — Tab чтобы заменить)"
+			} else if d.provider.NeedsKey {
 				keyVal = "(обязательно — Tab/↓ чтобы ввести)"
 			} else {
 				keyVal = "(optional — Tab чтобы ввести)"
@@ -274,6 +281,11 @@ func (d *EndpointDialog) Render(screenW, screenH int) string {
 		Width(modalW).
 		Render(body)
 	return lipgloss.Place(screenW, screenH, lipgloss.Center, lipgloss.Center, box)
+}
+
+// keepsKey reports whether an empty field stands for the stored key.
+func (d *EndpointDialog) keepsKey() bool {
+	return d.savedURL != "" && NormalizeEndpoint(d.url) == d.savedURL
 }
 
 func maskSecret(s string) string {

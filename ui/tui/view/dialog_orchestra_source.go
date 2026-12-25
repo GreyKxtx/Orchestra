@@ -44,7 +44,7 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 		parts = append(parts, truncRunes(b, 40))
 	}
 	if ctx.MainNeedsKey {
-		if strings.TrimSpace(ctx.MainAPIKey) != "" {
+		if ctx.MainKeySet {
 			parts = append(parts, "key ✓")
 		} else {
 			parts = append(parts, "нужен key")
@@ -58,12 +58,12 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 		title: "Main",
 		desc:  mainDesc,
 		cat:   "Current",
-		ready: credentialsReady(ctx.MainAPIBase, ctx.MainAPIKey, ctx.MainNeedsKey),
+		ready: credentialsReady(ctx.MainAPIBase, ctx.MainKeySet, ctx.MainNeedsKey),
 	})
 
 	if fp := strings.TrimSpace(ctx.FastProvider); fp != "" {
 		entry, _ := FindProviderByKey(fp)
-		apiBase, apiKey := entry.Endpoint, ""
+		apiBase, keySet := entry.Endpoint, false
 		needs := entry.NeedsKey
 		configured := false
 		if n, ok := ctx.Named[fp]; ok {
@@ -76,7 +76,7 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 			if apiBase == "" {
 				apiBase = entry.Endpoint
 			}
-			apiKey = n.APIKey
+			keySet = n.KeySet
 			needs = n.NeedsKey
 			configured = n.Configured
 		}
@@ -93,14 +93,14 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 			title: title,
 			desc:  desc,
 			cat:   "Current",
-			ready: configured && credentialsReady(apiBase, apiKey, needs),
+			ready: configured && credentialsReady(apiBase, keySet, needs),
 		})
 	}
 
 	firstCatalog := -1
 	for _, p := range DialogProviders {
 		ep := p
-		apiBase, apiKey := p.Endpoint, ""
+		apiBase, keySet := p.Endpoint, false
 		needs := p.NeedsKey
 		configured := false
 		if n, ok := ctx.Named[p.Key]; ok {
@@ -108,7 +108,7 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 				ep.Endpoint = n.APIBase
 				apiBase = n.APIBase
 			}
-			apiKey = n.APIKey
+			keySet = n.KeySet
 			needs = n.NeedsKey
 			configured = n.Configured
 		}
@@ -120,7 +120,7 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 			title: p.Name,
 			desc:  providerEndpointDesc(ep),
 			cat:   p.Category,
-			ready: configured && credentialsReady(apiBase, apiKey, needs),
+			ready: configured && credentialsReady(apiBase, keySet, needs),
 		})
 	}
 
@@ -149,7 +149,7 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 			title: entry.Name,
 			desc:  fmt.Sprintf("%s · из providers:", n.APIBase),
 			cat:   "Configured",
-			ready: n.Configured && credentialsReady(n.APIBase, n.APIKey, n.NeedsKey),
+			ready: n.Configured && credentialsReady(n.APIBase, n.KeySet, n.NeedsKey),
 		})
 	}
 
@@ -161,11 +161,11 @@ func NewOrchestraSourceDialog(ctx OrchestraDialogCtx) *OrchestraSourceDialog {
 }
 
 // credentialsReady reports whether URL (+ API key when required) are filled.
-func credentialsReady(apiBase, apiKey string, needsKey bool) bool {
+func credentialsReady(apiBase string, keySet, needsKey bool) bool {
 	if strings.TrimSpace(apiBase) == "" {
 		return false
 	}
-	if needsKey && strings.TrimSpace(apiKey) == "" {
+	if needsKey && !keySet {
 		return false
 	}
 	return true
