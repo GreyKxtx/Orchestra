@@ -10,7 +10,7 @@ import (
 
 // goSource is a Go file with these declarations; a "~" in them is a backquote.
 func goSource(body string) string {
-	return "package p\n\nimport (\n\t\"fmt\"\n\t\"log\"\n\t\"strings\"\n)\n\n" + strings.ReplaceAll(body, "~", "`") + "\n"
+	return "package p\n\nimport (\n\t\"fmt\"\n\t\"github.com/georgysavva/scany/v2/pgxscan\"\n\t\"log\"\n\t\"strings\"\n)\n\n" + strings.ReplaceAll(body, "~", "`") + "\n"
 }
 
 func readGoText(t *testing.T, src string, consts map[string]string) goFile {
@@ -228,6 +228,8 @@ func f() { db.Exec(qs["list"] + " JOIN a ON 1") }`, "SELECT id FROM users", fals
 		{"lists run in turn", `func f() { for _, q := range []string{"SELECT id FROM users"} { if len(q) > 0 { db.Exec(q) } } }`, "SELECT id FROM users", true},
 		{"run inside of another call", `func f() { check(t, db.Exec("SELECT id FROM users")); do(func() error { return db.Exec("SELECT") }) }`, "SELECT id FROM users", true},
 		{"run by a function inside", `func f() { do(func() error { return db.Exec("SELECT id FROM users") }) }`, "SELECT id FROM users", true},
+		{"given to a function of another package", `func f() { fmt.Query("SELECT id FROM users") }`, "SELECT id FROM users", false},
+		{"run by a package that does so", `func f() { pgxscan.Select(ctx, db, &x, "SELECT id FROM users") }`, "SELECT id FROM users", true},
 		{"scanned", `func f() { db.Raw("SELECT id FROM users").Scan(&x) }`, "SELECT id FROM users", true},
 		{"a table made elsewhere", `func f() { migrate(db, "CREATE TABLE users (id int)") }`, "CREATE TABLE users (id int)", true},
 		// What is put in at the end or in the middle does not hide the rest.
@@ -367,7 +369,7 @@ func migrate(db *DB) error {
 	if !strings.HasPrefix(src[list.End.Start:], "} {\n\t\tdb.Exec") || list.End.Start != list.End.End {
 		t.Errorf("another row goes before %q", src[list.End.Start:][:10])
 	}
-	if len(f.Versions) != 1 || f.Versions[0].Value != 5 || src[f.Versions[0].At.Start:f.Versions[0].At.End] != "5" || f.Versions[0].At.Line != 10 {
+	if len(f.Versions) != 1 || f.Versions[0].Value != 5 || src[f.Versions[0].At.Start:f.Versions[0].At.End] != "5" || f.Versions[0].At.Line != 11 {
 		t.Errorf("versions: %+v", f.Versions)
 	}
 }

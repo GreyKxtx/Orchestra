@@ -179,6 +179,7 @@ type judge struct {
 	tables  map[string]*judged // by folded name
 	schemas map[string]bool    // the ones the database is seen to have tables in
 	found   []Finding
+	walked  int // how many uses were gone over for the names of tables
 }
 
 // judged is a table with what is asked of it often.
@@ -563,10 +564,14 @@ func (j *judge) queries(p *Part) {
 			continue
 		}
 		p.Checked = true
+		tables, known := "", false // the same for all of them, and worked out once
 		for _, u := range q.Missing {
 			table, others := u.Table, ""
 			if table == "" {
-				others = tablesOf(q)
+				if !known {
+					tables, known = j.tablesOf(q), true
+				}
+				others = tables
 			}
 			if t := j.tables[j.fold(table)]; t != nil {
 				if table = t.Name; !t.Whole {
@@ -578,10 +583,13 @@ func (j *judge) queries(p *Part) {
 	}
 }
 
-// tablesOf is the names of the tables a query uses.
-func tablesOf(q Query) string {
+// tablesOf is the names of the tables a query uses, the first of them when
+// there are many.
+func (j *judge) tablesOf(q Query) string {
+	const shown = 8
 	seen := map[string]bool{}
 	var names []string
+	j.walked += len(q.Uses)
 	for _, u := range q.Uses {
 		if !seen[u.Table] {
 			seen[u.Table] = true
@@ -589,6 +597,9 @@ func tablesOf(q Query) string {
 		}
 	}
 	slices.Sort(names)
+	if len(names) > shown {
+		names = append(names[:shown], "…")
+	}
 	return strings.Join(names, ", ")
 }
 

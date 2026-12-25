@@ -18,6 +18,9 @@ CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INT REFERENCES users(id), ti
 CREATE TABLE tags (post_id INT, tag TEXT, PRIMARY KEY (post_id, tag));
 CREATE VIRTUAL TABLE docs USING fts5(content);`
 
+const withoutRowid = `
+CREATE TABLE pairs (a INT, b INT, PRIMARY KEY (a, b)) WITHOUT ROWID;`
+
 func queryTables(t testing.TB) []Table {
 	return readDDL(t, "schema.sql", querySchema, SQLite).tables
 }
@@ -348,7 +351,7 @@ func sqliteMisses(t *testing.T, db *sql.DB, query string) bool {
 // and where a table has a field of that name too, a person has to tell.
 func TestQuery_ResultsHaveNamesOfTheirOwn(t *testing.T) {
 	orders := []Table{{Name: "orders", Whole: true, Columns: []Column{{Name: "id"}, {Name: "status"}, {Name: "created"}}}}
-	names := []string{"count", "sum", "max", "lower", "date_trunc", "case", "exists", "array", "coalesce", "date", "total", "id2", "btrim", "f", "int4", "current_date"}
+	names := []string{"count", "sum", "max", "lower", "date_trunc", "case", "exists", "array", "coalesce", "date", "total", "id2", "btrim", "f", "int4", "current_date", `"?column?"`}
 	with := []Table{{Name: "orders", Whole: true, Columns: slices.Clone(orders[0].Columns)}}
 	for _, n := range names {
 		with[0].Columns = append(with[0].Columns, Column{Name: n})
@@ -369,6 +372,7 @@ func TestQuery_ResultsHaveNamesOfTheirOwn(t *testing.T) {
 		{"postgres ", "'1'::int", "int4"},
 		{"postgres ", "trim(status)", "btrim"},
 		{"postgres ", "(created).f", "f"},
+		{"postgres", "1 + 1", `"?column?"`},
 		{"postgres ", "current_date", `"current_date"`},
 		{"postgres ", "(SELECT max(id) FROM orders)", "max"},
 		{"postgres ", "(SELECT id AS id2 FROM orders)", "id2"},
@@ -525,9 +529,18 @@ func TestQuery_WhatIsNotJudgedIsSaid(t *testing.T) {
 		{SQLite, "SELECT users.id FROM users " + hole, ""},
 		{SQLite, "SELECT x.n, id FROM users a JOIN users b USING (id) ORDER BY n", HandUnjudged},
 		{SQLite, "SELECT id, rowid FROM users WHERE age = 1", ""},
+		// Nothing tells whether such a table has a rowid.
+		{SQLite, "SELECT rowid FROM pairs", HandUnjudged},
+		{SQLite, "SELECT p.rowid, nope FROM pairs p", HandUnjudged},
 		{SQLite, "SELECT id AS n FROM users UNION SELECT id FROM posts ORDER BY n", ""},
 	} {
-		_, missing, hand := asked(t, c.sql, c.dialect, queryTables(t))
+		_, missing, hand := asked(t, c.sql, c.dialect, readDDL(t, "schema.sql", querySchema+withoutRowid, SQLite).tables)
+		if strings.Contains(c.sql, "nope FROM pairs") {
+			if !slices.Equal(missing, []string{"pairs.nope"}) || strings.Join(hand, ", ") != c.want {
+				t.Errorf("%s: missing %q, by hand %q", c.sql, missing, hand)
+			}
+			continue
+		}
 		if c.sql == "SELECT x.n, id FROM users a JOIN users b USING (id) ORDER BY n" {
 			if len(missing) != 2 || len(hand) != 0 {
 				t.Errorf("%s: missing %q, by hand %q", c.sql, missing, hand)

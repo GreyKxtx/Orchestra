@@ -383,7 +383,9 @@ var afterSource = wordSet(`WHERE JOIN INNER LEFT RIGHT FULL CROSS NATURAL OUTER 
 func (q *query) top() *queryFrame { return &q.frames[len(q.frames)-1] }
 
 func (q *query) newScope(around reach) int {
-	q.scopes = append(q.scopes, queryScope{around: around, byAlias: map[string]int{}, outputs: map[string]bool{}, implied: map[string]bool{}, openAt: noSource})
+	// PostgreSQL calls a result "?column?" when it has no better name.
+	implied := map[string]bool{"?column?": q.r.dialect == Postgres || q.r.dialect == ""}
+	q.scopes = append(q.scopes, queryScope{around: around, byAlias: map[string]int{}, outputs: map[string]bool{}, implied: implied, openAt: noSource})
 	return len(q.scopes) - 1
 }
 
@@ -1567,11 +1569,22 @@ var rowNames = map[string]map[string]bool{
 	MySQL:    {"_rowid": true},
 }
 
+// mayLackRowid reports whether a table of SQLite looks as one WITHOUT ROWID
+// does: it has an index for its key, and no field of the key can be empty. The
+// table itself does not say.
+func (r *queryReader) mayLackRowid(table int) bool {
+	t := &r.tables[table]
+	if len(t.Key) == 0 || !slices.ContainsFunc(t.Indexes, func(x Index) bool { return x.Implicit && slices.Equal(x.Columns, t.Key) }) {
+		return false
+	}
+	return !slices.ContainsFunc(t.Columns, func(c Column) bool { return !c.NotNull && slices.Contains(t.Key, c.Name) })
+}
+
 // ofRow reports whether every row has the name; sure is false when that is so
-// in one of the dialects this may be.
+// in one of the dialects this may be, or when a table may be WITHOUT ROWID.
 func (a *answers) ofRow(name string) (is, sure bool) {
 	if a.q.r.dialect != "" {
-		return rowNames[a.q.r.dialect][name], true
+		return rowNames[a.q.r.dialect][name], a.q.r.dialect != SQLite || !slices.ContainsFunc(a.all, a.q.r.mayLackRowid)
 	}
 	return rowNames[SQLite][name] || rowNames[Postgres][name] || rowNames[MySQL][name], false
 }
@@ -1826,7 +1839,7 @@ func (a *answers) plain(ref queryRef, name string, last token) {
 			if !sure || f.sources > 1 || q.open {
 				q.doubt(last)
 			}
-			q.strange = q.strange || !sure
+			q.strange = q.strange || dialect == ""
 			return
 		}
 		if ref.field {

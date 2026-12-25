@@ -10,7 +10,7 @@ import (
 )
 
 // randomSchema has fields that are words of the language as well.
-const randomSchema = querySchema + `
+const randomSchema = querySchema + withoutRowid + `
 CREATE TABLE logs (id INTEGER PRIMARY KEY, user_id INT, date TEXT, value INT, level INT, "order" INT, first TEXT, UNIQUE (date, value));`
 
 // queryMaker writes queries at random: every one of them can be read, and many
@@ -23,7 +23,7 @@ type queryMaker struct {
 
 func (m *queryMaker) one(of ...string) string { return of[m.Intn(len(of))] }
 
-func (m *queryMaker) table() string { return m.one("users", "posts", "tags", "logs") }
+func (m *queryMaker) table() string { return m.one("users", "posts", "tags", "logs", "pairs") }
 
 // known is a field of the table most of the time.
 func (m *queryMaker) known(table string) string {
@@ -31,6 +31,7 @@ func (m *queryMaker) known(table string) string {
 		"users": {"id", "email", "name", "age", "key"},
 		"posts": {"id", "user_id", "title", "body", "likes"},
 		"tags":  {"post_id", "tag"},
+		"pairs": {"a", "b"},
 		"logs":  {"id", "user_id", "date", "value", "level", "first", `"order"`},
 	}[table]
 	if len(fields) == 0 || m.Intn(12) == 0 {
@@ -224,7 +225,7 @@ func (m *queryMaker) statement() string {
 		return "INSERT INTO " + table + " (" + m.known(table) + ") " + m.query(1, 1)
 	case 3, 4:
 		m.sources = []string{table, "excluded"}
-		key := map[string]string{"users": "email", "posts": "id", "tags": "post_id, tag", "logs": "date, value"}[table]
+		key := map[string]string{"users": "email", "posts": "id", "tags": "post_id, tag", "pairs": "a, b", "logs": "date, value"}[table]
 		values := "VALUES (1, 2" + strings.Repeat(", 3", strings.Count(key, ",")) + ")"
 		// Without the key among its fields SQLite may see that no row is ever in
 		// the way, and then it does not read what is to be done about one.

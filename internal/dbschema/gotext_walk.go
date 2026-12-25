@@ -324,7 +324,10 @@ func (r *goReader) scopeOf(n ast.Node, name string) scope {
 	return s
 }
 
-// The methods that run a query, or make it ready to be run.
+// The methods that run a query, or make it ready to be run. What type they are
+// of is not known: a method of the project's own that is called so and puts more
+// to the query is taken for one of these. A function of an imported package is
+// one only in the packages that are known to run queries.
 var runs = map[string]bool{
 	"Query": true, "QueryContext": true, "QueryRow": true, "QueryRowContext": true, "Exec": true, "ExecContext": true,
 	"Prepare": true, "PrepareContext": true, "Queryx": true, "QueryxContext": true, "QueryRowx": true, "QueryRowxContext": true,
@@ -456,7 +459,7 @@ func (r *goReader) handOver(n *ast.CallExpr, f fate, give func(ast.Expr, fate)) 
 		for _, a := range n.Args[1:] {
 			give(a, f.also(goesTo(n.Args[0])))
 		}
-	case method && runs[name]:
+	case method && runs[name] && (pkg == "" || strings.Contains(pkg, "sqlx") || strings.Contains(pkg, "scany")):
 		if f.more {
 			all(fate{how: passed})
 		}

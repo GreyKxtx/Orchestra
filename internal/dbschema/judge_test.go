@@ -459,6 +459,27 @@ func TestJudge_StableOrderAndIDs(t *testing.T) {
 }
 
 // The tables here are what a file of a megabyte can hold.
+// The work is counted and not timed: it is as much as there is to look at once.
+func TestJudge_TablesOfAQueryAreWorkedOutOnce(t *testing.T) {
+	const n = 5000
+	db := aDatabase(SQLite)
+	q := Query{Whole: true}
+	for i := range n {
+		q.Uses = append(q.Uses, Use{Table: fmt.Sprintf("t%04d", i), Column: "a", How: "read"})
+		q.Missing = append(q.Missing, Use{Column: fmt.Sprint("nope", i)})
+	}
+	db.Queries = []Query{q, {Whole: true, Uses: q.Uses}}
+	j := newJudge(&db)
+	j.queries(&Part{})
+	if len(j.found) != n || j.walked != n {
+		t.Errorf("%d findings, %d uses walked over, want %d of both", len(j.found), j.walked, n)
+	}
+	// Every finding carries the names, so they are not all given.
+	if other := j.found[n-1].Other; other != "t0000, t0001, t0002, t0003, t0004, t0005, t0006, t0007, …" {
+		t.Errorf("the tables are %.200q", other)
+	}
+}
+
 func TestJudge_CostIsBounded(t *testing.T) {
 	a := aTable("t", "id")
 	var wide []string
