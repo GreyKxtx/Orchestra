@@ -142,12 +142,16 @@ func parseToolLoad(input json.RawMessage) (toolLoadRequest, error) {
 }
 
 // besideAsArgs returns the fields beside name as the arguments of target, when
-// there are no others and the tool takes every one of them.
+// there are no others and the tool takes every one of them. A tool with a name
+// or args of its own cannot be called so: that one would be lost.
 func (a *Agent) besideAsArgs(target string, req toolLoadRequest) (json.RawMessage, bool) {
 	if len(req.Args) > 0 {
 		return nil, false
 	}
 	takes := a.argNames(target)
+	if slices.Contains(takes, "name") || slices.Contains(takes, "args") {
+		return nil, false
+	}
 	for key := range req.Beside {
 		if !slices.Contains(takes, key) {
 			return nil, false

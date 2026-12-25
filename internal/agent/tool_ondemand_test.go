@@ -101,11 +101,13 @@ func TestToolOnDemand_HowItIsCalled(t *testing.T) {
 // when they can be nothing else. Anything unclear is an error that shows the
 // shape.
 func TestToolOnDemand_ArgumentsBesideTheName(t *testing.T) {
-	got := resultsOf(t, Options{Mode: ModeBuild},
+	got := resultsOf(t, Options{Mode: ModeBuild, AllowExec: true},
 		toolCall("taken", toolLoad, `{"name":"memory_read","layer":"orchestra"}`),
 		toolCall("null args", toolLoad, `{"name":"memory_read","args":null,"layer":"orchestra","max_kb":4}`),
 		toolCall("foreign", toolLoad, `{"name":"memory_read","layer":"orchestra","depth":2}`),
 		toolCall("both", toolLoad, `{"name":"memory_read","args":{"layer":"orchestra"},"max_kb":2}`),
+		// It has a name of its own, which nobody can tell from tool_load's.
+		toolCall("own name", toolLoad, `{"name":"git.worktree.remove","force":true}`),
 		toolCall("not offered", toolLoad, `{"name":"task_spawn","goal":"x"}`),
 	)
 	for _, id := range []string{"taken", "null args"} {
@@ -113,8 +115,10 @@ func TestToolOnDemand_ArgumentsBesideTheName(t *testing.T) {
 			t.Errorf("%s: %s", id, got[id])
 		}
 	}
-	for id, named := range map[string]string{"foreign": "depth", "both": "max_kb"} {
-		for _, want := range []string{`"status":"error"`, named, `\"args\"`, "memory_read"} {
+	for id, named := range map[string][2]string{
+		"foreign": {"memory_read", "depth"}, "both": {"memory_read", "max_kb"}, "own name": {"git.worktree.remove", "force"},
+	} {
+		for _, want := range []string{`"status":"error"`, `tool_load {\"name\": \"` + named[0], `\"args\"`, named[1], "cannot stand beside name"} {
 			if !strings.Contains(got[id], want) {
 				t.Errorf("%s: no %s in %s", id, want, got[id])
 			}
