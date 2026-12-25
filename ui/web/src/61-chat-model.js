@@ -253,46 +253,61 @@
   }
 
   /**
-   * Trust a project. What waited for that in any of its chats only has to be sent
-   * then, and nothing asks for it again.
-   * @returns {Promise<string>} why the core did not take it, "" when it did
+   * Trust a project, for the settings the person was shown and no others: with
+   * others held back by now nothing is given, and the caller shows those. What
+   * waited for the trust in any of its chats only has to be sent then.
+   * @param {string} projectId @param {string[]} named the settings that were on the screen
+   * @returns {Promise<{said: "" | "changed" | "unread" | "busy" | "failed", why: string, warnings: string[]}>}
+   *   said: why it was not given ("refuse.trust_" + said), "" when it was; why: the core's own words
    */
-  async function giveTrust(projectId) {
+  async function giveTrust(projectId, named) {
+    const answer = (said, why = "", warnings = []) => ({ said, why, warnings });
+    let now;
     try {
-      await liveConn(projectId).send("workspace.trust", {});
+      now = await readTrust(projectId);
     } catch (err) {
-      return reasonOf(err);
+      return answer("unread", reasonOf(err));
+    }
+    let warnings = [];
+    if (!now.trusted) {
+      if (!sameSettings(named, now.held)) return answer("changed");
+      try {
+        const r = await liveConn(projectId).send("workspace.trust", {});
+        warnings = (r && r.warnings) || [];
+      } catch (err) {
+        const why = reasonOf(err);
+        return answer(/a turn is running/.test(why) ? "busy" : "failed", why);
+      }
+      void refreshTrustStatus(projectId);
     }
     trustGiven(projectId, true);
-    void refreshTrustStatus(projectId);
-    return "";
+    return answer("", "", warnings);
   }
 
   /** The person has trusted the project, or taken that back. @param {string} projectId @param {boolean} yes */
   function trustGiven(projectId, yes) {
     const st = peekProjectState(projectId);
     if (!st) return;
-    st.trustGiven = yes;
     if (projectId === currentProjectId) toRenderer({ type: "trusted", yes });
     if (!yes) return;
     for (const [sessionId, halt] of [...st.halts]) {
       const offer = halt.offer;
       // A busy one is the press that gave it, and goes on by itself.
-      if (offer?.act === "trust" && !offer.trusted && !offer.busy) noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, trusted: true } });
+      if (offer?.act === "trust" && !offer.trusted && !offer.busy) noteHalt(projectId, sessionId, { ...halt, refused: "", trustSaid: "", offer: { ...offer, trusted: true } });
     }
   }
 
-  /** Trust the project, and go on where it was refused. */
-  async function haltTrust() {
+  /** Trust the project, and go on where it was refused. @param {string[]} named what the offer said it turns on */
+  async function haltTrust(named) {
     const at = haltHere();
     if (!at || at.halt.offer.busy) return;
     const { projectId, sessionId, halt } = at;
     const { offer } = halt;
-    noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, busy: true } });
-    const refused = await giveTrust(projectId);
+    noteHalt(projectId, sessionId, { ...halt, refused: "", trustSaid: "", offer: { ...offer, busy: true } });
+    const { said, why } = await giveTrust(projectId, named);
     if (!peekProjectState(projectId)?.halts.get(sessionId)?.offer?.busy) return;
-    noteHalt(projectId, sessionId, { ...halt, refused, offer: { ...offer, trusted: !refused } });
-    if (refused) return;
+    noteHalt(projectId, sessionId, { ...halt, refused: why, trustSaid: said, offer: { ...offer, trusted: !said } });
+    if (said) return;
     // In another chat by now: the button there says to send it.
     if (sessionOnScreen(projectId, sessionId)) haltAgain();
   }

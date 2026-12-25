@@ -56,7 +56,10 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.commands.registerCommand("orchestra.trustWorkspace", async () => {
       try {
-        const res = await session.trustWorkspace(false);
+        const res = await session.askForTrust();
+        if (!res) {
+          return;
+        }
         const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
         void vscode.window.showInformationMessage(t("trust.granted") + warnings);
       } catch (err) {

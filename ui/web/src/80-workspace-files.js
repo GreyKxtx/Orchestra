@@ -471,5 +471,5 @@
       document.getElementById("input").focus();
     }
 
-    return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
+    return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust, offerTrust: desk.offerTrust };
   })();

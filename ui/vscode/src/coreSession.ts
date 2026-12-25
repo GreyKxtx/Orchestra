@@ -20,7 +20,7 @@ import type {
   WorkflowStagePayload,
 } from "./protocol/events";
 import { saysCancelled } from "./shared/coreEvents";
-import { coreSettings, heldSettings } from "./shared/coreSettings";
+import { coreSettings, heldSettings, sameSettings } from "./shared/coreSettings";
 import type { RawUIMessage } from "./shared/savedChat";
 // The protocol versions this extension speaks, newest and oldest, from the
 // contract generated out of protocol/wire. initialize picks the newest both
@@ -38,6 +38,9 @@ import { t } from "./i18n";
 
 /** session.message can run a long agent turn (orchestrated multi-department runs). */
 const MESSAGE_TIMEOUT_MS = 60 * 60 * 1000;
+
+/** What is held back could not be read, so nothing was trusted. */
+class TrustUnread extends Error {}
 
 /** workspace.trust_status's answer, and workspace.trust's (docs/security.md). */
 export interface WorkspaceTrustState {
@@ -166,6 +169,8 @@ export interface CoreSessionEvents {
  * Long-lived orchestra core session: ensure → initialize → session.start → session.message.
  */
 export class CoreSession extends EventEmitter implements vscode.Disposable {
+  /** The dialog the person asked for is open: a second press opens no second one. */
+  private trustAsked = false;
   /** The trust offer is made once per core; a new core asks again. */
   private trustOffered = false;
   private static readonly LAST_SESSION_KEY = "orchestra.lastSessionId";
@@ -383,6 +388,75 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   /**
+   * Trust the workspace for the settings the person was shown and no others:
+   * with others held back by now it is asked again, with those.
+   * @param ask shows the settings; `changed` when they are not those shown before
+   * @returns undefined when the answer is no
+   */
+  private async trustWhatIsShown(
+    held: string[],
+    ask: (held: string[], changed: boolean) => Promise<boolean>
+  ): Promise<WorkspaceTrustState | undefined> {
+    for (let changed = false; ; changed = true) {
+      if (!(await ask(held, changed))) {
+        return undefined;
+      }
+      const st = await this.readTrust();
+      if (st.trusted || st.enforced === false) {
+        // Given elsewhere since.
+        this.emit("trusted", true);
+        return st;
+      }
+      const now = heldSettings(st);
+      if (sameSettings(held, now)) {
+        return this.trustWorkspace(false);
+      }
+      held = now;
+    }
+  }
+
+  private async readTrust(): Promise<WorkspaceTrustState> {
+    try {
+      return await this.workspaceTrustStatus();
+    } catch (err) {
+      throw new TrustUnread(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * Offer the trust in a dialog that names what it turns on. It can come up
+   * under an Enter meant for the field, so the first button, the one Enter
+   * presses, is the no.
+   * @param text why it is asked @returns undefined when the answer is no
+   */
+  async trustByDialog(text: string, yes: string, no: string): Promise<WorkspaceTrustState | undefined> {
+    const st = await this.readTrust();
+    return this.trustWhatIsShown(heldSettings(st), async (held, changed) => {
+      const detail = held.length ? t("trust.turns_on", { names: held.join(", ") }) : t("trust.turns_on_all");
+      const why = changed ? t("refuse.trust_changed") : text;
+      return (await vscode.window.showWarningMessage(why, { modal: true, detail }, no, yes)) === yes;
+    });
+  }
+
+  /** The same dialog when the person asks for it; a trusted workspace needs none. */
+  async askForTrust(): Promise<WorkspaceTrustState | undefined> {
+    if (this.trustAsked) {
+      return undefined;
+    }
+    this.trustAsked = true;
+    try {
+      const st = await this.readTrust();
+      if (st.trusted || st.enforced === false) {
+        this.emit("trusted", true);
+        return st;
+      }
+      return await this.trustByDialog(t("trust.ask"), t("trust.action"), t("refuse.not_now"));
+    } finally {
+      this.trustAsked = false;
+    }
+  }
+
+  /**
    * Once per core: a workspace whose own settings the core leaves out until
    * it is trusted is offered the trust. The core said so only on stderr
    * before, and the trust could only be given from a terminal.
@@ -405,19 +479,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       }
       this.output.appendLine(`[orchestra] workspace not trusted; ignored: ${ignored.join(", ")}`);
       const action = t("trust.action");
-      const pick = await vscode.window.showWarningMessage(
-        t("trust.ignored", { ignored: ignored.join(", ") }),
-        action
-      );
-      if (pick !== action) {
-        return;
-      }
       try {
-        // The note stays on screen, and the trust may have been given elsewhere since.
-        if ((await this.workspaceTrustStatus()).trusted) {
+        const res = await this.trustWhatIsShown(ignored, async (held, changed) => {
+          const text = t("trust.ignored", { ignored: held.join(", ") });
+          return (await vscode.window.showWarningMessage(changed ? t("refuse.trust_changed") + " " + text : text, action)) === action;
+        });
+        if (!res) {
           return;
         }
-        const res = await this.trustWorkspace(false);
         const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
         void vscode.window.showInformationMessage(t("trust.granted") + warnings);
       } catch (err) {
@@ -951,6 +1020,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   trustRefused(err: unknown): string {
     const message = err instanceof Error ? err.message : String(err);
     this.log(`workspace.trust: ${message}`);
+    if (err instanceof TrustUnread) {
+      return t("refuse.trust_unread");
+    }
     return t(/a turn is running/.test(message) ? "refuse.trust_busy" : "refuse.trust_failed");
   }
 

@@ -21,7 +21,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **After its edits are on the disk, a chat offers to commit them**: its own files only, under a message you can edit. The text of a hook that refused is shown, and the message stays. A push is asked about every time, by branch and server: the branch is the one Git says the commit was made on, and it is offered only while the repository stands on it. A new branch goes to the only server there is; where there are several you choose, and without one the window says so.
 - **The context menu counts parts it does not know as Other**, in your language.
 - **The VS Code panel has the levels, the chat's model and the offers to trust.** A new chat there starts at the level of the setting `orchestra.newChatAccess` (Ask unless you change it; always Ask in a project you have not trusted), not at the one chosen in another chat. The commit stage is in the window only.
-- **Where the project is not trusted, the names of what is held back stand beside the offer to trust it**, in the window and in VS Code. Trusted in one place, it is not asked about again in the others.
+- **Where the project is not trusted, the names of what is held back stand beside the offer to trust it**, in the window and in VS Code. Trusted in one place, it is not asked about again in the others. The trust is for the settings that were named: when others are held back by then, the new list is shown and asked about, and when it cannot be read nothing is trusted. The offer in the chat and `/trust` open the same list.
 - **The context gauge goes by the window of the model that answers**, also when that is the fallback. Where the core cannot name it, no percentage is shown.
 
 ### Added — access levels (2026-12)

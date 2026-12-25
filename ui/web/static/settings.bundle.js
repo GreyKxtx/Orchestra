@@ -161,6 +161,8 @@
       "refuse.trust_only": "Trust the project",
       "refuse.trust_failed": "The core did not take the trust. “Details” has its reason.",
       "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
+      "refuse.trust_changed": "The project's settings have changed, and it is not trusted yet. Look at what the trust turns on now.",
+      "refuse.trust_unread": "The project is not trusted yet: what it would turn on could not be read. Try again.",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
@@ -2267,6 +2269,8 @@
       "refuse.trust_only": "Доверять проекту",
       "refuse.trust_failed": "Ядро не приняло доверие. Причину откроет «Подробнее».",
       "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
+      "refuse.trust_changed": "Настройки проекта изменились, доверия ему ещё нет. Посмотрите, что заработает с доверием теперь.",
+      "refuse.trust_unread": "Доверия проекту ещё нет: не удалось прочитать, что с ним заработает. Попробуйте ещё раз.",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
@@ -9363,8 +9367,8 @@
   };
   // Project › Trust: whether this folder's own machine-level settings (servers
   // it starts, hooks, consent, an endpoint that gets the key) are in effect.
-  // The core decides and keeps that; this page only asks it what the chat's
-  // /trust asks.
+  // The core decides and keeps that. The trust goes out with the settings that
+  // stand here: with others held back by now the page shows those and asks again.
 
   const trustPage = {
     id: "trust",
@@ -9380,8 +9384,10 @@
       const list = stEl("ul", "st-ignored st-mono");
       const actions = stActions(card);
       card.insertBefore(list, actions.row);
+      /** @type {string[]} */
+      let named = [];
       const grant = stButton(i18n("st.trust.grant"), () =>
-        stSend({ type: "trust" }, { button: grant, status: actions.status }), "primary");
+        stSend({ type: "trust", named }, { button: grant, status: actions.status }), "primary");
       grant.setAttribute("data-act", "trust");
       const revoke = stConfirm(i18n("st.trust.revoke"), i18n("st.trust.revoke_sure"), () =>
         stSend({ type: "trust", revoke: true }, { status: actions.status })
@@ -9395,6 +9401,7 @@
         else if (!t.enforced) stPip(pip, i18n("st.trust.not_enforced"), "");
         else stPip(pip, i18n(trusted ? "st.trust.yes" : "st.trust.no"), trusted ? "ok" : "warn");
         const ignored = (t && !trusted && t.ignored) || [];
+        named = ignored;
         list.hidden = !ignored.length;
         list.textContent = "";
         for (const key of ignored) list.appendChild(stEl("li", "", key));

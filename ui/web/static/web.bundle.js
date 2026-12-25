@@ -163,6 +163,8 @@
       "refuse.trust_only": "Trust the project",
       "refuse.trust_failed": "The core did not take the trust. “Details” has its reason.",
       "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
+      "refuse.trust_changed": "The project's settings have changed, and it is not trusted yet. Look at what the trust turns on now.",
+      "refuse.trust_unread": "The project is not trusted yet: what it would turn on could not be read. Try again.",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
@@ -2269,6 +2271,8 @@
       "refuse.trust_only": "Доверять проекту",
       "refuse.trust_failed": "Ядро не приняло доверие. Причину откроет «Подробнее».",
       "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
+      "refuse.trust_changed": "Настройки проекта изменились, доверия ему ещё нет. Посмотрите, что заработает с доверием теперь.",
+      "refuse.trust_unread": "Доверия проекту ещё нет: не удалось прочитать, что с ним заработает. Попробуйте ещё раз.",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
@@ -6843,6 +6847,12 @@
     return [...new Set(listOf(st.ignored).map((name) => String(name).replace(/ \((?!allow\)).*\)$/, "")))];
   }
 
+  /** Whether two lists name the same settings, in whatever order. @param {string[]} a @param {string[]} b */
+  function sameSettings(a, b) {
+    const [one, two] = [new Set(a), new Set(b)];
+    return one.size === two.size && [...one].every((name) => two.has(name));
+  }
+
   /** How a sign-in ended: the code is for the panel's own words, error for one it does not know. @param {any} r @returns {SignInEnd} */
   function signInEnd(r) {
     const text = (/** @type {unknown} */ v) => String(v || "");
@@ -9996,9 +10006,6 @@
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
   }
 
-  /** The person has trusted the project since this page is open. */
-  let projectTrusted = false;
-
   /**
    * Another provider answers than the one that was asked: its server is silent,
    * or one that only a project nobody has trusted names was not asked.
@@ -10008,15 +10015,13 @@
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
     // In a chat that is read again it is what happened, not something to do.
-    if (!el || feedRestoring || projectTrusted) return;
+    if (!el || feedRestoring) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";
     trust.textContent = i18n("refuse.trust_only");
-    trust.addEventListener("click", () => {
-      trust.disabled = true;
-      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
-    });
+    // Leads to the offer that names what the trust turns on; that one gives it.
+    trust.addEventListener("click", () => postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() }));
     el.append(" ", trust);
   }
 
@@ -17062,8 +17067,7 @@
       }
       case "trusted":
         // Given anywhere, it is not asked for again in the feed.
-        projectTrusted = msg.yes === true;
-        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        if (msg.yes === true) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
         break;
       case "echoGone": {
         // The core took no such message: the host keeps its words.
@@ -17591,7 +17595,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
-   *   trustSeq: number, trustGiven?: boolean, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
    *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
@@ -17656,25 +17660,37 @@
     forgetTurnRecords(projectId);
   }
 
-  /** Keep the restriction on its project, outside the chat history. */
-  async function refreshTrustStatus(projectId) {
-    const conn = connFor(projectId);
-    const state = peekProjectState(projectId);
-    if (!conn || !state) return;
+  /**
+   * Ask the core what it holds back of a project, and keep that on the project,
+   * outside the chat history. Throws when the core does not say.
+   * @param {string} projectId @returns {Promise<{trusted: boolean, held: string[]}>}
+   */
+  async function readTrust(projectId) {
+    const state = projectState(projectId);
+    const conn = liveConn(projectId);
     const seq = ++state.trustSeq;
-    let st;
+    const st = (await conn.send("workspace.trust_status", {})) || {};
+    const now = { trusted: st.trusted === true || st.enforced === false, held: heldSettings(st) };
+    if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return now;
+    state.ignoredSettings = now.held;
+    state.trusted = now.trusted;
+    chatAccess.trustKnown(projectId);
+    if (projectId === currentProjectId) {
+      workspaceFiles.sync();
+      // An offer over the field names them too.
+      if (state.halts.get(state.sessionId)?.offer) postHalt(projectId, state.sessionId);
+    }
+    return now;
+  }
+
+  async function refreshTrustStatus(projectId) {
+    if (!connFor(projectId) || !peekProjectState(projectId)) return;
     try {
-      st = (await conn.send("workspace.trust_status", {})) || {};
+      await readTrust(projectId);
     } catch (err) {
       // What is not known widens nothing.
       chatAccess.trustKnown(projectId);
-      return;
     }
-    if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
-    state.ignoredSettings = heldSettings(st);
-    state.trusted = st.trusted === true || st.enforced === false;
-    chatAccess.trustKnown(projectId);
-    if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
   /**
@@ -17790,7 +17806,6 @@
    */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
-    toRenderer({ type: "trusted", yes: st.trustGiven === true });
     const now = chatModel.of(projectId, st.sessionId);
     if (!now) {
       const unread = chatModel.unread(projectId, st.sessionId);
@@ -18435,10 +18450,11 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, offer?: any}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, trustSaid?: string, offer?: any}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
    *   canResume: the core has a checkpoint to go on from;
    *   refused: why it did not go on just now, though it can;
+   *   trustSaid: what became of a trust that was not given (giveTrust);
    *   offer: what the person can do about the provider (offerOf)
    */
 
@@ -18851,6 +18867,7 @@
       }
       if (offer) {
         noteHalt(projectId, sessionId, { turnId: record.turnId || resume, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false, offer });
+        if (offer.act === "trust") void refreshTrustStatus(projectId);
       } else if (failed && err && err.rpcCode !== undefined) {
         // The core says whether it can go on; one before v29 does not, and has
         // the turn once it has named it.
@@ -24663,7 +24680,19 @@
     const conn = id ? connFor(id) : null;
     try {
       if (!conn || !conn.isOpen()) throw new Error(SETTINGS_OPENING_NOTE());
-      const answer = (await conn.send("workspace.trust", msg.revoke ? { revoke: true } : {})) || {};
+      let answer;
+      if (msg.revoke) {
+        answer = (await conn.send("workspace.trust", { revoke: true })) || {};
+      } else {
+        // For what the page has named, as at the other places it is given.
+        answer = await giveTrust(id, Array.isArray(msg.named) ? msg.named.map(String) : []);
+        if (answer.said) {
+          const { said, why } = answer;
+          postToSettings({ type: "settled", rid: msg.rid, ok: false, error: said === "failed" ? i18n("studio.trustFailed", { reason: why }) : i18n("refuse.trust_" + said) });
+          await postSettingsHost();
+          return;
+        }
+      }
       postToSettings({ type: "settled", rid: msg.rid, ok: true });
       if (answer.warnings && answer.warnings.length) {
         postToSettings({ type: "toast", kind: "info", message: answer.warnings.join("; ") });
@@ -24672,8 +24701,10 @@
       postToSettings({ type: "settled", rid: msg.rid, ok: false, error: String((err && err.message) || err) });
       return;
     }
-    trustGiven(id, !msg.revoke);
-    void refreshTrustStatus(id);
+    if (msg.revoke) {
+      trustGiven(id, false);
+      void refreshTrustStatus(id);
+    }
     void pushLLMInfo(id);
     await pushSettingsState();
   }
@@ -25538,6 +25569,7 @@
         noteHalt(projectId, sessionId, {
           turnId: "", raw: reasonOf(err), interrupted: false, canResume: false, offer: { ...offer, pick: chatModel.picked(projectId, sessionId), compact: query || "", before: before?.offer ? null : before },
         });
+        if (offer.act === "trust") void refreshTrustStatus(projectId);
       } else say({ type: "systemNote", text: actionFailed(i18n("web.do_compact"), err) });
     }
     compacting.delete(sessionId);
@@ -25670,14 +25702,15 @@
       case "/trust": {
         // The workspace's own settings take effect (or, with revoke, stop)
         // without restarting the core (docs/security.md).
-        const revoke = (arg || "").trim().toLowerCase() === "revoke";
+        // Giving it is the offer's, which names what it turns on.
+        if ((arg || "").trim().toLowerCase() !== "revoke") return void workspaceFiles.offerTrust();
         const projectId = currentProjectId;
-        const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
+        const r = await composerRpc("workspace.trust", { revoke: true }, i18n("web.do_trust"));
         if (r) {
-          trustGiven(projectId, !revoke);
+          trustGiven(projectId, false);
           void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
-          toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
+          toRenderer({ type: "systemNote", text: i18n("web.trust_revoked") + warnings });
         }
         return;
       }
@@ -26378,46 +26411,61 @@
   }
 
   /**
-   * Trust a project. What waited for that in any of its chats only has to be sent
-   * then, and nothing asks for it again.
-   * @returns {Promise<string>} why the core did not take it, "" when it did
+   * Trust a project, for the settings the person was shown and no others: with
+   * others held back by now nothing is given, and the caller shows those. What
+   * waited for the trust in any of its chats only has to be sent then.
+   * @param {string} projectId @param {string[]} named the settings that were on the screen
+   * @returns {Promise<{said: "" | "changed" | "unread" | "busy" | "failed", why: string, warnings: string[]}>}
+   *   said: why it was not given ("refuse.trust_" + said), "" when it was; why: the core's own words
    */
-  async function giveTrust(projectId) {
+  async function giveTrust(projectId, named) {
+    const answer = (said, why = "", warnings = []) => ({ said, why, warnings });
+    let now;
     try {
-      await liveConn(projectId).send("workspace.trust", {});
+      now = await readTrust(projectId);
     } catch (err) {
-      return reasonOf(err);
+      return answer("unread", reasonOf(err));
+    }
+    let warnings = [];
+    if (!now.trusted) {
+      if (!sameSettings(named, now.held)) return answer("changed");
+      try {
+        const r = await liveConn(projectId).send("workspace.trust", {});
+        warnings = (r && r.warnings) || [];
+      } catch (err) {
+        const why = reasonOf(err);
+        return answer(/a turn is running/.test(why) ? "busy" : "failed", why);
+      }
+      void refreshTrustStatus(projectId);
     }
     trustGiven(projectId, true);
-    void refreshTrustStatus(projectId);
-    return "";
+    return answer("", "", warnings);
   }
 
   /** The person has trusted the project, or taken that back. @param {string} projectId @param {boolean} yes */
   function trustGiven(projectId, yes) {
     const st = peekProjectState(projectId);
     if (!st) return;
-    st.trustGiven = yes;
     if (projectId === currentProjectId) toRenderer({ type: "trusted", yes });
     if (!yes) return;
     for (const [sessionId, halt] of [...st.halts]) {
       const offer = halt.offer;
       // A busy one is the press that gave it, and goes on by itself.
-      if (offer?.act === "trust" && !offer.trusted && !offer.busy) noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, trusted: true } });
+      if (offer?.act === "trust" && !offer.trusted && !offer.busy) noteHalt(projectId, sessionId, { ...halt, refused: "", trustSaid: "", offer: { ...offer, trusted: true } });
     }
   }
 
-  /** Trust the project, and go on where it was refused. */
-  async function haltTrust() {
+  /** Trust the project, and go on where it was refused. @param {string[]} named what the offer said it turns on */
+  async function haltTrust(named) {
     const at = haltHere();
     if (!at || at.halt.offer.busy) return;
     const { projectId, sessionId, halt } = at;
     const { offer } = halt;
-    noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, busy: true } });
-    const refused = await giveTrust(projectId);
+    noteHalt(projectId, sessionId, { ...halt, refused: "", trustSaid: "", offer: { ...offer, busy: true } });
+    const { said, why } = await giveTrust(projectId, named);
     if (!peekProjectState(projectId)?.halts.get(sessionId)?.offer?.busy) return;
-    noteHalt(projectId, sessionId, { ...halt, refused, offer: { ...offer, trusted: !refused } });
-    if (refused) return;
+    noteHalt(projectId, sessionId, { ...halt, refused: why, trustSaid: said, offer: { ...offer, trusted: !said } });
+    if (said) return;
     // In another chat by now: the button there says to send it.
     if (sessionOnScreen(projectId, sessionId)) haltAgain();
   }
@@ -27764,6 +27812,11 @@
       const said = await run(projectId, sessionId, c, "pushing", "git.status", STATUS, "ask", "commit.push_failed");
       if (!said) return;
       c.step = "ask";
+      // Its answer may have been on its way when Stop was pressed.
+      if (c.stopped) {
+        c.why = i18n("commit.stopped");
+        return redraw(projectId, sessionId);
+      }
       stands(c, read(said));
       // Another server than the one the person said yes to is asked about anew.
       if (c.step !== "ask" || target(c) !== remote) return redraw(projectId, sessionId);
@@ -28128,7 +28181,7 @@
       }
       if (halt.offer) {
         // Over the buttons, not under "Details": the press had no other answer.
-        if (halt.refused) box.append(el("p", "sg-note sg-warn", i18n(/a turn is running/.test(halt.refused) ? "refuse.trust_busy" : "refuse.trust_failed")));
+        if (halt.trustSaid) box.append(el("p", "sg-note sg-warn", i18n("refuse.trust_" + halt.trustSaid)));
         box.append(offerRow(halt.offer));
         return box;
       }
@@ -28170,7 +28223,7 @@
       const ready = offerReady();
       if (offer.act === "trust" && !ready) {
         const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
-        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
+        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust(more));
         yes.disabled = offer.busy === true;
         foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(toEdits(), back, yes));
         return foot;
@@ -28326,7 +28379,7 @@
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.trustSaid, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
       if (stage === "commit") return [lang, stage, commits.key()].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
@@ -36588,28 +36641,65 @@
     const details = node("div", "trust-panel");
     details.popover = "auto";
     document.body.append(details);
-    /** What is held back, and the trust that ends it. @param {string} [refused] why the core did not take it */
-    function drawTrust(refused) {
+    /** The project the panel speaks of. */
+    let trustOf = "";
+    /**
+     * What is held back, and the trust that ends it.
+     * @param {{said: string, why: string}} [not] why it was not given at the last press
+     * @param {boolean} [anew] drawn in place of one that was being read: a press on its way was for that one
+     */
+    function drawTrust(not, anew) {
       const projectId = currentProjectId;
+      const since = anew ? Date.now() : 0;
+      trustOf = projectId;
       const keys = peekProjectState(projectId)?.ignoredSettings || [];
       const give = node("button", "trust-give", i18n("refuse.trust_only"));
       give.type = "button";
       give.addEventListener("click", async () => {
+        if (Date.now() - since < ASK_HOLD_MS) return;
         give.disabled = true;
-        const why = await giveTrust(projectId);
+        const answer = await giveTrust(projectId, keys);
         // The state it is given in says the rest: what was held back is not any more.
-        if (why && projectId === currentProjectId) drawTrust(why);
+        if (answer.said && projectId === currentProjectId) drawTrust(answer, true);
       });
       details.replaceChildren(
         node("strong", "", trust.title),
         node("p", "", i18n("studio.restrictedInfo")),
         ...keys.map((key) => node("code", "", key)),
-        ...(refused ? [node("p", "trust-refused", /a turn is running/.test(refused) ? i18n("refuse.trust_busy") : i18n("studio.trustFailed", { reason: refused }))] : []),
+        ...(not ? [node("p", "trust-refused", not.said === "failed" ? i18n("studio.trustFailed", { reason: not.why }) : i18n("refuse.trust_" + not.said))] : []),
         node("p", "", i18n("studio.trustHelp")),
         give
       );
     }
-    const trust = action("shield", "", () => drawTrust());
+    /** Open the offer from elsewhere, with what is held back now. */
+    async function offerTrust() {
+      const projectId = currentProjectId;
+      const say = (key) => toRenderer({ type: "systemNote", text: i18n(key) });
+      let now;
+      try {
+        now = await readTrust(projectId);
+      } catch (err) {
+        if (projectId === currentProjectId) say("refuse.trust_unread");
+        return;
+      }
+      if (projectId !== currentProjectId) return;
+      if (now.trusted) {
+        trustGiven(projectId, true);
+        return say("web.trusted");
+      }
+      drawTrust();
+      if (!details.matches?.(":popover-open")) details.showPopover?.();
+    }
+    const trust = action("shield", "", async () => {
+      drawTrust();
+      const projectId = currentProjectId;
+      const [drawn, keys] = [details.firstChild, peekProjectState(projectId)?.ignoredSettings || []];
+      await refreshTrustStatus(projectId);
+      const now = peekProjectState(projectId)?.ignoredSettings || [];
+      // Not over a press that is under way: that one looks for itself.
+      const pressed = details.querySelector(".trust-give")?.disabled;
+      if (details.firstChild === drawn && projectId === currentProjectId && !pressed && !sameSettings(keys, now)) drawTrust(undefined, true);
+    });
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
     function context() {
@@ -36619,7 +36709,8 @@
       trust.hidden = !peekProjectState(currentProjectId)?.ignoredSettings.length;
       trust.title = i18n("studio.restricted");
       trust.setAttribute("aria-label", trust.title);
-      if (trust.hidden) details.hidePopover?.();
+      // A project without settings of its own can be trusted too: its offer stays.
+      if (trust.hidden && (trustOf !== currentProjectId || peekProjectState(currentProjectId)?.trusted !== false)) details.hidePopover?.();
       quality.title = i18n("desk.quality") + " · " + shellPath.textContent;
       quality.setAttribute("aria-label", quality.title);
     }
@@ -36749,7 +36840,7 @@
       if (children && !children.querySelector("svg")) children.insertAdjacentHTML?.("afterbegin", orchIconMarkup("task", {size:"md"}));
     }
 
-    return { reset, translate, context, quality, trust };
+    return { reset, translate, context, quality, trust, offerTrust };
   }
 
   /**
@@ -38105,7 +38196,7 @@
       document.getElementById("input").focus();
     }
 
-    return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
+    return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust, offerTrust: desk.offerTrust };
   })();
   // ---- one search over everything ---------------------------------------------------
   //

@@ -1,7 +1,7 @@
   // Project › Trust: whether this folder's own machine-level settings (servers
   // it starts, hooks, consent, an endpoint that gets the key) are in effect.
-  // The core decides and keeps that; this page only asks it what the chat's
-  // /trust asks.
+  // The core decides and keeps that. The trust goes out with the settings that
+  // stand here: with others held back by now the page shows those and asks again.
 
   const trustPage = {
     id: "trust",
@@ -17,8 +17,10 @@
       const list = stEl("ul", "st-ignored st-mono");
       const actions = stActions(card);
       card.insertBefore(list, actions.row);
+      /** @type {string[]} */
+      let named = [];
       const grant = stButton(i18n("st.trust.grant"), () =>
-        stSend({ type: "trust" }, { button: grant, status: actions.status }), "primary");
+        stSend({ type: "trust", named }, { button: grant, status: actions.status }), "primary");
       grant.setAttribute("data-act", "trust");
       const revoke = stConfirm(i18n("st.trust.revoke"), i18n("st.trust.revoke_sure"), () =>
         stSend({ type: "trust", revoke: true }, { status: actions.status })
@@ -32,6 +34,7 @@
         else if (!t.enforced) stPip(pip, i18n("st.trust.not_enforced"), "");
         else stPip(pip, i18n(trusted ? "st.trust.yes" : "st.trust.no"), trusted ? "ok" : "warn");
         const ignored = (t && !trusted && t.ignored) || [];
+        named = ignored;
         list.hidden = !ignored.length;
         list.textContent = "";
         for (const key of ignored) list.appendChild(stEl("li", "", key));

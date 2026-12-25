@@ -228,6 +228,11 @@
       const said = await run(projectId, sessionId, c, "pushing", "git.status", STATUS, "ask", "commit.push_failed");
       if (!said) return;
       c.step = "ask";
+      // Its answer may have been on its way when Stop was pressed.
+      if (c.stopped) {
+        c.why = i18n("commit.stopped");
+        return redraw(projectId, sessionId);
+      }
       stands(c, read(said));
       // Another server than the one the person said yes to is asked about anew.
       if (c.step !== "ask" || target(c) !== remote) return redraw(projectId, sessionId);

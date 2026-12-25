@@ -740,17 +740,82 @@ test("a message refused for want of trust goes again once it is given, or back i
   assert.equal(no.only("restoreDraft").pop()?.text, "sort it");
 });
 
+const heldBack = (...ignored: string[]) => ({ enforced: true, trusted: false, ignored });
+
+test("the trust is for the settings the dialog named: with others by now it is asked again", async () => {
+  const details: string[] = [];
+  const said = answerDialog((items) => items[1], details);
+  const h = new ChatHost("a");
+  h.hold("workspace.trust_status");
+  const status = async (...ignored: string[]) => {
+    h.last("workspace.trust_status").resolve(heldBack(...ignored));
+    await h.settle();
+  };
+  await h.click({ type: "send", text: "sort it", access: "full" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  await status("providers.lab.api_base");
+  await status("providers.lab.api_base", "hooks");
+  assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false, "what was not named is trusted");
+  assert.equal(details.length, 2);
+  assert.match(said[1], /changed/);
+  assert.match(details[1], /providers\.lab\.api_base, hooks$/);
+  await status("hooks", "providers.lab.api_base");
+  assert.equal(h.calls.filter((c) => c.method === "workspace.trust").length, 1);
+  assert.equal(h.calls.filter((c) => c.method === "session.message").length, 2);
+});
+
+test("without knowing what is held back nothing is trusted, and it is said", async () => {
+  for (const known of [false, true]) {
+    answerDialog((items) => items[1]);
+    const h = new ChatHost("a");
+    h.hold("workspace.trust_status");
+    await h.click({ type: "send", text: "sort it", access: "full" });
+    h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+    await h.settle();
+    if (known) {
+      h.last("workspace.trust_status").resolve(heldBack("hooks"));
+      await h.settle();
+    }
+    h.last("workspace.trust_status").reject("no such file");
+    await h.settle();
+    assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false);
+    assert.match(String(h.only("error").pop()?.message), /could not be read/);
+    assert.equal(h.only("restoreDraft").pop()?.text, "sort it");
+  }
+});
+
+test("the offer in the feed opens the dialog that names the settings", async () => {
+  const details: string[] = [];
+  const said = answerDialog(() => undefined, details);
+  const h = new ChatHost("a");
+  h.hold("workspace.trust_status");
+  await h.click({ type: "slashCommand", sessionId: "a", cmd: "/trust" });
+  await h.click({ type: "slashCommand", sessionId: "a", cmd: "/trust" });
+  h.last("workspace.trust_status").resolve(heldBack("hooks", "mcp.servers"));
+  await h.settle();
+  h.last("workspace.trust_status").resolve(heldBack("hooks", "mcp.servers"));
+  await h.settle();
+  assert.equal(said.length, 1);
+  assert.match(details[0], /hooks, mcp\.servers$/);
+  assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false);
+});
+
 test("the dialog names what the trust turns on, and the trust ends the other offers", async () => {
   const details: string[] = [];
-  answerDialog((items) => items[1], details);
+  const said = answerDialog((items) => items[1], details);
   const h = new ChatHost("a");
   h.hold("workspace.trust_status");
   await h.click({ type: "send", text: "sort it", access: "full" });
   h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
   await h.settle();
-  h.last("workspace.trust_status").resolve({ enforced: true, trusted: false, ignored: ["mcp.servers", "providers.openrouter.api_base (the project chose where it goes)"] });
+  const now = heldBack("mcp.servers", "providers.openrouter.api_base (the project chose where it goes)");
+  h.last("workspace.trust_status").resolve(now);
+  await h.settle();
+  h.last("workspace.trust_status").resolve(now);
   await h.settle();
   assert.match(details[0], /mcp\.servers, providers\.openrouter\.api_base$/);
+  assert.doesNotMatch(said[0], /turns on/, "said twice");
   assert.equal(h.only("trusted").length, 1);
   assert.equal(h.calls.filter((c) => c.method === "session.message").length, 2);
 });
@@ -772,8 +837,15 @@ test("the offer of trust names what is held back, and pressed after the trust wa
     await h.settle();
     assert.match(said[0], /providers\.lab\.api_base\./);
     assert.doesNotMatch(said[0], /the project chose/);
-    // In the dialog over a refused message meanwhile.
+    // The project holds more back by now: the note names it, and asks again.
     press(said[1]);
+    await h.settle();
+    h.last("workspace.trust_status").resolve(heldBack("providers.lab.api_base", "hooks"));
+    await h.settle();
+    assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false, "what was not named is trusted");
+    assert.match(said[2], /changed.*providers\.lab\.api_base, hooks\./);
+    // In the dialog over a refused message meanwhile.
+    press(said[3]);
     await h.settle();
     h.last("workspace.trust_status").resolve({ enforced: true, trusted: true });
     await h.settle();

@@ -18,28 +18,65 @@
     const details = node("div", "trust-panel");
     details.popover = "auto";
     document.body.append(details);
-    /** What is held back, and the trust that ends it. @param {string} [refused] why the core did not take it */
-    function drawTrust(refused) {
+    /** The project the panel speaks of. */
+    let trustOf = "";
+    /**
+     * What is held back, and the trust that ends it.
+     * @param {{said: string, why: string}} [not] why it was not given at the last press
+     * @param {boolean} [anew] drawn in place of one that was being read: a press on its way was for that one
+     */
+    function drawTrust(not, anew) {
       const projectId = currentProjectId;
+      const since = anew ? Date.now() : 0;
+      trustOf = projectId;
       const keys = peekProjectState(projectId)?.ignoredSettings || [];
       const give = node("button", "trust-give", i18n("refuse.trust_only"));
       give.type = "button";
       give.addEventListener("click", async () => {
+        if (Date.now() - since < ASK_HOLD_MS) return;
         give.disabled = true;
-        const why = await giveTrust(projectId);
+        const answer = await giveTrust(projectId, keys);
         // The state it is given in says the rest: what was held back is not any more.
-        if (why && projectId === currentProjectId) drawTrust(why);
+        if (answer.said && projectId === currentProjectId) drawTrust(answer, true);
       });
       details.replaceChildren(
         node("strong", "", trust.title),
         node("p", "", i18n("studio.restrictedInfo")),
         ...keys.map((key) => node("code", "", key)),
-        ...(refused ? [node("p", "trust-refused", /a turn is running/.test(refused) ? i18n("refuse.trust_busy") : i18n("studio.trustFailed", { reason: refused }))] : []),
+        ...(not ? [node("p", "trust-refused", not.said === "failed" ? i18n("studio.trustFailed", { reason: not.why }) : i18n("refuse.trust_" + not.said))] : []),
         node("p", "", i18n("studio.trustHelp")),
         give
       );
     }
-    const trust = action("shield", "", () => drawTrust());
+    /** Open the offer from elsewhere, with what is held back now. */
+    async function offerTrust() {
+      const projectId = currentProjectId;
+      const say = (key) => toRenderer({ type: "systemNote", text: i18n(key) });
+      let now;
+      try {
+        now = await readTrust(projectId);
+      } catch (err) {
+        if (projectId === currentProjectId) say("refuse.trust_unread");
+        return;
+      }
+      if (projectId !== currentProjectId) return;
+      if (now.trusted) {
+        trustGiven(projectId, true);
+        return say("web.trusted");
+      }
+      drawTrust();
+      if (!details.matches?.(":popover-open")) details.showPopover?.();
+    }
+    const trust = action("shield", "", async () => {
+      drawTrust();
+      const projectId = currentProjectId;
+      const [drawn, keys] = [details.firstChild, peekProjectState(projectId)?.ignoredSettings || []];
+      await refreshTrustStatus(projectId);
+      const now = peekProjectState(projectId)?.ignoredSettings || [];
+      // Not over a press that is under way: that one looks for itself.
+      const pressed = details.querySelector(".trust-give")?.disabled;
+      if (details.firstChild === drawn && projectId === currentProjectId && !pressed && !sameSettings(keys, now)) drawTrust(undefined, true);
+    });
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
     function context() {
@@ -49,7 +86,8 @@
       trust.hidden = !peekProjectState(currentProjectId)?.ignoredSettings.length;
       trust.title = i18n("studio.restricted");
       trust.setAttribute("aria-label", trust.title);
-      if (trust.hidden) details.hidePopover?.();
+      // A project without settings of its own can be trusted too: its offer stays.
+      if (trust.hidden && (trustOf !== currentProjectId || peekProjectState(currentProjectId)?.trusted !== false)) details.hidePopover?.();
       quality.title = i18n("desk.quality") + " · " + shellPath.textContent;
       quality.setAttribute("aria-label", quality.title);
     }
@@ -179,7 +217,7 @@
       if (children && !children.querySelector("svg")) children.insertAdjacentHTML?.("afterbegin", orchIconMarkup("task", {size:"md"}));
     }
 
-    return { reset, translate, context, quality, trust };
+    return { reset, translate, context, quality, trust, offerTrust };
   }
 
   /**
