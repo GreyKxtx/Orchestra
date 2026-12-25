@@ -2,9 +2,12 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/config"
@@ -63,6 +66,12 @@ type IndexGraphResult struct {
 	Nodes     []ckg.GraphNode `json:"nodes"`
 	Links     []ckg.GraphLink `json:"links"`
 	Stats     toolsCKGView    `json:"stats"`
+	// FolderLinks, OtherFiles and OtherTruncated come with the file level:
+	// the imports between folders ("." is the root), and the project's files
+	// that have no file node, cut at ckg.MaxOtherFiles.
+	FolderLinks    []ckg.FolderLink `json:"folder_links"`
+	OtherFiles     []ckg.OtherFile  `json:"other_files"`
+	OtherTruncated bool             `json:"other_truncated"`
 }
 
 // IndexOutlineSymbol is a symbol plus the first lines of its source, which is
@@ -72,6 +81,10 @@ type IndexOutlineSymbol struct {
 	Preview string `json:"preview,omitempty"`
 	// Truncated says the preview stops short of the symbol's last line.
 	Truncated bool `json:"truncated,omitempty"`
+	// Stale says the file is not the one the graph read, or cannot be read,
+	// and could not be brought up to date: there is no preview, since the
+	// symbol's lines may hold anything by now.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // IndexOutlineResult is one file as the Graph view's detail pane reads it.
@@ -92,10 +105,13 @@ const (
 	outlinePreviewBudget = 2000
 	// outlineMaxFileBytes is the largest file read for previews.
 	outlineMaxFileBytes = 2 * 1024 * 1024
+	// outlineSymbolBytes caps the text of the one symbol asked for.
+	outlineSymbolBytes = 256 << 10
 )
 
 // IndexOutline answers index.outline: a file's indexed symbols, each with the
-// first lines of its source. The file is read through the workspace resolver,
+// first lines of its source, or with params.Symbol that one symbol with all of
+// it. The file is read through the workspace resolver,
 // so a path that points outside the workspace is refused rather than read.
 func (c *Core) IndexOutline(ctx context.Context, params IndexOutlineParams) (*IndexOutlineResult, error) {
 	if c == nil || c.tools == nil {
@@ -106,17 +122,9 @@ func (c *Core) IndexOutline(ctx context.Context, params IndexOutlineParams) (*In
 		return nil, protocol.NewError(protocol.InvalidParams, "path is required", nil)
 	}
 	res := &IndexOutlineResult{Path: rel, Symbols: []IndexOutlineSymbol{}}
-
-	outline, ok, err := c.tools.CKGFileOutline(ctx, rel)
+	outline, err := c.fileOutline(ctx, rel)
 	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
-	}
-	if ok && outline != nil {
-		res.Available = outline.Available
-		res.Language = outline.Language
-		for _, s := range outline.Symbols {
-			res.Symbols = append(res.Symbols, IndexOutlineSymbol{OutlineSymbol: s})
-		}
+		return nil, err
 	}
 
 	preview := true
@@ -127,18 +135,52 @@ func (c *Core) IndexOutline(ctx context.Context, params IndexOutlineParams) (*In
 	if err != nil {
 		return nil, protocol.NewError(protocol.PathTraversal, err.Error(), nil)
 	}
-	info, statErr := os.Stat(abs)
-	if statErr != nil || info.IsDir() || info.Size() > outlineMaxFileBytes {
-		return res, nil
+	c.atIndexPoint("outline read")
+	data, read := readOutlined(abs)
+
+	// The symbols' lines are lines of the content the graph read. Of any
+	// other, they cut out something else: the file is taken into the graph
+	// again, and if the two still differ no text is given. No lock is held
+	// here; a refresh takes the store's locks from the first.
+	first, stale := outline, false
+	if preview && outline.Available && (!read || ckg.ContentHash(data) != outline.Hash) {
+		c.atIndexPoint("outline refresh")
+		stale = true
+		if fresh, err := c.refreshOutline(ctx, rel); err == nil {
+			outline = fresh
+			c.atIndexPoint("outline read")
+			data, read = readOutlined(abs)
+			stale = !read || ckg.ContentHash(data) != outline.Hash
+		}
 	}
-	data, readErr := os.ReadFile(abs)
-	if readErr != nil {
+
+	// Asked after the path is checked: outside the project is that and no
+	// other error. A file that is not in the graph has nothing to narrow.
+	symbols := outline.Symbols
+	whole := params.Symbol != ""
+	if whole && first.Available {
+		named := func(s ckg.OutlineSymbol) bool { return s.FQN == params.Symbol }
+		if i := slices.IndexFunc(symbols, named); i >= 0 {
+			symbols = symbols[i : i+1]
+		} else if i := slices.IndexFunc(first.Symbols, named); i >= 0 {
+			// It was there and the refresh took it away: say so of it.
+			outline, symbols, stale = first, first.Symbols[i:i+1], true
+		} else {
+			return nil, protocol.NewError(protocol.InvalidParams, fmt.Sprintf("no symbol %s in %s", params.Symbol, rel),
+				map[string]any{"path": rel, "symbol": params.Symbol})
+		}
+	}
+	res.Available, res.Language = outline.Available, outline.Language
+	for _, s := range symbols {
+		res.Symbols = append(res.Symbols, IndexOutlineSymbol{OutlineSymbol: s, Stale: stale})
+	}
+	if !read {
 		return res, nil
 	}
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	res.Bytes = len(data)
-	res.Lines = len(lines)
-	if !preview {
+	res.Lines = ckg.CountLines(data)
+	if !preview || stale {
 		return res, nil
 	}
 	budget := outlinePreviewBudget
@@ -158,6 +200,10 @@ func (c *Core) IndexOutline(ctx context.Context, params IndexOutlineParams) (*In
 		if end > len(lines) {
 			end = len(lines)
 		}
+		if whole {
+			s.Preview, s.Truncated = cutAtRune(strings.Join(lines[start-1:end], "\n"), outlineSymbolBytes)
+			continue
+		}
 		want := end - start + 1
 		take := want
 		if take > outlinePreviewLines {
@@ -167,13 +213,58 @@ func (c *Core) IndexOutline(ctx context.Context, params IndexOutlineParams) (*In
 			take = budget
 		}
 		if take <= 0 {
-			break
+			s.Truncated = true
+			continue
 		}
 		s.Preview = strings.Join(lines[start-1:start-1+take], "\n")
 		s.Truncated = take < want
 		budget -= take
 	}
 	return res, nil
+}
+
+// fileOutline is the file's symbols as the graph has them; without a graph, or
+// without the file in it, an outline that is not available.
+func (c *Core) fileOutline(ctx context.Context, rel string) (*ckg.FileOutline, error) {
+	outline, ok, err := c.tools.CKGFileOutline(ctx, rel)
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
+	}
+	if !ok || outline == nil {
+		outline = &ckg.FileOutline{}
+	}
+	return outline, nil
+}
+
+// refreshOutline takes the file into the graph again and outlines it anew.
+func (c *Core) refreshOutline(ctx context.Context, rel string) (*ckg.FileOutline, error) {
+	if _, err := c.tools.WithGraph(func(o *ckg.Orchestrator) error { return o.RefreshFile(ctx, rel) }); err != nil {
+		return nil, err
+	}
+	return c.fileOutline(ctx, rel)
+}
+
+// readOutlined is the content of a file whose symbols are to be quoted; false
+// when it is not there, or too large to be one the graph read.
+func readOutlined(abs string) ([]byte, bool) {
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() || info.Size() > outlineMaxFileBytes {
+		return nil, false
+	}
+	data, err := os.ReadFile(abs)
+	return data, err == nil
+}
+
+// cutAtRune is s cut to at most limit bytes, on a rune boundary, and whether
+// it was cut.
+func cutAtRune(s string, limit int) (string, bool) {
+	if len(s) <= limit {
+		return s, false
+	}
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
+	}
+	return s[:limit], true
 }
 
 // IndexGraph answers index.graph from the CKG store.
@@ -188,11 +279,35 @@ func (c *Core) IndexGraph(ctx context.Context, params IndexGraphParams) (*IndexG
 	if level != "file" && level != "symbol" {
 		return nil, protocol.NewError(protocol.InvalidParams, "level must be file or symbol", map[string]any{"level": params.Level})
 	}
-	g, ok, err := c.tools.CKGGraph(ctx, level)
+	res := &IndexGraphResult{
+		Level: level, Nodes: []ckg.GraphNode{}, Links: []ckg.GraphLink{},
+		FolderLinks: []ckg.FolderLink{}, OtherFiles: []ckg.OtherFile{},
+	}
+	var g *ckg.GraphData
+	var ok bool
+	var err error
+	if level == "file" {
+		// The orchestrator and the map are taken out, and the disk is read
+		// after: under WithGraph a change of scope, a close and every reader
+		// behind them waited for a walk of the project. A store closed
+		// meanwhile says so to whoever asks it.
+		var orch *ckg.Orchestrator
+		var m *ckg.ProjectMap
+		ok, err = c.tools.WithGraph(func(o *ckg.Orchestrator) (err error) {
+			orch = o
+			m, err = o.FileMap(ctx)
+			return err
+		})
+		if ok && err == nil {
+			g, err = c.fillMap(ctx, orch, m, res)
+		}
+	} else {
+		g, ok, err = c.tools.CKGGraph(ctx, level)
+	}
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
-	res := &IndexGraphResult{Available: ok, Level: level, Nodes: []ckg.GraphNode{}, Links: []ckg.GraphLink{}}
+	res.Available = ok
 	if view, statErr := c.tools.CKGIndexStatus(ctx); statErr == nil {
 		res.Stats = ckgViewToRPC(view)
 		res.Stats.DBPath = ""
@@ -205,6 +320,57 @@ func (c *Core) IndexGraph(ctx context.Context, params IndexGraphParams) (*IndexG
 			res.Links = g.Links
 		}
 	}
+	return res, nil
+}
+
+// fillMap adds to the file graph what is read from the disk: each file's size
+// and the files the graph does not have; and into res the links between folders.
+func (c *Core) fillMap(ctx context.Context, o *ckg.Orchestrator, m *ckg.ProjectMap, res *IndexGraphResult) (*ckg.GraphData, error) {
+	c.atIndexPoint("map walk")
+	sizes, err := o.FileSizes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	g := m.Graph
+	for i, n := range g.Nodes {
+		if s, ok := sizes[n.ID]; ok && n.Group == "file" {
+			g.Nodes[i].Bytes = &s.Bytes
+			if !s.NoLines {
+				g.Nodes[i].Lines = &s.Lines
+			}
+		}
+	}
+	res.OtherFiles, res.OtherTruncated, err = o.OtherFiles(ctx, m, ckg.MaxOtherFiles)
+	if err != nil {
+		return nil, err
+	}
+	res.FolderLinks = m.Folders
+	return g, nil
+}
+
+func (c *Core) atIndexPoint(point string) {
+	if c.indexHook != nil {
+		c.indexHook(point)
+	}
+}
+
+// IndexSearch answers index.search from the CKG store.
+func (c *Core) IndexSearch(ctx context.Context, params IndexSearchParams) (*wire.IndexSearchResult, error) {
+	if c == nil || c.tools == nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
+	}
+	res := &wire.IndexSearchResult{Symbols: []wire.IndexSymbolHit{}}
+	ok, err := c.tools.WithGraph(func(o *ckg.Orchestrator) error {
+		hits, err := o.SearchSymbols(ctx, params.Query, params.Limit)
+		for _, h := range hits {
+			res.Symbols = append(res.Symbols, wire.IndexSymbolHit(h))
+		}
+		return err
+	})
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
+	}
+	res.Available = ok
 	return res, nil
 }
 
@@ -383,6 +549,7 @@ type (
 	IndexOutlineParams   = wire.IndexOutlineParams
 	IndexRebuildParams   = wire.IndexRebuildParams
 	IndexRebuildResult   = wire.IndexRebuildResult
+	IndexSearchParams    = wire.IndexSearchParams
 	IndexStatusParams    = wire.IndexStatusParams
 	IndexStatusResult    = wire.IndexStatusResult
 	IndexConfigureResult = wire.IndexConfigureResult

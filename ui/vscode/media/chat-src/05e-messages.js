@@ -17,6 +17,7 @@
       content: tb.result || "",
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
+      attachments: tb.attachments,
     });
   }
 
@@ -42,7 +43,18 @@
    * @param {any} m a "history" row
    */
   function drawSavedAnswer(m) {
+    feedRestoring = true;
+    try {
+      drawSavedParts(m);
+    } finally {
+      feedRestoring = false;
+    }
+  }
+
+  /** @param {any} m a "history" row */
+  function drawSavedParts(m) {
     resetTurnState();
+    feedNewTurn(m.turnId);
     for (const part of savedParts(m)) {
       switch (part.kind) {
         case "reasoning":
@@ -151,10 +163,98 @@
       el.textContent = text;
     }
     messagesEl.appendChild(el);
-    if (role === "user") logFollows = true;
+    // One's own message is always shown; one drawn from the history moves nobody.
+    if (opts?.own) logFollows = true;
     followLog();
     return el;
   }
+
+  /* ---- following the end ----------------------------------------------------
+   * 02-util keeps the log at its end until the reader is 40px off it. Here any
+   * move up of theirs lets go, and a button leads back.
+   */
+  let feedTop = 0;
+  /** The end was let go of only while something in the log is being pressed. */
+  let feedResume = false;
+
+  // What comes in would move the pressed button from under the pointer, and the
+  // click would be lost.
+  messagesEl?.addEventListener("pointerdown", (e) => {
+    if (!logFollows || !e.target?.closest?.("button, a")) return;
+    feedResume = true;
+    logFollows = false;
+  });
+  function feedPressOver() {
+    if (!feedResume) return;
+    feedResume = false;
+    logFollows = true;
+    followLog();
+    feedLatest();
+  }
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(feedPressOver, 0), true);
+  }
+  // A release that will not be heard: the window was left, or the pointer
+  // taken away.
+  window.addEventListener("blur", feedPressLost);
+  messagesEl?.addEventListener("lostpointercapture", () => setTimeout(feedPressLost, 0));
+  function feedPressLost() {
+    feedPressOver();
+    feedPressed = null;
+    feedRelease();
+  }
+
+  const feedSlot = document.createElement("div");
+  feedSlot.className = "st-latest-slot";
+  const feedLatestEl = document.createElement("button");
+  feedLatestEl.type = "button";
+  feedLatestEl.className = "st-latest";
+  feedLatestEl.textContent = i18n("feed.latest");
+  // The language is settled after this is built: the markup pass words it.
+  feedLatestEl.setAttribute("data-i18n", "feed.latest");
+  feedLatestEl.hidden = true;
+  feedSlot.appendChild(feedLatestEl);
+  (messagesEl?.parentElement || document.body)?.insertBefore(feedSlot, messagesEl?.parentElement ? messagesEl.nextSibling : null);
+
+  function feedLatest() {
+    feedLatestEl.hidden = logFollows;
+    if (logFollows && feedLater.size) {
+      feedRelease();
+      followLog();
+    }
+  }
+
+  feedLatestEl.addEventListener("click", () => {
+    logFollows = true;
+    followLog();
+    feedLatest();
+    inputEl?.focus({ preventScroll: true });
+  });
+
+  messagesEl?.addEventListener("scroll", () => {
+    const top = messagesEl.scrollTop;
+    // At the very end after a move up, the log got shorter under the reader.
+    if (top < feedTop && messagesEl.scrollHeight - top - messagesEl.clientHeight >= 2) {
+      // A reader who moved while pressing has said where they want to be.
+      logFollows = false;
+      feedResume = false;
+    }
+    feedTop = top;
+    feedLatest();
+  });
+
+  // The wheel says so before the scroll does, and the next piece of the answer
+  // may come in between.
+  messagesEl?.addEventListener("wheel", (e) => {
+    if (!(e.deltaY < 0) || messagesEl.scrollHeight <= messagesEl.clientHeight) return;
+    // A list or an output inside the log that can still go up takes the wheel.
+    for (let el = e.target; el && el !== messagesEl; el = el.parentElement) {
+      if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) return;
+    }
+    logFollows = false;
+    feedResume = false;
+    feedLatest();
+  }, { passive: true });
 
   /**
    * The row of a call: its head and, when it folds, the body its result goes
@@ -198,8 +298,11 @@
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
+        const stood = head.getBoundingClientRect().top;
         body.classList.toggle("hidden");
         head.classList.toggle("open");
+        feedRowChoice(block, head.classList.contains("open"));
+        feedStay(head, stood);
       });
       // The body's own controls. Delegated from the wrapper so the three
       // buttons need no separate bookkeeping, and stopped here so a click
@@ -210,6 +313,7 @@
         e.preventDefault();
         e.stopPropagation();
         const action = btn.dataset.bodyAction;
+        const stood = head.getBoundingClientRect().top;
         if (action === "format") {
           block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
         } else if (action === "expand") {
@@ -219,6 +323,8 @@
           return;
         }
         renderToolBody(block);
+        // Longer or shorter now: the reader keeps their place.
+        feedStay(head, stood);
       });
     } else {
       bindWriteToolHead(block, head);
@@ -250,16 +356,8 @@
         commitPreToolText();
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
-        // A diff lives outside the fold. Finish the preceding group so a
-        // later test run cannot appear above the edit it was testing.
-        if (kind === "write") {
-          settleToolTrace();
-          toolTraceEl = toolTraceSummary = null;
-          turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-        }
       }
       const host = messagesHostFor(msg);
-      if (msg.scope !== "child" && kind !== "write") bumpToolTraceCount(msg.toolName);
       toolArgs.set(id, "");
       const block = document.createElement("div");
       block.className = `tool-block running kind-${kind}` + (msg.scope === "child" ? " child-tool" : "");
@@ -268,9 +366,11 @@
       // would measure the replay. Only live tools carry a start stamp.
       if (!msg.restored) {
         block.dataset.startedAt = String(Date.now());
-        noteTurnToolStart();
+        feedFresh(block);
       }
       if (msg.taskId) block.dataset.taskId = msg.taskId;
+      block.dataset.tool = msg.toolName || "";
+      feedMark(block, id);
       if (typeof msg.step === "number") {
         block.dataset.step = String(msg.step);
         if (msg.scope !== "child") {
@@ -281,6 +381,7 @@
         block.classList.add("write-card-only");
         (host || messagesEl).appendChild(block);
         toolBlocks.set(id, block);
+        feedStart(block, msg);
         if (msg.scope === "child" && msg.taskId) {
           const node = subagentByTask.get(msg.taskId);
           if (node) {
@@ -296,13 +397,13 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-        if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
         followLog();
         return;
       }
       buildToolRow(block, msg.toolName, kind !== "write");
       (host || messagesEl).appendChild(block);
       toolBlocks.set(id, block);
+      feedStart(block, msg);
       if (msg.scope === "child" && msg.taskId) {
         const node = subagentByTask.get(msg.taskId);
         if (node) {
@@ -318,7 +419,6 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-      if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
       followLog();
       return;
     }
@@ -353,15 +453,13 @@
       const head = block.querySelector(".tool-head");
       const spinner = block.querySelector(".tool-spinner");
       if (spinner) spinner.remove();
-      if (block.dataset.startedAt) {
-        block.dataset.durationMs = String(Date.now() - Number(block.dataset.startedAt));
-        noteTurnToolEnd();
-      } else if (typeof msg.durationMs === "number" && msg.durationMs > 0) {
-        // Restored from the session snapshot: the tool was timed when it ran,
-        // by whichever surface ran it (sessionfile.UIToolBlock.duration_ms).
-        block.dataset.durationMs = String(msg.durationMs);
-      }
+      // The tool's own time, as the core measured it: from start to end it would
+      // count the wait for the person. A command says its own in its result,
+      // and its box repeats it.
+      const took = (/^(bash|exec|exec\.run)$/i.test(msg.toolName || "") && commandResult(msg.content)?.ms) || msg.durationMs;
+      if (took > 0) block.dataset.durationMs = String(took);
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
+      if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
 
       if (body && msg.content && folds) {
@@ -372,7 +470,18 @@
         delete block.dataset.bodyExpanded;
         setToolBodyContent(block, msg.content);
         body.classList.add("hidden");
+        // Its reason is in sight from the start; what the person chose holds.
+        const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
+        // Refused too: the reason is what the person needs.
+        const open = chosen === undefined ? ["failed", "skipped"].includes(toolCallOutcome(msg.content, msg.toolName)) && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
+        if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
+        if (open) {
+          body.classList.remove("hidden");
+          head?.classList.add("open");
+        }
       }
+
+      showShots(block, msg.attachments);
 
       if (msg.diagnostics && msg.diagnostics.length) {
         const diag = document.createElement("div");
@@ -397,6 +506,8 @@
       } else if (msg.taskId) {
         noteChildActivity(msg.taskId, msg.toolName, argsRaw, "complete", false);
       }
+      if (msg.scope !== "child") feedCount(block, msg.toolName, argsRaw, msg.target, msg.content || "");
+      feedKeep(block);
       syncToolDiffStats();
       toolArgs.delete(id);
       if (msg.scope !== "child") commitPreToolText();
@@ -404,9 +515,23 @@
         setChromeHint("", false);
       }
     }
-    const parent = block.parentElement;
-    if (parent && parent !== messagesEl) parent.scrollTop = parent.scrollHeight;
     followLog();
+  }
+
+  /** A row drawn now, or just ended: it may move once. */
+  function feedFresh(row, how = "st-new") {
+    row.classList.add(how);
+    setTimeout(() => row.classList.remove(how), 400);
+  }
+
+  /** A new row takes its place in the feed, with the subagents already known to be its own. */
+  function feedStart(block, msg) {
+    if (msg.scope !== "child") feedAdd(block);
+    for (const node of subagentByTask.values()) {
+      const task = msg.scope === "child" ? msg.taskId : "";
+      const mine = node.parentToolCallId === msg.toolCallId && (node.parentTaskId || "") === (task || "");
+      if (mine && (!node.turn || node.turn === block.dataset.turn)) feedHelper(node);
+    }
   }
 
   /** @param {number} step @param {string} chunk @param {string} id the call's, when the host knows it */

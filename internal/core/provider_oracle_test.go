@@ -323,6 +323,8 @@ func oracleSetups() map[string]oracleSetup {
 		"an entry that signs in":      {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", auth: {token_command: [made-up-command]}, extra_body: {tok: made-up-token}}\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
 		"the rest in the overlay":     {users + "}\n", bare + "llm: {provider: vllm, model: a}\n", "providers:\n" + lab + twin, false},
 		"a key in the overlay":        {users + "}\n", bare + "llm: {provider: vllm, model: a}\n", "providers:\n" + strings.Replace(lab, ", extra_body: {pin: ab12}", "", 1) + twin, false},
+		"in use from the overlay":     {users + "}\n", bare + "llm: {provider: lab, model: a}\n", "providers:\n" + strings.Replace(lab, ", extra_body: {pin: ab12}", "", 1) + twin, false},
+		"in use, with a secret there": {users + "}\n", bare + "llm: {provider: lab, model: a}\n", "providers:\n" + lab + twin, false},
 		"no address anywhere":         {users + "}\nproviders:\n  lab: {api_key: made-up-lab}\n" + twin, bare, "", false},
 		"the same provider, no place": {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
 		"the same provider, moved":    {users + ", api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},

@@ -100,7 +100,24 @@ for (const c of fixture.cases) {
 
 test("a question gets its place in the session from the turn's first event", () => {
   const turn = new TurnRecord({ text: "do it" });
-  const [index] = turn.event({ type: "turn_started", data: { turn_id: "t1", ui_message_index: 4 } });
-  assert.deepEqual(index, { type: "userIndex", echoId: turn.echoId, uiIndex: 4 });
+  const told = turn.event({ type: "turn_started", data: { turn_id: "t1", ui_message_index: 4 } });
+  assert.deepEqual(told, [
+    { type: "turnNamed", turnId: "t1" },
+    { type: "userIndex", echoId: turn.echoId, uiIndex: 4 },
+  ]);
   assert.equal(turn.turnId, "t1");
+  // Drawn again, the turn is told by the same name before anything of it.
+  assert.deepEqual(turn.replay()[0], { type: "turnNamed", turnId: "t1" });
+});
+
+test("the pictures a call left are drawn with it, live and again", () => {
+  const rec = new TurnRecord({ text: "q" });
+  const attachments = [{ path: ".orchestra/attachments/shot-1.png", mime: "image/png" }];
+  const ev = { tool_call_id: "c1", tool_call_name: "browser.screenshot" } as AgentEventParams;
+  rec.event({ ...ev, type: "tool_call_start" });
+  const live = rec.event({ ...ev, type: "tool_call_completed", content: "saved", attachments });
+  for (const list of [live, rec.replay()]) {
+    const done = list.find((m) => m.type === "toolBlock" && m.phase === "complete") as { attachments?: unknown };
+    assert.deepEqual(done.attachments, attachments);
+  }
 });

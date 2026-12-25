@@ -6,33 +6,38 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/orchestra/orchestra/internal/ckg"
 )
 
 // The Graph view reads a file's functions and the first lines of each.
 func TestIndexOutline_ListsSymbolsWithTheirSource(t *testing.T) {
 	c := newGraphTestCore(t)
 	ctx := context.Background()
-	// One symbol per file: seeding replaces a file's nodes.
-	if err := c.tools.SeedCKGSymbolForTest(ctx, "pkg/a.go", "h1", "Alpha", 2, 4); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.tools.SeedCKGSymbolForTest(ctx, "pkg/b.go", "h2", "Beta", 6, 80); err != nil {
-		t.Fatal(err)
-	}
 	lines := make([]string, 0, 90)
 	for i := 1; i <= 90; i++ {
 		lines = append(lines, "line "+string(rune('0'+i%10)))
 	}
 	lines[1] = "func Alpha() {"
 	lines[5] = "func Beta() {"
+	body := []byte(strings.Join(lines, "\n"))
 	if err := os.MkdirAll(filepath.Join(c.workspaceRoot, "pkg"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := []byte(strings.Join(lines, "\n"))
 	if err := os.WriteFile(filepath.Join(c.workspaceRoot, "pkg", "a.go"), body, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(c.workspaceRoot, "pkg", "b.go"), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// One symbol per file: seeding replaces a file's nodes. Seeded with the
+	// hash of what was written, or the files would count as changed and be
+	// parsed.
+	if err := c.tools.SeedCKGSymbolForTest(ctx, "pkg/a.go", ckg.ContentHash(body), "Alpha", 2, 4); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.tools.SeedCKGSymbolForTest(ctx, "pkg/b.go", ckg.ContentHash(body), "Beta", 6, 80); err != nil {
 		t.Fatal(err)
 	}
 

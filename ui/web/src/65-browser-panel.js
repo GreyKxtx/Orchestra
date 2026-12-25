@@ -50,7 +50,9 @@
   let browserPickArmed = false;
   let browserZoom = 1;
   /** @type {any[]} */ let browserInstalled = [];
-  let browserInstalledAsked = false;
+  /** @type {Promise<any[]> | null} */ let browserInstalledAsked = null;
+  /** Where links open and what the settings page asks: 66-browser-settings.js. @type {any} */
+  let browserSettings = null;
 
   /** The search engines the address bar falls back to when the text is not a URL. */
   const BROWSER_ENGINES = [
@@ -259,13 +261,15 @@
     }
   }
 
-  /** Where the panel has just been. Same shape as a saved link, no title. */
+  /** Where the panel has just been. A saved link with no title and with its time. */
   async function rememberBrowserUrl(url) {
     const address = String(url || "");
     if (!address || address.indexOf("about:") === 0 || !browserKeepable(address)) return;
     if (!(await prefs.read())) return;
     const before = browserHistory().filter((r) => browserKeepable(String(r.url)));
     const rows = browserLinksWith(before, { url: address }).slice(0, MAX_HISTORY);
+    // When: a part of the history can be cleared by it.
+    rows[0].at = Date.now();
     while (rows.length > 1 && JSON.stringify(rows).length > MAX_HISTORY_CHARS) rows.pop();
     setBrowserPref("browser.history", JSON.stringify(rows));
   }
@@ -600,6 +604,43 @@
     });
   }
 
+  /** How much of a path the short address shows. */
+  const BROWSER_PATH = 32;
+
+  /**
+   * An address as the bar shows it while nobody is in it: all of it, or, when the
+   * person asked for that, the host and the beginning of the path. "http://" stays
+   * either way: it is what says that the connection is not protected.
+   * @param {string} url
+   */
+  function browserShown(url) {
+    if (browserPref("browser.full_url", "on") !== "off" || !/^https?:/i.test(url)) return url;
+    let at;
+    try {
+      at = new URL(url);
+    } catch (e) {
+      return url;
+    }
+    const path = at.pathname === "/" ? "" : at.pathname;
+    const short = path.length > BROWSER_PATH ? path.slice(0, BROWSER_PATH - 1) + "…" : path;
+    // The host alone, without the name before "@" that a link can pose with.
+    return (at.protocol === "http:" ? "http://" : "") + at.host + short;
+  }
+  globalThis.__orchBrowserShown = browserShown;
+
+  /** The page's address into the bar, whole for who is in it. */
+  function drawBrowserAddress(inside = document.activeElement === browserUrlEl) {
+    if (!browserUrlEl || !browserPageAddress || browserUrlEl.value !== browserAddressSet) return;
+    browserUrlEl.value = browserAddressSet = inside ? browserPageAddress : browserShown(browserPageAddress);
+    browserUrlEl.title = browserPageAddress;
+  }
+
+  /** What the bar stands for: the page's whole address, or what was typed. */
+  function browserBarAddress() {
+    const text = browserUrlEl ? browserUrlEl.value : "";
+    return text === browserAddressSet && browserPageAddress ? browserPageAddress : text;
+  }
+
   /**
    * The page's address, into the bar. What the person has typed there and not
    * sent is theirs while they are in it.
@@ -610,6 +651,7 @@
     if (!browserUrlEl) return;
     if (!own && document.activeElement === browserUrlEl && browserUrlEl.value !== browserAddressSet) return;
     browserUrlEl.value = browserAddressSet = url;
+    drawBrowserAddress();
   }
 
   function drawBrowserEmpty() {
@@ -626,12 +668,18 @@
     }
     const open = browserPageAddress;
     showBrowserAddress(address, !agent);
+    await browserSettings?.told;
     if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
       drawBrowserEmpty();
       // Opened while the panel was on its way: it had no place yet.
       placeBrowser();
       browserStatus("");
+      // The keyboard went to the page with it.
+      if (!agent && browserUrlEl?.value === browserAddressSet) {
+        browserUrlEl.blur();
+        drawBrowserAddress(false);
+      }
       void rememberBrowserUrl(address);
     } else if (browserPageAddress === address) {
       // Nothing opened: the page is still the one that was there. A field
@@ -687,7 +735,7 @@
     }
     return {
       open: true,
-      url: String(said.url || (browserUrlEl && browserUrlEl.value) || ""),
+      url: String(said.url || browserBarAddress()),
       title: String(said.title || ""),
     };
   }
@@ -1296,7 +1344,7 @@
 
   /** The chosen browser, or the system's own when nothing is chosen. */
   async function browserOpenExternal() {
-    const url = (await browserEval("String(location.href)")) || (browserUrlEl && browserUrlEl.value);
+    const url = (await browserEval("String(location.href)")) || browserBarAddress();
     const address = browserAddress(String(url || ""));
     if (!address) return;
     const exe = browserPref("browser.exe", "");
@@ -1414,19 +1462,20 @@
     return menu;
   }
 
-  /** The browsers the machine has, asked for once; the list in the open menu. */
+  /** The browsers the machine has, asked for once. @returns {Promise<any[]>} */
+  function browserApps() {
+    browserInstalledAsked ||= browserBridge().core.invoke("browser_installed", {}).then(
+      (rows) => (browserInstalled = rows || []),
+      () => []
+    );
+    return browserInstalledAsked;
+  }
+
+  /** They are the list in the open menu. */
   async function fillBrowserApps() {
-    const t = browserBridge();
-    if (!t) return;
-    if (!browserInstalledAsked) {
-      browserInstalledAsked = true;
-      drawBrowserApps();
-      try {
-        browserInstalled = (await t.core.invoke("browser_installed", {})) || [];
-      } catch (e) {
-        browserInstalled = [];
-      }
-    }
+    if (!browserBridge()) return;
+    drawBrowserApps();
+    await browserApps();
     drawBrowserApps();
   }
 
@@ -1711,13 +1760,16 @@
       ev.preventDefault();
       const chosen = browserSuggested[browserSuggestAt];
       hideBrowserSuggest();
-      void openBrowserAt(chosen ? chosen.url : browserUrlEl.value);
+      void openBrowserAt(chosen ? chosen.url : browserBarAddress());
     });
     browserUrlEl.addEventListener("input", () => drawBrowserSuggest());
-    browserUrlEl.addEventListener("focus", () => drawBrowserSuggest());
+    browserUrlEl.addEventListener("focus", () => {
+      drawBrowserAddress(true);
+      drawBrowserSuggest();
+    });
     browserUrlEl.addEventListener("blur", () => {
       // Nothing typed is left there: the bar names the page that is open.
-      if (browserPageAddress && browserUrlEl.value === browserAddressSet) showBrowserAddress(browserPageAddress, true);
+      drawBrowserAddress(false);
       setTimeout(() => hideBrowserSuggest(), 120);
     });
     // A click anywhere else closes the list too — blur alone is not enough
@@ -1858,7 +1910,7 @@
 
   async function toggleBrowserPick() {
     if (!browserOpened) {
-      await openBrowserAt(browserUrlEl && browserUrlEl.value);
+      await openBrowserAt(browserBarAddress());
       if (!browserOpened) return;
     }
     const next = !browserPickArmed;

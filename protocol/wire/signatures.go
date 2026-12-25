@@ -68,6 +68,7 @@ var signatures = []Signature{
 	{MethodIndexEmbed, "IndexEmbedParams", "IndexEmbedResult"},
 	{MethodIndexGraph, "IndexGraphParams", ""},
 	{MethodIndexOutline, "IndexOutlineParams", ""},
+	{MethodIndexSearch, "IndexSearchParams", "IndexSearchResult"},
 
 	{MethodProjectCheck, "ProjectCheckParams", ""},
 	{MethodProjectAccept, "ProjectAcceptParams", "ProjectAcceptResult"},

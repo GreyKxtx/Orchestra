@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/orchestra/orchestra/internal/checkpoint"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/llm"
+	"github.com/orchestra/orchestra/protocol/jsonrpc"
 )
 
 // sessionResumeLLM plays a session turn: it stages an edit to a.txt, then —
@@ -261,5 +264,270 @@ func TestSessionMessage_ResumeTakesTheEditsFromWhereTheyAre(t *testing.T) {
 				t.Errorf("edits wait: %v, want %v", got.HasPending, tc.want)
 			}
 		})
+	}
+}
+
+// failingFirstStepLLM answers, except while fail is set.
+type failingFirstStepLLM struct {
+	fail bool
+	saw  []llm.Message
+}
+
+func (s *failingFirstStepLLM) Plan(context.Context, string) (string, error) { return "{}", nil }
+
+func (s *failingFirstStepLLM) Complete(_ context.Context, req llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	if s.fail {
+		return nil, errors.New("request failed (status 402): insufficient credits")
+	}
+	s.saw = append([]llm.Message(nil), req.Messages...)
+	return finalText("the port is 8080"), nil
+}
+
+// A turn that failed before its first step was done goes on with the
+// conversation it began in, once, and the session keeps it.
+func TestSessionMessage_ResumeOfAFailedFirstStepKeepsTheConversation(t *testing.T) {
+	root := resumeWorkspace(t)
+	client := &failingFirstStepLLM{}
+	c, err := New(root, Options{LLMClient: client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	start, err := c.SessionStart(SessionStartParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(p SessionMessageParams) error {
+		p.SessionID, p.Mode = start.SessionID, "build"
+		_, err := c.SessionMessage(context.Background(), p)
+		return err
+	}
+	if err := send(SessionMessageParams{Content: "which port do we use"}); err != nil {
+		t.Fatal(err)
+	}
+	client.fail = true
+	if err := send(SessionMessageParams{Content: "change that port"}); err == nil {
+		t.Fatal("the turn was to fail")
+	}
+	client.fail = false
+	if err := send(SessionMessageParams{Resume: "last"}); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	count := func(msgs []llm.Message, text string) (n int) {
+		for _, m := range msgs {
+			if strings.Contains(m.Content, "<user_query>") || m.Role == llm.RoleAssistant {
+				n += strings.Count(m.Content, text)
+			}
+		}
+		return n
+	}
+	sess, err := c.sessions.GetOrLoad(root, start.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"which port do we use", "change that port"} {
+		if n := count(client.saw, text); n != 1 {
+			t.Errorf("the resumed turn's model sees %q %d times, want once", text, n)
+		}
+		if n := count(sess.CopyHistory(), text); n != 1 {
+			t.Errorf("the session's history has %q %d times, want once", text, n)
+		}
+	}
+	if n := count(client.saw, "the port is 8080"); n != 1 {
+		t.Errorf("the resumed turn's model sees the earlier answer %d times, want once", n)
+	}
+}
+
+// A checkpoint of a core that saved none of the conversation with a turn that
+// failed before its first step was done. Going on with it as it is would write
+// an empty history over the session's.
+func TestSessionMessage_ResumeOfACheckpointWithoutHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// between is said after the turn that failed, before it is resumed.
+		between string
+		// note is what the turn was told of edits that waited when it began.
+		note    bool
+		refused bool
+	}{
+		{name: "the session still ends where the turn began"},
+		{name: "the turn began with edits waiting", note: true},
+		{name: "the chat has gone on since", between: "which host", refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := resumeWorkspace(t)
+			client := &failingFirstStepLLM{}
+			c, err := New(root, Options{LLMClient: client})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			start, err := c.SessionStart(SessionStartParams{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			send := func(p SessionMessageParams) error {
+				p.SessionID, p.Mode = start.SessionID, "build"
+				_, err := c.SessionMessage(context.Background(), p)
+				return err
+			}
+			if err := send(SessionMessageParams{Content: "which port do we use"}); err != nil {
+				t.Fatal(err)
+			}
+			client.fail = true
+			if err := send(SessionMessageParams{Content: "change that port"}); err == nil {
+				t.Fatal("the turn was to fail")
+			}
+			client.fail = false
+			cp, err := checkpoint.LatestWhere(root, func(cp *checkpoint.Checkpoint) bool { return sessionOf(cp) == start.SessionID })
+			if err != nil {
+				t.Fatal(err)
+			}
+			cp.History = nil
+			if err := checkpoint.Save(root, cp); err != nil {
+				t.Fatal(err)
+			}
+			if tc.between != "" {
+				if err := send(SessionMessageParams{Content: tc.between}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sess, err := c.sessions.GetOrLoad(root, start.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.note {
+				sess.AppendHistory([]llm.Message{{Role: llm.RoleUser, Content: pendingNoteOpen + "- a.txt\n</pending_edits>"}})
+			}
+			before := sess.CopyHistory()
+
+			err = send(SessionMessageParams{Resume: cp.RunID})
+			said := func(msgs []llm.Message, text string) (n int) {
+				for _, m := range msgs {
+					n += strings.Count(m.Content, "<user_query>\n"+text)
+				}
+				return n
+			}
+			if tc.refused {
+				if err == nil || !strings.Contains(err.Error(), "nothing to resume") {
+					t.Fatalf("resume says %v, want a refusal with its reason", err)
+				}
+				if got := sess.CopyHistory(); len(got) != len(before) {
+					t.Fatalf("the refused resume changed the session's history: %d messages, had %d", len(got), len(before))
+				}
+				if sess.IsBusy() {
+					t.Fatal("the refused resume left the session busy")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("resume: %v", err)
+			}
+			for _, text := range []string{"which port do we use", "change that port"} {
+				if n := said(client.saw, text); n != 1 {
+					t.Errorf("the model sees %q %d times, want once", text, n)
+				}
+				if n := said(sess.CopyHistory(), text); n != 1 {
+					t.Errorf("the session's history has %q %d times, want once", text, n)
+				}
+			}
+		})
+	}
+}
+
+// firstStepHangs is a model that never answers its first call: its core dies
+// under it before the turn has done a step.
+type firstStepHangs struct{ called chan struct{} }
+
+func (s *firstStepHangs) Plan(context.Context, string) (string, error) { return "{}", nil }
+
+func (s *firstStepHangs) Complete(ctx context.Context, _ llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	close(s.called)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A turn can go on from its message when its core died before the first answer.
+func TestSessionMessage_IsResumableBeforeItsFirstStep(t *testing.T) {
+	root := resumeWorkspace(t)
+	model := &firstStepHangs{called: make(chan struct{})}
+	c, err := New(root, Options{LLMClient: model})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	start, err := c.SessionStart(SessionStartParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = c.SessionMessage(ctx, SessionMessageParams{SessionID: start.SessionID, Content: "change a.txt", Mode: "build"})
+	}()
+	defer func() { cancel(); <-done }()
+	select {
+	case <-model.called:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the model was never asked")
+	}
+	cp, err := checkpoint.LatestWhere(root, func(cp *checkpoint.Checkpoint) bool { return sessionOf(cp) == start.SessionID })
+	if err != nil {
+		t.Fatalf("the turn cannot be resumed: %v", err)
+	}
+	if n := len(cp.History); n == 0 || !strings.Contains(cp.History[0].Content, "change a.txt") {
+		t.Fatalf("its checkpoint has %d messages and not the one that opened it", n)
+	}
+	if cp.Status != checkpoint.StatusRunning {
+		t.Fatalf("status %q, want running", cp.Status)
+	}
+}
+
+// What a failed turn is answered with says whether it can go on.
+func TestSessionMessage_FailureSaysWhetherTheTurnCanGoOn(t *testing.T) {
+	root := resumeWorkspace(t)
+	client := &failingFirstStepLLM{fail: true}
+	c, err := New(root, Options{LLMClient: client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	start, err := c.SessionStart(SessionStartParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewRPCHandler(c)
+	c.initialized = true
+	send := func(p SessionMessageParams) map[string]any {
+		t.Helper()
+		p.SessionID = start.SessionID
+		raw, _ := json.Marshal(p)
+		_, err := h.Handle(context.Background(), "session.message", raw)
+		var re *jsonrpc.RPCError
+		if !errors.As(err, &re) {
+			return nil
+		}
+		data, _ := re.Data.(map[string]any)
+		return data
+	}
+	data := send(SessionMessageParams{Content: "change a.txt", Mode: "build"})
+	if data["can_resume"] != true || !strings.Contains(fmt.Sprint(data["error"]), "insufficient credits") {
+		t.Fatalf("a turn with a checkpoint: %v", data)
+	}
+	// A turn that never began has nothing to go on from, and says nothing of it.
+	if data := send(SessionMessageParams{Resume: "20200101T000000Z-none"}); data["can_resume"] != nil {
+		t.Fatalf("a refused resume: %v", data)
+	}
+	// Its checkpoint cannot be written: a folder stands in its place.
+	dir := filepath.Dir(checkpoint.Path(root, "x"))
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data := send(SessionMessageParams{Content: "again", Mode: "build"}); data["can_resume"] != false {
+		t.Fatalf("a turn without a checkpoint: %v", data)
 	}
 }

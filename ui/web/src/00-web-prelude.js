@@ -188,6 +188,9 @@
           const err = new Error(text);
           // @ts-ignore — kept for callers that branch on the code.
           err.rpcCode = msg.error.code;
+          // What the core's own error carries: {code, data} (protocol.Error).
+          // @ts-ignore
+          err.rpcData = msg.error.data || null;
           p.reject(err);
         } else {
           p.resolve(msg.result);
@@ -244,10 +247,26 @@
     true
   );
 
+  /**
+   * The one door for what is said to the renderer. Only the page itself is
+   * heard (toRenderer posts to its own window): a frame inside it posts to the
+   * same window, and its "ready" is not the host's. Whoever listens to a frame
+   * of its own says so itself (08-replay.js, 50-settings.js).
+   * @param {(event: any) => void} fn
+   * @returns {() => void} stop listening
+   */
+  function onRendererMessage(fn) {
+    const heard = (event) => {
+      if (event.source === window) fn(event);
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener?.("message", heard);
+  }
+
   // Test seam: scripts/tests drives the outbound path by posting a window
   // message, because `host` lives inside this IIFE and nothing outside can
   // reach it. Harmless in a real page — no renderer fragment posts this type.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     if (ev.data && ev.data.type === "__host_dispatch__") {
       host.postMessage(ev.data.payload);
     }

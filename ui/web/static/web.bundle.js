@@ -107,6 +107,7 @@
       "mp.off": "Not connected",
       "mp.connect": "Connect",
       "mp.no_key": "needs a key",
+      "mp.unnamed": "Model server",
       "mp.more": "Also available: {names}",
       "mp.why.http": "error {code}",
       "mp.why.offline": "does not answer",
@@ -147,8 +148,96 @@
       "turn.queued": " · {n} queued",
       "turn.tasks_done": "✓ Tasks done",
 
+      "tool.name.read": "Read",
+      "tool.name.ls": "List",
+      "tool.name.write": "Write",
+      "tool.name.edit": "Edit",
+      "tool.name.grep": "Search",
+      "tool.name.glob": "Find files",
+      "tool.name.symbols": "Symbols",
+      "tool.name.explore": "Explore code",
+      "tool.name.semantic_search": "Search by meaning",
+      "tool.name.repo_map": "Project map",
+      "tool.name.project_check": "Project check",
+      "tool.name.bash": "Command",
+      "tool.name.bash.output": "Command output",
+      "tool.name.bash.kill": "Stop command",
+      "tool.name.fs.delete": "Delete",
+      "tool.name.fs.rename": "Rename",
+      "tool.name.diff.preview": "Diff preview",
+      "tool.name.ast_rename": "Rename symbol",
+      "tool.name.task": "Task",
+      "tool.name.task_spawn": "Task",
+      "tool.name.task_wait": "Wait for tasks",
+      "tool.name.task_cancel": "Cancel task",
+      "tool.name.task_result": "Task result",
+      "tool.name.task_board": "Task board",
+      "tool.name.send_message": "Message to an agent",
+      "tool.name.agent_post": "Note to an agent",
+      "tool.name.contract_freeze": "Freeze contract",
+      "tool.name.todowrite": "Todo list",
+      "tool.name.todoread": "Read todo list",
+      "tool.name.memory_write": "Save to memory",
+      "tool.name.memory_read": "Read memory",
+      "tool.name.memory_search": "Search memory",
+      "tool.name.lesson_promote": "Save lesson",
+      "tool.name.playbook_promote": "Save playbook",
+      "tool.name.update_working_state": "Working notes",
+      "tool.name.question": "Question",
+      "tool.name.skill_invoke": "Skill",
+      "tool.name.plan_exit": "Finish plan",
+      "ask.agreed": "you agreed",
+      "ask.declined": "you declined",
+      "tool.name.plan_enter": "Start plan",
+      "tool.name.mode_switch": "Switch mode",
+      "tool.name.runtime_query": "Runtime traces",
+      "tool.name.webfetch": "Web page",
+      "tool.name.websearch": "Web search",
+      "tool.name.git.status": "Git status",
+      "tool.name.git.log": "Git log",
+      "tool.name.git.diff": "Git diff",
+      "tool.name.git.commit": "Git commit",
+      "tool.name.git.branch": "Git branch",
+      "tool.name.git.checkout": "Git checkout",
+      "tool.name.git.push": "Git push",
+      "tool.name.git.worktree.add": "Add worktree",
+      "tool.name.git.worktree.list": "Worktrees",
+      "tool.name.git.worktree.prune": "Prune worktrees",
+      "tool.name.git.worktree.remove": "Remove worktree",
+      "tool.name.gh.pr.list": "Pull requests",
+      "tool.name.gh.pr.view": "Pull request",
+      "tool.name.gh.pr.create": "New pull request",
+      "tool.name.gh.issue.list": "Issues",
+      "tool.name.gh.issue.view": "Issue",
+      "tool.name.lsp.definition": "Definition",
+      "tool.name.lsp.references": "References",
+      "tool.name.lsp.hover": "Symbol info",
+      "tool.name.lsp.diagnostics": "Diagnostics",
+      "tool.name.lsp.rename": "Rename symbol",
+      "tool.name.browser.navigate": "Open page",
+      "tool.name.browser.snapshot": "Page snapshot",
+      "tool.name.browser.screenshot": "Screenshot",
+      "tool.name.browser.click": "Click",
+      "tool.name.browser.type": "Type text",
+      "tool.name.browser.fill": "Fill field",
+      "tool.name.browser.select": "Select option",
+      "tool.name.browser.wait": "Wait for page",
+      "tool.name.browser.eval": "Run in page",
+      "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
+      "tool.refused": "you refused",
       "tool.skipped": "skipped",
+      "tool.stopped": "stopped",
+      "question.words_kept": "The question was withdrawn. The answer you had begun is in the message field.",
+      "tool.body.stopped": "Stopped before it gave a result",
+      "time.ms": "{n}ms",
+      "todos.none": "the list is empty",
+      "todos.count.one": "{n} to-do",
+      "todos.count.other": "{n} to-dos",
+      "todos.done": "{n} done",
+      "tool.cmd.code": "exit {n}",
+      "tool.cmd.truncated": "output cut off",
+      "tool.cmd.empty": "The command printed nothing",
       "tool.body.lines": "{n} lines",
       "tool.body.copy": "Copy",
       "tool.body.copied": "Copied",
@@ -164,8 +253,8 @@
       "diff.unfold": "Show {n} more",
       "diff.fold": "Collapse",
       "diff.open_file": "Open file (Shift+click: side-by-side diff)",
-      "diff.keep": "Keep",
-      "diff.drop": "Drop",
+      "diff.keep": "Apply",
+      "diff.drop": "Discard",
       "diff.keep_title": "Apply just this file (a)",
       "diff.drop_title": "Reject just this file (x)",
 
@@ -173,6 +262,7 @@
       "conn.reconnecting": "Reconnecting…",
       "conn.reconnecting_n": "Reconnecting… ({n})",
       "conn.lost": "lost the connection to the core — reload the page to try again",
+      "conn.last_unopened": "The last chat could not be opened, so this is a new one: {detail}",
       "conn.reopen_failed": "Reconnected, but this chat could not be read back: {detail}",
 
       "notice.turn_interrupted":
@@ -213,7 +303,6 @@
       "studio.monitor": "Terminal",
       "studio.fileSearch": "Search files",
       "studio.tabs": "Open tabs",
-      "desk.git": "Git changes",
       "desk.quality": "Project quality",
       "desk.restart": "Restart shell",
       "desk.rights": "with your rights",
@@ -227,8 +316,8 @@
       "panel.add": "Open a view",
       "panel.close_tab": "Close tab: {name}",
       "panel.width": "Panel width",
-      "panel.fold": "Hide the panel (Ctrl + J)",
-      "panel.show": "Show the panel (Ctrl + J)",
+      "panel.fold": "Hide the panel",
+      "panel.show": "Show the panel",
       "panel.max": "Widen over the chat",
       "panel.unmax": "Back to the usual width",
       "panel.failed": "This view could not open.",
@@ -242,15 +331,8 @@
       "desk.working": "Working tree",
       "desk.staged": "Staged",
       "desk.untracked": "Untracked",
-      "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
-      "desk.checked": "Criteria checked",
-      "desk.problems": "Problems",
-      "desk.hints": "Suggestions",
-      "desk.all": "All criteria",
       "desk.trace": "Open the log",
-      "desk.empty": "No active findings",
-      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -298,6 +380,10 @@
       "subagents.tok.out": "out",
       "subagents.tok.short": "{n} tok",
       "subagents.waiting": "{n} waiting",
+      "subagents.waits_for": "waits for: {who}",
+      "subagents.wait.depends": "It starts once what it builds on is ready.",
+      "subagents.wait.files": "They change the same files: one after another.",
+      "subagents.wait.slot": "As many subagents as the settings allow are working already.",
       "subagents.layout": "Graph layout",
       "subagents.layout.rays": "Rays",
       "subagents.layout.tree": "Tree",
@@ -343,6 +429,9 @@
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
       "subagents.status.incomplete": "unfinished",
+      "subagents.status.stopped": "stopped",
+      "subagents.stopped.one": "{n} stopped",
+      "subagents.stopped.other": "{n} stopped",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -433,7 +522,7 @@
       "browser.zoom_in": "Zoom in",
       "browser.zoom_out": "Zoom out",
       "browser.engine": "Search with",
-      "browser.app": "Open links in",
+      "browser.app": "Outside browser",
       "browser.app_default": "The system's browser",
       "browser.clear_cookies": "Clear cookies",
       "browser.clear_cache": "Clear cache",
@@ -441,6 +530,72 @@
       "browser.cleared": "Cleared",
       "browser.picking": "Click an element in the browser panel. Escape cancels.",
       "browser.picked": "Picked {tag} from {url} — attached as {name}",
+
+      // The browser's settings page
+      "brs.title": "Browser",
+      "brs.not_started": "The browser did not take the settings, so clearing, downloads and Global Privacy Control are not shown: {detail}",
+      "brs.agent": "The agent may use the browser",
+      "brs.agent_hint": "A new chat, and a window that has just been opened, start with looking at pages of the built-in browser allowed. Acting on a page and running code are allowed apart, in the chat's access menu.",
+      "brs.main": "General",
+      "brs.open": "Where links open",
+      "brs.open_hint": "Links from chats and from settings",
+      "brs.local": "Where local addresses open",
+      "brs.local_hint": "localhost, 127.0.0.1 and ::1: sites that run on this computer",
+      "brs.place.panel": "Built-in browser",
+      "brs.place.system": "System browser",
+      "brs.place.gone": "{name} (not installed)",
+      "brs.engine": "Search engine",
+      "brs.engine_hint": "Looks up what is typed in the address bar and is not an address",
+      "brs.full": "Show the full address",
+      "brs.full_hint": "Off: the bar shows the site and the beginning of the path, and the whole address when you click it. http:// is always shown.",
+      "brs.gpc": "Global Privacy Control",
+      "brs.gpc_hint": "Asks sites not to sell or share your data. It is up to a site to comply. Works for pages opened after it is turned on; WebSocket connections and background scripts may go without it.",
+      "brs.data": "Data",
+      "brs.clear": "Browser data",
+      "brs.clear_hint": "What the built-in browser has kept on this computer. The application's settings and other browsers are not touched.",
+      "brs.clear.open": "Clear…",
+      "brs.clear.what": "What to clear",
+      "brs.clear.since": "For how long back",
+      "brs.clear.go": "Clear",
+      "brs.clear.sure": "Clear {what} ({since})?",
+      "brs.clear.signins": "You will be signed out of sites.",
+      "brs.clearing": "Clearing…",
+      "brs.cleared": "Cleared",
+      "brs.not_cleared": "Could not clear: {detail}",
+      "brs.kind.history": "Browsing history",
+      "brs.kind.history_hint": "The pages you opened, and the address bar's suggestions from them",
+      "brs.kind.site": "Cookies and site data",
+      "brs.kind.site_hint": "Your sign-ins on sites will be lost",
+      "brs.kind.cache": "Cached files",
+      "brs.kind.cache_hint": "Pages may load slower the first time",
+      "brs.kind.downloads": "List of downloads",
+      "brs.kind.downloads_hint": "The files themselves stay",
+      "brs.back.1": "Last hour",
+      "brs.back.24": "Last 24 hours",
+      "brs.back.168": "Last 7 days",
+      "brs.back.720": "Last 30 days",
+      "brs.back.0": "All time",
+      "brs.history": "Browsing history",
+      "brs.history_hint": "The last pages opened in the built-in browser",
+      "brs.history.show": "Show",
+      "brs.history.hide": "Hide",
+      "brs.history.find": "Search history",
+      "brs.history.none": "No pages yet",
+      "brs.history.forget": "Remove {url} from history",
+      "brs.history.clear": "Clear history",
+      "brs.history.sure": "Clear all of the history?",
+      "brs.downloads": "Downloads",
+      "brs.folder": "Download folder",
+      "brs.folder.system": "The system's downloads folder",
+      "brs.folder.change": "Change",
+      "brs.folder.reset": "Use the system's",
+      "brs.folder.bad": "This folder cannot be used, files go to the system's one. {detail}",
+      "brs.ask": "Ask where to save each file",
+      "brs.ask_hint": "Downloaded files are never opened by themselves",
+      "brs.away": "The built-in browser is a part of the Orchestra application. This page is open in an ordinary browser, so these are set up in the application:",
+      "brs.unread": "The history could not be read, so nothing was changed. Try again.",
+      "brs.refused": "This cannot be set here",
+
       "composer.send": "Send",
       "composer.orchestra_title": "Orchestra roles & tiers",
       "cost.aria": "Spend and balance",
@@ -466,8 +621,33 @@
       "code.open_file": "Open file",
       "reason.brief": "Thought briefly",
       "reason.for": "Thought for {n}s",
-      "trace.calls.one": "{n} tool call",
-      "trace.calls.other": "{n} tool calls",
+      "feed.read.one": "read {n} file",
+      "feed.read.other": "read {n} files",
+      "feed.changed.one": "changed {n}",
+      "feed.changed.other": "changed {n}",
+      "feed.changed_files.one": "changed {n} file",
+      "feed.changed_files.other": "changed {n} files",
+      "feed.deleted.one": "deleted {n} file",
+      "feed.deleted.other": "deleted {n} files",
+      "feed.run.one": "ran {n} command",
+      "feed.run.other": "ran {n} commands",
+      "feed.search.one": "searched {n} time",
+      "feed.search.other": "searched {n} times",
+      "feed.helpers.one": "started {n} helper",
+      "feed.helpers.other": "started {n} helpers",
+      "feed.more.one": "{n} more action",
+      "feed.more.other": "{n} more actions",
+      "feed.actions.one": "{n} action",
+      "feed.actions.other": "{n} actions",
+      "feed.failed.one": "{n} failed",
+      "feed.failed.other": "{n} failed",
+      "feed.skipped.one": "{n} not run",
+      "feed.skipped.other": "{n} not run",
+      "feed.stopped.other": "{n} stopped",
+      "feed.latest": "To the latest",
+      "tool.running": "running",
+      "tool.waits": "waits for your yes",
+      "tool.waits_answer": "waits for your answer",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -589,6 +769,63 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "stage.aria": "What the chat is doing",
+      "stage.plan": "Plan",
+      "stage.work": "Work",
+      "stage.edits": "Edits",
+      "stage.allow_command": "Allow this command?",
+      "stage.what_runs": "What will run",
+      "stage.helper_asks": "A helper asks: {name}",
+      "stage.key_title": "Go to the question",
+      "stage.key_hint": "{keys} leads to it.",
+      "stage.more_wait": "{n} more waiting",
+      "stage.x_of_y": "{x} of {y}",
+      "stage.answer": "Answer",
+      "stage.own_answer": "Your own answer",
+      "stage.your_answer": "Your answer",
+      "stage.plan_ready": "The plan is ready.",
+      "stage.plan_note": "The agent starts changing files only after your word.",
+      "stage.mend": "Correct",
+      "stage.start": "Start",
+      "stage.plan_what": "What to change in the plan",
+      "stage.show_steps": "Show the tasks",
+      "stage.hide_steps": "Hide the tasks",
+      "stage.step.done": "done",
+      "stage.step.now": "now",
+      "stage.step.next": "ahead",
+      "stage.helpers.one": "{n} helper",
+      "stage.helpers.other": "{n} helpers",
+      "stage.seconds": "{n}s",
+      "stage.minutes": "{m}m {s}s",
+      "stage.say_work": "The agent is working.",
+      "stage.say_edits": "The edits wait for your decision.",
+      "stage.details": "Details",
+      "stage.continue": "Continue",
+      "stage.to_edits": "To the edits",
+      "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.try_again": "It could not go on just now. Try again.",
+      "stage.write_to_go_on": "Send a message to go on.",
+      "stage.wait_other": "Another chat is working. This one can go on after it.",
+      "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
+      "stage.halt.other": "The turn broke off.",
+      "stage.halt.no_resume": "This turn cannot be continued.",
+      "stage.halt.unreadable": "The model's answer could not be read, try after try.",
+      "stage.halt.key": "The provider did not accept the key.",
+      "stage.halt.balance": "The provider's account has run out of funds.",
+      "stage.halt.limit": "The provider asks to wait: too many requests.",
+      "stage.halt.window": "The conversation no longer fits the model's window.",
+      "stage.halt.timeout": "The model took too long to answer.",
+      "stage.halt.no_server": "There is no connection to the model's server.",
+      "stage.changed.one": "{n} file changed",
+      "stage.changed.other": "{n} files changed",
+      "stage.files": "Changed files",
+      "stage.discard_all": "Discard all the edits? They cannot be brought back.",
+      "stage.keep_edits": "Keep them",
+      "stage.apply_rest": "Apply the rest",
+      "stage.refused": "Not applied, changed on the disk since: {files}.",
+      "stage.others_wait": "The other edits still wait.",
+      "turn.resumed": "The turn goes on from where it stopped.",
+      "turn.broken_off": "The turn broke off",
       "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
@@ -612,7 +849,6 @@
       "menu.waiting": "Waiting for you",
       "menu.pinned": "Pinned",
       "menu.projects": "Projects",
-      "menu.found": "Found",
       "menu.st_waiting": "waiting",
       "menu.st_running": "running",
       "menu.st_interrupted": "interrupted",
@@ -652,11 +888,8 @@
       "menu.link_not_copied": "Could not copy the link",
       "menu.link_no_project": "The project of that link is not in your list",
       "menu.link_no_chat": "The chat of that link is not there",
-      "menu.search_aria": "Search the chats, or paste a chat link",
       "menu.search": "Search",
       "menu.head_rename": "{name}. Rename (F2)",
-      "menu.searching": "Searching…",
-      "menu.search_failed": "Could not search the text of every chat.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "waiting: {n}",
       "menu.held_elsewhere": "in another window",
@@ -674,9 +907,8 @@
       "account.all_settings": "All settings",
       "rail.close_settings": "Close settings",
       "rail.width": "Menu width",
-      "rail.show": "Show the menu (Ctrl + B)",
-      "rail.fold": "Fold the menu (Ctrl + B)",
-      "rail.search_chats": "Search chats",
+      "rail.show": "Show the menu",
+      "rail.fold": "Fold the menu",
       "rail.add_workspace": "Add a workspace folder",
       "files.title": "Files",
       "files.open": "Open file",
@@ -684,16 +916,84 @@
       "files.empty": "No files found",
       "files.more": "Showing the first 25,000 files",
       "files.next": "Show more",
-      "files.partial": "Preview limited to 256 KiB",
-      "files.binary": "Only text files can be previewed",
+      "files.partial": "Only the first 256 KiB are shown",
+      "files.binary": "This is a binary file: there is no text in it to show",
       "files.attach": "Attach to chat",
       "files.reload": "Refresh",
       "files.home": "What shall we work on?",
       "files.graph": "Explore graph",
       "files.wait": "Loading…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Waiting for your decision",
+      "cg.not_on_disk.one": "{n} file, not on the disk yet",
+      "cg.not_on_disk.other": "{n} files, not on the disk yet",
+      "cg.on_disk": "Already on the disk",
+      "cg.files.one": "{n} file",
+      "cg.files.other": "{n} files",
+      "cg.badge.one": "{n} file waits for your decision",
+      "cg.badge.other": "{n} files wait for your decision",
+      "cg.said_add.one": "{n} line added",
+      "cg.said_add.other": "{n} lines added",
+      "cg.said_del.one": "{n} line removed",
+      "cg.said_del.other": "{n} lines removed",
+      "cg.kind.changed": "changed",
+      "cg.kind.new": "new",
+      "cg.kind.deleted": "deleted",
+      "cg.kind.renamed": "renamed",
+      "cg.kind.copied": "copied",
+      "cg.kind.type": "type changed",
+      "cg.kind.conflict": "conflict",
+      "cg.kind.folder": "new folder",
+      "cg.kind.refused": "changed on the disk",
+      "cg.was": "Was {path}",
+      "cg.branch": "Branch {name}",
+      "cg.no_branch": "No branch",
+      "cg.open_all": "Unfold all",
+      "cg.fold_all": "Fold all",
+      "cg.open_file": "Open the whole file",
+      "cg.diff_of": "Changes in {file}",
+      "cg.fold.one": "{n} unchanged line",
+      "cg.fold.other": "{n} unchanged lines",
+      "cg.fold_tail": "The rest of the file, unchanged",
+      "cg.more_lines.one": "Show more, {n} line left",
+      "cg.more_lines.other": "Show more, {n} lines left",
+      "cg.show_lines.one": "Show {n} line",
+      "cg.show_lines.other": "Show {n} lines",
+      "cg.show_diff": "Show the changes",
+      "cg.more_rows": "Show more, {n} left",
+      "cg.more_files": "Show more, files left: {n}",
+      "cg.no_newline": "no line break at the end",
+      "cg.line_ends": "Only the line endings differ.",
+      "cg.binary": "A binary file: it has no lines to compare.",
+      "cg.cut": "The file is long: only the changes in its beginning are shown.",
+      "cg.cut_same": "The file is long, and there are no changes in the beginning of it that could be compared.",
+      "cg.mode": "File permissions: were {from}, now {to}.",
+      "cg.mode_only": "Only the file's permissions change.",
+      "cg.empty_file": "The file is empty.",
+      "cg.emptied": "The file will be left empty.",
+      "cg.only_name": "Only the name has changed.",
+      "cg.not_compared": "This file cannot be compared with the earlier one here.",
+      "cg.same_lines": "Git marks the file as changed, but its lines are the same.",
+      "cg.fold_gone": "The file has changed since. Refresh the list to unfold these lines.",
+      "cg.fold_long": "The file is too long to unfold the unchanged lines here.",
+      "cg.no_git": "This project is not in Git, so what has been written to the disk is not listed here.",
+      "cg.clean": "Everything on the disk is committed.",
+      "cg.partial": "Too many files: only the first of them are shown.",
+      "cg.none": "No changes",
+      "cg.none_more": "When the agent changes files, they appear here.",
+      "cg.tree": "File tree",
+      "cg.waits": "waits",
+      "cg.waits_said": "an edit waits for your decision",
+      "cg.which": "Which text to show",
+      "cg.with_edit": "With the edit",
+      "cg.disk": "On the disk",
+      "cg.shown_edit": "Shown with the edit that waits for your decision",
+      "cg.shown_disk": "Shown as it is on the disk, without the edit",
+      "cg.shown_disk_only": "An edit of this file waits for your decision. Shown as it is on the disk",
+      "cg.shown_new": "The file is not on the disk yet: this is the edit that waits for your decision",
+      "cg.unreadable": "The file could not be read.",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
-      "rail.no_match": "No chat mentions “{q}”",
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.close_project": "Close project",
@@ -757,7 +1057,6 @@
       "web.attempt_n": "attempt {n}",
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
-      "web.waiting_for_answer": "{name} is waiting for your answer",
       "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
@@ -787,12 +1086,12 @@
       "web.trust_revoked": "Trust revoked: the workspace's machine-level settings are no longer in effect.",
       "web.switch_tabs": "Switch chats from the tabs in the title bar.",
       "web.use_model_pill": "Use the model pill in the composer to change model.",
-      "web.search_usage": "/search text — find text across this workspace's chats.",
       "web.no_workflows": "No workflows in this workspace. They live in .orchestra/workflows.",
       "web.workflows_head": "Workflows:",
       "web.no_description": "(no description)",
       "web.stages_n": "{n} stage(s)",
       "web.running_workflow": "Running workflow “{name}”…",
+      "web.run_goes_on": "“{name}” is still running. Wait for its end, or stop it.",
       "web.changes_applied": "Changes applied.",
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
@@ -816,65 +1115,276 @@
         "@file — mention files in composer",
       ].join("\n"),
 
+      "map.title": "Map of the project",
+      "map.at": "Map of the project: {name}",
+      "map.project": "Project",
+      "map.root": "Project root",
+      "map.where": "Where you are on the map",
+      "map.up": "One level up",
+      "map.fit": "Show the whole map",
+      "map.more": "{n} more",
+      "map.more_in": "Show others that use it, {n} more",
+      "map.more_out": "Show others it uses, {n} more",
+      "map.more_inside": "Show the rest of what is inside, {n} more",
+      "map.more_top": "Show the other top-level folders, {n} more",
+      "map.in": "Used by: {n}",
+      "map.in_none": "Used by: none found",
+      "map.out": "Uses: {n}",
+      "map.out_none": "Uses: none found",
+      "map.both": "use each other",
+      "map.both_n": "Use each other: {n}",
+      "map.press": "Press a circle to go inside",
+      "map.hidden": "not shown: {folders} folders, {files} files (go into a folder)",
+      "map.truncated": "There are more files than the core lists",
+      "map.stale": "Could not refresh, this is the last map: {detail}",
+      "map.refreshing": "refreshing",
+      "map.web_part": "links drawn: {n} of {of}, the strongest",
+      "map.lines_n": "lines: {n}",
+      "map.bytes_n": "bytes: {n}",
+      "map.links_n": "used by: {in} · uses: {out}",
+      "map.outside": "not in the code index",
+      "map.indexing": "Reading the project's code for the map. The first time this can take a minute; the map will appear by itself.",
+      "map.not_indexed": "The project's code has not been indexed yet. Press “Refresh” above to build the map.",
+      "map.empty": "There are no files in this project yet. Add some, or ask for them in the chat, and the map will appear.",
+      "map.unnamed": "unnamed",
+      "map.symbol_stale": "The file has changed since it was read, so this text cannot be shown. Press “Refresh” above.",
+      "map.symbol_no_text": "The core sent no text for this. Open the file to read it.",
+      "map.symbol_part": "The first {n} of {of} lines",
+      "map.kind.func": "function",
+      "map.kind.method": "method",
+      "map.kind.struct": "struct",
+      "map.kind.interface": "interface",
+      "map.kind.type": "type",
+      "map.kind.test": "test",
+      "map.kind.const": "constant",
+      "map.kind.var": "variable",
+      "map.kind.element": "element",
+      "map.kind.style": "style",
+      "map.kind.package": "package",
+      "map.kind.class": "class",
+      "map.kind.enum": "enumeration",
+      "map.mark.seen": "seen",
+      "map.mark.read": "being read",
+      "map.mark.near": "affected by the edit",
+      "map.mark.run": "a command runs here",
+      "map.mark.edit": "edited",
+      "map.mark.finding": "a problem is here",
+      // ---- under the map
+      "map.mark.found": "found by the search",
+      "mu.tabs": "What to show about this place",
+      "mu.tab.state": "State",
+      "mu.tab.problems": "Problems",
+      "mu.tab.objects": "Objects",
+      "mu.tab.contents": "Contents",
+      "mu.tab.code": "Code",
+      "shot.reading": "Reading the screenshot",
+      "shot.alt": "Screenshot of the page the agent had open",
+      "shot.open": "Open the screenshot",
+      "shot.missing": "The file of this screenshot is no longer there",
+      "shot.refused": "This screenshot cannot be shown: it is over 10 MB, or no picture",
+      "shot.failed": "The screenshot could not be read: {detail}",
+      "mu.tab.turn": "Turn",
+      "mt.agent": "Agent",
+      "mt.main": "Main",
+      "mt.now": "Now",
+      "mt.goes_on": "the turn is running",
+      "mt.do.read": "reads",
+      "mt.do.edit": "edits",
+      "mt.do.create": "creates",
+      "mt.do.delete": "deletes",
+      "mt.do.run": "runs",
+      "mt.do.search": "searches",
+      "mt.do.other": "works:",
+      "mt.thinks": "thinks",
+      "mt.asks": "waits for your answer",
+      "mt.done": "done",
+      "mt.failed": "did not finish",
+      "mt.step_failed": "failed",
+      "mt.over": "The turn is over",
+      "mt.cut": "The turn was broken off",
+      "mt.not_on_map": "not on the map",
+      "mt.play": "Play the turn",
+      "mt.pause": "Pause",
+      "mt.to_agent": "Show the agent",
+      "mt.to_now": "Back to now",
+      "mt.sec": "{n} s",
+      "mt.min": "{m} min {s} s",
+      "mt.of": "{t} of {all}",
+      "mt.slider": "Moment of the turn",
+      "mt.look.think": "thinks",
+      "mt.look.read": "reads, searches",
+      "mt.look.run": "runs a command",
+      "mt.look.edit": "edits",
+      "mt.look.bad": "failed",
+      "mt.on_map": "On the map:",
+      "mt.edited": "Edited",
+      "mt.reaches": "Folders that use what was edited",
+      "mt.read": "Read",
+      "mt.reading": "Reading the record of the turn",
+      "mt.log_failed": "The record of the turn could not be read: {detail}",
+      "mt.log_failed_seen": "The record of the turn could not be read ({detail}). Shown is what this window has seen.",
+      "mt.unrecorded": "This chat is older than the record of turns, so there is nothing to show of what was done in it. The next turn will be here.",
+      "mt.unrecorded_seen": "The turns of this chat are not recorded. Shown is what this window has seen.",
+      "mt.empty": "The record of this chat is empty. That is so for a copy of a chat until its first turn.",
+      "mt.unreadable": "Lines of the record that could not be read: {n}. The rest is shown.",
+      "mt.no_places": "This record is an old one and does not say where the agent worked, so nothing is marked on the map.",
+      "mt.no_times": "This record has no times. The steps stand in their order, all of one length.",
+      "mt.only_said": "The agent touched no files in this turn.",
+      "mt.broken_off": "The turn was broken off: its record has no end.",
+      "mt.shortened": "Long waits are played faster than they were.",
+      "mu.split": "Height of what is under the map",
+      "mu.find": "Folder, file, function",
+      "mu.find_label": "Find a folder, a file or a function",
+      "mu.finding": "Looking for functions…",
+      "mu.find_failed": "Functions could not be searched: {detail}",
+      "mu.found_places": "Folders and files",
+      "mu.found_symbols": "Functions and types",
+      "mu.found_none": "Nothing found",
+      "mu.first_n": "first {n}",
+      "mu.checking": "Checking",
+      "mu.stale": "Files have changed since the check",
+      "mu.decided": "Your decision was saved after the check",
+      "mu.last_at": "Last checked {time}",
+      "mu.total": "Overall mark {n} out of 10",
+      "mu.of_ten": "out of 10",
+      "mu.no_mark": "no mark",
+      "mu.checked": "checked {n} of {of}",
+      "mu.partial": "checked in part",
+      "mu.short.without_tests": "without tests: {n}",
+      "mu.short.without_docs": "without a description: {n}",
+      "mu.clean": "nothing wrong found",
+      "mu.weakest": "weakest: {a} and {b}",
+      "mu.weakest_one": "weakest: {a}",
+      "mu.of_them": ", {hints} among them",
+      "mu.found_n": "Found: {n}",
+      "mu.no_core": "no connection to the core",
+      "mu.lines_at": "lines {from}–{to}",
+      "mu.ask.works": "Does it work",
+      "mu.ask.change": "Is it easy to change",
+      "mu.ask.order": "Is there order around it",
+      "mu.ask.other": "Also",
+      "mu.cat.build": "Build",
+      "mu.cat.tests": "Tests",
+      "mu.cat.security": "Security",
+      "mu.cat.arch": "Architecture",
+      "mu.cat.clean": "Clean code",
+      "mu.cat.fragile": "Stability",
+      "mu.cat.deps": "Dependencies",
+      "mu.cat.docs": "Description",
+      "mu.shape.library": "Library",
+      "mu.shape.monolith": "Monolith",
+      "mu.shape.modular_monolith": "Modular monolith",
+      "mu.shape.several_programs": "Several programs in one project",
+      "mu.shape.layered": "in layers",
+      "mu.why.cycles": "Circles of dependencies: {n}. Parts of a circle cannot be changed one at a time.",
+      "mu.why.layer_breaks": "Links against the order of layers: {n}.",
+      "mu.why.hubs": "Places everything goes through: {n}. A change in one reaches many others.",
+      "mu.why.heavy": "Functions that are too complex: {n}. They are long and have many branches.",
+      "mu.why.clones": "Repeated pieces of code: {n}.",
+      "mu.why.without_tests": "Packages without tests: {n} of {of}.",
+      "mu.why.without_docs": "Packages without a description: {n} of {of}. To learn what they are for, one has to read the code.",
+      "mu.why.unnamed": "The check does not name them yet, so they are not marked on the map.",
+      "mu.why.nothing": "Nothing wrong was found in what was checked.",
+      "mu.raise.arch": "The mark rises when circles are broken and links follow the order of layers.",
+      "mu.raise.clean": "The mark rises when these functions are made simpler or split.",
+      "mu.raise.tests": "The mark rises when these packages get tests.",
+      "mu.raise.docs": "The mark rises when each of them gets a comment before the word package.",
+      "mu.part.arch": "Checked in part: not all links between files could be read.",
+      "mu.part.clean": "Checked in part: repeated code is not looked for yet.",
+      "mu.part.tests": "Checked in part: the tests themselves were not run.",
+      "mu.part.docs": "Checked in part: some files could not be read.",
+      "mu.part.build": "Checked in part.",
+      "mu.part.security": "Checked in part.",
+      "mu.part.fragile": "Checked in part.",
+      "mu.part.deps": "Checked in part.",
+      "mu.part.other": "Checked in part.",
+      "mu.why_not.build": "This version does not run the build, so nothing can be said about it.",
+      "mu.why_not.security": "This version does not look for vulnerabilities and secrets.",
+      "mu.why_not.fragile": "This version does not look at how often files are repaired.",
+      "mu.why_not.deps": "This version does not look at the versions of libraries.",
+      "mu.why_not.tests": "Only Go projects are checked for this so far, and there is too little Go here.",
+      "mu.why_not.docs": "Only Go projects are checked for this so far, and there is too little Go here.",
+      "mu.why_not.arch": "Too few links between files could be read to judge.",
+      "mu.why_not.clean": "There is no code here in a language whose complexity is counted.",
+      "mu.why_not.other": "It was not checked.",
+      "mu.show_problems": "Show the problems",
+      "mu.size": "Size",
+      "mu.with_code": ", {n} of them with code",
+      "mu.more": "More",
+      "mu.gone": "Gone since last time",
+      "mu.bytes": "bytes",
+      "mu.wired_more": "Wired to, further",
+      "mu.outside": "This file is not in the code index: the project's check does not look at it.",
+      "mu.problems_here": "Problems here",
+      "mu.all_n": "All {n}",
+      "mu.all": "All",
+      "mu.filter": "Which problems to show",
+      "mu.none": "No problems found here in what was checked",
+      "mu.none_unchecked": "This was not checked",
+      "mu.new": "new",
+      "mu.other_page": "on another page of the map",
+      "mu.problem": "problem",
+      "mu.cancel": "Cancel",
+      "mu.accept_failed": "Not saved: {detail}",
+      "mu.cut": "Break {from} → {to} at",
+      "mu.find.cycle": "Circle of dependencies, parts: {n}",
+      "mu.find.layer_break": "Against the order of layers",
+      "mu.find.hub": "Everything goes through it · used by: {in}, uses: {out}",
+      "mu.find.heavy": "Complex function · {lines}, complexity {n}",
+      "mu.heavy": "complex",
+      "mu.open_file": "Open in Files",
+      "mu.inside": "Inside",
+      "mu.inside_n": "{n}, lines on the right",
+      "mu.fold": "Fold {name}",
+      "mu.unfold": "Unfold {name}",
+      "mu.empty_folder": "There are no files here",
+      "mu.large": "The file is over 2 MB. The core does not read files this large, so its text is not shown here.",
+      "mu.binary": "This is not a text file, there is nothing to read in it",
+      "mu.problems.one": "{n} problem",
+      "mu.problems.other": "{n} problems",
+      "mu.hints.one": "{n} suggestion",
+      "mu.hints.other": "{n} suggestions",
+      "mu.files.one": "{n} file",
+      "mu.files.other": "{n} files",
+      "mu.lines.one": "{n} line",
+      "mu.lines.other": "{n} lines",
+      "mu.folders.one": "{n} folder with code",
+      "mu.folders.other": "{n} folders with code",
+      "mu.links.one": "{n} link between files",
+      "mu.links.other": "{n} links between files",
+      "mu.symbols.one": "{n} function or type",
+      "mu.symbols.other": "{n} functions and types",
+      "mu.programs.one": "{n} program",
+      "mu.programs.other": "{n} programs",
+      "mu.modules.one": "{n} Go module",
+      "mu.modules.other": "{n} Go modules",
       "graph.depth_less": "One level of nesting less",
       "graph.depth_more": "One level of nesting more",
       "graph.files": "Files",
       "graph.files_title": "Draw the files, not only the folders",
-      "graph.links": "Links",
-      "graph.links_title": "Draw the calls between files",
-      "graph.fit": "Fit",
-      "graph.fit_title": "Fit the whole graph in view",
       "graph.refresh": "Refresh",
       "graph.refresh_title": "Read the graph again",
-      "graph.levels": "levels {n}/{max}",
-      "graph.levels_title": "How many levels of nesting the rings go out to",
-      "graph.files_on_title": "Draw folders only, with the calls between them summed up",
-      "graph.files_off_title": "Draw every file, not only the folders",
-      "graph.links_on_title": "Leave out the calls between files, keeping the nesting",
-      "graph.links_off_title": "Draw the calls between files again",
-      "graph.stats_links": "{folders} folders · {files} files · {n} links",
-      "graph.stats_heaviest":
-        "{folders} folders · {files} files · the {drawn} heaviest of {total} links",
+      "graph.levels": "Levels {n} of {max}",
+      "graph.levels_title": "How many levels of folders are shown",
       "graph.reading": "Reading the project graph…",
-      "graph.read_failed": "Could not read the graph: {detail}",
-      "graph.workspace_root": "(workspace root)",
+      "graph.read_failed": "Could not read the map: {detail}. Press “Refresh” above to try again.",
       "graph.row.file": "file",
-      "graph.row.workspace": "workspace",
       "graph.row.folder": "folder",
-      "graph.row.folded_in": "folded in",
-      "graph.row.links": "links",
       "graph.row.out_in": "{out} out · {in} in",
-      "graph.symbols_n": "{n} symbols",
       "graph.files_n": "{n} files",
-      "graph.files_deeper": "{n} files deeper",
-      "graph.check.title": "Project state",
-      "graph.check.button_title": "Check the project: what is wrong with it, by criterion",
-      "graph.check.busy": "Checking the project…",
       "graph.check.failed": "The check did not finish: {detail}",
       "graph.check.no_graph": "There is no code graph to check yet. Settings → Index & Graph → Rebuild graph.",
       "graph.check.at": "Checked {time}",
       "graph.check.first": "This is the first check: later ones are compared with it.",
       "graph.check.again": "Check again",
-      "graph.check.group.new": "New · {n}",
-      "graph.check.group.known": "Known · {n}",
       "graph.check.group.accepted": "Meant to be so · {n}",
-      "graph.check.group.fixed": "Gone · {n}",
       "graph.check.more": "{n} more",
       "graph.check.coverage": "Imports traced",
       "graph.check.unread": "Imports are not read for: {langs}",
-      "graph.check.criterion.build": "Build and types",
-      "graph.check.criterion.tests": "Tests",
-      "graph.check.criterion.arch": "Architecture",
-      "graph.check.criterion.logic": "Logic",
-      "graph.check.criterion.clones": "Duplicates",
-      "graph.check.criterion.security": "Security",
-      "graph.check.criterion.fragile": "Fragile places",
       "graph.check.state.good": "good",
       "graph.check.state.problems": "there are problems",
       "graph.check.state.hints": "there are hints",
       "graph.check.state.unchecked": "not checked",
-      "graph.check.problems_n": "problems: {n}",
-      "graph.check.hints_n": "hints: {n}",
       "graph.check.new_n": "new: {n}",
       "graph.check.kind.cycle": "Circle of dependencies, parts: {n} ({name})",
       "graph.check.kind.layer_break": "Against the order of layers: {name}",
@@ -891,17 +1401,11 @@
       "graph.section.indexed": "What is indexed",
       "graph.section.file_types": "File types",
       "graph.section.most_connected": "Most connected",
-      "graph.section.selection": "Selection",
-      "graph.section.file": "File",
-      "graph.section.folder": "Folder",
       "graph.section.wired_to": "Wired to",
-      "graph.section.inside": "Inside this file",
       "graph.link.styled_by": "styled by",
       "graph.link.styles": "styles",
       "graph.link.uses": "uses",
       "graph.link.used_by": "used by",
-      "graph.ro.files": "files",
-      "graph.ro.folders": "folders",
       "graph.ro.symbols": "symbols",
       "graph.ro.functions": "functions",
       "graph.ro.types": "types",
@@ -914,14 +1418,9 @@
       "graph.ro.levels_n": "{n} levels",
       "graph.ro.missing": " (+{n} missing)",
       "graph.ro.type": "type",
-      "graph.ro.folded_away": "folded away",
       "graph.ro.links_out": "links out",
       "graph.ro.links_in": "links in",
-      "graph.ro.lines": "lines",
-      "graph.select_hint": "Click a node to see what is inside it and what it is wired to.",
       "graph.reading_short": "Reading…",
-      "graph.no_symbols": "No symbols indexed in this file.",
-      "graph.not_indexed": "This file is not in the index.",
 
       // ---- the settings panel -------------------------------------------
       "set.error": "error",
@@ -1208,12 +1707,12 @@
       "set.mcp.kind_remote": "remote",
       "set.mcp.kind_featured": "featured",
       "set.mcp.remote_only": "remote only",
-      "set.mcp.remote_only_title": "Orchestra currently installs stdio MCP servers",
+      "set.mcp.remote_only_title": "This panel cannot add servers by address yet. Use the Orchestra window or .orchestra.yml.",
       "set.mcp.install": "Install",
       "set.mcp.install_env": "Install…",
       "set.mcp.docs": "Docs",
       "set.mcp.remote_not_supported":
-        "This registry entry is remote-only — stdio install not available yet.",
+        "This server is reached by its address, and this panel cannot add such servers yet. Use the Orchestra window or .orchestra.yml.",
       "set.mcp.fill_env": "Fill required env for {name}, then Done.",
       "set.mcp.installing": "Installing {name}…",
       "set.mcp.none_installed": "No MCP servers installed — browse the catalog to add some",
@@ -1259,7 +1758,6 @@
       "st.page.roles": "Roles",
       "st.page.answers": "Model answers",
       "st.page.instructions": "Instructions",
-      "st.page.mcp": "MCP servers",
       "st.page.index": "Index",
       "st.page.trust": "Trust",
       "st.prov.connected": "Connected",
@@ -1287,7 +1785,6 @@
       "st.tools.session": "Session",
       "st.tools.tasks": "Tasks and plan",
       "st.tools.other": "Other",
-      "st.mcp.catalog": "Catalogue",
       "st.mcp.check": "Check",
       "st.mcp.env": "Variables",
       "st.mcp.env_name": "Variable name",
@@ -1295,6 +1792,8 @@
       "st.mcp.env_add": "Add a variable",
       "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_twice": "{name} is given twice. Keep one of them.",
+      "st.mcp.env_hint": "Values are written to .orchestra.yml as typed. For a key write ${NAME}: it is then taken from this computer’s environment variable NAME.",
+      "st.mcp.env_bare": "The value of {name} will be written to .orchestra.yml as it is typed, for anyone who reads the file. Keep a key in an environment variable and write ${NAME} here.",
       "st.mcp.env_remove": "Remove",
       "st.index.graph": "Code graph",
       "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
@@ -1306,6 +1805,215 @@
       "st.trust.grant": "Trust this folder",
       "st.trust.revoke": "Revoke trust",
       "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
+      "st.page.plugins": "Plugins",
+      "st.plug.search": "Search plugins",
+      "st.plug.search_skills": "Search skills",
+      "st.plug.add": "Add",
+      "st.plug.from_list": "From the list",
+      "st.plug.own": "Your own server",
+      "st.plug.own_hint": "Any MCP server: a command that starts it here, or an address where it answers.",
+      "st.plug.own_url": "Instead of a command, for a server that runs elsewhere.",
+      "st.plug.own_missing": "Give a command or an address.",
+      "st.plug.own_save_first": "A server at an address is checked once it is saved.",
+      "st.plug.own_both": "Give a variable with the token or a sign-in in the browser, not both.",
+      "st.plug.bearer": "Variable with the token",
+      "st.plug.oauth": "Sign-in in the browser",
+      "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, the command to sign in is shown.",
+      "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, the command to sign in is shown.",
+      "st.plug.renamed": "A second server will be saved under this name; {name} stays as it is.",
+      "st.plug.renamed_far": "Headers written for it in .orchestra.yml are not taken along.",
+      "st.plug.group.popular": "Popular",
+      "st.plug.group.dev": "Development",
+      "st.plug.group.data": "Databases",
+      "st.plug.group.web": "Browser and web",
+      "st.plug.group.docs": "Documents and notes",
+      "st.plug.group.design": "Design",
+      "st.plug.group.watch": "Monitoring",
+      "st.plug.no_list": "The list of plugins could not be read. Reload the window.",
+      "st.plug.add_named": "Add {name}",
+      "st.plug.add_this": "Add to the project",
+      "st.plug.adding": "Adding…",
+      "st.plug.not_added": "Not added: {detail}",
+      "st.plug.checking": "Checking…",
+      "st.plug.works": "Works",
+      "st.plug.unset": "Variable not set",
+      "st.plug.no_tools": "The tools are shown once the server has been checked.",
+      "st.plug.works_one": "Works, 1 tool",
+      "st.plug.works_n": "Works, {n} tools",
+      "st.plug.off": "Off",
+      "st.plug.broken": "Does not start",
+      "st.plug.actions": "Actions: {name}",
+      "st.plug.edit": "Edit",
+      "st.plug.to_server": "Show in the list",
+      "st.plug.back": "All plugins",
+      "st.plug.by": "Published by {name}",
+      "st.plug.home": "Home page: {host}",
+      "st.plug.can": "What it can do",
+      "st.plug.how": "How it works",
+      "st.plug.will_run": "Will run on this computer:",
+      "st.plug.talks_to": "Will connect to the address:",
+      "st.plug.local_hint": "It runs with your rights, each time the project is opened.",
+      "st.plug.remote_hint": "Nothing is started here. What the model passes to its tools goes to this address.",
+      "st.plug.needs_node": "Needs Node.js. The first start downloads the package.",
+      "st.plug.needs_uv": "Needs uv. The first start downloads the package.",
+      "st.plug.asked": "At any access level of the chat you are asked about each call of its tools. Those the server marks as read-only, or you have allowed yourself, run without a question.",
+      "st.plug.var": "Variable with {name}",
+      "st.plug.var_ph": "NAME_OF_VARIABLE",
+      "st.plug.var_usual": "Use {name}",
+      "st.plug.var_hint": "The key itself stays in an environment variable of this computer; only the variable’s name is written to .orchestra.yml. Set the variable before Orchestra starts.",
+      "st.plug.var_missing": "Name the variable that holds the key.",
+      "st.plug.var_key": "This looks like the key itself. Give the name of the variable that holds it.",
+      "st.plug.var_form": "This is not the name of a variable: it has only Latin letters, digits and _, and does not begin with a digit.",
+      "st.plug.setting_hint": "Written to .orchestra.yml as it is typed.",
+      "st.plug.setting_missing": "Fill this in.",
+      "st.plug.sign_in": "It needs a sign-in in the browser. After adding, run this in the project’s folder, then press Check:",
+      "st.plug.name_missing": "Give the server a name.",
+      "st.plug.name_colon": "A name cannot have a colon.",
+      "st.plug.name_taken": "The name {name} is taken by another server of this project.",
+      "st.plug.taken_hint": "Another server of this project is called {name}; it stays as it is.",
+      "st.plug.untrusted": "This folder is not trusted: its servers do not run, and none can be added.",
+      "st.plug.go_trust": "Open Trust",
+      "st.plug.login_name": "This server needs a sign-in, which is a command, and a terminal would misread the name “{name}”. Save the server under another name: letters, digits, dots, dashes and spaces.",
+      "st.plug.copy": "Copy",
+      "st.plug.copied": "Copied",
+      "st.plug.copy_failed": "Could not copy",
+      "st.plug.why.missing": "The variable {name} is not set. Set it and restart Orchestra.",
+      "st.plug.why.login": "Sign in first: run this in the project’s folder, then press Check.",
+      "st.plug.why.node": "Node.js is not found. Install it from nodejs.org and restart Orchestra.",
+      "st.plug.why.uv": "uv is not found. Install it from docs.astral.sh/uv and restart Orchestra.",
+      "st.plug.why.program": "The program {name} is not found. Install it or correct the command.",
+      "st.plug.why.key": "The key was not accepted. Check the variable’s value and the key’s rights, then restart Orchestra.",
+      "st.plug.why.refused": "The server did not let Orchestra in: it wants a key or a sign-in.",
+      "st.plug.why.network": "There is no answer from the network. Check the connection and press Check.",
+      "st.plug.why.local": "Nothing answers at {url}. Start the program that serves it and press Check.",
+      "st.plug.why.slow": "It did not start in time. The first start may still be downloading the package: wait a little and press Check.",
+      "st.plug.why.silent": "The server did not answer in time. Press Check to try again.",
+      "st.plug.why.other": "The server did not start. This is what it said:",
+
+      // One search over everything, the keys, and what a chat out of sight says.
+      "sr.everything": "Search everything",
+      "sr.find_file": "Find a file",
+      "sr.project_state": "State of the project",
+      "sr.side_menu": "Side menu",
+      "sr.pick_model": "Choose a model",
+      "sr.other_theme": "Switch between light and dark",
+      "sr.found": "What was found",
+      "sr.ask": "Chat, file, function or action",
+      "sr.ask.chats": "Chat name or words from it",
+      "sr.ask.files": "File name or path",
+      "sr.ask.funcs": "Part of a function's name",
+      "sr.ask.actions": "What to do",
+      "sr.group.chats": "Chats",
+      "sr.group.files": "Files",
+      "sr.group.funcs": "Functions",
+      "sr.group.actions": "Actions",
+      "sr.all_again": "Search everywhere",
+      "sr.only_in": "only in “{name}”",
+      "sr.closed_names": "in closed projects, names only",
+      "sr.text_busy": "Searching the text of the chats…",
+      "sr.text_failed": "The text of the chats could not be searched: {names}.",
+      "sr.files_busy": "Reading the list of files…",
+      "sr.files_failed": "The list of files could not be read: {reason}",
+      "sr.files_capped": "Only the first 25,000 files were searched.",
+      "sr.no_map": "There is no map of the code yet. Open the Map and it will be made.",
+      "sr.more": "More",
+      "sr.first": "Showing the first {n}. Type more to narrow it down.",
+      "sr.nothing": "Nothing found for “{q}”",
+      "sr.nothing_yet": "Nothing here yet",
+      "sr.shown": "In the list: {n}.",
+      "keys.none": "No shortcut was pressed.",
+      "keys.clash": "{keys} is taken: “{name}”. Pick another.",
+      "keys.editing": "{keys} is needed for editing text and moving around.",
+      "keys.system": "{keys} belongs to the system.",
+      "keys.browser": "{keys} belongs to the browser and does not reach the page.",
+      "keys.bare": "Add {ctrl} or {alt}: a plain key is for typing.",
+      "nt.permission": "Needs your permission",
+      "nt.question": "Has a question for you",
+      "nt.plan": "The plan waits for your decision",
+      "nt.edits": "Edits wait for your decision",
+      "nt.done": "The turn is over",
+      "nt.failed": "The turn was cut short",
+      "nt.many_ask": "Chats that want you: {n}",
+      "nt.many": "Chats that are done: {n}",
+      "nt.many_failed": "Chats that were cut short: {n}",
+      "nt.close": "Dismiss",
+
+      // The settings of the application itself: general, notices, shortcuts, where a
+      // new chat starts, the archive.
+      "sr.question": "Go to the question",
+      "gen.title": "General",
+      "gen.start": "When a project opens",
+      "gen.start_hint": "Which chat is shown first. A chat opened by its link or picked in the menu is shown all the same.",
+      "gen.start.new": "New chat",
+      "gen.start.last": "Last chat",
+      "gen.field": "Message field",
+      "gen.send": "Key that sends a message",
+      "gen.send_hint": "{keys} starts a new line.",
+      "gen.not_kept": "the app could not keep the setting, the previous one still holds.",
+      "gen.refused": "this cannot be done here.",
+      "ntf.title": "Notices",
+      "ntf.when": "When to tell",
+      "ntf.when_hint": "Only of a chat you are not looking at.",
+      "ntf.ask": "Your answer is needed",
+      "ntf.ask_hint": "A permission, a question, a plan or finished edits.",
+      "ntf.done": "The turn is over",
+      "ntf.done_hint": "Finished, or cut short by an error.",
+      "ntf.out": "Outside the window",
+      "ntf.system": "System notices",
+      "ntf.system_app": "While another window is in front.",
+      "ntf.system_browser": "While another window is in front. The browser will ask for your permission.",
+      "ntf.none": "Notices cannot be shown outside the window here.",
+      "ntf.refused": "The browser refuses notices for this address. Open the site settings beside the address, allow notifications, then turn this on again.",
+      "ntf.unanswered": "the browser got no answer. Turn it on again to be asked once more.",
+      "kbd.title": "Shortcuts",
+      "kbd.hint": "Press a shortcut to change it, then press the new keys. Esc leaves it as it was.",
+      "kbd.group.chat": "Chat",
+      "kbd.group.project": "Project",
+      "kbd.group.window": "Window",
+      "kbd.send": "Send the message",
+      "kbd.line": "New line in the message",
+      "kbd.in_general": "Change in General",
+      "kbd.press": "Press the keys",
+      "kbd.unset": "Not set",
+      "kbd.change": "{name}: {keys}. Change",
+      "kbd.clear": "Remove the shortcut: {name}",
+      "kbd.reset": "Usual shortcut: {name}",
+      "kbd.reset_all": "Restore all",
+      "kbd.reset_all_hint": "The shortcuts as they were before you changed them.",
+      "kbd.reset_all_sure": "Drop your own shortcuts?",
+      "dfl.title": "Default access",
+      "dfl.level": "What the agent does without you in a new chat",
+      "dfl.menu": "As in the access menu",
+      "dfl.menu_hint": "The level last chosen under the message field.",
+      "dfl.auto": "Almost everything itself",
+      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
+      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
+      "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
+      "dfl.about": "What it applies to",
+      "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
+      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
+      "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
+      "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
+      "arc.title": "Archived chats",
+      "arc.find": "Find in the archive",
+      "arc.hint": "Put away from the menu and kept in their projects.",
+      "arc.none": "The archive is empty. A chat gets here from its menu: “Archive”.",
+      "arc.reading": "Reading the chats…",
+      "arc.failed": "The chats could not be read: {reason}",
+      "arc.missing": "the project’s folder is not there.",
+      "arc.partial": "Not all chats have been read.",
+      "arc.retry": "Try again",
+      "arc.rest": "Read the rest",
+      "arc.open": "Open to read: {title}",
+      "arc.back": "Return",
+      "arc.back_of": "Return to the project: {title}",
+      "arc.opening": "Working…",
+      "arc.returned": "“{title}” is back in “{project}”.",
+      "arc.delete_of": "Delete for good: {title}",
+      "arc.sure": "Delete for good? This cannot be undone.",
+      "arc.sure_working": "Its work will be stopped and the chat deleted for good. Delete?",
+      "arc.deleted": "“{title}” is deleted.",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -1386,6 +2094,7 @@
       "mp.off": "Не подключены",
       "mp.connect": "Подключить",
       "mp.no_key": "нужен ключ",
+      "mp.unnamed": "Сервер модели",
       "mp.more": "Можно подключить ещё: {names}",
       "mp.why.http": "ошибка {code}",
       "mp.why.offline": "не отвечает",
@@ -1426,8 +2135,98 @@
       "turn.queued": " · {n} в очереди",
       "turn.tasks_done": "✓ Задачи выполнены",
 
+      "tool.name.read": "Чтение",
+      "tool.name.ls": "Список",
+      "tool.name.write": "Запись",
+      "tool.name.edit": "Правка",
+      "tool.name.grep": "Поиск",
+      "tool.name.glob": "Поиск файлов",
+      "tool.name.symbols": "Символы",
+      "tool.name.explore": "Обзор кода",
+      "tool.name.semantic_search": "Поиск по смыслу",
+      "tool.name.repo_map": "Карта проекта",
+      "tool.name.project_check": "Проверка проекта",
+      "tool.name.bash": "Команда",
+      "tool.name.bash.output": "Вывод команды",
+      "tool.name.bash.kill": "Остановка команды",
+      "tool.name.fs.delete": "Удаление",
+      "tool.name.fs.rename": "Переименование",
+      "tool.name.diff.preview": "Просмотр правки",
+      "tool.name.ast_rename": "Переименование символа",
+      "tool.name.task": "Задача",
+      "tool.name.task_spawn": "Задача",
+      "tool.name.task_wait": "Ожидание задач",
+      "tool.name.task_cancel": "Отмена задачи",
+      "tool.name.task_result": "Итог задачи",
+      "tool.name.task_board": "Доска задач",
+      "tool.name.send_message": "Сообщение агенту",
+      "tool.name.agent_post": "Заметка агенту",
+      "tool.name.contract_freeze": "Фиксация контракта",
+      "tool.name.todowrite": "Список дел",
+      "tool.name.todoread": "Чтение списка дел",
+      "tool.name.memory_write": "Запись в память",
+      "tool.name.memory_read": "Чтение памяти",
+      "tool.name.memory_search": "Поиск в памяти",
+      "tool.name.lesson_promote": "Сохранение урока",
+      "tool.name.playbook_promote": "Сохранение сценария",
+      "tool.name.update_working_state": "Рабочие заметки",
+      "tool.name.question": "Вопрос",
+      "tool.name.skill_invoke": "Навык",
+      "tool.name.plan_exit": "Завершение плана",
+      "ask.agreed": "вы согласились",
+      "ask.declined": "вы отказались",
+      "tool.name.plan_enter": "Начало плана",
+      "tool.name.mode_switch": "Смена режима",
+      "tool.name.runtime_query": "Трассы запуска",
+      "tool.name.webfetch": "Веб-страница",
+      "tool.name.websearch": "Поиск в сети",
+      "tool.name.git.status": "Состояние git",
+      "tool.name.git.log": "История git",
+      "tool.name.git.diff": "Изменения git",
+      "tool.name.git.commit": "Коммит",
+      "tool.name.git.branch": "Ветка git",
+      "tool.name.git.checkout": "Переключение ветки",
+      "tool.name.git.push": "Отправка git",
+      "tool.name.git.worktree.add": "Новое рабочее дерево",
+      "tool.name.git.worktree.list": "Рабочие деревья",
+      "tool.name.git.worktree.prune": "Чистка рабочих деревьев",
+      "tool.name.git.worktree.remove": "Удаление рабочего дерева",
+      "tool.name.gh.pr.list": "Запросы на слияние",
+      "tool.name.gh.pr.view": "Запрос на слияние",
+      "tool.name.gh.pr.create": "Новый запрос на слияние",
+      "tool.name.gh.issue.list": "Задачи GitHub",
+      "tool.name.gh.issue.view": "Задача GitHub",
+      "tool.name.lsp.definition": "Определение",
+      "tool.name.lsp.references": "Ссылки",
+      "tool.name.lsp.hover": "О символе",
+      "tool.name.lsp.diagnostics": "Диагностика",
+      "tool.name.lsp.rename": "Переименование символа",
+      "tool.name.browser.navigate": "Открытие страницы",
+      "tool.name.browser.snapshot": "Снимок страницы",
+      "tool.name.browser.screenshot": "Снимок экрана",
+      "tool.name.browser.click": "Щелчок",
+      "tool.name.browser.type": "Ввод текста",
+      "tool.name.browser.fill": "Заполнение поля",
+      "tool.name.browser.select": "Выбор из списка",
+      "tool.name.browser.wait": "Ожидание страницы",
+      "tool.name.browser.eval": "Код на странице",
+      "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
+      "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
+      "tool.stopped": "остановлено",
+      "question.words_kept": "Вопрос снят. Ваш начатый ответ — в поле сообщения.",
+      "tool.body.stopped": "Вызов остановлен, результата нет",
+      "time.ms": "{n} мс",
+      "todos.none": "список пуст",
+      "todos.count.one": "{n} дело",
+      "todos.count.few": "{n} дела",
+      "todos.count.many": "{n} дел",
+      "todos.count.other": "{n} дела",
+      "todos.done": "сделано {n}",
+      "tool.cmd.code": "код {n}",
+      "tool.cmd.truncated": "вывод обрезан",
+      "tool.cmd.empty": "Команда ничего не вывела",
       "tool.body.lines": "строк: {n}",
       "tool.body.copy": "Копировать",
       "tool.body.copied": "Скопировано",
@@ -1443,7 +2242,7 @@
       "diff.unfold": "Развернуть · ещё {n}",
       "diff.fold": "Свернуть",
       "diff.open_file": "Открыть файл (Shift+клик: дифф в две колонки)",
-      "diff.keep": "Принять",
+      "diff.keep": "Применить",
       "diff.drop": "Отклонить",
       "diff.keep_title": "Применить только этот файл (a)",
       "diff.drop_title": "Отклонить только этот файл (x)",
@@ -1452,6 +2251,7 @@
       "conn.reconnecting": "Переподключаюсь…",
       "conn.reconnecting_n": "Переподключаюсь… ({n})",
       "conn.lost": "связь с ядром потеряна — перезагрузите страницу, чтобы попробовать снова",
+      "conn.last_unopened": "Последний чат открыть не удалось, это новый: {detail}",
       "conn.reopen_failed": "Переподключился, но этот чат не удалось прочитать: {detail}",
 
       "notice.turn_interrupted":
@@ -1492,7 +2292,6 @@
       "studio.monitor": "Терминал",
       "studio.fileSearch": "Поиск по файлам",
       "studio.tabs": "Открытые вкладки",
-      "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
       "desk.restart": "Перезапустить оболочку",
       "desk.rights": "с вашими правами",
@@ -1506,8 +2305,8 @@
       "panel.add": "Открыть вкладку",
       "panel.close_tab": "Закрыть вкладку: {name}",
       "panel.width": "Ширина панели справа",
-      "panel.fold": "Скрыть панель (Ctrl + J)",
-      "panel.show": "Показать панель (Ctrl + J)",
+      "panel.fold": "Скрыть панель",
+      "panel.show": "Показать панель",
       "panel.max": "Развернуть поверх чата",
       "panel.unmax": "Вернуть обычную ширину",
       "panel.failed": "Не удалось открыть вкладку.",
@@ -1521,15 +2320,8 @@
       "desk.working": "Рабочая папка",
       "desk.staged": "В индексе",
       "desk.untracked": "Новые файлы",
-      "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
-      "desk.checked": "Проверено критериев",
-      "desk.problems": "Проблемы",
-      "desk.hints": "Рекомендации",
-      "desk.all": "Все критерии",
       "desk.trace": "Открыть журнал",
-      "desk.empty": "Нет открытых замечаний",
-      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -1577,6 +2369,10 @@
       "subagents.tok.out": "выход",
       "subagents.tok.short": "{n} ток.",
       "subagents.waiting": "ждут: {n}",
+      "subagents.waits_for": "ждёт: {who}",
+      "subagents.wait.depends": "Начнёт, когда будет готово то, на что он опирается.",
+      "subagents.wait.files": "Меняют одни и те же файлы, поэтому работают по очереди.",
+      "subagents.wait.slot": "Уже работает столько помощников, сколько разрешено в настройках.",
       "subagents.layout": "Раскладка графа",
       "subagents.layout.rays": "Лучи",
       "subagents.layout.tree": "Дерево",
@@ -1622,6 +2418,11 @@
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
+      "subagents.status.stopped": "остановлен",
+      "subagents.stopped.one": "{n} остановлен",
+      "subagents.stopped.few": "{n} остановлены",
+      "subagents.stopped.many": "{n} остановлены",
+      "subagents.stopped.other": "{n} остановлены",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} помощник",
       "subagents.count.few": "{n} помощника",
@@ -1714,7 +2515,7 @@
       "browser.zoom_in": "Крупнее",
       "browser.zoom_out": "Мельче",
       "browser.engine": "Искать через",
-      "browser.app": "Открывать ссылки в",
+      "browser.app": "Внешний браузер",
       "browser.app_default": "Браузер системы",
       "browser.clear_cookies": "Очистить cookie",
       "browser.clear_cache": "Очистить кеш",
@@ -1722,6 +2523,72 @@
       "browser.cleared": "Очищено",
       "browser.picking": "Кликните элемент в панели браузера. Escape отменяет.",
       "browser.picked": "Взят {tag} со страницы {url} — вложен как {name}",
+
+      // The browser's settings page
+      "brs.title": "Браузер",
+      "brs.not_started": "Браузер не принял настройки, поэтому очистка, загрузки и Global Privacy Control не показаны: {detail}",
+      "brs.agent": "Агент может пользоваться браузером",
+      "brs.agent_hint": "В новом чате и в только что открытом окне агенту сразу разрешено смотреть страницы встроенного браузера. Действия на странице и выполнение кода разрешаются отдельно, в меню доступа чата.",
+      "brs.main": "Основные",
+      "brs.open": "Где открываются ссылки",
+      "brs.open_hint": "Ссылки из чатов и настроек",
+      "brs.local": "Где открываются локальные адреса",
+      "brs.local_hint": "localhost, 127.0.0.1 и ::1 — сайты, запущенные на этом компьютере",
+      "brs.place.panel": "Встроенный браузер",
+      "brs.place.system": "Браузер системы",
+      "brs.place.gone": "{name} (не установлен)",
+      "brs.engine": "Поисковая система",
+      "brs.engine_hint": "Ищет то, что введено в адресной строке и не похоже на адрес",
+      "brs.full": "Показывать полный адрес",
+      "brs.full_hint": "Если выключить, в строке видны сайт и начало пути, а весь адрес — по щелчку. http:// видно всегда.",
+      "brs.gpc": "Global Privacy Control",
+      "brs.gpc_hint": "Просит сайты не продавать и не передавать ваши данные. Выполнять просьбу или нет, решает сайт. Действует для страниц, открытых после включения; соединения WebSocket и фоновые скрипты могут идти без неё.",
+      "brs.data": "Данные",
+      "brs.clear": "Данные браузера",
+      "brs.clear_hint": "То, что встроенный браузер сохранил на этом компьютере. Настройки приложения и другие браузеры не затрагиваются.",
+      "brs.clear.open": "Очистить…",
+      "brs.clear.what": "Что очистить",
+      "brs.clear.since": "За какое время",
+      "brs.clear.go": "Очистить",
+      "brs.clear.sure": "Очистить: {what} ({since})?",
+      "brs.clear.signins": "Вы выйдете из аккаунтов на сайтах.",
+      "brs.clearing": "Очищаю…",
+      "brs.cleared": "Очищено",
+      "brs.not_cleared": "Не удалось очистить: {detail}",
+      "brs.kind.history": "История просмотра",
+      "brs.kind.history_hint": "Открытые страницы и подсказки из них в адресной строке",
+      "brs.kind.site": "Cookie и данные сайтов",
+      "brs.kind.site_hint": "Входы на сайтах будут потеряны",
+      "brs.kind.cache": "Файлы в кеше",
+      "brs.kind.cache_hint": "В первый раз страницы могут загружаться медленнее",
+      "brs.kind.downloads": "Список загрузок",
+      "brs.kind.downloads_hint": "Сами файлы останутся",
+      "brs.back.1": "За последний час",
+      "brs.back.24": "За последние 24 часа",
+      "brs.back.168": "За последние 7 дней",
+      "brs.back.720": "За последние 30 дней",
+      "brs.back.0": "За всё время",
+      "brs.history": "История просмотра",
+      "brs.history_hint": "Последние страницы, открытые во встроенном браузере",
+      "brs.history.show": "Показать",
+      "brs.history.hide": "Скрыть",
+      "brs.history.find": "Поиск в истории",
+      "brs.history.none": "Страниц пока нет",
+      "brs.history.forget": "Убрать {url} из истории",
+      "brs.history.clear": "Очистить историю",
+      "brs.history.sure": "Очистить всю историю?",
+      "brs.downloads": "Загрузки",
+      "brs.folder": "Папка для загрузок",
+      "brs.folder.system": "Системная папка загрузок",
+      "brs.folder.change": "Изменить",
+      "brs.folder.reset": "Вернуть системную",
+      "brs.folder.bad": "Эту папку использовать нельзя, файлы сохраняются в системную. {detail}",
+      "brs.ask": "Спрашивать, куда сохранить каждый файл",
+      "brs.ask_hint": "Скачанные файлы никогда не открываются сами",
+      "brs.away": "Встроенный браузер есть только в приложении Orchestra. Эта страница открыта в обычном браузере, поэтому следующее настраивается в приложении:",
+      "brs.unread": "Не удалось прочитать историю, поэтому ничего не изменено. Повторите попытку.",
+      "brs.refused": "Здесь это настроить нельзя",
+
       "composer.send": "Отправить",
       "composer.orchestra_title": "Роли и уровни Orchestra",
       "cost.aria": "Расходы и баланс",
@@ -1747,10 +2614,55 @@
       "code.open_file": "Открыть файл",
       "reason.brief": "Думал недолго",
       "reason.for": "Думал {n} с",
-      "trace.calls.one": "{n} вызов инструмента",
-      "trace.calls.few": "{n} вызова инструментов",
-      "trace.calls.many": "{n} вызовов инструментов",
-      "trace.calls.other": "{n} вызова инструментов",
+      "feed.read.one": "прочитал {n} файл",
+      "feed.read.few": "прочитал {n} файла",
+      "feed.read.many": "прочитал {n} файлов",
+      "feed.read.other": "прочитал {n} файла",
+      "feed.changed.one": "изменил {n}",
+      "feed.changed.few": "изменил {n}",
+      "feed.changed.many": "изменил {n}",
+      "feed.changed.other": "изменил {n}",
+      "feed.changed_files.one": "изменил {n} файл",
+      "feed.changed_files.few": "изменил {n} файла",
+      "feed.changed_files.many": "изменил {n} файлов",
+      "feed.changed_files.other": "изменил {n} файла",
+      "feed.deleted.one": "удалил {n} файл",
+      "feed.deleted.few": "удалил {n} файла",
+      "feed.deleted.many": "удалил {n} файлов",
+      "feed.deleted.other": "удалил {n} файла",
+      "feed.run.one": "выполнил {n} команду",
+      "feed.run.few": "выполнил {n} команды",
+      "feed.run.many": "выполнил {n} команд",
+      "feed.run.other": "выполнил {n} команды",
+      "feed.search.one": "искал {n} раз",
+      "feed.search.few": "искал {n} раза",
+      "feed.search.many": "искал {n} раз",
+      "feed.search.other": "искал {n} раза",
+      "feed.helpers.one": "запустил {n} помощника",
+      "feed.helpers.few": "запустил {n} помощников",
+      "feed.helpers.many": "запустил {n} помощников",
+      "feed.helpers.other": "запустил {n} помощников",
+      "feed.more.one": "ещё {n} действие",
+      "feed.more.few": "ещё {n} действия",
+      "feed.more.many": "ещё {n} действий",
+      "feed.more.other": "ещё {n} действия",
+      "feed.actions.one": "{n} действие",
+      "feed.actions.few": "{n} действия",
+      "feed.actions.many": "{n} действий",
+      "feed.actions.other": "{n} действия",
+      "feed.failed.one": "{n} не удалась",
+      "feed.failed.few": "{n} не удались",
+      "feed.failed.many": "{n} не удались",
+      "feed.failed.other": "{n} не удались",
+      "feed.skipped.one": "{n} не выполнена",
+      "feed.skipped.few": "{n} не выполнены",
+      "feed.skipped.many": "{n} не выполнены",
+      "feed.skipped.other": "{n} не выполнены",
+      "feed.stopped.other": "остановлено: {n}",
+      "feed.latest": "К последнему",
+      "tool.running": "выполняется",
+      "tool.waits": "ждёт разрешения",
+      "tool.waits_answer": "ждёт ответа",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -1869,6 +2781,67 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "stage.aria": "Что происходит в чате",
+      "stage.plan": "План",
+      "stage.work": "Работа",
+      "stage.edits": "Правки",
+      "stage.allow_command": "Разрешить команду?",
+      "stage.what_runs": "Что будет выполнено",
+      "stage.helper_asks": "Спрашивает помощник: {name}",
+      "stage.key_title": "Перейти к вопросу",
+      "stage.key_hint": "Перейти к нему: {keys}.",
+      "stage.more_wait": "ещё ждут: {n}",
+      "stage.x_of_y": "{x} из {y}",
+      "stage.answer": "Ответить",
+      "stage.own_answer": "Свой ответ",
+      "stage.your_answer": "Ваш ответ",
+      "stage.plan_ready": "План готов.",
+      "stage.plan_note": "Агент начнёт менять файлы только после вашего слова.",
+      "stage.mend": "Поправить",
+      "stage.start": "Начать",
+      "stage.plan_what": "Что изменить в плане",
+      "stage.show_steps": "Показать дела",
+      "stage.hide_steps": "Скрыть дела",
+      "stage.step.done": "сделано",
+      "stage.step.now": "сейчас",
+      "stage.step.next": "впереди",
+      "stage.helpers.one": "{n} помощник",
+      "stage.helpers.few": "{n} помощника",
+      "stage.helpers.many": "{n} помощников",
+      "stage.helpers.other": "{n} помощника",
+      "stage.seconds": "{n} с",
+      "stage.minutes": "{m} мин {s} с",
+      "stage.say_work": "Агент работает.",
+      "stage.say_edits": "Правки ждут вашего решения.",
+      "stage.details": "Подробнее",
+      "stage.continue": "Продолжить",
+      "stage.to_edits": "К правкам",
+      "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.try_again": "Сейчас продолжить не вышло. Попробуйте ещё раз.",
+      "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
+      "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
+      "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
+      "stage.halt.other": "Ход прервался.",
+      "stage.halt.no_resume": "Этот ход продолжить нельзя.",
+      "stage.halt.unreadable": "Модель раз за разом возвращала ответ, который не разобрать.",
+      "stage.halt.key": "Провайдер не принял ключ.",
+      "stage.halt.balance": "На счёте у провайдера кончились средства.",
+      "stage.halt.limit": "Провайдер просит подождать: слишком много запросов.",
+      "stage.halt.window": "Разговор больше не помещается в окно модели.",
+      "stage.halt.timeout": "Модель слишком долго не отвечала.",
+      "stage.halt.no_server": "Нет связи с сервером модели.",
+      "stage.changed.one": "Изменён {n} файл",
+      "stage.changed.few": "Изменено {n} файла",
+      "stage.changed.many": "Изменено {n} файлов",
+      "stage.changed.other": "Изменено {n} файла",
+      "stage.files": "Изменённые файлы",
+      "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
+      "stage.keep_edits": "Оставить",
+      "stage.apply_rest": "Применить остальные",
+      "stage.refused": "Не применено, файл изменился на диске: {files}.",
+      "stage.others_wait": "Остальные правки ждут.",
+      "turn.resumed": "Ход продолжается с того места, где остановился.",
+      "turn.broken_off": "Ход прервался",
       "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
@@ -1892,7 +2865,6 @@
       "menu.waiting": "Ждут вас",
       "menu.pinned": "Закреплённые",
       "menu.projects": "Проекты",
-      "menu.found": "Найдено",
       "menu.st_waiting": "ждёт",
       "menu.st_running": "идёт",
       "menu.st_interrupted": "прервался",
@@ -1932,11 +2904,8 @@
       "menu.link_not_copied": "Не удалось скопировать ссылку",
       "menu.link_no_project": "Проекта из ссылки нет в вашем списке",
       "menu.link_no_chat": "Чата из ссылки здесь нет",
-      "menu.search_aria": "Поиск по чатам или вставьте ссылку на чат",
       "menu.search": "Поиск",
       "menu.head_rename": "{name}. Переименовать (F2)",
-      "menu.searching": "Ищу…",
-      "menu.search_failed": "Не во всех чатах удалось поискать по тексту.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "ждут: {n}",
       "menu.held_elsewhere": "в другом окне",
@@ -1954,9 +2923,8 @@
       "account.all_settings": "Все настройки",
       "rail.close_settings": "Закрыть настройки",
       "rail.width": "Ширина меню",
-      "rail.show": "Показать меню (Ctrl + B)",
-      "rail.fold": "Свернуть меню (Ctrl + B)",
-      "rail.search_chats": "Поиск по чатам",
+      "rail.show": "Показать меню",
+      "rail.fold": "Свернуть меню",
       "rail.add_workspace": "Добавить папку проекта",
       "files.title": "Файлы",
       "files.open": "Открыть файл",
@@ -1965,15 +2933,99 @@
       "files.more": "Показаны первые 25 000 файлов",
       "files.next": "Показать ещё",
       "files.partial": "Показаны первые 256 КиБ",
-      "files.binary": "Просмотр доступен только для текстовых файлов",
+      "files.binary": "Это двоичный файл: текста, который можно показать, в нём нет",
       "files.attach": "Прикрепить к чату",
       "files.reload": "Обновить",
       "files.home": "Над чем поработаем?",
       "files.graph": "Посмотреть граф",
       "files.wait": "Загрузка…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Ждут решения",
+      "cg.not_on_disk.one": "{n} файл, на диске этого ещё нет",
+      "cg.not_on_disk.few": "{n} файла, на диске этого ещё нет",
+      "cg.not_on_disk.many": "{n} файлов, на диске этого ещё нет",
+      "cg.not_on_disk.other": "{n} файла, на диске этого ещё нет",
+      "cg.on_disk": "Уже на диске",
+      "cg.files.one": "{n} файл",
+      "cg.files.few": "{n} файла",
+      "cg.files.many": "{n} файлов",
+      "cg.files.other": "{n} файла",
+      "cg.badge.one": "{n} файл ждёт решения",
+      "cg.badge.few": "{n} файла ждут решения",
+      "cg.badge.many": "{n} файлов ждут решения",
+      "cg.badge.other": "{n} файла ждут решения",
+      "cg.said_add.one": "добавлена {n} строка",
+      "cg.said_add.few": "добавлено {n} строки",
+      "cg.said_add.many": "добавлено {n} строк",
+      "cg.said_add.other": "добавлено {n} строки",
+      "cg.said_del.one": "удалена {n} строка",
+      "cg.said_del.few": "удалено {n} строки",
+      "cg.said_del.many": "удалено {n} строк",
+      "cg.said_del.other": "удалено {n} строки",
+      "cg.kind.changed": "изменён",
+      "cg.kind.new": "новый",
+      "cg.kind.deleted": "удалён",
+      "cg.kind.renamed": "переименован",
+      "cg.kind.copied": "скопирован",
+      "cg.kind.type": "сменился тип",
+      "cg.kind.conflict": "конфликт",
+      "cg.kind.folder": "новая папка",
+      "cg.kind.refused": "изменился на диске",
+      "cg.was": "Раньше: {path}",
+      "cg.branch": "Ветка {name}",
+      "cg.no_branch": "Без ветки",
+      "cg.open_all": "Развернуть все",
+      "cg.fold_all": "Свернуть все",
+      "cg.open_file": "Открыть файл целиком",
+      "cg.diff_of": "Изменения в {file}",
+      "cg.fold.one": "{n} строка без изменений",
+      "cg.fold.few": "{n} строки без изменений",
+      "cg.fold.many": "{n} строк без изменений",
+      "cg.fold.other": "{n} строки без изменений",
+      "cg.fold_tail": "Дальше до конца файла без изменений",
+      "cg.more_lines.one": "Показать ещё, осталась {n} строка",
+      "cg.more_lines.few": "Показать ещё, осталось {n} строки",
+      "cg.more_lines.many": "Показать ещё, осталось {n} строк",
+      "cg.more_lines.other": "Показать ещё, осталось {n} строки",
+      "cg.show_lines.one": "Показать {n} строку",
+      "cg.show_lines.few": "Показать {n} строки",
+      "cg.show_lines.many": "Показать {n} строк",
+      "cg.show_lines.other": "Показать {n} строки",
+      "cg.show_diff": "Показать изменения",
+      "cg.more_rows": "Показать ещё, осталось: {n}",
+      "cg.more_files": "Показать ещё, осталось файлов: {n}",
+      "cg.no_newline": "нет перевода строки в конце",
+      "cg.line_ends": "Отличаются только концы строк.",
+      "cg.binary": "Двоичный файл: сравнить по строкам нельзя.",
+      "cg.cut": "Файл длинный: показаны только правки в его начале.",
+      "cg.cut_same": "Файл длинный, а в той его части, которую можно сравнить, правок нет.",
+      "cg.mode": "Права на файл: были {from}, стали {to}.",
+      "cg.mode_only": "Меняются только права на файл.",
+      "cg.empty_file": "Файл пустой.",
+      "cg.emptied": "Файл станет пустым.",
+      "cg.only_name": "Изменилось только имя.",
+      "cg.not_compared": "Сравнить файл с прежним здесь нельзя.",
+      "cg.same_lines": "Git отмечает файл как изменённый, но строки в нём те же.",
+      "cg.fold_gone": "Файл с тех пор изменился. Обновите список, чтобы развернуть эти строки.",
+      "cg.fold_long": "Файл слишком длинный, строки без изменений здесь не развернуть.",
+      "cg.no_git": "Проект не в Git, поэтому записанное на диск здесь не перечислено.",
+      "cg.clean": "На диске всё закоммичено.",
+      "cg.partial": "Файлов слишком много, показаны только первые.",
+      "cg.none": "Изменений нет",
+      "cg.none_more": "Когда агент изменит файлы, они появятся здесь.",
+      "cg.tree": "Дерево файлов",
+      "cg.waits": "ждёт",
+      "cg.waits_said": "правка ждёт решения",
+      "cg.which": "Какой текст показать",
+      "cg.with_edit": "С правкой",
+      "cg.disk": "На диске",
+      "cg.shown_edit": "Показано с правкой, которая ждёт решения",
+      "cg.shown_disk": "Показано то, что на диске, без правки",
+      "cg.shown_disk_only": "Правка этого файла ждёт решения. Показано то, что на диске",
+      "cg.shown_new": "Файла на диске ещё нет: это правка, которая ждёт решения",
+      "cg.unreadable": "Прочитать файл не удалось.",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
-      "rail.no_match": "Ни в одном чате нет «{q}»",
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.close_project": "Закрыть проект",
@@ -2036,7 +3088,6 @@
       "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
-      "web.waiting_for_answer": "{name} ждёт вашего ответа",
       "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
@@ -2067,12 +3118,12 @@
       "web.trust_revoked": "Доверие снято: настройки рабочей области, влияющие на машину, больше не применяются.",
       "web.switch_tabs": "Переключайте чаты вкладками в заголовке окна.",
       "web.use_model_pill": "Смените модель кнопкой модели в composer.",
-      "web.search_usage": "/search текст — искать текст по чатам этого проекта.",
       "web.no_workflows": "В этом проекте нет workflow. Они лежат в .orchestra/workflows.",
       "web.workflows_head": "Workflow:",
       "web.no_description": "(без описания)",
       "web.stages_n": "этапов: {n}",
       "web.running_workflow": "Запускаю workflow «{name}»…",
+      "web.run_goes_on": "«{name}» ещё выполняется. Дождитесь конца или остановите.",
       "web.changes_applied": "Изменения применены.",
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
@@ -2096,65 +3147,294 @@
         "@файл — упомянуть файлы в composer",
       ].join("\n"),
 
+      "map.title": "Карта проекта",
+      "map.at": "Карта проекта: {name}",
+      "map.project": "Проект",
+      "map.root": "Корень проекта",
+      "map.where": "Где вы на карте",
+      "map.up": "На уровень выше",
+      "map.fit": "Показать карту целиком",
+      "map.more": "Ещё {n}",
+      "map.more_in": "Показать остальных, кто это использует, ещё {n}",
+      "map.more_out": "Показать остальное, что здесь используется, ещё {n}",
+      "map.more_inside": "Показать остальное внутри, ещё {n}",
+      "map.more_top": "Показать другие папки верхнего уровня, ещё {n}",
+      "map.in": "Нужно этим: {n}",
+      "map.in_none": "Кому нужно: не найдено",
+      "map.out": "Использует: {n}",
+      "map.out_none": "Что использует: не найдено",
+      "map.both": "нужны друг другу",
+      "map.both_n": "Нужны друг другу: {n}",
+      "map.press": "Нажмите на круг, чтобы войти",
+      "map.hidden": "не видно: папок {folders}, файлов {files} (войдите в папку)",
+      "map.truncated": "Файлов больше, чем перечисляет ядро",
+      "map.stale": "Не удалось обновить, это прошлая карта: {detail}",
+      "map.refreshing": "обновляю",
+      "map.web_part": "связей на рисунке: {n} из {of}, самые сильные",
+      "map.lines_n": "строк: {n}",
+      "map.bytes_n": "байт: {n}",
+      "map.links_n": "нужно этим: {in} · использует: {out}",
+      "map.outside": "нет в индексе кода",
+      "map.indexing": "Читаю код проекта для карты. В первый раз это может занять минуту, карта появится сама.",
+      "map.not_indexed": "Код проекта ещё не проиндексирован. Нажмите «Обновить» вверху, чтобы построить карту.",
+      "map.empty": "В проекте пока нет файлов. Добавьте их или попросите в чате, и карта появится.",
+      "map.unnamed": "без имени",
+      "map.symbol_stale": "Файл изменился после чтения, поэтому текст показать нельзя. Нажмите «Обновить» вверху.",
+      "map.symbol_no_text": "Ядро не прислало этот текст. Откройте файл, чтобы прочитать его.",
+      "map.symbol_part": "Первые строки: {n} из {of}",
+      "map.kind.func": "функция",
+      "map.kind.method": "метод",
+      "map.kind.struct": "структура",
+      "map.kind.interface": "интерфейс",
+      "map.kind.type": "тип",
+      "map.kind.test": "тест",
+      "map.kind.const": "константа",
+      "map.kind.var": "переменная",
+      "map.kind.element": "элемент",
+      "map.kind.style": "стиль",
+      "map.kind.package": "пакет",
+      "map.kind.class": "класс",
+      "map.kind.enum": "перечисление",
+      "map.mark.seen": "просмотрено",
+      "map.mark.read": "читается сейчас",
+      "map.mark.near": "задевает правка",
+      "map.mark.run": "здесь выполняется команда",
+      "map.mark.edit": "изменено",
+      "map.mark.finding": "здесь проблема",
+      // ---- under the map
+      "map.mark.found": "найдено поиском",
+      "mu.tabs": "Что показать об этом месте",
+      "mu.tab.state": "Состояние",
+      "mu.tab.problems": "Проблемы",
+      "mu.tab.objects": "Объекты",
+      "mu.tab.contents": "Содержимое",
+      "mu.tab.code": "Код",
+      "shot.reading": "Читаю снимок",
+      "shot.alt": "Снимок страницы, которую открыл агент",
+      "shot.open": "Открыть снимок",
+      "shot.missing": "Файла этого снимка больше нет",
+      "shot.refused": "Этот снимок не показать: он больше 10 МБ или это не картинка",
+      "shot.failed": "Снимок не прочитался: {detail}",
+      "mu.tab.turn": "Ход",
+      "mt.agent": "Агент",
+      "mt.main": "Главный",
+      "mt.now": "Сейчас",
+      "mt.goes_on": "ход идёт",
+      "mt.do.read": "читает",
+      "mt.do.edit": "правит",
+      "mt.do.create": "создаёт",
+      "mt.do.delete": "удаляет",
+      "mt.do.run": "запускает",
+      "mt.do.search": "ищет",
+      "mt.do.other": "работает:",
+      "mt.thinks": "думает",
+      "mt.asks": "ждёт вашего ответа",
+      "mt.done": "готово",
+      "mt.failed": "не справился",
+      "mt.step_failed": "не вышло",
+      "mt.over": "Ход окончен",
+      "mt.cut": "Ход оборвался",
+      "mt.not_on_map": "нет на карте",
+      "mt.play": "Проиграть ход",
+      "mt.pause": "Пауза",
+      "mt.to_agent": "Показать агента",
+      "mt.to_now": "К тому, что сейчас",
+      "mt.sec": "{n} с",
+      "mt.min": "{m} мин {s} с",
+      "mt.of": "{t} из {all}",
+      "mt.slider": "Момент хода",
+      "mt.look.think": "думает",
+      "mt.look.read": "читает, ищет",
+      "mt.look.run": "запускает команду",
+      "mt.look.edit": "правит",
+      "mt.look.bad": "не вышло",
+      "mt.on_map": "На карте:",
+      "mt.edited": "Правит",
+      "mt.reaches": "Правка задевает папки",
+      "mt.read": "Прочитал",
+      "mt.reading": "Читаю запись хода",
+      "mt.log_failed": "Запись хода не прочиталась: {detail}",
+      "mt.log_failed_seen": "Запись хода не прочиталась ({detail}). Показано то, что видело это окно.",
+      "mt.unrecorded": "Этот чат старше записи ходов, поэтому показать, что в нём делалось, нельзя. Следующий ход здесь появится.",
+      "mt.unrecorded_seen": "Ходы этого чата не записываются. Показано то, что видело это окно.",
+      "mt.empty": "Запись этого чата пуста. Так бывает у копии чата до её первого хода.",
+      "mt.unreadable": "Строк записи, которые не прочитались: {n}. Остальное показано.",
+      "mt.no_places": "Запись старая: в ней не сказано, где работал агент, поэтому на карте ничего не отмечено.",
+      "mt.no_times": "В этой записи нет времени. Шаги стоят по порядку, все одной длины.",
+      "mt.only_said": "В этом ходе агент файлов не трогал.",
+      "mt.broken_off": "Ход оборвался: в записи нет его конца.",
+      "mt.shortened": "Долгие ожидания показаны быстрее, чем были.",
+      "mu.split": "Высота того, что под картой",
+      "mu.find": "Папка, файл, функция",
+      "mu.find_label": "Найти папку, файл или функцию",
+      "mu.finding": "Ищу функции…",
+      "mu.find_failed": "Поискать функции не удалось: {detail}",
+      "mu.found_places": "Папки и файлы",
+      "mu.found_symbols": "Функции и типы",
+      "mu.found_none": "Ничего не нашлось",
+      "mu.first_n": "первые {n}",
+      "mu.checking": "Проверяю",
+      "mu.stale": "После проверки файлы изменились",
+      "mu.decided": "Ваше решение сохранено уже после проверки",
+      "mu.last_at": "Прошлая проверка: {time}",
+      "mu.total": "Общая оценка {n} из 10",
+      "mu.of_ten": "из 10",
+      "mu.no_mark": "нет оценки",
+      "mu.checked": "проверено {n} из {of}",
+      "mu.partial": "проверено частично",
+      "mu.short.without_tests": "без тестов: {n}",
+      "mu.short.without_docs": "без описания: {n}",
+      "mu.clean": "проблем нет",
+      "mu.weakest": "слабее всего {a} и {b}",
+      "mu.weakest_one": "слабее всего {a}",
+      "mu.of_them": ", из них {hints}",
+      "mu.found_n": "Нашлось: {n}",
+      "mu.no_core": "нет связи с ядром",
+      "mu.lines_at": "строки {from}–{to}",
+      "mu.ask.works": "Работает ли",
+      "mu.ask.change": "Легко ли менять",
+      "mu.ask.order": "Порядок вокруг",
+      "mu.ask.other": "Ещё",
+      "mu.cat.build": "Сборка",
+      "mu.cat.tests": "Тесты",
+      "mu.cat.security": "Безопасность",
+      "mu.cat.arch": "Архитектура",
+      "mu.cat.clean": "Чистота кода",
+      "mu.cat.fragile": "Устойчивость",
+      "mu.cat.deps": "Зависимости",
+      "mu.cat.docs": "Описание",
+      "mu.shape.library": "Библиотека",
+      "mu.shape.monolith": "Монолит",
+      "mu.shape.modular_monolith": "Модульный монолит",
+      "mu.shape.several_programs": "Несколько программ в одном проекте",
+      "mu.shape.layered": "разложено по слоям",
+      "mu.why.cycles": "Кругов зависимостей: {n}. Части круга нельзя менять по отдельности.",
+      "mu.why.layer_breaks": "Связей против порядка слоёв: {n}.",
+      "mu.why.hubs": "Мест, через которые проходит почти всё: {n}. Правка в таком месте задевает многих.",
+      "mu.why.heavy": "Слишком сложных функций: {n}. Они длинные, и в них много ветвлений.",
+      "mu.why.clones": "Повторов кода: {n}.",
+      "mu.why.without_tests": "Пакетов без тестов: {n} из {of}.",
+      "mu.why.without_docs": "Пакетов без описания: {n} из {of}. Чтобы понять, зачем они, приходится читать код.",
+      "mu.why.unnamed": "Проверка пока не называет их, поэтому на карте они не отмечены.",
+      "mu.why.nothing": "В том, что проверено, проблем нет.",
+      "mu.raise.arch": "Оценка вырастет, если разорвать круги и вернуть связи к порядку слоёв.",
+      "mu.raise.clean": "Оценка вырастет, если упростить эти функции или разбить их на части.",
+      "mu.raise.tests": "Оценка вырастет, если написать тесты для этих пакетов.",
+      "mu.raise.docs": "Оценка вырастет, если в каждом появится комментарий перед словом package.",
+      "mu.part.arch": "Проверено частично: прочитать удалось не все связи между файлами.",
+      "mu.part.clean": "Проверено частично: повторы кода пока не ищутся.",
+      "mu.part.tests": "Проверено частично: сами тесты не запускались.",
+      "mu.part.docs": "Проверено частично: некоторые файлы не удалось прочитать.",
+      "mu.part.build": "Проверено частично.",
+      "mu.part.security": "Проверено частично.",
+      "mu.part.fragile": "Проверено частично.",
+      "mu.part.deps": "Проверено частично.",
+      "mu.part.other": "Проверено частично.",
+      "mu.why_not.build": "Эта версия не запускает сборку, поэтому сказать о ней нечего.",
+      "mu.why_not.security": "Эта версия не ищет уязвимости и секреты.",
+      "mu.why_not.fragile": "Эта версия не смотрит, как часто чинят файлы.",
+      "mu.why_not.deps": "Эта версия не смотрит на версии библиотек.",
+      "mu.why_not.tests": "Пока это проверяется только в проектах на Go, а здесь его слишком мало.",
+      "mu.why_not.docs": "Пока это проверяется только в проектах на Go, а здесь его слишком мало.",
+      "mu.why_not.arch": "Связей между файлами прочитано слишком мало, чтобы судить.",
+      "mu.why_not.clean": "Здесь нет кода на языках, для которых считается сложность.",
+      "mu.why_not.other": "Это не проверялось.",
+      "mu.show_problems": "Показать проблемы",
+      "mu.size": "Объём",
+      "mu.with_code": ", из них с кодом {n}",
+      "mu.more": "Подробнее",
+      "mu.gone": "Исчезло с прошлого раза",
+      "mu.bytes": "байт",
+      "mu.wired_more": "С чем ещё связан",
+      "mu.outside": "Этого файла нет в индексе кода: проверка проекта на него не смотрит.",
+      "mu.problems_here": "Проблемы здесь",
+      "mu.all_n": "Все: {n}",
+      "mu.all": "Все",
+      "mu.filter": "Какие проблемы показать",
+      "mu.none": "В том, что проверено, проблем здесь не нашлось",
+      "mu.none_unchecked": "Это не проверено",
+      "mu.new": "новое",
+      "mu.other_page": "на другой странице карты",
+      "mu.problem": "проблема",
+      "mu.cancel": "Отмена",
+      "mu.accept_failed": "Не сохранено: {detail}",
+      "mu.cut": "Разорвать {from} → {to} здесь:",
+      "mu.find.cycle": "Круг зависимостей, частей: {n}",
+      "mu.find.layer_break": "Против порядка слоёв",
+      "mu.find.hub": "Через это проходит почти всё · нужно этим: {in}, использует: {out}",
+      "mu.find.heavy": "Сложная функция · {lines}, сложность {n}",
+      "mu.heavy": "сложная",
+      "mu.open_file": "Открыть в «Файлах»",
+      "mu.inside": "Внутри",
+      "mu.inside_n": "{n}, справа число строк",
+      "mu.fold": "Свернуть {name}",
+      "mu.unfold": "Раскрыть {name}",
+      "mu.empty_folder": "Здесь нет файлов",
+      "mu.large": "Файл больше 2 МБ. Такие большие файлы ядро не читает, поэтому текста здесь нет.",
+      "mu.binary": "Это не текстовый файл, читать в нём нечего",
+      "mu.problems.one": "{n} проблема",
+      "mu.problems.few": "{n} проблемы",
+      "mu.problems.many": "{n} проблем",
+      "mu.problems.other": "{n} проблемы",
+      "mu.hints.one": "{n} подсказка",
+      "mu.hints.few": "{n} подсказки",
+      "mu.hints.many": "{n} подсказок",
+      "mu.hints.other": "{n} подсказки",
+      "mu.files.one": "{n} файл",
+      "mu.files.few": "{n} файла",
+      "mu.files.many": "{n} файлов",
+      "mu.files.other": "{n} файла",
+      "mu.lines.one": "{n} строка",
+      "mu.lines.few": "{n} строки",
+      "mu.lines.many": "{n} строк",
+      "mu.lines.other": "{n} строки",
+      "mu.folders.one": "{n} папка с кодом",
+      "mu.folders.few": "{n} папки с кодом",
+      "mu.folders.many": "{n} папок с кодом",
+      "mu.folders.other": "{n} папки с кодом",
+      "mu.links.one": "{n} связь между файлами",
+      "mu.links.few": "{n} связи между файлами",
+      "mu.links.many": "{n} связей между файлами",
+      "mu.links.other": "{n} связи между файлами",
+      "mu.symbols.one": "{n} функция или тип",
+      "mu.symbols.few": "{n} функции и типа",
+      "mu.symbols.many": "{n} функций и типов",
+      "mu.symbols.other": "{n} функции и типа",
+      "mu.programs.one": "{n} программа",
+      "mu.programs.few": "{n} программы",
+      "mu.programs.many": "{n} программ",
+      "mu.programs.other": "{n} программы",
+      "mu.modules.one": "{n} модуль Go",
+      "mu.modules.few": "{n} модуля Go",
+      "mu.modules.many": "{n} модулей Go",
+      "mu.modules.other": "{n} модуля Go",
       "graph.depth_less": "На уровень вложенности меньше",
       "graph.depth_more": "На уровень вложенности больше",
       "graph.files": "Файлы",
       "graph.files_title": "Рисовать файлы, а не только папки",
-      "graph.links": "Связи",
-      "graph.links_title": "Рисовать вызовы между файлами",
-      "graph.fit": "Вместить",
-      "graph.fit_title": "Вместить весь граф в окно",
       "graph.refresh": "Обновить",
       "graph.refresh_title": "Перечитать граф",
-      "graph.levels": "уровней {n}/{max}",
-      "graph.levels_title": "На сколько уровней вложенности расходятся кольца",
-      "graph.files_on_title": "Рисовать только папки, суммируя вызовы между ними",
-      "graph.files_off_title": "Рисовать каждый файл, а не только папки",
-      "graph.links_on_title": "Убрать вызовы между файлами, оставив вложенность",
-      "graph.links_off_title": "Снова рисовать вызовы между файлами",
-      "graph.stats_links": "папок {folders} · файлов {files} · связей {n}",
-      "graph.stats_heaviest":
-        "папок {folders} · файлов {files} · {drawn} самых тяжёлых связей из {total}",
+      "graph.levels": "Уровни {n} из {max}",
+      "graph.levels_title": "Сколько уровней папок показано",
       "graph.reading": "Читаю граф проекта…",
-      "graph.read_failed": "Не удалось прочитать граф: {detail}",
-      "graph.workspace_root": "(корень проекта)",
+      "graph.read_failed": "Не удалось прочитать карту: {detail}. Нажмите «Обновить» вверху, чтобы попробовать ещё раз.",
       "graph.row.file": "файл",
-      "graph.row.workspace": "проект",
       "graph.row.folder": "папка",
-      "graph.row.folded_in": "свёрнуто",
-      "graph.row.links": "связи",
       "graph.row.out_in": "{out} исх. · {in} вх.",
-      "graph.symbols_n": "символов: {n}",
       "graph.files_n": "файлов: {n}",
-      "graph.files_deeper": "файлов глубже: {n}",
-      "graph.check.title": "Состояние проекта",
-      "graph.check.button_title": "Проверить проект: что в нём не так, по критериям",
-      "graph.check.busy": "Проверяю проект…",
       "graph.check.failed": "Проверка не завершилась: {detail}",
       "graph.check.no_graph": "Графа кода ещё нет, проверять нечего. Настройки → Индекс и граф → Перестроить граф.",
       "graph.check.at": "Проверено {time}",
       "graph.check.first": "Это первая проверка: следующие сравниваются с ней.",
       "graph.check.again": "Проверить заново",
-      "graph.check.group.new": "Новое · {n}",
-      "graph.check.group.known": "Известное · {n}",
       "graph.check.group.accepted": "Так и задумано · {n}",
-      "graph.check.group.fixed": "Исчезло · {n}",
       "graph.check.more": "Ещё {n}",
       "graph.check.coverage": "Импорты разобраны",
       "graph.check.unread": "Импорты не читаются для: {langs}",
-      "graph.check.criterion.build": "Сборка и типы",
-      "graph.check.criterion.tests": "Тесты",
-      "graph.check.criterion.arch": "Архитектура",
-      "graph.check.criterion.logic": "Логика",
-      "graph.check.criterion.clones": "Дубли",
-      "graph.check.criterion.security": "Безопасность",
-      "graph.check.criterion.fragile": "Хрупкие места",
       "graph.check.state.good": "хорошо",
       "graph.check.state.problems": "есть проблемы",
       "graph.check.state.hints": "есть подсказки",
       "graph.check.state.unchecked": "не проверено",
-      "graph.check.problems_n": "проблем: {n}",
-      "graph.check.hints_n": "подсказок: {n}",
       "graph.check.new_n": "новых: {n}",
       "graph.check.kind.cycle": "Круг зависимостей, частей: {n} ({name})",
       "graph.check.kind.layer_break": "Против порядка слоёв: {name}",
@@ -2171,17 +3451,11 @@
       "graph.section.indexed": "Что проиндексировано",
       "graph.section.file_types": "Типы файлов",
       "graph.section.most_connected": "Больше всего связей",
-      "graph.section.selection": "Выбор",
-      "graph.section.file": "Файл",
-      "graph.section.folder": "Папка",
       "graph.section.wired_to": "С чем связан",
-      "graph.section.inside": "Что внутри файла",
       "graph.link.styled_by": "стиль",
       "graph.link.styles": "стилизует",
       "graph.link.uses": "трогает",
       "graph.link.used_by": "используется в",
-      "graph.ro.files": "файлы",
-      "graph.ro.folders": "папки",
       "graph.ro.symbols": "символы",
       "graph.ro.functions": "функции",
       "graph.ro.types": "типы",
@@ -2194,14 +3468,9 @@
       "graph.ro.levels_n": "уровней: {n}",
       "graph.ro.missing": " (+{n} не хватает)",
       "graph.ro.type": "тип",
-      "graph.ro.folded_away": "свёрнуто",
       "graph.ro.links_out": "связей наружу",
       "graph.ro.links_in": "связей внутрь",
-      "graph.ro.lines": "строк",
-      "graph.select_hint": "Нажмите на узел, чтобы увидеть, что внутри и с чем он связан.",
       "graph.reading_short": "Читаю…",
-      "graph.no_symbols": "В этом файле нет проиндексированных символов.",
-      "graph.not_indexed": "Этого файла нет в индексе.",
 
       // ---- the settings panel -------------------------------------------
       "set.error": "ошибка",
@@ -2491,12 +3760,12 @@
       "set.mcp.kind_remote": "удалённый",
       "set.mcp.kind_featured": "избранный",
       "set.mcp.remote_only": "только удалённый",
-      "set.mcp.remote_only_title": "Orchestra пока ставит только stdio-серверы MCP",
+      "set.mcp.remote_only_title": "Эта панель пока не добавляет серверы по адресу. Добавьте его в окне Orchestra или в .orchestra.yml.",
       "set.mcp.install": "Установить",
       "set.mcp.install_env": "Установить…",
       "set.mcp.docs": "Документация",
       "set.mcp.remote_not_supported":
-        "Эта запись реестра только удалённая — установки stdio пока нет.",
+        "Этот сервер подключается по адресу, а эта панель пока таких не добавляет. Добавьте его в окне Orchestra или в .orchestra.yml.",
       "set.mcp.fill_env": "Заполните обязательные переменные для {name} и нажмите «Готово».",
       "set.mcp.installing": "Устанавливаю {name}…",
       "set.mcp.none_installed": "Серверов MCP не установлено — добавьте их из каталога",
@@ -2542,7 +3811,6 @@
       "st.page.roles": "Роли",
       "st.page.answers": "Ответы модели",
       "st.page.instructions": "Инструкции",
-      "st.page.mcp": "MCP-серверы",
       "st.page.index": "Индекс",
       "st.page.trust": "Доверие",
       "st.prov.connected": "Подключены",
@@ -2570,7 +3838,6 @@
       "st.tools.session": "Сессия",
       "st.tools.tasks": "Задачи и план",
       "st.tools.other": "Прочее",
-      "st.mcp.catalog": "Каталог",
       "st.mcp.check": "Проверить",
       "st.mcp.env": "Переменные",
       "st.mcp.env_name": "Имя переменной",
@@ -2578,6 +3845,8 @@
       "st.mcp.env_add": "Добавить переменную",
       "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_twice": "{name} указана дважды. Оставьте одну.",
+      "st.mcp.env_hint": "Значения записываются в .orchestra.yml как есть. Для ключа напишите ${NAME}: он будет взят из переменной окружения NAME на этом компьютере.",
+      "st.mcp.env_bare": "Значение {name} попадёт в .orchestra.yml как есть, и его увидит любой, кто откроет файл. Храните ключ в переменной окружения, а здесь напишите ${NAME}.",
       "st.mcp.env_remove": "Убрать",
       "st.index.graph": "Граф кода",
       "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
@@ -2589,6 +3858,213 @@
       "st.trust.grant": "Доверять этой папке",
       "st.trust.revoke": "Отозвать доверие",
       "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
+      "st.page.plugins": "Плагины",
+      "st.plug.search": "Искать плагины",
+      "st.plug.search_skills": "Искать навыки",
+      "st.plug.add": "Добавить",
+      "st.plug.from_list": "Из списка",
+      "st.plug.own": "Свой сервер",
+      "st.plug.own_hint": "Любой MCP-сервер: команда, которая запускает его здесь, или адрес, по которому он отвечает.",
+      "st.plug.own_url": "Вместо команды, если сервер работает в другом месте.",
+      "st.plug.own_missing": "Укажите команду или адрес.",
+      "st.plug.own_save_first": "Сервер по адресу проверяется после сохранения.",
+      "st.plug.own_both": "Укажите переменную с токеном или вход в браузере, но не то и другое.",
+      "st.plug.bearer": "Переменная с токеном",
+      "st.plug.oauth": "Вход в браузере",
+      "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. После сохранения появится команда для входа.",
+      "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а после сохранения появится команда для входа.",
+      "st.plug.renamed": "Под этим именем сохранится второй сервер, а {name} останется как есть.",
+      "st.plug.renamed_far": "Заголовки, заданные для него в .orchestra.yml, не перенесутся.",
+      "st.plug.group.popular": "Популярное",
+      "st.plug.group.dev": "Разработка",
+      "st.plug.group.data": "Базы данных",
+      "st.plug.group.web": "Браузер и сеть",
+      "st.plug.group.docs": "Документы и заметки",
+      "st.plug.group.design": "Дизайн",
+      "st.plug.group.watch": "Наблюдение",
+      "st.plug.no_list": "Не удалось прочитать список плагинов. Перезагрузите окно.",
+      "st.plug.add_named": "Добавить {name}",
+      "st.plug.add_this": "Добавить в проект",
+      "st.plug.adding": "Добавляю…",
+      "st.plug.not_added": "Не добавлено: {detail}",
+      "st.plug.checking": "Проверяю…",
+      "st.plug.works": "Работает",
+      "st.plug.unset": "Не задана переменная",
+      "st.plug.no_tools": "Инструменты появятся после проверки сервера.",
+      "st.plug.works_one": "Работает, 1 инструмент",
+      "st.plug.works_n": "Работает, инструментов: {n}",
+      "st.plug.off": "Выключен",
+      "st.plug.broken": "Не запускается",
+      "st.plug.actions": "Действия: {name}",
+      "st.plug.edit": "Изменить",
+      "st.plug.to_server": "Показать в списке",
+      "st.plug.back": "Все плагины",
+      "st.plug.by": "Издатель: {name}",
+      "st.plug.home": "Сайт: {host}",
+      "st.plug.can": "Что умеет",
+      "st.plug.how": "Как работает",
+      "st.plug.will_run": "Запустится на этом компьютере:",
+      "st.plug.talks_to": "Подключится по адресу:",
+      "st.plug.local_hint": "Работает с вашими правами и запускается при каждом открытии проекта.",
+      "st.plug.remote_hint": "Здесь ничего не запускается. То, что модель передаёт инструментам, уходит на этот адрес.",
+      "st.plug.needs_node": "Нужен Node.js. При первом запуске скачивается пакет.",
+      "st.plug.needs_uv": "Нужен uv. При первом запуске скачивается пакет.",
+      "st.plug.asked": "При любом уровне доступа чата о каждом вызове его инструментов вас спросят. Без вопроса работают те, что сервер отметил как только читающие или что вы сами разрешили.",
+      "st.plug.var": "Переменная, где лежит {name}",
+      "st.plug.var_ph": "ИМЯ_ПЕРЕМЕННОЙ",
+      "st.plug.var_usual": "Взять {name}",
+      "st.plug.var_hint": "Сам ключ остаётся в переменной окружения на этом компьютере, в .orchestra.yml пишется только её имя. Задайте переменную до запуска Orchestra.",
+      "st.plug.var_missing": "Назовите переменную, в которой лежит ключ.",
+      "st.plug.var_key": "Похоже на сам ключ. Укажите имя переменной, в которой он лежит.",
+      "st.plug.var_form": "Это не имя переменной: в нём бывают только латинские буквы, цифры и _, и начинается оно не с цифры.",
+      "st.plug.setting_hint": "Записывается в .orchestra.yml как есть.",
+      "st.plug.setting_missing": "Заполните это поле.",
+      "st.plug.sign_in": "Нужен вход в браузере. После добавления выполните в папке проекта эту команду и нажмите «Проверить»:",
+      "st.plug.name_missing": "Дайте серверу имя.",
+      "st.plug.name_colon": "В имени не может быть двоеточия.",
+      "st.plug.name_taken": "Имя {name} уже занято другим сервером проекта.",
+      "st.plug.taken_hint": "В проекте уже есть другой сервер с именем {name}, он останется как есть.",
+      "st.plug.untrusted": "Эта папка не доверенная: её серверы не запускаются, и добавить новый нельзя.",
+      "st.plug.go_trust": "Открыть «Доверие»",
+      "st.plug.login_name": "Серверу нужен вход, он выполняется командой, а имя «{name}» терминал поймёт неверно. Сохраните сервер под другим именем: буквы, цифры, точки, дефисы и пробелы.",
+      "st.plug.copy": "Копировать",
+      "st.plug.copied": "Скопировано",
+      "st.plug.copy_failed": "Не удалось скопировать",
+      "st.plug.why.missing": "Переменная {name} не задана. Задайте её и перезапустите Orchestra.",
+      "st.plug.why.login": "Сначала войдите: выполните это в папке проекта, затем нажмите «Проверить».",
+      "st.plug.why.node": "Node.js не найден. Установите его с nodejs.org и перезапустите Orchestra.",
+      "st.plug.why.uv": "uv не найден. Установите его с docs.astral.sh/uv и перезапустите Orchestra.",
+      "st.plug.why.program": "Программа {name} не найдена. Установите её или исправьте команду.",
+      "st.plug.why.key": "Ключ не принят. Проверьте значение переменной и права ключа, затем перезапустите Orchestra.",
+      "st.plug.why.refused": "Сервер не впустил Orchestra: ему нужен ключ или вход.",
+      "st.plug.why.network": "Нет ответа из сети. Проверьте подключение и нажмите «Проверить».",
+      "st.plug.why.local": "По адресу {url} никто не отвечает. Запустите программу, которая его обслуживает, и нажмите «Проверить».",
+      "st.plug.why.slow": "Не успел запуститься. При первом запуске пакет мог ещё скачиваться: подождите немного и нажмите «Проверить».",
+      "st.plug.why.silent": "Сервер не ответил вовремя. Нажмите «Проверить», чтобы попробовать снова.",
+      "st.plug.why.other": "Сервер не запустился. Вот что он сообщил:",
+
+      // Один поиск по всему, сочетания и что говорит чат, которого не видно.
+      "sr.everything": "Поиск по всему",
+      "sr.find_file": "Найти файл",
+      "sr.project_state": "Состояние проекта",
+      "sr.side_menu": "Меню слева",
+      "sr.pick_model": "Выбрать модель",
+      "sr.other_theme": "Сменить тему",
+      "sr.found": "Что нашлось",
+      "sr.ask": "Чат, файл, функция или действие",
+      "sr.ask.chats": "Название чата или слова из него",
+      "sr.ask.files": "Имя файла или путь",
+      "sr.ask.funcs": "Часть имени функции",
+      "sr.ask.actions": "Что сделать",
+      "sr.group.chats": "Чаты",
+      "sr.group.files": "Файлы",
+      "sr.group.funcs": "Функции",
+      "sr.group.actions": "Действия",
+      "sr.all_again": "Искать везде",
+      "sr.only_in": "только в «{name}»",
+      "sr.closed_names": "в закрытых проектах — только по названию",
+      "sr.text_busy": "Ищу в тексте чатов…",
+      "sr.text_failed": "Не удалось поискать в тексте чатов: {names}.",
+      "sr.files_busy": "Читаю список файлов…",
+      "sr.files_failed": "Не удалось прочитать список файлов: {reason}",
+      "sr.files_capped": "Поиск идёт только по первым 25 000 файлов.",
+      "sr.no_map": "Карты кода ещё нет. Откройте «Карту», и она построится.",
+      "sr.more": "Ещё",
+      "sr.first": "Показаны первые {n}. Уточните запрос.",
+      "sr.nothing": "Ничего не найдено по «{q}»",
+      "sr.nothing_yet": "Здесь пока пусто",
+      "sr.shown": "В списке: {n}.",
+      "keys.none": "Сочетание не нажато.",
+      "keys.clash": "{keys} уже занято: «{name}». Выберите другое.",
+      "keys.editing": "{keys} нужно для правки текста и перемещения.",
+      "keys.system": "{keys} занято системой.",
+      "keys.browser": "{keys} занято браузером и до страницы не доходит.",
+      "keys.bare": "Добавьте {ctrl} или {alt}: без них клавиша нужна для набора текста.",
+      "nt.permission": "Нужно ваше разрешение",
+      "nt.question": "Есть вопрос к вам",
+      "nt.plan": "План ждёт вашего решения",
+      "nt.edits": "Правки ждут вашего решения",
+      "nt.done": "Ход закончен",
+      "nt.failed": "Ход прервался",
+      "nt.many_ask": "Чаты ждут вас: {n}",
+      "nt.many": "Ход закончен в чатах: {n}",
+      "nt.many_failed": "Ход прервался в чатах: {n}",
+      "nt.close": "Закрыть",
+
+      "sr.question": "Перейти к вопросу",
+      "gen.title": "Общие",
+      "gen.start": "При открытии проекта",
+      "gen.start_hint": "Какой чат показать первым. Чат, открытый по ссылке или выбранный в меню, откроется в любом случае.",
+      "gen.start.new": "Новый чат",
+      "gen.start.last": "Последний чат",
+      "gen.field": "Поле ввода",
+      "gen.send": "Отправка сообщения",
+      "gen.send_hint": "Новая строка — {keys}.",
+      "gen.not_kept": "приложение не смогло записать настройку, действует прежняя.",
+      "gen.refused": "здесь это невозможно.",
+      "ntf.title": "Уведомления",
+      "ntf.when": "Когда сообщать",
+      "ntf.when_hint": "Только о чате, который сейчас не у вас на экране.",
+      "ntf.ask": "Нужен ваш ответ",
+      "ntf.ask_hint": "Разрешение, вопрос, план или готовые правки.",
+      "ntf.done": "Ход закончен",
+      "ntf.done_hint": "Завершился сам или прервался из-за ошибки.",
+      "ntf.out": "Вне окна",
+      "ntf.system": "Уведомления системы",
+      "ntf.system_app": "Когда впереди другое окно.",
+      "ntf.system_browser": "Когда впереди другое окно. Браузер спросит вашего разрешения.",
+      "ntf.none": "Здесь уведомления вне окна показать нельзя.",
+      "ntf.refused": "Браузер запрещает уведомления для этого адреса. Откройте настройки сайта рядом с адресом, разрешите уведомления и включите снова.",
+      "ntf.unanswered": "браузер не получил ответа. Включите ещё раз, и он снова спросит.",
+      "kbd.title": "Сочетания клавиш",
+      "kbd.hint": "Нажмите на сочетание, чтобы его сменить, затем нажмите новые клавиши. Esc оставит прежнее.",
+      "kbd.group.chat": "Чат",
+      "kbd.group.project": "Проект",
+      "kbd.group.window": "Окно",
+      "kbd.send": "Отправить сообщение",
+      "kbd.line": "Новая строка в сообщении",
+      "kbd.in_general": "Изменить в «Общих»",
+      "kbd.press": "Нажмите клавиши",
+      "kbd.unset": "Не задано",
+      "kbd.change": "{name}: {keys}. Изменить",
+      "kbd.clear": "Убрать сочетание: {name}",
+      "kbd.reset": "Вернуть исходное: {name}",
+      "kbd.reset_all": "Вернуть все исходные",
+      "kbd.reset_all_hint": "Сочетания, какими они были до ваших изменений.",
+      "kbd.reset_all_sure": "Убрать ваши сочетания?",
+      "dfl.title": "Доступ по умолчанию",
+      "dfl.level": "Что агент делает без вас в новом чате",
+      "dfl.menu": "Как в меню доступа",
+      "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
+      "dfl.auto": "Почти всё сам",
+      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
+      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
+      "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
+      "dfl.about": "На что это действует",
+      "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
+      "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
+      "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
+      "arc.title": "Архив чатов",
+      "arc.find": "Найти в архиве",
+      "arc.hint": "Убраны из меню, но хранятся в своих проектах.",
+      "arc.none": "В архиве пусто. Чат попадает сюда из своего меню: «В архив».",
+      "arc.reading": "Читаем список чатов…",
+      "arc.failed": "Не удалось прочитать чаты: {reason}",
+      "arc.missing": "папки проекта нет на месте.",
+      "arc.partial": "Прочитаны не все чаты.",
+      "arc.retry": "Повторить",
+      "arc.rest": "Прочитать остальные",
+      "arc.open": "Открыть и прочитать: {title}",
+      "arc.back": "Вернуть",
+      "arc.back_of": "Вернуть в проект: {title}",
+      "arc.opening": "Выполняется…",
+      "arc.returned": "Чат «{title}» снова в проекте «{project}».",
+      "arc.delete_of": "Удалить навсегда: {title}",
+      "arc.sure": "Удалить навсегда? Вернуть будет нельзя.",
+      "arc.sure_working": "Работа в нём остановится, а чат исчезнет навсегда. Удалить?",
+      "arc.deleted": "Чат «{title}» удалён.",
     },
   };
 
@@ -2644,9 +4120,8 @@
       s = fallback && Object.prototype.hasOwnProperty.call(fallback, key) ? fallback[key] : key;
     }
     if (vars) {
-      for (const name of Object.keys(vars)) {
-        s = s.split("{" + name + "}").join(String(vars[name]));
-      }
+      // In one pass: a value that looks like a variable stays what it is.
+      s = s.replace(/\{(\w+)\}/g, (all, name) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : all));
     }
     return s;
   }
@@ -2684,6 +4159,8 @@
     if (!scope || typeof scope.querySelectorAll !== "function") {
       return;
     }
+    // A screen reader takes its voice from it, the browser its hyphens.
+    if (!root && document.documentElement) document.documentElement.lang = uiLang;
     const pairs = [
       ["data-i18n", null],
       ["data-i18n-html", "innerHTML"],
@@ -2815,6 +4292,7 @@
     attach: '<path d="M14.5 6.5l-6.4 6.4a2.6 2.6 0 0 0 3.7 3.7l6.7-6.7a4.3 4.3 0 0 0-6.1-6.1l-6.7 6.7a6 6 0 0 0 8.5 8.5l4.3-4.3"/>',
     send: '<path d="M12 19.5V5"/><path d="M6 11l6-6 6 6"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    pause: '<path d="M9 6v12M15 6v12"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
     sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
@@ -3100,6 +4578,9 @@
           const err = new Error(text);
           // @ts-ignore — kept for callers that branch on the code.
           err.rpcCode = msg.error.code;
+          // What the core's own error carries: {code, data} (protocol.Error).
+          // @ts-ignore
+          err.rpcData = msg.error.data || null;
           p.reject(err);
         } else {
           p.resolve(msg.result);
@@ -3156,10 +4637,26 @@
     true
   );
 
+  /**
+   * The one door for what is said to the renderer. Only the page itself is
+   * heard (toRenderer posts to its own window): a frame inside it posts to the
+   * same window, and its "ready" is not the host's. Whoever listens to a frame
+   * of its own says so itself (08-replay.js, 50-settings.js).
+   * @param {(event: any) => void} fn
+   * @returns {() => void} stop listening
+   */
+  function onRendererMessage(fn) {
+    const heard = (event) => {
+      if (event.source === window) fn(event);
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener?.("message", heard);
+  }
+
   // Test seam: scripts/tests drives the outbound path by posting a window
   // message, because `host` lives inside this IIFE and nothing outside can
   // reach it. Harmless in a real page — no renderer fragment posts this type.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     if (ev.data && ev.data.type === "__host_dispatch__") {
       host.postMessage(ev.data.payload);
     }
@@ -3189,6 +4686,7 @@
       "index.graph",
       "index.outline",
       "index.rebuild",
+      "index.search",
       "index.status",
       "initialize",
       "lesson.rule_respond",
@@ -3529,21 +5027,24 @@
     // ---- the line between two panes ----------------------------------------------
 
     /**
-     * Make `node` the separator that sets one pane's width: dragged, moved with
-     * the arrows, put back by a double click. Widths are the page's own pixels;
-     * a pointer is read in window pixels, which the page's zoom sets apart.
+     * Make `node` the separator that sets one pane's width, or its height with
+     * axis "y": dragged, moved with the arrows, put back by a double click.
+     * Sizes are the page's own pixels; a pointer is read in window pixels, which
+     * the page's zoom sets apart.
      * `refresh` is for when the width or its limits changed some other way.
      * @param {any} node
-     * @param {{side: 1 | -1, get: () => number, range: () => {min: number, max: number},
+     * @param {{side: 1 | -1, axis?: "x" | "y", get: () => number, range: () => {min: number, max: number},
      *   set: (px: number) => void, reset: () => void, hold?: (on: boolean) => void}} o
-     *   side: 1 when the pane is on the left of its line, -1 when on the right;
+     *   side: 1 when the pane is before its line (left, over), -1 when after it;
      *   hold: a drag begins, and ends; a press that never moved is neither.
      */
     function grip(node, o) {
-      /** @type {{x: number, width: number, moved: boolean} | null} */
+      /** @type {{at: number, size: number, moved: boolean} | null} */
       let from = null;
+      const upright = o.axis !== "y";
+      const along = (ev) => (upright ? ev.clientX : ev.clientY);
       node.setAttribute("role", "separator");
-      node.setAttribute("aria-orientation", "vertical");
+      node.setAttribute("aria-orientation", upright ? "vertical" : "horizontal");
       node.tabIndex = 0;
 
       function refresh() {
@@ -3560,7 +5061,7 @@
       function hold(on) {
         node.dataset.dragging = String(on);
         // The pointer owns the window meanwhile, or text is selected on the way.
-        document.body.dataset.gripDrag = String(on);
+        document.body.dataset.gripDrag = on && !upright ? "y" : String(on);
         o.hold?.(on);
       }
       function end() {
@@ -3571,7 +5072,7 @@
 
       node.addEventListener("pointerdown", (ev) => {
         if (ev.button || from) return;
-        from = { x: ev.clientX, width: o.get(), moved: false };
+        from = { at: along(ev), size: o.get(), moved: false };
         // The drag goes on over the panes, and over the browser's page.
         try {
           node.setPointerCapture?.(ev.pointerId);
@@ -3580,12 +5081,12 @@
         }
       });
       node.addEventListener("pointermove", (ev) => {
-        if (!from || (!from.moved && ev.clientX === from.x)) return;
+        if (!from || (!from.moved && along(ev) === from.at)) return;
         if (!from.moved) {
           from.moved = true;
           hold(true);
         }
-        set(from.width + (o.side * (ev.clientX - from.x)) / rootZoom());
+        set(from.size + (o.side * (along(ev) - from.at)) / rootZoom());
       });
       for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(type, end);
       node.addEventListener("dblclick", () => {
@@ -3594,8 +5095,8 @@
       });
       node.addEventListener("keydown", (ev) => {
         const to = {
-          ArrowLeft: () => o.get() - 16 * o.side,
-          ArrowRight: () => o.get() + 16 * o.side,
+          [upright ? "ArrowLeft" : "ArrowUp"]: () => o.get() - 16 * o.side,
+          [upright ? "ArrowRight" : "ArrowDown"]: () => o.get() + 16 * o.side,
           Home: () => o.range().min,
           End: () => o.range().max,
         }[ev.key];
@@ -3631,7 +5132,59 @@
       );
     }
 
-    return { MODAL, el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
+    /** What a node was last drawn from: what is gone from it is taken off. */
+    const drawn = new WeakMap();
+
+    /**
+     * Show a small tree told as data: `list` all the way down, so a view that is
+     * said anew after every answer keeps its nodes, the focus and the scrolling.
+     *   tag, cls     "div" and none, unless said
+     *   key          needed where like nodes may come, go or change places
+     *   text | kids  one or the other; text is never markup
+     *   attrs        null or false takes the attribute off, true leaves it empty
+     *   vars         CSS properties: the page's policy lets no style attribute in
+     *   on           what a press does
+     *   icon         a name of icons.js, in place of text
+     *   fill, of     fill(node) writes what is inside, again only when `of` changes
+     * A list may hold nothings: they are left out.
+     * @param {any} host @param {any[]} specs
+     */
+    function draw(host, specs) {
+      const seen = new Map();
+      const keyOf = (s) => {
+        // By what it is and not by a class that comes with a state.
+        const base = s.key ?? (s.tag || "div") + "." + String(s.cls || "").split(" ")[0];
+        const n = seen.get(base) || 0;
+        seen.set(base, n + 1);
+        return n ? base + "#" + n : base;
+      };
+      list(host, specs.filter(Boolean).map((s) => ({ s, key: keyOf(s) })), (x) => x.key, ({ s }) => {
+        const node = s.svg ? document.createElementNS("http://www.w3.org/2000/svg", s.tag) : document.createElement(s.tag || "div");
+        if (s.tag === "button") node.type = "button";
+        node.addEventListener("click", (ev) => drawn.get(node)?.on?.(ev));
+        return node;
+      }, (node, { s }) => {
+        const was = drawn.get(node) || {};
+        drawn.set(node, s);
+        if (was.cls !== s.cls) node.setAttribute("class", s.cls || "");
+        const attrs = s.attrs || {};
+        for (const k of Object.keys({ ...was.attrs, ...attrs })) {
+          const v = attrs[k];
+          if (v === was.attrs?.[k]) continue;
+          if (v === undefined || v === null || v === false) node.removeAttribute(k);
+          else node.setAttribute(k, v === true ? "" : String(v));
+        }
+        for (const k of Object.keys(s.vars || {})) if (was.vars?.[k] !== s.vars[k]) node.style.setProperty(k, String(s.vars[k]));
+        if (s.icon) {
+          if (was.icon !== s.icon) node.innerHTML = orchIconMarkup(s.icon, { size: 14 });
+        } else if (s.fill) {
+          if (was.of !== s.of) s.fill(node);
+        } else if (s.kids) draw(node, s.kids);
+        else if (was.text !== s.text) node.textContent = s.text ?? "";
+      });
+    }
+
+    return { MODAL, el, float, popup, closeIn, closeAll: () => closeFrom(0), toast, grip, list, draw, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
@@ -3714,6 +5267,10 @@
       /** @type {Promise<boolean> | null} */
       let reading = null;
       let wroteWhileSending = false;
+      /** One save after another, in the order they were asked for. */
+      let saving = Promise.resolve();
+      /** Saved while an older value was on its way: that one is not sent again. */
+      const outdated = new Set();
       /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
       const accepted = [];
 
@@ -3779,6 +5336,8 @@
         wroteWhileSending = false;
         const again = await deliver(body);
         sending = null;
+        for (const k of outdated) delete again[k];
+        outdated.clear();
         if (noStore) return;
         const failed = Object.keys(again).length > 0;
         pending = Object.assign({}, again, pending);
@@ -3811,6 +5370,30 @@
           pending[key] = next;
           if (sending) wroteWhileSending = true;
           schedule();
+        },
+        /**
+         * Set, once the server has taken it. Refused or unanswered, everything
+         * is as it was and the promise is broken: for a setting whose page says
+         * how the save went. Without a server to keep it, this origin does.
+         * @param {string} key @param {string} value @returns {Promise<void>}
+         */
+        save(key, value) {
+          const next = String(value);
+          const run = async () => {
+            if (served && !noStore) {
+              const status = await patch({ [key]: next }, false).then((res) => (res.ok ? 200 : res.status), () => 0);
+              if (status === 503) noStore = true;
+              else if (status !== 200) throw Object.assign(new Error("ui-state: " + (status || "no answer")), { unkept: true });
+              delete pending[key];
+              if (sending && has(sending, key)) outdated.add(key);
+            }
+            keepLocal(prefix + key, next);
+            memory[key] = next;
+            touched.add(key);
+          };
+          const done = saving.then(run);
+          saving = done.catch(() => {});
+          return done;
         },
         /** The page is going: nothing unanswered may be left behind. */
         leave() {
@@ -3908,6 +5491,7 @@
     return {
       get: app.get,
       set: app.set,
+      save: app.save,
       read: () => app.read(),
       move: () => app.move(),
       /**
@@ -4119,7 +5703,8 @@
    * replaces it.
    * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
    *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
-   *   startedAt: number, durationMs?: number}} TurnCall
+   *   durationMs?: number, target?: AgentEventParams["target"],
+   *   attachments?: AgentEventParams["attachments"]}} TurnCall
    */
 
   /**
@@ -4180,6 +5765,11 @@
       };
     }
 
+    /** The core's name for the turn, told to the page once there is one. @private @returns {HostToWebview[]} */
+    named() {
+      return this.turnId ? [{ type: "turnNamed", turnId: this.turnId }] : [];
+    }
+
     /**
      * Where the turn's question is in the session's saved messages; -1 while it
      * is not there.
@@ -4217,10 +5807,14 @@
         case "turn_started": {
           const d = /** @type {{turn_id?: string, ui_message_index?: number}} */ (ev.data || {});
           this.turnId = d.turn_id || ev.turn_id || "";
-          // From now on it can be rewound to and branched from, however it ends.
-          return this.echoId && typeof d.ui_message_index === "number"
-            ? [{ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index }]
-            : [];
+          return [
+            // The page keeps what the person folds by the turn's name.
+            ...this.named(),
+            // From now on it can be rewound to and branched from, however it ends.
+            ...(this.echoId && typeof d.ui_message_index === "number"
+              ? [/** @type {const} */ ({ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index })]
+              : []),
+          ];
         }
         case "message_delta": {
           if (!ev.content) return [];
@@ -4236,9 +5830,7 @@
           if (this.calls().some((c) => c.running && c.named && c.id === ev.tool_call_id)) {
             return []; // announced twice
           }
-          const call = this.addCall(ev);
-          call.startedAt = Date.now();
-          return [this.started(call)];
+          return [this.started(this.addCall(ev))];
         }
         case "tool_call_delta": {
           const call = ev.args_delta ? this.runningCall(ev) : undefined;
@@ -4255,6 +5847,12 @@
             out.push({ ...this.started(call), restored: true });
           }
           call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
+          // Where the call worked, for the words the page says about the turn.
+          call.target = ev.target;
+          // The pictures it left in the project.
+          call.attachments = Array.isArray(ev.attachments) && ev.attachments.length ? ev.attachments : undefined;
+          // The tool's own time; the wait for the person is not in it.
+          call.durationMs = ev.duration_ms;
           out.push(this.end(call, ev.content || ""));
           return out;
         }
@@ -4351,7 +5949,7 @@
     /** The turn so far, with the messages that drew it live. @returns {HostToWebview[]} */
     replay() {
       /** @type {HostToWebview[]} */
-      const out = [];
+      const out = [...this.named()];
       let at = 0;
       const stepTo = (/** @type {number} */ step) => {
         if (step !== at) {
@@ -4387,7 +5985,7 @@
     }
 
     /**
-     * A finished call is marked restored: the page must not time the replay.
+     * A finished call is marked restored: nothing arrives now.
      * @private @param {TurnCall} call @returns {HostToWebview[]}
      */
     replayCall(call) {
@@ -4398,7 +5996,7 @@
         out.push({ ...this.head(call), phase: "update", argsDelta: call.argsRaw, restored });
       }
       if (!call.running) {
-        out.push({ ...this.completed(call), restored, durationMs: call.durationMs });
+        out.push({ ...this.completed(call), restored });
       } else if (call.output && call.step !== undefined) {
         out.push({ type: "execChunk", step: call.step, toolCallId: call.id, chunk: call.output });
       }
@@ -4436,7 +6034,6 @@
         running: true,
         result: "",
         output: "",
-        startedAt: 0,
       };
       this.parts.push({ kind: "tool", at: this.at, call });
       return call;
@@ -4462,8 +6059,6 @@
       call.running = false;
       call.result = result;
       call.output = "";
-      // Only when this window saw it start.
-      call.durationMs = call.startedAt ? Date.now() - call.startedAt : undefined;
       return this.completed(call);
     }
 
@@ -4491,6 +6086,9 @@
         phase: /** @type {const} */ ("complete"),
         content: call.result,
         diagnostics: call.diagnostics,
+        durationMs: call.durationMs,
+        target: call.target,
+        attachments: call.attachments,
       };
     }
   }
@@ -4634,17 +6232,17 @@
       type: /** @type {const} */ ("childLifecycle"),
       taskId: ev.task_id || "",
       parentToolCallId: ev.parent_tool_call_id,
+      parentTaskId: ev.parent_task_id,
+      depth: ev.depth,
+      subagentType: ev.subagent_type,
     };
     switch (ev.type) {
       case "child_queued":
-        return { ...about, phase: "queued", waitingFor: ev.waiting_for, reason: ev.reason };
+        return { ...about, phase: "queued", agent: ev.agent, content: ev.content, waitingFor: ev.waiting_for, reason: ev.reason };
       case "child_started":
         return {
           ...about,
           phase: "started",
-          parentTaskId: ev.parent_task_id,
-          depth: ev.depth,
-          subagentType: ev.subagent_type,
           tier: ev.tier,
           model: ev.model,
           agent: ev.agent,
@@ -4655,9 +6253,6 @@
         return {
           ...about,
           phase: "done",
-          parentTaskId: ev.parent_task_id,
-          depth: ev.depth,
-          subagentType: ev.subagent_type,
           status: ev.status,
           error: ev.error,
           result: ev.content,
@@ -4683,6 +6278,15 @@
   function saysCancelled(message) {
     return /\bcancell?ed\b/i.test(message);
   }
+
+  /**
+   * Why attachments.get gave no picture: its file is not there; it is no picture, over
+   * the limit or not kept by the runtime; or something else (protocol/errors.go).
+   * @param {unknown} code @returns {"missing" | "refused" | "failed"}
+   */
+  function attachmentError(code) {
+    return code === -32012 ? "missing" : code === -32602 || code === -32004 ? "refused" : "failed";
+  }
   // Shared: the extension imports this file and the web page's bundle carries it
   // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
   //
@@ -4702,7 +6306,8 @@
   /**
    * A saved call (sessionfile.UIToolBlock).
    * @typedef {{id?: string, name?: string, args_preview?: string, args_raw?: string, status?: string,
-   *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number}} RawToolBlock
+   *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number,
+   *   attachments?: Array<{path: string, mime: string}>}} RawToolBlock
    */
 
   /**
@@ -4750,6 +6355,7 @@
       result: t.result,
       diagnostics: t.diagnostics && t.diagnostics.length > 0 ? t.diagnostics : undefined,
       durationMs: t.duration_ms || undefined,
+      attachments: t.attachments && t.attachments.length > 0 ? t.attachments : undefined,
     };
   }
 
@@ -4796,6 +6402,8 @@
       role: interjection ? "user" : role,
       text,
       uiIndex: role === "user" ? index : undefined,
+      // An answer is told from the others by its turn; one saved unnamed, by its place.
+      turnId: role === "assistant" ? m.turn_id || `#${index}` : undefined,
       files: files?.length ? files : undefined,
       systemKind: role === "system" && !interjection ? m.system_kind : undefined,
       segments: segments.length > 0 ? segments : undefined,
@@ -4864,6 +6472,20 @@
 
   /** @typedef {import("../chat/mcpRegistry").McpCatalogEntry} McpCatalogEntry */
 
+  /** What a group is called in the editor's panel, which has no groups of its own. */
+  const GROUP_NAMES = {
+    popular: "Popular",
+    dev: "Development",
+    data: "Databases",
+    web: "Browser and web",
+    docs: "Documents",
+    design: "Design",
+    watch: "Monitoring",
+  };
+
+  /** @param {any} v @returns {string | undefined} */
+  const textOf = (v) => (v ? String(v) : undefined);
+
   /**
    * The bundled catalogue of MCP servers (media/mcp-catalog.json) as the settings
    * panel lists it, with ${workspaceRoot} in the commands filled in.
@@ -4878,13 +6500,14 @@
       .map((e) => {
         const id = String(e.id || e.name).trim();
         const command = String(e.command || "").replace(/\$\{workspaceRoot\}/g, () => workspaceRoot || ".");
-        const tags = ["featured", String(e.category || "").toLowerCase(), e.envRequired ? "needs-key" : "", "stdio"];
+        const category = String(e.category || /** @type {Record<string, string>} */ (GROUP_NAMES)[e.group] || "Local");
+        const tags = ["featured", category.toLowerCase(), e.envRequired ? "needs-key" : "", command ? "stdio" : "remote"];
         return {
           id,
           name: String(e.name || id),
           title: String(e.title || e.name || id),
           description: String(e.description || ""),
-          category: String(e.category || "Local"),
+          category,
           command,
           env: Array.isArray(e.env) ? e.env.map(String) : [],
           envRequired: Boolean(e.envRequired),
@@ -4894,6 +6517,17 @@
           version: e.version ? String(e.version) : undefined,
           installable: e.installable !== false && Boolean(command),
           source: /** @type {const} */ ("local"),
+          // What the web client's plugins page shows of an entry before it is added.
+          group: textOf(e.group),
+          publisher: textOf(e.publisher),
+          descriptions: e.descriptions,
+          can: e.can,
+          note: e.note,
+          mark: textOf(e.mark),
+          url: textOf(e.url),
+          bearer: textOf(e.bearer),
+          oauth: Boolean(e.oauth),
+          keys: Array.isArray(e.keys) ? e.keys.map(String) : [],
         };
       });
   }
@@ -5022,6 +6656,7 @@
           tools: listOf(r.tools),
           error: String(r.error || ""),
           elapsed: String(r.elapsed || ""),
+          missingEnv: listOf(r.missing_env),
         };
       },
 
@@ -5497,6 +7132,10 @@
         given({
           name: String(msg.name || "").trim(),
           command: commandIn(msg.command),
+          // How a remote server is reached; left out, the core keeps what it has.
+          url: textIn(msg.url),
+          bearer_token_env: textIn(msg.bearer_token_env),
+          oauth: msg.oauth ? true : undefined,
           env: envIn(msg.env),
           disabled: Boolean(msg.disabled),
           call_timeout_s: countIn(msg.call_timeout_s),
@@ -5734,7 +7373,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -5754,7 +7393,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -5762,8 +7401,21 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
+
+  /**
+   * A host that has more to say of the message field than the editor does: a
+   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * (68-app-settings.js). Null in the editor.
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   */
+  let fieldHost = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -5786,22 +7438,13 @@
   let assistantTurn = null;
   /** @type {HTMLElement | null} */
   let assistantTurnInner = null;
-  /** @type {HTMLDetailsElement | null} */
+  /** The group of steps being added to: see the feed in 05a. @type {HTMLElement | null} */
   let toolTraceEl = null;
-  /** @type {HTMLElement | null} */
-  let toolTraceSummary = null;
   /** The "Think" row of the thought being streamed, in the turn's trace. @type {HTMLElement | null} */
   let reasoningDetails = null;
   /** @type {HTMLElement | null} */
   let reasoningBody = null;
   let reasoningStarted = 0;
-  /** @type {{ read: number; search: number; write: number; other: number }} */
-  let turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-  // Wall time of the turn's tool work: first tool start to last tool finish.
-  // Zero means no live tool ran in this turn — restored history included,
-  // which is timed by nobody and must not report a duration.
-  let turnToolFirstStart = 0;
-  let turnToolLastEnd = 0;
   let busy = false;
   let busyStatusText = i18n("turn.working");
   // When the running turn began, for the status line's clock, and the timer
@@ -5862,6 +7505,12 @@
   // A question or the list of edits opening under the log takes its height
   // from it, and covered the lines the question was about.
   if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
 
   function escapeAttr(value) {
     return String(value || "")
@@ -6046,23 +7695,28 @@
   }
 
   function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
+    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
+  }
+
+  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
+  function holdsExec(t) {
+    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
   }
 
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const now = accessFlags();
-    return runningTurns.filter((t) => Object.keys(now).some((flag) => t[flag] === true && !now[flag]));
+    const { allowExec, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
   /** The turn in this chat is one of them, and runs commands without asking. */
   function accessHeldByTurn() {
-    return accessId !== "auto" && heldTurns().some((t) => t.here && t.allowExec);
+    return runningTurns.some((t) => t.here && holdsExec(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = t.allowExec && accessId !== "auto" ? "access.held" : "access.held.browser";
+    const what = holdsExec(t) ? "access.held" : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
@@ -6198,7 +7852,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
+    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 
@@ -6396,12 +8051,16 @@
     });
   }
 
+  const cardSources = new WeakMap();
+
   async function enhanceCodeRefCards(root) {
     if (!root) {
       return;
     }
     const cards = root.querySelectorAll(".code-ref-card:not([data-enhanced])");
     for (const card of cards) {
+      // As it was written, to know it again when the answer is drawn anew.
+      cardSources.set(card, card.outerHTML);
       card.dataset.enhanced = "1";
       bindCodeRefCard(card);
       const path = card.dataset.path || "";
@@ -6714,8 +8373,36 @@
   /** @param {HTMLElement} el @param {string} raw */
   function applyAssistantMarkdown(el, raw) {
     el.classList.add("turn-text", "md-body");
-    el.innerHTML = renderMarkdownToHtml(raw);
+    const next = document.createElement("div");
+    next.innerHTML = renderMarkdownToHtml(raw);
+    morphNodes(el, next);
     void enhanceCodeRefCards(el);
+  }
+
+  /**
+   * Makes what `from` holds read as `to`, keeping the nodes that are already
+   * right: the answer is drawn again with every piece of it that arrives, and a
+   * link or a button being pressed must be the same one when it is let go.
+   */
+  function morphNodes(from, to) {
+    const want = [...to.childNodes];
+    for (let i = 0; i < want.length; i++) {
+      const have = from.childNodes[i];
+      const node = want[i];
+      if (!have) from.appendChild(node);
+      else if (have.tagName !== node.tagName) from.insertBefore(node, have), from.removeChild(have);
+      else if (!node.tagName) {
+        if (have.textContent !== node.textContent) have.data = node.textContent;
+      } else if (have.outerHTML !== node.outerHTML && cardSources.get(have) !== node.outerHTML) {
+        const names = new Set([...have.getAttributeNames(), ...node.getAttributeNames()]);
+        // One whose attributes differ, such as a card drawn further, is new.
+        if ([...names].some((n) => have.getAttribute(n) !== node.getAttribute(n))) {
+          from.insertBefore(node, have);
+          from.removeChild(have);
+        } else morphNodes(have, node);
+      }
+    }
+    while (from.childNodes.length > want.length) from.removeChild(from.childNodes[want.length]);
   }
 
   /** @type {number | null} */
@@ -6774,17 +8461,41 @@
   }
 
   /**
-   * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
-   * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has. One the turn ended without says
-   * "interrupted", under what its command had printed.
+   * How a finished call ended: "ok", "failed", "skipped" (refused, or never
+   * run) or "stopped" (the turn was, under it). The core says so in the
+   * result's text rather than out of band, so this is the only signal a
+   * renderer has.
    */
-  function toolCallOutcome(result) {
+  function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // Before the exit code: what a stopped command had printed may hold one.
+    if (stoppedCall(s) !== null) return "stopped";
+    // A command that ran answers normally whatever it exited with. The key is
+    // looked for unescaped: what the command printed cannot hold it so.
+    if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
+      const code = /(?<!\\)"exit_code"\s*:\s*(-?\d+)/.exec(s);
+      if (code && Number(code[1]) !== 0) return "failed";
+    }
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
-    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
+  }
+
+  /**
+   * What a stopped call had printed by then, or null when the call was not
+   * stopped. "interrupted" is the core's word (wire.ResultInterrupted), under
+   * a command's output in brackets.
+   *
+   * An older core said "error: context canceled" of every stopped call, and a
+   * chat keeps that. The core now says it only of a call that was cancelled
+   * within itself with nobody stopping it, which is a failure: here it reads
+   * as stopped too. That is rare, and the old chats are many.
+   */
+  function stoppedCall(result) {
+    const s = String(result || "").trim();
+    if (s === "interrupted" || /^error: ([^\n]*: )?context canceled$/.test(s)) return "";
+    const mark = "\n[interrupted]";
+    return s.endsWith(mark) ? s.slice(0, -mark.length) : null;
   }
 
   /**
@@ -6889,6 +8600,30 @@
     }
   }
 
+  /**
+   * The head of an edit's card: built for a file once, then only its numbers
+   * change, so the name is the same button however often the card is drawn.
+   * @param {string} counts markup for what stands after the name
+   */
+  function drawDiffHead(block, head, filePath, counts) {
+    if (head.dataset.path !== filePath) {
+      head.dataset.path = filePath;
+      delete head.dataset.counts;
+      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + `<span class="diff-head-counts"></span>`;
+      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const d = blockDiff(block);
+        openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
+      });
+    }
+    const slot = head.querySelector(".diff-head-counts");
+    if (slot && head.dataset.counts !== counts) {
+      head.dataset.counts = counts;
+      slot.innerHTML = counts;
+    }
+  }
+
   function attachToolDiffShell(block, filePath) {
     if (!block || !filePath) return;
     if (block.querySelector(".tool-diff-body.diff-preview-card")) return;
@@ -6899,21 +8634,12 @@
     diffWrap.className = "tool-body tool-diff-body diff-preview-card";
     const head = document.createElement("div");
     head.className = "diff-preview-head";
-    head.innerHTML =
-      diffExtBadgeHtml(filePath) +
-      diffNameHtml(filePath) +
-      `<span class="tool-diff-pending">…</span>`;
+    drawDiffHead(block, head, filePath, `<span class="tool-diff-pending">…</span>`);
     const lines = document.createElement("div");
     lines.className = "diff-preview-body tool-diff-pending-body";
     lines.textContent = i18n("diff.loading");
     diffWrap.appendChild(head);
     diffWrap.appendChild(lines);
-    head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const d = blockDiff(block);
-      openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
-    });
     if (body) {
       body.replaceWith(diffWrap);
     } else {
@@ -7016,11 +8742,11 @@
    * never join them: the turn has read text someone else wrote, and the core
    * asks because the command may be that text's idea and not the person's. Nor
    * may "risk": it is what the turn's access level leaves to the person.
-   * @param {any} request
+   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
    */
-  function autoApprovesPermission(request) {
+  function autoApprovesPermission(request, level = accessId) {
     const kind = request && request.kind;
-    return accessId === "auto" && (!kind || kind === "exec");
+    return level === "auto" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
@@ -7045,27 +8771,41 @@
   // a new 200-line file was a wall of green between two sentences.
   const DIFF_FOLD_ROWS = 6;
 
+  const diffFolds = new WeakMap();
+
   function applyDiffFold(block, card, lines, stats) {
-    card.querySelector(".diff-fold-btn")?.remove();
+    let btn = card.querySelector(".diff-fold-btn");
     const rows = lines.querySelectorAll(".diff-u-row").length;
     const total = Math.max(rows, (stats?.add || 0) + (stats?.del || 0));
     // Folding away one or two lines costs a click and saves nothing.
     const foldable = rows > DIFF_FOLD_ROWS + 2;
     const open = block.dataset.diffOpen === "1";
     card.classList.toggle("folded", foldable && !open);
-    if (!foldable) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "diff-fold-btn";
+    if (!foldable) {
+      btn?.remove();
+      return;
+    }
+    // The same button however often the card is drawn: it may be pressed
+    // while the edit is still coming in.
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "diff-fold-btn";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const stood = card.getBoundingClientRect().top;
+        block.dataset.diffOpen = block.dataset.diffOpen === "1" ? "0" : "1";
+        const now = diffFolds.get(btn);
+        applyDiffFold(block, card, now.lines, now.stats);
+        feedStay(card, stood);
+      });
+    }
+    // What the card holds now, not what it held when the button was made.
+    diffFolds.set(btn, { lines, stats });
     btn.textContent = open ? i18n("diff.fold") : i18n("diff.unfold", { n: total - DIFF_FOLD_ROWS });
     btn.setAttribute("aria-expanded", String(open));
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      block.dataset.diffOpen = open ? "0" : "1";
-      applyDiffFold(block, card, lines, stats);
-    });
-    card.appendChild(btn);
+    if (btn.parentNode !== card) card.appendChild(btn);
     if (!lines.dataset.foldBound) {
       lines.dataset.foldBound = "1";
       lines.addEventListener("click", () => {
@@ -7085,6 +8825,7 @@
   }
 
   async function renderPendingReviewList() {
+    if (stageView) return stageView.draw();
     if (!pendingReviewListEl) return;
     bindPendingReviewListEvents();
     pendingReviewListEl.innerHTML = "";
@@ -7213,35 +8954,153 @@
     });
   }
 
-  /** Myers-style line alignment for side-by-side diff panes. */
+  /** How many pairs of lines one difference may compare: its time and its memory. */
+  const DIFF_CELLS = 4e6;
+
+  /**
+   * Line alignment of the two sides of a difference. What the sides begin and
+   * end with alike is set aside; the rest is compared line by line while that
+   * is affordable. Over the bound it is cut at the lines that stand once on
+   * both sides, and what is left between two such lines is shown as replaced.
+   */
   function alignDiffLines(before, after) {
-    const [a, b] = diffSides(before, after);
-    const n = a.length;
-    const m = b.length;
-    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
+    const [olds, news] = diffSides(before, after);
+    // Numbers in place of the lines: they are compared millions of times.
+    const numbers = new Map();
+    const [a, b] = [olds, news].map((lines) => lines.map((line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1)));
     const rows = [];
-    let i = 0;
-    let j = 0;
-    while (i < n || j < m) {
-      if (i < n && j < m && a[i] === b[j]) {
-        rows.push({ type: "same", left: a[i], right: b[j], leftNum: i + 1, rightNum: j + 1 });
-        i++;
-        j++;
-      } else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])) {
-        // On a tie the old line goes first: a replaced line reads − then +.
-        rows.push({ type: "del", left: a[i], leftNum: i + 1 });
-        i++;
-      } else if (j < m) {
-        rows.push({ type: "add", right: b[j], rightNum: j + 1 });
-        j++;
+    const same = (i, j) => rows.push({ type: "same", left: olds[i], right: news[j], leftNum: i + 1, rightNum: j + 1 });
+    const del = (i) => rows.push({ type: "del", left: olds[i], leftNum: i + 1 });
+    const add = (j) => rows.push({ type: "add", right: news[j], rightNum: j + 1 });
+    let cells = DIFF_CELLS;
+
+    function compare(i, n, j, m) {
+      const width = m - j + 1;
+      const best = new Uint32Array((n - i + 1) * width);
+      for (let x = n - i - 1; x >= 0; x--) {
+        for (let y = m - j - 1; y >= 0; y--) {
+          const at = x * width + y;
+          const down = best[at + width];
+          const right = best[at + 1];
+          best[at] = a[i + x] === b[j + y] ? best[at + width + 1] + 1 : down > right ? down : right;
+        }
+      }
+      let at = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          same(i++, j++);
+          at += width + 1;
+        } else if (i < n && (j >= m || best[at + width] >= best[at + 1])) {
+          // On a tie the old line goes first: a replaced line reads − then +.
+          del(i++);
+          at += width;
+        } else {
+          add(j++);
+          at++;
+        }
       }
     }
+
+    function range(i, n, j, m, depth) {
+      while (i < n && j < m && a[i] === b[j]) same(i++, j++);
+      let tail = 0;
+      while (i < n - tail && j < m - tail && a[n - tail - 1] === b[m - tail - 1]) tail++;
+      const [end, stop] = [n - tail, m - tail];
+      const size = (end - i) * (stop - j);
+      if (size <= cells) {
+        cells -= size;
+        compare(i, end, j, stop);
+      } else {
+        for (const [x, y] of depth < 8 ? sharedLines(a, i, end, b, j, stop) : []) {
+          range(i, x, j, y, depth + 1);
+          same(x, y);
+          [i, j] = [x + 1, y + 1];
+        }
+        while (i < end) del(i++);
+        while (j < stop) add(j++);
+      }
+      for (let k = 0; k < tail; k++) same(end + k, stop + k);
+    }
+
+    range(0, a.length, 0, b.length, 0);
     return rows;
+  }
+
+  /**
+   * The lines that stand exactly once in both ranges, as many of them as keep
+   * their order. @returns {[number, number][]} their places
+   */
+  function sharedLines(a, i, n, b, j, m) {
+    const seen = new Map();
+    for (let x = i; x < n; x++) seen.set(a[x], { x, y: -1, once: !seen.has(a[x]) });
+    for (let y = j; y < m; y++) {
+      const s = seen.get(b[y]);
+      if (!s) continue;
+      if (s.y >= 0) s.once = false;
+      s.y = y;
+    }
+    // The longest run of them that goes down on both sides.
+    const tops = [];
+    for (const s of seen.values()) {
+      if (!s.once || s.y < 0) continue;
+      let low = 0;
+      let high = tops.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (tops[mid].y < s.y) low = mid + 1;
+        else high = mid;
+      }
+      s.before = tops[low - 1];
+      tops[low] = s;
+    }
+    const out = [];
+    for (let s = tops[tops.length - 1]; s; s = s.before) out.push([s.x, s.y]);
+    return /** @type {[number, number][]} */ (out.reverse());
+  }
+
+  /** Longer lines are not compared by words. */
+  const WORD_LINE = 400;
+
+  /**
+   * What differs inside a line that was replaced: the places in the old line
+   * and in the new one. Null when the lines are too long to compare, or have
+   * too little in common for the marks to say anything.
+   * @returns {{left: [number, number][], right: [number, number][]} | null}
+   */
+  function diffWords(left, right) {
+    if (left.length > WORD_LINE || right.length > WORD_LINE) return null;
+    const cut = (s) => s.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) || [];
+    const [a, b] = [cut(left), cut(right)];
+    const width = b.length + 1;
+    const best = new Uint16Array((a.length + 1) * width);
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        const at = i * width + j;
+        best[at] = a[i] === b[j] ? best[at + width + 1] + 1 : Math.max(best[at + width], best[at + 1]);
+      }
+    }
+    const out = { left: [], right: [] };
+    const mark = (list, from, word) => {
+      const last = list[list.length - 1];
+      if (last && last[1] === from) last[1] += word.length;
+      else list.push([from, from + word.length]);
+    };
+    let [i, j, l, r, shared] = [0, 0, 0, 0, 0];
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        shared += a[i].trim().length;
+        l += a[i++].length;
+        r += b[j++].length;
+      } else if (i < a.length && (j >= b.length || best[(i + 1) * width + j] >= best[i * width + j + 1])) {
+        mark(out.left, l, a[i]);
+        l += a[i++].length;
+      } else {
+        mark(out.right, r, b[j]);
+        r += b[j++].length;
+      }
+    }
+    const weight = (s) => s.replace(/\s+/g, "").length;
+    return shared * 3 >= Math.max(weight(left), weight(right)) ? out : null;
   }
 
   async function renderDiffPanes(before, after, lang) {
@@ -7343,13 +9202,17 @@
     Object.assign(prev, fields);
     subagentByTask.set(taskId, prev);
     let idx = subagents.findIndex((s) => s.taskId === taskId);
-    if (idx < 0 && prev.parentToolCallId) {
+    if (idx < 0 && prev.parentToolCallId && !prev.parentTaskId) {
       // Upgrade the generic tool-call row (created on task/task_spawn start)
-      // in place instead of appending a duplicate.
+      // in place instead of appending a duplicate. Only the turn's own calls
+      // have such rows: a Lead's call may have the same id.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
+      // One that has not started is known by what its call asked for.
+      const call = subagents[idx];
+      if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
-      id: prev.parentToolCallId || taskId,
+      id: (!prev.parentTaskId && prev.parentToolCallId) || taskId,
       taskId,
       type: prev.type,
       label: prev.label,
@@ -7369,18 +9232,24 @@
       lessonPromote: prev.lessonPromote,
       playbookPromote: prev.playbookPromote,
       parentToolCallId: prev.parentToolCallId,
+      turn: prev.turn,
       toolsEl: prev.toolsEl,
       toolCount: prev.toolCount,
     };
     if (idx >= 0) subagents[idx] = row;
     else subagents.push(row);
+    feedHelper(row);
+    // Those that wait for it name it, and they may have been heard of first.
+    for (const n of subagentByTask.values()) {
+      if (n.status === "waiting" && n.waitingFor?.includes(taskId)) feedHelper(n);
+    }
     renderSubagents();
   }
 
   function ensureSubagentToolsHost(taskId, parentToolCallId) {
     const node = subagentByTask.get(taskId);
     if (!node || node.toolsEl) return node?.toolsEl;
-    const parentBlock = parentToolCallId ? toolBlocks.get(parentToolCallId) : null;
+    const parentBlock = parentToolCallId ? feedCallBlock(node) : null;
     if (parentBlock) {
       let host = parentBlock.querySelector(".subagent-tools");
       if (!host) {
@@ -7393,6 +9262,15 @@
       return host;
     }
     if (!messagesEl) return undefined;
+    const above = node.parentTaskId ? feedLine(taskId) : null;
+    if (above) {
+      const host = document.createElement("div");
+      host.className = "subagent-tools";
+      host.dataset.taskId = taskId;
+      above.appendChild(host);
+      node.toolsEl = host;
+      return host;
+    }
     const panel = document.createElement("div");
     panel.className = "subagent-panel";
     panel.dataset.taskId = taskId;
@@ -7414,23 +9292,34 @@
     return host;
   }
 
+  /**
+   * Where a subagent stands: the call and the subagent that started it, the
+   * turn, its role. Only what the event says: a later one may say less.
+   */
+  function subagentPlace(msg) {
+    const turn = msg.turnId || subagentByTask.get(msg.taskId)?.turn || (msg.quiet ? "" : feedTurn);
+    const place = { parentToolCallId: msg.parentToolCallId, turn, parentTaskId: msg.parentTaskId, depth: msg.depth, type: msg.subagentType };
+    return Object.fromEntries(Object.entries(place).filter(([, v]) => v));
+  }
+
+  /** What a subagent was asked for, whole and in a few words. */
+  function subagentAsked(msg) {
+    const goal = humanizeTaskLabel(msg.content || "");
+    return { goal, label: goal.length > 48 ? goal.slice(0, 45) + "…" : goal || msg.taskId };
+  }
+
   function handleChildLifecycle(msg) {
     const taskId = msg.taskId || "";
     if (!taskId) return;
     if (msg.phase === "started") {
-      const label = humanizeTaskLabel(msg.content || "");
       upsertSubagentTask(taskId, {
-        parentToolCallId: msg.parentToolCallId,
-        parentTaskId: msg.parentTaskId || "",
-        depth: Number(msg.depth) || 0,
-        type: msg.subagentType || "agent",
+        ...subagentPlace(msg),
+        ...subagentAsked(msg),
         tier: msg.tier || "",
         model: msg.model || "",
         agent: msg.agent || "",
         waitingFor: [],
         waitReason: "",
-        label: label.length > 48 ? label.slice(0, 45) + "…" : label || taskId,
-        goal: label,
         startedAt: msg.at || Date.now(),
         endedAt: 0,
         status: "running",
@@ -7439,21 +9328,28 @@
       // A chat rebuilt from its log already has its blocks; no panel of its own.
       if (!msg.quiet) ensureSubagentToolsHost(taskId, msg.parentToolCallId);
     } else if (msg.phase === "queued") {
-      // Held back until the tasks whose files it overlaps are through.
-      const patch = {
+      // Held back: by a task it builds on or whose files it overlaps, or for
+      // want of a slot.
+      upsertSubagentTask(taskId, {
+        ...subagentPlace(msg),
+        ...(msg.content ? subagentAsked(msg) : {}),
+        ...(msg.agent ? { agent: msg.agent } : {}),
         status: "waiting",
         waitingFor: Array.isArray(msg.waitingFor) ? msg.waitingFor.map(String) : [],
         waitReason: String(msg.reason || ""),
-      };
-      if (msg.parentToolCallId) patch.parentToolCallId = msg.parentToolCallId;
-      upsertSubagentTask(taskId, patch);
+      });
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
       // ended well did not: "timeout", "cancelled" and whatever comes later.
-      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
-      const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
+      // The person's stop is neither, and its reason is known: only the text
+      // tells it, since an older core called it a timeout.
+      const ended = msg.status === "done" || msg.status === "incomplete";
+      // Under the reason stands what the subagent had done by then.
+      const halted = !ended && /^([^\n]*: )?context canceled(\n|$)/.test(String(msg.error || ""));
+      const st = halted ? "stopped" : ended ? msg.status : "error";
+      const patch = { ...subagentPlace(msg), status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
-      if (st !== "done") {
+      if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
@@ -7476,13 +9372,9 @@
     assistantBubble = null;
     streamRawText = "";
     toolTraceEl = null;
-    toolTraceSummary = null;
     reasoningDetails = null;
     reasoningBody = null;
     reasoningStarted = 0;
-    turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-    turnToolFirstStart = 0;
-    turnToolLastEnd = 0;
     stepTexts = [];
     turnNotices = new Set();
   }
@@ -7495,36 +9387,22 @@
    */
   function besideRunningTurn(draw) {
     flushAssistantMarkdown();
-    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary];
+    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl];
     const thought = [reasoningDetails, reasoningBody, reasoningStarted];
-    const calls = [turnToolCount, turnToolFirstStart, turnToolLastEnd];
     const said = [stepTexts, turnNotices];
+    const name = feedTurn;
     const blocks = [...toolBlocks];
     const args = [...toolArgs];
     const lead = { ...saLead };
     resetTurnState();
     draw();
-    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary] = turn;
+    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl] = turn;
     [reasoningDetails, reasoningBody, reasoningStarted] = thought;
-    [turnToolCount, turnToolFirstStart, turnToolLastEnd] = calls;
     [stepTexts, turnNotices] = said;
     blocks.forEach(([id, block]) => toolBlocks.set(id, block));
     args.forEach(([id, raw]) => toolArgs.set(id, raw));
     Object.assign(saLead, lead);
-  }
-
-  // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
-  // shows this in its footer (ui/tui/view/tool_group.go); without it the
-  // webview could say a turn ran nine tools but never how long that cost.
-  function noteTurnToolStart() {
-    if (!turnToolFirstStart) {
-      turnToolFirstStart = Date.now();
-    }
-  }
-
-  function noteTurnToolEnd() {
-    turnToolLastEnd = Date.now();
-    updateToolTraceSummary();
+    feedTurn = name;
   }
 
   /** @returns {HTMLElement | null} */
@@ -7574,7 +9452,12 @@
     commitPreToolText();
     finalizeReasoningSummary();
     if (invalid) {
-      for (const el of stepTexts) el.remove();
+      for (const el of stepTexts) {
+        const inner = el.parentElement;
+        el.remove();
+        // A part of the answer that a notice ended goes with its last words.
+        if (inner !== assistantTurnInner && inner?.classList.contains("turn-inner") && !inner.firstElementChild) inner.parentElement?.remove();
+      }
     }
     stepTexts = [];
   }
@@ -7587,6 +9470,15 @@
     resetTurnState();
   }
 
+  /** A line about the turn is due under what stands now; the same answer goes on below it. */
+  function endAnswerPart() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
+    assistantTurn = assistantTurnInner = toolTraceEl = null;
+  }
+
   // Housekeeping the core tells of in words of its own: news, not a failure.
   // The rest of a turn's notices are what went wrong, in the core's words.
   const NOTICE_LINES = [
@@ -7595,7 +9487,14 @@
     ["контекст переполнен", "notice.compaction"],
     ["MAX_STEPS", "notice.max_steps"],
     ["the turn was stopped", "turn.stopped"],
+    ["the turn was resumed", "turn.resumed"],
   ];
+
+  /** The core's housekeeping line in the reader's words; any other text as it is. @param {string} text */
+  function noticeWords(text) {
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    return known ? i18n(known[1], { detail: text }) : text;
+  }
 
   /**
    * One line about the turn itself, where it happened: live from the event,
@@ -7611,19 +9510,79 @@
     }
     turnNotices.add(text);
     // It happened after what stands above it, and the answer goes on below.
-    commitPreToolText();
-    finalizeReasoningSummary();
+    endAnswerPart();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    if (stageView && kind === "error" && !known) return drawBrokenOff(text);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
   }
 
+  /**
+   * The turn broke off. Why is said over the message field (stageView), so here
+   * one quiet line marks the place; it opens to the core's own words, which a
+   * chat opened later has nowhere else.
+   * @param {string} text
+   */
+  function drawBrokenOff(text) {
+    const el = appendMsg("system", "");
+    if (!el) return;
+    const more = document.createElement("details");
+    more.className = "broken-off";
+    const line = document.createElement("summary");
+    line.textContent = i18n("turn.broken_off");
+    const why = document.createElement("p");
+    why.textContent = text;
+    more.append(line, why);
+    el.appendChild(more);
+  }
+
   /** @param {string} id */
   function modeName(id) {
     return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
+  }
+
+  /* ---- the feed: what the agent did, in a few lines of words ----------------
+   * The calls and thoughts between two pieces of the answer are one group. A
+   * group is a line that says what was done, over its rows; folded, it keeps
+   * only the rows that still say something of their own: one that runs or
+   * waits, one that did not work, one the person opened, one whose helper is
+   * at work, and, while the turn goes on, the last one.
+   */
+
+  /** What the person folded or unfolded, by the call it was: it outlives the page's redraws. */
+  const feedChoices = new Map();
+  /** What each group has counted so far. */
+  const feedStats = new WeakMap();
+  /** True while a saved answer is drawn: nobody is reading what is not there yet. */
+  let feedRestoring = false;
+  /** Rows due to fold that the pointer or the focus is still on. */
+  const feedLater = new Set();
+  let feedPressed = null;
+  let feedIds = 0;
+  /**
+   * The turn being drawn, as the core names it; "~n" until it has, or for one
+   * an older core never named. Ids of calls begin again in another turn.
+   */
+  let feedTurn = "";
+  let feedTurns = 0;
+  /** The rows of each call, by its turn and id: one id may come twice. */
+  const feedRows = new Map();
+
+  function feedNewTurn(name) {
+    feedTurn = name || "~" + ++feedTurns;
+  }
+
+  /** A row takes its name: the turn, the call's id, which of that id it is. */
+  function feedMark(row, id) {
+    row.dataset.turn = feedTurn;
+    const at = JSON.stringify([feedTurn, id]);
+    const list = feedRows.get(at) || [];
+    row.dataset.nth = String(list.length);
+    list.push(row);
+    feedRows.set(at, list);
   }
 
   /** @returns {HTMLElement | null} */
@@ -7632,57 +9591,316 @@
     if (!inner) {
       return null;
     }
+    // Words said since the group's last step: what comes now is told after them.
+    if (toolTraceEl && inner.lastElementChild !== toolTraceEl) {
+      settleToolTrace();
+      toolTraceEl = null;
+    }
     if (!toolTraceEl) {
-      toolTraceEl = document.createElement("details");
-      toolTraceEl.className = "tool-trace trace-details";
-      toolTraceSummary = document.createElement("summary");
-      toolTraceSummary.className = "trace-summary";
-      toolTraceSummary.textContent = i18n("turn.running_tools");
+      const group = document.createElement("div");
+      group.className = "tool-trace";
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "trace-summary st-head";
+      head.setAttribute("aria-expanded", "false");
+      head.hidden = true;
+      const words = document.createElement("span");
+      words.className = "st-words";
+      const chev = document.createElement("span");
+      chev.className = "st-chev";
+      chev.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
+      head.appendChild(words);
+      head.appendChild(chev);
       const list = document.createElement("div");
       list.className = "tool-trace-list";
-      toolTraceEl.appendChild(toolTraceSummary);
-      toolTraceEl.appendChild(list);
-      inner.appendChild(toolTraceEl);
-      // Open while the turn works: the rows are what the person watches.
-      toolTraceEl.open = true;
+      list.id = "st-list-" + ++feedIds;
+      head.setAttribute("aria-controls", list.id);
+      head.addEventListener("click", () => feedToggle(group));
+      group.appendChild(head);
+      group.appendChild(list);
+      feedStats.set(group, {
+        live: true,
+        last: null,
+        choice: undefined,
+        read: new Set(),
+        changed: new Set(),
+        deleted: new Set(),
+        run: 0,
+        search: 0,
+        helpers: 0,
+        other: 0,
+        failed: 0,
+        skipped: 0,
+        stopped: 0,
+        thoughts: 0,
+      });
+      inner.appendChild(group);
+      toolTraceEl = group;
     }
     return toolTraceEl.querySelector(".tool-trace-list");
   }
 
-  function bumpToolTraceCount(name) {
-    const kind = toolKind(name);
-    if (kind === "read" || kind === "list") {
-      turnToolCount.read++;
-    } else if (kind === "search" || kind === "glob") {
-      turnToolCount.search++;
-    } else if (kind === "write") {
-      turnToolCount.write++;
-    } else {
-      turnToolCount.other++;
-    }
-    updateToolTraceSummary();
-  }
-
-  // A finished group stays open when it is short enough to read at a glance;
-  // a long one folds to its "N tool calls" line. Thoughts do not count.
-  const TRACE_OPEN_MAX_CALLS = 12;
-
+  /** The group is over: nothing is its last step any more. */
   function settleToolTrace() {
-    if (!toolTraceEl) return;
-    const calls = toolTraceEl.querySelectorAll(".tool-trace-list > .tool-block:not(.think-row)").length;
-    toolTraceEl.open = calls <= TRACE_OPEN_MAX_CALLS;
+    const s = toolTraceEl && feedStats.get(toolTraceEl);
+    if (!s) return;
+    s.live = false;
+    if (s.last) feedKeep(s.last);
+    feedSay(toolTraceEl);
   }
 
-  function updateToolTraceSummary() {
-    if (!toolTraceSummary) {
+  /** A row has joined its group. @param {HTMLElement} row */
+  function feedAdd(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    // A group takes its name from its first row, and with it the person's choice.
+    if (group.querySelector(".tool-trace-list")?.firstElementChild === row) {
+      const chosen = feedChoices.get("group|" + feedKey(row));
+      if (chosen !== undefined) feedShow(group, chosen);
+    }
+    const before = s.last;
+    s.last = row;
+    feedKeep(row);
+    if (before) feedKeep(before);
+  }
+
+  /** Whether the person is on a row: folding it now would take it from under them. */
+  function feedHeld(row) {
+    return (feedPressed && row.contains(feedPressed)) || (document.activeElement && row.contains(document.activeElement));
+  }
+
+  /** Whether a row stays in sight when its group is folded. @param {HTMLElement} row */
+  function feedKeep(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    const keep =
+      row.classList.contains("running") ||
+      row.classList.contains("tool-failed") ||
+      row.classList.contains("tool-skipped") ||
+      row.dataset.opened === "1" ||
+      isAskTool(row.dataset.tool) ||
+      (s.live && s.last === row) ||
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
+    // What is in sight stays while the reader is up the log, or on it.
+    if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
+      feedLater.add(row);
       return;
     }
-    // "8 tool calls": the count is the one thing the folded group has to say;
-    // the per-kind breakdown ("Explored 3 reads, 2 searches, 1 tool") is
-    // what the rows below already show. A group of thoughts and no tools is
-    // named by the thinking.
-    const n = turnToolCount.read + turnToolCount.search + turnToolCount.write + turnToolCount.other;
-    toolTraceSummary.textContent = n ? i18nCount("trace.calls", n) : i18n("reason.brief");
+    feedLater.delete(row);
+    row.classList.toggle("st-keep", keep);
+  }
+
+  function feedRelease() {
+    for (const row of [...feedLater]) feedKeep(row);
+  }
+  document.addEventListener("pointerdown", (e) => {
+    feedPressed = /** @type {any} */ (e.target);
+  }, true);
+  // After the click the release makes, so it lands on what was pressed.
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(() => {
+      feedPressed = null;
+      feedRelease();
+    }, 0), true);
+  }
+  messagesEl?.addEventListener("focusout", () => setTimeout(feedRelease, 0));
+
+  /**
+   * The call a row stands for, the same when the chat is drawn again: its chat,
+   * its turn, its id (a thought has none) and which of that id it is.
+   */
+  function feedKey(row) {
+    return JSON.stringify([activeSessionId, row.dataset.turn || "", row.dataset.toolId || " think", row.dataset.nth || "0"]);
+  }
+
+  function feedShow(group, open) {
+    group.classList.toggle("st-open", open);
+    group.querySelector(".st-head")?.setAttribute("aria-expanded", String(open));
+  }
+
+  /** @param {HTMLElement} group */
+  function feedToggle(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    if (!s || !head) return;
+    const stood = head.getBoundingClientRect().top;
+    s.choice = !group.classList.contains("st-open");
+    feedShow(group, s.choice);
+    // Folding by hand folds what was waiting to.
+    if (!s.choice) {
+      for (const row of [...feedLater]) {
+        if (row.closest(".tool-trace") !== group) continue;
+        feedLater.delete(row);
+        row.classList.remove("st-keep");
+      }
+    }
+    const first = group.querySelector(".tool-trace-list")?.firstElementChild;
+    if (first) feedChoices.set("group|" + feedKey(first), s.choice);
+    feedStay(head, stood);
+  }
+
+  /** The line pressed stays where it was, and its reader is not thrown to the end. */
+  function feedStay(el, stood) {
+    if (!messagesEl) return;
+    feedResume = false;
+    messagesEl.scrollTop += el.getBoundingClientRect().top - stood;
+    logFollows = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 2;
+    feedLatest();
+  }
+
+  /** A row's own body was opened or shut by the person. @param {HTMLElement} row */
+  function feedRowChoice(row, open) {
+    row.dataset.opened = open ? "1" : "0";
+    feedChoices.set("row|" + feedKey(row), open);
+    feedKeep(row);
+  }
+
+  /** Paths of one file written two ways are one file. */
+  function feedAddPath(set, path) {
+    const clean = String(path).replace(/\\/g, "/").replace(/\/\.\//g, "/").replace(/^(\.\/)+/, "");
+    if (set.has(clean)) return;
+    if (/^([a-z]:)?\//i.test(clean) || set.hasFull) {
+      for (const other of set) if (samePath(other, clean)) return;
+      set.hasFull = true;
+    }
+    set.add(clean);
+  }
+
+  /** A call has ended: what it did is added to its group's words. @param {HTMLElement} row */
+  function feedCount(row, name, argsRaw, target, content) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s || row.dataset.counted) return;
+    row.dataset.counted = "1";
+    const outcome = toolCallOutcome(content, name);
+    if (outcome !== "ok") s[outcome]++;
+    else {
+      const step = stepOf(name, argsRaw, target);
+      if (step.kind === "read" || step.kind === "changed" || step.kind === "deleted") {
+        feedAddPath(s[step.kind], step.path || row.dataset.toolId || "");
+      } else s[step.kind]++;
+    }
+    feedSay(group);
+  }
+
+  /** The line's words. */
+  function feedWords(s) {
+    const parts = [];
+    const say = (key, n) => n && parts.push(i18nCount("feed." + key, n));
+    say("read", s.read.size);
+    say(s.read.size ? "changed" : "changed_files", s.changed.size);
+    say("deleted", s.deleted.size);
+    say("run", s.run);
+    say("search", s.search);
+    say("helpers", s.helpers);
+    say(parts.length ? "more" : "actions", s.other);
+    say("failed", s.failed);
+    say("skipped", s.skipped);
+    say("stopped", s.stopped);
+    const text = parts.join(", ");
+    return text ? text[0].toUpperCase() + text.slice(1) : "";
+  }
+
+  /** @param {HTMLElement} group */
+  function feedSay(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    const words = head?.querySelector(".st-words");
+    if (!s || !words) return;
+    const text = feedWords(s) || (s.thoughts && !s.live ? i18n("reason.brief") : "");
+    if (words.textContent !== text) words.textContent = text;
+    head.hidden = !text;
+  }
+
+  /** The page's language changed: every line and word of the feed is said again. */
+  function feedReword() {
+    for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
+    for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
+      if (row.querySelector(".tool-body-cmd") || row.classList.contains("tool-stopped")) renderToolBody(row);
+      // The name has a node of its own once the row has said what it ran on.
+      const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
+      if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
+      sayRow(row);
+    }
+    for (const el of messagesEl?.querySelectorAll(".think-row .tr-name") || []) el.textContent = i18n("think.label");
+    sayWhatWaits();
+    for (const node of subagentByTask.values()) feedHelper(node);
+  }
+
+  /** The row of the call that started a subagent, once it is drawn. */
+  function feedCallBlock(node) {
+    const id = node.parentToolCallId;
+    if (!id) return null;
+    // A subagent's call is its own: the Lead's call of the same id is not it.
+    const scoped = node.parentTaskId ? node.parentTaskId + ":" + id : id;
+    // Only the tools the core starts a child from (inprocess_tools.go and
+    // agency.go): a later step may reuse the id for a call that starts nobody.
+    const starts = (row) => ["task", "task_spawn", "task.spawn", "send_message"].includes((row.dataset.tool || "").toLowerCase());
+    // By its turn; an older core's log names none, and the newest row is it.
+    const newest = toolBlocks.get(scoped);
+    const rows = node.turn ? feedRows.get(JSON.stringify([node.turn, scoped])) || [] : newest ? [newest] : [];
+    return [...rows].reverse().find(starts) || null;
+  }
+
+  /** The line of a subagent already drawn, by its task. */
+  function feedLine(taskId) {
+    return [...(messagesEl?.querySelectorAll(".st-helper") || [])].find((h) => h.dataset.taskId === taskId) || null;
+  }
+
+  /** A subagent as another one names it: its role and what it was asked for. */
+  function subagentNamed(id) {
+    const node = subagentByTask.get(id);
+    return [subagentRoleName(node?.type || "agent"), !node || node.label === id ? "" : node.label].filter(Boolean).join(" · ");
+  }
+
+  /** Whom one that is held back still waits for: the first, and how many more. */
+  function subagentsAhead(node) {
+    const ids = (node.waitingFor || []).filter((id) => subagentByTask.has(id) && !subagentByTask.get(id).endedAt);
+    return ids.length ? subagentNamed(ids[0]) + (ids.length > 1 ? " +" + (ids.length - 1) : "") : "";
+  }
+
+  /** A subagent is told of beside the call that started it, by its task. */
+  function feedHelper(node) {
+    let line = feedLine(node.taskId);
+    // Beside the call that started it; when that call is not in the chat, as a
+    // subagent's are not in the web's, under the subagent that made it.
+    const call = feedCallBlock(node);
+    const above = !call && node.parentTaskId ? feedLine(node.parentTaskId) : null;
+    const block = line ? line.closest(".tool-block") : call || above?.closest(".tool-block");
+    if (!block) return;
+    const born = !line;
+    if (born) {
+      line = document.createElement("div");
+      line.className = "st-helper";
+      line.dataset.taskId = node.taskId;
+      for (const cls of ["st-who", "st-what", "st-state"]) {
+        const span = document.createElement("span");
+        span.className = cls;
+        line.appendChild(span);
+      }
+      if (above) above.appendChild(line);
+      else block.insertBefore(line, block.querySelector(".subagent-tools"));
+    }
+    const status = node.status || "running";
+    const say = (cls, text) => {
+      const el = line.querySelector("." + cls);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    say("st-who", subagentRoleName(node.type || "agent"));
+    say("st-what", node.label || node.taskId);
+    const ahead = status === "waiting" ? subagentsAhead(node) : "";
+    say("st-state", ahead ? i18n("subagents.waits_for", { who: ahead }) : i18n("subagents.status." + status));
+    line.classList.toggle("st-alive", status === "running" || status === "waiting");
+    line.classList.toggle("st-bad", status === "error" || status === "incomplete");
+    feedKeep(block);
+    // Those it started, told of before it was drawn.
+    if (born) {
+      for (const child of subagentByTask.values()) {
+        if (child.parentTaskId === node.taskId) feedHelper(child);
+      }
+    }
   }
 
   /**
@@ -7698,6 +9916,7 @@
     if (!list) return null;
     const row = document.createElement("div");
     row.className = "tool-block done think-row";
+    feedMark(row, " think");
     const head = document.createElement("button");
     head.type = "button";
     head.className = "tool-head";
@@ -7709,17 +9928,23 @@
     const body = document.createElement("pre");
     body.className = "trace-body think-body hidden";
     head.addEventListener("click", () => {
+      const stood = head.getBoundingClientRect().top;
       body.classList.toggle("hidden");
       head.classList.toggle("open");
+      feedRowChoice(row, head.classList.contains("open"));
+      feedStay(head, stood);
     });
     row.appendChild(head);
     row.appendChild(body);
     list.appendChild(row);
+    const s = feedStats.get(toolTraceEl);
+    if (s) s.thoughts++;
+    feedAdd(row);
     if (text) {
       body.textContent = text;
       setThinkLine(row, false);
     }
-    updateToolTraceSummary();
+    feedSay(toolTraceEl);
     return row;
   }
 
@@ -7730,6 +9955,24 @@
     if (!body || !detail) return;
     const flat = (body.textContent || "").replace(/\s+/g, " ").trim();
     detail.textContent = live && flat.length > 240 ? "…" + flat.slice(-240) : flat;
+  }
+
+  /** A thought that came to nothing leaves its group, and an empty group the page. */
+  function feedDrop(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    const before = row.previousElementSibling;
+    row.remove();
+    if (!s) return;
+    s.thoughts--;
+    if (s.last === row) {
+      s.last = before;
+      if (before) feedKeep(before);
+    }
+    if (!group.querySelector(".tool-trace-list")?.firstElementChild) {
+      group.remove();
+      if (toolTraceEl === group) toolTraceEl = null;
+    } else feedSay(group);
   }
 
   /** @returns {HTMLElement | null} the body of the thought being streamed. */
@@ -7760,9 +10003,17 @@
       return;
     }
     if (!(reasoningBody.textContent || "").trim()) {
-      reasoningDetails.remove();
+      feedDrop(reasoningDetails);
     } else {
       setThinkLine(reasoningDetails, false);
+      const open = feedChoices.get("row|" + feedKey(reasoningDetails));
+      // Set as it stood, not pressed: a press would also move the log.
+      if (open) {
+        reasoningDetails.dataset.opened = "1";
+        reasoningDetails.querySelector(".think-body")?.classList.remove("hidden");
+        reasoningDetails.querySelector(".tool-head")?.classList.add("open");
+        feedKeep(reasoningDetails);
+      }
     }
     reasoningDetails = null;
     reasoningBody = null;
@@ -7777,10 +10028,6 @@
         }
         if (node.toolsEl) return node.toolsEl;
       }
-    }
-    // Write/edit diffs stay in the main turn stream — never inside collapsed tool trace.
-    if (toolKind(msg.toolName) === "write") {
-      return ensureTurn();
     }
     return ensureToolTraceList() || messagesEl;
   }
@@ -7865,6 +10112,8 @@
    * @param {KeyboardEvent} e
    */
   function isDiffReviewKey(e) {
+    // On the web page the list is the strip's, and out of sight behind a question.
+    if (stageView && !stageView.reviewing()) return false;
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
     if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
@@ -7947,7 +10196,7 @@
       diffWrap.className = "tool-body tool-diff-body diff-preview-card";
       const head = document.createElement("div");
       head.className = "diff-preview-head";
-      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
+      drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       const lines = document.createElement("div");
       lines.className = "diff-preview-body";
       diffWrap.appendChild(head);
@@ -7957,20 +10206,10 @@
       } else {
         block.appendChild(diffWrap);
       }
-      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-      });
     } else {
       const head = diffWrap.querySelector(".diff-preview-head");
       if (head) {
-        head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
-        head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-        });
+        drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       }
     }
     const lines = diffWrap.querySelector(".diff-preview-body");
@@ -7989,84 +10228,238 @@
     applyDiffFold(block, diffWrap, lines, stats);
     followLog();
   }
-  function hideOverlay() {
+  /**
+   * What the agent asks the person now, or null. One question, whoever draws
+   * it: the card over the composer, or the web page's stage strip (stageView).
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number, chat: string, words: string, begun: boolean}}
+   *   chat: whose question it is; words: what the person has begun to write in
+   *   answer to this step; begun: the question came back with such words.
+   */
+  let askState = null;
+
+  /**
+   * Answers begun and not given, by the question's id: its chat was left, and
+   * they stand in the question again when it does. asked: the questions, as
+   * another core may give the same id to others. gone: the question was
+   * withdrawn meanwhile, and the words are for the chat's message field.
+   * @type {Map<any, {chat: string, asked: string, index: number, answers: string[], words: string, gone: boolean}>}
+   */
+  const begunAnswers = new Map();
+
+  /**
+   * The web page's strip over the message field, which says in one place what
+   * the card, the line under the chat, the checklist and the bar of edits say
+   * here. draw: what it shows has changed; first: what takes the focus of a
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
+   */
+  let stageView = null;
+
+  /** How long a question that has just come takes no answer: the press may be for the one before it. */
+  const ASK_HOLD_MS = 400;
+
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
+  /** Whether an answer given now is for the question on screen. */
+  function askHeard() {
+    return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
+  }
+
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing wait for it, or, when nobody waits for the answer, go to the
+   * message field. The person's keys go there either way: left where the
+   * question was, the next letter would answer the question that comes after it.
+   * @param {boolean} gone nobody waits for the answer any more
+   */
+  function leaveQuestion(gone) {
+    if (!askState || !inputEl) return;
+    const { askId, chat, questions, index, answers } = askState;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    const words = String(field?.value || "").trim();
+    if (gone) wordsToMessage(answers, words, false);
+    else if (words || index) begunAnswers.set(askId, { chat, asked: JSON.stringify(questions), index, answers: [...answers], words, gone: false });
+    if (field && field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /**
+   * An answer nobody waits for goes to the message field, under what is written
+   * there already: what was answered to the steps before, a line for each, and
+   * then the words begun. A line in the chat says so when the person may not
+   * see it happen: the field had words of its own, they were in another chat,
+   * or what comes back had left the screen steps ago.
+   * @param {string[]} answers @param {string} words @param {boolean} late
+   */
+  function wordsToMessage(answers, words, late) {
+    const given = [...answers, words].filter((a) => String(a || "").trim()).join("\n");
+    if (!given || !inputEl) return;
+    const draft = inputEl.value.trimEnd();
+    inputEl.value = draft ? draft + "\n\n" + given : given;
+    wordsCameAt = Date.now();
+    autoGrow();
+    updateBusyUi();
+    if (!draft && !late && !answers.length) return;
+    endAnswerPart();
+    appendMsg("system", i18n("question.words_kept"));
+  }
+
+  /**
+   * The host takes the question off the screen: its chat was left, or, with
+   * ids, these questions, on the screen or not, wait for no answer any more.
+   * @param {any[]} [ids]
+   */
+  function dropAsks(ids) {
+    if (!Array.isArray(ids)) return hideOverlay();
+    if (askState && ids.includes(askState.askId)) hideOverlay(false, true);
+    for (const id of ids) {
+      const begun = begunAnswers.get(id);
+      if (begun) begun.gone = true;
+    }
+    giveBegunWords();
+  }
+
+  /** The chat on screen gets the words of its questions that were withdrawn while it was not. */
+  function giveBegunWords() {
+    for (const [id, begun] of begunAnswers) {
+      if (!begun.gone || begun.chat !== activeSessionId) continue;
+      begunAnswers.delete(id);
+      wordsToMessage(begun.answers, begun.words, true);
+    }
+  }
+
+  /**
+   * @param {boolean} [answered] by the person, and not taken back or replaced
+   * @param {boolean} [gone] nobody waits for the answer any more
+   */
+  function hideOverlay(answered, gone) {
+    if (!answered) leaveQuestion(Boolean(gone));
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
-    questionState.mode = "";
+    askState = null;
+    sayWhatWaits();
+    stageView?.draw();
   }
 
   /** @param {any} request */
-  function showPermissionOverlay(request) {
+  function isLspAsk(request) {
+    return request.kind === "lsp.install" || request.tool === "lsp.install";
+  }
+
+  /**
+   * What a permission can be answered with. One of them is the main one: a yes
+   * for ever is not given by the way.
+   * @param {any} request
+   * @returns {{label: string, approved: boolean, always?: boolean, main?: boolean}[]}
+   */
+  function permissionChoices(request) {
+    if (isLspAsk(request)) {
+      return [
+        { label: i18n("perm.skip"), approved: false },
+        { label: i18n("perm.install_always"), approved: true, always: true },
+        { label: i18n("perm.install_once"), approved: true, main: true },
+      ];
+    }
+    // After untrusted text each call is asked about: a yes for ever is what
+    // that text would want. So is each risky one.
+    const each = request.kind === "taint" || request.kind === "risk";
+    return [
+      { label: i18n("perm.deny"), approved: false },
+      ...(each ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
+      { label: i18n("perm.allow_once"), approved: true, main: true },
+    ];
+  }
+
+  /** @param {{approved: boolean, always?: boolean}} choice */
+  function answerPermission(choice) {
+    if (!askHeard() || askState.kind !== "permission") return;
+    const askId = askState.askId;
+    hideOverlay(true);
+    host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
+  }
+
+  /** The answer to the step on screen; the last one sends them all. @param {string} text */
+  function answerQuestion(text) {
+    if (!askHeard() || askState.kind === "permission") return;
+    askState.answers.push(text);
+    askState.index += 1;
+    askState.words = "";
+    askState.begun = false;
+    askState.since = Date.now();
+    renderQuestionStep();
+  }
+
+  /** @param {any} request @param {any} [askId] */
+  function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now(), chat: activeSessionId, words: "", begun: false };
+    const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const isTaint = request.kind === "taint";
-    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
+    const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
-    const buttons = isLSP
-      ? [
-          { label: i18n("perm.skip"), approved: false },
-          { label: i18n("perm.install_once"), approved: true },
-          { label: i18n("perm.install_always"), approved: true, always: true },
-        ]
-      : [
-          { label: i18n("perm.deny"), approved: false },
-          { label: i18n("perm.allow_once"), approved: true },
-          // After untrusted text each call is asked about: a yes for ever is what
-          // that text would want. So is each risky one.
-          ...(isTaint || request.kind === "risk" ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
-        ];
-    buttons.forEach((btn) => {
+    permissionChoices(request).forEach((choice) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "pill" + (btn.approved ? " primary" : "");
-      el.textContent = btn.label;
-      el.addEventListener("click", () => {
-        hideOverlay();
-        host.postMessage({
-          type: "permissionReply",
-          approved: btn.approved,
-          always: Boolean(btn.always),
-        });
-      });
+      el.className = "pill" + (choice.main ? " primary" : "");
+      el.textContent = choice.label;
+      el.addEventListener("click", () => answerPermission(choice));
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    sayWhatWaits();
+    stageView?.draw();
   }
 
-  /** @param {any[]} questions */
-  function showQuestionOverlay(questions) {
-    if (!questions.length) {
-      host.postMessage({ type: "questionReply", answers: [] });
-      return;
-    }
+  /**
+   * @param {any[]} questions @param {any} [askId]
+   * @param {string} [kind] "plan" for the plan's own question
+   * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   * @param {string} [chat] whose turn asks
+   */
+  function showQuestionOverlay(questions, askId, kind, asker, chat) {
     hideOverlay();
-    questionState = { questions, index: 0, answers: [], mode: "question" };
+    const kept = begunAnswers.get(askId);
+    begunAnswers.delete(askId);
+    const { index, answers, words } = kept && kept.asked === JSON.stringify(questions) ? kept : { index: 0, answers: [], words: "" };
+    askState = {
+      askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index, answers, since: Date.now(),
+      chat: chat || activeSessionId, words, begun: Boolean(words),
+    };
     renderQuestionStep();
+    sayWhatWaits();
   }
 
   function renderQuestionStep() {
-    const q = questionState.questions[questionState.index];
+    const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
-      host.postMessage({ type: "questionReply", answers: questionState.answers });
-      hideOverlay();
+      const { answers = [], askId } = askState || {};
+      hideOverlay(true);
+      host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
     overlayTitle.textContent = i18n("question.step", {
-      n: questionState.index + 1,
-      total: questionState.questions.length,
+      n: askState.index + 1,
+      total: askState.questions.length,
     });
     overlayBody.textContent = q.question || "";
     overlayOptions.innerHTML = "";
     overlayActions.innerHTML = "";
+    overlayInput?.classList.add("hidden");
     if (q.options && q.options.length) {
       q.options.forEach((opt, i) => {
         const btn = document.createElement("button");
@@ -8081,36 +10474,37 @@
         const label = document.createElement("span");
         label.textContent = opt;
         btn.appendChild(label);
-        btn.addEventListener("click", () => {
-          questionState.answers.push(opt);
-          questionState.index += 1;
-          renderQuestionStep();
-        });
+        btn.addEventListener("click", () => answerQuestion(opt));
         overlayOptions.appendChild(btn);
       });
     } else {
       overlayInput?.classList.remove("hidden");
-      if (overlayInput) overlayInput.value = "";
+      if (overlayInput) overlayInput.value = askState.words;
       const next = document.createElement("button");
       next.type = "button";
       next.className = "pill primary";
       next.textContent = i18n("question.next");
-      next.addEventListener("click", () => {
-        questionState.answers.push(overlayInput?.value || "");
-        questionState.index += 1;
-        overlayInput?.classList.add("hidden");
-        renderQuestionStep();
-      });
+      next.addEventListener("click", () => answerQuestion(overlayInput?.value || ""));
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    // The panel sits above the composer; take the focus so the keyboard
-    // answers it (a digit picks an option, Enter sends a typed answer).
-    if (q.options && q.options.length) {
-      /** @type {HTMLElement | null} */ (overlayOptions.querySelector("button"))?.focus({ preventScroll: true });
-    } else {
-      overlayInput?.focus({ preventScroll: true });
-    }
+    stageView?.draw();
+    // The question takes the focus so the keyboard answers it (a digit picks
+    // an option, Enter sends a typed answer), but never out of a text the
+    // person is writing: the next key would be the answer.
+    if (!isTextField(document.activeElement) || askPlace()?.contains(document.activeElement)) focusAsk();
+  }
+
+  /** Where the question stands. */
+  function askPlace() {
+    return stageView ? stageView.place : overlay;
+  }
+
+  /** Put the focus where the question is answered; for a permission, on the refusal. */
+  function focusAsk() {
+    const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
+    const at = stageView ? stageView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    at?.focus({ preventScroll: true });
   }
 
   overlayInput?.addEventListener("keydown", (ev) => {
@@ -8120,20 +10514,36 @@
     }
   });
 
+  // A key that is held down answers one question, not every one that follows.
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.repeat && askState && (ev.key === "Enter" || ev.key === " ") && askPlace()?.contains(ev.target)) ev.preventDefault();
+    },
+    true
+  );
+
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
-  // beside the chat or over it.
+  // beside the chat or over it. Alt+Q leads to the question from anywhere,
+  // a text field included; a host that lets the person choose the keys has it
+  // in its own table (83-keys.js).
   document.addEventListener("keydown", (ev) => {
-    if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
-    const t = /** @type {HTMLElement | null} */ (ev.target);
-    if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
-    if (!/^[1-9]$/.test(ev.key)) return;
+    if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
+    if (ev.altKey) {
+      if (!fieldHost && ev.code === "KeyQ" && !ev.shiftKey) {
+        ev.preventDefault();
+        focusAsk();
+      }
+      return;
+    }
+    if (askState.kind === "permission" || !/^[1-9]$/.test(ev.key)) return;
+    if (isTextField(/** @type {any} */ (ev.target))) return;
     if (viewHost && !viewHost.chatKey(ev.target)) return;
-    const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
-    if (btn) {
+    const opt = askState.questions[askState.index]?.options?.[Number(ev.key) - 1];
+    if (opt !== undefined) {
       ev.preventDefault();
-      /** @type {HTMLElement} */ (btn).click();
+      answerQuestion(opt);
     }
   });
   function runStatusLabel() {
@@ -8207,6 +10617,7 @@
   function beginTurn() {
     assistantBubble = null;
     resetTurnState();
+    feedNewTurn();
     toolBlocks.clear();
     toolArgs.clear();
     execSteps.clear();
@@ -8250,7 +10661,7 @@
     const el = typingIndicatorEl?.querySelector(".typing-time");
     if (!el) return;
     const sec = busySince ? Math.floor((Date.now() - busySince) / 1000) : 0;
-    el.textContent = sec < 1 ? "" : sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    el.textContent = sec < 1 ? "" : formatSeconds(sec);
   }
 
   function updateBusyUi() {
@@ -8276,13 +10687,14 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.title = stops ? i18n("composer.stop") : fieldHost?.sendTitle() || i18n("composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {
@@ -8713,30 +11125,28 @@
     return orchIconMarkup(toolIcon(name), { size: "md" });
   }
 
+  /** Other spellings of our tools' names (internal/agent/digest/names.go). */
+  const TOOL_ALIASES = {
+    "fs.read": "read", "fs.list": "ls", "list": "ls", "fs.write": "write", "file.write_atomic": "write", "fs.edit": "edit",
+    "fs.glob": "glob", "search.text": "grep", "search": "grep", "code.symbols": "symbols", "explore_codebase": "explore",
+    "exec.run": "bash", "exec": "bash", "bash_output": "bash.output", "bash_kill": "bash.kill",
+    "todo.write": "todowrite", "todo.read": "todoread", "task.spawn": "task_spawn", "task.wait": "task_wait",
+    "task.cancel": "task_cancel", "task.result": "task_result", "web.fetch": "webfetch", "web.search": "websearch",
+    "memory.write": "memory_write", "memory.read": "memory_read",
+  };
+
+  /**
+   * The word a call is told by: ours in the reader's language; an MCP tool, and
+   * one not known here, by its own name.
+   */
   function toolDisplayName(name) {
-    switch (toolKind(name)) {
-      case "read":
-        return "Read";
-      case "list":
-        return "Ls";
-      case "write":
-        return name === "edit" ? "Edit" : "Write";
-      case "search":
-        return "Grep";
-      case "glob":
-        return "Glob";
-      case "symbols":
-        return "Symbols";
-      case "exec":
-        return "Shell";
-      case "task":
-        return "Task";
-      default:
-        // The raw name. `git.log`, `lsp.references` and `mcp:ctx7:query-docs`
-        // say more about the step than any word this function could invent
-        // for them, and they are the names the docs and the CLI use.
-        return name || "Tool";
-    }
+    const raw = String(name || "");
+    if (!raw) return "Tool";
+    const n = raw.toLowerCase();
+    if (n.startsWith("mcp:")) return raw;
+    const key = "tool.name." + (Object.hasOwn(TOOL_ALIASES, n) ? TOOL_ALIASES[n] : n);
+    const word = i18n(key);
+    return word === key ? raw : word;
   }
 
   function parseToolArgs(raw) {
@@ -8790,16 +11200,34 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
+  /** The checklist a call wrote, in words: "3 to-dos · 1 done". */
+  function todosWords(todos) {
+    if (!todos.length) return i18n("todos.none");
+    const done = todos.filter((t) => normalizeTodoStatus(t?.status) === "done").length;
+    return i18nCount("todos.count", todos.length) + (done ? " · " + i18n("todos.done", { n: done }) : "");
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
    * the path as the model gave it, the pattern, or a command's own
    * description (the command itself when it has none, and in the tooltip).
+   * Of a result only plain words are shown, never JSON.
    * @returns {{ name: string; detail: string; title: string }}
    */
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
+    if (isAskTool(name)) {
+      const detail = askedAndSaid(argsRaw, content);
+      if (detail) return { name: disp, detail, title: detail };
+    }
     // A search names what it looked for; the folder it looked in ("." more
     // often than not) goes to the tooltip.
     if (kind === "search" || kind === "glob") {
@@ -8814,29 +11242,93 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
-    if (content && content.length < 80) {
-      return { name: disp, detail: content, title: "" };
+    if (kind === "todo" || kind === "task") {
+      const args = parseToolArgs(argsRaw);
+      const said = Array.isArray(args.todos) ? todosWords(args.todos) : String(args.description || args.goal || "");
+      if (said) return { name: disp, detail: said, title: said };
     }
-    return { name: disp, detail: "", title: "" };
+    const view = toolResultView(stoppedCall(content) ?? content);
+    const plain = view.kind === "text" && !/^\s*[[{]/.test(view.text) && view.text.length < 80;
+    return { name: disp, detail: plain ? view.text : "", title: "" };
   }
 
-  // formatToolDuration renders a tool's wall time the way the TUI does
-  // (ui/tui/view/tool_group.go): sub-second work in ms because "0.4s" hides
-  // the difference between 350ms and 450ms, seconds with one decimal, and
-  // anything past a minute in m/s because "91.4s" stops being readable.
+  /** The calls that put a question to the person: their rows keep the answer. */
+  function isAskTool(name) {
+    return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
+  }
+
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
+  /** "question — answer" of such a call; what is not known is left out. */
+  function askedAndSaid(argsRaw, content) {
+    let result = null;
+    try {
+      result = JSON.parse(content || "");
+    } catch {
+      /* no answer yet, or a refusal in plain words */
+    }
+    if (typeof result?.status === "string") {
+      const word = { switched: "ask.agreed", continue: "ask.declined", declined: "ask.declined" }[result.status];
+      return [word ? i18n(word) : "", String(result.user_answer || "")].filter(Boolean).join(": ");
+    }
+    const questions = parseToolArgs(argsRaw).questions;
+    const answers = Array.isArray(result?.answers) ? result.answers : [];
+    const pairs = Array.isArray(questions) ? questions.map((q, i) => [q?.question, answers[i]]) : answers.map((a) => [a]);
+    return pairs.map((pair) => pair.filter(Boolean).join(" — ")).filter(Boolean).join("; ");
+  }
+
+  /**
+   * What a call did, for the feed's words: from where the core says it worked
+   * (its target), or, for a saved call that has none, from the same arguments
+   * the core reads it from (internal/agent/tool_target.go).
+   * @param {{ path?: string, action?: string }=} target
+   * @returns {{ kind: "read"|"changed"|"deleted"|"run"|"search"|"helpers"|"other", path?: string }}
+   */
+  function stepOf(name, argsRaw, target) {
+    const n = String(name || "").toLowerCase();
+    if (n.startsWith("mcp:")) return { kind: "other" };
+    if (["task", "task_spawn", "task.spawn"].includes(n)) return { kind: "helpers" };
+    const args = parseToolArgs(argsRaw);
+    const actions = { read: "read", edit: "changed", create: "changed", delete: "deleted", run: "run", search: "search" };
+    const byName = {
+      "read": "read", "fs.read": "read", "fs.edit": "changed", "explore_codebase": "search", "write": "changed", "edit": "changed", "fs.write": "changed",
+      "file.write_atomic": "changed", "fs.rename": "changed", "fs.delete": "deleted", "bash": "run",
+      "exec.run": "run", "exec": "run", "grep": "search", "search.text": "search", "search": "search",
+      "glob": "search", "symbols": "search", "code.symbols": "search", "explore": "search",
+    };
+    const kind = (target && actions[target.action]) || byName[n] || "other";
+    const path = target?.path || (n === "fs.rename" ? args.new_path : args.path || args.filePath || args.file_path);
+    return { kind, path: typeof path === "string" ? path.trim() : "" };
+  }
+
+  // formatToolDuration renders a tool's own time the way the TUI does
+  // (ui/tui/view/tool_group.go), in the page's language: sub-second work in ms
+  // because "0.4s" hides the difference between 350ms and 450ms, seconds with
+  // one decimal, and anything past a minute in m/s because "91.4s" stops being
+  // readable.
   function formatToolDuration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return "";
-    if (ms < 1000) return Math.round(ms) + "ms";
+    if (ms < 999.5) return i18n("time.ms", { n: Math.round(ms) });
     // 59950+ rounds to "60.0s", which reads like a bug next to "1m 00s".
-    if (ms < 59950) return (ms / 1000).toFixed(1) + "s";
+    if (ms < 59950) {
+      const n = (ms / 1000).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return i18n("stage.seconds", { n });
+    }
     // Round to whole seconds BEFORE splitting: rounding the remainder
     // separately turns 59999ms into "0m 60s".
-    const totalSec = Math.round(ms / 1000);
-    return Math.floor(totalSec / 60) + "m " + String(totalSec % 60).padStart(2, "0") + "s";
+    return formatSeconds(Math.round(ms / 1000));
+  }
+
+  /** "12s", "1m 05s": how long something has been going on, in whole seconds. */
+  function formatSeconds(sec) {
+    return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
   }
 
   /* ---- a tool's result, made readable ------------------------------ *
@@ -8885,6 +11377,68 @@
     return { text: JSON.stringify(parsed, null, 2), kind: "json", unwrapped: false };
   }
 
+  const CUT_MARK = "...(truncated)";
+
+  /**
+   * A command's result (tools/exec.RunResponse) as what it printed, or null
+   * when it is not that. The core's event carries only the start of a long one,
+   * cut anywhere: what came of it is read.
+   * @returns {{ code: number, ms?: number, cut: boolean, text: string } | null}
+   */
+  function commandResult(raw) {
+    let s = String(raw || "").trim();
+    const cut = s.endsWith(CUT_MARK);
+    let r = null;
+    // Cut after what was printed, only the figures behind it are lost.
+    let lost = cut;
+    if (!cut) {
+      try {
+        r = JSON.parse(s);
+      } catch {
+        return null;
+      }
+    } else {
+      s = s.slice(0, -CUT_MARK.length);
+      const head = /^\{"exit_code":(-?\d+),"stdout":"/.exec(s);
+      if (!head) return null;
+      // A string from here to its quote, or to where it was cut.
+      const read = (from) => {
+        const body = /^(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*/.exec(s.slice(from))[0];
+        try {
+          return { value: JSON.parse('"' + body + '"'), end: from + body.length };
+        } catch {
+          return { value: "", end: s.length };
+        }
+      };
+      const out = read(head[0].length);
+      const next = '","stderr":"';
+      const err = s.startsWith(next, out.end) ? read(out.end + next.length) : null;
+      lost = !err || s[err.end] !== '"';
+      r = { exit_code: Number(head[1]), stdout: out.value, stderr: err ? err.value : "" };
+    }
+    if (!r || typeof r.exit_code !== "number" || typeof r.stdout !== "string" || typeof r.stderr !== "string") return null;
+    const text = [r.stderr, r.stdout]
+      .map((part) => part.replace(/\r\n/g, "\n").replace(/\n+$/, ""))
+      .filter(Boolean)
+      .join("\n");
+    return { code: r.exit_code, ms: r.duration_ms, cut: lost || r.truncated === true, text };
+  }
+
+  /** The quiet line above a command's output. */
+  function commandNote(run) {
+    const parts = [i18n("tool.cmd.code", { n: run.code })];
+    if (typeof run.ms === "number") parts.push(formatToolDuration(run.ms));
+    if (run.cut) parts.push(i18n("tool.cmd.truncated"));
+    return parts.join(" · ");
+  }
+
+  /** What the body shows of a command, unless asked for as it is. */
+  function commandShown(block) {
+    const name = String(block.dataset.tool || "").toLowerCase();
+    if (block.dataset.bodyFormat === "raw" || !["bash", "exec", "exec.run"].includes(name)) return null;
+    return commandResult(toolFullContent.get(block));
+  }
+
   /**
    * Colour a pretty-printed JSON document. A tokeniser rather than a
    * parser: it runs over text this renderer produced with
@@ -8892,19 +11446,19 @@
    * Everything is escaped before a span goes near it.
    */
   function highlightJson(text) {
-    return escapeHtml(text).replace(
-      /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-      (m, str, colon, lit, num) => {
-        if (str) {
-          return colon
-            ? `<span class="jkey">${str}</span>${colon}`
-            : `<span class="jstr">${str}</span>`;
-        }
-        if (lit) return `<span class="jlit">${lit}</span>`;
-        if (num) return `<span class="jnum">${num}</span>`;
-        return m;
-      }
-    );
+    // Read as it is and escaped piece by piece: a number looked for in escaped
+    // text is found inside "&#39;" too, and the entity came out as letters.
+    const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+    const span = (cls, s) => `<span class="${cls}">${escapeHtml(s)}</span>`;
+    let out = "";
+    let last = 0;
+    for (let m; (m = token.exec(text)); last = token.lastIndex) {
+      const [, str, colon, lit, num] = m;
+      out += escapeHtml(text.slice(last, m.index));
+      if (str) out += span(colon ? "jkey" : "jstr", str) + (colon || "");
+      else out += lit ? span("jlit", lit) : span("jnum", num);
+    }
+    return out + escapeHtml(text.slice(last));
   }
 
   /** "12 lines · 3.4 KB", the label that tells you what you are not seeing. */
@@ -8932,8 +11486,34 @@
     const raw = block.dataset.bodyFormat === "raw";
     // Parsed once. A tool result can be a megabyte of JSON, and this runs
     // again on every fold, unfold and format flip.
-    const formatted = toolResultView(full);
-    const view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    const command = /^(bash|exec|exec\.run)$/i.test(block.dataset.tool || "");
+    const run = commandShown(block);
+    // While a command runs its body is what it prints, whatever that looks like.
+    const printing = command && block.classList.contains("running");
+    const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
+    let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    // Of a call that was stopped, what it had printed, or that it was stopped.
+    const cutShort = printing ? null : stoppedCall(full);
+    if (cutShort !== null) view = { text: cutShort || i18n("tool.body.stopped"), kind: "text", unwrapped: false };
+    // What came with no text has nothing to count over it: the line of how the
+    // command ended takes the buttons, and the bar is not drawn as one.
+    const bar = body.querySelector(".tool-body-bar");
+    const silent = run ? !run.text : cutShort === "";
+    bar?.classList.toggle("tool-body-line", silent);
+    let note = body.querySelector(".tool-body-cmd");
+    if (run && !note) {
+      note = document.createElement("div");
+      note.className = "tool-body-cmd";
+    }
+    if (note) {
+      note.hidden = !run;
+      if (run) {
+        note.textContent = commandNote(run);
+        if (silent && bar) bar.insertBefore(note, bar.firstChild);
+        else body.insertBefore(note, pre);
+      }
+    }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
     const capped = lines.length > TOOL_BODY_MAX_LINES;
@@ -8949,10 +11529,10 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = toolBodyMeta(lines.length, full.length);
+    if (metaEl) metaEl.textContent = silent ? "" : toolBodyMeta(lines.length, (run ? run.text : cutShort ?? full).length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
-      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped);
+      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
       fmtBtn.textContent = raw ? i18n("tool.body.pretty") : i18n("tool.body.raw");
     }
     if (moreBtn) {
@@ -8980,10 +11560,12 @@
   /**
    * Copy the whole result — the original bytes, not the prettified view,
    * because what gets pasted into a shell or an issue has to be what the
-   * tool actually returned.
+   * tool actually returned. A command's is what it printed, as shown.
    */
   function copyToolBody(block, btn) {
-    const full = toolFullContent.get(block) || "";
+    const run = commandShown(block);
+    const kept = toolFullContent.get(block) || "";
+    const full = run ? run.text : stoppedCall(kept) || kept;
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");
@@ -9013,15 +11595,6 @@
   function updateToolHead(block, name, argsRaw, content, running) {
     const head = block.querySelector(".tool-head");
     if (!head) return;
-    // Durations exist only for tools this session actually watched run.
-    // Restored history has none — the session snapshot does not persist
-    // them — and replaying a start/complete pair would time the replay, not
-    // the tool, printing "0ms" beside every historical call.
-    const durEl = head.querySelector(".tool-dur");
-    if (durEl) {
-      const ms = Number(block.dataset.durationMs);
-      durEl.textContent = block.dataset.durationMs ? formatToolDuration(ms) : "";
-    }
     const icon = head.querySelector(".tool-icon");
     const label = head.querySelector(".tool-label");
     const sub = head.querySelector(".tool-sub");
@@ -9039,36 +11612,96 @@
       icon.innerHTML = toolIconMarkup(name);
       icon.dataset.iconFor = name || "";
     }
-    const outcome = running ? "" : toolCallOutcome(content);
+    const outcome = running ? "" : toolCallOutcome(content, name);
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
+      block.classList.toggle("tool-stopped", outcome === "stopped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
-      label.textContent = "";
-      const nameEl = document.createElement("span");
-      nameEl.className = "tr-name";
-      nameEl.textContent = parts.name;
-      label.appendChild(nameEl);
+      // Written into the nodes that are there: the arguments stream in while
+      // the person may be pressing the row.
+      const put = (cls, text) => {
+        let el = label.querySelector("." + cls);
+        if (!el) {
+          if (label.firstElementChild === null) label.textContent = "";
+          el = document.createElement("span");
+          el.className = cls;
+          label.appendChild(el);
+        }
+        if (el.textContent !== text) el.textContent = text;
+        return el;
+      };
+      put("tr-name", parts.name);
       if (parts.detail) {
-        const detailEl = document.createElement("span");
-        detailEl.className = "tr-detail" + (filePath && parts.detail === filePath ? " tr-path" : "");
-        detailEl.textContent = parts.detail;
-        label.appendChild(detailEl);
+        put("tr-detail", parts.detail).classList.toggle("tr-path", Boolean(filePath && parts.detail === filePath));
+      } else {
+        label.querySelector(".tr-detail")?.remove();
       }
       if (parts.title) head.title = parts.title;
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
-    if (sub) {
-      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+    const word = running ? "" : refusedByPerson(content) ? "refused" : outcome === "ok" ? "" : outcome;
+    if (sub && running) sub.textContent = i18n(`tool.${block === callThatWaits() ? wordOfWaiting() : "running"}`);
+    if (!running) {
+      // Only these say something of their arguments in the page's own words.
+      const own = toolKind(name) === "todo" || isAskTool(name);
+      rowSaid.set(block, { word, detail: own ? () => toolRowParts(name, argsRaw, content).detail : null });
+      sayRow(block);
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /** What an ended row says in the page's language: how it ended, and the words of its detail when they are the page's own. */
+  const rowSaid = new WeakMap();
+
+  /** The words of an ended row, said now or, in another language, again. @param {any} block */
+  function sayRow(block) {
+    const said = rowSaid.get(block);
+    const head = block.querySelector(".tool-head");
+    if (!said || !head) return;
+    const put = (cls, text) => {
+      const el = head.querySelector(cls);
+      if (el) el.textContent = text;
+    };
+    put(".tool-sub", said.word ? i18n(`tool.${said.word}`) : "");
+    put(".tool-dur", block.dataset.durationMs ? formatToolDuration(Number(block.dataset.durationMs)) : "");
+    if (said.detail) put(".tr-detail", said.detail());
+  }
+
+  /**
+   * The turn's own call that waits for the person: it does not run. The
+   * request does not name the call: of several it is the one whose words are
+   * asked about, else the first, as the calls of a step run in their order.
+   */
+  function callThatWaits() {
+    const permission = askState?.kind === "permission" ? askState.request : null;
+    const asker = permission || askState?.asker;
+    if (!askState || asker?.agent || asker?.task_id) return null;
+    const running = Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running"));
+    if (!permission) return running.find((b) => isAskTool(b.dataset.tool)) || null;
+    const name = toolDisplayName(permission.tool || "");
+    const plain = (text) => String(text || "").replace(/["'\\]/g, "");
+    const rows = running.filter((b) => b.querySelector(".tr-name")?.textContent === name);
+    return rows.find((b) => plain(b.querySelector(".tool-head")?.title) === plain(permission.description)) || rows[0] || null;
+  }
+
+  /** What the person is to give it. */
+  const wordOfWaiting = () => (askState?.kind === "permission" ? "waits" : "waits_answer");
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(`tool.${block === waits ? wordOfWaiting() : "running"}`);
     }
   }
 
@@ -9428,8 +12061,7 @@
     }
     if (!subagents.length) return html;
     html +=
-      `<span class="sa-head-gap"></span>` +
-      `<span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
+      `<span class="sa-tools"><span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
       SA_LAYOUTS.map(
         (l) => `<button type="button" data-layout="${l}" aria-pressed="${saView.layout === l ? "true" : "false"}">${escapeAttr(i18n("subagents.layout." + l))}</button>`
       ).join("") +
@@ -9438,7 +12070,7 @@
       const on = Boolean(saView.replay);
       html += `<button type="button" class="sa-replay${on ? " on" : ""}" data-act="replay">${orchIconMarkup(on ? "stop" : "play", { size: 14 })}${escapeAttr(i18n(on ? "subagents.replay_stop" : "subagents.replay"))}</button>`;
     }
-    return html;
+    return html + `</span>`;
   }
 
   /** The head's buttons, bound once: its markup is drawn again on every change. */
@@ -9665,7 +12297,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "stopped" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -9897,10 +12529,10 @@
                     .map((id) => {
                       const w = tree.byKey.get(id);
                       const r = w ? subagentRole(w.type) : "agent";
-                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(w ? subagentRoleName(w.type) : id)}</button>`;
+                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(subagentNamed(id))}</button>`;
                     })
                     .join("")}</div>`
-                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(sa.waitReason)}</p>` : "")
+                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(saWaitReason(sa.waitReason))}</p>` : "")
             )
           : "";
       const files = Array.isArray(live.files) ? live.files : [];
@@ -9998,7 +12630,7 @@
     return (
       `<div class="sa-sec"><h3>${escapeAttr(i18n("subagents.sec.steps", { n: steps.length }))}</h3><ol class="sa-steps" start="${steps.length - shown.length + 1}">` +
       shown
-        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
+        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.tool ? toolDisplayName(st.tool) : st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
         .join("") +
       `</ol></div>`
     );
@@ -10031,7 +12663,7 @@
   /** The block in the chat a subagent's calls are under. */
   function saChatTarget(sa) {
     const live = saLive(sa);
-    return (sa.parentToolCallId && toolBlocks.get(sa.parentToolCallId)) || (live && live.toolsEl) || null;
+    return feedCallBlock(sa) || (live && live.toolsEl) || null;
   }
 
   function saPlacePop() {
@@ -10068,7 +12700,7 @@
     // that streamed in between.
     const steps = Array.isArray(node.steps) ? node.steps : (node.steps = []);
     if (phase === "start" || !steps.length || steps[steps.length - 1].done) {
-      steps.push({ name: parts.name, detail: parts.detail || "", done: phase === "complete" });
+      steps.push({ tool: toolName, name: parts.name, detail: parts.detail || "", done: phase === "complete" });
       if (steps.length > 300) steps.splice(0, steps.length - 300);
     } else {
       Object.assign(steps[steps.length - 1], { name: parts.name, detail: parts.detail || "", done: true });
@@ -10176,7 +12808,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => /^child_(queued|started|done)$/.test(e.data.type))) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -10201,17 +12834,21 @@
           if (d.type === "done") lead.endedAt = at;
           if (d.type === "tool_call_start") lead.calls++;
         }
+        const where = {
+          quiet: true,
+          at,
+          taskId: d.task_id,
+          parentToolCallId: d.parent_tool_call_id,
+          turnId: d.turn_id,
+          parentTaskId: d.parent_task_id,
+          depth: d.depth,
+          subagentType: d.subagent_type,
+        };
         switch (d.type) {
           case "child_started":
             handleChildLifecycle({
+              ...where,
               phase: "started",
-              quiet: true,
-              at,
-              taskId: d.task_id,
-              parentToolCallId: d.parent_tool_call_id,
-              parentTaskId: d.parent_task_id,
-              depth: d.depth,
-              subagentType: d.subagent_type,
               tier: d.tier,
               model: d.model,
               agent: d.agent,
@@ -10219,10 +12856,10 @@
             });
             break;
           case "child_queued":
-            handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
+            handleChildLifecycle({ ...where, phase: "queued", agent: d.agent, content: d.content, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ ...where, phase: "done", status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
@@ -10366,12 +13003,19 @@
     else if (!n && viewUp("subagents")) setView("chat");
   }
 
+  /** Why a subagent is held back: the core's reason in the page's words, or as it came. */
+  function saWaitReason(reason) {
+    const known = [[/^depends_on\b/, "depends"], [/^overlapping target_files\b/, "files"], [/\bagency\.max_parallel\b/, "slot"]].find(([re]) => re.test(reason));
+    return known ? i18n("subagents.wait." + known[1]) : reason;
+  }
+
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, stopped: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
       else if (s.status === "incomplete") count.incomplete++;
+      else if (s.status === "stopped") count.stopped++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -10381,6 +13025,7 @@
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
     if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
+    if (count.stopped) parts.push(i18nCount("subagents.stopped", count.stopped));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }
@@ -10397,6 +13042,7 @@
     const res = String(content || "").trim();
     const outcome = toolCallOutcome(res);
     if (outcome === "skipped") return null;
+    if (outcome === "stopped") return { status: "stopped", error: "" };
     let status = "";
     let error = "";
     if (res.startsWith("{")) {
@@ -10680,12 +13326,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
+    // A picture the runtime keeps is no file to open in an editor.
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -10704,8 +13349,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }
@@ -10832,6 +13583,7 @@
       content: tb.result || "",
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
+      attachments: tb.attachments,
     });
   }
 
@@ -10857,7 +13609,18 @@
    * @param {any} m a "history" row
    */
   function drawSavedAnswer(m) {
+    feedRestoring = true;
+    try {
+      drawSavedParts(m);
+    } finally {
+      feedRestoring = false;
+    }
+  }
+
+  /** @param {any} m a "history" row */
+  function drawSavedParts(m) {
     resetTurnState();
+    feedNewTurn(m.turnId);
     for (const part of savedParts(m)) {
       switch (part.kind) {
         case "reasoning":
@@ -10966,10 +13729,98 @@
       el.textContent = text;
     }
     messagesEl.appendChild(el);
-    if (role === "user") logFollows = true;
+    // One's own message is always shown; one drawn from the history moves nobody.
+    if (opts?.own) logFollows = true;
     followLog();
     return el;
   }
+
+  /* ---- following the end ----------------------------------------------------
+   * 02-util keeps the log at its end until the reader is 40px off it. Here any
+   * move up of theirs lets go, and a button leads back.
+   */
+  let feedTop = 0;
+  /** The end was let go of only while something in the log is being pressed. */
+  let feedResume = false;
+
+  // What comes in would move the pressed button from under the pointer, and the
+  // click would be lost.
+  messagesEl?.addEventListener("pointerdown", (e) => {
+    if (!logFollows || !e.target?.closest?.("button, a")) return;
+    feedResume = true;
+    logFollows = false;
+  });
+  function feedPressOver() {
+    if (!feedResume) return;
+    feedResume = false;
+    logFollows = true;
+    followLog();
+    feedLatest();
+  }
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(feedPressOver, 0), true);
+  }
+  // A release that will not be heard: the window was left, or the pointer
+  // taken away.
+  window.addEventListener("blur", feedPressLost);
+  messagesEl?.addEventListener("lostpointercapture", () => setTimeout(feedPressLost, 0));
+  function feedPressLost() {
+    feedPressOver();
+    feedPressed = null;
+    feedRelease();
+  }
+
+  const feedSlot = document.createElement("div");
+  feedSlot.className = "st-latest-slot";
+  const feedLatestEl = document.createElement("button");
+  feedLatestEl.type = "button";
+  feedLatestEl.className = "st-latest";
+  feedLatestEl.textContent = i18n("feed.latest");
+  // The language is settled after this is built: the markup pass words it.
+  feedLatestEl.setAttribute("data-i18n", "feed.latest");
+  feedLatestEl.hidden = true;
+  feedSlot.appendChild(feedLatestEl);
+  (messagesEl?.parentElement || document.body)?.insertBefore(feedSlot, messagesEl?.parentElement ? messagesEl.nextSibling : null);
+
+  function feedLatest() {
+    feedLatestEl.hidden = logFollows;
+    if (logFollows && feedLater.size) {
+      feedRelease();
+      followLog();
+    }
+  }
+
+  feedLatestEl.addEventListener("click", () => {
+    logFollows = true;
+    followLog();
+    feedLatest();
+    inputEl?.focus({ preventScroll: true });
+  });
+
+  messagesEl?.addEventListener("scroll", () => {
+    const top = messagesEl.scrollTop;
+    // At the very end after a move up, the log got shorter under the reader.
+    if (top < feedTop && messagesEl.scrollHeight - top - messagesEl.clientHeight >= 2) {
+      // A reader who moved while pressing has said where they want to be.
+      logFollows = false;
+      feedResume = false;
+    }
+    feedTop = top;
+    feedLatest();
+  });
+
+  // The wheel says so before the scroll does, and the next piece of the answer
+  // may come in between.
+  messagesEl?.addEventListener("wheel", (e) => {
+    if (!(e.deltaY < 0) || messagesEl.scrollHeight <= messagesEl.clientHeight) return;
+    // A list or an output inside the log that can still go up takes the wheel.
+    for (let el = e.target; el && el !== messagesEl; el = el.parentElement) {
+      if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) return;
+    }
+    logFollows = false;
+    feedResume = false;
+    feedLatest();
+  }, { passive: true });
 
   /**
    * The row of a call: its head and, when it folds, the body its result goes
@@ -11013,8 +13864,11 @@
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
+        const stood = head.getBoundingClientRect().top;
         body.classList.toggle("hidden");
         head.classList.toggle("open");
+        feedRowChoice(block, head.classList.contains("open"));
+        feedStay(head, stood);
       });
       // The body's own controls. Delegated from the wrapper so the three
       // buttons need no separate bookkeeping, and stopped here so a click
@@ -11025,6 +13879,7 @@
         e.preventDefault();
         e.stopPropagation();
         const action = btn.dataset.bodyAction;
+        const stood = head.getBoundingClientRect().top;
         if (action === "format") {
           block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
         } else if (action === "expand") {
@@ -11034,6 +13889,8 @@
           return;
         }
         renderToolBody(block);
+        // Longer or shorter now: the reader keeps their place.
+        feedStay(head, stood);
       });
     } else {
       bindWriteToolHead(block, head);
@@ -11065,16 +13922,8 @@
         commitPreToolText();
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
-        // A diff lives outside the fold. Finish the preceding group so a
-        // later test run cannot appear above the edit it was testing.
-        if (kind === "write") {
-          settleToolTrace();
-          toolTraceEl = toolTraceSummary = null;
-          turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-        }
       }
       const host = messagesHostFor(msg);
-      if (msg.scope !== "child" && kind !== "write") bumpToolTraceCount(msg.toolName);
       toolArgs.set(id, "");
       const block = document.createElement("div");
       block.className = `tool-block running kind-${kind}` + (msg.scope === "child" ? " child-tool" : "");
@@ -11083,9 +13932,11 @@
       // would measure the replay. Only live tools carry a start stamp.
       if (!msg.restored) {
         block.dataset.startedAt = String(Date.now());
-        noteTurnToolStart();
+        feedFresh(block);
       }
       if (msg.taskId) block.dataset.taskId = msg.taskId;
+      block.dataset.tool = msg.toolName || "";
+      feedMark(block, id);
       if (typeof msg.step === "number") {
         block.dataset.step = String(msg.step);
         if (msg.scope !== "child") {
@@ -11096,6 +13947,7 @@
         block.classList.add("write-card-only");
         (host || messagesEl).appendChild(block);
         toolBlocks.set(id, block);
+        feedStart(block, msg);
         if (msg.scope === "child" && msg.taskId) {
           const node = subagentByTask.get(msg.taskId);
           if (node) {
@@ -11111,13 +13963,13 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-        if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
         followLog();
         return;
       }
       buildToolRow(block, msg.toolName, kind !== "write");
       (host || messagesEl).appendChild(block);
       toolBlocks.set(id, block);
+      feedStart(block, msg);
       if (msg.scope === "child" && msg.taskId) {
         const node = subagentByTask.get(msg.taskId);
         if (node) {
@@ -11133,7 +13985,6 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-      if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
       followLog();
       return;
     }
@@ -11168,15 +14019,13 @@
       const head = block.querySelector(".tool-head");
       const spinner = block.querySelector(".tool-spinner");
       if (spinner) spinner.remove();
-      if (block.dataset.startedAt) {
-        block.dataset.durationMs = String(Date.now() - Number(block.dataset.startedAt));
-        noteTurnToolEnd();
-      } else if (typeof msg.durationMs === "number" && msg.durationMs > 0) {
-        // Restored from the session snapshot: the tool was timed when it ran,
-        // by whichever surface ran it (sessionfile.UIToolBlock.duration_ms).
-        block.dataset.durationMs = String(msg.durationMs);
-      }
+      // The tool's own time, as the core measured it: from start to end it would
+      // count the wait for the person. A command says its own in its result,
+      // and its box repeats it.
+      const took = (/^(bash|exec|exec\.run)$/i.test(msg.toolName || "") && commandResult(msg.content)?.ms) || msg.durationMs;
+      if (took > 0) block.dataset.durationMs = String(took);
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
+      if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
 
       if (body && msg.content && folds) {
@@ -11187,7 +14036,18 @@
         delete block.dataset.bodyExpanded;
         setToolBodyContent(block, msg.content);
         body.classList.add("hidden");
+        // Its reason is in sight from the start; what the person chose holds.
+        const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
+        // Refused too: the reason is what the person needs.
+        const open = chosen === undefined ? ["failed", "skipped"].includes(toolCallOutcome(msg.content, msg.toolName)) && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
+        if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
+        if (open) {
+          body.classList.remove("hidden");
+          head?.classList.add("open");
+        }
       }
+
+      showShots(block, msg.attachments);
 
       if (msg.diagnostics && msg.diagnostics.length) {
         const diag = document.createElement("div");
@@ -11212,6 +14072,8 @@
       } else if (msg.taskId) {
         noteChildActivity(msg.taskId, msg.toolName, argsRaw, "complete", false);
       }
+      if (msg.scope !== "child") feedCount(block, msg.toolName, argsRaw, msg.target, msg.content || "");
+      feedKeep(block);
       syncToolDiffStats();
       toolArgs.delete(id);
       if (msg.scope !== "child") commitPreToolText();
@@ -11219,9 +14081,23 @@
         setChromeHint("", false);
       }
     }
-    const parent = block.parentElement;
-    if (parent && parent !== messagesEl) parent.scrollTop = parent.scrollHeight;
     followLog();
+  }
+
+  /** A row drawn now, or just ended: it may move once. */
+  function feedFresh(row, how = "st-new") {
+    row.classList.add(how);
+    setTimeout(() => row.classList.remove(how), 400);
+  }
+
+  /** A new row takes its place in the feed, with the subagents already known to be its own. */
+  function feedStart(block, msg) {
+    if (msg.scope !== "child") feedAdd(block);
+    for (const node of subagentByTask.values()) {
+      const task = msg.scope === "child" ? msg.taskId : "";
+      const mine = node.parentToolCallId === msg.toolCallId && (node.parentTaskId || "") === (task || "");
+      if (mine && (!node.turn || node.turn === block.dataset.turn)) feedHelper(node);
+    }
   }
 
   /** @param {number} step @param {string} chunk @param {string} id the call's, when the host knows it */
@@ -12231,10 +15107,11 @@
     host.setState({ ...(host.getState() || {}), modeId });
   }
 
-  /** @param {string} id */
+  /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
+    fieldHost?.picked(id);
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
     host.postMessage({ type: "accessChanged", ...accessFlags() });
@@ -12520,11 +15397,20 @@
     return Boolean(inputEl?.value.trim()) || files.length > 0;
   }
 
+  /**
+   * Whether the field's button is Stop: while a turn or a command's run goes on
+   * over an empty composer. With something typed it sends, and the host hands
+   * the message to the running turn (or queues it for the next one) instead of
+   * the work being thrown away.
+   */
+  function composerStops() {
+    return (busy || Boolean(commandRun)) && !composerHasDraft();
+  }
+
   function send() {
-    // While a turn runs, an empty composer's button is Stop. With something
-    // typed it sends, and the host hands the message to the running turn (or
-    // queues it for the next one) instead of the work being thrown away.
-    if (busy && !composerHasDraft()) {
+    if (composerStops()) {
+      // Enter pressed twice sends once, and stops nothing.
+      if (Date.now() - sendFacedAt < ASK_HOLD_MS) return;
       host.postMessage({ type: "cancelTurn" });
       return;
     }
@@ -12820,7 +15706,18 @@
     showCostPopover(!costPopoverOpen);
   });
 
-  sendBtn?.addEventListener("click", send);
+  // One button is Send and Stop by turns, at one place. A press is for what it
+  // said when it went down, if it had said it long enough to be read: a turn
+  // that ends under the finger must not send the draft.
+  const sendFace = () => ({ stops: composerStops(), heard: Date.now() - sendFacedAt >= ASK_HOLD_MS });
+  /** @type {null | {stops: boolean, heard: boolean}} */
+  let sendPress = null;
+  sendBtn?.addEventListener("pointerdown", () => (sendPress = sendFace()));
+  sendBtn?.addEventListener("click", (ev) => {
+    const press = (ev.detail && sendPress) || sendFace();
+    sendPress = null;
+    if (press.heard && press.stops === composerStops()) send();
+  });
   inputEl?.addEventListener("keydown", (e) => {
     if (paletteMode && paletteItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
       e.preventDefault();
@@ -12840,6 +15737,8 @@
         applyPaletteItem(paletteIndex);
         return;
       }
+      // The Enter was for the question that has just left (giveWordsBack).
+      if (Date.now() - wordsCameAt < ASK_HOLD_MS) return;
       send();
     }
     if (e.key === "Escape") {
@@ -12849,8 +15748,11 @@
   inputEl?.addEventListener("input", () => {
     autoGrow();
     onInputPalette();
-    // The button is Stop over an empty composer and Send over a draft.
-    if (busy) updateBusyUi();
+    // The button is Stop over an empty composer and Send over a draft. Who
+    // turned it by typing knows what it says.
+    const faced = sendFacedAt;
+    updateBusyUi();
+    if (sendFacedAt !== faced) sendFacedAt = 0;
   });
 
   modeBtn?.addEventListener("click", (e) => {
@@ -13204,7 +16106,10 @@
   effortMenu?.addEventListener("click", (e) => e.stopPropagation());
   sessionMenu?.addEventListener("click", (e) => e.stopPropagation());
   modelMenu?.addEventListener("click", (e) => e.stopPropagation());
-  window.addEventListener("message", (event) => {
+  // The web page hears only itself here (onRendererMessage, its prelude); in
+  // the editor the host's messages come from another window.
+  const hear = typeof onRendererMessage === "function" ? onRendererMessage : (fn) => window.addEventListener("message", fn);
+  hear((event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") {
       return;
@@ -13367,6 +16272,7 @@
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
           turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
+          refused: Array.isArray(payload.refused) ? payload.refused.map(String) : [],
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -13393,6 +16299,7 @@
         syncModeUi();
         syncAccessUi();
         syncEffortUi();
+        feedReword();
         // The context popover is built from labels, not from markup, so it
         // keeps the old language until something recomputes it.
         renderContextUi();
@@ -13428,14 +16335,14 @@
           break;
         }
         // Another chat's question is asked there; here only Auto answers it.
-        if (!msg.elsewhere) showPermissionOverlay(req);
+        if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker, msg.sessionId);
         break;
       case "asksDropped":
-        hideOverlay();
+        dropAsks(msg.askIds);
         break;
       case "clearMessages":
         resetTrajectory();
@@ -13448,6 +16355,10 @@
         assistantBubble = null;
         resetTurnState();
         logFollows = true;
+        feedLater.clear();
+        feedRows.clear();
+        feedNewTurn();
+        feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -13472,6 +16383,9 @@
         renderTodos();
         setWorkflow("", false);
         break;
+      case "attachmentData":
+        shotCame(msg);
+        break;
       case "trajectory":
         replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);
         if (!msg.error) saRebuildFromLog(msg.events);
@@ -13481,6 +16395,8 @@
         break;
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
+        // What is drawn below is this chat's, though its header may follow.
+        if (msg.sessionId) setActiveSession(msg.sessionId);
         const renderOne = (m) => {
           if (m.role === "user") {
             appendMsg("user", m.text || "", {
@@ -13490,7 +16406,7 @@
           } else if (m.role === "system") {
             // A line a client kept in the chat: what a command answered, why
             // something did not go. Only the second is a failure.
-            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+            appendMsg(m.systemKind === "error" ? "error" : "system", noticeWords(m.text || ""));
           } else {
             drawSavedAnswer(m);
           }
@@ -13507,6 +16423,11 @@
           moreBtn.className = "history-more";
           moreBtn.textContent = i18n("msg.show_older", { n: hidden.length });
           moreBtn.addEventListener("click", () => {
+            // What the reader has in front of them stays there, the button's
+            // own room included: the browser's anchoring does not hold at the
+            // very top.
+            const first = moreBtn.nextSibling;
+            const stood = first?.getBoundingClientRect?.().top;
             moreBtn.remove();
             const frag = document.createDocumentFragment();
             const anchor = messagesEl?.firstChild || null;
@@ -13522,6 +16443,7 @@
               }
               added.forEach((n) => frag.appendChild(n));
               messagesEl.insertBefore(frag, anchor);
+              if (first) feedStay(first, stood);
             }
             void syncToolDiffPreviews();
           });
@@ -13531,6 +16453,7 @@
           list.forEach(renderOne);
         }
         void syncToolDiffPreviews();
+        giveBegunWords();
         break;
       }
       case "queueUpdate":
@@ -13572,12 +16495,18 @@
         }
         updateBusyUi();
         break;
+      case "turnNamed":
+        feedNewTurn(msg.turnId);
+        break;
       case "userEcho": {
+        feedNewTurn();
         saTurnGoal = String(msg.text || "");
         const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
+          own: true,
         });
+        feedLatest();
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
@@ -13778,6 +16707,12 @@
         }
         break;
       }
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
+        setWorkflow("", false);
+        updateBusyUi();
+        break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
         break;
@@ -14098,7 +17033,8 @@
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
-   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
+   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
+   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -14139,6 +17075,13 @@
         painting: null,
         // What was to be said in a chat while another was open, by session; see tell.
         untold: new Map(),
+        // Why a chat's last turn did not get to its end, by session; see noteHalt.
+        halts: new Map(),
+        // The turn the core offers to go on with, as session.start named it.
+        resumable: { sessionId: "", turnId: "" },
+        // A workflow or a skill started by a command: it is no turn, and Stop
+        // needs its id.
+        commandRun: null,
         // The last session.start asked for, so an older answer is dropped.
         opening: null,
       };
@@ -14149,6 +17092,7 @@
 
   /** @param {string} projectId */
   function forgetProjectState(projectId) {
+    if (perProject.has(projectId)) forgetAsks(projectId, () => true);
     perProject.delete(projectId);
     forgetTurnRecords(projectId);
   }
@@ -14163,12 +17107,16 @@
     try {
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
+      // What is not known widens nothing.
+      newChatAccess.trustKnown(projectId);
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
     state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
       ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
       : [];
+    state.trusted = st.trusted === true || st.enforced === false;
+    newChatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
@@ -14372,6 +17320,7 @@
         tools_version: WIRE.TOOLS_VERSION,
       });
       st.initialized = true;
+      st.protocol = protocolVersion;
       // The core on this connection may not be the one that lacked a method.
       settingsMissing.delete(projectId);
       st.model = health.model || "";
@@ -14419,6 +17368,26 @@
     return conn.starting;
   }
 
+  /**
+   * The chat a project opens with when nobody has asked for one: the last it
+   * was worked in, if the person has chosen so. "" for a new chat.
+   * @param {string} projectId @param {any} conn
+   */
+  async function chatToOpen(projectId, conn) {
+    const st = projectState(projectId);
+    const asked = st.wantsNew;
+    st.wantsNew = false;
+    if (asked || prefs.get("start.chat", "new") !== "last") return "";
+    try {
+      const res = (await conn.send("session.list", {})) || {};
+      const last = (res.sessions || []).filter((s) => s.id && !s.archived).sort(byRecent)[0];
+      // Another chat may have been asked for meanwhile.
+      return st.sessionId || (st.wantsNew ? "" : last?.id || "");
+    } catch (err) {
+      return st.sessionId;
+    }
+  }
+
   /** @param {string} projectId @param {any} conn */
   async function openShownSession(projectId, conn) {
     const st = projectState(projectId);
@@ -14426,10 +17395,25 @@
     // for: reopen it instead of silently starting an empty one beside it. The
     // core loads it from disk, so the history survives even a core that was
     // restarted under us.
-    const wanted = st.sessionId;
-    const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const asked = Boolean(st.sessionId);
+    if (!asked) st.sessionId = await chatToOpen(projectId, conn);
+    let wanted = st.sessionId;
+    let unopened = "";
+    const start = () => conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const started = await start().catch((err) => {
+      if (asked || !wanted) throw err;
+      // Nobody asked for this chat by name: it must not keep the project closed.
+      unopened = String((err && err.message) || err);
+      if (st.sessionId === wanted) st.sessionId = "";
+      wanted = st.sessionId;
+      return start();
+    });
     st.sessionId = started.session_id || "";
+    noteResumable(st, started);
     st.ready = true;
+    if (!wanted) newChatAccess.born(projectId, st.sessionId);
+    if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
+    newChatAccess.show();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
@@ -14455,6 +17439,7 @@
         sessionId: st.sessionId,
       });
       toRenderer({ type: "ready" });
+      if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
         // Repaint from the core rather than trust what is on screen. The
         // turn that was streaming died with the socket, so the last bubble
@@ -14519,14 +17504,31 @@
       }
       toRenderer({
         type: "trajectory",
+        projectId,
+        sessionId,
         recorded: Boolean(res && res.recorded),
         events: res && Array.isArray(res.events) ? res.events : [],
         unreadable: (res && res.unreadable) || 0,
       });
     } catch (err) {
       if (stillWanted()) {
-        toRenderer({ type: "trajectory", recorded: true, events: [], error: String(err && err.message ? err.message : err) });
+        toRenderer({ type: "trajectory", projectId, sessionId, recorded: true, events: [], error: String(err && err.message ? err.message : err) });
       }
+    }
+  }
+
+  /**
+   * A picture a call left in the project, for the feed. The answer names the
+   * request, so one that comes after the chat was left lands nowhere.
+   * @param {{requestId: string, path: string}} msg
+   */
+  async function readAttachment(msg) {
+    const say = (/** @type {any} */ m) => toRenderer({ type: "attachmentData", requestId: msg.requestId, ...m });
+    try {
+      const r = await liveConn(currentProjectId).send("attachments.get", { path: msg.path });
+      say({ mime: r?.mime, data: r?.data });
+    } catch (err) {
+      say({ error: attachmentError(err?.rpcCode), detail: reasonOf(err) });
     }
   }
 
@@ -14585,7 +17587,8 @@
       const rec = peekTurnRecord(projectId, sessionId);
       const live = rec ? turnBelowHistory(rec, view, running) : null;
       const rows = live ? live.history : view.ui_messages || [];
-      toRenderer({ type: "history", messages: savedMessagesOf(rows) });
+      // Named: the header that says which chat this is comes after it.
+      toRenderer({ type: "history", sessionId, messages: savedMessagesOf(rows) });
       toRenderer({ type: "stepUsage", usage: restoredUsage(rows) });
       if (pendingSeq === st.pendingSeq) {
         const waiting = view.has_pending ? parsePendingOps(view.pending) : null;
@@ -14614,6 +17617,13 @@
       toRenderer(msg);
     }
     st.untold.delete(sessionId);
+    const commanded = commandRunsIn(projectId, sessionId);
+    if (view && !running && !commanded) {
+      const halt = haltOf(st, sessionId, view);
+      if (halt) st.halts.set(sessionId, halt);
+      else st.halts.delete(sessionId);
+    }
+    postHalt(projectId, sessionId);
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -14625,6 +17635,7 @@
     if (!running) {
       toRenderer({ type: "turnComplete", ok: true });
     }
+    postCommandRun(projectId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -14644,7 +17655,9 @@
     // An open menu is about the project that is leaving.
     composerMenus?.close();
     currentProjectId = projectId;
-    // Before anything is drawn or read: which turn is this chat's has changed.
+    // Before anything is drawn or read: which turn is this chat's has changed,
+    // and what the chat may do, by which a question can be answered at once.
+    newChatAccess.show();
     postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -14758,13 +17771,12 @@
     // The renderer switches the catalogue when this posted message reaches it.
     // A listener added now hears it after the renderer's own, so what it
     // paints is in the new language.
-    const switched = (event) => {
+    const stop = onRendererMessage((event) => {
       if (event.data?.type !== "uiLang") return;
-      window.removeEventListener?.("message", switched);
+      stop();
       repaintHostChrome();
       done?.();
-    };
-    window.addEventListener?.("message", switched);
+    });
     toRenderer({ type: "uiLang", lang });
     postToSettings({ type: "language", lang });
   }
@@ -14802,9 +17814,113 @@
     }
   }
 
+  /**
+   * Why a chat's last turn did not get to its end.
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
+   *   raw: the core's own words, "" when nobody was left to say them;
+   *   canResume: the core has a checkpoint to go on from;
+   *   refused: why it did not go on just now, though it can
+   */
+
+  /** What the core says of a turn it will never go on with. Any other refusal passes. */
+  const NEVER_RESUMES = /no checkpoint|nothing to resume|belongs to session/i;
+
+  /**
+   * What stands after the core refused to begin a turn at all.
+   * @param {TurnHalt | undefined} before why the chat's last turn stopped
+   * @param {string} resume the turn that was to go on, "" for a message
+   * @param {string} message @returns {TurnHalt | null}
+   */
+  function haltAfterRefusal(before, resume, message) {
+    if (resume && NEVER_RESUMES.test(message)) return { turnId: resume, raw: message, interrupted: false, canResume: false };
+    if (before && resume) return { ...before, refused: message };
+    return before || null; // the chat says why the message was refused
+  }
+
+  /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
+  function noteHalt(projectId, sessionId, halt) {
+    const st = projectState(projectId);
+    if (halt) st.halts.set(sessionId, halt);
+    else st.halts.delete(sessionId);
+    if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /** @param {string} projectId @param {string} sessionId */
+  function postHalt(projectId, sessionId) {
+    toRenderer({ type: "turnHalt", sessionId, halt: projectState(projectId).halts.get(sessionId) || null });
+  }
+
+  /** Whether a workflow or a skill goes on that was started in this chat. @param {string} projectId @param {string} sessionId */
+  function commandRunsIn(projectId, sessionId) {
+    const run = peekProjectState(projectId)?.commandRun;
+    return Boolean(run) && run.sessionId === sessionId;
+  }
+
+  /**
+   * Tell the chat on screen of the run started in it, with the stages it has
+   * been through; or that there is none.
+   * @param {string} projectId
+   */
+  function postCommandRun(projectId) {
+    const st = projectState(projectId);
+    if (!sessionOnScreen(projectId, st.sessionId)) return;
+    const run = commandRunsIn(projectId, st.sessionId) ? st.commandRun : null;
+    toRenderer({ type: "commandRun", run: run && { name: run.name } });
+    (run ? run.stages : []).forEach((m) => toRenderer(m));
+  }
+
+  /** @param {any} st @param {any} started a session.start answer */
+  function noteResumable(st, started) {
+    st.resumable = { sessionId: started.session_id || "", turnId: String(started.resumable_turn_id || "") };
+  }
+
+  /**
+   * How the chat's last turn ended, when it did not end by itself. What this
+   * page saw is the best word on it; otherwise the saved chat's. The core
+   * names the newest turn it can go on with, and that may be an older one than
+   * the last: then there is nothing to offer.
+   * @param {any} st @param {string} sessionId @param {any} view a session.get answer
+   * @returns {TurnHalt | null}
+   */
+  function haltOf(st, sessionId, view) {
+    if (view.external_turn || view.running_turn_id) return null;
+    const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
+    const last = rows[rows.length - 1];
+    if (!last) return null;
+    const end = lastNotice(last);
+    // Another window may have gone on with the turn since, to its end.
+    const stands = (end && end.kind === "error") || last.role === "user";
+    const seen = st.halts.get(sessionId);
+    if (seen && seen.turnId === last.turn_id && stands) return seen;
+    const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
+    if (end && end.kind === "error") {
+      return { turnId: last.turn_id, raw: end.text, interrupted: false, canResume };
+    }
+    // The person stopped it: the core could go on with it, and nobody asked.
+    if (end && /^the turn was stopped/.test(end.text)) return null;
+    // Nothing under the message: its core died before the first answer.
+    return canResume || last.role === "user" ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
+  }
+
+  /** The notice a saved row ends with, if it ends with one. @param {any} row */
+  function lastNotice(row) {
+    if (row.role === "system") return { kind: String(row.system_kind || ""), text: String(row.text || "") };
+    const segment = (row.segments || []).slice(-1)[0];
+    if (segment) return segment.kind === "notice" ? { kind: String(segment.notice_kind || ""), text: String(segment.text || "") } : null;
+    const notice = (row.notices || []).slice(-1)[0];
+    return notice ? { kind: String(notice.kind || ""), text: String(notice.text || "") } : null;
+  }
+
   /** @param {string} projectId @param {string} sessionId */
   function stopTurn(projectId, sessionId) {
-    if (!turnRunsIn(projectId, sessionId)) return;
+    if (!turnRunsIn(projectId, sessionId)) {
+      const run = peekProjectState(projectId)?.commandRun;
+      if (run && run.sessionId === sessionId) {
+        run.stopped = true;
+        connFor(projectId)?.notify("$/cancelRequest", { id: run.id });
+      }
+      return;
+    }
     const st = projectState(projectId);
     // What the person sent during the turn goes back into the composer
     // rather than out as a turn they just stopped (62-send-queue.js).
@@ -14879,6 +17995,10 @@
         });
         return;
 
+      case "readAttachment":
+        void readAttachment(msg);
+        return;
+
       // A diff has a viewer of its own on this page: the renderer's
       // side-by-side panel. Pointing the click there beats a note that the
       // page has no editor — which a click on every changed file produced.
@@ -14951,16 +18071,20 @@
     // project it belongs to.
     const projectId = currentProjectId;
     const st = projectState(projectId);
+    // The turn to go on with, for "Continue": it has its message already.
+    const resume = String(msg.resume || "");
     if (!chatReady(projectId)) {
       refuseSend(projectId, msg);
       return;
     }
     // A turn is running: the message goes to it, or waits for the next one —
-    // never over it (62-send-queue.js).
+    // never over it (62-send-queue.js). Going on is no message and waits for
+    // nobody: the button is there again when the other turn is over.
     if (st.inFlightTurnId !== null) {
-      void sendWhileBusy(projectId, msg);
+      if (!resume) void sendWhileBusy(projectId, msg);
       return;
     }
+    const haltedBefore = st.halts.get(st.sessionId);
     st.stopRequested = false;
     // The session this turn belongs to: the person can open another one while
     // it runs.
@@ -14982,11 +18106,13 @@
       return a;
     });
     const echoId = "e" + ++echoSeq;
-    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files }, echoId);
+    const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
+    beginTurnTrace(projectId, sessionId);
+    noteHalt(projectId, sessionId, null);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
-      toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
+      if (!resume) toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
     toRenderer({ type: "turnInFlight", inFlight: true });
@@ -15000,6 +18126,7 @@
     // and sends synchronously, so the id handed back and the id in the wire
     // frame are provably the same value.
     const conn = connFor(projectId);
+    const access = newChatAccess.take(projectId, sessionId);
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
     browserAgentSet(projectId, {
@@ -15009,6 +18136,9 @@
     const turn = conn.sendCancellable("session.message", {
       session_id: sessionId,
       content: msg.text || "",
+      // The core goes on from the turn's checkpoint, in the turn's own mode;
+      // what it may do is said anew, below.
+      ...(resume ? { resume } : {}),
       // The composer has offered a mode pill since it was written — Build,
       // Plan, Explore, Ask, Debug, Architecture, Agent — and this call dropped
       // it, so every turn ran in the core's default mode. Picking "Plan" in the
@@ -15030,6 +18160,9 @@
       // is the only way back for a user whose files are not in git.
       backup: true,
       allow_exec: Boolean(msg.allowExec),
+      // A chat that began with a level of its own: the core goes by it alone.
+      // One before v29 has the two words above.
+      ...(access && st.protocol >= 29 ? { access } : {}),
       // The composer's browser switch (access menu): browser.* for this turn.
       // With a browser view of our own open, those tools act on it — the page
       // the person is looking at — instead of on one the core starts.
@@ -15046,7 +18179,7 @@
     });
     st.inFlightTurnId = turn.id;
     st.turnSessionId = sessionId;
-    noteTurnAccess(projectId, msg);
+    noteTurnAccess(projectId, msg, access);
     // Whether the person still looks at the chat this turn runs in. Another
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
@@ -15061,6 +18194,15 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
+      if (failed && err && err.rpcCode !== undefined) {
+        // The core says whether it can go on; one before v29 does not, and has
+        // the turn once it has named it.
+        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
+        noteHalt(projectId, sessionId, record.turnId ? began : haltAfterRefusal(haltedBefore, resume, message));
+      } else if (failed && haltedBefore) {
+        // The connection went before the turn was there again.
+        noteHalt(projectId, sessionId, haltedBefore);
+      }
       if (record.turnId && err && err.rpcCode !== undefined) {
         // The core has written why into the chat; this is the same line, live.
         showIn(projectId, sessionId, [
@@ -15082,6 +18224,7 @@
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
+      endTurnTrace(projectId, sessionId);
       postTurnAccess();
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
@@ -15092,6 +18235,8 @@
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
+      // One that was stopped, or goes on with the next message, tells nobody.
+      if (st.stopRequested !== true && !(queuedNext && st.sessionId === sessionId)) notices.ended(projectId, sessionId, failed);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
         // renderer runs a live estimate per step and replaces it with this
@@ -15113,6 +18258,9 @@
         // closes the writer before it answers — so this replaces the live
         // rows with the recorded ones, which carry the core's own timings.
         void refreshTrajectory(projectId, conn, sessionId);
+      } else {
+        // Its files have changed all the same: the map of the project hears of it.
+        refreshMapOf(projectId);
       }
     }
   }
@@ -15134,8 +18282,12 @@
         return; // the person has asked for another chat since
       }
       st.sessionId = started.session_id || "";
+      noteResumable(st, started);
       st.ready = true;
+      if (!sessionId) newChatAccess.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
+        if (!sessionId) browserSettings.startChat();
+        newChatAccess.show();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }
@@ -15165,6 +18317,41 @@
 
   /** @type {Map<string, TurnRecord>} */
   const turnRecords = new Map();
+
+  /**
+   * What the map needs of the same turns: every agent's calls, their places and
+   * times, and no text (turnTrace, 74-map-line.js). Every session's too, so a chat
+   * one comes back to has the whole of its turn. ended: the turn is over here;
+   * own: this page has begun it, and will hear its end.
+   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean, own?: boolean}>}
+   */
+  const turnTraces = new Map();
+
+  /** @param {string} projectId @param {string} sessionId @param {any} msg */
+  function traceTurn(projectId, sessionId, msg) {
+    const key = turnKey(projectId, sessionId);
+    let trace = turnTraces.get(key);
+    const begins = msg.params?.type === "turn_started" && msg.params.scope !== "child";
+    // Of a turn that is over there is nothing more to tell; one begun in another
+    // window makes a trace of its own.
+    if (trace?.ended && !begins) return;
+    if (!trace || trace.ended) turnTraces.set(key, (trace = turnTrace()));
+    if (trace.add({ type: msg.method, data: msg.params || {} }, Date.now()) && sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
+  /** This page has begun a turn, and will hear its end. @param {string} projectId @param {string} sessionId */
+  function beginTurnTrace(projectId, sessionId) {
+    turnTraces.set(turnKey(projectId, sessionId), Object.assign(turnTrace(), { own: true }));
+  }
+
+  /** The turn is over. @param {string} projectId @param {string} sessionId */
+  function endTurnTrace(projectId, sessionId) {
+    const trace = turnTraces.get(turnKey(projectId, sessionId));
+    if (!trace || trace.ended) return;
+    trace.ended = true;
+    trace.end(Date.now());
+    if (sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
 
   /** @param {string} projectId @param {string} sessionId */
   function turnKey(projectId, sessionId) {
@@ -15223,6 +18410,9 @@
         turnRecords.delete(key);
       }
     }
+    for (const key of Array.from(turnTraces.keys())) {
+      if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) turnTraces.delete(key);
+    }
   }
 
   /**
@@ -15243,13 +18433,15 @@
 
   /**
    * @param {string} projectId @param {string} sessionId
-   * @param {{ops: any[], diff: any[], turnPaths?: string[]} | null} payload null: nothing waits
+   * @param {{ops: any[], diff: any[], turnPaths?: string[], refused?: string[]} | null} payload
+   *   null: nothing waits; refused: the files whose edits could not be applied,
+   *   because they changed on the disk
    */
   function keepPending(projectId, sessionId, payload) {
     const st = projectState(projectId);
     st.pendingSeq++;
     if (payload) {
-      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths });
+      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths, refused: payload.refused });
     } else {
       st.pending.delete(sessionId);
     }
@@ -15267,7 +18459,7 @@
       type: "pendingOps",
       projectId,
       sessionId,
-      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths },
+      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths, refused: held.refused },
       ...(how || {}),
     });
   }
@@ -15305,12 +18497,13 @@
   }
 
   /**
-   * The session a notification belongs to. One that names none — a workflow's
-   * stages — is taken for the one on screen.
+   * The session a notification belongs to. One that names none is of the run a
+   * command started — a workflow's stages — and belongs to the chat that did.
    * @param {string} projectId @param {any} params
    */
   function sessionOfEvent(projectId, params) {
-    return String((params && params.session_id) || "") || projectState(projectId).sessionId;
+    const st = projectState(projectId);
+    return String((params && params.session_id) || "") || st.commandRun?.sessionId || st.sessionId;
   }
 
   /**
@@ -15340,6 +18533,7 @@
     const st = projectState(projectId);
     const before = st.status;
     const agentsBefore = st.activeChildren.size;
+    if (msg.method === "$/cancelRequest") return withdrawAsk(projectId, msg.params?.id);
     const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
@@ -15423,16 +18617,17 @@
     // host ever fed it (panel.ts, onWorkflow). In the browser a workflow ran
     // with nothing on screen to say which stage it was on.
     if (msg.method === "workflow/stage_start" || msg.method === "workflow/stage_done") {
-      show({
-        type: "workflowStage",
-        phase: msg.method === "workflow/stage_start" ? "start" : "done",
-        stage: msg.params || {},
-      });
+      const stage = { type: "workflowStage", phase: msg.method === "workflow/stage_start" ? "start" : "done", stage: msg.params || {} };
+      // Kept, so the chat it was started in shows them when it is opened again.
+      projectState(projectId).commandRun?.stages.push(stage);
+      show(stage);
       return;
     }
     if (msg.method !== "agent/event") {
       return;
     }
+    // What a command runs names no chat, is in no chat's log and tells no end.
+    if (msg.params?.session_id) traceTurn(projectId, sessionId, msg);
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);
@@ -15450,10 +18645,8 @@
     if (subagent) show(subagent);
 
     switch (ev.type) {
-      // The checklist bar above the composer. #todos-bar, #todos-chip and
-      // #todos-list are in index.src.html and the renderer draws them from a
-      // todosUpdate message — this host never produced one, so the markup sat
-      // there permanently empty while the agent kept a checklist nobody saw.
+      // The checklist: the renderer keeps it from a todosUpdate message, and the
+      // strip over the message field draws it (63-stages.js).
       case "todos_updated": {
         const message = todosMessage(ev);
         if (message) {
@@ -15519,18 +18712,17 @@
   // workflow or a skill run by a command — is shown wherever the person is.
 
   /**
-   * The ask on screen. The renderer's reply carries no project and no request
-   * id, so this is the only thing that can tell who a click belongs to:
-   * resolved against currentProjectId, a switch mid-prompt would answer
-   * another project's.
+   * The ask on screen: whose a reply is that names none.
    * @type {{projectId: string, ask: any} | null}
    */
   let displayedAsk = null;
 
-  /** @param {string} projectId */
-  function isDisplayedAskFor(projectId) {
-    return Boolean(displayedAsk && displayedAsk.projectId === projectId);
-  }
+  /**
+   * Numbers the asks for the page. The core's own ids will not do: every core
+   * counts from one, so two projects ask under the same id, and so does a core
+   * that was started again.
+   */
+  let askSeq = 0;
 
   /** @param {any} st a project's state @param {any} ask */
   function belongsOnScreen(st, ask) {
@@ -15555,19 +18747,56 @@
       return;
     }
     const st = projectState(projectId);
-    const ask = st.asks.find((a) => belongsOnScreen(st, a)) || null;
-    if (displayedAsk ? displayedAsk.ask === ask : !ask) {
-      return;
+    const mine = st.asks.filter((a) => belongsOnScreen(st, a));
+    const ask = mine[0] || null;
+    if (displayedAsk ? displayedAsk.ask !== ask : ask) {
+      if (displayedAsk) {
+        toRenderer({ type: "asksDropped" });
+      }
+      displayedAsk = null;
+      if (ask) {
+        // Named first: under Auto the renderer can answer as soon as it is told.
+        displayedAsk = { projectId, ask };
+        toRenderer(ask.rendererMessage);
+      }
     }
-    if (displayedAsk) {
-      toRenderer({ type: "asksDropped" });
+    if (asksSaid !== mine.length) {
+      asksSaid = mine.length;
+      toRenderer({ type: "asksWaiting", count: mine.length });
     }
-    displayedAsk = null;
-    if (ask) {
-      // Named first: under Auto the renderer can answer as soon as it is told.
-      displayedAsk = { projectId, ask };
-      toRenderer(ask.rendererMessage);
-    }
+  }
+
+  /**
+   * Nobody waits for the answers to these any more. The page is told which, on
+   * the screen or not: it has the words the person began to answer with.
+   * @param {string} projectId @param {(ask: any) => boolean} which
+   * @returns {boolean} whether there were any
+   */
+  function forgetAsks(projectId, which) {
+    const st = projectState(projectId);
+    const gone = st.asks.filter(which);
+    if (!gone.length) return false;
+    st.asks = st.asks.filter((a) => !gone.includes(a));
+    if (displayedAsk && gone.includes(displayedAsk.ask)) displayedAsk = null;
+    toRenderer({ type: "asksDropped", askIds: gone.map((a) => a.key) });
+    return true;
+  }
+
+  /** How many questions the page was last told its chat has. */
+  let asksSaid = 0;
+
+  /**
+   * The core takes back a question of its own: what asked is gone, and an
+   * answer would go nowhere. The id is the core's, so it is this project's.
+   * @param {string} projectId @param {any} id
+   * @returns {boolean} whether it was still waiting
+   */
+  function withdrawAsk(projectId, id) {
+    const st = projectState(projectId);
+    if (!forgetAsks(projectId, (a) => String(a.id) === String(id))) return false;
+    st.status = askStatus(st);
+    showAsk(projectId);
+    return true;
   }
 
   /** What the rail says of a project, from what it waits for. @param {any} st */
@@ -15584,7 +18813,7 @@
    */
   function dropTurnAsk(projectId, sessionId) {
     const st = projectState(projectId);
-    st.asks = st.asks.filter((a) => a.sessionId !== sessionId);
+    forgetAsks(projectId, (a) => a.sessionId === sessionId);
     st.status = askStatus(st);
     showAsk(projectId);
   }
@@ -15595,21 +18824,22 @@
   function handleServerRequest(projectId, msg) {
     const st = projectState(projectId);
     const params = msg.params || {};
-    const ask = { id: msg.id, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
+    const ask = { id: msg.id, key: "ask-" + ++askSeq, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
     switch (msg.method) {
       case "permission/request":
         ask.kind = "permission";
-        ask.rendererMessage = { type: "permissionRequest", request: params };
+        ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
         // Auto is the person's answer whichever chat of the project they look
-        // at; the renderer gives it only for the ask it is shown.
-        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params)) {
+        // at, unless the chat that asks began with a level of its own; the
+        // renderer gives it only for the ask it is shown.
+        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params, newChatAccess.menuOf(projectId, ask.sessionId))) {
           connFor(projectId).reply(msg.id, { approved: true, always: false });
           return;
         }
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [] };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key, sessionId: ask.sessionId };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
@@ -15629,6 +18859,7 @@
         return;
     }
     st.asks.push(ask);
+    notices.asked(projectId, ask);
     st.status = "asking";
     showAsk(projectId);
     renderProjects();
@@ -15639,12 +18870,18 @@
   // fragment. It used to be a window "message" listener, which only the test
   // seam ever reached — in the page the renderer calls host.postMessage
   // directly, so an answered question never went back and the turn waited.
-  /** @param {any} p */
+  /**
+   * The answer goes to the question it names, whatever is on screen by the time
+   * it arrives; without a name, to the one on screen. A question that waits no
+   * longer takes none.
+   * @param {any} p
+   */
   function answerDisplayedAsk(p) {
-    if (!displayedAsk) {
-      return; // stale click; nothing is on screen to answer
+    const found = p.askId === undefined ? displayedAsk : askNamed(p.askId);
+    if (!found) {
+      return; // stale click; nothing waits for it
     }
-    const { projectId, ask } = displayedAsk;
+    const { projectId, ask } = found;
     const st = projectState(projectId);
     if (!st.asks.includes(ask)) {
       return; // its connection is gone; answering some other id would be worse
@@ -15661,6 +18898,15 @@
     showAsk(projectId);
     renderProjects();
   }
+
+  /** @param {string} key */
+  function askNamed(key) {
+    for (const [projectId, st] of perProject) {
+      const ask = st.asks.find((a) => a.key === key);
+      if (ask) return { projectId, ask };
+    }
+    return null;
+  }
   // The projects module: the rail, one connection per open project, and the
   // switch between them.
   //
@@ -15675,61 +18921,6 @@
   let known = [];
   /** Each project's sessions, as last listed. @type {Map<string, Array<any>>} */
   const sessionsByProject = new Map();
-  /**
-   * The search over saved chats. query "" means "not searching", so the menu
-   * draws its tree; hits is what the open cores found in the chats' text, null
-   * while they are asked.
-   * failed: a core could not be asked, so the hits are not all there may be.
-   * @type {{query: string, hits: Array<any>|null, failed: boolean}}
-   */
-  const sessionSearch = { query: "", hits: null, failed: false };
-
-  /**
-   * Full-text search across the saved chats of every open project
-   * (session.search). A closed project is matched by its chats' names alone:
-   * its files are not read for text, and no core is opened to look.
-   * @param {string} query
-   */
-  async function showSessionSearch(query) {
-    const q = String(query || "").trim();
-    sessionSearch.query = q;
-    sessionSearch.hits = null;
-    sessionSearch.failed = false;
-    renderProjects();
-    if (!q) return;
-    const asked = known
-      .filter((p) => p.state === "ready" && !p.missing)
-      // Its core is asked over a socket of its own if it has none, which
-      // opens no chat there.
-      .map((p) =>
-        // One another window holds is not dialled for: that would be fighting
-        // for it. Its text is among what could not be searched.
-        (heldElsewhere.has(p.id) ? Promise.reject() : openCore(p.id))
-          .then((conn) => conn.send("session.search", { query: q, insensitive: true, limit: 50 }))
-          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: p.id })))
-          .catch(() => null)
-      );
-    const answers = await Promise.all(asked);
-    const found = answers.filter(Boolean).flat();
-    // A slow search that lands after the person typed on is not an answer.
-    if (sessionSearch.query !== q) {
-      return;
-    }
-    // One row per chat: a chat matching six times is one chat to open, and the
-    // first hit carries the snippet worth showing.
-    const seen = new Set();
-    sessionSearch.failed = answers.includes(null);
-    sessionSearch.hits = found.filter((h) => {
-      const key = chatKey(h.project_id, String((h && h.session_id) || ""));
-      if (!h.session_id || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-    renderProjects();
-  }
-
   /**
    * How each project's list was got: from its core or, for a closed one, from
    * its files (closed). partial: the server ran out of time before the end.
@@ -15807,6 +18998,8 @@
       followBusy(projectId);
       renderProjects();
     } catch (err) {
+      // Read meanwhile by the project's own connection.
+      if (listStates.get(projectId) !== state) return;
       listStates.set(projectId, { closed, error: reasonOf(err) });
       renderProjects();
     }
@@ -16122,7 +19315,7 @@
         st.activeChildren.clear();
         st.turnSessionId = "";
         postTurnAccess();
-        st.asks = [];
+        forgetAsks(id, () => true);
         showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
@@ -16149,9 +19342,6 @@
       },
       onServerRequest: (id, msg) => {
         handleServerRequest(id, msg);
-        if (projectState(id).status === "asking") {
-          notifyAsking(id);
-        }
       },
     };
     const conn = createConn(projectId, handlers, background);
@@ -16329,6 +19519,7 @@
       // No chat open there yet: the handshake opens one, and it is to be a
       // new one, not the one remembered. A second start would make two.
       st.sessionId = "";
+      st.wantsNew = true;
       if (id !== currentProjectId) {
         await switchProject(id);
         return;
@@ -16522,6 +19713,7 @@
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
     keepDeleted(projectId);
+    newChatAccess.forget(projectId);
     sessionsByProject.delete(projectId);
     listStates.delete(projectId);
     closeConnOnPurpose(projectId);
@@ -16565,7 +19757,7 @@
    */
   function chatStatus(projectId, s) {
     if (sessionAsks(projectId, s.id)) return "waiting";
-    if (turnRunsIn(projectId, s.id)) return "running";
+    if (turnRunsIn(projectId, s.id) || commandRunsIn(projectId, s.id)) return "running";
     return s.status || "idle";
   }
 
@@ -16743,6 +19935,7 @@
     deletions.delete(key);
     keepPending(projectId, sessionId, null);
     forgetTurnRecords(projectId, sessionId);
+    newChatAccess.forget(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }
@@ -16844,37 +20037,6 @@
   // to "waiting" or "pinned" is the same node in another place, with its focus
   // and its open name field. The folded menu is the strip of projects instead.
   // What is done to a row is in 42-projects-chrome.js.
-
-  // ---- the rail ----------------------------------------------------------
-
-  /**
-   * Tell the person a chat they are not looking at needs an answer.
-   *
-   * Only the desktop shell can raise a Windows notification, and only because
-   * capabilities/core-page.json grants this page exactly that call; in a plain
-   * browser there is nothing to call and the rail's badge is the whole signal.
-   * One whose prompt is on screen never notifies.
-   * @param {string} projectId
-   */
-  function notifyAsking(projectId) {
-    if (isDisplayedAskFor(projectId)) {
-      return;
-    }
-    const entry = known.find((p) => p.id === projectId);
-    const name = (entry && (entry.name || entry.path)) || projectId;
-    const t = window.__TAURI__;
-    if (!t || !t.notification || !t.notification.sendNotification) {
-      return;
-    }
-    try {
-      t.notification.sendNotification({
-        title: "Orchestra",
-        body: i18n("web.waiting_for_answer", { name }),
-      });
-    } catch (e) {
-      // A notification that cannot be raised is not worth an error in the chat.
-    }
-  }
 
   // ---- repainting without throwing the rail away ---------------------------
 
@@ -17214,7 +20376,7 @@
   /** The state a folded project shows. @param {any[]} chats @param {any} st */
   function projectStatusOf(chats, st) {
     if (chats.some((c) => c.status === "waiting") || st?.asks.length) return "waiting";
-    if (chats.some((c) => c.status === "running") || st?.status === "working") return "running";
+    if (chats.some((c) => c.status === "running") || st?.status === "working" || st?.commandRun) return "running";
     return "";
   }
 
@@ -17266,49 +20428,8 @@
     }
   }
 
-  /** The search's answer: chats whose name matches, then those whose text does. */
-  function searchEntries(rows) {
-    const out = [{ key: "cap:found", kind: "cap", text: i18n("menu.found") }];
-    const needle = sessionSearch.query.toLocaleLowerCase();
-    const seen = new Set();
-    const chats = [];
-    for (const row of rows) {
-      wantList(row.id);
-      for (const chat of menuChats(row.id)) {
-        chats.push(chat);
-        if (chat.title.toLocaleLowerCase().includes(needle)) {
-          seen.add(chat.key);
-          out.push({ key: "c:" + chat.key, kind: "chat", chat, project: row.name });
-        }
-      }
-    }
-    for (const hit of sessionSearch.hits || []) {
-      const id = String(hit.session_id);
-      const key = chatKey(hit.project_id, id);
-      if (seen.has(key) || deletions.has(key)) continue;
-      seen.add(key);
-      // A hit carries no marks: the list has them.
-      const listed = chats.find((c) => c.key === key);
-      const chat = listed || menuChat(hit.project_id, { id, title: hit.title, updated_at: hit.updated_at }, true);
-      const row = rows.find((r) => r.id === hit.project_id);
-      out.push({ key: "c:" + key, kind: "chat", chat, project: row?.name || "", snippet: String(hit.snippet || "").trim() });
-    }
-    const found = out.length > 1;
-    // "Nothing matches" is said only when everything has been looked at.
-    const busy = sessionSearch.hits === null || rows.some((r) => listStates.get(r.id)?.busy);
-    const short = rows.some((r) => listStates.get(r.id)?.error || listStates.get(r.id)?.partial);
-    if (busy) out.push({ key: "searching", kind: "note", text: i18n("menu.searching") });
-    else if (sessionSearch.failed) out.push({ key: "unsearched", kind: "note", text: i18n("menu.search_failed") });
-    for (const row of rows) listNotes(out, row.id, 1, row.name);
-    if (!found && !busy && !short && !sessionSearch.failed) {
-      out.push({ key: "no-hits", kind: "note", text: i18n("rail.no_match", { q: sessionSearch.query }) });
-    }
-    return out;
-  }
-
   /** @param {any[]} rows the projects, as renderProjects has them */
   function menuEntries(rows) {
-    if (sessionSearch.query) return searchEntries(rows);
     const out = [];
     const all = new Map(rows.map((r) => [r.id, menuChats(r.id)]));
     const names = new Map(rows.map((r) => [r.id, r.name]));
@@ -17566,7 +20687,7 @@
     // A repaint happens at every turn of status; three hundred rows that did
     // not change are left alone.
     const when = whenLabel(chat.at);
-    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, entry.snippet, note, editing, currentUiLang()]);
+    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, note, editing, currentUiLang()]);
     if (node.orchSig === sig) return;
     node.orchSig = sig;
     node.dataset.status = chat.status;
@@ -17582,7 +20703,7 @@
     }
     title.hidden = editing;
     title.textContent = chat.title;
-    node.title = chat.title + (entry.project ? " — " + entry.project : "") + (entry.snippet ? "\n" + entry.snippet : "");
+    node.title = chat.title + (entry.project ? " — " + entry.project : "");
     state.textContent = chat.archived
       ? i18n("menu.in_archive")
       : STATUS_WORD[chat.status]
@@ -17593,7 +20714,7 @@
     more.dataset.off = String(!chat.listed);
     labelButton(more, i18n("menu.chat_actions"));
     const line = parts.note;
-    line.textContent = note?.text || entry.snippet || "";
+    line.textContent = note?.text || "";
     line.hidden = !line.textContent;
     node.dataset.busy = String(Boolean(note?.busy));
   }
@@ -17683,6 +20804,9 @@
       drawnProject = currentProjectId;
     }
     syncViews();
+    search.changed();
+    notices.changed();
+    appSettings.changed();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);
@@ -17705,10 +20829,6 @@
     const list = document.getElementById("project-rail-list");
     if (!list) {
       return;
-    }
-    const search = document.getElementById("mn-search");
-    if (search && document.activeElement !== search && search.value !== sessionSearch.query) {
-      search.value = sessionSearch.query;
     }
     const before = treeItems(list);
     const held = before.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));
@@ -17985,11 +21105,9 @@
       }
       // A menu that is over the chat is raised; one the person folded stays so.
       if (railAlone()) showRail(true);
-      // The search field does not scroll away and has room under it; a folded
+      // The search row does not scroll away and has room under it; a folded
       // menu has only its mark.
-      const field = document.getElementById("mn-search");
-      const row = field?.hidden ? "mn-seek" : "mn-search";
-      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : row);
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : "mn-seek");
       if (anchor && openRecent(anchor, true)) ev.preventDefault();
     });
     document.addEventListener("keyup", (ev) => {
@@ -18194,51 +21312,6 @@
     const b = ev.target?.closest?.(".mn-undo-act");
     if (b) undoDelete(b.dataset.key);
   });
-
-  const searchEl = document.getElementById("mn-search");
-  const seekEl = document.getElementById("mn-seek");
-
-  /** Search is a row of the menu until it is used, then the field. @param {boolean} on */
-  function showSearchField(on) {
-    if (!searchEl || !seekEl) return;
-    searchEl.hidden = !on;
-    seekEl.hidden = on;
-  }
-
-  seekEl?.addEventListener?.("click", () => {
-    showSearchField(true);
-    searchEl.focus();
-  });
-  searchEl?.addEventListener?.("blur", () => {
-    if (!searchEl.value.trim()) showSearchField(false);
-  });
-  if (searchEl && searchEl.addEventListener) {
-    let debounce = 0;
-    const clear = () => {
-      clearTimeout(debounce);
-      searchEl.value = "";
-      void showSessionSearch("");
-    };
-    searchEl.addEventListener("input", () => {
-      clearTimeout(debounce);
-      const text = String(searchEl.value || "");
-      const link = parseChatLink(text);
-      if (link) {
-        clear();
-        void openChatLink(link.projectId, link.sessionId);
-        return;
-      }
-      // Each search reads every saved chat, so let the typing settle first.
-      debounce = setTimeout(() => void showSessionSearch(text), 200);
-    });
-    searchEl.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault?.();
-      ev.stopPropagation?.();
-      if (searchEl.value) clear();
-      showSearchField(false);
-    });
-  }
 
   // The folded menu: the strip of projects. (The whole <nav>, so the add button
   // under the tiles is heard too.)
@@ -19115,6 +22188,282 @@
       await openChatLink(startupId, startupChat);
     }
   })();
+  // ---- what can be done from anywhere, and the keys that do it --------------------
+  //
+  // One table: the search offers its rows, the keys run them, the settings page
+  // shows and changes them. A row:
+  //   id, name    name is a key of the catalogue
+  //   run, when   when: whether it can be done now; what cannot is not offered
+  //   keys        its shortcut until the person picks another, or none
+  //   group       where the settings page lists it: chat, project or window
+  //   terminal    the key is the window's even while the terminal has the focus
+  //   typing      a key without Ctrl works in a text field as well
+  //   listed      false: the search does not offer what it is itself
+  //
+  // A shortcut is written "Ctrl+Shift+K". Ctrl in it is the key commands are given
+  // with, so on a Mac it is Cmd, and the Mac's own Ctrl is "Control". A letter goes
+  // by its place where the layout has no Latin one, so К on a Russian keyboard is R.
+  //
+  // This file stands before the panel's in the bundle: the panel names the keys
+  // on its buttons as it is built.
+  //
+  //   shortcuts.list()           [{id, name, group, keys, own}], for the settings page
+  //   shortcuts.set(id, keys)    "" once it is kept, or a sentence why it is not;
+  //                              a broken promise when it could not be written
+  //   shortcuts.clear(id)        no shortcut at all
+  //   shortcuts.reset(id)        the usual one again; without an id, all of them
+  //   shortcuts.read(event)      what is being pressed, written as above
+  //   shortcuts.say(id)          the shortcut as the person reads it, or ""
+  //   shortcuts.spell(keys)      any keys written as above, as the person reads them
+
+  /** @param {{mac: boolean, shell: boolean}} at shell: the desktop window, where no browser takes keys first */
+  function createShortcuts(at) {
+    /** A project is on screen. */
+    const here = () => Boolean(currentProjectId) && document.getElementById("app")?.hidden !== true;
+    const view = (id, name) => ({ id, name, group: "project", run: () => panel.open(id), when: here });
+
+    const table = [
+      { id: "new", name: "chrome.new_chat", group: "chat", keys: at.shell ? "Ctrl+N" : "Ctrl+Shift+O", run: newChatHere, when: here },
+      { id: "question", name: "sr.question", group: "chat", keys: "Alt+Q", run: focusAsk, when: () => Boolean(askState), terminal: true, typing: true },
+      { id: "find", name: "sr.everything", group: "window", keys: "Ctrl+K", run: () => search.open(), when: () => true, listed: false },
+      { id: "file", name: "sr.find_file", group: "project", keys: "Ctrl+P", run: () => search.open({ only: "files" }), when: here },
+      view("changes", "panel.changes"),
+      view("map", "panel.map"),
+      { id: "state", name: "sr.project_state", group: "project", run: () => panel.open("map", { check: true }), when: here },
+      view("files", "files.title"),
+      { ...view("browser", "browser.title"), when: () => here() && browserPanelAvailable() },
+      // The three that fold and unfold the window are its own in the terminal
+      // too: they are wanted most while a program runs there. What it costs is
+      // that a shell's Ctrl+B and Ctrl+J do not reach it (tmux's prefix, a second
+      // Enter). Ctrl+K and Ctrl+P stay the shell's: it cuts a line with the one
+      // and goes back in its history with the other.
+      { id: "terminal", name: "panel.terminal", group: "window", keys: at.mac ? "Control+`" : "Ctrl+`", run: () => panel.toggleTerminal(), when: here, terminal: true },
+      { id: "menu", name: "sr.side_menu", group: "window", keys: "Ctrl+B", run: () => showRail(!railShown()), when: here, terminal: true },
+      { id: "panel", name: "panel.aria", group: "window", keys: "Ctrl+J", run: () => panel.toggle(), when: here, terminal: true },
+      { id: "model", name: "sr.pick_model", group: "chat", keys: "Alt+M", run: pickModel, when: here },
+      { id: "add", name: "rail.add_workspace", group: "window", run: () => void addProject(), when: () => true },
+      { id: "theme", name: "sr.other_theme", group: "window", run: otherTheme, when: () => true },
+      { id: "settings", name: "chrome.settings", group: "window", keys: "Ctrl+,", run: () => showRailSettings(true, "general"), when: () => true },
+    ];
+
+    function newChatHere() {
+      panel.showChat();
+      void newSessionIn(currentProjectId);
+      document.getElementById("input")?.focus();
+    }
+
+    function pickModel() {
+      panel.showChat();
+      document.getElementById("model-pill")?.click();
+    }
+
+    function otherTheme() {
+      const now = savedTheme();
+      const dark = now === "system" ? !window.matchMedia?.("(prefers-color-scheme: light)")?.matches : now === "dark";
+      const next = dark ? "light" : "dark";
+      chooseTheme(next);
+      postToSettings({ type: "theme", theme: next });
+    }
+
+    // ---- reading a key ---------------------------------------------------------------
+
+    /** Keys named by their place: what they print differs from layout to layout. */
+    const PLACES = {
+      Backquote: "`", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[",
+      BracketRight: "]", Backslash: "\\", Minus: "-", Equal: "=", Space: "Space",
+    };
+    const MODIFIERS = ["Control", "Meta", "Alt", "AltGraph", "Shift", "CapsLock", "Dead", "Process", "Unidentified"];
+
+    /** @param {any} e */
+    function keyOf(e) {
+      const code = String(e.code || "");
+      const key = String(e.key || "");
+      if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+      if (/^Key[A-Z]$/.test(code)) return code[3];
+      if (/^Digit\d$/.test(code)) return code[5];
+      if (PLACES[code]) return PLACES[code];
+      if (MODIFIERS.includes(key)) return "";
+      // The plus joins the parts of a shortcut.
+      return key === "+" ? "Plus" : key;
+    }
+
+    /** What is pressed, or "" for a modifier alone and for AltGr, which types. @param {any} e */
+    function read(e) {
+      const key = keyOf(e);
+      if (!key || e.isComposing || e.getModifierState?.("AltGraph")) return "";
+      const main = e.metaKey || (!at.mac && e.ctrlKey);
+      return [main && "Ctrl", at.mac && e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean).join("+");
+    }
+
+    // ---- what the person has chosen ------------------------------------------------------
+
+    /** Only what differs from the table; "" is an action whose shortcut was taken away. @returns {Record<string, string>} */
+    function chosen() {
+      try {
+        const kept = JSON.parse(prefs.get("keys", "{}"));
+        return kept && typeof kept === "object" && !Array.isArray(kept) ? kept : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    /** One chosen in the desktop window may be the browser's here: then the usual one. */
+    function keysOf(row, kept = chosen()) {
+      const own = kept[row.id];
+      if (own === "") return "";
+      return typeof own === "string" && own && !refusal(own) ? own : row.keys || "";
+    }
+
+    /** What moves in a text, chooses or closes, with any modifier. */
+    const TAKEN = /(^|\+)(Escape|Enter|Tab|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+|ContextMenu)$/;
+    const EDITING = ["A", "C", "V", "X", "Y", "Z", "Shift+V", "Shift+Z"].map((k) => "Ctrl+" + k);
+    const SYSTEM = ["Alt+F4", "F5", "Ctrl+F5", "Ctrl+R", "Ctrl+Shift+R", ...(at.mac ? ["Ctrl+Q", "Ctrl+W", "Ctrl+H", "Ctrl+M", "Ctrl+`"] : [])];
+    const BROWSERS = ["Ctrl+N", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+N", "Ctrl+Shift+T", "Ctrl+Shift+W", "Ctrl+-", "Ctrl+=", "Ctrl+Shift+=", "Ctrl+Plus", "Ctrl+0", "F11", "F12", "Ctrl+Shift+I"];
+
+    /** Why no action may have it, or "". @param {string} keys */
+    function refusal(keys) {
+      const f = /^(Shift\+)?F\d+$/.test(keys);
+      if (TAKEN.test(keys) || EDITING.includes(keys)) return i18n("keys.editing", { keys: spell(keys) });
+      if (!f && !/(^|\+)(Ctrl|Control|Alt)\+/.test(keys)) return i18n("keys.bare", { ctrl: at.mac ? "⌘" : "Ctrl", alt: at.mac ? "⌥" : "Alt" });
+      if (SYSTEM.includes(keys)) return i18n("keys.system", { keys: spell(keys) });
+      if (!at.shell && BROWSERS.includes(keys)) return i18n("keys.browser", { keys: spell(keys) });
+      return "";
+    }
+
+    /** One change after another: each is made to what the last one left. */
+    let changing = Promise.resolve("");
+
+    /** @param {(kept: Record<string, string>) => string} change says why not, or "" @returns {Promise<string>} */
+    function alter(change) {
+      const done = changing.then(async () => {
+        const kept = chosen();
+        const why = change(kept);
+        if (!why) await keep(kept);
+        return why;
+      });
+      changing = done.catch(() => "");
+      return done;
+    }
+
+    /** @param {string} id @param {string} keys */
+    const set = (id, keys) => alter((kept) => put(kept, id, keys));
+
+    /** @param {string} id */
+    const clear = (id) => alter((kept) => {
+      if (!table.some((r) => r.id === id)) return i18n("keys.none");
+      kept[id] = "";
+      return "";
+    });
+
+    /** @param {string} [id] As set: the usual one may be another's by now. */
+    const reset = (id) => alter((kept) => {
+      const usual = table.find((r) => r.id === id)?.keys;
+      if (id && usual) return put(kept, id, usual);
+      for (const key of id ? [id] : Object.keys(kept)) delete kept[key];
+      return "";
+    });
+
+    function put(kept, id, keys) {
+      const row = table.find((r) => r.id === id);
+      if (!row || !keys) return i18n("keys.none");
+      const why = refusal(keys);
+      if (why) return why;
+      const other = table.find((r) => r !== row && keysOf(r, kept) === keys);
+      if (other) return i18n("keys.clash", { keys: spell(keys), name: i18n(other.name) });
+      if (keys === row.keys) delete kept[id];
+      else kept[id] = keys;
+      return "";
+    }
+
+    async function keep(kept) {
+      await prefs.save("keys", JSON.stringify(kept));
+      // The buttons name their keys, and so does a question.
+      panel.renamed();
+      search.renamed();
+      if (askState) stageView?.draw();
+    }
+
+    // ---- saying a key --------------------------------------------------------------------------
+
+    /** @param {string} keys */
+    function spell(keys) {
+      if (!at.mac) return keys.split("+").join(" ");
+      const sign = { Ctrl: "⌘", Control: "⌃", Alt: "⌥", Shift: "⇧" };
+      return keys.split("+").map((k) => sign[k] || k).join("");
+    }
+
+    /** @param {string} id */
+    function say(id) {
+      const row = table.find((r) => r.id === id);
+      return row ? spell(keysOf(row)) : "";
+    }
+
+    /** What a button does, with its key. @param {string} words @param {string} id */
+    function tip(words, id) {
+      const keys = say(id);
+      return keys ? `${words} (${keys})` : words;
+    }
+
+    // ---- pressing one ------------------------------------------------------------------------------
+
+    /** The row whose shortcut this is. @param {any} e */
+    function rowOf(e) {
+      const keys = read(e);
+      if (!keys) return null;
+      const kept = chosen();
+      return table.find((r) => keysOf(r, kept) === keys) || null;
+    }
+
+    /** Without the key commands are given with, it may be a letter. */
+    const commands = (e) => Boolean(e.ctrlKey || e.metaKey);
+
+    /** Whether the terminal leaves this key to the window. @param {any} e */
+    function overTerminal(e) {
+      const row = rowOf(e);
+      return Boolean(row?.terminal && (row.typing || commands(e)) && row.when());
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.target?.closest?.(".desk-console")) {
+        if (!overTerminal(e)) return;
+      }
+      const row = rowOf(e);
+      if (!commands(e) && !row?.typing && isTextField(e.target)) return;
+      if (!row || !row.when()) return;
+      // What was left open in a part that is covered since is seen by nobody.
+      if ([...document.querySelectorAll(UI.MODAL)].some((n) => !n.closest("[inert]"))) return;
+      e.preventDefault();
+      if (!e.repeat) row.run();
+    });
+
+    return {
+      list: () => {
+        const kept = chosen();
+        return table.map((r) => ({ id: r.id, name: i18n(r.name), group: r.group, keys: spell(keysOf(r, kept)), own: keysOf(r, kept) !== (r.keys || "") }));
+      },
+      /** What can be done now, for the search. */
+      actions: () => table.filter((r) => r.listed !== false && r.when()),
+      set,
+      clear,
+      reset,
+      read,
+      say,
+      spell,
+      tip,
+      overTerminal,
+      /** Which action a key means. @param {any} e */
+      of: (e) => rowOf(e)?.id || "",
+    };
+  }
+
+  const shortcuts = createShortcuts({
+    mac: /Mac|iPhone|iPad/.test(window.navigator?.platform || window.navigator?.userAgent || ""),
+    shell: Boolean(window.__TAURI__),
+  });
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchKeys = shortcuts;
   // ---- how the panel and the menu move ------------------------------------------
   //
   // The columns take their new widths at once and what is on screen glides from
@@ -19211,12 +22560,6 @@
   /** What the chat's markup holds and lays over the whole window. */
   const OVER_ALL = ["diff-viewer", "image-preview"];
 
-  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
-  function isTextField(node) {
-    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
-    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
-  }
-
   /**
    * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
    *   overlay: the question the chat waits with; button: what brings the panel
@@ -19284,7 +22627,8 @@
       const ask = was && asks()
         ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
         : null;
-      for (const n of [ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
+      // The strip shows the question here, and the card the overlay draws is not seen.
+      for (const n of [ask && stageView?.first(), ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
         if (!n?.isConnected) continue;
         n.focus({ preventScroll: true });
         // What is hidden does not take it.
@@ -19418,7 +22762,9 @@
 
     return { tell, leave, enter, move, translate, up: () => up, moving: () => moving };
   }
-  // ---- the keys of the window's frame ---------------------------------------------
+  // ---- Escape, one step at a time ---------------------------------------------------
+  //
+  // The shortcuts, those of the window's frame included, are in 83-keys.js.
 
   /**
    * What is open for a moment. An entry has to say that the thing is open and not
@@ -19432,30 +22778,13 @@
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
   /**
-   * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,
-   *   holdsEscape: () => boolean, stepBack: () => boolean}} o
+   * @param {{ready: () => boolean, holdsEscape: () => boolean, stepBack: () => boolean}} o
    *   holdsEscape: the view in front has a use for the key; stepBack: one step
    *   back towards the chat, and whether there was one
-   * @returns {(e: any) => (() => void) | null} what a key does to the frame
    */
   function createPanelKeys(o) {
     // What was left open in a part that is covered since is seen by nobody.
     const shows = (what) => [...document.querySelectorAll(what)].some((n) => !n.closest("[inert]"));
-
-    /**
-     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
-     * terminal too: folding a side is wanted most while a program runs there.
-     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
-     * (tmux's prefix, a second Enter).
-     * @param {any} e
-     */
-    function hotkey(e) {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
-      if (e.code === "KeyB") return () => showRail(!railShown());
-      if (e.code === "KeyJ") return o.toggle;
-      if (e.code === "Backquote" && e.ctrlKey) return o.terminal;
-      return null;
-    }
 
     /**
      * Whether an Escape is for something further in than the frame: what is
@@ -19472,16 +22801,8 @@
     document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && inner(e.target)), true);
     document.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.isComposing || !o.ready()) return;
-      const run = hotkey(e);
-      if (run) {
-        if (shows(UI.MODAL)) return;
-        e.preventDefault();
-        if (!e.repeat) run();
-      } else if (e.key === "Escape" && !taken && o.stepBack()) {
-        e.preventDefault();
-      }
+      if (e.key === "Escape" && !taken && o.stepBack()) e.preventDefault();
     });
-    return hotkey;
   }
   // ---- the frame of the window: the menu, the chat, the panel with its tabs ----
   //
@@ -19727,7 +23048,7 @@
       back.setAttribute("aria-label", words);
       const said = asked && cover.on() ? words : "";
       if (news.textContent !== said) news.textContent = said;
-      name(showPanel, i18n("panel.show") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
+      name(showPanel, shortcuts.tip(i18n("panel.show"), "panel") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
       showPanel.dataset.news = String(behind.size > 0);
       const shown = tabNode(want.id)?.parentNode;
       if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -20195,8 +23516,9 @@
       strip.setAttribute("aria-label", i18n("panel.tabs_aria"));
       line.setAttribute("aria-label", i18n("panel.width"));
       name(add, i18n("panel.add"));
-      name(fold, i18n("panel.fold"));
-      name(showMenu, i18n("rail.show"));
+      name(fold, shortcuts.tip(i18n("panel.fold"), "panel"));
+      name(showMenu, shortcuts.tip(i18n("rail.show"), "menu"));
+      if (railFold) name(railFold, shortcuts.tip(i18n("rail.fold"), "menu"));
       back.children[1].textContent = i18n("chrome.view_chat");
       back.lastElementChild.textContent = i18n("rail.asks");
       views.translate();
@@ -20228,10 +23550,8 @@
       remember();
     }
 
-    const hotkey = createPanelKeys({
+    createPanelKeys({
       ready: () => Boolean(drawn && project && !app.hidden),
-      toggle: () => toggle(),
-      terminal: toggleTerminal,
       holdsEscape: () => Boolean(current() && views.tell(current(), "holdsEscape")),
       stepBack,
     });
@@ -20278,7 +23598,9 @@
       layout,
       menuMoves,
       setWidth,
-      hotkey,
+      toggleTerminal,
+      /** A shortcut is another one now: the buttons name it. */
+      renamed: translate,
       /** Sliding or being dragged: what lies over the page keeps away. */
       moving: views.moving,
       /** The panel or the menu lies over the chat. */
@@ -20456,7 +23778,7 @@
     if (!settingsFrame || !settingsFrame.contentWindow) {
       return;
     }
-    if (msg.type === "settled") msg = { ...msg, turnRunning: settingsTurnRunning() };
+    if (msg.type === "settled") msg = { turnRunning: settingsTurnRunning(), ...msg };
     try {
       settingsFrame.contentWindow.postMessage(msg, window.location.origin);
     } catch (e) {
@@ -20632,6 +23954,8 @@
   }
 
   async function pushSettingsState() {
+    void browserSettings?.post();
+    appSettings.post();
     postSettingsWorkspace();
     // Without a project there is nothing to read; the page says so itself.
     if (!currentProjectId) return postSettingsHost();
@@ -20664,15 +23988,14 @@
   }
 
   /**
-   * A web address from the panel, in a browser. The desktop shell opens it with
-   * the machine's own; in a browser the frame does, which holds the click that
-   * a new window needs.
+   * A web address from the panel. The desktop application opens it where links
+   * open there (66-browser-settings.js); in a browser the frame does, which
+   * holds the click that a new window needs.
    * @param {string} url
    */
   async function openSettingsLink(url) {
     if (!/^https?:\/\//i.test(url)) return;
-    const t = window.__TAURI__;
-    if (t && t.core && t.core.invoke) await t.core.invoke("browser_external", { url, exe: "" });
+    if (browserBridge()) await browserSettings.openLink(url);
     else postToSettings({ type: "openExternalFromFrame", url });
   }
 
@@ -20692,7 +24015,7 @@
         chooseScale(String(msg.scale || "auto"));
         return;
       case "setLanguage":
-        applyUiLanguageChoice(String(msg.lang || ""));
+        await appSettings.setLanguage(msg);
         return;
       case "ready":
         // The frame read what the server had when it loaded; a change still on
@@ -20734,6 +24057,8 @@
         postToSettings({ type: "mcpCatalogBusy", busy: false, prefetching: false });
         return;
       default:
+        if (await browserSettings.handle(msg)) return;
+        if (await appSettings.handle(msg)) return;
         await settingsHost.handle(msg);
     }
   }
@@ -21653,7 +24978,7 @@
         });
         return;
       case "/search":
-        await searchSessions(arg || "");
+        search.open({ text: arg || "" });
         return;
       case "/workflows":
         await listWorkflows();
@@ -21680,6 +25005,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
@@ -21703,49 +25029,42 @@
     }
   }
 
+  /** One such run at a time: Stop is for the one that goes on. Says so when there is one. @param {string} projectId */
+  function runGoesOn(projectId) {
+    const run = projectState(projectId).commandRun;
+    if (run) toRenderer({ type: "systemNote", text: i18n("web.run_goes_on", { name: run.name }) });
+    return Boolean(run);
+  }
+
   /**
    * A skill or a workflow run by a command. What it asks the person names no
    * chat, and goes with it.
    * @param {any} conn @param {string} method @param {any} params
    */
   async function sendRun(conn, method, params) {
+    const st = projectState(conn.projectId);
+    const call = conn.sendCancellable(method, params);
+    const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
+    st.commandRun = run;
+    // The person goes on past what stopped the last turn.
+    noteHalt(conn.projectId, run.sessionId, null);
+    postCommandRun(conn.projectId);
+    renderProjects();
+    let failed = false;
     try {
-      return (await conn.send(method, params)) || {};
+      const r = (await call.done) || {};
+      failed = Boolean(r.failure_reason);
+      return r;
+    } catch (err) {
+      failed = true;
+      throw run.stopped && saysCancelled(reasonOf(err)) ? new Error(i18n("turn.stopped")) : err;
     } finally {
+      if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
+      postCommandRun(conn.projectId);
       renderProjects();
+      if (!run.stopped) notices.ended(conn.projectId, run.sessionId, failed);
     }
-  }
-
-  /* ---- searching saved chats --------------------------------------------- */
-
-  /**
-   * Full-text search across this workspace's saved sessions. The core has
-   * shipped session.search since protocol v14 and no interface ever called
-   * it, so a conversation you remembered having could only be found by
-   * opening chats one at a time.
-   *
-   * Results land in the sidebar, where the chats already live and a row is
-   * already clickable — a list of titles in a chat note would name them
-   * without being able to open them.
-   * @param {string} query
-   */
-  async function searchSessions(query) {
-    const q = String(query || "").trim();
-    if (!q) {
-      showSessionSearch("");
-      toRenderer({ type: "systemNote", text: i18n("web.search_usage") });
-      return;
-    }
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
-      return;
-    }
-    // The results are drawn in the menu, which may be folded or off screen.
-    showRail(true);
-    showSearchField(true);
-    await showSessionSearch(q);
   }
 
   /* ---- workflows --------------------------------------------------------- */
@@ -21800,6 +25119,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {
@@ -21925,20 +25245,22 @@
     }
     const projectId = currentProjectId;
     const st = projectState(projectId);
-    if (!st.sessionId) {
+    const from = st.sessionId;
+    if (!from) {
       return;
     }
     // ui_message_index, exclusive, pointing at a user message — the same
     // index rewind takes (SessionForkParams).
     const r = await composerRpc(
       "session.fork",
-      { session_id: st.sessionId, ui_message_index: uiIndex },
+      { session_id: from, ui_message_index: uiIndex },
       i18n("web.do_branch")
     );
     const branchId = String((r && r.session_id) || "");
     if (!branchId) {
       return;
     }
+    newChatAccess.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
@@ -21950,6 +25272,9 @@
   function normPendingPath(p) {
     return String(p || "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
   }
+
+  /** What is being settled now: a second press for the same waits for the first one's answer. */
+  const settling = new Set();
 
   /**
    * Settle edits waiting for review. The renderer sends back whose edits its
@@ -21968,28 +25293,79 @@
       return; // the project was closed under the click
     }
     const sessionId = String(msg.sessionId || "") || st.sessionId;
+    const key = projectId + "\0" + sessionId;
+    const now = settles.get(key) || { waits: 0, error: "" };
+    // The buttons are off while an answer is awaited; a key pressed meanwhile
+    // is no answer either. What Auto accepts is not a press and is not lost.
+    if (now.waits && msg.auto !== true) return;
+    settles.set(key, now);
+    const tellPage = () => sessionOnScreen(projectId, sessionId) && toRenderer({ type: "pendingSettling" });
+    now.waits++;
+    now.error = "";
+    tellPage();
+    try {
+      now.error = (await askToSettle(apply, msg, projectId, sessionId, st)) || "";
+    } finally {
+      now.waits--;
+      tellPage();
+    }
+  }
+
+  /** Answers the core still owes, and its last refusal, by chat. @type {Map<string, {waits: number, error: string}>} */
+  const settles = new Map();
+
+  /** The same for the chat on screen: whoever offers the two answers is off while `waits`. */
+  function settleNow() {
+    const sessionId = peekProjectState(currentProjectId)?.sessionId;
+    return settles.get(currentProjectId + "\0" + sessionId) || { waits: 0, error: "" };
+  }
+
+  /** @returns {Promise<string | void>} why the core refused, when it did */
+  async function askToSettle(apply, msg, projectId, sessionId, st) {
     const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
-    const r = await composerRpc(
-      method,
+    const say = chatNow();
+    const key = JSON.stringify([projectId, sessionId, method, only]);
+    if (settling.has(key)) return;
+    settling.add(key);
+    let r;
+    try {
       // backup asks the applier for .orchestra.bak. The same call in VS Code
       // asks for one; this host wrote without it, so a user whose files are
       // not in git had no way back from an applied change.
-      {
+      r = await liveConn(projectId).send(method, {
         session_id: sessionId,
         ...(apply ? { backup: true } : {}),
         ...(only.length ? { paths: only } : {}),
-      },
-      i18n(apply ? "web.do_apply" : "web.do_discard"),
-      projectId
-    );
+      });
+    } catch (err) {
+      const held = st.pending.get(sessionId);
+      const changed = err && err.rpcData && err.rpcData.data && err.rpcData.data.paths;
+      if (apply && held && Array.isArray(changed) && changed.length) {
+        // The files changed on the disk under the edits. Nothing was written
+        // and all of them still wait; the strip says which stand in the way.
+        keepPending(projectId, sessionId, { ...held, refused: changed.map(String) });
+        if (sessionOnScreen(projectId, sessionId)) postPending(projectId, sessionId, { restored: true });
+        return;
+      }
+      const text = actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err);
+      say({ type: "systemNote", text });
+      return text;
+    } finally {
+      settling.delete(key);
+    }
     if (!r) {
       return;
     }
+    if (apply && r.applied === true) {
+      // Files on the disk changed, all of the edits or some: the map reads them again.
+      toRenderer({ type: "filesApplied", projectId });
+    }
     const remaining = Array.isArray(r.remaining_ops) ? r.remaining_ops : [];
     const onScreen = sessionOnScreen(projectId, sessionId);
-    if (only.length && remaining.length) {
+    if (remaining.length) {
+      // What remains is what the core says, whatever was asked for.
       // The core answers with ops only. The diffs for the files still pending
       // are the ones this page kept, so carry them over filtered down —
       // otherwise the review list would empty out after the first per-file
@@ -21997,8 +25373,8 @@
       const kept = new Set(remaining.map((op) => normPendingPath(op && op.path)));
       const held = st.pending.get(sessionId) || { ops: [], diff: [] };
       const diff = held.diff.filter((d) => kept.has(normPendingPath(d.path)));
-      const turnPaths = held.turnPaths && held.turnPaths.filter((p) => kept.has(normPendingPath(p)));
-      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths });
+      const [turnPaths, refused] = [held.turnPaths, held.refused].map((list) => list && list.filter((p) => kept.has(normPendingPath(p))));
+      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths, refused });
       if (onScreen) {
         // restored: what is left was there before, for Auto too.
         postPending(projectId, sessionId, { restored: true });
@@ -22105,8 +25481,15 @@
         const text = texts.join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       };
-      const provider = projectState(currentProjectId).llm?.provider || cat.active;
-      const isNow = (p, id) => id === currentModel && p.key === provider;
+      // What this project's own core said, never the composer every project
+      // shares: one that has not answered has no model in use.
+      const llm = projectState(currentProjectId).llm;
+      const model = llm?.model || "";
+      // A provider's key in either case names it, as in the core.
+      const named = (key) => cat.providers.find((c) => c.key === key)?.key ??
+        cat.providers.find((c) => c.key.toLowerCase() === key.toLowerCase())?.key ?? key;
+      const provider = named(llm?.provider || cat.active || "");
+      const isNow = (p, id) => id === model && p.key === provider;
       const usable = cat.providers.filter(modelsAskable);
       const byKey = new Map(usable.map((p) => [p.key, p]));
       const found = new Map(usable.map((p) => [p.key, new Map((cat.known.get(p.key)?.models || []).map((m) => [m.id, m]))]));
@@ -22126,22 +25509,30 @@
       const section = (key, items) => {
         if (items.length) out.push({ kind: "head", key: "h:" + key, text: i18n("mp." + key) }, ...items);
       };
-      /** A kept reference as a row; null when there is nothing to pick. */
+      /** A kept reference as a row; null when there is nothing to pick. The
+       * model in use is in the list whatever its provider lists or lacks. */
       const refRow = ([key, id], keepGone) => {
-        const p = byKey.get(key);
+        const inUse = key === provider && id === model;
+        const p = byKey.get(key) ||
+          (inUse ? cat.providers.find((c) => c.key === key) || { key, name: key || i18n("mp.unnamed") } : null);
         if (!p) return null;
-        const m = found.get(key).get(id);
+        const m = found.get(p.key)?.get(id);
         // Its provider has answered, and it was not there.
-        const gone = !m && cat.known.has(key) && !cat.trouble.has(key);
+        const gone = !inUse && !m && cat.known.has(key) && !cat.trouble.has(key);
         if (gone && !keepGone) return null;
         if (!hit(id, m ? m.owner : "", p.name)) return null;
         return row(p, m || { id, owner: "", window: 0 }, gone);
       };
 
-      const pinned = new Set(first.pinned.map(([k, id]) => refKey(k, id)));
-      const recent = first.recent.filter(([k, id]) => !pinned.has(refKey(k, id)));
+      const kept = (refs) => refs.map(([k, id]) => [named(k), id]);
+      const pins = kept(first.pinned);
+      const pinned = new Set(pins.map(([k, id]) => refKey(k, id)));
+      // The one in use is the most recent there is, kept among them or not.
+      const now = model ? [[provider, model]] : [];
+      const recent = [...now, ...kept(first.recent).filter(([k, id]) => k !== provider || id !== model)]
+        .filter(([k, id]) => !pinned.has(refKey(k, id)));
       section("recent", recent.map((r) => refRow(r, false)).filter(Boolean).slice(0, RECENT));
-      section("pinned", first.pinned.map((r) => refRow(r, true)).filter(Boolean));
+      section("pinned", pins.map((r) => refRow(r, true)).filter(Boolean));
 
       for (const place of ["local", "lan", "cloud"]) {
         const items = [];
@@ -22456,18 +25847,9 @@
         why.hidden = !reason;
         why.textContent = reason || "";
         list.style.paddingTop = list.style.paddingBottom = "";
-        const cat = modelsOf(currentProjectId);
-        const provider = projectState(currentProjectId).llm?.provider || cat.active;
-        const recent = modelRefs("recent");
-        // The one in use is the most recent there is.
-        if (currentModel && provider) {
-          recent.unshift([provider, currentModel]);
-          const again = recent.findIndex(([k, id], i) => i > 0 && k === provider && id === currentModel);
-          if (again > 0) recent.splice(again, 1);
-        }
         // The rows are kept between openings; the pointer is not on one yet.
         under = null;
-        first = { recent, pinned: modelRefs("pinned") };
+        first = { recent: modelRefs("recent"), pinned: modelRefs("pinned") };
         active = "";
         subject = currentProjectId;
         // The button may be hidden: then it has closed before this returns.
@@ -22555,15 +25937,17 @@
    * A turn keeps the access and the mode of the message it was sent with. The
    * access menu changes both for what comes next, in every chat of the window,
    * so it has to know what still runs under the old ones.
-   * @param {string} projectId @param {any} msg
+   * @param {string} projectId @param {any} msg @param {string} level the chat's own, or ""
    */
-  function noteTurnAccess(projectId, msg) {
+  function noteTurnAccess(projectId, msg, level) {
     const st = projectState(projectId);
     st.turnMode = msg.mode || "";
+    st.turnLevel = level;
     st.turnAccess = { ownBrowser: browserPanelAvailable() };
     for (const flag of ACCESS_FLAGS) {
       st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
     }
+    if (level) st.turnAccess.allowExec = level === "full";
     postTurnAccess();
   }
 
@@ -22580,6 +25964,8 @@
       const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
       const turn = { projectId, sessionId: st.turnSessionId, title, here };
       for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
+      // The middle level is the chat's own until the menu gives all of them another.
+      if (st.turnLevel === "auto" && !newChatAccess.of(projectId, st.turnSessionId)) turn.allowExec = true;
       turns.push(turn);
     }
     const said = JSON.stringify(turns);
@@ -22673,7 +26059,8 @@
     postSendQueue(projectId);
     const here = turnRunsIn(projectId, item.sessionId);
     // session.interject carries text: a message with attachments waits too.
-    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    const same = st.turnLevel === newChatAccess.of(projectId, item.sessionId);
+    item.waits = !here || behind || !same || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
     if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
@@ -22804,6 +26191,797 @@
     });
     return true;
   }
+  // ---- what the stage strip is made of -----------------------------------------
+  //
+  // The drawings of the strip over the message field (63-stages.js) and the hold
+  // its buttons keep. They remember nothing of the stage: what is asked, run and
+  // changed is the renderer's own state, and which stage is on is the strip's.
+
+  const stageParts = (() => {
+    const el = UI.el;
+
+    /** @param {string} cls @param {string} text @param {() => void} run */
+    function button(cls, text, run) {
+      const b = el("button", "sg-btn " + cls, text);
+      b.type = "button";
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    /** @param {any} b @param {string} name @param {string} label */
+    function iconButton(b, name, label) {
+      if (b.dataset.icon !== name) {
+        b.dataset.icon = name;
+        b.innerHTML = orchIconMarkup(name, { size: "sm" });
+      }
+      put(b, "title", label);
+      if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label);
+    }
+
+    /** Written only when it is news, so nothing is read out or selected anew. */
+    function put(node, prop, value) {
+      if (node[prop] !== value) node[prop] = value;
+    }
+
+    /** @param {...any} buttons */
+    function acts(...buttons) {
+      const row = el("div", "sg-acts");
+      row.append(...buttons.filter(Boolean));
+      return row;
+    }
+
+    /** A field for the person's own words. @param {string} hint @param {(words: string) => void} send */
+    function ownWords(hint, send) {
+      const form = el("form", "sg-own");
+      const input = el("input", "sg-input");
+      input.type = "text";
+      input.placeholder = hint;
+      input.setAttribute("aria-label", hint);
+      // Drawn again, or back from another chat, the question has them still.
+      input.value = askState.words;
+      input.addEventListener("input", () => askState && (askState.words = input.value));
+      const go = el("button", "sg-btn", i18n("stage.answer"));
+      go.type = "submit";
+      form.append(input, go);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        send(String(input.value || "").trim());
+      });
+      return form;
+    }
+
+    // ---- a question -------------------------------------------------------------
+
+    /** Who asks when it is not the chat's own agent. @param {any} request */
+    function askerOf(request) {
+      if (!request.agent && !request.task_id) return "";
+      const label = subagentByTask.get(request.task_id)?.label || "";
+      const role = subagentRoleName(request.agent || "agent");
+      return i18n("stage.helper_asks", { name: label ? role + " · " + clipText(label, 80) : role });
+    }
+
+    function permissionTitle(request) {
+      if (isLspAsk(request)) return i18n("perm.install_lsp");
+      if (/^(bash|exec|exec\.run)$/.test(request.tool || "")) return i18n("stage.allow_command");
+      return i18n("perm.allow_tool", { tool: request.tool ? toolDisplayName(request.tool) : i18n("perm.tool") });
+    }
+
+    function questionHead(title) {
+      const head = el("div", "sg-head");
+      head.append(el("p", "sg-q", title));
+      const count = el("span", "sg-count");
+      count.id = "sg-count";
+      const key = el("kbd", "sg-key", shortcuts.say("question"));
+      key.hidden = !key.textContent;
+      key.title = i18n("stage.key_title");
+      head.append(count, key);
+      return head;
+    }
+
+    function drawPermission() {
+      const request = askState.request;
+      const box = document.createDocumentFragment();
+      box.append(questionHead(permissionTitle(request)));
+      const asker = askerOf(request);
+      if (asker) box.append(el("p", "sg-who", asker));
+      if (request.description) {
+        // Whole, and as text: it is what the yes is given to.
+        const pre = el("pre", "sg-cmd");
+        pre.tabIndex = 0;
+        pre.setAttribute("aria-label", i18n("stage.what_runs"));
+        pre.append(el("code", "", request.description));
+        box.append(pre);
+      }
+      const extra = isLspAsk(request) ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
+      for (const text of [request.reason, extra]) if (text) box.append(el("p", "sg-note", text));
+      box.append(
+        acts(...permissionChoices(request).map((c) => button(c.main ? "sg-main" : c.always ? "sg-quiet" : "", c.label, () => answerPermission(c))))
+      );
+      return box;
+    }
+
+    function drawQuestion() {
+      const q = askState.questions[askState.index];
+      const box = document.createDocumentFragment();
+      const asker = askerOf(askState.asker || {});
+      // The core writes the helper's department before the question, for clients
+      // that show the question alone.
+      box.append(questionHead(asker ? String(q.question || "").replace(/^\[[^\]]+\] /, "") : q.question || ""));
+      if (asker) box.append(el("p", "sg-who", asker));
+      const options = q.options || [];
+      if (options.length) {
+        const list = el("div", "sg-options");
+        options.forEach((opt, i) => {
+          const b = button("sg-option", "", () => answerQuestion(opt));
+          if (i < 9) b.append(el("span", "sg-digit", String(i + 1)));
+          b.append(el("span", "", opt));
+          list.append(b);
+        });
+        box.append(list);
+      }
+      // Nothing written answers nothing where there is something to pick.
+      box.append(ownWords(i18n(options.length ? "stage.own_answer" : "stage.your_answer"), (words) => (words || !options.length) && answerQuestion(words)));
+      return box;
+    }
+
+    /** The plan's text, when the agent wrote one where this chat can see it. */
+    function planText() {
+      const blocks = Array.from(toolBlocks.values()).filter((b) => /(^|[\\/])\.orchestra[\\/]plans[\\/][^\\/]+\.md$/.test(b.dataset?.filePath || ""));
+      return blocks.length ? String(blockDiff(blocks[blocks.length - 1])?.after || "") : "";
+    }
+
+    // ---- the work ---------------------------------------------------------------
+
+    /** @param {any[]} list @param {string} label */
+    function checklist(list, label) {
+      const ol = el("ol", "sg-list");
+      ol.setAttribute("aria-label", label);
+      ol.tabIndex = 0;
+      fillChecklist(ol, list);
+      return ol;
+    }
+
+    /** @param {any} ol @param {{id: string, content?: string, status: string}[]} list */
+    function fillChecklist(ol, list) {
+      UI.list(
+        ol,
+        list.map((t, i) => ({ ...t, key: (t.id || "") + "#" + i })),
+        (t) => t.key,
+        () => {
+          const li = el("li", "sg-step");
+          li.append(el("span", "sg-icon"), el("span", "sg-text"), el("span", "sg-said"));
+          return li;
+        },
+        (li, t) => {
+          if (li.dataset.status !== t.status) {
+            li.dataset.status = t.status;
+            li.children[0].innerHTML = orchIconMarkup(todoGlyph(t.status), { size: "sm" });
+          }
+          put(li.children[1], "textContent", t.content || t.id);
+          put(li.children[2], "textContent", i18n("stage.step." + (t.status === "done" ? "done" : t.status === "in_progress" ? "now" : "next")));
+        }
+      );
+    }
+
+    /** A workflow's stages as steps. */
+    const flowSteps = () =>
+      Array.from(workflowStages.values()).map((s) => ({ id: s.id, content: s.name, status: s.state === "running" || s.state === "redo" ? "in_progress" : s.state === "done" ? "done" : "pending" }));
+
+    // ---- the edits -------------------------------------------------------------------
+
+    const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
+
+    function statsInto(node, stats) {
+      const html = stats ? diffStatsHtml(stats) : "";
+      if (node.dataset.html !== html) {
+        node.dataset.html = html;
+        node.innerHTML = html;
+      }
+    }
+
+    /** @param {string} path */
+    function fileRow(path) {
+      const li = el("li", "sg-file");
+      const name = el("button", "sg-name");
+      name.type = "button";
+      name.title = path + " — " + i18n("diff.open_file");
+      const cut = path.lastIndexOf("/") + 1;
+      name.append(el("span", "", path.slice(cut) || path), el("span", "sg-dim", path.slice(0, Math.max(0, cut - 1))));
+      name.addEventListener("click", (e) => {
+        const d = pendingState.diff.find((x) => x.path === path);
+        if (d) openDiffMessage(path, d.before || "", d.after || "", e.shiftKey);
+      });
+      const keep = button("sg-small", i18n("diff.keep"), () => applyPendingChanges([path]));
+      keep.title = i18n("diff.keep_title");
+      const drop = button("sg-small sg-quiet", i18n("diff.drop"), () => discardPendingChanges([path]));
+      drop.title = i18n("diff.drop_title");
+      for (const [b, word] of [[keep, "diff.keep"], [drop, "diff.drop"]]) b.setAttribute("aria-label", i18n(word) + " " + path);
+      li.append(name, el("span", "sg-stats"), acts(drop, keep));
+      return li;
+    }
+
+    return { button, iconButton, put, acts, ownWords, askerOf, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow };
+  })();
+
+  // ---- what a press can hit ------------------------------------------------------
+  //
+  // The strip changes under the person's hand: the work ends and "Apply" comes
+  // up, the menu closes and "Allow always" stands where "Deny" was. A press is
+  // for what the person saw, so a button takes one only when it has stood at
+  // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
+  // it goes down, a key's when it presses. Until then the button is a little
+  // dimmed (sg-held), and not disabled, which would drop the focus.
+
+  /** @param {any} root the strip @returns {(places: boolean) => void} to be called when its buttons may have changed */
+  function holdPresses(root) {
+    /** What each button said, where, and since when. @type {WeakMap<any, {says: string, at: string, since: number}>} */
+    const stood = new WeakMap();
+    /** @type {{button: any, says: string, heard: boolean} | null} */
+    let down = null;
+
+    /** What runs now is said on a button that does the same whatever it says. */
+    const sayOf = (b) => (b.hidden ? "hidden" : b.classList.contains("sg-now") ? "" : b.textContent + "|" + (b.getAttribute("aria-label") || ""));
+
+    /** Where a button stands; the person's own scrolling moves nothing. */
+    function placeOf(b) {
+      const r = b.getBoundingClientRect();
+      let scrolled = 0;
+      for (let n = b.parentNode; n && n !== root; n = n.parentNode) scrolled += n.scrollTop || 0;
+      return [r.left, b.classList.contains("sg-now") ? r.left : r.right, r.top + scrolled].map(Math.round).join(" ");
+    }
+
+    /** Note what the buttons say, and where they stand when `places`: that costs a layout. */
+    function look(places) {
+      for (const b of root.querySelectorAll("button")) {
+        const was = stood.get(b);
+        const says = sayOf(b);
+        const at = places ? placeOf(b) : was?.at || "";
+        const same = was && was.says === says && (!was.at || was.at === at);
+        const since = same ? was.since : Date.now();
+        stood.set(b, { says, at, since });
+        b.classList.toggle("sg-held", Date.now() - since < ASK_HOLD_MS);
+      }
+    }
+
+    /** Whether a press now is for this button as it is. */
+    function stands(b) {
+      look(true);
+      return Date.now() - (stood.get(b)?.since ?? Infinity) >= ASK_HOLD_MS;
+    }
+
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest?.("button");
+      down = b ? { button: b, says: sayOf(b), heard: stands(b) } : null;
+    }, true);
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest?.("button");
+      const press = down;
+      down = null;
+      if (!b) return;
+      const heard = e.detail && press ? press.heard && press.button === b && press.says === sayOf(b) : stands(b);
+      if (heard) {
+        // The second half of a double click is not a second answer.
+        const was = stood.get(b);
+        if (was) was.since = Date.now();
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    return look;
+  }
+  // ---- the strip over the message field ---------------------------------------
+  //
+  // What the chat is doing and what it wants of the person, in one place: the
+  // plan that waits for a word, the work and what runs now, a question, why the
+  // work stopped, the edits to settle. The renderer keeps the state and its own
+  // elements for the editor's panel; this page hides those (css/stages.css) and
+  // draws the strip from the same state, after every message that changes it.
+
+  /**
+   * The stage the strip stands at. What needs the person goes before what goes
+   * on by itself. "commit" has nothing to stand on yet and is never returned.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
+   */
+  function stageOf(state) {
+    const s = state && typeof state === "object" ? state : {};
+    if (s.ask && typeof s.ask === "object") return s.ask.kind === "plan" ? "plan" : "ask";
+    if (s.error) return "error";
+    if (s.running === true) return "work";
+    if (Number(s.edits) > 0) return "edits";
+    return null;
+  }
+
+  /** Why a turn ended, by what the core said of it. The first that fits. */
+  const HALT_REASONS = [
+    [/no checkpoint|nothing to resume|belongs to session/i, "no_resume"],
+    // Before the connection: "unexpected EOF" is where the answer was cut.
+    [/invalid json format|repeatedly produced invalid output|tool call name is empty|LLM response is nil|cut off at the output token limit/i, "unreadable"],
+    [/unauthori[sz]ed|invalid.{0,12}api.?key|authentication|\b(401|403)\b/i, "key"],
+    [/insufficient|\bbalance\b|\bcredits?\b|\bquota\b|\b402\b/i, "balance"],
+    [/rate.?limit|too many requests|\b429\b/i, "limit"],
+    [/context (length|window)|maximum context|too many tokens/i, "window"],
+    [/deadline exceeded|timed? ?out/i, "timeout"],
+    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+  ];
+
+  /** @param {{raw: string, interrupted: boolean}} halt */
+  function haltReason(halt) {
+    if (halt.interrupted) return i18n("stage.halt.interrupted");
+    const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
+    return i18n("stage.halt." + (known ? known[1] : "other"));
+  }
+
+  /** @param {any} wrap the message field's own box @param {any} field what the strip stands on */
+  function createStages(wrap, field) {
+    const el = UI.el;
+    const { button, iconButton, put, acts, ownWords, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow } = stageParts;
+    const root = el("section", "sg");
+    root.id = "stages";
+    root.hidden = true;
+    root.tabIndex = -1;
+    const line = el("ol", "sg-line");
+    const body = el("div", "sg-body");
+    root.append(line, body);
+    // Outside what is hidden: a screen reader hears only what changes in a
+    // region that was there.
+    const said = el("p", "sg-said");
+    said.setAttribute("role", "status");
+    wrap.insertBefore(root, field);
+    wrap.insertBefore(said, field);
+    wrap.dataset.stages = "";
+    const look = holdPresses(root);
+    /** When the body was last drawn anew or the list of files changed: the list's keys wait too. */
+    let changedAt = 0;
+
+    /** Why the last turn of the chat on screen stopped. @type {any} */
+    let halt = null;
+    /** The person went on to the edits past the reason. */
+    let haltRead = false;
+    /** How many questions of this chat wait, the one on screen among them. */
+    let waiting = 0;
+    /** The checklist under the work is unfolded. */
+    let listOpen = false;
+    /** The person has said what is wrong with the plan, or is about to. */
+    let mending = false;
+    /** Discarding everything waits for a second word. */
+    let confirming = false;
+    /** When the workflow on screen began: the renderer's clock is a turn's. */
+    let flowSince = 0;
+
+    // ---- what is shown -------------------------------------------------------
+
+    const editCount = () => pendingState.diff.length || pendingState.ops.length || (pendingState.unlisted ? 1 : 0);
+    const steps = () => todos.map((t) => ({ ...t, status: normalizeTodoStatus(t.status) })).filter((t) => t.status !== "cancelled");
+
+    function stateNow() {
+      return {
+        ask: askState,
+        error: haltRead ? null : halt,
+        running: busy || Boolean(commandRun),
+        edits: editCount(),
+      };
+    }
+
+    // ---- the plan ----------------------------------------------------------------
+
+    function drawPlan() {
+      const [yes, no] = askState.questions[askState.index].options;
+      const box = document.createDocumentFragment();
+      box.append(questionHead(i18n("stage.plan_ready")));
+      const list = steps();
+      if (list.length) {
+        box.append(checklist(list, i18n("stage.plan")));
+      } else if (planText()) {
+        const text = el("div", "sg-plan md-body");
+        text.tabIndex = 0;
+        text.innerHTML = renderMarkdownToHtml(planText());
+        box.append(text);
+      }
+      if (mending || askState.begun) {
+        // A no in the core's own words comes first: "yes, but…" would be read
+        // as a yes, and a single word would be lost.
+        box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
+        return box;
+      }
+      const foot = el("div", "sg-row");
+      foot.append(
+        el("span", "sg-dim", i18n("stage.plan_note")),
+        acts(
+          button("", i18n("stage.mend"), () => {
+            mending = true;
+            draw();
+            body.querySelector("input")?.focus({ preventScroll: true });
+          }),
+          button("sg-main", i18n("stage.start"), () => answerQuestion(yes))
+        )
+      );
+      box.append(foot);
+      return box;
+    }
+
+    // ---- the work ---------------------------------------------------------------
+
+    /** What runs now, in the words of its row in the chat. */
+    function nowText() {
+      if (workflowActiveName) {
+        const at = Array.from(workflowStages.values()).filter((s) => s.state === "running").pop();
+        return at ? workflowActiveName + ": " + at.name : workflowActiveName;
+      }
+      const row = Array.from(toolBlocks.values()).filter((b) => b.isConnected && b.classList?.contains("running")).pop();
+      const name = row?.querySelector(".tr-name")?.textContent;
+      if (name) return (name + " " + (row.querySelector(".tr-detail")?.textContent || "")).trim();
+      return (!busy && commandRun?.name) || busyStatusText || i18n("turn.working");
+    }
+
+    function clockText() {
+      const from = busySince || flowSince;
+      const sec = from ? Math.floor((Date.now() - from) / 1000) : 0;
+      if (sec < 1) return "";
+      return formatSeconds(sec);
+    }
+
+    /** @type {any} the nodes of the work's row, while it is shown */
+    let work = null;
+
+    function drawWork() {
+      const row = el("div", "sg-row");
+      const sign = el("span", "sg-mark");
+      sign.innerHTML = mark("live");
+      const now = el("button", "sg-now");
+      now.type = "button";
+      now.title = i18n("desk.trace");
+      now.addEventListener("click", () => setView("trajectory"));
+      const meta = el("span", "sg-dim sg-meta");
+      const clock = el("span", "sg-dim sg-clock");
+      const fold = el("button", "sg-fold");
+      fold.type = "button";
+      fold.addEventListener("click", () => {
+        listOpen = !listOpen;
+        draw();
+      });
+      // Stop is the message field's own button: were it here too, the next stage
+      // would put "Apply" or "Allow" under a press meant for it.
+      row.append(sign, now, meta, clock, fold);
+      const list = checklist([], i18n("todos.aria"));
+      work = { now, meta, clock, fold, list };
+      const box = document.createDocumentFragment();
+      box.append(row, list);
+      return box;
+    }
+
+    function updateWork() {
+      const list = workflowActiveName ? flowSteps() : steps();
+      const helpers = Array.from(subagentByTask.values()).filter((n) => n.status === "running" || n.status === "waiting").length;
+      put(work.now, "textContent", nowText());
+      const meta = [helpers ? i18nCount("stage.helpers", helpers) : "", list.length ? i18n("stage.x_of_y", { x: list.filter((t) => t.status === "done").length, y: list.length }) : ""];
+      put(work.meta, "textContent", meta.filter(Boolean).join(" · "));
+      put(work.clock, "textContent", clockText());
+      work.fold.hidden = !list.length;
+      iconButton(work.fold, listOpen ? "chevron-up" : "chevron-down", i18n(listOpen ? "stage.hide_steps" : "stage.show_steps"));
+      work.fold.setAttribute("aria-expanded", String(listOpen));
+      work.list.hidden = !listOpen || !list.length;
+      if (!work.list.hidden) fillChecklist(work.list, list);
+    }
+
+    // ---- why it stopped ------------------------------------------------------------
+
+    function drawHalt() {
+      const box = document.createDocumentFragment();
+      box.append(el("p", "sg-q", haltReason(halt)));
+      const words = [halt.raw, halt.refused].filter(Boolean).join("\n");
+      if (words) {
+        const more = el("details", "sg-more");
+        const pre = el("pre", "sg-cmd");
+        pre.append(el("code", "", words));
+        more.append(el("summary", "", i18n("stage.details")), pre);
+        box.append(more);
+      }
+      // One turn at a time in a project: another chat's has to end first.
+      const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
+      const goes = halt.canResume && !elsewhere;
+      const foot = el("div", "sg-row");
+      const what = !halt.canResume ? "stage.write_to_go_on" : elsewhere ? "stage.wait_other" : halt.refused ? "stage.try_again" : "stage.goes_on_from";
+      foot.append(
+        el("span", "sg-dim", i18n(what)),
+        acts(
+          editCount()
+            ? button("", i18n("stage.to_edits"), () => {
+                haltRead = true;
+                draw();
+              })
+            : null,
+          goes
+            ? button("sg-main", i18n("stage.continue"), () =>
+                host.postMessage({ type: "send", text: "", mode: "", profile: "", files: [], resume: halt.turnId, ...accessFlags() })
+              )
+            : null
+        )
+      );
+      box.append(foot);
+      return box;
+    }
+
+    // ---- the edits -------------------------------------------------------------------
+
+    /** @type {any} the nodes of the edits, while they are shown */
+    let edits = null;
+
+    function drawEdits() {
+      const box = document.createDocumentFragment();
+      if (confirming) {
+        const row = el("div", "sg-row");
+        row.append(
+          el("span", "sg-q", i18n("stage.discard_all")),
+          acts(
+            button("", i18n("stage.keep_edits"), () => {
+              confirming = false;
+              draw();
+            }),
+            button("sg-danger", i18n("pending.discard_aria"), () => {
+              confirming = false;
+              discardPendingChanges();
+              draw();
+            })
+          )
+        );
+        box.append(row);
+        edits = null;
+        return box;
+      }
+      const row = el("div", "sg-row");
+      const label = el("button", "sg-now");
+      label.type = "button";
+      const fold = el("button", "sg-fold");
+      fold.type = "button";
+      const toggle = () => {
+        pendingExpanded = !pendingExpanded;
+        draw();
+      };
+      label.addEventListener("click", toggle);
+      fold.addEventListener("click", toggle);
+      const stats = el("span", "sg-stats");
+      const drop = button("", i18n("pending.discard_aria"), () => {
+        confirming = true;
+        draw();
+      });
+      const apply = button("sg-main", "", () => {
+        // What changed on the disk holds back all of them: the rest go without it.
+        const free = pendingState.diff.map((d) => String(d.path || "")).filter((p) => !isRefused(p));
+        applyPendingChanges(pendingState.refused?.length ? free : undefined);
+      });
+      row.append(label, stats, fold, acts(drop, apply));
+      const note = el("p", "sg-note sg-warn");
+      const list = el("ul", "sg-files");
+      list.setAttribute("aria-label", i18n("stage.files"));
+      box.append(row, note, list);
+      edits = { label, stats, fold, apply, note, list };
+      return box;
+    }
+
+    function updateEdits() {
+      const told = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || { path: d.path, ...editTexts(d) }) }));
+      const n = files.length || pendingState.ops.length;
+      put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
+      // The sum of what is not known for one of them would not be true.
+      const known = files.every((f) => f.stats);
+      statsInto(edits.stats, known ? files.reduce((sum, f) => ({ add: sum.add + f.stats.add, del: sum.del + f.stats.del }), { add: 0, del: 0 }) : null);
+      const open = pendingExpanded && files.length > 0;
+      edits.fold.hidden = !files.length;
+      iconButton(edits.fold, open ? "chevron-up" : "chevron-down", i18n(open ? "pending.collapse" : "pending.expand"));
+      edits.fold.setAttribute("aria-expanded", String(open));
+      const refused = files.filter((f) => isRefused(f.path));
+      edits.note.hidden = !refused.length;
+      const free = files.length - refused.length;
+      const note = [i18n("stage.refused", { files: refused.map((f) => f.path).join(", ") }), free ? i18n("stage.others_wait") : ""];
+      put(edits.note, "textContent", refused.length ? note.filter(Boolean).join(" ") : "");
+      edits.apply.hidden = refused.length > 0 && free === 0;
+      put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
+      edits.list.hidden = !open;
+      if (open) updateFiles(files);
+      const off = String(settleNow().waits > 0);
+      for (const b of body.querySelectorAll(".sg-acts button")) if ((b.getAttribute("aria-disabled") || "false") !== off) b.setAttribute("aria-disabled", off);
+    }
+
+    function updateFiles(files) {
+      UI.list(
+        edits.list,
+        files,
+        (f) => f.path,
+        (f) => fileRow(f.path),
+        (li, f) => {
+          const at = files.indexOf(f);
+          li.classList.toggle("is-at", at === diffReviewCursor);
+          li.dataset.refused = String(isRefused(f.path));
+          statsInto(li.querySelector(".sg-stats"), f.stats);
+        }
+      );
+      edits.list.querySelector(".is-at")?.scrollIntoView({ block: "nearest" });
+    }
+
+    // ---- the line of stages -------------------------------------------------------------
+
+    /** @param {string} stage */
+    function drawLine(stage) {
+      const planned = stage === "plan" || todos.length > 0;
+      const changed = editCount() > 0;
+      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
+      const at = stage === "plan" || stage === "edits" ? stage : "work";
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
+      line.classList.toggle("sg-slim", all.length < 2);
+      UI.list(
+        line,
+        all,
+        (id) => id,
+        () => {
+          const li = el("li", "sg-seg");
+          li.append(el("i", "sg-bar"), el("span", "sg-label"));
+          return li;
+        },
+        (li, id) => {
+          const state = id === at ? tone : all.indexOf(id) < all.indexOf(at) ? "done" : "next";
+          put(li.children[1], "textContent", i18n("stage." + id));
+          li.dataset.state = state;
+          if (id === at) li.setAttribute("aria-current", "step");
+          else li.removeAttribute("aria-current");
+        }
+      );
+    }
+
+    // ---- all of it --------------------------------------------------------------------------
+
+    let shown = "";
+    /** @type {string | null} */
+    let stage = null;
+    let ticker = 0;
+    let watcher = 0;
+    let filesShown = "";
+
+    /** What the body holds: drawn anew only when this changes. */
+    function bodyKey() {
+      const lang = currentUiLang();
+      if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      return [lang, stage, stage === "edits" && confirming].join("|");
+    }
+
+    /** Whether the plan's question has the two answers its buttons stand for. */
+    const isPlan = () => stage === "plan" && (askState.questions[askState.index]?.options || []).length === 2;
+
+    function drawBody() {
+      if (stage === "ask" && askState.kind === "permission") return drawPermission();
+      if (stage === "ask" || stage === "plan") return isPlan() ? drawPlan() : drawQuestion();
+      if (stage === "error") return drawHalt();
+      return stage === "work" ? drawWork() : drawEdits();
+    }
+
+    /** The key that leads to the question, if there is one. */
+    function keyHint() {
+      const keys = shortcuts.say("question");
+      return keys ? " " + i18n("stage.key_hint", { keys }) : "";
+    }
+
+    /** What a screen reader is told of a new stage. Not of what goes on inside it. */
+    function sayStage() {
+      if (!stage) return "";
+      if (stage === "plan") return i18n("stage.plan_ready") + keyHint();
+      if (stage === "ask") {
+        const what = askState.kind === "permission" ? permissionTitle(askState.request) : askState.questions[askState.index]?.question || "";
+        return what + keyHint();
+      }
+      if (stage === "error") return haltReason(halt);
+      return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
+    }
+
+    /** @param {any} state see stageOf */
+    function render(state) {
+      stage = stageOf(state);
+      if (stage === "ask" && !askState.request && !askState.questions[askState.index]) return; // between the last answer and its sending
+      if (stage !== "edits") confirming = false;
+      const key = stage ? bodyKey() : "";
+      if (key !== shown) {
+        const held = root.contains(document.activeElement);
+        const wasStage = root.dataset.stage;
+        shown = key;
+        changedAt = Date.now();
+        work = edits = null;
+        body.replaceChildren(...(stage ? [drawBody()] : []));
+        root.hidden = !stage;
+        root.dataset.stage = stage || "";
+        root.setAttribute("aria-label", i18n("stage.aria"));
+        // The person's keys were here: they stay, or go to the message field.
+        if (held && !root.contains(document.activeElement)) {
+          const safe = stage === wasStage ? body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
+          (stage ? safe || root : inputEl)?.focus({ preventScroll: true });
+        }
+        put(said, "textContent", sayStage());
+      }
+      if (stage === "work" && !ticker) {
+        flowSince = Date.now();
+        ticker = setInterval(() => work && put(work.clock, "textContent", clockText()), 1000);
+        // Under Node a live interval keeps the process from ending.
+        ticker?.unref?.();
+      } else if (stage !== "work" && ticker) {
+        clearInterval(ticker);
+        ticker = 0;
+        flowSince = 0;
+      }
+      if (stage && !watcher) {
+        // Nothing tells of a move that changes no size: the menu slides away
+        // beside a wide window, the page beside the chat closes.
+        watcher = setInterval(() => look(true), 100);
+        watcher?.unref?.();
+      } else if (!stage && watcher) {
+        clearInterval(watcher);
+        watcher = 0;
+      }
+      if (!stage) return;
+      drawLine(stage);
+      if (work) updateWork();
+      if (edits) {
+        updateEdits();
+        const files = pendingState.diff.map((d) => d.path).join("\n");
+        if (files !== filesShown) changedAt = Date.now();
+        filesShown = files;
+      }
+      const count = body.querySelector("#sg-count");
+      if (count) {
+        const parts = askState.questions.length > 1 ? [i18n("stage.x_of_y", { x: askState.index + 1, y: askState.questions.length })] : [];
+        if (waiting > 1) parts.push(i18n("stage.more_wait", { n: waiting - 1 }));
+        put(count, "textContent", parts.join(" · "));
+      }
+      look(false);
+    }
+
+    function draw() {
+      render(stateNow());
+    }
+
+    /** What takes the focus of a question. For a permission, the refusal: a yes is not given by the way. */
+    function first() {
+      if (stage !== "ask" && stage !== "plan") return null;
+      if (askState.begun) return body.querySelector(".sg-own input");
+      return body.querySelector(".sg-options button") || body.querySelector(".sg-own input") || body.querySelector(".sg-acts button");
+    }
+
+    // What streams changes nothing here, and comes many times a second.
+    const STREAMS = new Set(["delta", "deltaSync", "reasoningDelta", "execChunk", "stepUsage", "trajectoryEvent", "trajectory", "highlightResult"]);
+
+    onRendererMessage((e) => {
+      const msg = e.data;
+      if (!msg || STREAMS.has(msg.type)) return;
+      if (msg.type === "turnHalt") {
+        halt = msg.halt || null;
+        haltRead = false;
+      } else if (msg.type === "asksWaiting") {
+        waiting = Number(msg.count) || 0;
+      } else if (msg.type === "clearMessages") {
+        halt = null;
+        listOpen = false;
+      } else if (msg.type === "permissionRequest" || msg.type === "questionAsk") {
+        mending = false;
+      }
+      draw();
+    });
+
+    const reviewing = () => stage === "edits" && !confirming && Date.now() - changedAt >= ASK_HOLD_MS;
+    const own = () => body.querySelector(".sg-own input");
+    stageView = { draw, first, own, place: root, reviewing };
+    return { render, draw };
+  }
+
+  const stages = (() => {
+    const wrap = document.getElementById("composer-wrap");
+    const field = document.getElementById("composer");
+    // A page that cannot be drawn into (the tests' stub) keeps the renderer's own.
+    if (!wrap?.prepend || !field) return { render() {}, draw() {} };
+    return createStages(wrap, field);
+  })();
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchStages = { stageOf, render: stages.render };
   // The message field's controls: what stands where in its bottom row, and the
   // menus they open. State and its setters belong to the shared renderer
   // (chat-src/06-composer.js): a menu reads them when it is drawn and keeps
@@ -23078,8 +27256,10 @@
           ...ACCESS_MODES.map((m) => ({
             key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
             run: () => {
-              // Asked once for a window: it holds for every chat in it.
-              if (m.id === "auto" && accessId !== "auto" && !host.getState()?.fullAccessOk) {
+              // Asked once for a window: it holds for every chat in it, those
+              // that have less than the one on screen as well.
+              const widens = accessId !== "auto" || newChatAccess.widens();
+              if (m.id === "auto" && widens && !host.getState()?.fullAccessOk) {
                 asking = true;
                 draw();
                 walkButtons(node)[0].focus();
@@ -23333,7 +27513,9 @@
   let browserPickArmed = false;
   let browserZoom = 1;
   /** @type {any[]} */ let browserInstalled = [];
-  let browserInstalledAsked = false;
+  /** @type {Promise<any[]> | null} */ let browserInstalledAsked = null;
+  /** Where links open and what the settings page asks: 66-browser-settings.js. @type {any} */
+  let browserSettings = null;
 
   /** The search engines the address bar falls back to when the text is not a URL. */
   const BROWSER_ENGINES = [
@@ -23542,13 +27724,15 @@
     }
   }
 
-  /** Where the panel has just been. Same shape as a saved link, no title. */
+  /** Where the panel has just been. A saved link with no title and with its time. */
   async function rememberBrowserUrl(url) {
     const address = String(url || "");
     if (!address || address.indexOf("about:") === 0 || !browserKeepable(address)) return;
     if (!(await prefs.read())) return;
     const before = browserHistory().filter((r) => browserKeepable(String(r.url)));
     const rows = browserLinksWith(before, { url: address }).slice(0, MAX_HISTORY);
+    // When: a part of the history can be cleared by it.
+    rows[0].at = Date.now();
     while (rows.length > 1 && JSON.stringify(rows).length > MAX_HISTORY_CHARS) rows.pop();
     setBrowserPref("browser.history", JSON.stringify(rows));
   }
@@ -23883,6 +28067,43 @@
     });
   }
 
+  /** How much of a path the short address shows. */
+  const BROWSER_PATH = 32;
+
+  /**
+   * An address as the bar shows it while nobody is in it: all of it, or, when the
+   * person asked for that, the host and the beginning of the path. "http://" stays
+   * either way: it is what says that the connection is not protected.
+   * @param {string} url
+   */
+  function browserShown(url) {
+    if (browserPref("browser.full_url", "on") !== "off" || !/^https?:/i.test(url)) return url;
+    let at;
+    try {
+      at = new URL(url);
+    } catch (e) {
+      return url;
+    }
+    const path = at.pathname === "/" ? "" : at.pathname;
+    const short = path.length > BROWSER_PATH ? path.slice(0, BROWSER_PATH - 1) + "…" : path;
+    // The host alone, without the name before "@" that a link can pose with.
+    return (at.protocol === "http:" ? "http://" : "") + at.host + short;
+  }
+  globalThis.__orchBrowserShown = browserShown;
+
+  /** The page's address into the bar, whole for who is in it. */
+  function drawBrowserAddress(inside = document.activeElement === browserUrlEl) {
+    if (!browserUrlEl || !browserPageAddress || browserUrlEl.value !== browserAddressSet) return;
+    browserUrlEl.value = browserAddressSet = inside ? browserPageAddress : browserShown(browserPageAddress);
+    browserUrlEl.title = browserPageAddress;
+  }
+
+  /** What the bar stands for: the page's whole address, or what was typed. */
+  function browserBarAddress() {
+    const text = browserUrlEl ? browserUrlEl.value : "";
+    return text === browserAddressSet && browserPageAddress ? browserPageAddress : text;
+  }
+
   /**
    * The page's address, into the bar. What the person has typed there and not
    * sent is theirs while they are in it.
@@ -23893,6 +28114,7 @@
     if (!browserUrlEl) return;
     if (!own && document.activeElement === browserUrlEl && browserUrlEl.value !== browserAddressSet) return;
     browserUrlEl.value = browserAddressSet = url;
+    drawBrowserAddress();
   }
 
   function drawBrowserEmpty() {
@@ -23909,12 +28131,18 @@
     }
     const open = browserPageAddress;
     showBrowserAddress(address, !agent);
+    await browserSettings?.told;
     if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
       drawBrowserEmpty();
       // Opened while the panel was on its way: it had no place yet.
       placeBrowser();
       browserStatus("");
+      // The keyboard went to the page with it.
+      if (!agent && browserUrlEl?.value === browserAddressSet) {
+        browserUrlEl.blur();
+        drawBrowserAddress(false);
+      }
       void rememberBrowserUrl(address);
     } else if (browserPageAddress === address) {
       // Nothing opened: the page is still the one that was there. A field
@@ -23970,7 +28198,7 @@
     }
     return {
       open: true,
-      url: String(said.url || (browserUrlEl && browserUrlEl.value) || ""),
+      url: String(said.url || browserBarAddress()),
       title: String(said.title || ""),
     };
   }
@@ -24579,7 +28807,7 @@
 
   /** The chosen browser, or the system's own when nothing is chosen. */
   async function browserOpenExternal() {
-    const url = (await browserEval("String(location.href)")) || (browserUrlEl && browserUrlEl.value);
+    const url = (await browserEval("String(location.href)")) || browserBarAddress();
     const address = browserAddress(String(url || ""));
     if (!address) return;
     const exe = browserPref("browser.exe", "");
@@ -24697,19 +28925,20 @@
     return menu;
   }
 
-  /** The browsers the machine has, asked for once; the list in the open menu. */
+  /** The browsers the machine has, asked for once. @returns {Promise<any[]>} */
+  function browserApps() {
+    browserInstalledAsked ||= browserBridge().core.invoke("browser_installed", {}).then(
+      (rows) => (browserInstalled = rows || []),
+      () => []
+    );
+    return browserInstalledAsked;
+  }
+
+  /** They are the list in the open menu. */
   async function fillBrowserApps() {
-    const t = browserBridge();
-    if (!t) return;
-    if (!browserInstalledAsked) {
-      browserInstalledAsked = true;
-      drawBrowserApps();
-      try {
-        browserInstalled = (await t.core.invoke("browser_installed", {})) || [];
-      } catch (e) {
-        browserInstalled = [];
-      }
-    }
+    if (!browserBridge()) return;
+    drawBrowserApps();
+    await browserApps();
     drawBrowserApps();
   }
 
@@ -24994,13 +29223,16 @@
       ev.preventDefault();
       const chosen = browserSuggested[browserSuggestAt];
       hideBrowserSuggest();
-      void openBrowserAt(chosen ? chosen.url : browserUrlEl.value);
+      void openBrowserAt(chosen ? chosen.url : browserBarAddress());
     });
     browserUrlEl.addEventListener("input", () => drawBrowserSuggest());
-    browserUrlEl.addEventListener("focus", () => drawBrowserSuggest());
+    browserUrlEl.addEventListener("focus", () => {
+      drawBrowserAddress(true);
+      drawBrowserSuggest();
+    });
     browserUrlEl.addEventListener("blur", () => {
       // Nothing typed is left there: the bar names the page that is open.
-      if (browserPageAddress && browserUrlEl.value === browserAddressSet) showBrowserAddress(browserPageAddress, true);
+      drawBrowserAddress(false);
       setTimeout(() => hideBrowserSuggest(), 120);
     });
     // A click anywhere else closes the list too — blur alone is not enough
@@ -25141,7 +29373,7 @@
 
   async function toggleBrowserPick() {
     if (!browserOpened) {
-      await openBrowserAt(browserUrlEl && browserUrlEl.value);
+      await openBrowserAt(browserBarAddress());
       if (!browserOpened) return;
     }
     const next = !browserPickArmed;
@@ -25184,505 +29416,4502 @@
       });
     }
   })();
-  /* ---- the project's state ----------------------------------------------------
-     A button on the graph asks the core for the project's state (project.check)
-     and the side panel shows it: a line per criterion, then the findings. The
-     same report is what the model reads; nothing here asks a model by itself.
-     Before 70-graph.js, which builds the button as it loads. */
+  // The browser's settings: where a link opens, what a new chat may do in the
+  // panel, what the shell is told of the panel, and the answers to the settings
+  // page (settings/pages-browser.js). They are choices about this window, kept
+  // with the rest of them (05-prefs.js) under `browser.*`; this page is the one
+  // that writes them, the settings frame only asks.
 
-  const GRAPH_CHECK_SHOWN = 6;
-  let graphCheckOpen = false;
-  /** @type {{projectId: string, busy: boolean, error: string, result: any} | null} */
-  let graphCheck = null;
-  let graphCheckSeq = 0;
-  let graphCheckPicked = "";
-  let qualityFilter = "";
-  let graphCheckAccepting = false;
-  /** @type {Set<string>} */ const graphCheckUnfolded = new Set();
-  /** @type {any} */ let graphCheckBtn = null;
+  browserSettings = (() => {
+    /** Hosts that are this machine, as URL spells them. */
+    const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-  function toggleGraphCheck() {
-    graphCheckOpen = !graphCheckOpen;
-    if (graphCheckBtn) graphCheckBtn.classList.toggle("on", graphCheckOpen);
-    if (graphCheckOpen && !graphCheckReport()) void runGraphCheck();
-    renderGraphSide();
-    scheduleGraphDraw();
-  }
-
-  /** The report on screen; another project's is not it. */
-  function graphCheckReport() {
-    if (!graphCheck || graphCheck.projectId !== currentProjectId || !graphCheck.result) return null;
-    return graphCheck.result.report || null;
-  }
-
-  async function runGraphCheck() {
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) {
-      graphCheck = { projectId, busy: false, error: i18n("web.no_workspace"), result: null };
-      renderGraphSide();
-      return;
-    }
-    if (graphCheck && graphCheck.busy && graphCheck.projectId === projectId) return;
-    const seq = ++graphCheckSeq;
-    const before = graphCheckReport() ? graphCheck.result : null;
-    graphCheck = { projectId, busy: true, error: "", result: before };
-    renderGraphSide();
-    let result = before;
-    let error = "";
-    try {
-      result = (await conn.send("project.check", {})) || {};
-    } catch (err) {
-      error = i18n("graph.check.failed", { detail: String((err && err.message) || err) });
-    }
-    if (seq !== graphCheckSeq || projectId !== currentProjectId) return;
-    graphCheck = { projectId, busy: false, error, result };
-    const report = graphCheckReport();
-    if (!report || !(report.findings || []).some((f) => f.id === graphCheckPicked)) graphCheckPicked = "";
-    renderGraphSide();
-    scheduleGraphDraw();
-  }
-
-  /** @param {any} f @param {string} reason */
-  async function acceptGraphFinding(f, reason) {
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) return;
-    try {
-      await conn.send("project.accept", { id: f.id, reason });
-    } catch (err) {
-      if (graphCheck && projectId === currentProjectId) {
-        graphCheck.error = i18n("graph.check.failed", { detail: String((err && err.message) || err) });
-        renderGraphSide();
-      }
-      return;
-    }
-    graphCheckAccepting = false;
-    if (projectId === currentProjectId) void runGraphCheck();
-  }
-
-  function graphCheckPickedFinding() {
-    const report = graphCheckOpen ? graphCheckReport() : null;
-    if (!report || !graphCheckPicked) return null;
-    return (report.findings || []).find((f) => f.id === graphCheckPicked) || null;
-  }
-
-  /** What a finding is, in the reader's language. @param {any} f */
-  function graphFindingText(f) {
-    const v = {
-      name: f.subject || "",
-      n: (f.units || []).length,
-      in: f.in || 0,
-      out: f.out || 0,
-      lines: f.lines || 0,
-      complexity: f.complexity || 0,
+    /** The settings page's names: the key they are kept under and what holds until one is chosen. */
+    const KEYS = {
+      agent: ["browser.agent", "off"],
+      // As it was: a link leaves for the person's own browser, where they are
+      // signed in. A site that runs here is looked at beside the chat.
+      open: ["browser.open", "system"],
+      local: ["browser.open_local", "panel"],
+      engine: ["browser.engine", BROWSER_ENGINES[0].id],
+      full: ["browser.full_url", "on"],
+      gpc: ["browser.gpc", "off"],
+      ask: ["browser.ask", "off"],
+      folder: ["browser.folder", ""],
     };
-    switch (f.kind) {
-      case "cycle":
-        return i18n("graph.check.kind.cycle", v);
-      case "layer_break":
-        return i18n("graph.check.kind.layer_break", v);
-      case "hub":
-        return i18n("graph.check.kind.hub", v);
-      case "heavy_func":
-        return i18n("graph.check.kind.heavy_func", v);
+    /** Those the shell obeys. */
+    const SHELL = ["folder", "ask", "gpc"];
+
+    /** @param {string} name */
+    const get = (name) => browserPref(KEYS[name][0], KEYS[name][1]);
+
+    /** What the shell can do here; null until it has said. @type {any} */
+    let can = null;
+    let folderError = "";
+    /** Why the shell did not take the settings when it was told them first. */
+    let startError = "";
+
+    // ---- the shell ------------------------------------------------------------
+
+    /** Tell the shell the settings, with `over` in place of what is kept. */
+    async function configure(over = {}) {
+      const now = (name) => (name in over ? over[name] : get(name));
+      const answer = await browserBridge().core.invoke("browser_configure", {
+        folder: now("folder"),
+        ask: now("ask") === "on",
+        gpc: now("gpc") === "on",
+      });
+      can = { downloads: Boolean(answer?.downloads), clear: Boolean(answer?.clear), gpc: Boolean(answer?.gpc) };
+      startError = "";
+      return String(answer?.folder_error || "");
     }
-    return v.name;
-  }
 
-  function graphPlaceText(p) {
-    return p && p.file ? p.file + (p.line ? ":" + p.line : "") : "";
-  }
+    /** Tell the shell what is kept, and keep what it says of that. */
+    const tell = () =>
+      configure().then(
+        (error) => { folderError = error; },
+        (err) => { startError = String((err && err.message) || err); }
+      );
 
-  /** Where it is and what to do: the lines under a picked finding. @param {any} f */
-  function graphFindingDetails(f) {
-    const out = [];
-    if (f.kind === "cycle") {
-      if ((f.circle || []).length) out.push(f.circle.join(" → "));
-      for (const d of f.cut || []) {
-        out.push(i18n("graph.check.cut", { from: d.from, to: d.to, at: graphPlaceText(d.at) }));
+    /** The first page waits for it: the shell starts with no settings of its own. */
+    const told = browserBridge() ? tell() : Promise.resolve();
+
+    // ---- links ----------------------------------------------------------------
+
+    /** @param {any} raw @returns {URL | null} an address of the web, or nothing */
+    function webAddress(raw) {
+      try {
+        const url = new URL(String(raw));
+        return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+      } catch (e) {
+        return null;
       }
+    }
+
+    /** Show a page in the panel, from wherever the person is. @param {string} url */
+    async function showPage(url) {
+      if (settingsPanelOpen()) showRailSettings(false);
+      panel.open("browser");
+      await openBrowserAt(url);
+    }
+
+    /** Open a link where the person has said such links open. @param {any} raw */
+    async function openLink(raw) {
+      const url = webAddress(raw);
+      if (!url) return;
+      const place = get(LOCAL.has(url.hostname) ? "local" : "open");
+      if (place === "panel") return showPage(url.href);
+      await browserBridge().core.invoke("browser_external", { url: url.href, exe: place === "system" ? "" : place });
+    }
+
+    /**
+     * A link of the chat. The shell's engine opens no window for one, so in the
+     * application this is the only way it opens at all; a browser does it itself.
+     * @param {any} ev
+     */
+    function onLinkClick(ev) {
+      if (ev.type === "auxclick" ? ev.button !== 1 : ev.button) return;
+      const href = ev.target?.closest?.("a[href]")?.getAttribute("href") || "";
+      // A place on this page, or a part of the application.
+      if (!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return;
+      ev.preventDefault();
+      openLink(href).catch((err) => toRenderer({ type: "systemNote", text: actionFailed(i18n("web.do_browser"), err) }));
+    }
+
+    if (browserBridge()) {
+      for (const type of ["click", "auxclick"]) document.addEventListener(type, onLinkClick, true);
+    }
+
+    // ---- the agent --------------------------------------------------------------
+
+    /**
+     * A new chat starts from the setting, whatever the last one was left with:
+     * looking at pages, or nothing. Acting and running code are asked for in the
+     * chat. Nothing is posted: a turn that runs in another chat keeps what it was
+     * sent with. Only over the panel: without one the core starts a browser of
+     * its own, where the steps are not told apart.
+     */
+    function startChat() {
+      const chosen = prefs.get("browser.agent", "");
+      if (!chosen || !browserPanelAvailable()) return;
+      browserOn = chosen === "on";
+      browserDriveOn = browserEvalOn = false;
+      syncAccessUi();
+    }
+
+    // A window that has just been opened remembers no choice of its own.
+    if (saved.browserOn === undefined) startChat();
+
+    // ---- what the page asks -------------------------------------------------------
+
+    /** @param {any[]} rows */
+    function keepHistory(rows) {
+      setBrowserPref("browser.history", JSON.stringify(rows));
+    }
+
+    /** The history as the server has it: written without it, the list would replace that one. */
+    async function readHistory() {
+      if (!(await prefs.read())) throw new Error(i18n("brs.unread"));
+      return browserHistory();
+    }
+
+    /** Whether `value` is one that the setting can have. */
+    async function allowed(name, value) {
+      if (name === "open" || name === "local") {
+        if (value === "panel" || value === "system") return true;
+        return (await browserApps()).some((b) => b.exe === value);
+      }
+      if (name === "engine") return BROWSER_ENGINES.some((e) => e.id === value);
+      // Any other folder comes from the system's dialog.
+      if (name === "folder") return value === "";
+      return name in KEYS && (value === "on" || value === "off");
+    }
+
+    /** @param {string} name @param {string} value */
+    async function save(name, value) {
+      if (SHELL.includes(name)) {
+        let error = "";
+        try {
+          error = await configure({ [name]: value });
+          if (name === "folder" && error) throw new Error(error);
+        } catch (err) {
+          // It holds the refused one now.
+          await configure().catch(() => {});
+          throw err;
+        }
+        folderError = error;
+      }
+      setBrowserPref(KEYS[name][0], value);
+      if (name === "full") drawBrowserAddress();
+    }
+
+    const ACTS = {
+      async set(msg) {
+        const name = String(msg.key);
+        const value = String(msg.value ?? "");
+        if (!(await allowed(name, value))) throw new Error(i18n("brs.refused"));
+        await save(name, value);
+      },
+      async folder() {
+        const picked = await browserBridge().dialog.open({ directory: true, multiple: false, defaultPath: get("folder") || undefined });
+        if (typeof picked === "string" && picked) await save("folder", picked);
+      },
+      async open(msg) {
+        const url = webAddress(msg.url);
+        if (url) await showPage(url.href);
+      },
+      async forget(msg) {
+        keepHistory((await readHistory()).filter((r) => r.url !== msg.url));
+      },
+      /** The engine first: what it did not clear is not said to be gone. */
+      async clear(msg) {
+        const kinds = (Array.isArray(msg.kinds) ? msg.kinds : []).map(String);
+        const hours = Number(msg.hours) || null;
+        const list = kinds.includes("history");
+        if (list) await readHistory();
+        if (can?.clear) await browserBridge().core.invoke("browser_clear", { kinds, hours });
+        else if (!list || kinds.length > 1) throw new Error(i18n("brs.refused"));
+        if (!list) return;
+        // A visit of before they were dated may be of the last hour as well.
+        const since = hours ? Date.now() - hours * 3600 * 1000 : 0;
+        keepHistory(hours ? browserHistory().filter((r) => r.at && r.at < since) : []);
+      },
+    };
+
+    /** Everything the settings page shows of the browser. */
+    async function post() {
+      const desktop = Boolean(browserBridge());
+      if (desktop) await told;
+      // Its rows are missing until it has answered once.
+      if (desktop && !can) await tell();
+      const values = {};
+      for (const name of Object.keys(KEYS)) values[name] = get(name);
+      const installed = desktop ? await browserApps() : [];
+      postToSettings({
+        type: "browserState",
+        browser: {
+          desktop,
+          can,
+          ...values,
+          folderError,
+          startError,
+          engines: BROWSER_ENGINES.map((e) => [e.id, e.name]),
+          installed: installed.map((b) => ({ name: String(b.name || b.exe), exe: String(b.exe) })),
+          history: desktop ? browserHistory().map((r) => ({ url: String(r.url), title: String(r.title || r.url), at: Number(r.at) || 0 })) : [],
+        },
+      });
+    }
+
+    /**
+     * A message of the settings page, when it is about the browser.
+     * @param {any} msg @returns {Promise<boolean>} whether it was
+     */
+    async function handle(msg) {
+      if (msg.type !== "browser") return false;
+      // The settings are this window's: no turn has to end first.
+      const done = { type: "settled", rid: msg.rid, ok: true, turnRunning: false };
+      try {
+        if (!browserBridge() || !Object.hasOwn(ACTS, msg.act)) throw new Error(i18n("brs.refused"));
+        await told;
+        await ACTS[msg.act](msg);
+        postToSettings(done);
+      } catch (err) {
+        postToSettings({ ...done, ok: false, error: String((err && err.message) || err) });
+      }
+      await post();
+      return true;
+    }
+
+    return { told, openLink, startChat, post, handle };
+  })();
+
+  // Reached by the tests without a window.
+  globalThis.__orchBrowserLink = browserSettings.openLink;
+  globalThis.__orchBrowserAccess = () => JSON.stringify(accessFlags());
+  // The level a new chat starts with, chosen on the settings' Access page
+  // (`access.new`: ask, auto or full, as the core names them; "" for the access
+  // menu's own).
+  //
+  // The access menu has one choice for the whole window. A chat that began with a
+  // level keeps it beside that choice, and so the default touches no other chat;
+  // picking in the menu is for every chat of the window, as the menu says, and
+  // ends it. The levels live as long as the window's own state does.
+  //
+  // The menu knows two of the three levels, and its "auto" is the core's "full".
+  // For the core's "auto" the field below shows a word of its own (MIDDLE).
+
+  /** @param {string} own the access menu's choice as the window remembers it */
+  function createNewChatAccess(own) {
+    const LEVELS = ["ask", "auto", "full"];
+    const MIDDLE = "middle";
+    const MENU = { ask: "ask", auto: MIDDLE, full: "auto" };
+
+    /**
+     * By chat. `asked` is there until the folder's trust is known: a folder
+     * nobody trusted is not worked in without asking because of a default.
+     * @type {Map<string, {level: string, asked?: string}>}
+     */
+    const levels = new Map();
+    const kept = host.getState()?.bornAccess;
+    if (Array.isArray(kept)) {
+      for (const [key, level] of kept) if (LEVELS.includes(level)) levels.set(String(key), { level });
+    }
+    function remember() {
+      host.setState({ ...(host.getState() || {}), bornAccess: [...levels].map(([key, e]) => [key, e.level]) });
+    }
+
+    /** The level a chat began with, or "" for the menu's. */
+    const of = (projectId, sessionId) => levels.get(chatKey(projectId, sessionId))?.level || "";
+    /** The same as the access menu calls it. */
+    const menuOf = (projectId, sessionId) => MENU[of(projectId, sessionId)] || own;
+
+    function show() {
+      const level = menuOf(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+      if (accessId === level) return;
+      accessId = level;
+      syncAccessUi();
+    }
+
+    /** A chat has been made. */
+    function born(projectId, sessionId) {
+      const asked = prefs.get("access.new", "");
+      if (!sessionId || !LEVELS.includes(asked)) return;
+      const trusted = projectState(projectId).trusted;
+      const entry = { level: trusted === true ? asked : "ask" };
+      if (trusted === undefined && asked !== "ask") entry.asked = asked;
+      levels.set(chatKey(projectId, sessionId), entry);
+      remember();
+    }
+
+    /** The folder's trust has been read, or could not be. */
+    function trustKnown(projectId) {
+      const trusted = peekProjectState(projectId)?.trusted === true;
+      for (const [key, e] of levels) {
+        if (!e.asked || !key.startsWith(chatKey(projectId, ""))) continue;
+        if (trusted) e.level = e.asked;
+        delete e.asked;
+      }
+      remember();
+      show();
+    }
+
+    /** The level of a turn about to be sent: from here on it is the chat's. */
+    function take(projectId, sessionId) {
+      delete levels.get(chatKey(projectId, sessionId))?.asked;
+      return of(projectId, sessionId);
+    }
+
+    /** A branch goes on as the chat it was taken from. */
+    function branch(projectId, from, to) {
+      const level = of(projectId, from);
+      if (level) levels.set(chatKey(projectId, to), { level });
+      remember();
+    }
+
+    /**
+     * The person picked `id` in the access menu, for every chat of the window.
+     * It may be what the chat on screen has already: the others may not.
+     * @param {string} id
+     */
+    function picked(id) {
+      own = id;
+      levels.clear();
+      remember();
+      // What runs with more than that is held, and said to be.
+      queueMicrotask(postTurnAccess);
+    }
+
+    /** Whether full access for every chat gives any of them more than it has. */
+    const widens = () => own !== "auto" || [...levels.values()].some((e) => e.level !== "full");
+
+    /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+    function forget(projectId, sessionId) {
+      const gone = chatKey(projectId, sessionId || "");
+      for (const key of [...levels.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) levels.delete(key);
+      remember();
+    }
+
+    /** What a running turn's own chat has now. @param {any} turn */
+    const accessOf = (turn) => menuOf(turn.projectId, turn.sessionId);
+
+    /** @param {string} id */
+    const mode = (id) =>
+      id === MIDDLE ? { id, labelKey: "dfl.auto", hintKey: "dfl.auto_hint", icon: "access-auto" } : undefined;
+
+    return { of, menuOf, show, born, trustKnown, take, branch, picked, widens, forget, windowAccess: () => own, accessOf, mode };
+  }
+
+  const newChatAccess = createNewChatAccess(accessId);
+  {
+    const { mode, picked, windowAccess, accessOf } = newChatAccess;
+    fieldHost = { mode, picked, windowAccess, accessOf, sendTitle: () => "" };
+  }
+  // What the settings window's pages about the application itself stand on
+  // (settings/pages-general.js, -notices, -shortcuts, -access, -archive): the
+  // choices are this window's, kept with the rest of them (05-prefs.js), and the
+  // frame only asks. Each choice holds once the server has kept it; the frame is
+  // told how that went, and then how everything stands.
+  //
+  // The key that sends is here as well: it is one of those choices and has no
+  // other home.
+
+  // ---- the key that sends --------------------------------------------------------
+
+  const sendKey = (() => {
+    const byCtrl = () => prefs.get("send.key", "enter") === "ctrl";
+    const ctrl = () => shortcuts.spell("Ctrl+Enter");
+    /** The two keys as the person reads them. */
+    const words = () =>
+      byCtrl()
+        ? { send: ctrl(), line: "Enter" }
+        : { send: "Enter", line: shortcuts.spell("Shift+Enter") };
+
+    // Before the field hears the key: what is stopped here is left to the
+    // browser, which ends the word or breaks the line.
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.target !== inputEl) return;
+      const composing = e.isComposing || e.keyCode === 229;
+      const picking = paletteMode && paletteItems.length > 0;
+      if (composing || (byCtrl() && !e.ctrlKey && !e.metaKey && !picking)) e.stopPropagation();
+    }, true);
+
+    return { words, ctrl, value: () => (byCtrl() ? "ctrl" : "enter"), title: () => `${i18n("composer.send")} (${words().send})` };
+  })();
+
+  fieldHost.sendTitle = sendKey.title;
+  updateBusyUi();
+
+  // ---- what the pages ask --------------------------------------------------------
+
+  const appSettings = (() => {
+    /** The page's names: the key each is kept under and the values it can have. */
+    const CHOICES = {
+      start: { pref: "start.chat", values: ["last", "new"] },
+      send: { pref: "send.key", values: ["enter", "ctrl"] },
+      ask: { pref: "notify.ask", values: [true, false] },
+      done: { pref: "notify.done", values: [true, false] },
+    };
+    const refused = () => new Error(i18n("gen.refused"));
+
+    /** What went wrong, in words. @param {any} err */
+    const wordsOf = (err) => (err?.unkept ? i18n("gen.not_kept") : reasonOf(err));
+
+    // ---- the archive ---------------------------------------------------------------
+
+    /** Every project with its archived chats: one that could not be read says so, and is not an empty one. */
+    function archive() {
+      return known.map((p) => {
+        const at = listStates.get(p.id);
+        return {
+          id: p.id,
+          name: p.name || p.path,
+          chats: menuChats(p.id)
+            .filter((c) => c.archived)
+            .sort((a, b) => (b.at || 0) - (a.at || 0))
+            .map((c) => ({ id: c.id, title: c.title, when: whenLabel(c.at), working: c.status === "running" || c.status === "waiting" })),
+          busy: !p.missing && (!at || Boolean(at.busy)),
+          error: p.missing ? i18n("arc.missing") : at?.error || "",
+          partial: Boolean(at?.partial),
+        };
+      });
+    }
+
+    /** What the page was last told of it. */
+    let archiveSaid = "";
+
+    /** The chat the page means, if it is in the archive. @param {any} msg */
+    function archived(msg) {
+      const at = { projectId: String(msg.project), sessionId: String(msg.chat) };
+      if (!known.some((p) => p.id === at.projectId)) throw refused();
+      if (!menuChats(at.projectId).some((c) => c.id === at.sessionId && c.archived)) throw refused();
+      return { ...at, key: chatKey(at.projectId, at.sessionId) };
+    }
+
+    /** What the chat's row would say went wrong: the page says it instead. @param {string} key */
+    function rowError(key) {
+      const text = rowNotes.get(key)?.text;
+      rowNotes.delete(key);
+      return new Error(text || i18n("gen.refused"));
+    }
+
+    // ---- the messages ---------------------------------------------------------------
+
+    /** @param {string} why */
+    const orThrow = (why) => {
+      if (why) throw new Error(why);
+    };
+
+    const ACTS = {
+      async set({ key, value }) {
+        if (key === "system") return notices.setSystem(value === true);
+        const choice = Object.hasOwn(CHOICES, key) ? CHOICES[key] : null;
+        if (!choice || !choice.values.includes(value)) throw refused();
+        await prefs.save(choice.pref, typeof value === "boolean" ? (value ? "1" : "0") : value);
+        if (key === "send") updateBusyUi();
+      },
+      async access({ level }) {
+        if (!["", "ask", "auto", "full"].includes(level)) throw refused();
+        await prefs.save("access.new", level);
+      },
+      async press({ id, press }) {
+        const event = { ...press, getModifierState: (name) => name === "AltGraph" && press?.altGraph === true };
+        orThrow(await shortcuts.set(String(id), shortcuts.read(event)));
+      },
+      clearKey: async ({ id }) => orThrow(await shortcuts.clear(String(id))),
+      async resetKey({ id }) {
+        if (!id) throw refused();
+        orThrow(await shortcuts.reset(String(id)));
+      },
+      resetKeys: async () => orThrow(await shortcuts.reset()),
+      async unarchive(msg) {
+        const { projectId, sessionId, key } = archived(msg);
+        if (!(await setChatMeta(projectId, sessionId, { archived: false }))) throw rowError(key);
+      },
+      /** The page has asked already: there are no seconds to take it back. */
+      async delete(msg) {
+        const { projectId, sessionId, key } = archived(msg);
+        await deleteSession(projectId, sessionId);
+        const going = deletions.get(key);
+        if (!going) throw rowError(key);
+        clearTimeout(going.timer);
+        await commitDelete(key);
+        if (rowNotes.has(key)) throw rowError(key);
+      },
+      async read(msg) {
+        const { projectId, sessionId } = archived(msg);
+        showRailSettings(false);
+        panel.showChat();
+        await openSessionRow(projectId, sessionId);
+      },
+      async relist({ project }) {
+        const id = String(project);
+        if (!known.some((p) => p.id === id)) throw refused();
+        await (listStates.get(id)?.partial ? loadRest(id) : loadList(id));
+      },
+    };
+
+    /** Everything these pages show. */
+    function post() {
+      for (const p of known) {
+        wantList(p.id);
+        // The project on screen is listed by its connection, which may never come.
+        if (!p.missing && !listStates.has(p.id)) void loadList(p.id);
+      }
+      const list = archive();
+      archiveSaid = JSON.stringify(list);
+      postToSettings({
+        type: "appState",
+        app: {
+          start: prefs.get("start.chat", "new") === "last" ? "last" : "new",
+          send: { value: sendKey.value(), ctrl: sendKey.ctrl(), ...sendKey.words() },
+          notices: {
+            ask: prefs.get("notify.ask", "1") !== "0",
+            done: prefs.get("notify.done", "1") !== "0",
+            system: notices.system(),
+          },
+          keys: shortcuts.list(),
+          access: prefs.get("access.new", ""),
+          archive: list,
+        },
+      });
+    }
+
+    /** The menu has been drawn anew: the archive may be another one. */
+    function changed() {
+      if (settingsPanelOpen() && archiveSaid && JSON.stringify(archive()) !== archiveSaid) post();
+    }
+
+    /**
+     * A message of the settings page, when it is about the application.
+     * @param {any} msg @returns {Promise<boolean>} whether it was
+     */
+    async function handle(msg) {
+      if (msg.type !== "app") return false;
+      // The settings are this window's: no turn has to end first.
+      const done = { type: "settled", rid: msg.rid, ok: true, turnRunning: false };
+      try {
+        if (!Object.hasOwn(ACTS, msg.act)) throw refused();
+        await ACTS[msg.act](msg);
+        postToSettings(done);
+      } catch (err) {
+        postToSettings({ ...done, ok: false, error: wordsOf(err) });
+      }
+      post();
+      return true;
+    }
+
+    /** The language of the window: kept first, then spoken. @param {any} msg */
+    async function setLanguage(msg) {
+      const lang = String(msg.lang || "");
+      const done = { type: "settled", rid: msg.rid, ok: true, turnRunning: false };
+      try {
+        await prefs.save("lang", lang);
+        applyUiLanguageChoice(lang, post);
+        postToSettings(done);
+      } catch (err) {
+        postToSettings({ ...done, ok: false, error: wordsOf(err) });
+      }
+    }
+
+    return { post, changed, handle, setLanguage };
+  })();
+  // ---- the project map: where everything stands ----------------------------------
+  //
+  // Pure arithmetic over what index.graph answers: no page, no clock, no chance.
+  // The same project is laid out the same way every time, whatever order the
+  // core named its files in, so a person finds a folder where they left it.
+  //
+  // mapLayout(nodes, folderLinks, { level, at }) gives one of two pictures:
+  //   at ""     the whole project. A circle for every level of folders, a folder
+  //             always at its own angle, files as rays outside.
+  //   at a path that place in the middle, what it holds inside it, who uses it on
+  //             the left and what it uses on the right.
+  // In units of a square of 2·HALF, the middle at 0,0.
+  //
+  // Paths are the graph's own. "." is the root as a place of its own (the files
+  // that stand in no folder); "" is the project.
+  const MapModel = (() => {
+    const HALF = 298;
+    /** Where the rays of files begin, how deep they go, where names start. */
+    const RAYS = 172;
+    const BAND = 40;
+    const NAMES = RAYS + BAND + 6;
+    const START = -Math.PI / 2;
+    /** More folders than this are not told apart on one picture. */
+    const FOLDERS = 300;
+    /** So many relations are drawn at rest, the closest ones. */
+    const WEB = 3000;
+    /** The width of a letter of a name, near enough. */
+    const LETTER = 7.2;
+    /** So many columns of files fit around. */
+    const COLUMNS = 560;
+    /** The circles of folders, for as many levels as most projects have. */
+    const RINGS = [[], [120], [58, 136], [54, 114, 148], [52, 108, 136, 156], [50, 104, 130, 148, 162]];
+    const HUB = 58;
+    /** Neighbours of a place on one side, and things inside it, at a time. */
+    const SIDE = 14;
+    const INSIDE = 240;
+    const STEP = 27;
+
+    const less = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+    const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+    const depthOf = (id) => (id ? id.split("/").length : 0);
+    const lastOf = (id) => id.slice(id.lastIndexOf("/") + 1);
+    const topOf = (id) => id.split("/", 1)[0];
+    const parentOf = (id) => id.slice(0, Math.max(0, id.lastIndexOf("/")));
+    const within = (id, dir) => !dir || id === dir || id.startsWith(dir + "/");
+    const isTest = (id) => /_test\.|\.(test|spec)\.|(^|\/)(tests?|testdata|__tests__)\//.test(id);
+
+    // ---- the project as folders and files ------------------------------------------
+
+    /**
+     * An answer of index.graph as the layout wants it. `folderLinks` is null
+     * when the core does not tell them (before v29): then nothing may be said
+     * about who uses what.
+     * @param {any} r
+     */
+    function fromGraph(r) {
+      const list = (v) => (Array.isArray(v) ? v : []);
+      const nodes = list(r?.nodes).filter((n) => n && typeof n.id === "string" && (n.group === "file" || n.group === "folder"));
+      const have = new Set(nodes.map((n) => n.id));
+      const others = list(r?.other_files)
+        .filter((f) => f && f.path && !have.has(f.path))
+        .map((f) => ({ id: f.path, group: "file", bytes: f.bytes, other: true }));
+      return {
+        nodes: nodes.concat(others),
+        folderLinks: Array.isArray(r?.folder_links) ? r.folder_links : null,
+        fileLinks: list(r?.links).filter((l) => l && l.relation !== "in_folder"),
+        truncated: Boolean(r?.other_truncated),
+      };
+    }
+
+    /** @type {WeakMap<any, any>} one tree per answer, however often it is drawn */
+    const trees = new WeakMap();
+
+    /**
+     * Every folder in a file's path exists, also one the graph did not name.
+     * @param {any[]} nodes
+     * @returns {{dirs: Map<string, any>, files: Map<string, any>, depth: number}}
+     */
+    function treeOf(nodes) {
+      const known = trees.get(nodes);
+      if (known) return known;
+      const make = (id) => ({ id, name: lastOf(id), depth: depthOf(id), dirs: [], files: [], n: 0 });
+      const dirs = new Map([["", make("")]]);
+      const files = new Map();
+      const dir = (id) => {
+        let d = dirs.get(id);
+        if (!d) {
+          dirs.set(id, (d = make(id)));
+          dir(parentOf(id)).dirs.push(d);
+        }
+        return d;
+      };
+      for (const n of nodes) if (n.group === "folder" && n.id !== ".") dir(n.id);
+      for (const n of nodes) {
+        if (n.group !== "file" || !n.id || files.has(n.id)) continue;
+        const f = { id: n.id, name: lastOf(n.id), lines: n.lines, bytes: n.bytes, other: Boolean(n.other), test: isTest(n.id) };
+        files.set(f.id, f);
+        dir(parentOf(f.id)).files.push(f);
+        for (let id = parentOf(f.id); ; id = parentOf(id)) {
+          dir(id).n++;
+          if (!id) break;
+        }
+      }
+      let depth = 0;
+      for (const d of dirs.values()) {
+        d.dirs.sort((a, b) => less(a.id, b.id));
+        d.files.sort((a, b) => less(a.id, b.id));
+        depth = Math.max(depth, d.depth);
+      }
+      const tree = { dirs, files, depth, rootFiles: new Set(dirs.get("").files.map((f) => f.id)) };
+      trees.set(nodes, tree);
+      return tree;
+    }
+
+    /**
+     * The place itself, or what is left of the way to it: a folder that is gone
+     * leads to its nearest living parent, "" being the whole project.
+     * @param {any[]} nodes @param {string} id
+     */
+    function placeOf(nodes, id) {
+      const { dirs, files } = treeOf(nodes);
+      if (id === ".") return dirs.get("").files.length ? "." : "";
+      let at = id || "";
+      while (at && !dirs.has(at) && !files.has(at)) at = parentOf(at);
+      return at;
+    }
+
+    /**
+     * Which page of the whole map a path is on (opts.page.top of mapLayout), -1
+     * for one of the root's own files, which are on every page.
+     * @param {any[]} nodes @param {string} id
+     */
+    function pageOf(nodes, id) {
+      return partsOf(nodes).findIndex((part) => part.some((d) => d.id === topOf(id)));
+    }
+
+    const pagesOf = (nodes) => partsOf(nodes).length;
+
+    /**
+     * Folders and files by a part of the name, or of the path when the question
+     * has a slash in it: the same name first, then what begins with it.
+     * @param {any[]} nodes @param {string} text @returns {any[]}
+     */
+    function find(nodes, text) {
+      const q = text.trim().toLowerCase();
+      if (!q) return [];
+      const { dirs, files } = treeOf(nodes);
+      const found = [];
+      for (const list of [dirs, files]) {
+        for (const x of list.values()) {
+          const name = (q.includes("/") ? x.id : x.name).toLowerCase();
+          const at = name.indexOf(q);
+          if (!x.id || at < 0) continue;
+          found.push({ id: x.id, name: x.name, file: list === files, rank: name === q ? 0 : at === 0 ? 1 : 2 });
+        }
+      }
+      return found.sort((a, b) => a.rank - b.rank || a.name.length - b.name.length || less(a.id, b.id));
+    }
+
+    /** One level up from a place. @param {string} id */
+    const above = (id) => (id === "." ? "" : parentOf(id));
+
+    /**
+     * Who uses a place and what it uses, the closest first. A folder stands for
+     * all that lies in it, so its links are those of its folders that lead out
+     * of it: told by the core, never added up from links of files. A file has
+     * the links of files.
+     * @param {any[]} nodes @param {any[] | null} folderLinks @param {any[]} fileLinks @param {string} id
+     * @returns {{in: [string, number][], out: [string, number][]}}
+     */
+    function linksOf(nodes, folderLinks, fileLinks, id) {
+      const file = treeOf(nodes).files.has(id);
+      const own = id === "." || file ? (x) => x === id : (x) => x !== "." && within(x, id);
+      const into = new Map();
+      const from = new Map();
+      for (const l of (file ? fileLinks : folderLinks) || []) {
+        const a = own(l.source);
+        const b = own(l.target);
+        if (a === b) continue;
+        const [m, other] = a ? [from, l.target] : [into, l.source];
+        m.set(other, (m.get(other) || 0) + (Number(l.weight) || 1));
+      }
+      const sorted = (m) => [...m].sort((a, b) => b[1] - a[1] || less(a[0], b[0]));
+      return { in: sorted(into), out: sorted(from) };
+    }
+
+    // ---- sizes ----------------------------------------------------------------------
+
+    const folderSize = (n) => Math.min(12, 2.2 + Math.sqrt(n || 1) * 0.5);
+
+    /** 0…1 for a file, by its lines, or by its bytes where nobody counted lines. */
+    function weightOf(f) {
+      const lines = typeof f.lines === "number" ? f.lines : (Number(f.bytes) || 0) / 32;
+      return Math.min(1, Math.log2(1 + lines / 16) / 6);
+    }
+
+    const fit = (s, n) => {
+      const letters = Array.from(s);
+      return letters.length > n ? letters.slice(0, Math.max(1, n - 1)).join("") + "…" : s;
+    };
+
+    /** A long path keeps its end, in whole folders: that tells it from its neighbours. */
+    const fitPath = (s, n) => {
+      if (Array.from(s).length <= n) return s;
+      const parts = s.split("/");
+      while (parts.length > 1) {
+        parts.shift();
+        const end = "…/" + parts.join("/");
+        if (Array.from(end).length <= n) return end;
+      }
+      return fit(parts[0], n);
+    };
+
+    // ---- the angles, once for a project -------------------------------------------------
+
+    /** @type {WeakMap<any, Map<number, any>>} by page */
+    const plans = new WeakMap();
+    /** @type {WeakMap<any, any[][]>} */
+    const parts = new WeakMap();
+
+    /**
+     * The folders of each page of the whole picture. The largest come first; a
+     * folder of the first level that found no place on a page is on a later one,
+     * so all of them can be turned to. The others are reached by going inside.
+     */
+    function partsOf(nodes) {
+      const known = parts.get(nodes);
+      if (known) return known;
+      const all = [...treeOf(nodes).dirs.values()].filter((d) => d.id);
+      const out = [];
+      if (all.length <= FOLDERS) out.push(all);
+      else {
+        // A parent holds no less than its child and comes before it: no folder
+        // is left without its own, and every page has one of the first level.
+        let rest = all.sort((a, b) => b.n - a.n || a.depth - b.depth || less(a.id, b.id));
+        while (rest.length) {
+          const part = rest.slice(0, FOLDERS);
+          out.push(part);
+          const tops = new Set(part.filter((d) => d.depth === 1).map((d) => d.id));
+          rest = rest.filter((d) => !tops.has(topOf(d.id)));
+        }
+      }
+      parts.set(nodes, out);
       return out;
     }
-    for (const p of f.places || []) out.push(graphPlaceText(p));
-    return out.filter(Boolean);
-  }
 
-  /** The finding goes into the composer; the person sends it. @param {any} f @param {string} key */
-  function askAboutGraphFinding(f, key) {
-    const text = [i18n(key, { what: graphFindingText(f) }), ...graphFindingDetails(f)].join("\n");
-    inputEl.value = inputEl.value.trim() ? inputEl.value + "\n\n" + text : text;
-    setView("chat");
-    autoGrow();
-    inputEl.focus();
-  }
+    /**
+     * Which folders are drawn, the angle of each and the place of every file. The
+     * level has no say here: a level only moves folders between the circles.
+     */
+    function planOf(nodes, turned = 0) {
+      const pages = partsOf(nodes);
+      const page = turned % pages.length;
+      const drawn = plans.get(nodes) || new Map();
+      plans.set(nodes, drawn);
+      if (drawn.has(page)) return drawn.get(page);
+      const tree = treeOf(nodes);
+      const root = tree.dirs.get("");
+      const dirs = pages[page].slice().sort((a, b) => less(a.id, b.id));
+      const shown = new Set(dirs.map((d) => d.id));
+      const holders = (root.files.length ? [root] : []).concat(dirs.filter((d) => d.files.length));
 
-  function graphCheckButton(parent, key, onClick) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "graph-tool";
-    b.textContent = i18n(key);
-    b.addEventListener("click", onClick);
-    parent.appendChild(b);
-    return b;
-  }
-
-  /** @param {any} parent */
-  function renderGraphCheck(parent) {
-    const head = graphSection(parent, i18n("graph.check.title"));
-    const own = graphCheck && graphCheck.projectId === currentProjectId ? graphCheck : null;
-    const report = graphCheckReport();
-    if (own && own.error) graphEl(head, "graph-check-error", own.error);
-    if (own && own.busy) graphEl(head, "graph-empty", i18n("graph.check.busy"));
-    if (own && !own.busy && own.result && !own.result.available) {
-      graphEl(head, "graph-empty", i18n("graph.check.no_graph"));
-    }
-    if (report) {
-      const criteria = report.criteria || [];
-      const checked = criteria.filter(c => c.state !== "unchecked");
-      const summary = graphEl(head, "quality-summary");
-      const metric = (label, value, cls) => {
-        const tile = graphEl(summary, "quality-metric " + cls);
-        graphEl(tile, "quality-value", String(value));
-        graphEl(tile, "quality-label", i18n(label));
+      /** The whole way round in columns of files, for one set of measures. */
+      const measure = (m) => {
+        const slot = new Map();
+        const angle = new Map();
+        let u = 0;
+        const own = (d) => {
+          if (!d.files.length) return;
+          const cols = Math.max(1, Math.floor(Math.ceil(d.files.length / m.rows) * m.share));
+          const width = Math.max(m.least, cols + m.pad);
+          slot.set(d.id, { from: u + (width - cols) / 2, cols });
+          u += width;
+        };
+        const lay = (d) => {
+          const from = u;
+          own(d);
+          for (const c of d.dirs) if (shown.has(c.id)) lay(c);
+          if (u === from) u += m.least; // a folder with nothing in it has a place too
+          const s = slot.get(d.id);
+          angle.set(d.id, s && u - from <= Math.max(m.least, s.cols + m.pad) ? s.from + s.cols / 2 : (from + u) / 2);
+        };
+        for (const d of root.dirs) {
+          if (!shown.has(d.id)) continue;
+          lay(d);
+          u += m.gap;
+        }
+        own(root);
+        if (root.files.length) u += m.gap;
+        return { ...m, slot, angle, units: Math.max(u, 1) };
       };
-      metric("desk.checked", checked.length + "/" + criteria.length, "checked");
-      metric("desk.problems", checked.reduce((n, c) => n + (c.problems || 0), 0), "problems");
-      metric("desk.hints", checked.reduce((n, c) => n + (c.hints || 0), 0), "hints");
-      for (const c of criteria) renderGraphCriterion(head, c);
-      if (qualityFilter) graphCheckButton(head, "desk.all", () => {
-        qualityFilter = "";
-        renderGraphSide();
-      });
-      const when = new Date(report.at);
-      if (!Number.isNaN(when.getTime())) {
-        graphEl(head, "graph-check-note", i18n("graph.check.at", { time: when.toLocaleString() }));
+      // A small project spreads over the circle; a large one is packed closer,
+      // and past that shows a part of each folder's files.
+      const rows = clamp(Math.ceil(tree.files.size / 60), 1, 10);
+      let way = measure({ rows, least: 3, pad: 1.2, gap: 4, share: 1 });
+      if (way.units > COLUMNS) way = measure({ rows: 13, least: 2, pad: 0.7, gap: 2, share: 1 });
+      if (way.units > COLUMNS) way = measure({ rows: 16, least: 1.4, pad: 0.4, gap: 1, share: 1 });
+      if (way.units > COLUMNS) {
+        const cols = holders.reduce((n, d) => n + Math.ceil(d.files.length / 16), 0);
+        way = measure({ rows: 16, least: 1.4, pad: 0.4, gap: 1, share: clamp((COLUMNS - (way.units - cols)) / cols, 0.02, 1) });
       }
-      if (report.first) graphEl(head, "graph-check-note", i18n("graph.check.first"));
-    }
-    if (!own || !own.busy) graphCheckButton(head, "graph.check.again", () => void runGraphCheck());
-    if (!report) return;
 
-    const findings = (report.findings || []).filter(f => !qualityFilter || f.criterion === qualityFilter);
-    if (!findings.length) graphEl(head, "graph-check-note", i18n("desk.empty"));
-    for (const status of ["new", "known", "accepted"]) {
-      const of = findings.filter((f) => (f.status || "known") === status);
-      if (!of.length) continue;
-      const block = graphSection(parent, i18n("graph.check.group." + status, { n: of.length }));
-      const all = graphCheckUnfolded.has(status);
-      const shown = all ? of : of.filter((f, i) => i < GRAPH_CHECK_SHOWN || f.id === graphCheckPicked);
-      for (const f of shown) renderGraphFinding(block, f);
-      if (shown.length < of.length) {
-        const more = graphCheckButton(block, "graph.check.more", () => {
-          graphCheckUnfolded.add(status);
-          renderGraphSide();
+      const unit = (Math.PI * 2) / way.units;
+      const step = Math.min(8, BAND / way.rows);
+      const most = Math.min(3, step * 0.46, unit * RAYS * 0.6);
+      const files = [];
+      for (const d of holders) {
+        const { from, cols } = way.slot.get(d.id);
+        const drawn = Math.min(d.files.length, cols * way.rows);
+        const tall = Math.ceil(drawn / cols);
+        for (let i = 0; i < drawn; i++) {
+          const f = d.files[i];
+          const a = (from + Math.floor(i / tall) + 0.5) * unit + START;
+          const r = RAYS + ((i % tall) + 0.5) * step;
+          files.push({
+            id: f.id, dir: d.id, x: Math.cos(a) * r, y: Math.sin(a) * r,
+            r: most * (0.5 + 0.5 * weightOf(f)), other: f.other, test: f.test,
+          });
+        }
+      }
+      // Wide enough to be worth a name even when nobody points at it.
+      const wide = new Set(holders.filter((d) => d.id && (way.slot.get(d.id).cols >= 3 || dirs.length <= 40)).map((d) => d.id));
+      const angle = new Map([...way.angle].map(([id, u]) => [id, u * unit + START]));
+      const depth = dirs.reduce((n, d) => Math.max(n, d.depth), 0);
+      // What a page of folders leaves out of itself; the other pages have theirs.
+      const tops = new Set(root.dirs.filter((d) => shown.has(d.id)).map((d) => d.id));
+      let folders = -dirs.length;
+      for (const id of tree.dirs.keys()) if (tops.has(topOf(id))) folders++;
+      const held = root.dirs.reduce((n, d) => n + (tops.has(d.id) ? d.n : 0), root.files.length);
+      const plan = {
+        dirs, shown, angle, files, wide, depth,
+        otherTops: root.dirs.length - tops.size,
+        hidden: { folders, files: held - files.length },
+      };
+      drawn.set(page, plan);
+      return plan;
+    }
+
+    /** The radii of `level` circles that hold so many folders each. */
+    function ringsFor(level, counts) {
+      const base =
+        RINGS[level] ||
+        Array.from({ length: level }, (_, i) => 48 + 114 * (1 - Math.pow(1 - i / (level - 1), 1.15)));
+      const last = RAYS - 10;
+      const gap = Math.min(6, 100 / Math.max(1, level));
+      const out = base.slice();
+      for (let i = 0; i < level; i++) {
+        out[i] = Math.max(out[i], (counts[i] * 3) / (2 * Math.PI), i ? out[i - 1] + gap : 0);
+      }
+      for (let i = level - 1; i >= 0; i--) out[i] = Math.min(out[i], i === level - 1 ? last : out[i + 1] - gap);
+      return out;
+    }
+
+    /** Circles of one ring give way to their neighbours. */
+    function makeRoom(ring, radius) {
+      if (ring.length < 2) return;
+      ring.sort((a, b) => a.angle - b.angle || less(a.id, b.id));
+      const want = ring.map((c) => c.r);
+      ring.forEach((c, i) => {
+        for (const j of [(i + 1) % ring.length, (i + ring.length - 1) % ring.length]) {
+          const apart = 2 * radius * Math.abs(Math.sin((ring[j].angle - c.angle) / 2)) * 0.96;
+          c.r = Math.min(c.r, Math.max(apart / 2, apart - want[j]));
+        }
+      });
+    }
+
+    // ---- names --------------------------------------------------------------------------
+
+    /**
+     * A name along the ray at an angle, outside the files; never past the edge.
+     * @param {number} angle @param {string} name
+     */
+    function rayName(angle, name) {
+      const left = Math.cos(angle) < 0;
+      const room = Math.min(294 / Math.abs(Math.sin(angle) || 1e-6), 294 / Math.abs(Math.cos(angle) || 1e-6)) - NAMES;
+      const deg = (angle * 180) / Math.PI;
+      return {
+        x: Math.cos(angle) * NAMES, y: Math.sin(angle) * NAMES, turn: left ? deg + 180 : deg,
+        anchor: left ? "end" : "start", text: fitPath(name, clamp(Math.floor(room / LETTER), 6, 24)), along: true,
+      };
+    }
+
+    /**
+     * Names of the first circle, the largest folders first: each takes the first
+     * place around its dot that is free. One that finds none is told when it is
+     * pointed at.
+     */
+    function nameTops(tops) {
+      const boxes = tops.map((c) => [c.x - c.r - 2, c.y - c.r - 2, c.x + c.r + 2, c.y + c.r + 2]);
+      boxes.push([-6, -6, 6, 6]);
+      for (const c of tops.slice().sort((a, b) => b.r - a.r || less(a.id, b.id))) {
+        const text = fit(c.name, 22);
+        const w = Array.from(text).length * 6.6;
+        const r = c.r + 6;
+        const out = c.x < 0 ? -1 : 1;
+        const side = (s, dy) => ({ anchor: s < 0 ? "end" : "start", dx: s * r, dy });
+        const tries = [
+          { anchor: "middle", dx: 0, dy: r + 8 }, { anchor: "middle", dx: 0, dy: -r }, side(out, 4), side(-out, 4),
+          side(-1, -6), side(1, -6), side(-1, 14), side(1, 14),
+          { anchor: "middle", dx: 0, dy: r + 21 }, { anchor: "middle", dx: 0, dy: -r - 13 },
+        ];
+        const box = (t) => {
+          const x = c.x + t.dx - (t.anchor === "end" ? w : t.anchor === "middle" ? w / 2 : 0);
+          return [x, c.y + t.dy - 9, x + w, c.y + t.dy + 3];
+        };
+        const free = tries.find((t) => {
+          const b = box(t);
+          return !boxes.some((o) => b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3]);
         });
-        more.textContent = i18n("graph.check.more", { n: of.length - shown.length });
+        const at = free || tries[0];
+        if (free) boxes.push(box(free));
+        c.label = { x: c.x + at.dx, y: c.y + at.dy, turn: 0, anchor: at.anchor, text, along: false };
+        c.named = Boolean(free);
       }
     }
-    if ((report.fixed || []).length) {
-      const block = graphSection(parent, i18n("graph.check.group.fixed", { n: report.fixed.length }));
-      for (const k of report.fixed) graphEl(block, "graph-check-gone", k.subject);
+
+    /**
+     * Where the name of a thing goes while it is pointed at: a circle keeps its
+     * own place, a file is named on its ray, what lies inside a place under it.
+     * @param {any} layout @param {any} thing a circle or a file of it
+     */
+    function labelOf(layout, thing) {
+      if (thing.label) return thing.label;
+      if (layout.at) {
+        return { x: 0, y: HUB + 20, turn: 0, anchor: "middle", text: fit(thing.name + (thing.kind === "folder" ? "/" : ""), 40), along: true };
+      }
+      if (thing.kind) return { x: thing.x, y: thing.y + thing.r + 14, turn: 0, anchor: "middle", text: fit(thing.name, 40), along: false };
+      return rayName(Math.atan2(thing.y, thing.x), lastOf(thing.id));
     }
 
-    const cover = graphSection(parent, i18n("graph.check.coverage"));
-    for (const lang of Object.keys(report.coverage || {}).sort()) {
-      const c = report.coverage[lang];
-      const inside = (c.linked || 0) + (c.unresolved || 0);
-      graphReadout(cover, lang, inside ? Math.floor((100 * (c.linked || 0)) / inside) + " %" : "—");
+    /** Whether a name comes into a box [left, top, right, bottom]. */
+    function nameIn(label, [left, top, right, bottom]) {
+      const long = Array.from(label.text).length * LETTER;
+      const turn = (label.turn * Math.PI) / 180;
+      const from = label.anchor === "end" ? -long : label.anchor === "middle" ? -long / 2 : 0;
+      // A level name stands on its line, a turned one is centred on its ray.
+      const y0 = label.turn ? label.y : label.y - 4;
+      for (let i = 0; i <= 24; i++) {
+        const d = from + (long * i) / 24;
+        const x = label.x + Math.cos(turn) * d;
+        const y = y0 + Math.sin(turn) * d;
+        if (x > left - 7 && x < right + 7 && y > top - 7 && y < bottom + 7) return true;
+      }
+      return false;
     }
-    const unread = Object.keys(report.unread || {}).sort();
-    if (unread.length) graphEl(cover, "graph-check-note", i18n("graph.check.unread", { langs: unread.join(", ") }));
-  }
 
-  function renderGraphCriterion(parent, c) {
-    const row = graphEl(parent, "graph-criterion " + c.state);
-    if (c.state !== "unchecked") {
-      row.tabIndex = 0;
-      row.setAttribute("role", "button");
-      row.setAttribute("aria-pressed", String(qualityFilter === c.name));
-      const filter = () => {
-        qualityFilter = qualityFilter === c.name ? "" : c.name;
-        graphCheckPicked = "";
-        renderGraphSide();
-        scheduleGraphDraw();
+    /**
+     * What a part of the window covers of the drawing: `corner` is its size, from
+     * the lower left, in the same pixels as the window's.
+     * @param {number[]} box the viewBox @param {{w: number, h: number}} corner
+     */
+    function cornerIn(box, width, height, corner) {
+      const scale = Math.min(width / box[2], height / box[3]);
+      const left = box[0] - (width / scale - box[2]) / 2;
+      const bottom = box[1] + box[3] + (height / scale - box[3]) / 2;
+      return [left, bottom - corner.h / scale, left + corner.w / scale, bottom];
+    }
+
+    /**
+     * The viewBox that shows the whole of a layout and leaves the corner free of
+     * files and names: the drawing goes up as far as it takes.
+     * @param {{w: number, h: number} | null} corner
+     */
+    function fitBox(layout, width, height, corner) {
+      const whole = [-HALF, -HALF, HALF * 2, HALF * 2];
+      if (!corner || !width || !height || layout.at) return whole;
+      const names = layout.circles.filter((c) => c.named && c.label);
+      for (let below = 0; ; below += 8) {
+        const box = [-HALF, -HALF, HALF * 2, HALF * 2 + below];
+        const taken = cornerIn(box, width, height, corner);
+        const near = Math.hypot(Math.min(0, taken[2]), Math.max(0, taken[1]));
+        if (below >= 400 || (near > NAMES && !names.some((c) => nameIn(c.label, taken)))) return box;
+      }
+    }
+
+    // ---- the whole project ----------------------------------------------------------------
+
+    function projectLayout(nodes, folderLinks, opts) {
+      const tree = treeOf(nodes);
+      const plan = planOf(nodes, opts.page?.top);
+      const level = opts.level || 0;
+      const counts = [];
+      for (const d of plan.dirs) counts[d.depth - 1] = (counts[d.depth - 1] || 0) + 1;
+      const k = plan.depth ? clamp(level || Math.min(5, plan.depth), 1, plan.depth) : 0;
+      const rings = ringsFor(k, counts);
+
+      /** @type {any[]} */
+      const circles = [];
+      const root = tree.dirs.get("");
+      if (root.files.length) {
+        circles.push({ id: ".", kind: "root", name: "", x: 0, y: 0, r: 5, depth: 0, n: root.files.length, named: false, label: null });
+      }
+      const byRing = rings.map(() => []);
+      // Round the circle as the folders stand in the tree, a folder before what
+      // it holds: that is also the order the keyboard goes in.
+      const walk = (d) => {
+        for (const c of d.dirs) {
+          if (!plan.shown.has(c.id) || c.depth > k) continue;
+          const angle = plan.angle.get(c.id);
+          const radius = rings[c.depth - 1];
+          const near = Math.min(
+            c.depth > 1 ? radius - rings[c.depth - 2] : 2 * (radius - 8),
+            c.depth < k ? rings[c.depth] - radius : 24
+          );
+          const circle = {
+            id: c.id, kind: "folder", name: c.name, depth: c.depth, n: c.n, angle,
+            x: Math.cos(angle) * radius, y: Math.sin(angle) * radius,
+            r: Math.min(folderSize(c.n), near / 2), named: false, label: null,
+          };
+          circles.push(circle);
+          byRing[c.depth - 1].push(circle);
+          walk(c);
+        }
       };
-      row.addEventListener("click", filter);
-      row.addEventListener("keydown", e => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); filter(); }
+      walk(root);
+      byRing.forEach((ring, i) => makeRoom(ring, rings[i]));
+
+      const byId = new Map(circles.map((c) => [c.id, c]));
+      nameTops(byRing[0] ? byRing[0].slice() : []);
+      const said = [];
+      for (const c of circles.filter((c) => c.depth > 1).sort((a, b) => b.r - a.r || less(a.id, b.id))) {
+        c.label = rayName(c.angle, c.id.split("/").slice(1).join("/"));
+        if (!plan.wide.has(c.id)) continue;
+        const crowded = said.some((a) => {
+          const d = Math.abs(a - c.angle);
+          return Math.min(d, Math.PI * 2 - d) < 0.055;
+        });
+        if (crowded) continue;
+        c.named = true;
+        said.push(c.angle);
+      }
+      // Pages of folders: the way to the next one stands in a corner by itself.
+      const more = plan.otherTops ? [{ side: "top", n: plan.otherTops, x: 8 - HALF, y: 18 - HALF, anchor: "start" }] : [];
+      if (more.length) for (const c of circles) if (c.named && nameIn(c.label, [-HALF, -HALF, 90 - HALF, 28 - HALF])) c.named = false;
+
+      /** The circle that stands for a folder at this level. */
+      const standsFor = (id) => {
+        if (id === ".") return ".";
+        let at = id;
+        while (at && !byId.has(at)) at = parentOf(at);
+        return at;
+      };
+      const sums = new Map();
+      for (const l of folderLinks || []) {
+        const a = standsFor(l.source);
+        const b = standsFor(l.target);
+        if (!a || !b || a === b || !byId.has(a) || !byId.has(b)) continue;
+        const key = a + "\0" + b;
+        sums.set(key, (sums.get(key) || 0) + (Number(l.weight) || 1));
+      }
+      const links = [...sums].map(([key, w]) => {
+        const [a, b] = key.split("\0");
+        return { a, b, w };
+      });
+      links.sort((x, y) => less(x.a, y.a) || less(x.b, y.b));
+      const web = links.length > WEB ? links.slice().sort((x, y) => y.w - x.w).slice(0, WEB) : links;
+
+      const spokes = circles
+        .filter((c) => c.depth > 0)
+        .map((c) => {
+          const p = c.depth > 1 ? byId.get(parentOf(c.id)) : { x: 0, y: 0 };
+          return { x1: p.x, y1: p.y, x2: c.x, y2: c.y };
+        });
+      return {
+        at: "", level: k, levels: plan.depth, rings, circles, links, web, files: plan.files, spokes,
+        hub: null, heads: [], more, hidden: plan.hidden, rootFiles: tree.rootFiles,
+        counts: { folders: tree.dirs.size - 1, files: tree.files.size },
+      };
+    }
+
+    // ---- one place --------------------------------------------------------------------------
+
+    /** Dots in the order of a sunflower: even, however many there are. */
+    function spiral(list, radius, draw) {
+      const pitch = Math.min(15, radius / Math.sqrt(list.length + 0.2));
+      return list.map((x, i) => {
+        const r = pitch * Math.sqrt(i + 0.5) * (list.length < 3 ? 0.8 : 0.96);
+        const a = i * 2.39996;
+        return draw(x, r * Math.cos(a), r * Math.sin(a), pitch);
       });
     }
-    graphEl(row, "graph-criterion-dot");
-    graphEl(row, "graph-criterion-name", i18n("graph.check.criterion." + c.name));
-    const said = [];
-    if (c.problems) said.push(i18n("graph.check.problems_n", { n: c.problems }));
-    if (c.hints) said.push(i18n("graph.check.hints_n", { n: c.hints }));
-    if (c.new) said.push(i18n("graph.check.new_n", { n: c.new }));
-    if (!said.length) said.push(i18n("graph.check.state." + c.state));
-    graphEl(row, "graph-criterion-state", said.join(" · "));
+
+    function placeLayout(nodes, folderLinks, at, opts) {
+      const tree = treeOf(nodes);
+      const file = tree.files.get(at);
+      const page = opts.page || {};
+      const dir = file ? null : tree.dirs.get(at === "." ? "" : at);
+      /** @type {any[]} */
+      const circles = [];
+      const more = [];
+      /** The part of a list its page shows; the rest is counted. */
+      const pageOf = (list, size, side, where) => {
+        const pages = Math.ceil(list.length / size) || 1;
+        const from = ((page[side] || 0) % pages) * size;
+        const part = list.slice(from, from + size);
+        if (part.length < list.length) more.push({ side, n: list.length - part.length, ...where(part) });
+        return part;
+      };
+
+      // Inside: folders on a circle around the files, or all together.
+      const inside = file
+        ? (opts.inside || []).map((s, i) => ({ symbol: s, i }))
+        : [...(at === "." ? [] : dir.dirs), ...dir.files];
+      const shown = pageOf(inside, INSIDE, "inside", () => ({ x: 0, y: HUB + 40, anchor: "middle" }));
+      const dot = (f, x, y, pitch) => ({
+        id: f.id, kind: "file", name: f.name, x, y, depth: depthOf(f.id), n: 1, other: f.other, test: f.test,
+        r: Math.min(4.2, pitch * 0.42) * (0.55 + 0.45 * weightOf(f)), named: false, label: null, inside: true,
+      });
+      const folder = (d, x, y, pitch) => ({
+        id: d.id, kind: "folder", name: d.name, x, y, depth: d.depth, n: d.n, r: Math.min(pitch * 0.46, 2.4 + Math.sqrt(d.n) * 0.5),
+        named: false, label: null, inside: true,
+      });
+      const symbol = ({ symbol: s, i }, x, y, pitch) => ({
+        id: at + "#" + i, kind: "symbol", name: s.name || "", symbol: i, type: s.kind || "", x, y, depth: depthOf(at) + 1, n: 1,
+        r: Math.min(pitch * 0.46, 1.6 + Math.sqrt(Math.max(1, (s.line_end || 0) - (s.line_start || 0) + 1)) * 0.42),
+        named: false, label: null, inside: true,
+      });
+      if (file) circles.push(...spiral(shown, 52, symbol));
+      else {
+        const dirs = shown.filter((x) => x.files);
+        const files = shown.filter((x) => !x.files);
+        if (dirs.length && files.length && dirs.length <= 24) {
+          dirs.forEach((d, i) => {
+            const a = (i / dirs.length) * Math.PI * 2 + START;
+            circles.push(folder(d, Math.cos(a) * 46, Math.sin(a) * 46, Math.min(14, 280 / dirs.length)));
+          });
+          circles.push(...spiral(files, 33, dot));
+        } else {
+          circles.push(...spiral(shown, 52, (x, ...where) => (x.files ? folder : dot)(x, ...where)));
+        }
+      }
+
+      // Beside: who uses it on the left, what it uses on the right. What nobody
+      // told is not said: a file outside the graph, a core without folder_links.
+      const heads = [];
+      const links = [];
+      const told = file ? !file.other : Boolean(folderLinks);
+      const all = told ? linksOf(nodes, folderLinks, opts.fileLinks || [], at) : { in: [], out: [] };
+      const both = new Set(all.in.map((l) => l[0]).filter((id) => all.out.some((l) => l[0] === id)));
+      for (const [side, list, s] of [["in", all.in, -1], ["out", all.out, 1]]) {
+        if (!told) break;
+        const top = (n) => (-(n - 1) * STEP) / 2;
+        const anchor = s < 0 ? "end" : "start";
+        const part = pageOf(list, SIDE, side, (p) => ({ x: s * 142, y: top(p.length) + p.length * STEP + 4, anchor }));
+        heads.push({
+          side, n: list.length, both: both.size, anchor, x: s * (part.length ? 142 : 84), y: part.length ? top(part.length) - 24 : 4,
+        });
+        part.forEach(([id, w], i) => {
+          const y = top(part.length) + i * STEP;
+          const n = file ? 1 : tree.dirs.get(id === "." ? "" : id)?.n || 1;
+          const kind = id === "." ? "root" : file ? "file" : "folder";
+          const text = file ? fit(lastOf(id), 21) : fitPath(id.split("/").slice(1).join("/") || id, 21);
+          circles.push({
+            // A place on both sides is two circles that open the same thing.
+            key: side === "out" && both.has(id) ? id + "\0out" : id,
+            id, kind, name: id === "." ? "" : lastOf(id), side, both: both.has(id), x: s * 128, y, r: file ? 3.2 : folderSize(n), depth: depthOf(id), n,
+            named: true, label: { x: s * 142, y: y + 4, turn: 0, anchor, text: id === "." ? "" : text, along: true },
+          });
+          links.push(side === "in" ? { a: id, b: at, w, y, side, both: both.has(id) } : { a: at, b: id, w, y, side, both: both.has(id) });
+        });
+      }
+      return {
+        at, level: 0, levels: 0, rings: [], circles, links, web: [], files: [], spokes: [], rootFiles: tree.rootFiles,
+        hub: { id: at, r: HUB, file: Boolean(file), label: file ? fit(lastOf(at), 18) : fitPath(at, 18) },
+        heads, more, hidden: { folders: 0, files: 0 },
+        counts: { folders: tree.dirs.size - 1, files: tree.files.size },
+      };
+    }
+
+    /**
+     * @param {any[]} nodes of fromGraph() @param {any[] | null} folderLinks
+     * @param {{level?: number, at?: string, page?: {top?: number, in?: number, out?: number, inside?: number},
+     *   fileLinks?: any[], inside?: any[]}} [opts]
+     *   level: how many circles, none for what suits the project; page: which
+     *   part of a list that does not fit; fileLinks, inside: for a file, the
+     *   links between files and its symbols (index.outline)
+     */
+    function mapLayout(nodes, folderLinks, opts = {}) {
+      const at = placeOf(nodes, opts.at || "");
+      return at ? placeLayout(nodes, folderLinks, at, opts) : projectLayout(nodes, folderLinks, opts);
+    }
+
+    /**
+     * What a press at x,y means: the circle it falls into, the nearest middle if
+     * there are several, so that a small one beside a large one still opens
+     * itself; then a file; then what is only a little way off.
+     * @returns {string} an id, "" for nothing
+     */
+    function under(layout, x, y) {
+      return hit(layout, x, y)?.id || "";
+    }
+
+    /** The same, and the thing itself. */
+    function hit(layout, x, y) {
+      let best = null;
+      let least = Infinity;
+      const look = (list, reach) => {
+        for (const c of list) {
+          const d = Math.hypot(c.x - x, c.y - y);
+          if (d <= reach(c) && d < least) [best, least] = [c, d];
+        }
+        return best;
+      };
+      return (
+        look(layout.circles, (c) => c.r) ||
+        look(layout.files, (f) => f.r) ||
+        look(layout.circles, (c) => Math.max(c.side ? 13 : c.inside ? 4 : 6, c.r + 2)) ||
+        look(layout.files, (f) => f.r + 1.2)
+      );
+    }
+
+    return { HALF, fromGraph, treeOf, placeOf, pageOf, pagesOf, find, above, linksOf, mapLayout, under, hit, labelOf, nameIn, cornerIn, fitBox, parentOf, lastOf, within };
+  })();
+
+  // For the tests, as in 04-ui-kit.js.
+  globalThis.__orchMapModel = MapModel;
+  // ---- the project map: the drawing ----------------------------------------------
+  //
+  // One SVG that shows a layout of 71-map-model.js and says what was pressed. It
+  // holds what is on the screen and nothing else: no project, no core, no words
+  // of its own but the names it is given.
+  //
+  //   view.show(layout)            draw it. Circles that stay are the same nodes and
+  //                                move to their new place; the focus stays too.
+  //   view.walk(path)              go there: the same as a press on that place.
+  //   view.mark(paths, kind, opts) what is to be seen on the map, a kind at a time;
+  //                                [] takes the kind away. A folder that is folded
+  //                                away is marked on the one that stands for it.
+  //                                opts.way joins the paths in their order.
+  //   view.marks({read: […]})      several kinds in one drawing
+  //   view.crew(list)              who works on the map now: a ring, the way there
+  //                                and a short word beside it, for each
+  //   view.locate(path)            the thing that shows a path now: its own dot, the
+  //                                circle it is folded into, or null
+  //   view.on("moved", fn)         the person took the picture somewhere else.
+  //   view.on("open", fn)          fn(id, circle): a place was pressed, or Enter.
+  //   view.on("more", fn)          fn(side): "in", "out", "inside" or "top", the next part.
+  //   view.on("hover", fn)         fn(thing | null): pointed at, or in focus.
+  //
+  // A press is resolved by geometry and not by the node under the pointer: names
+  // lie over circles, small circles beside large ones, and the thousands of files
+  // are no nodes at all (a path for each folder). Colours are the stylesheet's
+  // (map.css): a change of the theme needs no redrawing.
+
+  /** What a mark says, the strongest last: one place shows one. */
+  const MAP_MARKS = ["seen", "read", "near", "run", "edit", "found", "finding"];
+  /** Those of a turn: there may be thousands, so each kind is one path. */
+  const MAP_TURN_MARKS = ["seen", "read", "near", "run", "edit"];
+
+  /**
+   * @param {any} host
+   * @param {{tell: (thing: any, kinds: string[]) => string, rootName: () => string, corner?: () => any}} o
+   *   tell: a thing in words, for who does not see the picture; corner: what
+   *   lies over the drawing's lower left, which is kept free of names
+   */
+  function createMapView(host, o) {
+    const NS = "http://www.w3.org/2000/svg";
+    const { HALF } = MapModel;
+    /** The relations at rest are so many paths: where they cross they add up. */
+    const WEBS = 8;
+    const f = (x) => (Math.round(x * 100) / 100).toString();
+
+    /** @param {string} tag @param {string} cls @param {any} [parent] */
+    function make(tag, cls, parent) {
+      const node = document.createElementNS(NS, tag);
+      if (cls) node.setAttribute("class", cls);
+      if (parent) parent.appendChild(node);
+      return node;
+    }
+    const setAll = (node, attrs) => {
+      for (const k of Object.keys(attrs)) node.setAttribute(k, attrs[k]);
+    };
+
+    const svg = make("svg", "map-svg", host);
+    setAll(svg, { role: "group", tabindex: "-1" });
+    const rings = make("g", "map-rings", svg);
+    const spokes = make("path", "map-spokes", svg);
+    const web = make("g", "map-web", svg);
+    for (let i = 0; i < WEBS; i++) make("path", "", web);
+    const rays = make("g", "map-rays", svg);
+    const lines = make("g", "map-lines", svg);
+    const hub = make("g", "map-hub", svg);
+    const nodes = make("g", "map-nodes", svg);
+    const dots = make("g", "map-dots", svg);
+    const turnDots = make("g", "map-dots", dots);
+    const spots = make("g", "map-dots", dots);
+    const words = make("g", "map-words", svg);
+    const crewLines = make("g", "map-crew-lines", svg);
+    const crewRings = make("g", "map-crew", svg);
+    const crewBoxes = make("g", "map-crew", svg);
+    const tip = make("text", "map-tip", svg);
+    for (const quiet of [rings, spokes, web, rays, lines, dots, crewLines, crewRings, crewBoxes, tip]) quiet.setAttribute("aria-hidden", "true");
+
+    const refit = document.createElement("button");
+    refit.type = "button";
+    refit.className = "map-icon map-refit";
+    refit.innerHTML = orchIconMarkup("expand", { size: 14 });
+    refit.hidden = true;
+    refit.addEventListener("click", () => {
+      svg.focus({ preventScroll: true });
+      fit(true);
+    });
+    host.appendChild(refit);
+
+    /** @type {any} */ let layout = null;
+    /** What the keyboard goes through, in order. @type {{key: string, thing: any, node: any}[]} */
+    let stops = [];
+    let stop = "";
+    /** @type {any} */ let hot = null;
+    /** @type {Map<string, {paths: string[], way: boolean}>} */
+    const marks = new Map();
+    /** @type {Record<string, ((...args: any[]) => void)[]>} */
+    const listeners = {};
+    const emit = (name, ...args) => (listeners[name] || []).forEach((fn) => fn(...args));
+
+    const keyOf = (c) => c.key || c.id;
+    const moreKey = (m) => "\0more:" + m.side;
+
+    // ---- the view: how much of the drawing is on the screen -------------------------
+
+    /** All of it, with the corner free. */
+    let whole = [-HALF, -HALF, HALF * 2, HALF * 2];
+    let box = whole.slice();
+    let gliding = 0;
+    /** The drawing's room in window pixels. @type {{w: number, h: number, corner: {w: number, h: number} | null}} */
+    let room = { w: 0, h: 0, corner: null };
+    const atWhole = () => box.every((x, i) => Math.abs(x - whole[i]) < 2);
+
+    /** @param {number[]} next @param {boolean} [homing] on its way to the whole picture */
+    function setBox(next, homing = false) {
+      box = next;
+      svg.setAttribute("viewBox", box.map(f).join(" "));
+      refit.hidden = homing || atWhole();
+      svg.classList.toggle("map-close", box[2] < 330);
+    }
+
+    const still = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    /** Back to the whole picture. @param {boolean} smooth */
+    function fit(smooth) {
+      cancelAnimationFrame(gliding);
+      const from = box.slice();
+      if (!smooth || still() || atWhole()) return setBox(whole.slice());
+      let began = 0;
+      const go = (now) => {
+        began ||= now;
+        const t = Math.min(1, (now - began) / 250); // as long as the circles take (map.css)
+        const k = 1 - Math.pow(1 - t, 3);
+        setBox(from.map((x, i) => x + (whole[i] - x) * k), true);
+        if (t < 1) gliding = requestAnimationFrame(go);
+      };
+      gliding = requestAnimationFrame(go);
+    }
+
+    /**
+     * Measure the room; a picture that was seen whole stays whole. `going`: to
+     * another place, and fit() takes the view there with the circles, in one move.
+     */
+    function settle(going = false) {
+      const r = svg.getBoundingClientRect();
+      const c = o.corner?.();
+      const k = c && !c.hidden ? c.getBoundingClientRect() : null;
+      room = { w: r.width, h: r.height, corner: k && k.width ? { w: k.right - r.left, h: r.bottom - k.top } : null };
+      const stood = atWhole();
+      whole = MapModel.fitBox(layout, room.w, room.h, room.corner);
+      if (stood && !going) setBox(whole.slice());
+      else refit.hidden = going || atWhole();
+    }
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => layout && settle()).observe(svg);
+
+    /**
+     * A pointer in the drawing's own units. Both the pointer and the rectangle are
+     * in window pixels, so the page's zoom falls out by itself.
+     * @returns {{x: number, y: number, scale: number} | null} null while it is not laid out
+     */
+    function pointOf(ev) {
+      const r = svg.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      const scale = Math.min(r.width / box[2], r.height / box[3]);
+      return {
+        x: box[0] + (ev.clientX - r.left - (r.width - box[2] * scale) / 2) / scale,
+        y: box[1] + (ev.clientY - r.top - (r.height - box[3] * scale) / 2) / scale,
+        scale,
+      };
+    }
+
+    // ---- drawing --------------------------------------------------------------------------
+
+    const dotPath = (list) =>
+      list.map((d) => `M${f(d.x - d.r)} ${f(d.y)}a${f(d.r)} ${f(d.r)} 0 1 0 ${f(d.r * 2)} 0a${f(d.r)} ${f(d.r)} 0 1 0 ${f(-d.r * 2)} 0`).join("");
+
+    /** A relation bows towards the middle, so many of them read as one stream. */
+    const bow = (a, b) => `M${f(a.x)} ${f(a.y)}Q${f((a.x + b.x) * 0.12)} ${f((a.y + b.y) * 0.12)} ${f(b.x)} ${f(b.y)}`;
+
+    function write(text, label) {
+      setAll(text, { x: f(label.x), y: f(label.y), "text-anchor": label.anchor });
+      if (label.turn) {
+        // Turned about its own beginning, and centred on the ray.
+        setAll(text, { transform: `rotate(${f(label.turn)} ${f(label.x)} ${f(label.y)})`, dy: "4" });
+      } else {
+        text.removeAttribute("transform");
+        text.removeAttribute("dy");
+      }
+      text.classList.toggle("map-along", Boolean(label.along));
+      text.textContent = label.text; // a name off the disk: text, never markup
+    }
+
+    /** The circle that stands for a path in the whole picture; the root's only for its own files. */
+    function standing(path) {
+      let at = path;
+      while (at && !circleOf.has(at)) at = MapModel.parentOf(at);
+      return circleOf.get(at || (layout.rootFiles.has(path) ? "." : "")) || null;
+    }
+
+    /** What is marked in a thing: in the whole picture one circle speaks for a path. */
+    function holds(thing, path) {
+      if (thing.id === path) return true;
+      if (!layout.at) return standing(path) === thing;
+      return thing.kind === "folder" ? MapModel.within(path, thing.id) : thing.kind === "root" && layout.rootFiles.has(path);
+    }
+    /** What each kind of mark is on, found once for a drawing. @type {Map<string, Set<any>>} */
+    const marked = new Map();
+    /** The things of a drawing by their path; beside a place one path may be two. @type {Map<string, any[]>} */
+    let byPath = new Map();
+    function settleMarks(kinds = MAP_MARKS) {
+      for (const kind of kinds) {
+        const on = new Set();
+        for (const path of marks.get(kind)?.paths || []) for (const thing of thingsFor(path)) on.add(thing);
+        marked.set(kind, on);
+      }
+    }
+    /** Every circle that speaks for a path. */
+    function thingsFor(path) {
+      if (!layout.at) return [standing(path)].filter(Boolean);
+      const out = [];
+      for (let at = path; at; at = at.includes("/") ? MapModel.parentOf(at) : "") {
+        for (const thing of byPath.get(at) || []) if (holds(thing, path)) out.push(thing);
+      }
+      for (const thing of byPath.get(".") || []) if (path !== "." && holds(thing, path)) out.push(thing);
+      return out;
+    }
+    const kindsOf = (thing) => MAP_MARKS.filter((kind) => marked.get(kind)?.has(thing));
+
+    /** @type {Map<string, any>} */
+    let circleOf = new Map();
+    /** The circles the last drawing brought in: they fade in. @type {Set<string>} */
+    const fresh = new Set();
+
+    const nodeClass = (thing) => {
+      const kinds = kindsOf(thing);
+      return (
+        "map-node map-" + thing.kind +
+        (thing.side ? " map-side" : "") + (thing.inside ? " map-inside" : "") +
+        (thing.other ? " map-other" : "") + (thing.test ? " map-test" : "") +
+        (thing.kind === "symbol" && !/^(func|method|test)$/.test(thing.type) ? " map-hollow" : "") +
+        (kinds.length ? " map-is-" + kinds[kinds.length - 1] : "") +
+        (hot === thing ? " map-hot" : "") + (fresh.has(keyOf(thing)) ? " map-new" : "")
+      );
+    };
+
+    function newNode(thing) {
+      const node = make("g", "");
+      setAll(node, { role: "button", tabindex: "-1" });
+      if (thing.kind) {
+        make("circle", "map-dot", node);
+        fresh.add(keyOf(thing));
+      } else {
+        make("rect", "", node);
+        make("text", "", node);
+      }
+      return node;
+    }
+
+    function drawNode(node, c) {
+      node.setAttribute("data-id", c.id);
+      // By the style and not the attribute: only that one is animated.
+      node.style.setProperty("transform", `translate(${f(c.x)}px, ${f(c.y)}px)`);
+      node.firstChild.setAttribute("r", f(c.r));
+      let name = node.querySelector("text");
+      if (c.named && c.label) {
+        name ||= make("text", "map-name", node);
+        write(name, { ...c.label, x: c.label.x - c.x, y: c.label.y - c.y });
+      } else name?.remove();
+    }
+
+    /** The class says what it is, the label says it in words. */
+    function dressNode(node, c) {
+      node.setAttribute("class", nodeClass(c));
+      node.setAttribute("aria-label", o.tell(c, kindsOf(c)));
+    }
+
+    const MORE_WIDTH = 84;
+    const moreLeft = (m) => (m.anchor === "end" ? m.x - MORE_WIDTH + 8 : m.anchor === "middle" ? m.x - MORE_WIDTH / 2 : m.x - 8);
+
+    function drawMore(node, m) {
+      node.setAttribute("class", "map-more");
+      setAll(node.firstChild, { x: f(moreLeft(m)), y: f(m.y - 14), width: MORE_WIDTH, height: 22, rx: 4 });
+      setAll(node.lastChild, { x: f(m.x), y: f(m.y), "text-anchor": m.anchor });
+      node.lastChild.textContent = i18n("map.more", { n: m.n });
+      node.setAttribute("aria-label", i18n("map.more_" + m.side, { n: m.n }));
+    }
+
+    function drawRays() {
+      const groups = new Map();
+      for (const d of layout.files) {
+        const key = (d.other ? "map-other" : d.test ? "map-test" : "map-code") + "\0" + d.dir;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(d);
+      }
+      UI.list(rays, [...groups], (g) => g[0], () => make("path", ""), (node, [key, list]) => {
+        node.setAttribute("class", key.slice(0, key.indexOf("\0")));
+        node.setAttribute("d", dotPath(list));
+      });
+    }
+
+    /** The files' own dots, by their path. */
+    let dotOf = { files: null, map: new Map() };
+    function dotsNow() {
+      if (dotOf.files !== layout.files) dotOf = { files: layout.files, map: new Map(layout.files.map((d) => [d.id, d])) };
+      return dotOf.map;
+    }
+
+    function drawMarks() {
+      const shown = [];
+      const files = dotsNow();
+      UI.list(turnDots, MAP_TURN_MARKS.filter((kind) => marks.has(kind)), (kind) => kind, () => make("path", ""), (node, kind) => {
+        const list = [];
+        for (const p of new Set(marks.get(kind)?.paths || [])) if (files.has(p)) list.push({ ...files.get(p), r: Math.max(2.6, files.get(p).r * 1.6) });
+        node.setAttribute("class", "map-mark map-is-" + kind);
+        node.setAttribute("d", dotPath(list));
+      });
+      for (const kind of MAP_MARKS) {
+        if (MAP_TURN_MARKS.includes(kind)) continue;
+        for (const p of new Set(marks.get(kind)?.paths || [])) {
+          if (files.has(p)) shown.push({ kind, d: files.get(p) });
+        }
+      }
+      UI.list(spots, shown, (m) => m.kind + "\0" + m.d.id, () => make("circle", ""), (node, { kind, d }) => {
+        setAll(node, { class: "map-mark map-is-" + kind, cx: f(d.x), cy: f(d.y), r: f(Math.max(2.6, d.r * 1.6)) });
+      });
+      for (const s of stops) if (s.thing.kind) dressNode(s.node, s.thing);
+    }
+
+    /** All relations of the level, faint: how the project hangs together. */
+    function drawWeb() {
+      const parts = Array.from({ length: WEBS }, () => []);
+      layout.web.forEach((l, i) => parts[i % WEBS].push(bow(circleOf.get(l.a), circleOf.get(l.b))));
+      parts.forEach((d, i) => web.childNodes[i].setAttribute("d", d.join("")));
+    }
+
+    /** The links of the place that is chosen, or of the one pointed at. */
+    function drawLines() {
+      const out = [];
+      if (layout.at) {
+        for (const l of layout.links) {
+          const s = l.side === "in" ? -1 : 1;
+          const [edge, far] = [s * (layout.hub.r + 2), s * 122];
+          const [mid, turn] = [s * (layout.hub.r + 36), s * 68];
+          out.push({
+            key: l.side + "\0" + (l.side === "in" ? l.a : l.b), cls: "map-link" + (l.both ? " map-both" : ""), w: l.w,
+            d: l.side === "in"
+              ? `M${far} ${f(l.y)}C${turn} ${f(l.y)} ${mid} 0 ${edge} 0`
+              : `M${edge} 0C${mid} 0 ${turn} ${f(l.y)} ${far} ${f(l.y)}`,
+          });
+        }
+      } else if (hot?.kind) {
+        for (const l of layout.links) {
+          if (l.a !== hot.id && l.b !== hot.id) continue;
+          out.push({ key: l.a + "\0" + l.b, cls: "map-link map-bow", w: 0, d: bow(circleOf.get(l.a), circleOf.get(l.b)) });
+        }
+      }
+      for (const [kind, m] of marks) {
+        if (!m.way || layout.at) continue;
+        const way = m.paths.map(standing).filter(Boolean);
+        for (let i = 1; i < way.length; i++) {
+          if (way[i] !== way[i - 1]) out.push({ key: kind + "\0" + i, cls: "map-link map-way map-is-" + kind, w: 0, d: bow(way[i - 1], way[i]) });
+        }
+      }
+      UI.list(lines, out, (l) => l.key, () => make("path", ""), (node, l) => {
+        // Beside a place a link is as wide as it is strong; over the whole map there
+        // are too many of them for that.
+        setAll(node, { class: l.cls, d: l.d, "stroke-width": l.w ? f(Math.min(3.4, 0.8 + Math.sqrt(l.w) * 0.4)) : "1" });
+      });
+    }
+
+    // ---- who works here now -----------------------------------------------------------------
+
+    /**
+     * @typedef {{id: string, path: string, trail: string[], who: string, what: string, kind: string}} CrewOne
+     *   path: where; trail: where before, the last first; who, what: the two lines
+     *   beside it, none without them; kind: "", "edit", "bad" or "past"
+     */
+    /** @type {CrewOne[]} */
+    let crew = [];
+
+    function locate(path) {
+      if (!layout || !path) return null;
+      const dot = dotsNow().get(path);
+      if (dot) return dot;
+      if (!layout.at) return standing(path);
+      if (path === layout.at) return { ...layout.hub, x: 0, y: 0, hub: true };
+      const thing = thingsFor(path)[0];
+      if (thing) return thing;
+      // In the open folder, on another page of what it has.
+      const inside = layout.at === "." ? !path.includes("/") : MapModel.within(path, layout.at);
+      return inside ? { ...layout.hub, x: 0, y: 0, hub: true } : null;
+    }
+
+    /** What of the picture is on the screen. */
+    function onScreen(p) {
+      const scale = Math.min((room.w || box[2]) / box[2], (room.h || box[3]) / box[3]);
+      const [w, h] = [(room.w || box[2]) / scale / 2, (room.h || box[3]) / scale / 2];
+      return Math.abs(p.x - box[0] - box[2] / 2) <= w && Math.abs(p.y - box[1] - box[3] / 2) <= h;
+    }
+
+    const BOXES = 4;
+    const BOX_HEIGHT = 34;
+    /** Rings round one place stand inside each other; the words lie towards the middle, none over another. */
+    function drawCrew() {
+      const at = [];
+      const same = new Map();
+      for (const one of crew) {
+        const p = locate(one.path);
+        if (!p) continue;
+        const key = f(p.x) + " " + f(p.y);
+        const n = same.get(key) || 0;
+        same.set(key, n + 1);
+        at.push({ one, x: p.x, y: p.y, r: Math.max(8, p.r + 4) + n * 4 });
+      }
+      UI.list(crewRings, at, (a) => a.one.id, () => make("g", ""), (node, a) => {
+        node.setAttribute("class", "map-crew-one" + (a.one.kind ? " map-crew-" + a.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(a.x)}px, ${f(a.y)}px)`);
+        const ring = node.firstChild || make("circle", "", node);
+        ring.setAttribute("r", f(a.r));
+      });
+
+      const boxes = at.filter((a) => a.one.who).slice(0, BOXES).map((a) => {
+        const width = Math.max(a.one.who.length * 6.1, a.one.what.length * 6.95) + 18;
+        const side = a.x > 0 ? -1 : 1;
+        const left = side > 0 ? a.x + a.r + 12 : a.x - a.r - 12 - width;
+        return { ...a, side, width, height: a.one.what ? BOX_HEIGHT : 20, left, top: a.y - (a.one.what ? BOX_HEIGHT : 20) / 2 };
+      });
+      boxes.sort((a, b) => a.top - b.top);
+      boxes.forEach((b, i) => {
+        for (const o of boxes.slice(0, i)) if (b.left < o.left + o.width && o.left < b.left + b.width && b.top < o.top + o.height + 4) b.top = o.top + o.height + 4;
+      });
+      UI.list(crewBoxes, boxes, (b) => b.one.id, () => {
+        const g = make("g", "");
+        make("rect", "", g).setAttribute("rx", "5");
+        make("text", "map-crew-who", g);
+        make("text", "map-crew-what", g);
+        return g;
+      }, (node, b) => {
+        node.setAttribute("class", "map-crew-box" + (b.one.kind ? " map-crew-" + b.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(b.left)}px, ${f(b.top)}px)`);
+        setAll(node.childNodes[0], { width: f(b.width), height: f(b.height) });
+        setAll(node.childNodes[1], { x: "9", y: "14" });
+        setAll(node.childNodes[2], { x: "9", y: "27" });
+        node.childNodes[1].textContent = b.one.who; // names and commands: text, never markup
+        node.childNodes[2].textContent = b.one.what;
+      });
+
+      const lines = [];
+      for (const a of at) {
+        const places = [a, ...a.one.trail.map(locate)].filter(Boolean);
+        for (let i = 1; i < places.length; i++) if (f(places[i].x) !== f(places[i - 1].x) || f(places[i].y) !== f(places[i - 1].y)) lines.push({ key: a.one.id + " " + i, cls: "map-trail map-trail-" + i, d: bow(places[i], places[i - 1]) });
+      }
+      for (const b of boxes) {
+        const from = b.x + b.side * b.r;
+        lines.push({ key: b.one.id + " lead", cls: "map-lead", d: `M${f(from)} ${f(b.y)}L${f(b.side > 0 ? b.left : b.left + b.width)} ${f(b.top + b.height / 2)}` });
+      }
+      UI.list(crewLines, lines, (l) => l.key, () => make("path", ""), (node, l) => setAll(node, { class: l.cls, d: l.d }));
+    }
+
+    function drawHub() {
+      const h = layout.hub;
+      if (!h) return hub.replaceChildren();
+      if (hub.getAttribute("data-id") !== h.id || !hub.firstChild) {
+        hub.replaceChildren();
+        hub.setAttribute("data-id", h.id);
+        make("circle", h.file ? "map-file" : "", hub).setAttribute("r", String(h.r));
+        setAll(make("text", "map-hub-name", hub), { y: String(-h.r - 14), "text-anchor": "middle" });
+      }
+      hub.lastChild.textContent = h.id === "." ? o.rootName() : h.label;
+    }
+
+    /** @param {any} next a layout of 71-map-model.js */
+    function show(next) {
+      const before = layout;
+      const held = svg.contains(document.activeElement);
+      const moved = !before || before.at !== next.at;
+      layout = next;
+      hot = null;
+      circleOf = new Map(next.circles.map((c) => [keyOf(c), c]));
+      byPath = new Map();
+      for (const c of next.circles) byPath.has(c.id) ? byPath.get(c.id).push(c) : byPath.set(c.id, [c]);
+      settleMarks();
+      svg.setAttribute("aria-label", next.at ? i18n("map.at", { name: next.at === "." ? o.rootName() : next.at }) : i18n("map.title"));
+      svg.classList.toggle("map-place", Boolean(next.at));
+      settle(moved && Boolean(before));
+      if (moved) fit(Boolean(before));
+
+      UI.list(rings, next.rings.map((r, i) => ({ r, i })), (x) => x.i, () => make("circle", ""), (node, x) => node.setAttribute("r", f(x.r)));
+      spokes.setAttribute("d", next.spokes.map((s) => `M${f(s.x1)} ${f(s.y1)}L${f(s.x2)} ${f(s.y2)}`).join(""));
+      if (!before || before.files !== next.files) drawRays();
+      drawWeb();
+      drawHub();
+      const things = [
+        ...next.circles.map((c) => ({ key: keyOf(c), thing: c })),
+        ...next.more.map((m) => ({ key: moreKey(m), thing: m })),
+      ];
+      fresh.clear();
+      stops = [];
+      UI.list(nodes, things, (t) => t.key, (t) => newNode(t.thing), (node, { key, thing }) => {
+        if (thing.kind) drawNode(node, thing);
+        else drawMore(node, thing);
+        stops.push({ key, thing, node });
+      });
+      drawHeads();
+      drawMarks();
+      drawLines();
+      drawCrew();
+      drawTip();
+      emit("hover", null);
+      keepFocus(before, held);
+    }
+
+    /**
+     * Over the two columns: how many use the place, and how many it uses. Those
+     * that do both have a colour, and the line above says what it means.
+     */
+    function drawHeads() {
+      const said = layout.heads.flatMap((h) => {
+        const count = { key: h.side, h, y: h.y, cls: "map-head", text: i18n("map." + h.side + (h.n ? "" : "_none"), { n: h.n }) };
+        return h.both ? [{ key: h.side + " both", h, y: h.y - 15, cls: "map-head map-both-word", text: i18n("map.both_n", { n: h.both }) }, count] : [count];
+      });
+      UI.list(words, said, (t) => t.key, () => make("text", ""), (node, t) => {
+        setAll(node, { class: t.cls, x: f(t.h.x), y: f(t.y), "text-anchor": t.h.anchor });
+        node.textContent = t.text;
+      });
+    }
+
+    /** The name of what is pointed at, wherever its own name would be. */
+    function drawTip() {
+      svg.classList.toggle("map-has-hot", Boolean(hot));
+      if (!hot) {
+        tip.textContent = "";
+        return;
+      }
+      let label = hot.id === "." ? { ...MapModel.labelOf(layout, { ...hot, name: o.rootName() }), text: o.rootName() } : MapModel.labelOf(layout, hot);
+      if (room.corner && room.w && room.h && MapModel.nameIn(label, MapModel.cornerIn(box, room.w, room.h, room.corner))) {
+        // On its ray it would lie under what is in the corner: then beside its dot.
+        label = { ...label, x: hot.x + hot.r + 6, y: hot.y + 4, turn: 0, anchor: "start" };
+      }
+      write(tip, label);
+    }
+
+    /** @param {any} thing a circle or a file, null for nothing */
+    function setHot(thing) {
+      if (thing === hot) return;
+      const last = hot;
+      hot = thing;
+      for (const s of stops) if (s.thing === last || (thing && s.thing === thing)) s.node.setAttribute("class", nodeClass(s.thing));
+      drawTip();
+      if (!layout.at) drawLines();
+      emit("hover", thing);
+    }
+
+    // ---- the keyboard: one stop on the way through the page, arrows inside -----------------
+
+    function setStop(key) {
+      stop = stops.some((s) => s.key === key) ? key : stops[0]?.key || "";
+      for (const s of stops) s.node.setAttribute("tabindex", s.key === stop ? "0" : "-1");
+    }
+    const focusStop = (key) => {
+      setStop(key);
+      (stops.find((s) => s.key === stop)?.node || svg).focus({ preventScroll: true });
+    };
+
+    /**
+     * After a drawing the focus stays on its circle. One level up it goes to the
+     * circle the person has come out of; where its own is gone, to the first one.
+     */
+    function keepFocus(before, held) {
+      setStop(stop);
+      if (!held) return;
+      const kept = stops.find((s) => s.node === document.activeElement);
+      const up = Boolean(before?.at) && before.at !== layout.at && MapModel.within(before.at, layout.at);
+      if (!kept || up) focusStop(cameFrom(before?.at || ""));
+      else if (kept.thing.kind && seenFocus(kept.node)) setHot(kept.thing);
+    }
+
+    const cameFrom = (place) => {
+      let best = "";
+      for (const s of stops) if (s.thing.kind && MapModel.within(place, s.thing.id) && s.thing.id.length > best.length) best = s.key;
+      return best;
+    };
+
+    const seenFocus = (node) => {
+      try {
+        return node.matches(":focus-visible");
+      } catch (e) {
+        return true; // no such selector here
+      }
+    };
+
+    nodes.addEventListener("focusin", (ev) => {
+      const s = stops.find((x) => x.node.contains(ev.target));
+      if (!s) return;
+      setStop(s.key);
+      if (seenFocus(s.node)) setHot(s.thing.kind ? s.thing : null);
+    });
+    nodes.addEventListener("focusout", () => setHot(null));
+
+    svg.addEventListener("keydown", (ev) => {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const i = stops.findIndex((s) => s.node === document.activeElement);
+      const to = {
+        ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i < 0 ? stops.length - 1 : i - 1, ArrowUp: i < 0 ? stops.length - 1 : i - 1,
+        Home: 0, End: stops.length - 1,
+      }[ev.key];
+      if (to !== undefined && stops.length) {
+        ev.preventDefault();
+        focusStop(stops[(to + stops.length) % stops.length].key);
+      } else if ((ev.key === "Enter" || ev.key === " ") && i >= 0) {
+        ev.preventDefault();
+        press(stops[i].thing);
+      }
+    });
+
+    // ---- the pointer ------------------------------------------------------------------------
+
+    function press(thing) {
+      if (thing.anchor) emit("more", thing.side);
+      else emit("open", thing.id, thing);
+    }
+
+    /** What is at a point: a button for the rest of a list, or a thing of the map. */
+    function thingAt(p) {
+      const m = layout.more.find((m) => p.x >= moreLeft(m) && p.x <= moreLeft(m) + MORE_WIDTH && p.y >= m.y - 14 && p.y <= m.y + 8);
+      if (m) return m;
+      const named = layout.circles.find((c) => c.side && c.label && Math.abs(p.y - c.y) <= 9 && (p.x - c.x) * (c.side === "in" ? -1 : 1) >= 0 && Math.abs(p.x) <= 290);
+      return named || MapModel.hit(layout, p.x, p.y);
+    }
+
+    /** @type {{id: any, x: number, y: number, box: number[], scale: number, thing: any, moved: boolean} | null} */
+    let down = null;
+
+    svg.addEventListener("pointerdown", (ev) => {
+      const p = layout && !ev.button && !down ? pointOf(ev) : null;
+      if (!p) return;
+      cancelAnimationFrame(gliding);
+      down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, box: box.slice(), scale: p.scale, thing: thingAt(p), moved: false };
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      if (!layout || (down && ev.pointerId !== down.id)) return;
+      if (!down) {
+        const p = pointOf(ev);
+        const thing = p && thingAt(p);
+        svg.classList.toggle("map-can", Boolean(thing));
+        return setHot(thing && !thing.anchor ? thing : null);
+      }
+      const dx = ev.clientX - down.x;
+      const dy = ev.clientY - down.y;
+      if (!down.moved) {
+        if (Math.hypot(dx, dy) < 5) return;
+        down.moved = true;
+        emit("moved");
+        svg.classList.add("map-drag");
+        setHot(null);
+        try {
+          svg.setPointerCapture?.(ev.pointerId);
+        } catch (e) {
+          // A pointer that is gone already.
+        }
+      }
+      setBox([down.box[0] - dx / down.scale, down.box[1] - dy / down.scale, down.box[2], down.box[3]]);
+    });
+    const release = (ev) => {
+      if (!down || ev.pointerId !== down.id) return;
+      const { moved, thing } = down;
+      down = null;
+      svg.classList.remove("map-drag");
+      if (!moved && thing && ev.type === "pointerup") press(thing);
+    };
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) svg.addEventListener(type, release);
+    svg.addEventListener("pointerleave", () => {
+      if (down && !down.moved) down = null;
+      if (!down) setHot(null);
+    });
+    // A press that no pointer made: a screen reader's, which has no place either.
+    nodes.addEventListener("click", (ev) => {
+      const s = ev.detail ? null : stops.find((x) => x.node.contains(ev.target));
+      if (s) press(s.thing);
+    });
+
+    svg.addEventListener(
+      "wheel",
+      (ev) => {
+        const p = layout && pointOf(ev);
+        if (!p) return;
+        ev.preventDefault();
+        cancelAnimationFrame(gliding);
+        const by = Math.max(-60, Math.min(60, ev.deltaMode ? ev.deltaY * 16 : ev.deltaY));
+        const width = Math.max(60, Math.min(700, box[2] * Math.exp(by * 0.004)));
+        const k = width / box[2];
+        // About the pointer: what is under it stays there.
+        setBox([p.x - (p.x - box[0]) * k, p.y - (p.y - box[1]) * k, width, box[3] * k]);
+        emit("moved");
+      },
+      { passive: false }
+    );
+    svg.addEventListener("dblclick", (ev) => {
+      const p = layout && pointOf(ev);
+      if (p && !thingAt(p)) fit(true);
+    });
+
+    setBox(whole.slice());
+    return {
+      show,
+      /** @param {string} path */
+      walk: (path) => emit("open", path, null),
+      /** @param {string[]} paths @param {string} kind one of MAP_MARKS @param {{way?: boolean}} [opts] */
+      mark(paths, kind, opts = {}) {
+        if (paths.length) marks.set(kind, { paths: paths.slice(), way: Boolean(opts.way) });
+        else marks.delete(kind);
+        if (!layout) return;
+        settleMarks([kind]);
+        drawMarks();
+        drawLines();
+      },
+      /** @param {Record<string, string[]>} kinds */
+      marks(kinds) {
+        const names = Object.keys(kinds);
+        for (const kind of names) kinds[kind].length ? marks.set(kind, { paths: kinds[kind], way: false }) : marks.delete(kind);
+        if (!layout) return;
+        settleMarks(names);
+        drawMarks();
+      },
+      /** The marks of a turn that are to be seen now. */
+      turnMarks() {
+        if (!layout) return [];
+        const files = dotsNow();
+        const worn = new Set(stops.filter((s) => s.thing.kind).map((s) => kindsOf(s.thing).pop()));
+        return MAP_TURN_MARKS.filter((kind) => worn.has(kind) || (marks.get(kind)?.paths || []).some((p) => files.has(p)));
+      },
+      /** @param {CrewOne[]} list */
+      crew(list) {
+        crew = list;
+        if (layout) drawCrew();
+      },
+      locate,
+      /** Whether a path's place is drawn and on the screen. @param {string} path */
+      sees(path) {
+        const p = locate(path);
+        return Boolean(p) && onScreen(p);
+      },
+      /** Back to the whole picture, with the focus on it. */
+      home() {
+        svg.focus({ preventScroll: true });
+        fit(true);
+      },
+      /** @param {string} name @param {(...args: any[]) => void} fn */
+      on(name, fn) {
+        (listeners[name] ||= []).push(fn);
+      },
+      /** Put the focus on the way out of `place`. @param {string} place */
+      focusFrom: (place) => focusStop(cameFrom(place)),
+      /** Say everything again, in another language. */
+      relabel() {
+        refit.title = i18n("map.fit");
+        refit.setAttribute("aria-label", refit.title);
+        if (layout) show(layout);
+      },
+    };
   }
 
-  function renderGraphFinding(parent, f) {
-    const open = f.id === graphCheckPicked;
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "graph-finding " + (f.level === "problem" ? "problem" : "hint") + (open ? " open" : "");
-    row.textContent = graphFindingText(f);
-    row.setAttribute("aria-expanded", open ? "true" : "false");
-    row.addEventListener("click", () => {
-      graphCheckPicked = open ? "" : f.id;
-      graphCheckAccepting = false;
-      renderGraphSide();
-      scheduleGraphDraw();
-    });
-    parent.appendChild(row);
-    if (!open) return;
+  // For the tests, as in 04-ui-kit.js.
+  globalThis.__orchMapView = createMapView;
+  // ---- what is under the map -------------------------------------------------------
+  //
+  // One place at a time, told in three tabs: its state, its problems
+  // (69-graph-check.js) and what is inside it, down to the lines of a function. A
+  // fourth, the turn of the chat on screen (74-map-turn.js), is there with the turn.
+  // The tab stays while one walks over the map; what it tells is about the place
+  // one is at. The search over the map shows what it found here too.
+  //
+  //   under.draw()               say it all for the place that is open now
+  //   under.enter(path, to)      a place was entered; to: {line} or {fqn} in it
+  //   under.reread()             the graph was read again: so is the open file
+  //   under.pick("state" | …)    a tab
+  //   under.further(press)       "more" of a list, whoever draws it
+  //   under.find                 the search box, for the bar over the map
+  //
+  // A file's list of symbols is index.outline; the text of the open one is asked
+  // for by its name and comes whole. The lines are numbered from where the core
+  // says it begins, for the file may have been read anew.
 
-    const more = graphEl(parent, "graph-finding-more");
-    for (const line of graphFindingDetails(f)) graphEl(more, "graph-finding-line", line);
-    const acts = graphEl(more, "graph-finding-acts");
-    const place = (f.places || [])[0] || (f.cut || [])[0]?.at;
-    if (place?.file) graphCheckButton(acts, "files.open", () => workspaceFiles.preview(place.file, place.line));
-    graphCheckButton(acts, "graph.check.fix", () => askAboutGraphFinding(f, "graph.check.fix_prompt"));
-    graphCheckButton(acts, "graph.check.explain", () => askAboutGraphFinding(f, "graph.check.explain_prompt"));
-    if (f.status === "accepted") return;
-    if (!graphCheckAccepting) {
-      graphCheckButton(acts, "graph.check.accept", () => {
-        graphCheckAccepting = true;
-        renderGraphSide();
-      });
-      return;
+  /**
+   * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
+   *   isFile: (st: any) => boolean, go: (path: string, to?: any) => void, drawMap: () => void, redraw: () => void,
+   *   mark: (paths: string[]) => void, check: () => any, turn: () => any}} o
+   *   check, turn: what createMapCheck and createMapTurn give; asked for late, they
+   *   know each other
+   */
+  function createMapUnder(o) {
+    const TABS = ["state", "problems", "inside", "turn"];
+    const tabsNow = () => (o.turn().has() ? TABS : TABS.slice(0, 3));
+    /** What the core reads of a file, and no more. */
+    const LARGE = 2 * 1024 * 1024;
+    /** So many rows of a list at first. */
+    const ROWS = 200;
+    const FOUND = 40;
+    const WAIT = 150;
+
+    const root = UI.el("div", "mu");
+    const tabs = UI.el("div", "mu-tabs");
+    tabs.setAttribute("role", "tablist");
+    root.append(tabs);
+    /** @type {Record<string, any>} */
+    const panels = {};
+    for (const id of TABS) {
+      const p = (panels[id] = UI.el("div", "mu-panel"));
+      p.id = "mu-panel-" + id;
+      p.setAttribute("role", "tabpanel");
+      p.setAttribute("aria-labelledby", "mu-tab-" + id);
+      p.hidden = true;
+      root.append(p);
     }
-    const why = document.createElement("input");
-    why.className = "graph-finding-why";
-    why.placeholder = i18n("graph.check.accept_why");
-    why.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") void acceptGraphFinding(f, why.value.trim());
+
+    const find = UI.el("label", "map-find");
+    const glass = UI.el("span", "mu-i");
+    glass.innerHTML = orchIconMarkup("search", { size: 14 });
+    const box = UI.el("input", "map-find-box");
+    box.type = "text";
+    box.autocomplete = "off";
+    box.spellcheck = false;
+    box.setAttribute("data-i18n-placeholder", "mu.find");
+    box.setAttribute("data-i18n-aria-label", "mu.find_label");
+    box.setAttribute("aria-controls", "mu-panel-inside");
+    find.append(glass, box);
+
+    /**
+     * What is open under one project's map.
+     * tab; open: the fqn of the symbol whose text is shown; want: what to open
+     * when the file's symbols are there; line: a line shown in the whole text;
+     * folders, whole: what is unfolded; tops: where each list was read.
+     */
+    const of = (st = o.state()) =>
+      (st.under ||= {
+        tab: "state", open: "", want: null, line: 0, show: false, code: null, codeSeq: 0, text: null, textSeq: 0,
+        folders: new Set(), whole: new Set(), tops: new Map(), find: null, findSeq: 0,
+      });
+
+    // ---- asking ------------------------------------------------------------------------
+
+    /**
+     * An answer for this file, unless another question has been asked since. What
+     * is there stays until the new one is.
+     */
+    async function ask(slot, seqKey, holder, key, call) {
+      const seq = ++holder[seqKey];
+      if (holder[slot]?.key !== key) holder[slot] = { key, loading: true, error: "", result: null };
+      let next;
+      try {
+        next = { key, loading: false, error: "", result: (await call()) || {} };
+      } catch (err) {
+        next = { key, loading: false, error: reasonOf(err), result: null };
+      }
+      if (seq !== holder[seqKey]) return false;
+      holder[slot] = next;
+      return true;
+    }
+
+    /** The symbols of the file that is open. */
+    async function outline() {
+      const st = o.state();
+      const u = of(st);
+      const projectId = o.project();
+      const conn = o.conn(projectId);
+      const path = st.at;
+      if (!conn) return;
+      if (!(await ask("outline", "outlineSeq", st, path, () => conn.send("index.outline", { path })))) return;
+      if (st.at !== path) return;
+      const list = symbolsOf(st);
+      const want = u.want;
+      u.want = null;
+      if (want?.fqn && list.some((s) => s.fqn === want.fqn)) u.open = want.fqn;
+      else if (want?.line) {
+        // The innermost one the line is in; a line of its own, an import, is shown in the file.
+        const inside = list.filter((s) => s.line_start <= want.line && want.line <= s.line_end);
+        inside.sort((a, b) => a.line_end - a.line_start - (b.line_end - b.line_start));
+        u.open = inside[0]?.fqn || "";
+        u.line = u.open ? 0 : want.line;
+      }
+      if (want) u.show = true;
+      // What was open stays open, wherever it stands now.
+      if (!list.some((s) => s.fqn === u.open)) u.open = "";
+      if (u.open) void code(st, projectId);
+      if (!list.length || u.line) void text(st, projectId);
+      if (!o.seen(projectId)) return;
+      o.drawMap();
+      draw();
+    }
+
+    /** The open symbol, whole. */
+    async function code(st = o.state(), projectId = o.project()) {
+      const u = of(st);
+      const conn = o.conn(projectId);
+      const [path, symbol] = [st.at, u.open];
+      if (!conn || !symbol) return;
+      const got = await ask("code", "codeSeq", u, path + "\0" + symbol, async () => {
+        const r = await conn.send("index.outline", { path, symbol });
+        return (r?.symbols || [])[0] || {};
+      });
+      if (got && o.seen(projectId)) draw();
+    }
+
+    /** The file itself, for what has no symbols: a page, a list, a picture. */
+    async function text(st = o.state(), projectId = o.project()) {
+      const u = of(st);
+      const conn = o.conn(projectId);
+      const path = st.at;
+      if (!conn || fileOf(st)?.bytes > LARGE) return;
+      if ((await ask("text", "textSeq", u, path, () => workspaceFiles.read(conn, path))) && o.seen(projectId)) draw();
+    }
+
+    // ---- the search -----------------------------------------------------------------------
+
+    let waiting = 0;
+    function search() {
+      const st = o.state();
+      const u = of(st);
+      const typed = box.value.trim();
+      const projectId = o.project();
+      clearTimeout(waiting);
+      u.findSeq++;
+      if (!typed || !st.data) return clearFind();
+      // The names of the last question stay until the new ones are there.
+      u.find = { typed, places: MapModel.find(st.data.nodes, typed), symbols: u.find?.symbols || [], busy: true, whole: false };
+      o.mark(u.find.places.map((x) => x.id));
+      draw();
+      panels.inside.scrollTop = 0;
+      waiting = setTimeout(async () => {
+        const seq = ++u.findSeq;
+        let symbols = [];
+        let error = "";
+        const conn = o.conn(projectId);
+        if (!conn) error = i18n("mu.no_core");
+        try {
+          symbols = (await conn?.send("index.search", { query: typed, limit: 50 }))?.symbols || [];
+        } catch (err) {
+          error = reasonOf(err);
+        }
+        if (seq !== u.findSeq || !u.find) return;
+        Object.assign(u.find, { symbols, error, busy: false });
+        if (o.seen(projectId)) draw();
+      }, WAIT);
+    }
+
+    function clearFind(u = of()) {
+      clearTimeout(waiting);
+      u.findSeq++;
+      box.value = "";
+      const had = u.find;
+      u.find = null;
+      if (!had) return;
+      o.mark([]);
+      draw();
+    }
+
+    /** Go to what was found, and open it. */
+    function choose(path, to) {
+      clearFind();
+      of().tab = "inside";
+      o.go(path, to);
+      draw();
+      tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+    }
+
+    box.addEventListener("input", search);
+    box.addEventListener("keydown", (ev) => {
+      if (ev.isComposing || !box.value) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearFind();
+      } else if (ev.key === "Enter" || ev.key === "ArrowDown") {
+        const first = panels.inside.querySelector("[data-row]");
+        if (!first) return;
+        ev.preventDefault();
+        ev.key === "Enter" ? first.click() : first.focus();
+      }
     });
-    more.appendChild(why);
-    graphCheckButton(more, "graph.check.accept_ok", () => void acceptGraphFinding(f, why.value.trim()));
-    why.focus();
+
+    // ---- the keyboard: rows with the arrows, tabs too --------------------------------------------
+
+    tabs.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown") {
+        const first = panels[shownTab()].querySelector("[data-row]");
+        if (!first) return;
+        ev.preventDefault();
+        return first.focus();
+      }
+      const list = tabsNow();
+      const i = list.indexOf(shownTab());
+      const to = { ArrowRight: i + 1, ArrowLeft: i + list.length - 1, Home: 0, End: list.length - 1 }[ev.key];
+      if (to === undefined || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      ev.preventDefault();
+      pick(list[to % list.length]);
+      tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+    });
+
+    root.addEventListener("keydown", (ev) => {
+      o.check().keys(ev);
+      const here = ev.target?.closest?.("[data-row]");
+      if (!here || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.key === "Escape" && of().find) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearFind();
+        return box.focus();
+      }
+      const fold = here.parentNode.querySelector(".mu-fold");
+      if (fold && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) {
+        ev.preventDefault();
+        if (fold.getAttribute("aria-expanded") === String(ev.key === "ArrowLeft")) fold.click();
+        return;
+      }
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      ev.preventDefault();
+      const rows = Array.from(panels[shownTab()].querySelectorAll("[data-row]"));
+      const next = rows[rows.indexOf(here) + (ev.key === "ArrowDown" ? 1 : -1)];
+      if (next) next.focus();
+      else if (ev.key === "ArrowUp" && of().find) box.focus();
+    });
+
+    // ---- drawing ------------------------------------------------------------------------------------
+
+    const shownTab = (u = of()) => (u.find ? "inside" : u.tab === "turn" && !o.turn().has() ? "state" : u.tab);
+    const fileOf = (st) => MapModel.treeOf(st.data.nodes).files.get(st.at);
+    const symbolsOf = (st) => (st.outline?.key === st.at && Array.isArray(st.outline.result?.symbols) ? st.outline.result.symbols : []);
+
+    /** @param {string} id */
+    function pick(id) {
+      const u = of();
+      u.tab = id;
+      if (u.find) clearFind(u);
+      draw();
+      // The turn is on the map while its tab is open.
+      o.turn().draw();
+    }
+
+    /** The place and the project whose lists are on the screen. */
+    let drawn = null;
+
+    /**
+     * A step inside redraws the very row that was pressed. Whoever stood in here
+     * goes on standing in here: on the first row of another list, on the next
+     * one of the same, on the tab while there are none.
+     */
+    function draw() {
+      const at = document.activeElement;
+      const held = drawn && at && root.contains(at) ? at : null;
+      const rowsOf = () => Array.from(drawn?.panel.querySelectorAll("[data-row]") || []);
+      const was = drawn?.key;
+      const near = held?.closest(".mu-problem")?.querySelector("[data-row]") || held;
+      const i = Math.max(0, rowsOf().indexOf(near));
+      show();
+      const now = document.activeElement;
+      if (!held || (now && root.contains(now) && !now.closest("[hidden]"))) return;
+      const rows = rowsOf();
+      const to = rows[Math.min(drawn.key === was ? i : 0, rows.length - 1)] || tabs.querySelector('[aria-selected="true"]');
+      to?.focus({ preventScroll: true });
+    }
+
+    /**
+     * "More" of a list. The button stays or goes; the person goes on with the first
+     * row that was not there before. @param {() => void} press
+     */
+    function further(press) {
+      const rows = () => Array.from(panels[shownTab()].querySelectorAll("[data-row]"));
+      const had = new Set(rows());
+      press();
+      const next = rows().find((x) => !had.has(x));
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: "nearest" });
+    }
+
+    function show() {
+      const st = o.state();
+      if (!st.data) return;
+      const u = of(st);
+      const tab = shownTab(u);
+      const n = o.check().count(st.at);
+      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents"), turn: i18n("mu.tab.turn") };
+      tabs.setAttribute("aria-label", i18n("mu.tabs"));
+      if (box.value.trim() !== (u.find?.typed || "")) box.value = u.find?.typed || "";
+      UI.draw(tabs, tabsNow().map((id) => ({
+        tag: "button", cls: "mu-tab", key: id, on: () => pick(id),
+        attrs: { role: "tab", id: "mu-tab-" + id, "aria-selected": String(id === tab), "aria-controls": "mu-panel-" + id, tabindex: id === tab ? "0" : "-1" },
+        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }, id === "turn" && o.turn().running() && { tag: "i", cls: "mt-live", attrs: { role: "img", "aria-label": i18n("mt.goes_on") } }],
+      })));
+
+      // Each place has its lists where they were left.
+      const key = tab + "\0" + (u.find ? "\0" : st.at);
+      if (drawn && (drawn.key !== key || drawn.u !== u)) drawn.u.tops.set(drawn.key, drawn.panel.scrollTop);
+      const turned = !drawn || drawn.key !== key || drawn.u !== u;
+      drawn = { u, key, panel: panels[tab] };
+      for (const id of TABS) panels[id].hidden = id !== tab;
+      const host = panels[tab];
+      if (tab === "state") o.check().drawState(host);
+      else if (tab === "problems") o.check().drawProblems(host);
+      else if (tab === "turn") o.turn().drawTab(host);
+      else UI.draw(host, u.find ? foundRows(u) : o.isFile(st) ? codeRows(st, u) : treeRows(st, u));
+      if (turned) host.scrollTop = u.tops.get(key) || 0;
+      if (!u.show || tab !== "inside" || u.find) return;
+      const ready = u.open ? u.code?.key === st.at + "\0" + u.open && u.code : u.line && u.text?.key === st.at && u.text;
+      if (ready && !ready.loading) bring(u, host);
+    }
+
+    /** What was asked for by its line comes into sight, once. */
+    function bring(u, host) {
+      u.show = false;
+      const top = (node, to, room) => {
+        to.scrollTop += (node.getBoundingClientRect().top - to.getBoundingClientRect().top) / rootZoom() - room;
+      };
+      const line = host.querySelector(".mu-at");
+      if (line) top(line, line.parentNode, 60);
+      const row = host.querySelector('.mu-sym[aria-expanded="true"]') || line?.parentNode;
+      if (row) top(row, host, 8);
+    }
+
+    const icon = (name) => ({ tag: "span", cls: "mu-i", key: "i", icon: name });
+    const note = (key, text) => ({ tag: "p", cls: "mu-note", key, text });
+    const title = (key, text, more) => ({ tag: "h3", cls: "mu-title", key, kids: [{ tag: "span", text }, more !== undefined && { tag: "small", text: String(more) }] });
+    /** What a search has come to, for one who does not see the list. */
+    const told = (text, seen) => ({ tag: "p", cls: seen ? "mu-note" : "mu-told", key: "told", attrs: { role: "status" }, text });
+    const openIn = (path, line) => ({ tag: "button", cls: "mu-btn", key: "open", text: i18n("mu.open_file"), on: () => workspaceFiles.preview(path, line) });
+
+    // ---- folders ----------------------------------------------------------------------------------------
+
+    function treeRows(st, u) {
+      const tree = MapModel.treeOf(st.data.nodes);
+      const out = [];
+      const add = (dir, depth) => {
+        const all = st.at === "." ? dir.files : [...dir.dirs, ...dir.files];
+        const shown = u.whole.has(dir.id) ? all : all.slice(0, ROWS);
+        for (const x of shown) {
+          const folder = tree.dirs.get(x.id) === x;
+          const open = folder && u.folders.has(x.id);
+          out.push({
+            cls: "mu-obj", key: x.id, vars: { "--d": depth }, kids: [
+              folder
+                ? {
+                    tag: "button", cls: "mu-fold", key: "fold", icon: "chevron-right", on: () => (open ? u.folders.delete(x.id) : u.folders.add(x.id), draw()),
+                    attrs: { "aria-expanded": String(open), "aria-label": i18n(open ? "mu.fold" : "mu.unfold", { name: x.name }), tabindex: "-1" },
+                  }
+                : { tag: "span", cls: "mu-leaf", key: "fold", icon: "read" },
+              {
+                tag: "button", cls: "mu-row" + (x.other ? " mu-dim" : ""), key: "go", on: () => o.go(x.id), attrs: { title: x.id, "data-row": true },
+                kids: [
+                  { tag: "span", cls: "mu-cut", text: x.name },
+                  { tag: "small", text: folder ? i18nCount("mu.files", x.n) : typeof x.lines === "number" ? i18nCount("mu.lines", x.lines) : x.other ? i18n("map.outside") : "" },
+                ],
+              },
+            ],
+          });
+          if (open) add(x, depth + 1);
+        }
+        if (shown.length < all.length) {
+          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => further(() => (u.whole.add(dir.id), draw())) });
+        }
+      };
+      add(tree.dirs.get(st.at === "." ? "" : st.at), 0);
+      return out.length ? out : [note("none", i18n("mu.empty_folder"))];
+    }
+
+    // ---- a file and its code ------------------------------------------------------------------------------
+
+    function codeRows(st, u) {
+      const file = fileOf(st);
+      const list = symbolsOf(st);
+      const answer = st.outline?.key === st.at ? st.outline : null;
+      const large = file?.bytes > LARGE;
+      const out = [{ cls: "mu-acts", kids: [openIn(st.at)] }];
+      if (large) out.push(note("large", i18n("mu.large")));
+      if (!answer || answer.loading) return out.concat(note("wait", i18n("graph.reading_short")));
+      if (answer.error) return out.concat(note("error", answer.error));
+      if (u.line || !list.length) out.push(...textRows(st, u, large));
+      if (!list.length) return out;
+      const open = list.findIndex((s) => s.fqn === u.open);
+      const whole = u.whole.has(st.at) || open >= ROWS;
+      out.push(title("inside", i18n("mu.inside"), i18n("mu.inside_n", { n: list.length })));
+      for (const s of whole ? list : list.slice(0, ROWS)) out.push(...symbolRows(st, u, s, large));
+      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => further(() => (u.whole.add(st.at), draw())) });
+      return out;
+    }
+
+    function toggle(fqn) {
+      const u = of();
+      u.open = u.open === fqn ? "" : fqn;
+      u.line = 0;
+      if (u.open) void code();
+      draw();
+    }
+
+    function symbolRows(st, u, s, large) {
+      const open = s.fqn === u.open;
+      const heavy = o.check().heavy(st.at, s);
+      const name = s.name || i18n("map.unnamed");
+      const row = {
+        tag: "button", cls: "mu-row mu-sym", key: "s " + s.fqn, on: () => toggle(s.fqn),
+        attrs: { "aria-expanded": String(open), "data-row": true, title: (s.fqn || name) + " · " + (s.line_start ? i18n("mu.lines_at", { from: s.line_start, to: s.line_end }) + " · " : "") + i18n("graph.row.out_in", { out: s.calls_out || 0, in: s.calls_in || 0 }) },
+        kids: [
+          { tag: "span", cls: "mu-chev", icon: "chevron-right" },
+          { tag: "code", cls: "mu-cut", text: name },
+          heavy && { tag: "span", cls: "mu-pip", text: i18n("mu.heavy") },
+          { tag: "small", text: mapKind(s.kind) },
+          { tag: "small", cls: "mu-n", text: s.line_start ? String(s.line_end - s.line_start + 1) : "" },
+        ],
+      };
+      if (!open) return [row];
+      const got = u.code?.key === st.at + "\0" + s.fqn ? u.code : null;
+      const r = got?.result;
+      const from = r?.line_start || s.line_start;
+      const kids = [];
+      if (heavy) {
+        const [what, wrong] = o.check().sayFinding(heavy);
+        kids.push({
+          cls: "mu-acts", key: "heavy", kids: [
+            { tag: "span", cls: "mu-note", text: what + " · " + wrong },
+            { tag: "button", cls: "mu-btn", key: "fix", text: i18n("graph.check.fix"), on: () => o.check().ask(heavy, "graph.check.fix_prompt") },
+            { tag: "button", cls: "mu-quiet", key: "explain", text: i18n("graph.check.explain"), on: () => o.check().ask(heavy, "graph.check.explain_prompt") },
+          ],
+        });
+      }
+      // Which rules style this element, what this function reaches: before the source.
+      kids.push(...(Array.isArray(s.links) ? s.links : []).map(linkRow));
+      if (!got || (got.loading && !r)) kids.push(note("wait", i18n("graph.reading_short")));
+      else if (got.error) kids.push(note("error", got.error));
+      else if (r.stale || !r.preview) kids.push(note("no", i18n(large ? "mu.large" : r.stale ? "map.symbol_stale" : "map.symbol_no_text")));
+      else {
+        const lines = r.preview.replace(/\r?\n$/, "").split(/\r?\n/);
+        kids.push(codeBox(st.at, lines, from, 0, name));
+        if (r.truncated) kids.push(note("part", i18n("map.symbol_part", { n: lines.length, of: r.line_end - r.line_start + 1 })));
+      }
+      kids.push({ cls: "mu-acts", key: "foot", kids: [openIn(st.at, from)] });
+      return [row, { cls: "mu-code-box", key: "b " + s.fqn, kids }];
+    }
+
+    /** Lines with their numbers, in the colours of Files. */
+    function codeBox(path, lines, from, at, name) {
+      return {
+        tag: "pre", cls: "mu-code", key: "code", of: [from, at, lines.length, lines.join("\n")].join("\0"),
+        attrs: { tabindex: "0", "aria-label": name },
+        fill(node) {
+          const lang = langFromPath(path);
+          node.replaceChildren(...lines.map((line, i) => {
+            const row = workspaceFiles.line(line, lang); // source off the disk: text, never markup
+            row.dataset.n = String(from + i);
+            if (from + i === at) row.className = "mu-at";
+            return row;
+          }));
+        },
+      };
+    }
+
+    function textRows(st, u, large) {
+      const got = u.text?.key === st.at ? u.text : null;
+      const r = got?.result;
+      if (large) return [];
+      if (!got || (got.loading && !r)) return [note("wait", i18n("graph.reading_short"))];
+      if (got.error) return [note("error", got.error)];
+      if (r.binary) return [note("binary", i18n("mu.binary"))];
+      return [
+        { cls: "mu-code-box", key: "text", kids: [codeBox(st.at, r.lines, 1, u.line, st.at), r.partial && note("part", i18n("files.partial"))] },
+      ];
+    }
+
+    /** What a symbol's web relation reads as, from the symbol's side. */
+    const LINKS = { "styled_by:out": "graph.link.styled_by", "styled_by:in": "graph.link.styles", "uses:out": "graph.link.uses", "uses:in": "graph.link.used_by" };
+
+    function linkRow(l) {
+      const key = LINKS[l.relation + ":" + l.dir];
+      return {
+        tag: "button", cls: "mu-near", key: ["l", l.relation, l.dir, l.path, l.line, l.name].join(" "), on: () => l.path && o.go(l.path, { line: l.line }), attrs: { title: l.path || "" },
+        kids: [
+          { tag: "span", cls: "mu-cut", text: l.name || "" },
+          { tag: "small", cls: "mu-path", text: (l.path || "") + (l.line ? ":" + l.line : "") },
+          { tag: "small", text: key ? i18n(key) : String(l.relation || "") },
+        ],
+      };
+    }
+
+    // ---- what the search found --------------------------------------------------------------------------------
+
+    function foundRows(u) {
+      const { places, symbols, busy, error, whole } = u.find;
+      const hit = (key, iconName, name, where, on, code) => ({
+        tag: "button", cls: "mu-row mu-hit", key, on, attrs: { title: where, "data-row": true },
+        kids: [icon(iconName), { tag: code ? "code" : "span", cls: "mu-cut", text: name }, { tag: "small", cls: "mu-path", text: where }],
+      });
+      const shown = whole ? places.slice(0, 1000) : places.slice(0, FOUND);
+      const out = [];
+      if (places.length) {
+        out.push(title("places", i18n("mu.found_places"), places.length));
+        for (const x of shown) out.push(hit("p " + x.id, x.file ? "read" : "folder", x.name, MapModel.parentOf(x.id), () => choose(x.id)));
+        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => further(() => ((u.find.whole = true), draw())) });
+      }
+      if (symbols.length) {
+        out.push(title("symbols", i18n("mu.found_symbols"), symbols.length < 50 ? symbols.length : i18n("mu.first_n", { n: symbols.length })));
+        for (const s of symbols) out.push(hit("s " + s.path + " " + s.fqn, "symbols", s.name, s.path + (s.line ? ":" + s.line : ""), () => choose(s.path, { fqn: s.fqn, line: s.line }), true));
+      }
+      if (error) return [...out, told(i18n("mu.find_failed", { detail: error }), true)];
+      if (busy && !symbols.length) return [...out, told(i18n("mu.finding"), true)];
+      return [...out, out.length ? told(i18n("mu.found_n", { n: places.length + symbols.length }), false) : told(i18n("mu.found_none"), true)];
+    }
+
+    return {
+      root, find, draw, pick, further,
+      tab: () => shownTab(),
+      /** @param {string} path @param {{line?: number, fqn?: string}} [to] */
+      enter(path, to) {
+        const st = o.state();
+        const u = of(st);
+        if (st.outline?.key === path && !to) return;
+        // What was wanted in the place before is not wanted here.
+        Object.assign(u, { open: "", line: 0, want: to || null, show: false });
+        if (to) u.tab = "inside";
+        if (!o.isFile(st)) return;
+        void outline();
+      },
+      /** A symbol of the open file, pressed on the map. @param {string} fqn */
+      symbol(fqn) {
+        const u = of();
+        u.tab = "inside";
+        u.show = u.open !== fqn;
+        toggle(fqn);
+      },
+      reread() {
+        if (o.isFile(o.state())) void outline();
+      },
+      /** The marks of the search, for a map that is drawn anew. */
+      found: () => (of().find?.places || []).map((x) => x.id),
+    };
+  }
+  // ---- a turn, read from its events ------------------------------------------------
+  //
+  // What an agent's turn was: who worked, on what, for how long and how it went.
+  // Read from the events the core tells while it runs and writes into the chat's
+  // log, which are of one shape. Nothing here draws, asks or looks at a clock; the
+  // turn on the map is 74-map-turn.js.
+  //
+  //   turnTimeline(events)       the last turn among the events
+  //   turnTrace()                what is kept of a running turn: the events without
+  //                              their text
+  //   joinTrace(log, live)       a log read in the middle of a turn, and what has
+  //                              been heard since
+  //   playTrack(timeline)        the clock to play it by: long waits are made short
+
+  /**
+   * t and d in milliseconds from the turn's beginning. action: read, edit, create,
+   * delete, run, search, or "other" for a call that works on no place. ok is there
+   * once the call is over. what: the command or what was looked for, cut short.
+   * @typedef {{t: number, d: number, agent: string, path: string, action: string, ok?: boolean, open: boolean,
+   *   tool: string, what: string, line: number}} TurnStep
+   * @typedef {{id: string, type: string, name: string, goal: string, from: number, to?: number, ok?: boolean}} TurnAgent
+   */
+
+  /** Letters of a command that are kept. */
+  const TURN_WORDS = 160;
+  const TURN_ACTIONS = ["read", "edit", "create", "delete", "run", "search"];
+
+  /**
+   * What a call was asked: a command as the feed says it (toolRowParts), or what
+   * it looks for. One line, cut short.
+   */
+  function turnAsked(argsRaw) {
+    const args = parseToolArgs(argsRaw) || {};
+    const said = [args.command && args.description, commandLine(args), args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
+    return clipText(said.replace(/\s+/g, " ").trim(), TURN_WORDS);
+  }
+
+  /** What a tool does, when the core does not say where it worked. */
+  function turnActionOf(name) {
+    return { read: "read", changed: "edit", deleted: "delete", run: "run", search: "search" }[stepOf(name, "", undefined).kind] || "other";
+  }
+
+  const turnScope = (d) => (d.scope === "child" || /^child_/.test(d.type) ? String(d.task_id || "") : "");
+  const turnCallId = (d) => String(d.tool_call_id || "");
+
+  /** Where the last turn of a list begins. @param {any[]} events */
+  function lastTurnAt(events) {
+    let named = -1;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e?.type === "turn/start") return i;
+      if (e?.type === "agent/event" && e.data?.type === "turn_started" && e.data.scope !== "child") {
+        // The log has its own line for it, just before.
+        if (named >= 0) return named;
+        named = i;
+      }
+    }
+    return Math.max(0, named);
+  }
+
+  /** The kinds of events a timeline is made of; any other is passed over. */
+  const TURN_EVENTS = new Set([
+    "turn_started", "message_delta", "reasoning_delta", "tool_call_start", "tool_call_delta", "tool_call_ready", "tool_call_completed",
+    "step_done", "done", "error", "child_started", "child_done",
+  ]);
+
+  /** @param {any[]} events as session.trajectory gives them, or a trace of turnTrace() */
+  function turnTimeline(events) {
+    const all = Array.isArray(events) ? events : [];
+    const list = [];
+    for (let i = lastTurnAt(all); i < all.length; i++) {
+      const e = all[i];
+      if (e?.type === "turn/start" || e?.type === "turn/end") list.push([e.type, e.data || {}, e.time_ms]);
+      else if (e?.type === "agent/event" && e.data && TURN_EVENTS.has(e.data.type)) list.push([e.data.type, e.data, e.time_ms]);
+    }
+    const timed = list.length > 0 && list.every((x) => Number.isFinite(x[2]) && x[2] > 0);
+
+    /** @type {Map<string, TurnAgent>} */
+    const agents = new Map();
+    /** @type {TurnStep[]} */
+    const steps = [];
+    /** @type {{t: number, d: number, agent: string, open?: boolean}[]} */
+    const waits = [];
+    /** What runs: the call's id in its agent. @type {Map<string, {step: TurnStep, id: string, args: string}>} */
+    const running = new Map();
+    /** @type {Map<string, any>} */
+    const thinking = new Map();
+    let id = "";
+    let ended = false;
+    let t = 0;
+    let duration = 0;
+    let targets = 0;
+    let unnamed = 0;
+
+    const agentOf = (scope) => {
+      let a = agents.get(scope);
+      if (!a) agents.set(scope, (a = { id: scope, type: "", name: "", goal: "", from: scope ? t : 0 }));
+      return a;
+    };
+    const rest = (scope) => {
+      const w = thinking.get(scope);
+      if (!w) return;
+      thinking.delete(scope);
+      w.d = t - w.t;
+      delete w.open;
+      if (!w.d) waits.splice(waits.indexOf(w), 1);
+    };
+    const begin = (scope, d, from) => {
+      const name = String(d.tool_call_name || "");
+      const step = { t: from, d: 0, agent: scope, path: "", action: turnActionOf(name), open: true, tool: name, what: "", line: 0 };
+      steps.push(step);
+      const call = { step, id: turnCallId(d), args: "" };
+      running.set(scope + "\0" + (call.id || "?" + ++unnamed), call);
+      return call;
+    };
+    /** The call an event is about; one that began without an id is found by its tool. */
+    const callOf = (scope, d) => {
+      const key = scope + "\0" + turnCallId(d);
+      if (running.has(key)) return key;
+      let first = "";
+      for (const [k, c] of running) {
+        if (c.id || c.step.agent !== scope) continue;
+        if (c.step.tool === d.tool_call_name) return k;
+        first ||= k;
+      }
+      return first;
+    };
+    const place = (step, target) => {
+      if (!target || typeof target !== "object") return;
+      targets++;
+      step.path = String(target.path || "").replace(/\/+$/, "");
+      step.action = TURN_ACTIONS.includes(target.action) ? target.action : "other";
+      step.line = Number(target.start_line) || step.line;
+    };
+    const close = (key, ok) => {
+      const { step, args } = running.get(key);
+      running.delete(key);
+      if (!step.what && args) step.what = turnAsked(args);
+      step.d = Math.max(0, t - step.t);
+      step.open = false;
+      step.ok = ok;
+    };
+    const closeAll = (scope) => {
+      for (const [k, c] of [...running]) if (scope === undefined || c.step.agent === scope) close(k, false);
+    };
+
+    agentOf("");
+    for (const [type, d, time] of list) {
+      // Without times each event is a moment after the last one.
+      t = timed ? Math.max(t, time - list[0][2]) : t + (type === "tool_call_start" || type === "tool_call_completed" ? 1000 : 0);
+      duration = t;
+      const scope = turnScope(d);
+      if (type === "turn/start" || type === "turn_started") {
+        id = String(d.turn_id || d.data?.turn_id || id);
+        continue;
+      }
+      if (type === "turn/end") {
+        ended = true;
+        if (timed && d.duration_ms > 0) t = duration = Math.max(d.duration_ms, ...steps.slice(-1).map((s) => s.t + s.d));
+        continue;
+      }
+      // "done" and "error" end one answer of the model; a turn has many, and a
+      // broken one is asked for again. Its last step says that it is the last.
+      if (!scope) ended = type === "step_done" && d.content === "final";
+      if (type === "message_delta" || type === "reasoning_delta") {
+        agentOf(scope);
+        if (thinking.has(scope)) continue;
+        const w = { t, d: 0, agent: scope, open: true };
+        thinking.set(scope, w);
+        waits.push(w);
+        continue;
+      }
+      rest(scope);
+      const key = /^tool_call_/.test(type) ? callOf(scope, d) : "";
+      switch (type) {
+        case "child_started": {
+          const a = agentOf(scope);
+          Object.assign(a, { type: String(d.subagent_type || ""), name: String(d.agent || ""), goal: clipText(d.content, TURN_WORDS), from: t });
+          delete a.to;
+          break;
+        }
+        case "child_done": {
+          const a = agentOf(scope);
+          closeAll(scope);
+          a.to = t;
+          a.ok = !d.error && !/^(error|failed|cancel)/i.test(d.status || "");
+          break;
+        }
+        case "tool_call_start":
+          agentOf(scope);
+          // Announced twice.
+          if (!turnCallId(d) || !running.has(scope + "\0" + turnCallId(d))) begin(scope, d, t);
+          break;
+        case "tool_call_delta":
+          if (key) running.get(key).args += d.args_delta || "";
+          break;
+        case "tool_call_ready": {
+          agentOf(scope);
+          const call = key ? running.get(key) : begin(scope, d, t);
+          place(call.step, d.target);
+          if (call.args) call.step.what = turnAsked(call.args);
+          break;
+        }
+        case "tool_call_completed": {
+          agentOf(scope);
+          const took = timed && d.duration_ms > 0 ? d.duration_ms : 0;
+          const call = key ? running.get(key) : begin(scope, d, Math.max(0, t - took));
+          place(call.step, d.target);
+          const code = Number.isInteger(d.exit_code) ? d.exit_code : 0;
+          close(key || [...running.keys()].pop(), code === 0 && toolCallOutcome(d.content, d.tool_call_name) === "ok");
+          break;
+        }
+      }
+    }
+    if (ended) {
+      closeAll();
+      for (const s of [...thinking.keys()]) rest(s);
+      for (const a of agents.values()) a.to ??= duration;
+    }
+    // What has not ended lasts so far.
+    for (const s of steps) if (s.open) s.d = duration - s.t;
+    for (const w of thinking.values()) w.d = duration - w.t;
+    steps.sort((a, b) => a.t - b.t);
+    return { id, duration, timed, ended, agents: [...agents.values()], steps, waits, placed: targets > 0 || steps.every((s) => s.action === "other") };
+  }
+
+  // ---- what is kept of a running turn ---------------------------------------------------
+
+  /** Letters of a result that say how it ended. */
+  const TURN_RESULT = 60;
+
+  /**
+   * The events of a running turn, without what was written, printed and read: the
+   * page may hold many chats, and a timeline needs none of it.
+   */
+  function turnTrace() {
+    /** @type {any[]} */
+    const events = [];
+    /** Who is writing now. @type {Set<string>} */
+    const writing = new Set();
+    /** The arguments of the calls that are being made. @type {Map<string, string>} */
+    const args = new Map();
+    const put = (data, now) => events.push({ time_ms: now, type: "agent/event", data });
+    const trace = {
+      events,
+      /** Which turn it is, once an event of the turn's own has said. */
+      id: "",
+      /** @param {{type: string, data: any}} e @param {number} now */
+      add(e, now) {
+        const d = e?.type === "agent/event" ? e.data : null;
+        if (!d || !TURN_EVENTS.has(d.type)) return false;
+        const scope = turnScope(d);
+        if (!scope) trace.id ||= String(d.turn_id || d.data?.turn_id || "");
+        const who = { type: d.type, ...(d.scope ? { scope: d.scope } : {}), ...(d.task_id ? { task_id: d.task_id } : {}) };
+        if (d.type === "message_delta" || d.type === "reasoning_delta") {
+          if (writing.has(scope)) return false;
+          writing.add(scope);
+          put(who, now);
+          return true;
+        }
+        const call = { ...who, tool_call_id: d.tool_call_id, tool_call_name: d.tool_call_name };
+        const key = scope + "\0" + turnCallId(d);
+        if (d.type === "tool_call_delta") {
+          const had = args.get(key) || "";
+          // A command stands at the beginning; a whole file may follow.
+          if (had.length < 4000) args.set(key, had + (d.args_delta || ""));
+          return false;
+        }
+        writing.delete(scope);
+        if (d.type === "tool_call_ready" || d.type === "tool_call_completed") {
+          const what = args.has(key) ? turnAsked(args.get(key)) : "";
+          args.delete(key);
+          if (what) put({ ...call, type: "tool_call_delta", args_delta: JSON.stringify({ command: what }) }, now);
+          const more = d.target ? { target: d.target } : {};
+          if (d.type === "tool_call_ready") put({ ...call, ...more }, now);
+          else {
+            const failed = toolCallOutcome(d.content, d.tool_call_name) !== "ok";
+            put({ ...call, ...more, content: failed ? "error:" : String(d.content || "").slice(0, TURN_RESULT), exit_code: d.exit_code, duration_ms: d.duration_ms }, now);
+          }
+        } else if (d.type === "tool_call_start") put(call, now);
+        else if (d.type === "turn_started") put({ ...who, turn_id: d.turn_id, data: { turn_id: d.data?.turn_id } }, now);
+        else put({ ...who, subagent_type: d.subagent_type, agent: d.agent, content: clipText(d.content, TURN_WORDS), status: d.status, error: d.error ? "error" : undefined }, now);
+        return true;
+      },
+      /** @param {number} now */
+      end(now) {
+        events.push({ time_ms: now, type: "turn/end", data: {} });
+      },
+    };
+    return trace;
+  }
+
+  /** Which turn a log is of. @param {any[]} log */
+  const turnIdOf = (log) => String(log.find((e) => e?.data?.turn_id && !turnScope(e.data))?.data.turn_id || "");
+
+  /** Both have a name, and not the same. @param {any[]} log @param {{id: string}} trace */
+  const ofOtherTurn = (log, trace) => Boolean(trace.id && turnIdOf(log)) && turnIdOf(log) !== trace.id;
+
+  /**
+   * Whether a log says that the turn of a trace is over. A turn without a name is
+   * known by the calls both of them have.
+   * @param {any[]} log @param {{id: string, events: any[]}} trace
+   */
+  function logEnds(log, trace) {
+    if (!log.some((e) => e?.type === "turn/end") || ofOtherTurn(log, trace)) return false;
+    return Boolean(trace.id && turnIdOf(log)) || joinTrace(log, trace.events).length < log.length + trace.events.length;
   }
 
   /**
-   * The picked finding on the picture: its units ringed, a circle drawn as the
-   * way round it. A unit folded away is shown by the folder that holds it.
-   * @param {any} ctx @param {any} s @param {number} inv
+   * A chat that is opened in the middle of a turn: its log says how it began, and
+   * the trace goes on from somewhere before the log's end. The longest end of the
+   * one that the other begins with is what both of them have.
+   * @param {any[]} log @param {any[]} live
    */
-  function drawGraphFinding(ctx, s, inv) {
-    const f = graphCheckPickedFinding();
-    if (!f) return;
-    const nodeOf = (id) => {
-      for (let at = id === "." ? "" : id; ; at = graphParentOf(at)) {
-        const node = s.byId.get(at);
-        if (node || !at) return node || null;
-      }
+  function joinTrace(log, live) {
+    const firm = (list) => {
+      const out = [];
+      list.forEach((e, i) => {
+        const d = e?.type === "agent/event" ? e.data : null;
+        if (d && /^(tool_call_(start|ready|completed)|child_(started|done))$/.test(d.type)) out.push({ i, said: d.type + "\0" + turnScope(d) + "\0" + turnCallId(d) });
+      });
+      return out;
     };
-    const ids = (f.units || []).length ? f.units : (f.places || []).map((p) => p.file);
-    ctx.save();
-    ctx.strokeStyle = graphCssVar("--error-fg", "#e8836b");
-    ctx.lineWidth = 2.4 * inv;
-    const way = (f.circle || []).map(nodeOf);
-    for (let i = 1; i < way.length; i++) {
-      const a = way[i - 1];
-      const b = way[i];
-      if (!a || !b || a === b) continue;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(((a.x + b.x) / 2) * 0.35, ((a.y + b.y) / 2) * 0.35, b.x, b.y);
-      ctx.stroke();
+    const [a, b] = [firm(log), firm(live)];
+    for (let n = Math.min(a.length, b.length); n > 0; n--) {
+      if (b.slice(0, n).every((x, i) => x.said === a[a.length - n + i].said)) return [...log, ...live.slice(b[n - 1].i + 1)];
     }
-    for (const node of new Set(ids.map(nodeOf))) {
-      if (!node) continue;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, node.r + 5 * inv, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
+    return [...log, ...live];
   }
-  // ---- the Graph view -------------------------------------------------------
-  //
-  // A tab of the panel beside the chat: the shape of the project, read
-  // from the code knowledge graph the core keeps (.orchestra/ckg.db, over
-  // index.graph). The workspace sits in the middle with the files that answer
-  // to no folder; every ring outwards is one more level of nesting, and a
-  // curve across the rings says symbols in one file call or use symbols in the
-  // other — its width how many. Beside the picture a readout of what the index
-  // holds (files, folders, symbols, tests, languages) and, for whatever is
-  // selected, its neighbours and — for a file — its functions with the first
-  // lines of each, read back with index.outline.
-  //
-  // Built at runtime and web-only: the editor has its own graph viewer.
 
-  const GRAPH_LEVEL = "file";
-  /** Past this many drawn nodes the picture folds a level of nesting away. */
-  const GRAPH_VISIBLE_CAP = 2600;
-  /** Only the heaviest relations are drawn; the rest are in the readout. */
-  const GRAPH_LINK_CAP = 600;
-  /** Rings never closer than this, nor further apart. */
-  const GRAPH_RING_MIN = 110;
-  const GRAPH_RING_MAX = 460;
+  // ---- the clock of the player --------------------------------------------------------------
+
+  /** A stretch in which nothing begins or ends is played no longer than this, and the whole than that. */
+  const PLAY_STEP = 1200;
+  const PLAY_WHOLE = 40000;
+
+  /**
+   * Playing time to the turn's time and back. shortened: some of it goes by faster
+   * than it did.
+   * @param {ReturnType<typeof turnTimeline>} tl
+   */
+  function playTrack(tl) {
+    const marks = new Set([0, tl.duration]);
+    for (const s of tl.steps) marks.add(s.t).add(s.t + s.d);
+    for (const a of tl.agents) marks.add(a.from);
+    const turn = [...marks].filter((x) => x <= tl.duration).sort((a, b) => a - b);
+    const play = [0];
+    for (let i = 1; i < turn.length; i++) play.push(play[i - 1] + Math.min(PLAY_STEP, turn[i] - turn[i - 1]));
+    const whole = play[play.length - 1];
+    const k = whole > PLAY_WHOLE ? PLAY_WHOLE / whole : 1;
+    for (let i = 0; i < play.length; i++) play[i] *= k;
+    const map = (from, to, x) => {
+      const last = from.length - 1;
+      if (!(x > 0)) return to[0];
+      if (x >= from[last]) return to[last];
+      let [lo, hi] = [0, last];
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (from[mid] <= x) lo = mid;
+        else hi = mid;
+      }
+      return to[lo] + ((x - from[lo]) / (from[hi] - from[lo])) * (to[hi] - to[lo]);
+    };
+    return {
+      length: whole * k,
+      shortened: tl.timed && whole * k < tl.duration - 1,
+      /** @param {number} p @returns {number} */
+      turnAt: (p) => map(play, turn, p),
+      /** @param {number} t @returns {number} */
+      playAt: (t) => map(turn, play, t),
+    };
+  }
+
+  // For the tests, as in 04-ui-kit.js.
+  globalThis.__orchMapTurn = { turnTimeline, turnTrace, joinTrace, playTrack };
+  // ---- the agent's turn on the map ----------------------------------------------------
+  //
+  // Where the agents of the chat on screen are and what they do there: rings and
+  // short words on the picture, one line of words under it, and the tab "Turn" with
+  // a lane for each agent and a player. A turn that runs is told by its events
+  // (turnTraces, 20-adapter-events.js), one that is over by the chat's log, which is
+  // read when the chat is opened and once when a turn ends (refreshTrajectory). How
+  // events become a turn is 74-map-line.js.
+  //
+  //   turn.draw()       say it all: the map was drawn anew, or is shown again
+  //   turn.heard()      the running turn went on
+  //   turn.has()        this chat has a turn; turn.running(): it goes on now
+  //   turn.drawTab(el)  the tab
+  //   turn.line         the line under the picture
+  //
+  // The person's pointer wins. Once they have opened, turned or moved something the
+  // map does not leave (st.held, 70-graph.js); a button leads back to the agent.
+
+  /**
+   * The log of the chat on screen, as it was read last, cut down to its last turn.
+   * after: the trace of the turn that had ended by then.
+   * @type {{key: string, recorded: boolean, events: any[], unreadable: number, error: string, after: any} | null}
+   */
+  let turnLog = null;
+  /** The chat that has something said in it already. */
+  let turnSaidIn = "";
+
+  /** The chat on screen, by the key its turn is kept under. */
+  const turnChat = () => {
+    const sessionId = (currentProjectId && peekProjectState(currentProjectId)?.sessionId) || "";
+    return sessionId ? turnKey(currentProjectId, sessionId) : "";
+  };
+
+  onRendererMessage((ev) => {
+    const m = ev.data || {};
+    if (m.type === "trajectory") {
+      // A late answer is about a chat that has been left.
+      const key = m.projectId ? turnKey(m.projectId, m.sessionId) : "";
+      if (!key || key !== turnChat()) return;
+      const all = Array.isArray(m.events) ? m.events : [];
+      const trace = turnTraces.get(key);
+      const events = all.slice(lastTurnAt(all));
+      // A turn this page has not begun ends unheard. One it has begun may have the
+      // name of a turn that stopped, whose end is in the log.
+      if (trace && !trace.ended && !trace.own && logEnds(events, trace)) trace.ended = true;
+      turnLog = { key, recorded: Boolean(m.recorded), events, unreadable: m.unreadable || 0, error: m.error || "", after: trace?.ended ? trace : null };
+    } else if (m.type === "history") {
+      turnSaidIn = (m.messages || []).some((x) => x.role === "assistant") ? turnKey(currentProjectId, m.sessionId) : "";
+    } else if (m.type !== "clearMessages" && m.type !== "turnStart" && m.type !== "turnComplete") return;
+    mapTurn?.changed();
+  });
+
+  /**
+   * Where everyone is at a moment: the last call each has begun, whether it still
+   * goes on, and the places of the map it has been to, the last first.
+   * @param {ReturnType<typeof turnTimeline>} tl @param {number} t @param {(path: string) => boolean} onMap
+   */
+  function turnAtMoment(tl, t, onMap) {
+    const last = new Map();
+    for (const s of tl.steps) {
+      if (s.t > t) break;
+      const one = last.get(s.agent) || { step: null, places: [] };
+      one.step = s;
+      if (s.path && s.path !== "." && onMap(s.path)) {
+        one.places = [s.path, ...one.places.filter((p, i) => i || p !== s.path)].slice(0, 4);
+      }
+      last.set(s.agent, one);
+    }
+    return tl.agents.filter((a) => a.from <= t).map((agent) => {
+      const { step = null, places = [] } = last.get(agent.id) || {};
+      const over = agent.to !== undefined && t >= agent.to;
+      return { agent, step, places, over, on: Boolean(step) && !over && (step.open || t < step.t + step.d) };
+    });
+  }
+
+  /**
+   * @param {{state: () => any, project: () => string, seen: (projectId: string) => boolean, go: (path: string, to?: any) => void,
+   *   view: () => any, turnTo: (path: string) => void, under: () => any, hint: () => void}} o
+   *   go: the person goes to a place; turnTo: the map turns to the page a place is on,
+   *   by itself; under: what createMapUnder gives; hint: the line of the map's own words
+   */
+  function createMapTurn(o) {
+    /** Between two drawings of a running turn, and between two pages turned by it. */
+    const EVERY = 120;
+    const PAGE_REST = 2000;
+    const CHIPS = 14;
+    /** Letters of a box on the map. */
+    const BOXED = 26;
+
+    const line = UI.el("div", "mt-line");
+    const root = UI.el("div", "mt");
+    const notes = UI.el("div", "mt-notes");
+    const staves = UI.el("div", "mt-staves");
+    const lanes = UI.el("div", "mt-lanes");
+    const over = UI.el("div", "mt-over");
+    const veil = UI.el("i", "mt-veil");
+    const needle = UI.el("i", "mt-needle");
+    const slider = UI.el("input", "mt-slider");
+    slider.type = "range";
+    slider.min = "0";
+    slider.step = "1";
+    over.append(veil, needle, slider);
+    staves.append(lanes, over);
+    const rest = UI.el("div", "mt-rest");
+    root.append(notes, staves, rest);
+
+    /** What is on the screen: whose turn, and the moment that is looked at; null is its end, or now. */
+    let key = "";
+    /** @type {any} */ let trace = null;
+    /** @type {number | null} */ let head = null;
+    let playing = false;
+    /** @type {any} */ let known = null;
+    let told = "";
+    let turnedAt = 0;
+
+    // ---- which turn ------------------------------------------------------------------
+
+    const read = () => (turnLog?.key === key ? turnLog : null);
+
+    /** The events to tell the turn from, and why there may be fewer than there were. */
+    function source() {
+      const log = read();
+      if (!trace) return log?.events || [];
+      const whole = !trace.events.length || trace.events[0].data?.type === "turn_started";
+      if (!trace.ended) {
+        if (whole || !log?.events.length || log.events.some((e) => e?.type === "turn/end") || ofOtherTurn(log.events, trace)) return trace.events;
+        // Joined again only when there is more of it.
+        if (known?.log !== log || known.n !== trace.events.length) known = { log, n: trace.events.length, events: joinTrace(log.events, trace.events) };
+        return known.events;
+      }
+      return log?.after === trace && log.events.length && !log.error ? log.events : trace.events;
+    }
+
+    /** @type {{events: any, n: number, tl: any, track: any}} */
+    let made = { events: null, n: 0, tl: turnTimeline([]), track: null };
+    function timeline() {
+      const events = source();
+      if (made.events !== events || made.n !== events.length) made = { events, n: events.length, tl: turnTimeline(events), track: null };
+      return made.tl;
+    }
+    const track = () => (made.track ||= playTrack(timeline()));
+
+    const has = () => Boolean(key) && (Boolean(trace?.events.length || (trace && !trace.ended)) || Boolean(read()?.events.length) || turnSaidIn === key);
+    const running = () => Boolean(trace) && !trace.ended && !timeline().ended;
+    /** How long it has gone on: a running one goes on between its events too. */
+    function lasts(tl) {
+      const first = made.events?.[0]?.time_ms;
+      return running() && tl.timed && first ? Math.max(tl.duration, Date.now() - first) : tl.duration;
+    }
+
+    // ---- in words -----------------------------------------------------------------------
+
+    /** @param {number} ms */
+    function clock(ms) {
+      const s = ms / 1000;
+      if (s < 60) return i18n("mt.sec", { n: s < 10 ? (Math.floor(s * 10) / 10).toLocaleString(currentUiLang(), { maximumFractionDigits: 1 }) : Math.floor(s) });
+      return i18n("mt.min", { m: Math.floor(s / 60), s: String(Math.floor(s % 60)).padStart(2, "0") });
+    }
+
+    /** Every agent by a name of its own. @returns {Map<string, string>} */
+    function names(tl) {
+      const out = new Map();
+      const n = new Map();
+      for (const a of tl.agents) {
+        const name = !a.id ? i18n(tl.agents.length > 1 ? "mt.main" : "mt.agent") : a.name && a.name !== a.type ? a.name : subagentRoleName(a.type);
+        n.set(name, (n.get(name) || 0) + 1);
+        out.set(a.id, n.get(name) > 1 ? name + " " + n.get(name) : name);
+      }
+      return out;
+    }
+
+    const onMap = (path) => {
+      const st = o.state();
+      if (!st.data || !path) return false;
+      const { dirs, files } = MapModel.treeOf(st.data.nodes);
+      return path === "." || dirs.has(path) || files.has(path);
+    };
+    const wordOf = (action) => i18n("mt.do." + action);
+
+    /** What a step is about: a path, a command, or the tool where there is neither. */
+    const subject = (s) => (s.action === "other" ? toolDisplayName(s.tool) : s.path ? (s.path === "." ? i18n("map.root") : s.path) : s.what);
+
+    /** One agent at a moment, as words. */
+    function sayOne(x, now) {
+      if (x.on) return { verb: wordOf(x.step.action), what: subject(x.step), lost: Boolean(x.step.path) && !onMap(x.step.path) };
+      if (x.over) return { verb: i18n(x.agent.ok === false ? "mt.failed" : "mt.done"), what: "", lost: false };
+      if (now && !x.agent.id && sessionIsAsking()) return { verb: i18n("mt.asks"), what: "", lost: false };
+      return { verb: i18n("mt.thinks"), what: "", lost: false };
+    }
+    const sessionIsAsking = () => Boolean(peekProjectState(currentProjectId)?.asks.some((a) => turnKey(currentProjectId, a.sessionId || peekProjectState(currentProjectId).sessionId) === key));
+
+    // ---- the moment that is shown ------------------------------------------------------------
+
+    /** The turn is on the map while it goes on, and while its tab is open. */
+    const shown = () => has() && (running() || (o.under().tab() === "turn" && source().length > 0)) && Boolean(o.state().data);
+
+    function moment() {
+      const tl = timeline();
+      const t = head === null ? Infinity : head;
+      return { tl, t, now: head === null && running(), who: turnAtMoment(tl, t, onMap) };
+    }
+
+    /** The one to look for: who works now, the last to have begun. */
+    function leading(who) {
+      const placed = who.filter((x) => x.places.length);
+      const on = placed.filter((x) => x.on);
+      return (on.length ? on : placed.filter((x) => !x.over).length ? placed.filter((x) => !x.over) : placed).sort((a, b) => b.step.t - a.step.t)[0] || null;
+    }
+
+    // ---- on the map ----------------------------------------------------------------------------
+
+    /** Folders that use what was edited: the edit may reach them. */
+    function reached(edited) {
+      const st = o.state();
+      const out = new Set();
+      if (!edited.size) return [];
+      const own = new Set([...edited].map((p) => MapModel.parentOf(p)));
+      for (const l of st.data.fileLinks) {
+        if (!edited.has(l.target) || edited.has(l.source)) continue;
+        const dir = MapModel.parentOf(l.source);
+        if (dir && !own.has(dir)) out.add(dir);
+      }
+      return [...out].sort();
+    }
+
+    /** What the turn has done by a moment. */
+    function deeds(tl, t) {
+      const edited = new Set();
+      const seen = new Set();
+      for (const s of tl.steps) {
+        if (s.t > t) break;
+        if (!s.path || s.path === ".") continue;
+        if (["edit", "create", "delete"].includes(s.action)) s.ok !== false && edited.add(s.path);
+        else if (s.action === "read" && s.ok !== false) seen.add(s.path);
+      }
+      return { edited, seen: [...seen].filter((p) => !edited.has(p)) };
+    }
+
+    /**
+     * The one to be led to from where the person has taken the map. A folder drawn
+     * beside the open one is not in sight, and any agent will do: else the button
+     * would come and go with every step.
+     */
+    function outOfSight(who) {
+      const { at } = o.state();
+      const live = who.filter((x) => !x.over);
+      const here = (path) => (!at || at === "." || MapModel.within(path, at)) && o.view().sees(path);
+      return leading((live.length ? live : who).filter((x) => x.places.length && !here(x.places[0])));
+    }
+
+    let marked = false;
+    function drawMap() {
+      const view = o.view();
+      if (!shown()) {
+        if (marked) {
+          view.marks({ seen: [], read: [], near: [], edit: [] });
+          view.crew([]);
+        }
+        marked = false;
+        return;
+      }
+      marked = true;
+      const { tl, t, now, who } = moment();
+      const { edited, seen } = deeds(tl, t);
+      view.marks({
+        seen,
+        read: who.filter((x) => x.on && x.step.action === "read").map((x) => x.step.path).filter(Boolean),
+        near: reached(edited).filter((d) => ![...edited].some((p) => MapModel.within(p, d))),
+        edit: [...edited],
+      });
+      const called = names(tl);
+      view.crew(who.filter((x) => x.places.length).map((x) => {
+        const { verb, what } = sayOne(x, now);
+        // A command works on no place. Any other step that is not here is at one
+        // the map has not, or has not said yet where: here is only who.
+        const here = !x.step || ["run", "other"].includes(x.step.action) || x.step.path === x.places[0];
+        const failed = here && x.step && !x.on && !x.over && x.step.ok === false;
+        const kind = x.over ? "past" : failed ? "bad" : here && x.on && ["edit", "create", "delete"].includes(x.step.action) ? "edit" : "";
+        const said = here || !x.on;
+        return {
+          id: x.agent.id || "main", path: x.places[0], trail: x.places.slice(1), kind,
+          who: called.get(x.agent.id) + (said ? " · " + (failed ? i18n("mt.step_failed") : verb) : ""),
+          what: !said ? "" : clipText(x.on && x.step.path ? MapModel.lastOf(x.step.path) : what, BOXED),
+        };
+      }).sort((a, b) => Number(a.kind === "past") - Number(b.kind === "past")));
+    }
+
+    /** Whose place is on another page of the whole map takes the map there, while nobody holds it. */
+    function follow() {
+      const st = o.state();
+      if (st.held || st.at || !shown() || !(running() || playing)) return;
+      const { who } = moment();
+      const lead = leading(who);
+      const others = who.filter((x) => x.on && x.places.length);
+      if (!lead || o.view().locate(lead.places[0]) || others.some((x) => o.view().locate(x.places[0]))) return;
+      if (Date.now() - turnedAt < PAGE_REST) return;
+      turnedAt = Date.now();
+      o.turnTo(lead.places[0]);
+    }
+
+    /** The button: to the agent, wherever the map is and whatever moment is looked at. */
+    function toAgent() {
+      if (running()) {
+        head = null;
+        halt();
+      }
+      const { who } = moment();
+      const lead = (o.state().held && outOfSight(who)) || leading(who);
+      o.state().held = false;
+      if (lead) o.turnTo(lead.places[0]);
+      o.view().home();
+      draw();
+    }
+
+    // ---- the line under the map ---------------------------------------------------------------------
+
+    function drawLine() {
+      const on = shown();
+      line.hidden = !on;
+      if (!on) return UI.draw(line, []);
+      const { tl, t, now, who } = moment();
+      const called = names(tl);
+      const live = who.filter((x) => !x.over);
+      const some = who.length > 1;
+      const parts = [];
+      if (head === null && !now) parts.push({ text: i18n(tl.ended ? "mt.over" : "mt.cut") });
+      else {
+        // Those who work first; the rest may be cut.
+        for (const x of [...live].sort((a, b) => Number(b.on) - Number(a.on))) {
+          const { verb, what, lost } = sayOne(x, now);
+          parts.push({ who: some ? called.get(x.agent.id) : "", text: verb, what, lost });
+        }
+      }
+      const lead = leading(who);
+      const away = o.state().held ? Boolean(outOfSight(who)) : Boolean(lead) && !o.view().sees(lead.places[0]);
+      const back = head !== null && running();
+      const text = parts.map((p) => [p.who && p.who + ":", p.text, p.what, p.lost && "(" + i18n("mt.not_on_map") + ")"].filter(Boolean).join(" ")).join(" · ");
+      UI.draw(line, [
+        tl.steps.length > 0 && {
+          tag: "button", cls: "map-icon mt-play", key: "play", icon: playing ? "pause" : "play", on: () => play(!playing),
+          attrs: { "aria-label": i18n(playing ? "mt.pause" : "mt.play"), title: i18n(playing ? "mt.pause" : "mt.play") },
+        },
+        now && { tag: "i", cls: "mt-live", key: "live", attrs: { "aria-hidden": "true" } },
+        {
+          tag: "p", cls: "mt-words", key: "words", attrs: { title: text },
+          kids: [
+            now && { tag: "span", key: "now", text: i18n("mt.now") + " " },
+            ...parts.flatMap((p, i) => [
+              i > 0 && { tag: "span", key: "dot" + i, text: " · " },
+              { tag: "span", key: "who" + i, cls: "mt-who", text: p.who ? p.who + " " : "" },
+              { tag: "span", key: "verb" + i, text: p.text + (p.what ? " " : "") },
+              p.what && { tag: "code", key: "what" + i, text: p.what },
+              p.lost && { tag: "span", key: "lost" + i, text: " (" + i18n("mt.not_on_map") + ")" },
+            ]),
+          ],
+        },
+        (away || back) && { tag: "button", cls: "mt-back", key: "back", text: i18n(back ? "mt.to_now" : "mt.to_agent"), on: toAgent },
+        tl.timed && { tag: "span", cls: "mt-time", key: "time", text: head === null ? clock(lasts(tl)) : i18n("mt.of", { t: clock(t), all: clock(lasts(tl)) }) },
+      ]);
+    }
+
+    // ---- the tab ----------------------------------------------------------------------------------------
+
+    /** Why there is less to see than one would expect. */
+    function sayNotes(tl) {
+      const log = read();
+      const out = [];
+      const mine = Boolean(trace?.events.length);
+      const say = (k, args) => out.push({ tag: "p", cls: "mu-note", key: k, text: i18n(k, args) });
+      if (!log && !mine) say("mt.reading");
+      else if (log?.error) say(mine ? "mt.log_failed_seen" : "mt.log_failed", { detail: log.error });
+      else if (log && !log.recorded) say(mine ? "mt.unrecorded_seen" : "mt.unrecorded");
+      else if (log && !log.events.length && !mine) say("mt.empty");
+      if (log?.unreadable) say("mt.unreadable", { n: log.unreadable });
+      if (tl.steps.length) {
+        if (!tl.placed) say("mt.no_places");
+        if (!tl.timed) say("mt.no_times");
+      } else if ((mine || log?.events.length) && !running()) say("mt.only_said");
+      if (!running() && !tl.ended && (mine || log?.events.length)) say("mt.broken_off");
+      if (playing && track().shortened) say("mt.shortened");
+      return out;
+    }
+
+    /** How a step is drawn: its colour and its height are its kind, and the legend has the word. */
+    const LOOKS = { think: 4, read: 8, run: 12, edit: 16, bad: 20 };
+    const lookOf = (s) => (s.ok === false ? "bad" : ["edit", "create", "delete"].includes(s.action) ? "edit" : s.action === "run" ? "run" : "read");
+
+    /** @param {any} tl */
+    function drawLanes(tl) {
+      const whole = lasts(tl) || 1;
+      const called = names(tl);
+      const kinds = new Set();
+      const bars = new Map(tl.agents.map((a) => [a.id, {}]));
+      const put = (agent, look, t, d) => {
+        kinds.add(look);
+        const h = LOOKS[look];
+        const x = (1000 * t) / whole;
+        const w = Math.max(2.5, (1000 * d) / whole);
+        const at = (bars.get(agent)[look] ||= []);
+        at.push("M" + x.toFixed(1) + " " + (13 - h / 2) + "h" + w.toFixed(1) + "v" + h + "h-" + w.toFixed(1) + "z");
+      };
+      for (const w of tl.waits) put(w.agent, "think", w.t, w.open ? whole - w.t : w.d);
+      for (const s of tl.steps) put(s.agent, lookOf(s), s.t, s.open ? whole - s.t : s.d);
+      UI.draw(lanes, tl.agents.map((a) => ({
+        cls: "mt-lane", key: "a " + a.id, kids: [
+          {
+            tag: "button", cls: "mt-name mu-cut", key: "name", text: called.get(a.id), on: () => toPlaceOf(a.id),
+            attrs: { "data-row": true, "data-agent": a.id || "main", title: [called.get(a.id), a.goal].filter(Boolean).join(" · ") },
+          },
+          {
+            tag: "svg", svg: true, cls: "mt-track", key: "track", attrs: { viewBox: "0 0 1000 26", preserveAspectRatio: "none", "aria-hidden": "true" },
+            kids: [
+              { tag: "path", svg: true, key: "way", cls: "mt-way", attrs: { d: "M0 13H1000" } },
+              ...Object.keys(LOOKS).map((look) => bars.get(a.id)[look] && { tag: "path", svg: true, key: look, cls: "mt-bar mt-is-" + look, attrs: { d: bars.get(a.id)[look].join("") } }),
+            ],
+          },
+        ],
+      })));
+      return kinds;
+    }
+
+    function drawHead(tl) {
+      const whole = lasts(tl) || 1;
+      const t = head === null ? whole : Math.min(head, whole);
+      for (const n of [veil, needle]) n.style.setProperty("left", ((100 * t) / whole).toFixed(2) + "%");
+      veil.hidden = head === null;
+      slider.max = String(Math.ceil(whole));
+      if (Math.abs(Number(slider.value) - t) >= 1) slider.value = String(Math.round(t));
+      const text = (tl.timed ? i18n("mt.of", { t: clock(t), all: clock(whole) }) + ". " : "") + momentWords(tl);
+      slider.setAttribute("aria-label", i18n("mt.slider"));
+      slider.setAttribute("aria-valuetext", text);
+    }
+
+    function momentWords(tl) {
+      const called = names(tl);
+      const { who, now } = moment();
+      return who.filter((x) => !x.over).map((x) => {
+        const said = sayOne(x, now);
+        return [called.get(x.agent.id) + ":", said.verb, said.what].filter(Boolean).join(" ");
+      }).join(", ") || i18n("mt.over");
+    }
+
+    function drawRest(tl, kinds) {
+      const t = head === null ? Infinity : head;
+      const { edited, seen } = deeds(tl, t);
+      const drawnMarks = shown() ? o.view().turnMarks() : [];
+      const chip = (path, icon) => {
+        const there = onMap(path);
+        const name = MapModel.lastOf(path) || path;
+        return {
+          tag: there ? "button" : "span", cls: "mt-chip", key: path, on: there ? () => o.go(path) : undefined,
+          attrs: { title: path + (there ? "" : " · " + i18n("mt.not_on_map")) },
+          kids: [{ tag: "span", cls: "mu-i", icon }, { tag: "code", text: name }],
+        };
+      };
+      const block = (k, list, icon) => list.length > 0 && {
+        cls: "mt-block", key: k, kids: [
+          { tag: "h3", cls: "mu-title", kids: [{ tag: "span", text: i18n(k) }, { tag: "small", text: String(list.length) }] },
+          { cls: "mt-chips", kids: [...list.slice(0, CHIPS).map((p) => chip(p, icon)), list.length > CHIPS && { tag: "small", key: "\0more", text: i18n("map.more", { n: list.length - CHIPS }) }] },
+        ],
+      };
+      UI.draw(rest, [
+        kinds.size > 0 && { tag: "p", cls: "mt-legend", kids: Object.keys(LOOKS).filter((k) => kinds.has(k)).map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-is-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("mt.look." + k) }] })) },
+        drawnMarks.length > 0 && {
+          tag: "p", cls: "mt-legend mt-on-map", key: "on map", kids: [
+            { tag: "span", key: "\0", text: i18n("mt.on_map") },
+            ...drawnMarks.map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-dot mt-on-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("map.mark." + k) }] })),
+          ],
+        },
+        block("mt.edited", [...edited], "read"),
+        block("mt.reaches", reached(edited), "folder"),
+        block("mt.read", seen, "read"),
+      ]);
+    }
+
+    /** @param {boolean} [light] only the moment has changed */
+    function drawTab(light) {
+      const tl = timeline();
+      UI.draw(notes, sayNotes(tl));
+      const some = tl.steps.length + tl.waits.length > 0;
+      staves.hidden = !some;
+      rest.hidden = !some;
+      if (!some) return;
+      if (!light || !lookedAt) lookedAt = drawLanes(tl);
+      drawHead(tl);
+      drawRest(tl, lookedAt);
+    }
+    /** @type {Set<string> | null} */
+    let lookedAt = null;
+
+    // ---- the player ------------------------------------------------------------------------------------------
+
+    const still = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /** Steps by the moment they begin at, one of each. */
+    const starts = (tl, agent) => [...new Set(tl.steps.filter((s) => agent === undefined || s.agent === agent).map((s) => s.t))];
+
+    /** @param {number} t */
+    function seek(t, by = "") {
+      const tl = timeline();
+      const whole = lasts(tl);
+      if (by !== "play") halt();
+      // At its end a turn that runs is looked at as it is now.
+      head = t >= whole ? null : Math.max(0, t);
+      moved();
+    }
+
+    /** To the step before or after, of one agent or of all. */
+    function step(by, agent) {
+      const tl = timeline();
+      const list = starts(tl, agent);
+      const at = head === null ? Infinity : head;
+      const before = list.filter((x) => x < at - 0.5).length;
+      const same = list.some((x) => Math.abs(x - at) <= 0.5);
+      const i = by > 0 ? before + (same ? 1 : 0) + by - 1 : before + by;
+      seek(i >= list.length ? Infinity : list[Math.max(0, i)] ?? 0);
+    }
+
+    let frame = 0;
+    /** @type {any} */ let later = 0;
+    function halt() {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+      playing = false;
+    }
+    /** @param {boolean} go */
+    function play(go) {
+      halt();
+      playing = go && timeline().steps.length > 0;
+      if (!playing) return moved();
+      if (head === null || head >= timeline().duration) head = 0;
+      let p = track().playAt(head);
+      if (still()) {
+        // No gliding: from one step to the next, each when its time has come.
+        const next = () => {
+          if (!goesOn()) return;
+          const to = starts(timeline()).find((x) => x > (head || 0) + 0.5);
+          const q = to === undefined ? track().length : track().playAt(to);
+          later = setTimeout(() => {
+            if (!goesOn()) return;
+            p = q;
+            arrive(to === undefined ? Infinity : to);
+            next();
+          }, Math.max(60, q - p));
+        };
+        moved();
+        return next();
+      }
+      let last = 0;
+      const run = (now) => {
+        if (!goesOn()) return;
+        // A turn that runs has grown since: the track is of what there is now.
+        p = Math.max(p, track().playAt(head || 0)) + (last ? Math.min(100, now - last) : 0);
+        last = now;
+        arrive(p >= track().length ? Infinity : track().turnAt(p));
+        if (playing) frame = requestAnimationFrame(run);
+      };
+      moved();
+      frame = requestAnimationFrame(run);
+    }
+    /** Nobody looks: it waits where it is. */
+    function goesOn() {
+      if (playing && !(key && key === turnChat() && o.seen(currentProjectId))) playing = false;
+      return playing;
+    }
+    function arrive(t) {
+      if (t === Infinity) playing = false;
+      seek(t, "play");
+    }
+
+    /** Another moment of the same turn: the map only when somebody has done something since. */
+    function moved() {
+      const { tl, who } = moment();
+      const said = [head === null, playing, tl.steps.length, ...who.map((x) => [x.agent.id, x.step?.t, x.on, x.over].join())].join(" ");
+      const same = said === told && tl === drawnOf;
+      if (!same) {
+        drawMap();
+        follow();
+      }
+      // After the map: the legend says what is on it.
+      if (o.under().tab() === "turn") {
+        if (same) drawHead(tl);
+        else drawTab(tl === drawnOf);
+      }
+      [told, drawnOf] = [said, tl];
+      drawLine();
+      o.hint();
+      clearTimeout(second);
+      // The clock goes on between the events.
+      if (running() && !playing) second = setTimeout(draw, 1000);
+    }
+    /** @type {any} */ let drawnOf = null;
+
+    slider.addEventListener("input", () => seek(Number(slider.value)));
+    slider.addEventListener("keydown", (ev) => {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[ev.key];
+      if (by) step(by);
+      else if (ev.key === "Home") seek(0);
+      else if (ev.key === "End") seek(Infinity);
+      else if (ev.key === " " || ev.key === "Enter") play(!playing);
+      else return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    lanes.addEventListener("keydown", (ev) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+      const name = ev.target?.closest?.(".mt-name");
+      if (!by || !name || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      step(by, name.dataset.agent === "main" ? "" : name.dataset.agent);
+    });
+
+    /** The agent's own place at the moment that is shown. */
+    function toPlaceOf(id) {
+      const x = moment().who.find((w) => w.agent.id === id);
+      const path = x?.places[0];
+      if (path) o.go(path);
+    }
+
+    // ---- when to draw ---------------------------------------------------------------------------------------------
+
+    /** @type {any} */ let waiting = 0;
+    /** @type {any} */ let second = 0;
+    let stripOf = "";
+
+    /** Another chat, another turn: nothing of the former stays. */
+    function settle() {
+      const now = turnChat();
+      const next = (now && turnTraces.get(now)) || null;
+      if (now !== key || (next !== trace && next && !next.ended)) {
+        head = null;
+        halt();
+      }
+      key = now;
+      trace = next;
+    }
+
+    function draw() {
+      if (!o.seen(currentProjectId) || !o.state().data) return;
+      settle();
+      const strip = [has(), running()].join();
+      if (strip !== stripOf) {
+        stripOf = strip;
+        // The tab comes, goes or is alive: the strip of tabs says so.
+        o.under().draw();
+      }
+      told = "";
+      drawnOf = null;
+      moved();
+    }
+
+    return {
+      line, has, running, draw,
+      shown: () => o.seen(currentProjectId) && shown(),
+      heard() {
+        if (waiting || !o.seen(currentProjectId)) return;
+        waiting = setTimeout(() => {
+          waiting = 0;
+          draw();
+        }, EVERY);
+      },
+      changed() {
+        settle();
+        draw();
+      },
+      /** The picture was drawn anew, by whoever. */
+      mapDrawn() {
+        if (!o.state().data) return;
+        settle();
+        drawMap();
+        if (o.under().tab() === "turn" && lookedAt && !rest.hidden) drawRest(timeline(), lookedAt);
+        drawLine();
+      },
+      /** @param {any} host */
+      drawTab(host) {
+        if (root.parentNode !== host) host.append(root);
+        settle();
+        drawTab();
+      },
+    };
+  }
+
+  // For the tests, as in 04-ui-kit.js.
+  globalThis.__orchTurnChat = turnChat;
+  // ---- the project's state, under the map ----------------------------------------
+  //
+  // The core checks the project (project.check) and gives the marks, the counts
+  // and the findings; this file asks for that and says it: the tabs "State" and
+  // "Problems" of 73-map-under.js. Nothing here computes a mark, and what was not
+  // checked never looks good. No model is asked by itself.
+  //
+  // Asked after the map has been read: once for a project, then when its files
+  // have changed, with a rest between two checks. The last answer stays on the
+  // screen meanwhile.
+
+  /**
+   * One project's check, and what is open in it.
+   * stale: files have changed since; owed: a check is due for another reason, a
+   * decision that was saved or a check that did not finish.
+   * @typedef {{busy: boolean, again: boolean, done: boolean, stale: boolean, owed: boolean, at: number, timer: any, error: string,
+   *   result: any, category: string, picked: string, accepting: string, refused: {id: string, text: string} | null, last: Promise<void> | null, shown: number, accepted: boolean, more: boolean}} CheckState
+   */
+
+  /**
+   * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
+   *   redraw: () => void, go: (path: string, to?: {line?: number}) => void, tab: (id: string) => void, further: (press: () => void) => void}} o
+   */
+  function createMapCheck(o) {
+    /** Between two checks nobody asked for. */
+    const REST = 30000;
+    const PAGE = 20;
+    /** Letters of a name, and places of one finding, in a message to the model. */
+    const QUOTED = 300;
+    const PLACES = 30;
+    /** The three questions, and what answers each. What the core adds later stands apart. */
+    const QUESTIONS = [
+      ["works", ["build", "tests", "security"]],
+      ["change", ["arch", "clean", "fragile"]],
+      ["order", ["deps", "docs"]],
+    ];
+    /** A finding names its criterion, a mark its category. */
+    const CATEGORY = { logic: "clean", clones: "clean" };
+
+    /** @returns {CheckState} */
+    const of = (st = o.state()) =>
+      (st.check ||= {
+        busy: false, again: false, done: false, stale: false, owed: false, at: 0, timer: 0, error: "", result: null,
+        category: "", picked: "", accepting: "", refused: null, last: null, shown: PAGE, accepted: false, more: false,
+      });
+    const reportOf = (c) => c.result?.report || null;
+
+    // ---- asking ------------------------------------------------------------------------
+
+    /** What the last check found, asked for at once: the index may take long to read. */
+    function last() {
+      const c = of();
+      const projectId = o.project();
+      const conn = o.conn(projectId);
+      if (c.last || c.result || !conn) return c.last;
+      return (c.last = conn.send("project.check", { last: true }).then(
+        (r) => {
+          if (!r?.report || c.result) return;
+          c.result = r;
+          if (projectId === o.project()) o.redraw();
+        },
+        () => { c.last = null; }, // the check itself says what is wrong
+      ));
+    }
+
+    /** The map has been read; `changed`: and it is not what it was. */
+    function due(changed) {
+      const projectId = o.project();
+      const c = of();
+      if (changed) c.stale = true;
+      if (c.busy) return; // what changed meanwhile is seen to at its end
+      if (!c.done && !c.at) return void run();
+      if (!c.stale && !c.owed) return;
+      const wait = c.at + REST - Date.now();
+      if (wait <= 0) return void run();
+      o.redraw(); // it says that it is old
+      if (c.timer) return;
+      c.timer = setTimeout(() => {
+        c.timer = 0;
+        // Out of sight it waits for the map to be shown, which asks again.
+        if ((c.stale || c.owed) && o.seen(projectId)) void run();
+      }, wait);
+    }
+
+    async function run() {
+      const st = o.state();
+      const c = of(st);
+      const projectId = o.project();
+      const conn = o.conn(projectId);
+      if (!conn) return;
+      if (c.busy) {
+        c.again = true;
+        return;
+      }
+      const say = () => projectId === o.project() && o.redraw();
+      const old = c.stale;
+      c.busy = true;
+      c.error = "";
+      say();
+      try {
+        if (!c.result) await last();
+        do {
+          c.again = c.stale = c.owed = false;
+          c.result = (await conn.send("project.check", {})) || {};
+          c.done = true;
+        } while (c.again);
+      } catch (err) {
+        c.error = reasonOf(err);
+        c.again = false;
+        c.stale ||= old;
+        c.owed = true; // after a rest like any other
+      }
+      c.busy = false;
+      c.at = Date.now();
+      if (!(reportOf(c)?.findings || []).some((f) => f.id === c.picked)) c.picked = "";
+      if (projectId !== o.project()) return;
+      o.redraw();
+      // Edited while it was being checked.
+      if (c.done && c.stale && !c.error) due(false);
+    }
+
+    /** @param {string} id @param {string} reason */
+    async function accept(id, reason) {
+      const c = of();
+      const projectId = o.project();
+      const conn = o.conn(projectId);
+      if (!conn) return;
+      try {
+        await conn.send("project.accept", { id, reason });
+      } catch (err) {
+        c.refused = { id, text: reasonOf(err) };
+        if (projectId === o.project()) o.redraw();
+        return;
+      }
+      // Another one's form may be open by now.
+      if (c.accepting === id) c.accepting = "";
+      if (c.refused?.id === id) c.refused = null;
+      c.owed = true;
+      if (projectId !== o.project()) return;
+      // A check under way would keep the form open.
+      leave(id);
+      void run();
+    }
+
+    // ---- what was found -------------------------------------------------------------------
+
+    const accepted = (f) => f.status === "accepted";
+    const categoryOf = (f) => CATEGORY[f.criterion] || f.criterion || "";
+    const rootAs = (id) => (id === "" ? "." : id);
+    /** What of the project a finding is about, the root's folder being ".". */
+    const unitsOf = (f) => ((f.units || []).length ? f.units.map(rootAs) : (f.places || []).map((p) => p.file));
+    const placesOf = (f) => [...unitsOf(f), ...(f.places || []).map((p) => p.file), ...(f.cut || []).map((d) => d.at?.file)].filter(Boolean);
+    const inPlace = (path, at) => (!at ? true : at === "." ? !path.includes("/") && (path === "." || MapModel.treeOf(o.state().data.nodes).files.has(path)) : MapModel.within(path, at));
+
+    /** The findings of a place and all below it, those that were meant left out. */
+    const found = (at, meant = false) =>
+      (reportOf(of())?.findings || []).filter((f) => accepted(f) === meant && (!at || placesOf(f).some((p) => inPlace(p, at))));
+
+    /** How many problems a place has; null while nothing was checked. */
+    const count = (at) => (reportOf(of()) ? found(at).length : null);
+
+    /** What is to be seen on the map: a finding that is open, or all of a category. */
+    function marks() {
+      const c = of();
+      const picked = c.picked && found("").find((f) => f.id === c.picked);
+      if (picked) {
+        const way = (picked.circle || []).map(rootAs);
+        return { paths: way.length ? way : unitsOf(picked), way: way.length > 0 };
+      }
+      if (!c.category) return { paths: [], way: false };
+      return { paths: [...new Set(found("").filter((f) => categoryOf(f) === c.category).flatMap(unitsOf))], way: false };
+    }
+
+    /** The heavy function that is this symbol of this file. */
+    const heavy = (path, sym) =>
+      found("").find((f) => f.kind === "heavy_func" && (f.places || []).some((p) => p.file === path && p.line >= sym.line_start && p.line <= sym.line_end && (p.line === sym.line_start || f.subject === sym.name)));
+
+    // ---- in words ----------------------------------------------------------------------------
+
+    /** A word of ours, or the core's own where there is none. */
+    const wordOr = (key, own) => {
+      const said = i18n(key);
+      return said === key ? own : said;
+    };
+    const nameOf = (category) => wordOr("mu.cat." + category, category);
+    const mark = (x) => Number(x).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const num = (n) => Number(n || 0).toLocaleString(currentUiLang());
+    const many = (key, n) => i18nCount(key, n).replace(String(n), num(n));
+    const at = (p) => (p?.file ? p.file + (p.line ? ":" + p.line : "") : "");
+
+    /** A finding on two lines: what, and what is wrong with it. */
+    function sayFinding(f) {
+      switch (f.kind) {
+        case "cycle":
+          return [i18n("mu.find.cycle", { n: (f.units || []).length }), (f.circle || []).map((id) => (rootAs(id) === "." ? i18n("map.root") : MapModel.lastOf(id))).join(" → ")];
+        case "layer_break":
+          return [i18n("mu.find.layer_break"), f.subject];
+        case "hub":
+          return [f.subject || i18n("map.root"), i18n("mu.find.hub", { in: f.in || 0, out: f.out || 0 })];
+        case "heavy_func":
+          return [f.subject, i18n("mu.find.heavy", { lines: i18nCount("mu.lines", f.lines || 0), n: f.complexity || 0 })];
+      }
+      return [f.subject || f.id, [f.kind, at((f.places || [])[0])].filter(Boolean).join(" · ")];
+    }
+
+    /**
+     * A name or a path of the project in a message to the model. It is somebody's
+     * data and must not read as a part of the request: one line, in backticks it
+     * cannot close, and no longer than a path may be.
+     */
+    function quote(text) {
+      let said = String(text ?? "").replace(/[\u0000-\u0020\u007f-\u00a0\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u00ad\u180e\ufe00-\ufe0f\u{e0000}-\u{e0fff}]+/gu, " ").trim();
+      const letters = Array.from(said);
+      if (letters.length > QUOTED) said = letters.slice(0, QUOTED / 2).join("") + "…" + letters.slice(-QUOTED / 2).join("");
+      const longest = Math.max(0, ...(said.match(/`+/g) || []).map((x) => x.length));
+      const fence = "`".repeat(longest + 1);
+      const room = /^`|`$/.test(said) ? " " : "";
+      return fence + room + (said || " ") + room + fence;
+    }
+
+    /** The same for the message to the model: all of it, with the paths and the lines. */
+    function tellFinding(f) {
+      const v = { name: quote(f.subject || "."), n: (f.units || []).length, in: f.in || 0, out: f.out || 0, lines: f.lines || 0, complexity: f.complexity || 0 };
+      const out = [wordOr("graph.check.kind." + f.kind, "") ? i18n("graph.check.kind." + f.kind, v) : v.name];
+      if ((f.circle || []).length) out.push(f.circle.slice(0, PLACES).map((id) => quote(rootAs(id))).join(" → ") + (f.circle.length > PLACES ? " → …" : ""));
+      for (const d of (f.cut || []).slice(0, PLACES)) out.push(i18n("graph.check.cut", { from: quote(rootAs(d.from)), to: quote(rootAs(d.to)), at: quote(at(d.at)) }));
+      for (const p of (f.places || []).slice(0, PLACES)) out.push(quote(at(p) + (f.lines && p.line ? "-" + (p.line + f.lines - 1) : "")));
+      return out;
+    }
+
+    /** Into the message field, after what is there; the person sends it. */
+    function ask(f, key) {
+      const [what, ...where] = tellFinding(f);
+      toRenderer({ type: "restoreDraft", text: [i18n(key, { what }), ...where].join("\n") });
+      panel.showChat();
+      document.getElementById("input").focus();
+    }
+
+    /** Why a mark is what it is, from the core's own counts, and what would raise it. */
+    function explain(c, report) {
+      const n = c.counts || {};
+      const own = ["build", "tests", "security", "arch", "clean", "fragile", "deps", "docs"].includes(c.name);
+      if (c.state === "unchecked") return [own ? i18n("mu.why_not." + c.name) : i18n("mu.why_not.other")];
+      const out = [];
+      const said = (key, k) => n[k] > 0 && out.push(i18n(key, { n: n[k], of: n.packages || 0 }));
+      const known = {
+        arch: { cycles: "mu.why.cycles", layer_breaks: "mu.why.layer_breaks", hubs: "mu.why.hubs" },
+        clean: { heavy: "mu.why.heavy", clones: "mu.why.clones" },
+        tests: { without_tests: "mu.why.without_tests" },
+        docs: { without_docs: "mu.why.without_docs" },
+      }[c.name] || {};
+      for (const k of Object.keys(known)) said(known[k], k);
+      const wrong = out.length > 0;
+      // Counts of a later core, by their own names.
+      for (const k of Object.keys(n)) if (!known[k] && k !== "packages") out.push(k + ": " + n[k]);
+      if (!out.length) out.push(i18n("mu.why.nothing"));
+      if (wrong) out.push(i18n("mu.raise." + c.name));
+      if (wrong && (c.name === "tests" || c.name === "docs")) out.push(i18n("mu.why.unnamed"));
+      if (c.partial) {
+        const langs = Object.keys(report.unread || {}).sort().join(", ");
+        out.push(c.name === "arch" && langs ? i18n("graph.check.unread", { langs }) : own ? i18n("mu.part." + c.name) : i18n("mu.part.other"));
+      }
+      return out;
+    }
+
+    /** The sum has one word; hints are told apart only where there are both. */
+    const sumOf = (problems, hints) =>
+      i18nCount("mu.problems", problems + hints) + (problems && hints ? i18n("mu.of_them", { hints: i18nCount("mu.hints", hints) }) : "");
+
+    /** What stands beside a mark. */
+    function verdict(c) {
+      if (c.state === "unchecked") return i18n("graph.check.state.unchecked");
+      const out = [];
+      if (c.partial) out.push(i18n("mu.partial"));
+      if (c.problems || c.hints) out.push(sumOf(c.problems || 0, c.hints || 0));
+      for (const k of ["without_tests", "without_docs"]) if (c.counts?.[k]) out.push(i18n("mu.short." + k, { n: c.counts[k] }));
+      if (!out.length) out.push(i18n(c.state === "good" ? "mu.clean" : "graph.check.state." + c.state));
+      if (c.new) out.push(i18n("graph.check.new_n", { n: c.new }));
+      return out.join(" · ");
+    }
+
+    // ---- "State" ---------------------------------------------------------------------------------
+
+    const button = (cls, key, on, more = {}) => ({ tag: "button", cls, key, text: i18n(key), on, ...more });
+    const title = (key, more) => ({ tag: "h3", cls: "mu-title", key, kids: [{ tag: "span", text: i18n(key) }, more !== undefined && { tag: "small", text: more }] });
+    const fact = (label, value) => ({ cls: "mu-fact", key: label, kids: [{ tag: "span", text: label }, { tag: "b", text: String(value) }] });
+
+    /** Whether it is being checked, is old or has failed; the button to check anew. */
+    function status(c) {
+      const report = reportOf(c);
+      const said = [];
+      const when = new Date(report?.at || "");
+      if (c.busy) said.push(i18n("mu.checking"));
+      else if (c.stale && report && !c.error) said.push(i18n("mu.stale"));
+      else if (c.owed && report && !c.error) said.push(i18n("mu.decided"));
+      if (report && !Number.isNaN(when.getTime())) said.push(i18n(c.busy || c.stale || c.owed || !c.done ? "mu.last_at" : "graph.check.at", { time: when.toLocaleString(currentUiLang(), { dateStyle: "short", timeStyle: "short" }) }));
+      if (!said.length && !c.error && c.result && !c.result.available) said.push(i18n("graph.check.no_graph"));
+      return [
+        c.error && { cls: "mu-error", attrs: { role: "alert" }, text: i18n("graph.check.failed", { detail: c.error }) },
+        (said.length || !c.busy) && {
+          cls: "mu-status", kids: [
+            { tag: "span", attrs: { role: "status" }, text: said.join(". ") },
+            !c.busy && button("mu-link", "graph.check.again", () => void run()),
+          ],
+        },
+      ];
+    }
+
+    const SPAN = 360;
+    function ring(c, report) {
+      const list = report.categories;
+      const step = SPAN / list.length;
+      const gap = Math.min(6, step / 4);
+      const on = (deg) => {
+        const x = ((deg - 90) * Math.PI) / 180;
+        return (50 + Math.cos(x) * 42).toFixed(2) + " " + (50 + Math.sin(x) * 42).toFixed(2);
+      };
+      const arc = (from, long) => `M${on(from)}A42 42 0 ${long > 180 ? 1 : 0} 1 ${on(from + long)}`;
+      const total = typeof report.total === "number";
+      return {
+        cls: "mu-ring", attrs: { role: "img", "aria-label": total ? i18n("mu.total", { n: mark(report.total) }) + ", " + checked(report) : checked(report) },
+        kids: [
+          {
+            tag: "svg", svg: true, cls: "mu-ring-svg", attrs: { viewBox: "0 0 100 100", "aria-hidden": "true" },
+            kids: list.map((x, i) => {
+              const has = typeof x.score === "number";
+              const long = step - gap;
+              return {
+                tag: "g", svg: true, key: x.name, cls: "mu-part" + (c.category === x.name ? " mu-on" : "") + (has && x.score < 5 ? " mu-low" : ""), on: () => pick(x.name),
+                kids: [
+                  { tag: "path", svg: true, key: "way", cls: "mu-way", attrs: { d: arc(i * step + gap / 2, long) } },
+                  has && x.score > 0 && { tag: "path", svg: true, key: "mark", cls: "mu-mark", attrs: { d: arc(i * step + gap / 2, (long * x.score) / 10) } },
+                ],
+              };
+            }),
+          },
+          { cls: "mu-total", kids: total ? [{ tag: "b", text: mark(report.total) }, { tag: "span", text: i18n("mu.of_ten") }] : [{ tag: "span", text: i18n("mu.no_mark") }] },
+        ],
+      };
+    }
+    const checked = (report) => i18n("mu.checked", { n: report.checked || 0, of: report.categories.length });
+
+    /** A category pressed: its places are marked, and what its mark comes from is said. */
+    function pick(name) {
+      const c = of();
+      c.category = c.category === name ? "" : name;
+      c.picked = c.accepting = "";
+      c.shown = PAGE;
+      o.redraw();
+      // What the mark says opens under its row, which may stand at the very edge.
+      host()?.querySelector('.mu-cat[aria-expanded="true"]')?.parentElement.scrollIntoView?.({ block: "nearest" });
+    }
+
+    function showProblems(category = of().category) {
+      const c = of();
+      c.category = category;
+      c.picked = c.accepting = "";
+      c.shown = PAGE;
+      o.tab("problems");
+      o.redraw(); // the marks on the map too
+    }
+
+    function categoryRow(c, x, report) {
+      const open = c.category === x.name;
+      const has = typeof x.score === "number" && x.state !== "unchecked";
+      const n = found("").filter((f) => categoryOf(f) === x.name).length;
+      return {
+        cls: "mu-cat-box", key: x.name, kids: [
+          {
+            tag: "button", cls: "mu-cat mu-" + x.state, on: () => pick(x.name), attrs: { "aria-expanded": String(open), "data-row": true, "data-category": x.name },
+            kids: [
+              { tag: "span", cls: "mu-cat-name", text: nameOf(x.name) },
+              { tag: "i", cls: "mu-bar", attrs: { "aria-hidden": "true" }, kids: [has && { tag: "u", cls: x.score < 5 ? "mu-low" : "", key: "u", vars: { width: x.score * 10 + "%" } }] },
+              { tag: "b", cls: "mu-score", text: has ? mark(x.score) : "" },
+              { tag: "span", cls: "mu-word", text: verdict(x) },
+            ],
+          },
+          open && {
+            cls: "mu-why-list", kids: [
+              ...explain(x, report).map((text, i) => ({ tag: "p", key: "p" + i, text })),
+              n > 0 && button("mu-link", "mu.show_problems", () => showProblems(x.name)),
+            ],
+          },
+        ],
+      };
+    }
+
+    function shapeLine(report) {
+      const s = report.shape;
+      const kind = s && wordOr("mu.shape." + s.kind, "");
+      if (!kind) return [];
+      return [
+        { tag: "h2", cls: "mu-shape", text: kind + (s.layered ? ", " + i18n("mu.shape.layered") : "") },
+        { tag: "p", key: "shape", text: [i18nCount("mu.programs", s.programs || 0), i18nCount("mu.modules", s.modules || 0)].join(", ") },
+      ];
+    }
+
+    function drawState(host) {
+      const st = o.state();
+      const c = of(st);
+      if (st.at) return drawPlace(host, st, c);
+      const report = reportOf(c);
+      const cats = report?.categories || [];
+      const out = [];
+      if (cats.length) {
+        const problems = found("").filter((f) => f.level === "problem").length;
+        const hints = found("").length - problems;
+        const scored = cats.filter((x) => typeof x.score === "number").sort((a, b) => a.score - b.score);
+        const weak = scored.filter((x) => x.score < 10).slice(0, 2).map((x) => nameOf(x.name).toLowerCase());
+        out.push({
+          cls: "mu-head", kids: [
+            ring(c, report),
+            {
+              cls: "mu-head-text", kids: [
+                ...shapeLine(report),
+                { tag: "p", cls: "mu-checked", key: "checked", text: checked(report) },
+                {
+                  tag: "p", key: "sum", kids: [
+                    problems + hints > 0 && { tag: "button", cls: "mu-link", on: () => showProblems(""), text: sumOf(problems, hints) },
+                    scored.length > 2 && weak.length > 0 && { tag: "span", text: (problems + hints ? " · " : "") + i18n(weak.length > 1 ? "mu.weakest" : "mu.weakest_one", { a: weak[0], b: weak[1] }) },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      }
+      out.push(...status(c));
+      const known = new Set(QUESTIONS.flatMap((q) => q[1]));
+      const groups = [...QUESTIONS, ["other", cats.map((x) => x.name).filter((x) => !known.has(x))]];
+      const shown = groups.map(([q, names]) => ({ q, list: cats.filter((x) => names.includes(x.name)) })).filter((g) => g.list.length);
+      if (shown.length) {
+        out.push({ cls: "mu-groups", kids: shown.map((g) => ({ cls: "mu-group", key: g.q, kids: [{ tag: "h3", text: i18n("mu.ask." + g.q) }, ...g.list.map((x) => categoryRow(c, x, report))] })) });
+      }
+      out.push(...sizeOf(st, report), ...details(c, projectDetails(st, report)));
+      UI.draw(host, out);
+    }
+
+    /** How large the project is. The files are counted here and nowhere else. */
+    function sizeOf(st, report) {
+      const files = [...MapModel.treeOf(st.data.nodes).files.values()];
+      const code = files.filter((f) => !f.other).length;
+      const size = report?.size;
+      const lines = (size?.languages || []).reduce((n, l) => n + l.lines, 0);
+      const ink = [100, 72, 50, 34, 22, 14];
+      const langs = (size?.languages || []).slice(0, 8).map((l, i) => ({ ...l, ink: ink[Math.min(i, 5)] + "%", part: (100 * l.lines) / (lines || 1) }));
+      return [
+        title("mu.size"),
+        {
+          tag: "p", cls: "mu-size", kids: [
+            { tag: "span", text: many("mu.files", files.length) + (code < files.length ? i18n("mu.with_code", { n: num(code) }) : "") },
+            size && { tag: "span", text: many("mu.lines", size.lines) },
+            size && { tag: "span", text: many("mu.folders", size.folders) },
+            size && { tag: "span", text: many("mu.links", size.links) },
+          ],
+        },
+        lines > 0 && { cls: "mu-langs-bar", attrs: { "aria-hidden": "true" }, kids: langs.map((l) => ({ tag: "i", key: l.name, vars: { "flex-grow": l.lines, "--ink": l.ink } })) },
+        lines > 0 && {
+          tag: "p", cls: "mu-langs",
+          kids: langs.map((l) => ({
+            tag: "span", key: l.name,
+            kids: [{ tag: "i", vars: { "--ink": l.ink }, attrs: { "aria-hidden": "true" } }, { tag: "span", text: l.name + " " + (l.part < 0.1 ? "<" + mark(0.1) : l.part < 1.5 ? mark(l.part) : Math.round(l.part)) + "%" }],
+          })),
+        },
+      ];
+    }
+
+    // ---- what stands under "More" -------------------------------------------------------------------
+
+    function details(c, kids) {
+      return [
+        {
+          tag: "button", cls: "mu-more-info", key: "more", attrs: { "aria-expanded": String(c.more) },
+          on: () => ((c.more = !c.more), o.redraw()), kids: [{ tag: "span", cls: "mu-chev", icon: "chevron-right" }, { tag: "span", text: i18n("mu.more") }],
+        },
+        c.more && { cls: "mu-details", kids },
+      ];
+    }
+
+    const block = (key, kids) => (kids.length ? [title(key), ...kids] : []);
+
+    /** What the index holds of the whole project, and how the check read it. */
+    function projectDetails(st, report) {
+      const { data } = st;
+      const { stats } = data;
+      const tree = MapModel.treeOf(data.nodes);
+      const files = [...tree.files.values()].filter((f) => !f.other);
+      const deep = files.reduce((n, f) => Math.max(n, f.id.split("/").length - 1), 0);
+      const missing = stats.missing_embeddings ? i18n("graph.ro.missing", { n: stats.missing_embeddings }) : "";
+      // The graph's own languages when it has them, the files' names otherwise.
+      const kinds = new Map(Object.entries(stats.langs && typeof stats.langs === "object" ? stats.langs : {}));
+      if (!kinds.size) for (const f of files) kinds.set(extOf(f.name) || "—", (kinds.get(extOf(f.name) || "—") || 0) + 1);
+      // The files everything else leans on.
+      const sums = new Map();
+      for (const l of data.fileLinks) {
+        if (l.source === l.target) continue;
+        for (const id of [l.source, l.target]) if (tree.files.has(id)) sums.set(id, (sums.get(id) || 0) + (Number(l.weight) || 1));
+      }
+      const cover = Object.keys(report?.coverage || {}).sort().map((lang) => {
+        const x = report.coverage[lang];
+        const inside = (x.linked || 0) + (x.unresolved || 0);
+        return fact(lang, inside ? Math.floor((100 * (x.linked || 0)) / inside) + " %" : "—");
+      });
+      const unread = Object.keys(report?.unread || {}).sort();
+      return [
+        ...block("graph.section.indexed", [
+          fact(i18n("graph.ro.symbols"), stats.nodes || 0),
+          fact(i18n("graph.ro.functions"), stats.funcs || 0),
+          fact(i18n("graph.ro.types"), stats.types || 0),
+          fact(i18n("graph.ro.tests"), stats.tests || 0),
+          fact(i18n("graph.ro.packages"), stats.packages || 0),
+          fact(i18n("graph.ro.relations"), stats.edges || 0),
+          fact(i18n("graph.ro.file_links"), data.fileLinks.length),
+          stats.embeddings && fact(i18n("graph.ro.embeddings"), stats.embeddings + missing),
+          fact(i18n("graph.ro.nesting"), i18n("graph.ro.levels_n", { n: deep })),
+        ]),
+        ...block("graph.section.file_types", [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, n]) => fact(name, n))),
+        ...block("graph.section.most_connected", nearRows([...sums].sort((a, b) => b[1] - a[1]).slice(0, 6))),
+        ...block("graph.check.coverage", cover),
+        unread.length > 0 && { tag: "p", cls: "mu-note", key: "unread", text: i18n("graph.check.unread", { langs: unread.join(", ") }) },
+        ...block("mu.gone", (report?.fixed || []).map((k) => ({ tag: "p", cls: "mu-note", key: "gone " + k.id, text: k.subject || k.id }))),
+        report?.first && { tag: "p", cls: "mu-note", key: "first", text: i18n("graph.check.first") },
+      ];
+    }
+    const extOf = (name) => /[^.]\.([^.]+)$/.exec(name)?.[1].toLowerCase() || "";
+
+    /** Places by the weight of what ties them. @param {[string, number][]} list */
+    const nearRows = (list) =>
+      list.map(([id, w]) => ({
+        tag: "button", cls: "mu-near", key: "near " + id, on: () => o.go(id), attrs: { title: id, "data-row": true },
+        kids: [
+          { tag: "span", cls: "mu-cut", text: id === "." ? i18n("map.root") : MapModel.lastOf(id) },
+          { tag: "small", cls: "mu-path", text: id === "." ? "" : MapModel.parentOf(id) },
+          { tag: "b", text: String(w) },
+        ],
+      }));
+
+    /** A folder or a file: how large it is, what is wrong in it, what it is tied to. */
+    function drawPlace(host, st, c) {
+      const { data, at: place } = st;
+      const tree = MapModel.treeOf(data.nodes);
+      const file = tree.files.get(place);
+      const files = file ? [file] : [...tree.files.values()].filter((f) => (place === "." ? !f.id.includes("/") : MapModel.within(f.id, place)));
+      const counted = files.filter((f) => typeof f.lines === "number");
+      const symbols = files.reduce((n, f) => n + (data.symbols.get(f.id) || 0), 0);
+      const l = MapModel.linksOf(data.nodes, data.folderLinks, data.fileLinks, place);
+      const sum = (list) => list.reduce((n, x) => n + x[1], 0);
+      const both = new Map(l.in);
+      for (const [id, w] of l.out) both.set(id, (both.get(id) || 0) + w);
+      const here = found(place);
+      const cell = (key, n) => ({ key, kids: [{ tag: "b", text: num(n) }, { tag: "span", text: i18nCount(key, n).replace(String(n), "").trim() }] });
+      UI.draw(host, [
+        file?.other && { tag: "p", cls: "mu-note", key: "outside", text: i18n("mu.outside") },
+        {
+          cls: "mu-cells", kids: [
+            !file && cell("mu.files", files.length),
+            counted.length > 0 && cell("mu.lines", counted.reduce((n, f) => n + f.lines, 0)),
+            !file?.other && cell("mu.symbols", symbols),
+            reportOf(c) && cell("mu.problems", here.length),
+          ],
+        },
+        ...status(c),
+        ...(here.length ? [title("mu.problems_here", String(here.length)), ...here.slice(0, 4).map((f) => row(c, f))] : []),
+        here.length > 4 && { tag: "button", cls: "mu-link mu-rest", key: "all", on: () => showProblems(""), text: i18n("mu.all_n", { n: here.length }) },
+        ...block("graph.section.wired_to", nearRows([...both].sort((a, b) => b[1] - a[1]).slice(0, 6))),
+        ...details(c, [
+          file && extOf(file.name) && fact(i18n("graph.ro.type"), extOf(file.name)),
+          file && typeof file.bytes === "number" && fact(i18n("mu.bytes"), num(file.bytes)),
+          ...((file ? !file.other : data.folderLinks) ? [fact(i18n("graph.ro.links_out"), sum(l.out)), fact(i18n("graph.ro.links_in"), sum(l.in))] : []),
+          ...(both.size > 6 ? block("mu.wired_more", nearRows([...both].sort((a, b) => b[1] - a[1]).slice(6, 30))) : []),
+        ]),
+      ]);
+    }
+
+    // ---- "Problems" --------------------------------------------------------------------------------------
+
+    /** A folder that is on another page of the whole map: the person is told, and taken there. */
+    const elsewhere = (f) => {
+      const st = o.state();
+      if (st.at) return false;
+      const page = MapModel.pageOf(st.data.nodes, unitsOf(f)[0] || "");
+      return page >= 0 && page !== (st.page.top || 0) % MapModel.pagesOf(st.data.nodes);
+    };
+
+    /** Its place on the map, and its lines where it has them. */
+    function open(f) {
+      const c = of();
+      const place = (f.places || [])[0];
+      if (f.kind === "heavy_func" && place) {
+        c.picked = "";
+        return o.go(place.file, { line: place.line });
+      }
+      c.picked = c.picked === f.id ? "" : f.id;
+      c.accepting = "";
+      if (!c.picked) return o.redraw();
+      if (c.category && categoryOf(f) !== c.category) c.category = "";
+      // Seen on the whole map, whatever place was open; told in the list of problems.
+      o.go("", { page: MapModel.pageOf(o.state().data.nodes, unitsOf(f)[0] || "") });
+      o.tab("problems");
+      o.redraw();
+      rowOf(f.id)?.focus({ preventScroll: true });
+      rowOf(f.id)?.closest(".mu-problem").scrollIntoView?.({ block: "nearest" });
+    }
+
+    /** @returns {any} the row of a problem on the screen */
+    const rowOf = (id) => Array.from(host()?.querySelectorAll(".mu-problem-main") || []).find((n) => n.dataset.id === id);
+
+    /** The form of a reason goes; whoever stood in it stands on its problem. */
+    function leave(id) {
+      const held = host()?.contains(document.activeElement) && document.activeElement.closest(".mu-accept")?.dataset.id === id;
+      o.redraw();
+      if (held) rowOf(id)?.focus({ preventScroll: true });
+    }
+
+    /** No reason after all: what was said about saving it goes too. */
+    function giveUp(id) {
+      const c = of();
+      c.accepting = "";
+      if (c.refused?.id === id) c.refused = null;
+      leave(id);
+    }
+
+    function row(c, f) {
+      const [what, wrong] = sayFinding(f);
+      const lone = f.kind === "heavy_func";
+      const isOpen = c.picked === f.id;
+      const said = [wrong, f.status === "new" && i18n("mu.new"), elsewhere(f) && i18n("mu.other_page")].filter(Boolean).join(" · ");
+      const cuts = (f.cut || []).filter((d) => d.at?.file);
+      const place = (p, text) => ({ tag: "button", cls: "mu-link mu-code-link", key: "at " + text, text, on: () => o.go(p.file, { line: p.line }) });
+      return {
+        cls: "mu-problem" + (f.level === "problem" ? " mu-bad" : ""), key: "f " + f.id, kids: [
+          {
+            cls: "mu-problem-row", kids: [
+              {
+                tag: "button", cls: "mu-problem-main", on: () => open(f), attrs: { "data-row": true, "data-id": f.id, "aria-expanded": lone ? null : String(isOpen), title: at((f.places || [])[0]) || null },
+                kids: [
+                  { tag: "span", cls: "mu-cut", kids: [f.level === "problem" && { tag: "span", cls: "mu-pip", text: i18n("mu.problem") }, { tag: "span", text: what }] },
+                  { tag: "small", text: said },
+                ],
+              },
+              !accepted(f) && button("mu-quiet", "graph.check.accept", () => ((c.accepting = c.accepting === f.id ? "" : f.id), (c.refused = null), o.redraw(), host()?.querySelector(".mu-why")?.focus()), { attrs: { "aria-expanded": String(c.accepting === f.id) } }),
+              !accepted(f) && button("mu-btn", "graph.check.fix", () => ask(f, "graph.check.fix_prompt")),
+            ],
+          },
+          c.accepting === f.id && {
+            cls: "mu-accept", attrs: { "data-id": f.id }, kids: [
+              { tag: "input", cls: "mu-why", attrs: { type: "text", "data-id": f.id, placeholder: i18n("graph.check.accept_why"), "aria-label": i18n("graph.check.accept_why") } },
+              button("mu-btn", "graph.check.accept_ok", () => save(f.id)),
+              button("mu-quiet", "mu.cancel", () => giveUp(f.id)),
+            ],
+          },
+          c.refused?.id === f.id && { tag: "p", cls: "mu-error", key: "refused", attrs: { role: "alert" }, text: i18n("mu.accept_failed", { detail: c.refused.text }) },
+          isOpen && {
+            cls: "mu-problem-more", kids: [
+              (f.circle || []).length > 0 && { tag: "p", key: "way", text: f.circle.map((id) => (rootAs(id) === "." ? i18n("map.root") : id)).join(" → ") },
+              ...cuts.map((d, i) => ({ tag: "p", key: "cut" + i, kids: [{ tag: "span", text: i18n("mu.cut", { from: rootAs(d.from), to: rootAs(d.to) }) + " " }, place(d.at, at(d.at))] })),
+              ...(f.places || []).map((p) => place(p, at(p))),
+              !accepted(f) && button("mu-btn", "graph.check.explain", () => ask(f, "graph.check.explain_prompt")),
+            ],
+          },
+        ],
+      };
+    }
+
+    /** @type {any} */ let problemsHost = null;
+    const host = () => problemsHost;
+    const save = (id) => void accept(id, host()?.querySelector(".mu-why")?.value.trim() || "");
+
+    /** The reason is typed: Enter keeps it, Escape leaves the finding as it was. */
+    function keys(ev) {
+      if (!ev.target?.matches?.(".mu-why") || ev.isComposing) return;
+      if (ev.key === "Enter") save(ev.target.dataset.id);
+      else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        giveUp(ev.target.dataset.id);
+      }
+    }
+
+    function drawProblems(into) {
+      const st = o.state();
+      const c = of(st);
+      const report = reportOf(c);
+      const all = found(st.at);
+      const meant = found(st.at, true);
+      const names = new Set([...(report?.categories || []).map((x) => x.name), ...all.map(categoryOf)]);
+      const chips = [...names].map((name) => ({ name, n: all.filter((f) => categoryOf(f) === name).length })).filter((x) => x.n || x.name === c.category);
+      const list = all.filter((f) => !c.category || categoryOf(f) === c.category);
+      // One that is open is in the list however far down it is.
+      const shown = list.filter((f, i) => i < c.shown || f.id === c.picked);
+      const mine = !st.at && (report?.categories || []).find((x) => x.name === c.category);
+      const chip = (name, text, n) => ({
+        tag: "button", cls: "mu-chip", key: "c " + name, on: () => pick(name), attrs: { "aria-pressed": String(c.category === name) },
+        kids: [{ tag: "span", text }, { tag: "b", text: String(n) }],
+      });
+      UI.draw(into, [
+        ...status(c),
+        report && { cls: "mu-chips", attrs: { role: "group", "aria-label": i18n("mu.filter") }, kids: [chip("", i18n("mu.all"), all.length), ...chips.map((x) => chip(x.name, nameOf(x.name), x.n))] },
+        mine && {
+          tag: "p", cls: "mu-note", key: "why", text: (typeof mine.score === "number" ? mark(mine.score) + " · " : "") + verdict(mine) + ". " + explain(mine, report)[0],
+        },
+        ...shown.map((f) => row(c, f)),
+        list.length > shown.length && { tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - shown.length }), on: () => o.further(() => ((c.shown += 100), o.redraw())) },
+        // Not "everything is fine": only what was looked at is known.
+        report && !list.length && { tag: "p", cls: "mu-note", key: "none", text: i18n(mine?.state === "unchecked" ? "mu.none_unchecked" : "mu.none") },
+        meant.length > 0 && {
+          tag: "button", cls: "mu-more-info", key: "meant", attrs: { "aria-expanded": String(c.accepted) }, on: () => ((c.accepted = !c.accepted), o.redraw()),
+          kids: [{ tag: "span", cls: "mu-chev", icon: "chevron-right" }, { tag: "span", text: i18n("graph.check.group.accepted", { n: meant.length }) }],
+        },
+        ...(c.accepted ? meant.map((f) => row(c, f)) : []),
+      ]);
+    }
+
+    return {
+      due, last, count, marks, heavy, sayFinding, ask, keys,
+      drawState(into) {
+        problemsHost = into;
+        drawState(into);
+      },
+      drawProblems(into) {
+        problemsHost = into;
+        drawProblems(into);
+      },
+    };
+  }
+  // ---- the map of the project ------------------------------------------------
+  //
+  // A tab of the panel: the shape of the project, read from the code graph the
+  // core keeps (index.graph). This file asks for it, keeps where the person is in
+  // it, and draws what is around the picture: the way back, the search, the levels.
+  // Where things stand is 71-map-model.js, the picture 72-map-view.js, what is
+  // under it 73-map-under.js and 69-graph-check.js.
+  //
+  // Asked for when the tab is shown, after a turn and after edits are settled:
+  // index.rebuild, which reads only what changed, then index.graph. One round at a
+  // time, and none for a map nobody sees; the place, the level and what is open
+  // outlive it.
+  //
+  // Web only: the editor has its own graph viewer.
 
   /** @type {any} */ let graphPane = null;
-  /** @type {any} */ let graphStage = null;
-  /** @type {any} */ let graphCanvas = null;
-  /** @type {any} */ let graphStatsEl = null;
-  /** @type {any} */ let graphHintEl = null;
-  /** @type {any} */ let graphCardEl = null;
-  /** @type {any} */ let graphSideEl = null;
-  /** @type {any} */ let graphFilesBtn = null;
-  /** @type {any} */ let graphLinksBtn = null;
-  /** @type {any} */ let graphDepthOutEl = null;
+  /** What is under the picture, and the project's check. @type {any} */
+  let mapUnder = null;
+  /** @type {any} */ let mapCheck = null;
+  /** The turn of the chat on screen, on the map. @type {any} */
+  let mapTurn = null;
+  /** @type {any} */ let mapView = null;
+  /** The parts around the picture. @type {any} */
+  let mapUi = null;
+  let mapShowFiles = true;
+  const MAP_NO_FILES = [];
+  /** An answer that takes longer than this waits for the index. */
+  const MAP_SLOW = 1200;
+  /** A refresh that takes longer than this says that it is under way. */
+  const MAP_BUSY = 250;
 
-  /** @type {{projectId: string, available: boolean, nodes: any[], links: any[], stats: any} | null} */
-  let graphData = null;
-  /** @type {any} */ let graphTree = null;
-  /** @type {any} */ let graphLayout = null;
-  let graphLoading = false;
-  let graphShowFiles = true;
-  let graphShowLinks = true;
-  let graphDepth = 3;
-  let graphDrawQueued = false;
-  /** @type {any} */ let graphHover = null;
-  /** @type {string} */ let graphSelectedId = "";
-  /** @type {any} */ let graphDrag = null;
-  /** @type {any} */ let graphOutline = null;
-  let graphOutlineSeq = 0;
-  let graphOpenSymbol = -1;
+  /**
+   * What is known of a project's map, and where the person is in it.
+   * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
+   *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
+   *   held: boolean, under?: any, check?: any, goal?: any}} MapState
+   *   held: the person has taken the map somewhere; a turn does not move it
+   */
+  /** @type {Map<string, MapState>} */
+  const mapStates = new Map();
+  /** The project whose map is drawn. */
+  let mapDrawn = "";
+
+  /** @returns {MapState} */
+  function mapState(projectId = currentProjectId) {
+    let st = mapStates.get(projectId);
+    if (!st) {
+      st = {
+        data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false, print: "",
+        outline: null, outlineSeq: 0, held: false,
+      };
+      mapStates.set(projectId, st);
+    }
+    return st;
+  }
 
   function graphViewActive() {
     return panel.current() === "map";
   }
 
-  /** One colour per language, so a ring of files says what it is made of. */
-  const GRAPH_LANG_COLORS = {
-    go: "#7fd1e8",
-    ts: "#6aa6f5",
-    tsx: "#6aa6f5",
-    js: "#e6c368",
-    jsx: "#e6c368",
-    mjs: "#e6c368",
-    cjs: "#e6c368",
-    py: "#66c288",
-    rs: "#e09660",
-    java: "#e08484",
-    kt: "#c08ae8",
-    rb: "#e07a7a",
-    php: "#9a8ae0",
-    c: "#8fb6d8",
-    h: "#8fb6d8",
-    cc: "#8fb6d8",
-    cpp: "#8fb6d8",
-    hpp: "#8fb6d8",
-    cs: "#79c6a8",
-    css: "#6ad0b0",
-    scss: "#6ad0b0",
-    html: "#e0906a",
-    md: "#9a9aa4",
-    json: "#b294e0",
-    yml: "#b294e0",
-    yaml: "#b294e0",
-    toml: "#b294e0",
-    sql: "#d0a05a",
-    sh: "#86bf86",
-  };
-
-  /** @param {string} id */
-  function graphExtOf(id) {
-    const base = id.slice(id.lastIndexOf("/") + 1);
-    const dot = base.lastIndexOf(".");
-    return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
+  function graphProjectName() {
+    const entry = known.find((p) => p.id === currentProjectId);
+    // The folder's own name at most: the full path is nobody's business here.
+    return entry?.name || String(entry?.path || "").split(/[\\/]/).filter(Boolean).pop() || i18n("map.project");
   }
 
-  /** @param {string} id */
-  function graphColorFor(id) {
-    return GRAPH_LANG_COLORS[graphExtOf(id)] || "";
-  }
+  // ---- the parts around the picture ----------------------------------------------
 
-  function ensureGraphView() {
-    if (graphPane) return;
-    graphPane = document.createElement("div");
-    graphPane.className = "graph-pane";
-
-    const toolbar = document.createElement("div");
-    toolbar.className = "graph-toolbar";
-    graphStatsEl = document.createElement("span");
-    graphStatsEl.className = "graph-stats";
-
-    const depth = document.createElement("span");
-    depth.className = "graph-depth";
-    const less = graphToolButton("−", "", "graph.depth_less", () => stepGraphDepth(-1));
-    graphDepthOutEl = document.createElement("span");
-    graphDepthOutEl.className = "graph-depth-value";
-    const more = graphToolButton("+", "", "graph.depth_more", () => stepGraphDepth(1));
-    depth.append(less, graphDepthOutEl, more);
-
-    graphFilesBtn = graphToolButton("", "graph.files", "graph.files_title", () => {
-      graphShowFiles = !graphShowFiles;
-      layoutGraph(true);
-      renderGraphSide();
-      scheduleGraphDraw();
-    });
-    graphLinksBtn = graphToolButton("", "graph.links", "graph.links_title", () => {
-      graphShowLinks = !graphShowLinks;
-      syncGraphControls();
-      scheduleGraphDraw();
-    });
-    const fit = graphToolButton("", "graph.fit", "graph.fit_title", () => {
-      if (graphLayout) {
-        graphLayout.fitPending = true;
-        scheduleGraphDraw();
-      }
-    });
-    const refresh = graphToolButton("", "graph.refresh", "graph.refresh_title", () =>
-      void loadGraph(true)
-    );
-    graphCheckBtn = graphToolButton("", "graph.check.title", "graph.check.button_title", toggleGraphCheck);
-    toolbar.append(graphStatsEl, graphCheckBtn, depth, graphFilesBtn, graphLinksBtn, fit, refresh);
-
-    const body = document.createElement("div");
-    body.className = "graph-body";
-    graphStage = document.createElement("div");
-    graphStage.className = "graph-stage";
-    graphCanvas = document.createElement("canvas");
-    graphCanvas.className = "graph-canvas";
-    graphHintEl = document.createElement("div");
-    graphHintEl.className = "graph-hint";
-    graphHintEl.hidden = true;
-    graphCardEl = document.createElement("div");
-    graphCardEl.className = "graph-card";
-    graphCardEl.hidden = true;
-    graphStage.append(graphCanvas, graphHintEl, graphCardEl);
-    graphSideEl = document.createElement("aside");
-    graphSideEl.className = "graph-side";
-    body.append(graphStage, graphSideEl);
-    graphPane.append(toolbar, body);
-
-    bindGraphCanvas();
-    syncGraphControls();
-    renderGraphSide();
-
-    if (typeof ResizeObserver === "function") {
-      // The stage, not the pane: the side beside it takes width of its own.
-      new ResizeObserver(() => scheduleGraphDraw()).observe(graphStage);
-    }
-  }
-
-  /** @param {string} label @param {string} title @param {() => void} onClick */
   /**
-   * One toolbar button. It carries its catalogue keys as data-i18n attributes
-   * so a language change can repaint it with applyStaticI18n, the same way the
-   * markup in the page is repainted — the toolbar is built once, on first open.
-   * @param {string} label a literal glyph, or "" when labelKey supplies the text
-   * @param {string} labelKey @param {string} titleKey @param {() => void} onClick
+   * One button. Its catalogue keys are data-i18n attributes: the frame is built
+   * once and a change of the language repaints it with applyStaticI18n.
+   * @param {string} cls @param {string} icon "" for a button with words
+   * @param {string} key its words, or its name when it is an icon
+   * @param {string} titleKey @param {() => void} onClick
    */
-  function graphToolButton(label, labelKey, titleKey, onClick) {
-    const b = document.createElement("button");
+  function mapButton(cls, icon, key, titleKey, onClick) {
+    const b = UI.el("button", cls);
     b.type = "button";
-    b.className = "graph-tool";
-    b.textContent = labelKey ? i18n(labelKey) : label;
-    if (labelKey) {
-      b.setAttribute("data-i18n", labelKey);
+    if (icon) {
+      b.innerHTML = orchIconMarkup(icon, { size: 14 });
+      b.setAttribute("aria-label", i18n(key));
+      b.setAttribute("data-i18n-aria-label", key);
+    } else {
+      b.textContent = i18n(key);
+      b.setAttribute("data-i18n", key);
     }
     b.title = i18n(titleKey);
     b.setAttribute("data-i18n-title", titleKey);
@@ -25690,1114 +33919,499 @@
     return b;
   }
 
-  /** @param {number} by */
-  function stepGraphDepth(by) {
-    if (!graphTree) return;
-    const next = Math.max(1, Math.min(graphTree.maxDepth, graphDepth + by));
-    if (next === graphDepth) return;
-    graphDepth = next;
-    layoutGraph(true);
-    renderGraphSide();
-    scheduleGraphDraw();
+  function ensureGraphView() {
+    if (graphPane) return;
+    // `graphPane` is set when all of it is there: a mount that fails half way
+    // leaves none, so a turn finds nothing to draw on and the next mount starts anew.
+    const pane = UI.el("div", "map-pane");
+
+    const bar = UI.el("div", "map-bar");
+    const back = mapButton("map-icon", "arrow-left", "map.up", "map.up", () => {
+      const from = mapState().at;
+      goToPlace(MapModel.above(from));
+      // The button goes with the last level, and the focus would go with it.
+      if (!mapState().at) mapView.focusFrom(from);
+    });
+    const crumbs = UI.el("nav", "map-crumbs");
+    const refresh = mapButton("map-icon", "reload", "graph.refresh", "graph.refresh_title", () => void refreshMap());
+
+    // What the two below know of the map.
+    const about = {
+      state: mapState,
+      project: () => currentProjectId,
+      conn: (id) => {
+        const c = id ? connFor(id) : null;
+        return c && c.isOpen() ? c : null;
+      },
+      seen: (id) => id === currentProjectId && graphViewActive(),
+      isFile: isMapFile,
+      go: goToPlace,
+      drawMap,
+      redraw: () => {
+        if (!mapState().data) return;
+        markMap();
+        mapUnder.draw();
+      },
+      mark: (paths) => mapView.mark(paths, "found"),
+      tab: (id) => mapUnder.pick(id),
+      further: (press) => mapUnder.further(press),
+      check: () => mapCheck,
+      turn: () => mapTurn,
+      under: () => mapUnder,
+      view: () => mapView,
+      hint: drawMapHint,
+      turnTo: (path) => showPlace("", { page: MapModel.pageOf(mapState().data.nodes, path) }),
+    };
+    mapCheck = createMapCheck(about);
+    mapUnder = createMapUnder(about);
+    mapTurn = createMapTurn(about);
+    bar.append(back, crumbs, mapUnder.find, refresh);
+
+    const body = UI.el("div", "map-body");
+    const stage = UI.el("div", "map-stage");
+    const note = UI.el("div", "map-note");
+    note.setAttribute("role", "status");
+    const levels = UI.el("div", "map-levels");
+    levels.setAttribute("role", "group");
+    const less = mapButton("map-icon", "minus", "graph.depth_less", "graph.depth_less", () => stepMapLevel(-1));
+    const level = UI.el("span", "map-level");
+    const more = mapButton("map-icon", "plus", "graph.depth_more", "graph.depth_more", () => stepMapLevel(1));
+    const files = mapButton("map-toggle", "", "graph.files", "graph.files_title", () => {
+      mapShowFiles = !mapShowFiles;
+      drawMap();
+    });
+    levels.append(less, level, more, files);
+    mapView = createMapView(stage, { tell: tellThing, rootName: () => i18n("map.root"), corner: () => levels });
+    stage.append(levels, note);
+    const low = UI.el("div", "map-low");
+    const hint = UI.el("p", "map-hint");
+    const busy = UI.el("span", "map-busy");
+    const line = UI.el("div", "map-line");
+    line.append(mapTurn.line, hint, busy);
+    const stale = UI.el("p", "map-stale");
+    stale.setAttribute("role", "status");
+    low.append(line, stale, mapUnder.root);
+    const split = UI.el("div", "map-split");
+    body.append(stage, split, low);
+    pane.append(bar, body);
+    mapUi = { back, crumbs, refresh, note, levels, less, level, more, files, hint, busy, stale, hot: null };
+    mapUi.split = mapSplit(split, body, low);
+
+    mapView.on("open", (id, thing) => {
+      if (thing?.kind === "symbol") mapUnder.symbol(mapState().outline?.result?.symbols?.[thing.symbol]?.fqn || "");
+      else goToPlace(id);
+    });
+    mapView.on("more", (side) => {
+      const st = mapState();
+      st.held = true;
+      st.page = { ...st.page, [side]: (st.page[side] || 0) + 1 };
+      drawMap();
+    });
+    mapView.on("moved", () => {
+      mapState().held = true;
+      mapTurn.mapDrawn();
+    });
+    mapView.on("hover", (thing) => {
+      mapUi.hot = thing;
+      drawMapHint();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || !mapTakesEscape(ev.target)) return;
+      ev.preventDefault();
+      const from = mapState().at;
+      const held = graphPane.contains(document.activeElement);
+      goToPlace(MapModel.above(from));
+      if (held && !graphPane.contains(document.activeElement)) mapView.focusFrom(from);
+    });
+    graphPane = pane;
+    relabelGraphChrome();
   }
 
   /**
-   * Relabel what was built once, when the language changes. The view's chrome
-   * is created on first open and never rebuilt, so without this its
-   * tool buttons keep whichever language was in force back then.
+   * The line between the picture and what is under it. The share is kept and not
+   * the height: in another window it is the same picture.
    */
+  function mapSplit(node, body, low) {
+    const LEAST = 120;
+    const height = (el) => el.getBoundingClientRect().height / rootZoom();
+    const show = (share) => (share ? body.style.setProperty("--map-under", share + "%") : body.style.removeProperty("--map-under"));
+    show(Number(prefs.get("map.under", "0")) || 0);
+    node.setAttribute("data-i18n-aria-label", "mu.split");
+    return UI.grip(node, {
+      side: -1,
+      axis: "y",
+      get: () => height(low),
+      range: () => ({ min: Math.min(LEAST, height(body) / 2), max: Math.max(LEAST, height(body) - LEAST) }),
+      set: (px) => {
+        const share = Math.round((1000 * px) / (height(body) || 1)) / 10;
+        show(share);
+        prefs.set("map.under", String(share));
+      },
+      reset: () => {
+        show(0);
+        prefs.set("map.under", "0");
+      },
+    });
+  }
+
+  /** Escape goes one level up, unless something nearer to the person wants it. */
+  function mapTakesEscape(target) {
+    return (
+      graphViewActive() && mapState().at !== "" && !target?.value && !target?.closest?.(".desk-console") &&
+      !document.querySelector(PASSING + ", " + UI.MODAL)
+    );
+  }
+
+  /** @param {number} by */
+  function stepMapLevel(by) {
+    const st = mapState();
+    const drawn = mapUi.layout;
+    if (!drawn || drawn.at) return;
+    st.level = Math.max(1, Math.min(drawn.levels, drawn.level + by));
+    drawMap();
+  }
+
+  /** The frame is built once: say it again when the language changes. */
   function relabelGraphChrome() {
     if (!graphPane) return;
     applyStaticI18n(graphPane);
-    // After applyStaticI18n, which would otherwise undo the state-dependent
-    // titles the two toggles carry.
-    syncGraphControls();
-    renderGraphSide();
+    mapUi.crumbs.setAttribute("aria-label", i18n("map.where"));
+    mapUi.levels.setAttribute("aria-label", i18n("graph.levels_title"));
+    mapView.relabel();
+    drawMap();
+    mapUnder.draw();
+    mapTurn.draw();
   }
 
-  function syncGraphControls() {
-    if (graphDepthOutEl) {
-      const max = graphTree ? graphTree.maxDepth : graphDepth;
-      graphDepthOutEl.textContent = i18n("graph.levels", { n: graphDepth, max });
-      graphDepthOutEl.title = i18n("graph.levels_title");
-    }
-    if (graphFilesBtn) {
-      graphFilesBtn.classList.toggle("on", graphShowFiles);
-      graphFilesBtn.title = i18n(
-        graphShowFiles ? "graph.files_on_title" : "graph.files_off_title"
-      );
-    }
-    if (graphLinksBtn) {
-      graphLinksBtn.classList.toggle("on", graphShowLinks);
-      graphLinksBtn.title = i18n(
-        graphShowLinks ? "graph.links_on_title" : "graph.links_off_title"
-      );
-    }
-    if (graphStatsEl && graphLayout) {
-      const folders = graphLayout.nodes.filter((n) => n.group === "folder").length;
-      const files = graphLayout.nodes.filter((n) => n.group === "file").length;
-      const drawn = graphLayout.relationsDrawn;
-      const total = graphLayout.relationsTotal;
-      graphStatsEl.textContent =
-        drawn < total
-          ? i18n("graph.stats_heaviest", { folders, files, drawn, total })
-          : i18n("graph.stats_links", { folders, files, n: drawn });
-    }
-  }
+  // ---- asking the core --------------------------------------------------------------
 
-  /** @param {string} text */
-  function setGraphHint(text) {
-    if (!graphHintEl) return;
-    graphHintEl.textContent = text;
-    graphHintEl.hidden = !text;
-  }
-
-  /** @param {boolean} force */
-  async function loadGraph(force) {
+  /**
+   * Bring the map up to date. Asked again while it runs, it goes round once more;
+   * a map that is out of sight is left alone, showing it asks anew.
+   */
+  async function refreshMap() {
+    if (!graphPane || !graphViewActive()) return;
     const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) {
-      graphData = null;
-      graphTree = null;
-      graphLayout = null;
-      setGraphHint(i18n(pendingOpen() ? "web.opening" : "web.no_workspace"));
-      if (graphStatsEl) graphStatsEl.textContent = "";
-      renderGraphSide();
+    const st = mapState(projectId);
+    if (st.running) {
+      st.again = true;
       return;
     }
-    if (!force && graphData && graphData.projectId === projectId) {
-      return;
-    }
-    if (graphLoading) {
-      return;
-    }
-    graphLoading = true;
-    setGraphHint(i18n("graph.reading"));
+    const seen = () => projectId === currentProjectId && graphViewActive();
+    const conn = () => {
+      const c = projectId ? connFor(projectId) : null;
+      return c && c.isOpen() ? c : null;
+    };
+    if (!conn()) return drawMap();
+    void mapCheck.last();
+    st.running = true;
+    // A refresh that is over at once is not worth a word.
+    const long = setTimeout(() => {
+      st.slow = true;
+      if (seen()) drawMapBar();
+    }, MAP_BUSY);
     try {
-      const r = (await conn.send("index.graph", { level: GRAPH_LEVEL })) || {};
-      if (projectId !== currentProjectId) {
-        return; // the user has moved on
-      }
-      graphData = {
-        projectId,
-        available: Boolean(r.available),
-        nodes: Array.isArray(r.nodes) ? r.nodes : [],
-        links: Array.isArray(r.links) ? r.links : [],
-        stats: r.stats && typeof r.stats === "object" ? r.stats : {},
-      };
-      graphSelectedId = "";
-      graphOutline = null;
-      graphOpenSymbol = -1;
-      buildGraphTree();
-      layoutGraph(true);
-      if (!graphData.available || graphData.nodes.length === 0) {
-        setGraphHint("Nothing is indexed yet. Settings → Index & Graph → Rebuild graph, then Refresh here.");
-      } else {
-        setGraphHint("");
-      }
-      renderGraphSide();
-      scheduleGraphDraw();
-    } catch (err) {
-      if (projectId === currentProjectId) {
-        setGraphHint(
-          i18n("graph.read_failed", { detail: String((err && err.message) || err) })
-        );
-      }
+      do {
+        st.again = false;
+        // The first time there may be a graph from before: it is shown at once,
+        // and only without one does the person wait for the index.
+        if (!st.data) {
+          st.note = "reading";
+          drawMap();
+          // A core that is indexing by itself answers when it is through.
+          const slow = setTimeout(() => {
+            if (st.note === "reading") st.note = "indexing";
+            if (seen()) drawMapBar();
+          }, MAP_SLOW);
+          await readMap(st, conn(), projectId);
+          clearTimeout(slow);
+          if (!seen()) break;
+        }
+        st.note = "indexing";
+        mapEmpty(st) ? drawMap() : drawMapBar();
+        let failed = "";
+        try {
+          await conn()?.send("index.rebuild", {});
+        } catch (err) {
+          failed = reasonOf(err); // the graph from before is still worth reading
+        }
+        if (!seen()) break;
+        await readMap(st, conn(), projectId);
+        if (failed) [st.error, st.note] = [failed, "failed"];
+      } while (st.again && seen() && conn());
     } finally {
-      graphLoading = false;
-      if (projectId !== currentProjectId && graphViewActive()) {
-        void loadGraph(false); // asked for while this read ran, and turned away
-      }
+      clearTimeout(long);
+      st.running = st.slow = false;
+      if (st.note === "indexing" || st.note === "reading") st.note = "";
+      if (seen()) drawMap();
     }
+    if (!seen() || mapEmpty(st) || st.error) return;
+    // An answer like the last one: a turn that changed no file asks for no check.
+    const print = printOf(st.data);
+    const changed = Boolean(st.print) && st.print !== print;
+    st.print = print;
+    mapCheck.due(changed);
   }
 
-  // A project switch or a new session clears the transcript; the graph is
-  // the project's, so it follows the same signal rather than activateProject.
-  // "ready" is the project's connection coming up: a graph opened before that
-  // had nothing to read and said so.
-  window.addEventListener("message", (ev) => {
-    if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
-      void loadGraph(false);
-      if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
-        void runGraphCheck();
-      }
+  /** What tells one state of the project's files from another. */
+  function printOf({ nodes, fileLinks, stats }) {
+    let sum = 0;
+    for (const n of nodes) {
+      if (n.other || n.group !== "file") continue;
+      const said = n.id + ":" + n.lines + ":" + n.bytes;
+      for (let i = 0; i < said.length; i++) sum = (sum * 31 + said.charCodeAt(i)) | 0;
     }
+    return [nodes.length, fileLinks.length, stats.nodes, stats.edges, sum].join(" ");
+  }
+
+  /** @param {MapState} st @param {any} conn @param {string} projectId */
+  async function readMap(st, conn, projectId) {
+    if (!conn) return;
+    try {
+      const r = (await conn.send("index.graph", { level: "file" })) || {};
+      const data = MapModel.fromGraph(r);
+      st.data = {
+        ...data,
+        available: Boolean(r.available),
+        stats: r.stats && typeof r.stats === "object" ? r.stats : {},
+        symbols: new Map(data.nodes.map((n) => [n.id, Number(n.meta?.symbols) || 0])),
+      };
+      st.error = "";
+      st.note = "done";
+      const at = MapModel.placeOf(data.nodes, st.at);
+      if (at !== st.at) enterPlace(st, at);
+    } catch (err) {
+      st.error = reasonOf(err);
+      st.note = "failed";
+    }
+    if (projectId !== currentProjectId || !graphViewActive()) return;
+    drawMap();
+    mapUnder.draw();
+    mapUnder.reread();
+    reachGoal();
+  }
+
+  const mapEmpty = (st) => !st.data || !st.data.nodes.length;
+  const isMapFile = (st) => Boolean(st.data && MapModel.treeOf(st.data.nodes).files.has(st.at));
+
+  // "ready" is the connection coming up: a map opened before that had nothing to
+  // read. A turn and accepted edits change files; dropped edits, and a chat that
+  // is opened, do not.
+  onRendererMessage((ev) => {
+    const type = ev.data?.type;
+    if (!graphViewActive()) return;
+    if (type === "turnComplete" || (type === "filesApplied" && ev.data.projectId === currentProjectId)) void refreshMap();
+    if (type !== "clearMessages" && type !== "ready") return;
+    if (mapDrawn !== currentProjectId) showMap();
+    else if (mapEmpty(mapState())) void refreshMap();
   });
 
-  /* ---- the tree ------------------------------------------------------------- */
-
-  /** @param {any} n */
-  function graphSymbolCount(n) {
-    const m = n && n.meta ? n.meta : {};
-    for (const k of Object.keys(m)) {
-      if (/символ|symbol/i.test(k) && typeof m[k] === "number") return m[k];
-    }
-    return 0;
+  /** A turn has ended in a chat that is not on screen. @param {string} projectId */
+  function refreshMapOf(projectId) {
+    if (projectId === currentProjectId) void refreshMap();
   }
 
-  /** @param {string} id */
-  function graphParentOf(id) {
-    const i = id.lastIndexOf("/");
-    return i > 0 ? id.slice(0, i) : "";
+  /** The map of the project on screen, as it was left, and then as it is now. */
+  function showMap() {
+    drawMap();
+    mapUnder.draw();
+    mapTurn.draw();
+    mapUi.split.refresh();
+    void refreshMap();
   }
 
-  function graphProjectName() {
-    const entry = typeof known !== "undefined" ? known.find((p) => p.id === currentProjectId) : null;
-    return (entry && (entry.name || entry.path)) || "workspace";
+  // ---- where the person is --------------------------------------------------------------
+
+  /** @param {MapState} st @param {string} at */
+  function enterPlace(st, at) {
+    st.at = at;
+    // The page of the whole map is where the person comes back to.
+    st.page = st.page.top ? { top: st.page.top } : {};
+    st.outline = null;
+    st.outlineSeq++;
   }
 
   /**
-   * Folders and files as one tree, the workspace at its root. Every folder in
-   * a file's path exists even when the graph named only some of them, so a
-   * ring is a level of nesting and nothing hangs off nowhere.
+   * Go to a folder, a file, "." for the root's own files, "" for the whole map.
+   * `to` says what to open there ({line} or {fqn} of a file), or on which page
+   * of the whole map to look ({page}).
+   * @param {string} path @param {{line?: number, fqn?: string, page?: number}} [to]
    */
-  function buildGraphTree() {
-    const root = {
-      id: "",
-      name: graphProjectName(),
-      group: "root",
-      depth: 0,
-      parent: null,
-      children: [],
-      symbols: 0,
-      files: 0,
-      subFiles: 0,
-      subSymbols: 0,
-      leaves: 0,
-      meta: {},
-    };
-    const byId = new Map([["", root]]);
-
-    const folder = (id) => {
-      const have = byId.get(id);
-      if (have) return have;
-      const parentId = graphParentOf(id);
-      const parent = folder(parentId);
-      const node = {
-        id,
-        name: id.slice(parentId ? parentId.length + 1 : 0) || id,
-        group: "folder",
-        depth: parent.depth + 1,
-        parent,
-        children: [],
-        symbols: 0,
-        files: 0,
-        subFiles: 0,
-        subSymbols: 0,
-        leaves: 0,
-        meta: {},
-      };
-      byId.set(id, node);
-      parent.children.push(node);
-      return node;
-    };
-
-    const nodes = graphData ? graphData.nodes : [];
-    for (const raw of nodes) {
-      if (raw.group === "folder" && raw.id) {
-        const f = folder(raw.id);
-        f.meta = raw.meta || {};
-        if (raw.name) f.name = raw.name;
-      }
-    }
-    for (const raw of nodes) {
-      if (raw.group !== "file" || !raw.id) continue;
-      const parent = folder(graphParentOf(raw.id));
-      const node = {
-        id: raw.id,
-        name: raw.name || raw.id.slice(raw.id.lastIndexOf("/") + 1),
-        group: "file",
-        depth: parent.depth + 1,
-        parent,
-        children: [],
-        symbols: graphSymbolCount(raw),
-        files: 0,
-        subFiles: 1,
-        subSymbols: 0,
-        leaves: 1,
-        meta: raw.meta || {},
-      };
-      byId.set(node.id, node);
-      parent.children.push(node);
-    }
-
-    // Roll the counts up and note how deep the tree runs.
-    let maxDepth = 1;
-    const roll = (n) => {
-      let files = n.group === "file" ? 1 : 0;
-      let symbols = n.symbols;
-      for (const c of n.children) {
-        roll(c);
-        files += c.subFiles;
-        symbols += c.subSymbols;
-      }
-      n.subFiles = files;
-      n.subSymbols = symbols;
-      if (n.depth > maxDepth) maxDepth = n.depth;
-      // Folders first, then files; each by name, so the picture is the same
-      // every time it is drawn.
-      n.children.sort((a, b) => {
-        if (a.group !== b.group) return a.group === "folder" ? -1 : 1;
-        return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-      });
-    };
-    roll(root);
-
-    graphTree = { root, byId, maxDepth };
-    graphDepth = autoGraphDepth();
+  function goToPlace(path, to) {
+    mapState().held = true;
+    showPlace(path, to);
   }
 
-  /** @param {number} depth */
-  function countGraphVisible(depth) {
-    let n = 0;
-    const walk = (node) => {
-      if (node.depth > depth) return;
-      if (node.group === "file" && !graphShowFiles) return;
-      n++;
-      for (const c of node.children) walk(c);
-    };
-    walk(graphTree.root);
-    return n;
+  /** The same, when it is not the person who goes there. */
+  function showPlace(path, to) {
+    const st = mapState();
+    if (!st.data) return;
+    const at = MapModel.placeOf(st.data.nodes, path);
+    const page = to?.page ?? MapModel.pageOf(st.data.nodes, at);
+    const turn = page >= 0 && page !== (st.page.top || 0) % MapModel.pagesOf(st.data.nodes);
+    const lines = to && at === path && (to.line || to.fqn) ? to : undefined;
+    if (at === st.at && !lines && !turn) return;
+    // The way back up leads to the page the place is on.
+    if (turn) st.page = { ...st.page, top: page };
+    if (at !== st.at) enterPlace(st, at);
+    mapUnder.enter(at, lines);
+    drawMap();
+    mapUnder.draw();
   }
 
-  /** The most nesting that still draws a picture rather than a cloud. */
-  function autoGraphDepth() {
-    if (!graphTree) return 3;
-    let best = 1;
-    for (let d = 1; d <= graphTree.maxDepth; d++) {
-      if (countGraphVisible(d) > GRAPH_VISIBLE_CAP) break;
-      best = d;
-    }
-    return Math.max(1, Math.min(graphTree.maxDepth, best));
+  /** Go where the map was opened for, once there is a map. */
+  function reachGoal() {
+    const st = mapState();
+    if (!st.goal || !st.data) return;
+    const { path, to } = st.goal;
+    st.goal = null;
+    goToPlace(path, to);
+    mapUnder.pick("inside");
   }
 
-  /* ---- the layout ----------------------------------------------------------- */
+  // ---- drawing ---------------------------------------------------------------------------
 
-  /**
-   * A radial tree: the workspace at the centre, one ring per level of nesting,
-   * every subtree its own wedge. Deterministic — no simulation to settle, so a
-   * thousand files draw as fast as ten and land in the same place twice.
-   * @param {boolean} refit
-   */
-  function layoutGraph(refit) {
-    if (!graphTree) {
-      graphLayout = null;
-      syncGraphControls();
-      return;
-    }
-    if (graphDepth > graphTree.maxDepth) graphDepth = graphTree.maxDepth;
-
-    const visible = [];
-    const byId = new Map();
-    const pick = (node) => {
-      if (node.group === "file" && !graphShowFiles) return null;
-      const shown = {
-        id: node.id,
-        name: node.name,
-        group: node.group,
-        depth: node.depth,
-        meta: node.meta,
-        symbols: node.group === "file" ? node.symbols : node.subSymbols,
-        files: node.subFiles,
-        folded: 0,
-        children: [],
-        leaves: 1,
-        angle: 0,
-        radius: 0,
-        x: 0,
-        y: 0,
-        r: 4,
-        outW: 0,
-        inW: 0,
-        neighbours: new Map(),
-      };
-      if (node.depth < graphDepth) {
-        for (const c of node.children) {
-          const kid = pick(c);
-          if (kid) shown.children.push(kid);
-        }
-      }
-      if (!shown.children.length && node.children.length) {
-        // The subtree stops here: say how much of it is folded away.
-        shown.folded = node.subFiles - (node.group === "file" ? 1 : 0);
-      }
-      shown.leaves = shown.children.length
-        ? shown.children.reduce((a, c) => a + c.leaves, 0)
-        : 1;
-      visible.push(shown);
-      byId.set(shown.id, shown);
-      return shown;
-    };
-    const root = pick(graphTree.root);
-
-    // Angles by leaf count, so a wide subtree gets a wide wedge; radius by
-    // depth, spread so the outermost ring has room for its leaves.
-    const leaves = Math.max(1, root.leaves);
-    const depthSpan = Math.max(1, graphDepth);
-    const ringGap = Math.max(
-      GRAPH_RING_MIN,
-      Math.min(GRAPH_RING_MAX, (leaves * 17) / (2 * Math.PI * depthSpan))
-    );
-    const place = (node, a0, a1) => {
-      node.angle = (a0 + a1) / 2;
-      node.span = a1 - a0;
-      node.radius = node.depth * ringGap;
-      node.x = Math.cos(node.angle) * node.radius;
-      node.y = Math.sin(node.angle) * node.radius;
-      node.r =
-        node.group === "file"
-          ? Math.min(12, 3.4 + Math.sqrt(node.symbols) * 0.7)
-          : node.group === "root"
-            ? 16
-            : Math.min(18, 5.5 + Math.sqrt(node.files + 1) * 1.7);
-      let a = a0;
-      for (const c of node.children) {
-        const span = ((a1 - a0) * c.leaves) / Math.max(1, node.leaves);
-        place(c, a, a + span);
-        a += span;
-      }
-    };
-    // A hair short of a full turn: the first and last wedge stay apart.
-    place(root, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.997);
-
-    // Links: containment from the tree, relations from the graph, both folded
-    // onto whichever ancestor is actually drawn.
-    const links = [];
-    const index = new Map(visible.map((n, i) => [n.id, i]));
-    for (const n of visible) {
-      for (const c of n.children) {
-        links.push({ a: index.get(n.id), b: index.get(c.id), rel: "in_folder", w: 1 });
-      }
-    }
-    const visibleAncestor = (id) => {
-      let node = graphTree.byId.get(id);
-      while (node && !byId.has(node.id)) node = node.parent;
-      return node ? node.id : null;
-    };
-    const weights = new Map();
-    for (const l of graphData ? graphData.links : []) {
-      if (l.relation === "in_folder") continue;
-      const a = visibleAncestor(l.source);
-      const b = visibleAncestor(l.target);
-      if (a === null || b === null || a === b) continue;
-      const key = a + "\u0000" + b;
-      weights.set(key, (weights.get(key) || 0) + (Number(l.weight) || 1));
-    }
-    const relations = [];
-    for (const [key, w] of weights) {
-      const [a, b] = key.split("\u0000");
-      const ia = index.get(a);
-      const ib = index.get(b);
-      if (ia === undefined || ib === undefined) continue;
-      relations.push({ a: ia, b: ib, rel: "calls", w });
-      const na = visible[ia];
-      const nb = visible[ib];
-      na.outW += w;
-      nb.inW += w;
-      na.neighbours.set(b, (na.neighbours.get(b) || 0) + w);
-      nb.neighbours.set(a, (nb.neighbours.get(a) || 0) + w);
-    }
-    // Every relation counts towards a node's own numbers and its list of
-    // neighbours; only the heaviest are drawn, or the picture is a haze.
-    relations.sort((x, y) => y.w - x.w);
-    for (const e of relations.slice(0, GRAPH_LINK_CAP)) links.push(e);
-    const relationsDrawn = Math.min(relations.length, GRAPH_LINK_CAP);
-    const relationsTotal = relations.length;
-
-    const keep = graphLayout && !refit ? graphLayout : null;
-    graphLayout = {
-      nodes: visible,
-      links,
-      byId,
-      index,
-      relationsDrawn,
-      relationsTotal,
-      ringGap,
-      maxRadius: depthSpan * ringGap,
-      scale: keep ? keep.scale : 1,
-      tx: keep ? keep.tx : 0,
-      ty: keep ? keep.ty : 0,
-      fitPending: !keep,
-      moved: keep ? keep.moved : false, // by the person: a new size leaves it there
-    };
-    graphHover = null;
-    syncGraphControls();
-  }
-
-  function graphCssVar(name, fallback) {
-    try {
-      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      return v || fallback;
-    } catch (e) {
-      return fallback;
-    }
-  }
-
-  function fitGraphToView(width, height) {
-    const s = graphLayout;
-    if (!s || !s.nodes.length) return;
-    let reach = 1;
-    for (const n of s.nodes) reach = Math.max(reach, n.radius + n.r);
-    const span = reach * 2 + 60;
-    s.scale = Math.max(0.04, Math.min(2.5, Math.min((width - 32) / span, (height - 32) / span)));
-    s.tx = width / 2;
-    s.ty = height / 2;
-    s.moved = false;
-  }
-
-  function scheduleGraphDraw() {
-    if (graphDrawQueued) return;
-    graphDrawQueued = true;
-    requestAnimationFrame(() => {
-      graphDrawQueued = false;
-      drawGraph();
+  function drawMap() {
+    if (!graphPane) return;
+    const st = mapState();
+    mapDrawn = currentProjectId;
+    let layout = MapModel.mapLayout(st.data?.nodes || MAP_NO_FILES, st.data?.folderLinks || null, {
+      at: st.at,
+      level: st.level,
+      page: st.page,
+      fileLinks: st.data?.fileLinks,
+      inside: st.outline?.key === st.at ? st.outline.result?.symbols || [] : [],
     });
+    if (!mapShowFiles) layout = { ...layout, files: MAP_NO_FILES };
+    mapUi.layout = layout;
+    // First what stands around: the drawing fits into what is left.
+    graphPane.classList.toggle("map-empty", mapEmpty(st));
+    drawMapBar();
+    mapView.show(layout);
+    drawMapHint();
+    markMap();
+    mapView.mark(mapUnder.found(), "found");
+    mapTurn.mapDrawn();
   }
 
-  function drawGraph() {
-    if (!graphViewActive() || !graphCanvas || !graphCanvas.getContext) return;
-    const rect = graphCanvas.getBoundingClientRect();
-    const width = Math.max(1, Math.floor(rect.width));
-    const height = Math.max(1, Math.floor(rect.height));
-    const dpr = window.devicePixelRatio || 1;
-    if (graphCanvas.width !== Math.floor(width * dpr) || graphCanvas.height !== Math.floor(height * dpr)) {
-      graphCanvas.width = Math.floor(width * dpr);
-      graphCanvas.height = Math.floor(height * dpr);
-      if (graphLayout && !graphLayout.moved) graphLayout.fitPending = true;
-    }
-    const ctx = graphCanvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    const s = graphLayout;
-    if (!s) return;
-    if (s.fitPending) {
-      fitGraphToView(width, height);
-      s.fitPending = false;
-    }
+  function drawMapBar() {
+    const st = mapState();
+    const layout = mapUi.layout;
+    mapUi.back.hidden = !st.at;
+    mapUi.refresh.setAttribute("aria-busy", String(st.running));
+    const parts = st.at && st.at !== "." ? st.at.split("/") : [];
+    const crumbs = [{ id: "", text: graphProjectName(), title: "" }];
+    // A long way is folded in the middle: its end says where one is.
+    parts.forEach((text, i) => {
+      const id = parts.slice(0, i + 1).join("/");
+      const folded = parts.length > 3 && i < parts.length - 2;
+      if (!folded) crumbs.push({ id, text, title: id });
+      else if (i === parts.length - 3) crumbs.push({ id, text: "…", title: id });
+    });
+    if (st.at === ".") crumbs.push({ id: ".", text: i18n("map.root"), title: "" });
+    UI.list(mapUi.crumbs, crumbs, (c) => c.id, (c) => {
+      const b = UI.el("button", "map-crumb");
+      b.type = "button";
+      b.addEventListener("click", () => goToPlace(c.id));
+      return b;
+    }, (node, c) => {
+      node.textContent = c.text;
+      node.title = c.title;
+      if (c.id === st.at) node.setAttribute("aria-current", "location");
+      else node.removeAttribute("aria-current");
+    });
+    mapUi.levels.hidden = Boolean(st.at) || mapEmpty(st);
+    mapUi.level.textContent = i18n("graph.levels", { n: layout.level, max: layout.levels });
+    mapUi.less.disabled = layout.level < 2;
+    mapUi.more.disabled = layout.level >= layout.levels;
+    mapUi.files.setAttribute("aria-pressed", String(mapShowFiles));
 
-    const fg = graphCssVar("--fg", "#e6e6ea");
-    const muted = graphCssVar("--muted-foreground", "#86868d");
-    const accent = graphCssVar("--foreground", "#ededee");
-    const border = graphCssVar("--border", "#2b2b30");
-    const surface = graphCssVar("--surface", "#1f1f23");
-    const focus = graphSelectedId ? s.byId.get(graphSelectedId) : null;
-    const hot = graphHover || focus;
+    let note = "";
+    if (!currentProjectId || !connFor(currentProjectId)?.isOpen()) note = i18n(pendingOpen() ? "web.opening" : "web.no_workspace");
+    else if (st.note === "failed") note = i18n("graph.read_failed", { detail: st.error });
+    else if (st.note === "reading") note = i18n("graph.reading");
+    else if (st.note === "indexing") note = i18n("map.indexing");
+    else if (st.data) note = i18n(st.data.available ? "map.empty" : "map.not_indexed");
+    if (!mapEmpty(st)) note = "";
+    if (mapUi.note.textContent !== note) mapUi.note.textContent = note;
+    mapUi.note.hidden = !note;
 
-    ctx.save();
-    ctx.translate(s.tx, s.ty);
-    ctx.scale(s.scale, s.scale);
-    const inv = 1 / s.scale;
-
-    // The rings themselves: one per level of nesting that has anything on it.
-    let deepest = 0;
-    for (const n of s.nodes) deepest = Math.max(deepest, n.depth);
-    ctx.strokeStyle = border;
-    ctx.globalAlpha = 0.55;
-    for (let d = 1; d <= deepest; d++) {
-      ctx.beginPath();
-      ctx.arc(0, 0, d * s.ringGap, 0, Math.PI * 2);
-      ctx.lineWidth = inv;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Containment, drawn as the tree it is: out along the parent's ring to
-    // the child's angle, then outwards to the child.
-    ctx.lineCap = "round";
-    for (const e of s.links) {
-      if (e.rel !== "in_folder") continue;
-      const a = s.nodes[e.a];
-      const b = s.nodes[e.b];
-      const lit = hot === a || hot === b;
-      ctx.strokeStyle = lit ? muted : border;
-      ctx.globalAlpha = lit ? 1 : 0.8;
-      ctx.lineWidth = (lit ? 1.6 : 1) * inv;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(Math.cos(b.angle) * a.radius, Math.sin(b.angle) * a.radius, b.x, b.y);
-      ctx.stroke();
-    }
-
-    // Relations, bowed towards the middle so a bundle of them reads as one
-    // stream rather than a net over the whole picture.
-    for (const e of s.links) {
-      if (e.rel === "in_folder") continue;
-      const a = s.nodes[e.a];
-      const b = s.nodes[e.b];
-      const lit = hot === a || hot === b;
-      if (!graphShowLinks && !lit) continue;
-      ctx.strokeStyle = lit ? fg : accent;
-      ctx.globalAlpha = lit ? 0.95 : hot ? 0.05 : 0.13;
-      ctx.lineWidth = Math.min(4, 0.7 + Math.log(e.w + 1) * 0.6) * inv;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(((a.x + b.x) / 2) * 0.35, ((a.y + b.y) / 2) * 0.35, b.x, b.y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    for (const a of s.nodes) {
-      const lit = hot === a;
-      const near = hot && hot.neighbours && hot.neighbours.has(a.id);
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-      if (a.group === "file") {
-        ctx.fillStyle = lit ? fg : graphColorFor(a.id) || accent;
-        ctx.globalAlpha = hot && !lit && !near ? 0.55 : 1;
-        ctx.fill();
-      } else {
-        ctx.fillStyle = surface;
-        ctx.fill();
-        ctx.lineWidth = (lit ? 2.4 : 1.5) * inv;
-        ctx.strokeStyle = lit ? fg : a.group === "root" ? accent : muted;
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      if (graphSelectedId && a.id === graphSelectedId) {
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.r + 5 * inv, 0, Math.PI * 2);
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 2 * inv;
-        ctx.stroke();
-      }
-    }
-
-    drawGraphFinding(ctx, s, inv);
-
-    // Labels at screen size, turned to sit along their ring: folders whenever
-    // there are few enough to read, files when the view is close enough or the
-    // node is the one being looked at. The name is the point of the picture.
-    ctx.textBaseline = "middle";
-    for (const a of s.nodes) {
-      const lit = hot === a;
-      // A name is drawn when its own slice of the ring is wide enough on
-      // screen to hold one, which is what keeps a thousand files from
-      // writing over each other; the one being looked at always is.
-      const room = a.span * Math.max(a.radius, s.ringGap) * s.scale;
-      const named = hot && hot.neighbours && hot.neighbours.size <= 40 && hot.neighbours.has(a.id);
-      const show = a.group === "root" || lit || named || room > (a.group === "folder" ? 12 : 13);
-      if (!show) continue;
-      const size = (a.group === "root" ? 14 : a.group === "folder" ? 12 : 11) * inv;
-      ctx.font = size + 'px "Geist Variable", system-ui, sans-serif';
-      ctx.fillStyle = lit || a.group === "root" ? fg : muted;
-      ctx.globalAlpha = lit ? 1 : 0.9;
-      if (a.group === "root") {
-        ctx.textAlign = "center";
-        ctx.fillText(a.name, 0, -a.r - 10 * inv);
-        ctx.textAlign = "left";
-        continue;
-      }
-      // Along the ray, reading outwards; flipped on the left half so no name
-      // is upside down.
-      const flip = Math.cos(a.angle) < 0;
-      ctx.save();
-      ctx.translate(a.x, a.y);
-      ctx.rotate(a.angle + (flip ? Math.PI : 0));
-      ctx.textAlign = flip ? "right" : "left";
-      ctx.fillText(a.name, (flip ? -1 : 1) * (a.r + 5 * inv), 0);
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
-    ctx.textAlign = "left";
-    ctx.restore();
+    // The map from before is on the screen: say so wherever one is on it.
+    const stale = st.error && !mapEmpty(st) ? i18n("map.stale", { detail: st.error }) : "";
+    if (mapUi.stale.textContent !== stale) mapUi.stale.textContent = stale;
+    mapUi.stale.hidden = !stale;
+    mapUi.busy.textContent = st.slow ? i18n("map.refreshing") : "";
   }
 
-  /* ---- the pointer ---------------------------------------------------------- */
-
-  /** World coordinates of a pointer event on the canvas. */
-  function graphWorldPoint(ev) {
-    const rect = graphCanvas.getBoundingClientRect();
-    const sx = ev.clientX - rect.left;
-    const sy = ev.clientY - rect.top;
-    const s = graphLayout;
-    return { sx, sy, x: (sx - s.tx) / s.scale, y: (sy - s.ty) / s.scale };
-  }
-
-  function graphNodeAt(x, y) {
-    const s = graphLayout;
-    if (!s) return null;
-    let best = null;
-    let bestD = Infinity;
-    const slack = 5 / s.scale;
-    for (const a of s.nodes) {
-      const dx = a.x - x;
-      const dy = a.y - y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (d <= a.r + slack && d < bestD) {
-        best = a;
-        bestD = d;
-      }
-    }
-    return best;
-  }
-
-  function showGraphCard(node, sx, sy) {
-    if (!graphCardEl) return;
-    if (!node) {
-      graphCardEl.hidden = true;
-      return;
-    }
-    // textContent throughout: names and paths come off the disk.
-    graphCardEl.innerHTML = "";
-    const title = document.createElement("div");
-    title.className = "graph-card-title";
-    title.textContent = node.name;
-    const path = document.createElement("div");
-    path.className = "graph-card-path";
-    path.textContent = node.id || i18n("graph.workspace_root");
-    graphCardEl.append(title, path);
-    const rows = [];
-    if (node.group === "file") {
-      rows.push([
-        i18n("graph.row.file"),
-        node.symbols ? i18n("graph.symbols_n", { n: node.symbols }) : "",
-      ]);
+  /** A thing of the map in numbers. @param {any} thing */
+  function mapFacts(thing) {
+    const { data } = mapState();
+    if (thing.kind === "symbol") return mapKind(thing.type);
+    const file = MapModel.treeOf(data.nodes).files.get(thing.id);
+    // First, for the line may be cut: it is what the colour of the link means.
+    const said = thing.both ? [i18n("map.both")] : [];
+    if (file) {
+      if (typeof file.lines === "number") said.push(i18n("map.lines_n", { n: file.lines }));
+      else if (typeof file.bytes === "number") said.push(i18n("map.bytes_n", { n: file.bytes }));
+      if (file.other) return said.concat(i18n("map.outside")).join(" · ");
     } else {
-      rows.push([
-        i18n(node.group === "root" ? "graph.row.workspace" : "graph.row.folder"),
-        i18n("graph.files_n", { n: node.files }),
-      ]);
-      if (node.folded) {
-        rows.push([i18n("graph.row.folded_in"), i18n("graph.files_deeper", { n: node.folded })]);
-      }
+      said.push(i18n("graph.files_n", { n: mapFilesIn(thing.id) }));
+      if (!data.folderLinks) return said.join(" · ");
     }
-    if (node.outW || node.inW) {
-      rows.push([
-        i18n("graph.row.links"),
-        i18n("graph.row.out_in", { out: node.outW, in: node.inW }),
-      ]);
-    }
-    for (const [k, v] of rows) {
-      if (!v) continue;
-      const row = document.createElement("div");
-      row.className = "graph-card-row";
-      const key = document.createElement("span");
-      key.textContent = k;
-      const val = document.createElement("span");
-      val.textContent = v;
-      row.append(key, val);
-      graphCardEl.appendChild(row);
-    }
-    graphCardEl.hidden = false;
-    const stage = graphStage.getBoundingClientRect();
-    const canvasRect = graphCanvas.getBoundingClientRect();
-    let left = canvasRect.left - stage.left + sx + 14;
-    let top = canvasRect.top - stage.top + sy + 14;
-    const cw = graphCardEl.offsetWidth || 220;
-    const ch = graphCardEl.offsetHeight || 90;
-    if (left + cw > stage.width - 8) left = Math.max(8, left - cw - 28);
-    if (top + ch > stage.height - 8) top = Math.max(8, top - ch - 28);
-    graphCardEl.style.left = left + "px";
-    graphCardEl.style.top = top + "px";
+    const l = MapModel.linksOf(data.nodes, data.folderLinks, data.fileLinks, thing.id);
+    said.push(i18n("map.links_n", { in: l.in.length, out: l.out.length }));
+    return said.join(" · ");
   }
 
-  function bindGraphCanvas() {
-    if (!graphCanvas || !graphCanvas.addEventListener) return;
-    graphCanvas.addEventListener("pointerdown", (ev) => {
-      if (!graphLayout) return;
-      const p = graphWorldPoint(ev);
-      graphDrag = { lastX: p.sx, lastY: p.sy, moved: 0, node: graphNodeAt(p.x, p.y) };
-      if (graphCanvas.setPointerCapture) graphCanvas.setPointerCapture(ev.pointerId);
-    });
-    graphCanvas.addEventListener("pointermove", (ev) => {
-      if (!graphLayout) return;
-      const p = graphWorldPoint(ev);
-      if (graphDrag) {
-        const dx = p.sx - graphDrag.lastX;
-        const dy = p.sy - graphDrag.lastY;
-        graphDrag.lastX = p.sx;
-        graphDrag.lastY = p.sy;
-        graphDrag.moved += Math.abs(dx) + Math.abs(dy);
-        if (graphDrag.moved > 3) {
-          graphLayout.tx += dx;
-          graphLayout.ty += dy;
-          graphLayout.moved = true;
-          graphCanvas.classList.add("dragging");
-          showGraphCard(null);
-          scheduleGraphDraw();
-        }
-        return;
-      }
-      const node = graphNodeAt(p.x, p.y);
-      if (node !== graphHover) {
-        graphHover = node;
-        scheduleGraphDraw();
-      }
-      showGraphCard(node, p.sx, p.sy);
-      graphCanvas.classList.toggle("over-node", Boolean(node));
-    });
-    const release = (ev) => {
-      const drag = graphDrag;
-      graphDrag = null;
-      graphCanvas.classList.remove("dragging");
-      if (drag && drag.moved <= 3 && ev.type === "pointerup") {
-        selectGraphNode(drag.node ? drag.node.id : "");
-      }
-    };
-    graphCanvas.addEventListener("pointerup", release);
-    graphCanvas.addEventListener("pointercancel", release);
-    graphCanvas.addEventListener("pointerleave", () => {
-      graphHover = null;
-      showGraphCard(null);
-      scheduleGraphDraw();
-    });
-    graphCanvas.addEventListener(
-      "wheel",
-      (ev) => {
-        if (!graphLayout) return;
-        ev.preventDefault();
-        const p = graphWorldPoint(ev);
-        const factor = Math.exp(-ev.deltaY * 0.0012);
-        const next = Math.max(0.03, Math.min(8, graphLayout.scale * factor));
-        // Zoom about the pointer: the world point under it stays put.
-        graphLayout.tx = p.sx - p.x * next;
-        graphLayout.ty = p.sy - p.y * next;
-        graphLayout.scale = next;
-        graphLayout.fitPending = false;
-        graphLayout.moved = true;
-        scheduleGraphDraw();
-      },
-      { passive: false }
-    );
-    graphCanvas.addEventListener("dblclick", () => {
-      if (graphLayout) {
-        graphLayout.fitPending = true;
-        scheduleGraphDraw();
-      }
-    });
-  }
-
-  /* ---- the readout ---------------------------------------------------------- */
-
-  /** @param {string} id */
-  function selectGraphNode(id) {
-    const node = graphLayout ? graphLayout.byId.get(id) : null;
-    graphSelectedId = node ? id : "";
-    graphOpenSymbol = -1;
-    graphOutline = null;
-    renderGraphSide();
-    scheduleGraphDraw();
-    if (node && node.group === "file") {
-      void loadGraphOutline(node.id);
-    }
-  }
-
-  /** @param {string} path */
-  async function loadGraphOutline(path) {
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) return;
-    const seq = ++graphOutlineSeq;
-    graphOutline = { path, loading: true, error: "", result: null };
-    renderGraphSide();
-    try {
-      const r = await conn.send("index.outline", { path });
-      if (seq !== graphOutlineSeq || projectId !== currentProjectId) return;
-      graphOutline = { path, loading: false, error: "", result: r || {} };
-    } catch (err) {
-      if (seq !== graphOutlineSeq) return;
-      graphOutline = { path, loading: false, error: String((err && err.message) || err), result: null };
-    }
-    renderGraphSide();
-  }
-
-  /** @param {any} parent @param {string} cls @param {string} text */
-  function graphEl(parent, cls, text) {
-    const el = document.createElement("div");
-    el.className = cls;
-    if (text !== undefined) el.textContent = text;
-    if (parent) parent.appendChild(el);
-    return el;
-  }
-
-  /** A label, a leader, a value — the shape a console gives a count. */
-  function graphReadout(parent, label, value, extraClass) {
-    const row = document.createElement("div");
-    row.className = "graph-ro" + (extraClass ? " " + extraClass : "");
-    const k = document.createElement("span");
-    k.className = "graph-ro-k";
-    k.textContent = label;
-    const dots = document.createElement("span");
-    dots.className = "graph-ro-dots";
-    const v = document.createElement("span");
-    v.className = "graph-ro-v";
-    v.textContent = String(value);
-    row.append(k, dots, v);
-    parent.appendChild(row);
-    return row;
-  }
-
-  function graphSection(parent, title) {
-    const block = document.createElement("section");
-    block.className = "graph-block";
-    graphEl(block, "graph-block-title", title);
-    parent.appendChild(block);
-    return block;
-  }
-
-  function renderGraphSide() {
-    if (!graphSideEl) return;
-    graphSideEl.innerHTML = "";
-    graphSideEl.classList.toggle("checking", graphCheckOpen);
-    if (graphCheckOpen) {
-      renderGraphCheck(graphSideEl);
-      return;
-    }
-    const stats = (graphData && graphData.stats) || {};
-    const nodes = (graphData && graphData.nodes) || [];
-
-    const head = graphSection(graphSideEl, "Workspace");
-    graphEl(head, "graph-head-name", graphProjectName());
-    const entry = typeof known !== "undefined" ? known.find((p) => p.id === currentProjectId) : null;
-    if (entry && entry.path) graphEl(head, "graph-head-path", entry.path);
-    graphReadout(head, "index", graphData ? (graphData.available ? "ready" : "empty") : "—",
-      graphData && graphData.available ? "ok" : "");
-
-    // Whatever is selected goes straight under the workspace: it is what the
-    // person just clicked, and the counters are not going anywhere.
-    if (graphSelectedId) renderGraphSelection(graphSideEl);
-
-    if (graphData) {
-      const folders = nodes.filter((n) => n.group === "folder").length;
-      const files = nodes.filter((n) => n.group === "file").length;
-      const relations = (graphData.links || []).filter((l) => l.relation !== "in_folder").length;
-      const index = graphSection(graphSideEl, i18n("graph.section.indexed"));
-      graphReadout(index, i18n("graph.ro.files"), stats.files || files);
-      graphReadout(index, i18n("graph.ro.folders"), folders);
-      graphReadout(index, i18n("graph.ro.symbols"), stats.nodes || 0);
-      graphReadout(index, i18n("graph.ro.functions"), stats.funcs || 0);
-      graphReadout(index, i18n("graph.ro.types"), stats.types || 0);
-      graphReadout(index, i18n("graph.ro.tests"), stats.tests || 0);
-      graphReadout(index, i18n("graph.ro.packages"), stats.packages || 0);
-      graphReadout(index, i18n("graph.ro.relations"), stats.edges || 0);
-      graphReadout(index, i18n("graph.ro.file_links"), relations);
-      if (stats.embeddings) {
-        graphReadout(
-          index,
-          i18n("graph.ro.embeddings"),
-          stats.embeddings +
-            (stats.missing_embeddings
-              ? i18n("graph.ro.missing", { n: stats.missing_embeddings })
-              : "")
-        );
-      }
-      graphReadout(
-        index,
-        i18n("graph.ro.nesting"),
-        graphTree ? i18n("graph.ro.levels_n", { n: graphTree.maxDepth }) : "—"
-      );
-
-      // What the files are made of: the graph's own languages when it has
-      // them, the extensions of the file nodes otherwise.
-      const kinds = new Map();
-      const langs = stats.langs && typeof stats.langs === "object" ? stats.langs : null;
-      if (langs) {
-        for (const k of Object.keys(langs)) kinds.set(k, langs[k]);
-      } else {
-        for (const n of nodes) {
-          if (n.group !== "file") continue;
-          const ext = graphExtOf(n.id) || "other";
-          kinds.set(ext, (kinds.get(ext) || 0) + 1);
-        }
-      }
-      const sorted = [...kinds.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-      if (sorted.length) {
-        const block = graphSection(graphSideEl, i18n("graph.section.file_types"));
-        for (const [name, count] of sorted) {
-          const row = graphReadout(block, name, count, "graph-ro-lang");
-          const dot = document.createElement("i");
-          dot.className = "graph-swatch";
-          dot.style.background = GRAPH_LANG_COLORS[String(name).toLowerCase()] || "var(--muted-foreground)";
-          row.insertBefore(dot, row.firstChild);
-        }
-      }
-
-      // The files everything else leans on: the picture's centre of gravity.
-      if (graphLayout) {
-        const hubs = graphLayout.nodes
-          .filter((n) => n.group === "file" && n.inW + n.outW > 0)
-          .sort((a, b) => b.inW + b.outW - (a.inW + a.outW))
-          .slice(0, 6);
-        if (hubs.length) {
-          const block = graphSection(graphSideEl, i18n("graph.section.most_connected"));
-          for (const h of hubs) graphNeighbourRow(block, h.id, h.inW + h.outW);
-        }
-      }
-    }
-
-    if (!graphSelectedId) renderGraphSelection(graphSideEl);
-  }
-
-  /** @param {any} parent @param {string} id @param {number} weight */
-  function graphNeighbourRow(parent, id, weight) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "graph-link-row";
-    const name = document.createElement("span");
-    name.className = "graph-link-name";
-    name.textContent = id.slice(id.lastIndexOf("/") + 1);
-    const path = document.createElement("span");
-    path.className = "graph-link-path";
-    path.textContent = id;
-    const w = document.createElement("span");
-    w.className = "graph-link-weight";
-    w.textContent = String(weight);
-    // Name and weight share the first row; the path runs under both.
-    row.append(name, w, path);
-    row.title = id;
-    row.addEventListener("click", () => selectGraphNode(id));
-    parent.appendChild(row);
-    return row;
-  }
-
-  const GRAPH_SYMBOL_LABELS = {
-    func: "fn",
-    method: "fn",
-    struct: "type",
-    interface: "iface",
-    type: "type",
-    test: "test",
-    const: "const",
-    var: "var",
-    // A page's components and the rules that style them (internal/ckg/web.go).
-    element: "el",
-    style: "css",
+  const mapFilesIn = (id) => {
+    const { dirs } = MapModel.treeOf(mapState().data.nodes);
+    return id === "." ? dirs.get("").files.length : dirs.get(id)?.n || 0;
   };
+  const mapName = (thing) => (thing.kind === "symbol" ? thing.name || i18n("map.unnamed") : thing.id === "." ? i18n("map.root") : thing.id);
 
-  /** What a symbol's web relation reads as, from the symbol's side. */
-  const GRAPH_LINK_LABELS = {
-    "styled_by:out": "graph.link.styled_by",
-    "styled_by:in": "graph.link.styles",
-    "uses:out": "graph.link.uses",
-    "uses:in": "graph.link.used_by",
-  };
-
-  /** @param {any} parent @param {any} link */
-  function graphSymbolLinkRow(parent, link) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "graph-link-row";
-    const name = document.createElement("span");
-    name.className = "graph-link-name";
-    name.textContent = link.name || "";
-    const what = document.createElement("span");
-    what.className = "graph-link-weight";
-    const key = GRAPH_LINK_LABELS[link.relation + ":" + link.dir];
-    what.textContent = key ? i18n(key) : String(link.relation || "");
-    const path = document.createElement("span");
-    path.className = "graph-link-path";
-    path.textContent = (link.path || "") + (link.line ? ":" + link.line : "");
-    row.append(name, what, path);
-    row.title = path.textContent;
-    // The other end's file: the graph's own nodes are files.
-    if (link.path) row.addEventListener("click", () => selectGraphNode(link.path));
-    parent.appendChild(row);
+  /** For a screen reader: the name, what it is, its marks. @param {any} thing @param {string[]} kinds */
+  function tellThing(thing, kinds) {
+    const what =
+      thing.kind === "symbol" ? mapKind(thing.type)
+      : thing.kind === "file" ? i18n("graph.row.file")
+      : i18n("graph.row.folder") + ", " + i18n("graph.files_n", { n: thing.n });
+    return [mapName(thing), what, ...(thing.both ? [i18n("map.both")] : []), ...kinds.map((k) => i18n("map.mark." + k))].join(", ");
   }
 
-  /** @param {any} parent */
-  function renderGraphSelection(parent) {
-    const node = graphLayout && graphSelectedId ? graphLayout.byId.get(graphSelectedId) : null;
-    if (!node) {
-      const empty = graphSection(parent, i18n("graph.section.selection"));
-      graphEl(empty, "graph-empty", i18n("graph.select_hint"));
+  /** The line under the picture: what is pointed at, or where one is. */
+  function drawMapHint() {
+    const st = mapState();
+    const { hot, hint, layout } = mapUi;
+    // The words about the turn stand here; what is pointed at goes beside them.
+    hint.hidden = mapTurn.shown() && !hot;
+    if (mapEmpty(st) || !layout) return hint.replaceChildren();
+    const thing = hot || (st.at ? { id: st.at } : null);
+    if (thing) {
+      hint.replaceChildren(UI.el("code", "", mapName(thing)), " · " + mapFacts(thing));
       return;
     }
-    const block = graphSection(
-      parent,
-      i18n(node.group === "file" ? "graph.section.file" : "graph.section.folder")
-    );
-    graphEl(block, "graph-head-name", node.name);
-    graphEl(block, "graph-head-path", node.id || i18n("graph.workspace_root"));
-    if (node.group === "file") {
-      graphReadout(block, i18n("graph.ro.symbols"), node.symbols);
-      const ext = graphExtOf(node.id);
-      if (ext) graphReadout(block, i18n("graph.ro.type"), ext);
-    } else {
-      graphReadout(block, i18n("graph.ro.files"), node.files);
-      graphReadout(block, i18n("graph.ro.symbols"), node.symbols);
-      if (node.folded) {
-        graphReadout(block, i18n("graph.ro.folded_away"), i18n("graph.files_n", { n: node.folded }));
-      }
-    }
-    graphReadout(block, i18n("graph.ro.links_out"), node.outW);
-    graphReadout(block, i18n("graph.ro.links_in"), node.inW);
-
-    // For a file the functions come first — that is what the person opened it
-    // for; its neighbours follow.
-    if (node.group === "file") renderGraphFunctions(parent, node);
-    const neighbours = [...node.neighbours.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    if (neighbours.length) {
-      const nb = graphSection(parent, i18n("graph.section.wired_to"));
-      for (const [id, w] of neighbours) graphNeighbourRow(nb, id, w);
-    }
+    const { hidden } = layout;
+    // How many files there are stands once on the screen: in the project's state.
+    const said = [];
+    if (hidden.folders || hidden.files) said.push(i18n("map.hidden", hidden));
+    if (layout.web.length < layout.links.length) said.push(i18n("map.web_part", { n: layout.web.length, of: layout.links.length }));
+    if (st.data.truncated) said.push(i18n("map.truncated"));
+    if (!said.length) said.push(i18n("map.press"));
+    hint.textContent = said.join(" · ");
+    hint.title = hint.textContent;
   }
 
-  /** @param {any} parent @param {any} node */
-  function renderGraphFunctions(parent, node) {
-    const fns = graphSection(parent, i18n("graph.section.inside"));
-    if (!graphOutline || graphOutline.path !== node.id) {
-      graphEl(fns, "graph-empty", i18n("graph.reading_short"));
-      return;
-    }
-    if (graphOutline.loading) {
-      graphEl(fns, "graph-empty", i18n("graph.reading_short"));
-      return;
-    }
-    if (graphOutline.error) {
-      graphEl(fns, "graph-empty", graphOutline.error);
-      return;
-    }
-    const res = graphOutline.result || {};
-    const symbols = Array.isArray(res.symbols) ? res.symbols : [];
-    if (res.lines) {
-      graphReadout(fns, i18n("graph.ro.lines"), res.lines);
-    }
-    if (!symbols.length) {
-      graphEl(
-        fns,
-        "graph-empty",
-        i18n(res.available ? "graph.no_symbols" : "graph.not_indexed")
-      );
-      return;
-    }
-    symbols.forEach((sym, i) => {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "graph-sym" + (graphOpenSymbol === i ? " open" : "");
-      const kind = document.createElement("span");
-      kind.className = "graph-sym-kind";
-      kind.textContent = GRAPH_SYMBOL_LABELS[String(sym.kind || "").toLowerCase()] || String(sym.kind || "sym");
-      const name = document.createElement("span");
-      name.className = "graph-sym-name";
-      name.textContent = sym.name || "(unnamed)";
-      const where = document.createElement("span");
-      where.className = "graph-sym-lines";
-      where.textContent = sym.line_start ? sym.line_start + "–" + sym.line_end : "";
-      row.append(kind, name, where);
-      const links = Array.isArray(sym.links) ? sym.links : [];
-      row.title = (sym.fqn || sym.name || "") + " · " + (sym.calls_out || 0) + " out · " + (sym.calls_in || 0) + " in";
-      row.addEventListener("click", () => {
-        graphOpenSymbol = graphOpenSymbol === i ? -1 : i;
-        renderGraphSide();
-      });
-      fns.appendChild(row);
-      if (graphOpenSymbol === i) {
-        // Which rules style this element, which elements this rule styles,
-        // what this function reaches — before the source.
-        for (const l of links) graphSymbolLinkRow(fns, l);
-        const pre = document.createElement("pre");
-        pre.className = "graph-code";
-        // textContent: this is source off the disk, never markup.
-        pre.textContent = sym.preview || "(no source to show)";
-        fns.appendChild(pre);
-        if (sym.truncated) {
-          const shown = (sym.preview || "").split("\n").length;
-          const whole = Number(sym.line_end) - Number(sym.line_start) + 1;
-          graphEl(fns, "graph-code-note", "first " + shown + " of " + whole + " lines");
-        }
-      }
-    });
+  /** The finding that is open in the project's state, or a category of them, on the picture. */
+  function markMap() {
+    const { paths, way } = mapCheck.marks();
+    mapView.mark(paths, "finding", { way });
+  }
+
+  /** What a symbol is, in words. @param {string} kind */
+  function mapKind(kind) {
+    const k = String(kind || "").toLowerCase();
+    const known = ["func", "method", "struct", "interface", "type", "test", "const", "var", "element", "style", "package", "class", "enum"];
+    return known.includes(k) ? i18n("map.kind." + k) : k;
   }
 
   // The map as a tab of the panel (44-panel.js).
@@ -26810,15 +34424,21 @@
       ensureGraphView();
       host.append(graphPane);
     },
-    /** @param {{check?: boolean}} [args] check: the project's state beside the map */
+    /**
+     * @param {{check?: boolean, path?: string, to?: {fqn?: string, line?: number}}} [args]
+     *   check: the project's state beside the map; path, to: a place and what to open in it
+     */
     onShow(args) {
-      if (args?.check) {
-        if (!graphCheckOpen) toggleGraphCheck();
-        else if (!graphCheckReport()) void runGraphCheck();
+      if (args?.path) {
+        mapState().goal = args;
+        reachGoal();
+      } else if (args?.check) {
+        goToPlace("");
+        mapUnder.pick("state");
       }
-      void loadGraph(false);
-      scheduleGraphDraw();
+      showMap();
     },
+    holdsEscape: () => mapTakesEscape(document.activeElement),
   });
   // ---- the turn rail ----------------------------------------------------------
   //
@@ -26948,52 +34568,519 @@
   }
   // The transcript changes wholesale on these; the observer above sees the
   // children, this sees the moment.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     const t = ev.data && ev.data.type;
     if (t === "clearMessages" || t === "history" || t === "userEcho") {
       scheduleTurnRail();
     }
   });
-  // Mirror only the lifecycle of live calls. Restoring a transcript is silent.
-  function bindActivityStrip() {
-    const wrap = document.getElementById("composer-wrap");
-    if (!wrap?.prepend) return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "desk-activity";
-    button.hidden = true;
-    button.addEventListener("click", () => setView("trajectory"));
-    wrap.prepend(button);
-    let count = 0;
-    const active = new Map();
-    window.addEventListener("message", event => {
-      if (event.source !== window) return;
-      const msg = event.data;
-      if (!msg || msg.restored) return;
-      if (["clearMessages","turnStart","turnComplete","error","history"].includes(msg.type)) {
-        button.hidden = true;
-        count = 0;
-        active.clear();
-        return;
-      }
-      if (msg.type !== "toolBlock" || !["start","complete"].includes(msg.phase)) return;
-      const key = msg.toolCallId || msg.toolName;
-      if (msg.phase === "start") {
-        count++;
-        active.set(key, msg.toolName || "");
-      } else active.delete(key);
-      if (!count) return;
-      button.hidden = false;
-      button.title = i18n("desk.trace");
-      button.classList.toggle("is-live", !!active.size);
-      const label = document.createElement("span");
-      label.textContent = active.size ? toolDisplayName(Array.from(active.values()).pop()) : i18n("desk.activity");
-      const counter = document.createElement("b");
-      counter.textContent = Math.max(0, count - active.size) + " / " + count;
-      button.replaceChildren(label, counter, i18n("desk.trace") + " ↗");
-    });
+  // ---- files as a tree: what Changes and Files both draw with ------------------
+  //
+  // A tree is told as a list of files and drawn as rows one under another, each
+  // knowing its depth, so a list read again keeps the rows that stay: the focus,
+  // the scrolling and what is open under them.
+  //
+  // By keyboard it is one stop: the arrows go from row to row, Left and Right
+  // close and open, Enter presses, and Tab goes on to the buttons of the row
+  // one is at.
+
+  /**
+   * A name or a line as it is to be read. What turns the direction of the text
+   * around, or shows nothing at all, is named instead of done: "gpj.exe" must
+   * not read as "exe.jpg".
+   * @param {string} text
+   */
+  function shownText(text) {
+    return String(text).replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g, (c) => "⟨" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟩");
   }
-  bindActivityStrip();
+
+  /** The words of a failure, in one line. They come with names in them. @param {any} err */
+  function shownReason(err) {
+    return shownText(reasonOf(err).replace(/\s*[\r\n]+\s*/g, " "));
+  }
+
+  /**
+   * Files put into their folders.
+   * @template {{path: string}} T
+   * @param {T[]} items @param {boolean} [join] a folder that holds one folder and nothing else is one row with it
+   */
+  function filesByFolder(items, join = false) {
+    const folder = (path, name) => ({ path, name, dirs: new Map(), files: /** @type {{name: string, item: T}[]} */ ([]), all: /** @type {T[]} */ ([]) });
+    const root = folder("", "");
+    for (const item of items) {
+      const parts = item.path.split("/").filter(Boolean);
+      const name = parts.pop() || item.path;
+      let at = root;
+      at.all.push(item);
+      for (const part of parts) {
+        const path = at.path ? at.path + "/" + part : part;
+        if (!at.dirs.has(part)) at.dirs.set(part, folder(path, part));
+        at = at.dirs.get(part);
+        at.all.push(item);
+      }
+      at.files.push({ name, item });
+    }
+    const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const settle = (f) => {
+      f.dirs = [...f.dirs.values()].map((d) => {
+        while (join && !d.files.length && d.dirs.size === 1) {
+          const [only] = d.dirs.values();
+          only.name = d.name + "/" + only.name;
+          d = only;
+        }
+        return settle(d);
+      }).sort(byName);
+      f.files.sort(byName);
+      return f;
+    };
+    return settle(root);
+  }
+
+  /**
+   * @param {any} host an empty element: the tree itself
+   * @param {{
+   *   label: () => string,
+   *   file: (item: any, name: string) => {said: string, kids: any[], cls?: string, open?: boolean, body?: any[], chosen?: boolean},
+   *   folder: (dir: any) => {said: string, kids: any[]},
+   *   isOpen: (path: string) => boolean,
+   *   fold: (path: string, open: boolean) => void,
+   *   press: (item: any) => void,
+   *   lost?: () => void,
+   * }} o
+   *   file, folder: what stands in a row, as UI.draw takes it; said: the whole
+   *   row in words; body: what stands under it while it is open. fold and press
+   *   change the state and draw again. lost: the row the keys were on is gone,
+   *   and no other took its place.
+   */
+  function createPathTree(host, o) {
+    /** So many rows of one folder at first. */
+    const ROWS = 200;
+    /** So many rows of the whole tree at first, and with each press. */
+    const ALL = 500;
+    let most = ALL;
+    /** Folders shown past that, and how far. @type {Map<string, number>} */
+    const more = new Map();
+    /** @type {{key: string, kind: string, path: string, level: number, at: number, of: number, open?: boolean, item?: any, name?: string, dir?: any, left?: number}[]} */
+    let rows = [];
+    /** The row Tab comes to. */
+    let current = "";
+    /** @type {any} what is drawn */
+    let last = null;
+    host.setAttribute("role", "tree");
+
+    const itemOf = (key) => Array.from(host.children).find((n) => n.dataset.key === key) || null;
+
+    /** @param {any} spec @param {any} row */
+    function line(spec, row) {
+      return {
+        key: row.key,
+        cls: "pt-item" + (spec.cls ? " " + spec.cls : ""),
+        attrs: {
+          role: "treeitem", "data-key": row.key, "data-path": row.path, "aria-label": spec.said, "aria-level": row.level, "aria-posinset": row.at, "aria-setsize": row.of,
+          "aria-expanded": row.open === undefined ? null : String(row.open), "aria-current": spec.chosen ? "true" : null,
+        },
+        kids: [
+          { cls: "pt-row", key: "row", vars: { "--d": row.level - 1 }, attrs: { title: shownText(row.path) }, on: (ev) => ev.target.closest?.("button") || act(row), kids: spec.kids },
+          row.open && spec.body && { cls: "pt-body", key: "body", kids: spec.body },
+        ],
+      };
+    }
+
+    function act(row) {
+      current = row.key;
+      if (row.kind === "folder") o.fold(row.path, !row.open);
+      else if (row.kind === "more" || row.kind === "rest") {
+        const at = rows.indexOf(row);
+        const held = host.contains(document.activeElement);
+        if (row.kind === "rest") most += ALL;
+        else more.set(row.path, (more.get(row.path) || ROWS) + ROWS);
+        o.fold(row.path, true);
+        // The keys go on from the first of the rows that came.
+        if (held) go(rows[at]);
+      } else o.press(row.item);
+    }
+
+    /**
+     * The rows of a folder, one under another: only what they are, for there
+     * may be thousands of them and most are not drawn.
+     * @param {any} dir @param {number} level @param {any[]} out
+     */
+    function plan(dir, level, out) {
+      const all = dir.dirs.length + dir.files.length;
+      const shown = Math.min(all, more.get(dir.path) || ROWS);
+      const of = shown < all ? shown + 1 : all;
+      dir.dirs.slice(0, shown).forEach((d, i) => {
+        const open = o.isOpen(d.path);
+        out.push({ key: "d " + d.path, kind: "folder", path: d.path, level, open, dir: d, at: i + 1, of });
+        if (open) plan(d, level + 1, out);
+      });
+      dir.files.slice(0, Math.max(0, shown - dir.dirs.length)).forEach(({ name, item }, i) => {
+        out.push({ key: "f " + item.path, kind: "file", path: item.path, level, item, name, at: dir.dirs.length + i + 1, of });
+      });
+      if (shown < all) out.push({ key: "m " + dir.path, kind: "more", path: dir.path, level, left: all - shown, at: of, of });
+      return out;
+    }
+
+    /** What stands in a row. @param {any} row */
+    function spec(row) {
+      if (row.kind === "file") {
+        const file = o.file(row.item, row.name);
+        row.open = file.open;
+        return line(file, row);
+      }
+      if (row.kind === "folder") {
+        const folder = o.folder(row.dir);
+        return line({ ...folder, cls: "pt-folder", kids: [{ tag: "span", cls: "pt-chev", key: "chev", icon: "chevron-right" }, ...folder.kids] }, row);
+      }
+      const said = i18n(row.kind === "rest" ? "cg.more_files" : "cg.more_rows", { n: row.left });
+      return line({ said, cls: "pt-more", kids: [{ tag: "span", text: said }] }, row);
+    }
+
+    /** Which row the keys come to, and that alone. */
+    function stops() {
+      for (const n of host.children) {
+        const on = n.dataset.key === current;
+        const tab = on ? "0" : "-1";
+        if (n.getAttribute("tabindex") !== tab) n.setAttribute("tabindex", tab);
+        for (const b of n.querySelectorAll(".pt-row button")) if (b.getAttribute("tabindex") !== tab) b.setAttribute("tabindex", tab);
+      }
+    }
+
+    /** @param {any} dir what filesByFolder gives */
+    function draw(dir) {
+      const was = rows;
+      const held = host.contains(document.activeElement);
+      host.setAttribute("aria-label", o.label());
+      last = dir;
+      rows = plan(dir, 1, []);
+      if (rows.length > most) {
+        rows = rows.slice(0, most);
+        // The files of a closed folder are not missing: its row stands for them.
+        const seen = rows.reduce((n, r) => n + (r.kind === "file" ? 1 : r.kind === "folder" && !r.open ? r.dir.all.length : 0), 0);
+        rows.push({ key: "rest", kind: "rest", path: "", level: 1, left: dir.all.length - seen, at: 1, of: 1 });
+      }
+      UI.draw(host, rows.map(spec));
+      if (!rows.some((r) => r.key === current)) {
+        // The row is gone: the one that stands where it stood.
+        const at = was.findIndex((r) => r.key === current);
+        const there = new Set(rows.map((r) => r.key));
+        const near = at < 0 ? null : was.slice(at).find((r) => there.has(r.key)) || was.slice(0, at).reverse().find((r) => there.has(r.key));
+        current = (near || rows[0])?.key || "";
+      }
+      stops();
+      if (held && !host.contains(document.activeElement)) {
+        const next = itemOf(current);
+        next ? next.focus({ preventScroll: true }) : o.lost?.();
+      }
+    }
+
+    /** @param {any} row */
+    function go(row) {
+      if (!row) return;
+      current = row.key;
+      stops();
+      const n = itemOf(row.key);
+      n?.focus({ preventScroll: true });
+      n?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
+    }
+
+    host.addEventListener("focusin", (e) => {
+      const n = e.target.closest?.(".pt-item");
+      if (!n || n.dataset.key === current) return;
+      current = n.dataset.key;
+      stops();
+    });
+    host.addEventListener("keydown", (e) => {
+      // The buttons of a row and the text under it have keys of their own.
+      if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.target.parentNode !== host) return;
+      const at = rows.findIndex((r) => r.key === e.target.dataset.key);
+      const row = rows[at];
+      if (!row) return;
+      const does = {
+        ArrowDown: () => go(rows[at + 1]),
+        ArrowUp: () => go(rows[at - 1]),
+        Home: () => go(rows[0]),
+        End: () => go(rows[rows.length - 1]),
+        Enter: () => act(row),
+        " ": () => act(row),
+        ArrowRight() {
+          if (row.open === false) act(row);
+          else if (row.open && row.kind === "folder") go(rows[at + 1]);
+          else if (row.open) e.target.querySelector('.pt-body [tabindex="0"]')?.focus();
+        },
+        ArrowLeft() {
+          if (row.open) act(row);
+          else go(rows.slice(0, at).reverse().find((r) => r.level < row.level));
+        },
+      }[e.key];
+      if (!does) return;
+      e.preventDefault();
+      does();
+    });
+
+    return {
+      draw,
+      /** The keys come into the tree. */
+      focus: () => go(rows.find((r) => r.key === current) || rows[0]),
+      /** @param {string} path the row of a file comes into sight, and Tab comes to it */
+      reveal(path) {
+        const find = () => rows.find((r) => r.kind === "file" && r.path === path);
+        if (!find() && last) {
+          // Each folder on the way is drawn as far as the next one, or the file.
+          const reach = (d, at) => at > (more.get(d.path) || ROWS) && more.set(d.path, Math.ceil(at / ROWS) * ROWS);
+          let dir = last;
+          for (const part of path.split("/").slice(0, -1)) {
+            const i = dir.dirs.findIndex((d) => d.name === part);
+            if (i < 0) break;
+            reach(dir, i + 1);
+            dir = dir.dirs[i];
+          }
+          reach(dir, dir.dirs.length + dir.files.findIndex((x) => x.item.path === path) + 1);
+          draw(last);
+        }
+        if (!find() && last && rows[rows.length - 1]?.kind === "rest") {
+          const at = plan(last, 1, []).findIndex((r) => r.kind === "file" && r.path === path) + 1;
+          if (at) most = Math.ceil(at / ALL) * ALL;
+          draw(last);
+        }
+        const row = find();
+        if (!row) return;
+        current = row.key;
+        stops();
+        itemOf(row.key)?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
+      },
+      /** Another project: nothing of this one's is remembered. */
+      forget() {
+        more.clear();
+        most = ALL;
+        current = "";
+      },
+      first: () => rows.find((r) => r.kind === "file")?.item,
+    };
+  }
+  // ---- a difference: its lines, what is folded in it, what is said of it --------
+  //
+  // One view for both kinds there are: an edit that waits, of which both texts
+  // are known, and a patch from Git, which holds the changed places alone. Both
+  // become a model: blocks of rows with folds between them. What the person did
+  // to a difference (a fold opened, more lines asked for) is kept apart from
+  // it, so a list read again changes neither.
+
+  /** @typedef {{type: string, left?: string, right?: string, leftNum?: number, rightNum?: number, other?: any, words?: any, bare?: boolean}} DiffRow */
+
+  const DiffView = (() => {
+    /** Unchanged lines left at either side of a change. */
+    const AROUND = 3;
+    /** Folding fewer lines than this saves nothing. */
+    const FOLD = 4;
+    /** So many lines of a difference at first, and with each press. */
+    const LINES = 400;
+    const STEP = 200;
+    const CHUNK = 100;
+    /** So many replaced lines of one difference are compared by words. */
+    const PAIRS = 500;
+
+    let models = 0;
+
+    /**
+     * Which line took the place of which: the n-th removed of a run is told
+     * against the n-th added after it.
+     * @param {DiffRow[]} rows
+     */
+    function pair(rows) {
+      let pairs = 0;
+      for (let i = 0; i < rows.length; ) {
+        if (rows[i].type !== "del") {
+          i++;
+          continue;
+        }
+        let add = i;
+        while (rows[add]?.type === "del") add++;
+        let end = add;
+        while (rows[end]?.type === "add") end++;
+        for (let k = 0; i + k < add && add + k < end && pairs < PAIRS; k++, pairs++) {
+          rows[i + k].other = rows[add + k];
+          rows[add + k].other = rows[i + k];
+        }
+        i = end;
+      }
+      return rows;
+    }
+
+    /** Whether the sides differ in how their lines end and in nothing else. @param {DiffRow[]} rows */
+    function onlyLineEnds(rows) {
+      const text = (r) => (r.type === "del" ? r.left : r.right).replace(/\r$/, "");
+      const changed = rows.filter((r) => r.type !== "same");
+      return changed.length > 0 && changed.every((r) => r.other && text(r) === text(r.other));
+    }
+
+    /**
+     * The difference of two texts.
+     * @param {string} before @param {string} after
+     * @param {boolean} [cut] of one of them there is the beginning alone: the
+     *   other is cut at the same length, and what differs up to the very end
+     *   may be the cut and not a change
+     */
+    function ofTexts(before, after, cut) {
+      if (cut) {
+        const least = Math.min(before.length, after.length);
+        [before, after] = [before, after].map((t) => t.slice(0, t.lastIndexOf("\n", least) + 1));
+      }
+      const rows = pair(alignDiffLines(before, after));
+      if (cut && rows.some((r) => r.type === "same")) while (rows[rows.length - 1].type !== "same") rows.pop();
+      const blocks = [];
+      let from = 0;
+      const fold = (a, b) => {
+        if (b - a < FOLD) return;
+        if (a > from) blocks.push({ rows: rows.slice(from, a) });
+        blocks.push({ fold: "f" + a, count: b - a, rows: rows.slice(a, b) });
+        from = b;
+      };
+      for (let i = 0; i < rows.length; ) {
+        if (rows[i].type !== "same") {
+          i++;
+          continue;
+        }
+        let end = i;
+        while (rows[end]?.type === "same") end++;
+        fold(i ? i + AROUND : 0, end < rows.length ? end - AROUND : end);
+        i = end;
+      }
+      if (from < rows.length) blocks.push({ rows: rows.slice(from) });
+      const changed = rows.some((r) => r.type !== "same");
+      return { id: ++models, blocks: changed ? blocks : [], changed, lineEnds: onlyLineEnds(rows) };
+    }
+
+    /**
+     * The difference as Git tells it. What stands between its hunks is not in
+     * it: those folds have no rows, only the line of the new text they start at.
+     * @param {any} section one file of parseGitDiff
+     */
+    function ofPatch(section) {
+      const blocks = [];
+      let next = 1;
+      for (const h of section.hunks) {
+        if (h.newStart > next) blocks.push({ fold: "g" + next, count: h.newStart - next, at: next, shift: h.oldStart - h.newStart });
+        pair(h.rows);
+        blocks.push({ rows: h.rows });
+        next = h.newStart + h.newCount;
+      }
+      const lastHunk = section.hunks[section.hunks.length - 1];
+      // Fewer unchanged lines than Git shows around a change: the file ended.
+      const tail = lastHunk && lastHunk.rows.slice(-AROUND);
+      // Of a patch that was cut nobody knows what follows.
+      if (lastHunk && !section.cut && section.kind !== "add" && section.kind !== "del" && tail.length === AROUND && tail.every((r) => r.type === "same")) {
+        blocks.push({ fold: "g" + next, count: 0, at: next, shift: lastHunk.oldStart + lastHunk.oldCount - next, tail: true });
+      }
+      const rows = section.hunks.flatMap((h) => h.rows);
+      return { id: ++models, blocks, changed: rows.length > 0, lineEnds: onlyLineEnds(rows) };
+    }
+
+    /** What the person did to one difference. */
+    const fresh = () => ({ folds: /** @type {Map<string, number>} */ (new Map()), limit: LINES, asked: false });
+
+    /** Text with its changed places marked. @param {any} code @param {string} text @param {[number, number][]} marks */
+    function write(code, text, marks) {
+      let end = 0;
+      for (const [from, to] of marks) {
+        if (from > end) code.append(shownText(text.slice(end, from)));
+        code.append(UI.el("span", "cg-word", shownText(text.slice(from, to))));
+        end = to;
+      }
+      if (end < text.length || !marks.length) code.append(shownText(text.slice(end)));
+    }
+
+    /** @param {DiffRow} row */
+    function rowNode(row) {
+      const node = UI.el("div", "cg-line cg-is-" + row.type);
+      let words = null;
+      if (row.other) {
+        if (row.words === undefined) {
+          const [del, add] = row.type === "del" ? [row, row.other] : [row.other, row];
+          del.words = add.words = diffWords(del.left.replace(/\r$/, ""), add.right.replace(/\r$/, ""));
+        }
+        words = row.words;
+      }
+      const text = String((row.type === "del" ? row.left : row.right) ?? "").replace(/\r$/, "");
+      const code = UI.el("span", "cg-code");
+      write(code, text, words ? words[row.type === "del" ? "left" : "right"] : []);
+      node.append(
+        UI.el("i", "", row.leftNum ? String(row.leftNum) : ""),
+        UI.el("i", "", row.type !== "del" && row.rightNum ? String(row.rightNum) : ""),
+        UI.el("b", "", row.type === "add" ? "+" : row.type === "del" ? "−" : ""),
+        code
+      );
+      if (row.bare) code.append(UI.el("em", "cg-bare", i18n("cg.no_newline")));
+      return node;
+    }
+
+    /** The rows of a fold, when they are there to be shown. */
+    function foldRows(block, lines) {
+      if (block.rows) return block.rows;
+      if (!lines) return null;
+      const to = block.tail ? lines.length : Math.min(lines.length, block.at - 1 + block.count);
+      return lines.slice(block.at - 1, to).map((text, i) => ({ type: "same", left: text, right: text, leftNum: block.at + i + block.shift, rightNum: block.at + i }));
+    }
+
+    /**
+     * What to draw, for UI.draw.
+     * @param {any} model
+     * @param {{folds: Map<string, number>, limit: number, asked: boolean}} st
+     * @param {{redraw: () => void, room?: {left: number}, lines?: string[] | null, open?: ((go: () => void) => void) | null, name: string}} o
+     *   room: lines the whole list may still draw by itself; lines: the new text,
+     *   for the folds of a patch; open: gets that text, then calls back. Without
+     *   either a fold of a patch only says how much it hides.
+     */
+    function specs(model, st, o) {
+      const limit = st.asked || !o.room ? st.limit : Math.min(st.limit, Math.max(0, o.room.left));
+      const out = [];
+      let shown = 0;
+      let total = 0;
+      const lines = (key, rows) => {
+        total += rows.length;
+        const fit = Math.min(rows.length, limit - shown);
+        for (let at = 0; at < fit; at += CHUNK) {
+          const to = Math.min(fit, at + CHUNK);
+          out.push({
+            cls: "cg-lines", key: key + ":" + at, of: model.id + ":" + to + ":" + currentUiLang(),
+            fill: (node) => node.replaceChildren(...rows.slice(at, to).map(rowNode)),
+          });
+        }
+        shown += Math.max(0, fit);
+      };
+      model.blocks.forEach((block, n) => {
+        if (!block.fold) return lines("b" + n, block.rows);
+        const opened = st.folds.get(block.fold) || 0;
+        const rows = opened ? foldRows(block, o.lines) : null;
+        if (rows) lines(block.fold, rows.slice(0, opened));
+        const left = rows ? rows.length - opened : block.count;
+        if (left <= 0 && !(block.tail && !rows)) return;
+        // Past what is drawn, a fold has no place yet.
+        if (shown >= limit) return;
+        const text = block.tail && !rows ? i18n("cg.fold_tail") : i18nCount("cg.fold", left);
+        const more = () => {
+          st.folds.set(block.fold, opened + STEP);
+          st.limit += STEP;
+          st.asked = true;
+          o.redraw();
+        };
+        const can = block.rows || o.lines || o.open;
+        out.push({
+          tag: can ? "button" : "div", cls: "cg-fold", key: "fold " + block.fold, attrs: { "data-fold": block.fold },
+          kids: [{ tag: "span", cls: "cg-i", icon: "updown" }, { tag: "span", text }],
+          on: can ? () => (block.rows || o.lines ? more() : o.open(more)) : undefined,
+        });
+      });
+      if (o.room) o.room.left -= shown;
+      const rest = total - shown;
+      return [
+        shown > 0 && { cls: "cg-scroll", key: "code", attrs: { tabindex: "0", role: "region", "aria-label": o.name }, kids: [{ cls: "cg-diff", key: "in", kids: out }] },
+        rest > 0 && { tag: "button", cls: "cg-link cg-rest", key: "rest", text: i18nCount(shown ? "cg.more_lines" : "cg.show_lines", rest), on: () => ((st.asked = true), (st.limit = Math.max(LINES, shown + LINES)), o.redraw()) },
+      ];
+    }
+
+    return { ofTexts, ofPatch, fresh, specs, LINES };
+  })();
   // The terminal belongs to the current browser session, never to the model.
   function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
@@ -27113,8 +35200,8 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      // The window's own keys go on to the page (44-panel.js says which and why).
-      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
+      // The window's own keys go on to the page (83-keys.js says which and why).
+      term.attachCustomKeyEventHandler(e => !shortcuts.overTerminal(e));
     }
 
     function useTerminal() {
@@ -27234,84 +35321,815 @@
   globalThis.__orchTerminalDocument = terminalDocument;
   globalThis.__orchTerminalColours = terminalTheme;
   globalThis.__orchTerminalStyles = stylesAsRules;
-  // Decode Git's core.quotePath syntax, including octal UTF-8 sequences.
-  function gitWorkspacePath(raw) {
-    if (!raw.startsWith('"')) return raw;
-    try {
-      return JSON.parse(raw.replace(/(?:\\[0-7]{3})+/g, octets =>
-        decodeURIComponent(octets.replace(/\\([0-7]{3})/g, (_, n) => "%" + parseInt(n, 8).toString(16).padStart(2, "0")))));
-    } catch { return raw; }
-  }
+  // ---- what Changes is made of: Git's answers, read, and the edits that wait -------
+  //
+  // No page here. The tab is 79-changes.js; the strip over the message field
+  // and Files ask for the waiting edits as well.
 
-  async function renderWorkspaceGit(host, conn, current, node, action, preview) {
-    const body = node("div", "desk-changes", i18n("files.wait"));
-    // Read again, the list that is there stays until the new one is.
-    const old = host.querySelector(".desk-changes");
-    if (!old) host.append(body);
-    const tool = (name, input) => conn.send("tool.call", { name, input });
+  // ---- reading what Git says -------------------------------------------------------
+
+  /**
+   * A name as Git writes it where it has to be quoted: a C string whose bytes
+   * are UTF-8.
+   * @param {string} raw @param {number} at where the opening quote is
+   * @returns {{text: string, end: number}} end: past the closing quote
+   */
+  function gitQuoted(raw, at) {
+    const SIGNS = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+    const hex = (n) => "%" + n.toString(16).padStart(2, "0");
+    let bytes = "";
+    let i = at + 1;
+    for (; i < raw.length && raw[i] !== '"'; i++) {
+      if (raw[i] !== "\\") {
+        const c = String.fromCodePoint(raw.codePointAt(i));
+        bytes += c.length > 1 || c > "\u007f" ? encodeURIComponent(c) : hex(c.charCodeAt(0));
+        i += c.length - 1;
+        continue;
+      }
+      const octal = /^[0-7]{3}/.exec(raw.slice(i + 1, i + 4));
+      bytes += hex(octal ? parseInt(octal[0], 8) : SIGNS[raw[i + 1]] ?? raw.charCodeAt(i + 1));
+      i += octal ? 3 : 1;
+    }
     try {
-      const status = await tool("git.status", {all_untracked: true});
-      if (!current()) return;
-      old?.replaceWith(body);
-      const rows = status.output.split(/\r?\n/).filter(s => s && !s.startsWith("## "));
-      const branch = node("div", "desk-branch", status.branch || "Git");
-      branch.append(node("small", "", String(rows.length)));
-      body.replaceChildren(branch);
-      if (status.clean) body.append(node("p", "wf-note", i18n("desk.clean")));
-      const groups = [[], [], []];
-      for (const line of rows) {
-        const file = gitWorkspacePath(/[RC]/.test(line.slice(0,2)) ? line.slice(3).split(" -> ").pop() : line.slice(3));
-        if (line.startsWith("??")) groups[2].push({file, kind: "+"});
-        else {
-          if (line[1] !== " ") groups[0].push({file, kind: line[1]});
-          if (line[0] !== " ") groups[1].push({file, kind: line[0]});
-        }
-      }
-      for (const [index, group] of groups.entries()) {
-        if (!group.length) continue;
-        const title = ["desk.working", "desk.staged", "desk.untracked"][index];
-        body.append(node("h4", "", i18n(title) + " · " + group.length));
-        for (const {file, kind} of group) {
-          const detail = node("div", "desk-patch");
-          detail.hidden = true;
-          const button = action(index === 2 ? "read" : "chevron-right", file, async () => {
-            if (index === 2) return file.endsWith("/") ? null : preview(file);
-            detail.hidden = !detail.hidden;
-            button.setAttribute("aria-expanded", String(!detail.hidden));
-            if (detail.hidden || detail.childElementCount) return;
-            detail.textContent = i18n("files.wait");
-            try {
-              const diff = await tool("git.diff", {path: file, staged: index === 1});
-              if (!current()) return;
-              const lines = diff.output.split(/\r?\n/);
-              detail.replaceChildren();
-              const code = node("pre", "desk-lines");
-              let added = 0, removed = 0, hunk = false;
-              for (const text of lines) {
-                if (text.startsWith("@@")) hunk = true;
-                const type = hunk && text.startsWith("+") ? "add" : hunk && text.startsWith("-") ? "del" : "";
-                if (type === "add") added++;
-                if (type === "del") removed++;
-                code.append(node("div", type || (text.startsWith("@@") ? "hunk" : ""), text));
-              }
-              const info = node("div", "desk-stats");
-              info.append(node("span", "add", "+" + added), node("span", "del", "−" + removed));
-              if (kind !== "D") info.append(action("read", i18n("files.open"), () => preview(file), true));
-              detail.append(info, code);
-              if (diff.truncated) detail.append(node("p", "wf-note", i18n("desk.truncated")));
-            } catch (err) { detail.textContent = reasonOf(err); }
-          }, true);
-          if (index !== 2) button.setAttribute("aria-expanded", "false");
-          button.append(node("b", "desk-kind", kind));
-          body.append(button, detail);
-        }
-      }
-    } catch (err) {
-      if (!current()) return;
-      old?.replaceWith(body);
-      body.textContent = reasonOf(err);
+      return { text: decodeURIComponent(bytes), end: i + 1 };
+    } catch {
+      // Not UTF-8: as Git wrote it.
+      return { text: raw.slice(at + 1, i), end: i + 1 };
     }
   }
+
+  /**
+   * git status --short --branch, told apart.
+   * @param {string} output
+   * @returns {{branch: string, partial: boolean, rows: {group: "work" | "staged" | "new", kind: string, path: string, from: string, index: string, disk: string}[]}}
+   */
+  function parseGitStatus(output) {
+    const lines = output.split("\n").map((l) => l.replace(/\r$/, ""));
+    // The core cuts a long answer where it happens to be, and says so in it.
+    const partial = lines[lines.length - 1] === "[output truncated]";
+    if (partial) lines.splice(-2);
+    let branch = "";
+    const rows = [];
+    for (const line of lines) {
+      if (line.startsWith("## ")) {
+        const said = line.slice(3).replace(/^(No commits yet|Initial commit) on /, "");
+        branch = /^HEAD \(/.test(said) ? "" : said.split("...")[0].replace(/ \[.*\]$/, "");
+        continue;
+      }
+      if (line.length < 4 || line.startsWith("!!")) continue;
+      const [x, y] = line;
+      let from = "";
+      let rest = line.slice(3);
+      const name = () => {
+        if (rest[0] === '"') {
+          const q = gitQuoted(rest, 0);
+          rest = rest.slice(q.end);
+          return q.text;
+        }
+        // A name with a space in it is always quoted, so the arrow is Git's.
+        const end = /[RC]/.test(x + y) ? rest.indexOf(" -> ") : -1;
+        const text = end < 0 ? rest : rest.slice(0, end);
+        rest = rest.slice(text.length);
+        return text;
+      };
+      let path = name();
+      if (rest.startsWith(" -> ")) {
+        rest = rest.slice(4);
+        from = path;
+        path = name();
+      }
+      const row = (group, kind) => rows.push({ group, kind, path, from: /[RC]/.test(kind) ? from : "", index: x, disk: y });
+      if (x === "?") row("new", "?");
+      else if (x === "U" || y === "U" || (x === y && /[AD]/.test(x))) row("work", "U");
+      else {
+        if (y !== " ") row("work", y);
+        if (x !== " ") row("staged", x);
+      }
+    }
+    return { branch, partial, rows };
+  }
+
+  /**
+   * A patch by its files. Lines are taken by the counts in the hunk's head: a
+   * removed line may look like the head of a file.
+   * @param {string} output @param {boolean} [cut] the core left its end out
+   */
+  function parseGitDiff(output, cut = false) {
+    const lines = output.split("\n");
+    if (cut && lines[lines.length - 1] === "[output truncated]") lines.pop();
+    const sections = [];
+    /** @type {any} */
+    let s = null;
+    const named = (raw) => {
+      const text = raw[0] === '"' ? gitQuoted(raw, 0).text : raw.replace(/\t$/, "");
+      return text === "/dev/null" ? "" : text.replace(/^[a-z]\//, "");
+    };
+    let start = 0;
+    const close = (end) => {
+      if (s) s.text = lines.slice(start, end).join("\n");
+    };
+    for (let i = 0; i < lines.length; ) {
+      const line = lines[i];
+      const head = /^diff --(git|cc|combined) (.*)$/.exec(line);
+      if (head) {
+        close(i);
+        start = i;
+        s = { path: "", from: "", kind: "", binary: false, modes: null, hunks: [], add: 0, del: 0, text: "" };
+        // Both names are the same here unless told apart below, and only one
+        // of the two ways to read "a/x b/x" gives the same name twice.
+        const names = head[2];
+        if (head[1] !== "git") s.path = names[0] === '"' ? gitQuoted(names, 0).text : names;
+        else if (names[0] === '"') s.path = named(names);
+        else s.path = named(names.slice((names.length + 1) / 2));
+        sections.push(s);
+        i++;
+        continue;
+      }
+      if (!s) {
+        i++;
+        continue;
+      }
+      const hunk = /^(@@+) (.*?) @@+/.exec(line);
+      if (hunk) {
+        const ranges = hunk[2].split(" ").map((r) => r.slice(1).split(",").map(Number));
+        const [newStart, newCount = 1] = ranges.pop();
+        const [oldStart, oldCount = 1] = ranges[0];
+        const sides = ranges.length;
+        const left = ranges.map(([, n = 1]) => n);
+        let right = newCount;
+        // A side that is empty starts at 0, before its first line.
+        const h = { oldStart: oldCount ? oldStart : oldStart + 1, oldCount, newStart: newCount ? newStart : newStart + 1, newCount, rows: [] };
+        s.hunks.push(h);
+        let [l, r] = [h.oldStart, h.newStart];
+        for (i++; i < lines.length && (right > 0 || left.some((n) => n > 0) || lines[i][0] === "\\"); i++) {
+          const text = lines[i];
+          if (text[0] === "\\") {
+            const last = h.rows[h.rows.length - 1];
+            if (last) last.bare = true;
+            continue;
+          }
+          const signs = text.slice(0, sides);
+          const body = text.slice(sides);
+          const gone = signs.includes("-");
+          for (let k = 0; k < sides; k++) if (gone ? signs[k] === "-" : signs[k] !== "+") left[k]--;
+          if (gone) {
+            s.del++;
+            h.rows.push({ type: "del", left: body, leftNum: sides === 1 ? l++ : 0 });
+            continue;
+          }
+          right--;
+          if (signs.includes("+")) {
+            s.add++;
+            h.rows.push({ type: "add", right: body, rightNum: r++ });
+          } else h.rows.push({ type: "same", left: body, right: body, leftNum: sides === 1 ? l++ : 0, rightNum: r++ });
+        }
+        continue;
+      }
+      const [, key, value] = /^(new file mode|deleted file mode|old mode|new mode|rename from|rename to|copy from|copy to|---|\+\+\+) (.*)$/.exec(line) || [];
+      const plain = value && (value[0] === '"' ? gitQuoted(value, 0).text : value);
+      if (key === "new file mode") s.kind = "add";
+      else if (key === "deleted file mode") s.kind = "del";
+      else if (key === "old mode") s.modes = [value, ""];
+      else if (key === "new mode" && s.modes) s.modes[1] = value;
+      else if (key === "rename from" || key === "copy from") [s.kind, s.from] = [key.startsWith("r") ? "rename" : "copy", plain];
+      else if (key === "rename to" || key === "copy to") s.path = plain;
+      else if ((key === "---" || key === "+++") && named(value)) s.path = named(value);
+      else if (/^Binary files .* differ$|^GIT binary patch$/.test(line)) s.binary = true;
+      i++;
+    }
+    close(lines.length);
+    // Of the last file only a part is here.
+    if (cut && s) s.cut = true;
+    return sections;
+  }
+
+  /**
+   * The files of a whole patch by the names git status gives them. A patch is
+   * told from the root of the repository and the status from the project, which
+   * may be a folder in it: that folder is the one under which most names meet.
+   * The two answers are of two moments, so some of either may have no pair.
+   * Null when nothing fits, or when two folders fit alike.
+   * @param {any[]} sections @param {string[]} paths
+   */
+  function gitByPath(sections, paths) {
+    const by = new Map(sections.map((s) => [s.path, s]));
+    const own = new Set(paths);
+    /** How many names each folder explains. @type {Map<string, number>} */
+    const votes = new Map();
+    for (const { path } of sections) {
+      for (let at = 0; ; ) {
+        if (own.has(path.slice(at))) votes.set(path.slice(0, at), (votes.get(path.slice(0, at)) || 0) + 1);
+        at = path.indexOf("/", at) + 1;
+        if (!at) break;
+      }
+    }
+    // The names above the project ("../") are counted too, for the likeliest folders.
+    const likely = [...votes].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const found = likely.map(([prefix]) => {
+      const base = prefix.split("/").slice(0, -1);
+      const out = new Map();
+      for (const p of paths) {
+        const up = p.match(/^(\.\.\/)*/)[0].length / 3;
+        if (up > base.length) return new Map();
+        const s = by.get(up ? [...base.slice(0, base.length - up), p.slice(up * 3)].join("/") : prefix + p);
+        if (s) out.set(p, s);
+      }
+      return out;
+    }).sort((a, b) => b.size - a.size);
+    return found[0]?.size && found[0].size !== found[1]?.size ? found[0] : null;
+  }
+
+  /** Whether Git refused because there is no repository here. @param {any} err */
+  function noRepository(err) {
+    // The core has no code of its own for it; Git's words stand in the error's data.
+    const data = err?.rpcData?.data;
+    return data?.exit === 128 && /^fatal: not a git repository\b/m.test(String(data.stderr || ""));
+  }
+
+  // ---- the edits that wait ------------------------------------------------------------
+
+  /** What the core writes in place of a binary text, and after the first 64 KiB of a long one. */
+  const BINARY_TEXT = "<binary file omitted from diff preview>";
+  const CUT_TEXT = "\n...(truncated; full file written to disk)";
+
+  /**
+   * Both texts of an edit. The new one stands whole in its operation; of the
+   * old one there may be the beginning alone.
+   * @param {any} d an entry of the core's diff @param {any} [op] its operation
+   */
+  function editTexts(d, op) {
+    let [before, after] = [String(d.before || ""), String(d.after || "")];
+    if ([before, after].some((t) => t === BINARY_TEXT || t.includes("\0"))) return { before: "", after: "", binary: true, cut: false, afterCut: false };
+    if (op?.op === "file.write_atomic" && typeof op.content === "string") after = op.content;
+    const whole = (t) => (t.endsWith(CUT_TEXT) ? t.slice(0, t.lastIndexOf("\n", t.length - CUT_TEXT.length - 1) + 1) : t);
+    const [b, a] = [whole(before), whole(after)];
+    return { before: b, after: a, binary: false, cut: b !== before || a !== after, afterCut: a !== after };
+  }
+
+  /** The counts of the edits that wait: two places ask, at every redraw. @type {Map<string, any>} */
+  const countedEdits = new Map();
+
+  /** Lines added and removed by an edit, or null where that is not known. */
+  function editCounts(f) {
+    if (f.binary || f.cut) return null;
+    let c = countedEdits.get(f.path);
+    if (c?.before !== f.before || c.after !== f.after) {
+      c = { before: f.before, after: f.after, counts: countDiffStats(f.before, f.after) };
+      countedEdits.set(f.path, c);
+    }
+    return c.counts;
+  }
+
+  /**
+   * The edits of the chat on screen that wait for a decision: what the strip
+   * over the message field shows, by file. Between two chats there are none.
+   * @returns {{files: {path: string, raw: string, before: string, after: string, told: boolean, binary: boolean, cut: boolean, afterCut: boolean, folder: boolean, isNew: boolean, modeOnly: boolean, refused: boolean}[], unlisted: boolean}}
+   */
+  function waitingEdits() {
+    const p = pendingState;
+    const chat = peekProjectState(currentProjectId)?.sessionId;
+    if ((p.projectId && p.projectId !== currentProjectId) || (p.sessionId && p.sessionId !== chat)) return { files: [], unlisted: false };
+    const files = new Map();
+    const refused = new Set((p.refused || []).map(normPendingPath));
+    const entry = (raw, told) => ({ path: normPendingPath(raw), raw: String(raw), before: "", after: "", told, binary: false, cut: false, afterCut: false, folder: false, isNew: false, modeOnly: false, refused: refused.has(normPendingPath(raw)) });
+    const ops = new Map(p.ops.map((op) => [normPendingPath(op?.path), op]));
+    for (const d of p.diff) files.set(normPendingPath(d.path), { ...entry(d.path, true), ...editTexts(d, ops.get(normPendingPath(d.path))) });
+    for (const op of p.ops) {
+      const path = normPendingPath(op?.path);
+      if (!path) continue;
+      const folder = op.op === "file.mkdir_all";
+      // A folder is only named where no file in it says as much.
+      if (folder && [...files.keys()].some((f) => f === path || f.startsWith(path + "/"))) continue;
+      const f = files.get(path) || { ...entry(op.path, false), folder };
+      if (op.conditions?.must_not_exist) f.isNew = true;
+      if (!f.told && op.op === "file.write_atomic" && f.isNew) Object.assign(f, { told: true, ...editTexts({}, op) });
+      if (f.told && f.before === f.after && f.before && op.mode) f.modeOnly = true;
+      files.set(path, f);
+    }
+    for (const path of countedEdits.keys()) if (!files.has(path)) countedEdits.delete(path);
+    return { files: [...files.values()], unlisted: p.unlisted === true };
+  }
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchChanges = { gitQuoted, parseGitStatus, parseGitDiff, gitByPath, shownText, countedEdits };
+  // ---- the Changes tab: what waits for a decision, and what Git sees on the disk --
+  //
+  // Two lists that are never mixed. The upper one is the chat's own edits, held
+  // by the core and not on the disk yet; it is the same state, and the same two
+  // answers, as the stage "Edits" over the message field. The lower one is what
+  // Git says of the disk. A file in both is in both.
+
+  function createChanges() {
+    /** So many lines the tab draws by itself; past them a difference waits to be asked for. */
+    const ROOM = 3000;
+    /** So many patches are read at a time. */
+    const READS = 4;
+    const GROUPS = { work: "desk.working", staged: "desk.staged", new: "desk.untracked" };
+    const KINDS = { "?": "new", A: "new", D: "deleted", R: "renamed", C: "copied", T: "type", U: "conflict" };
+
+    // ---- what is known, and what the person did to it ------------------------------------
+
+    /** Goes up when the project changes: what was asked before is not heard. */
+    let era = 0;
+    /** Goes up with every list from Git: a patch of an earlier one is read again. */
+    let gen = 0;
+    /** @type {any} */
+    let git = { state: "wait", rows: [], branch: "", partial: false, why: "" };
+    let stale = true;
+    let loading = false;
+    let again = false;
+    /** The whole patch of a group, by file. @type {Record<string, Promise<Map<string, any> | null>>} */
+    let whole = {};
+    /** @type {Map<string, {add: number, del: number}>} */
+    const counts = new Map();
+    /** @type {Map<string, any>} */
+    const patches = new Map();
+    const reading = new Set();
+    /** The text on the disk, for the folds of a patch. @type {Map<string, any>} */
+    const texts = new Map();
+    /** Differences of the waiting edits. @type {Map<string, any>} */
+    const models = new Map();
+    /** Folders the person closed, files they opened, what they did inside. */
+    const closed = new Set();
+    const opened = new Set();
+    /** @type {Map<string, any>} */
+    const views = new Map();
+    /** The waiting files as they were last drawn, and since when: see settle. */
+    let shown = [];
+    let changedAt = 0;
+    let visible = false;
+
+    function reset() {
+      era++;
+      git = { state: "wait", rows: [], branch: "", partial: false, why: "" };
+      stale = true;
+      loading = again = false;
+      whole = {};
+      shown = [];
+      for (const kept of [counts, patches, reading, texts, models, closed, opened, views]) kept.clear();
+      for (const t of trees()) t.tree.forget();
+    }
+
+    // ---- the page of it --------------------------------------------------------------------
+
+    const root = UI.el("div", "cg");
+    const bar = UI.el("div", "cg-bar");
+    const body = UI.el("div", "cg-body");
+    root.append(bar, body);
+    const reload = UI.el("button", "cg-icon");
+    reload.type = "button";
+    reload.innerHTML = orchIconMarkup("reload", { size: "md" });
+    reload.addEventListener("click", () => load());
+
+    function section(name) {
+      const box = UI.el("section", "cg-section");
+      const head = UI.el("h2", "cg-title");
+      const notes = UI.el("div", "cg-notes");
+      box.append(head, notes);
+      body.append(box);
+      return { box, head, notes, name };
+    }
+    const waits = section("wait");
+    const disk = section("disk");
+    const none = UI.el("div", "cg-none");
+    body.append(none);
+
+    /** @param {any} into @param {string} group @param {() => string} label @param {(item: any, name: string) => any} file */
+    function tree(into, group, label, file) {
+      const head = group === "wait" ? null : UI.el("h3", "cg-group");
+      const host = UI.el("div", "pt cg-tree");
+      into.append(...[head, host].filter(Boolean));
+      const key = (path) => group + " " + path;
+      return {
+        group, head, host,
+        tree: createPathTree(host, {
+          label, file,
+          folder: (dir) => ({ said: shownText(dir.name) + ", " + i18nCount("cg.files", dir.all.length), kids: [{ tag: "span", cls: "pt-name", text: shownText(dir.name) }, ...sums(dir.all.map((x) => countOf(group, x)))] }),
+          isOpen: (path) => !closed.has(key(path)),
+          fold: (path, open) => (open ? closed.delete(key(path)) : closed.add(key(path)), draw()),
+          press: (item) => toggle(keyOf(group, item)),
+          lost: () => reload.focus({ preventScroll: true }),
+        }),
+      };
+    }
+    const waitTree = tree(waits.box, "wait", () => i18n("cg.waiting"), waitRow);
+    const diskTrees = ["work", "staged", "new"].map((g) => tree(disk.box, g, () => i18n("cg.on_disk") + ": " + i18n(GROUPS[g]), diskRow));
+    function trees() {
+      return [waitTree, ...diskTrees];
+    }
+
+    const keyOf = (group, item) => group + " " + item.path;
+
+    function toggle(key) {
+      if (opened.has(key)) opened.delete(key);
+      else opened.add(key);
+      draw();
+    }
+
+    /** What the person did to a difference; kept while its file is in the list. */
+    function viewOf(key) {
+      if (!views.has(key)) views.set(key, DiffView.fresh());
+      return views.get(key);
+    }
+
+    // ---- numbers ------------------------------------------------------------------------------
+
+    function countOf(group, item) {
+      if (group !== "wait") return counts.get(keyOf(group, item));
+      return item.told ? modelOf(item).counts : undefined;
+    }
+
+    /** Lines added and removed. Of a file nothing is known of, nothing is said. */
+    function sums(list) {
+      const known = list.filter(Boolean);
+      if (!known.length || known.length < list.length) return [];
+      const [add, del] = ["add", "del"].map((k) => known.reduce((n, c) => n + c[k], 0));
+      return [
+        add > 0 && { tag: "span", cls: "cg-add", key: "add", text: "+" + add },
+        del > 0 && { tag: "span", cls: "cg-del", key: "del", text: "−" + del },
+      ].filter(Boolean);
+    }
+    const saidCounts = (c) => (c ? [c.add && i18nCount("cg.said_add", c.add), c.del && i18nCount("cg.said_del", c.del)] : []);
+
+    /** A waiting file's difference; the same texts give the same one. */
+    function modelOf(f) {
+      let m = models.get(f.path);
+      if (!m || m.before !== f.before || m.after !== f.after) {
+        m = { before: f.before, after: f.after, counts: editCounts(f), diff: null };
+        models.set(f.path, m);
+      }
+      return m;
+    }
+
+    // ---- the waiting edits -----------------------------------------------------------------------
+
+    let room = { left: 0 };
+
+    /** @param {any} f @param {string} name */
+    function waitRow(f, name) {
+      const key = keyOf("wait", f);
+      const word = i18n(f.folder ? "cg.kind.folder" : f.refused ? "cg.kind.refused" : f.isNew ? "cg.kind.new" : "cg.kind.changed");
+      const off = settleNow().waits > 0;
+      const answer = (label, apply, cls) => ({
+        tag: "button", cls: "cg-btn " + cls, key: cls, text: i18n(label), on: () => settle(apply, f),
+        attrs: { "aria-label": i18n(label) + " " + shownText(f.path), "aria-disabled": off ? "true" : null },
+      });
+      const c = countOf("wait", f);
+      return {
+        said: [shownText(name), word, ...saidCounts(c)].filter(Boolean).join(", "),
+        open: f.folder ? undefined : opened.has(key),
+        kids: [
+          chevron(!f.folder), { tag: "span", cls: "pt-name", text: shownText(name) },
+          (f.isNew || f.refused || f.folder) && { tag: "span", cls: "cg-kind" + (f.refused ? " cg-warn" : ""), key: "kind", text: word },
+          { tag: "span", cls: "cg-gap" }, ...sums([c]), answer("diff.drop", false, "cg-drop"), answer("diff.keep", true, "cg-keep"),
+        ],
+        body: opened.has(key) ? waitBody(f, key) : [],
+      };
+    }
+    const chevron = (on) => ({ tag: "span", cls: "pt-chev", key: "chev", ...(on ? { icon: "chevron-right" } : {}) });
+    const note = (key, text, warn) => ({ tag: "p", cls: "cg-note" + (warn ? " cg-warn" : ""), key, text });
+    const openWhole = (path) => ({ tag: "button", cls: "cg-link", key: "open", text: i18n("cg.open_file"), on: () => workspaceFiles.preview(path) });
+
+    function waitBody(f, key) {
+      const out = [];
+      if (!f.told) return [note("untold", i18n("diff.unavailable")), openWhole(f.path)];
+      if (f.binary) out.push(note("binary", i18n("cg.binary")));
+      else if (f.modeOnly) out.push(note("mode", i18n("cg.mode_only")));
+      else if (!f.before && !f.after) out.push(note("empty", i18n("cg.empty_file")));
+      else if (f.before === f.after) out.push(note("same", i18n("diff.no_changes")));
+      else {
+        if (!f.after) out.push(note("emptied", i18n("cg.emptied")));
+        const m = modelOf(f);
+        const st = viewOf(key);
+        if (!m.diff && !st.asked && room.left <= 0) out.push(ask(st, m.counts));
+        else {
+          m.diff ||= DiffView.ofTexts(f.before, f.after, f.cut);
+          if (f.cut) out.push(note("cut", i18n(m.diff.changed ? "cg.cut" : "cg.cut_same")));
+          if (m.diff.lineEnds) out.push(note("ends", i18n("cg.line_ends")));
+          out.push(...DiffView.specs(m.diff, st, { redraw: draw, room, name: i18n("cg.diff_of", { file: shownText(f.path) }) }));
+        }
+      }
+      return [...out, openWhole(f.path)];
+    }
+
+    /** A difference there was no room for: read and drawn when asked for. */
+    const ask = (st, c) => ({
+      tag: "button", cls: "cg-link cg-rest", key: "rest", text: c ? i18nCount("cg.show_lines", c.add + c.del) : i18n("cg.show_diff"),
+      on: () => ((st.asked = true), draw()),
+    });
+
+    /**
+     * The person's answer for one file: the same one the strip gives. A press
+     * is for the row that was seen: just after the list has changed under the
+     * pointer it is not taken.
+     */
+    function settle(apply, f) {
+      if (settleNow().waits || Date.now() - changedAt < ASK_HOLD_MS) return;
+      if (apply) applyPendingChanges([f.raw]);
+      else discardPendingChanges([f.raw]);
+    }
+
+    // ---- what is on the disk ---------------------------------------------------------------------
+
+    /** @param {any} row @param {string} name */
+    function diskRow(row, name) {
+      const key = keyOf(row.group, row);
+      const kind = KINDS[row.kind];
+      const word = i18n("cg.kind." + (kind || "changed"));
+      const folder = row.path.endsWith("/");
+      const c = counts.get(key);
+      return {
+        said: [shownText(name), word, row.from && i18n("cg.was", { path: shownText(row.from) }), ...saidCounts(c)].filter(Boolean).join(", "),
+        open: folder ? undefined : opened.has(key),
+        kids: [
+          chevron(!folder), { tag: "span", cls: "pt-name", text: shownText(name) + (folder ? "/" : "") },
+          kind && { tag: "span", cls: "cg-kind" + (kind === "conflict" ? " cg-warn" : ""), key: "kind", text: word },
+          { tag: "span", cls: "cg-gap" }, ...sums([c]),
+        ],
+        body: opened.has(key) ? diskBody(row, key) : [],
+      };
+    }
+
+    function diskBody(row, key) {
+      const st = viewOf(key);
+      const foot = row.kind === "D" || row.path.startsWith("../") ? null : openWhole(row.path);
+      if (!st.asked && room.left <= 0) return [ask(st, counts.get(key)), foot];
+      const got = patchOf(row, key);
+      if (!got) return [note("wait", i18n("files.wait"))];
+      const out = [];
+      if (row.from) out.push(note("from", i18n("cg.was", { path: shownText(row.from) })));
+      if (got.apart) out.push(note("apart", i18n("cg.not_compared")));
+      if (got.why) out.push(note("why", got.why, true));
+      if (got.binary) out.push(note("binary", i18n("cg.binary")));
+      if (got.modes) out.push(note("mode", i18n("cg.mode", { from: got.modes[0], to: got.modes[1] })));
+      if (got.empty) out.push(note("empty", i18n("cg.empty_file")));
+      if (got.same) out.push(note("same", i18n(row.from ? "cg.only_name" : "cg.same_lines")));
+      if (got.model) {
+        if (got.model.lineEnds) out.push(note("ends", i18n("cg.line_ends")));
+        const text = texts.get(key);
+        const known = text?.model === got.model.id ? text : null;
+        // A fold opened before the file changed again: its lines are read anew.
+        if (!known && st.folds.size && foldable(row)) readText(row, key, got);
+        if (known?.why) out.push(note("folds", i18n(known.why)));
+        const open = foldable(row) && !known?.why ? (go) => readText(row, key, got, go) : null;
+        out.push(...DiffView.specs(got.model, st, { redraw: draw, room, lines: known?.lines, open, name: i18n("cg.diff_of", { file: shownText(row.path) }) }));
+      }
+      if (got.cut) out.push(note("cut", i18n(row.group === "new" ? "files.partial" : "desk.truncated")));
+      return [...out, foot];
+    }
+
+    /**
+     * Whether the lines between the hunks can be had: they are read from the
+     * disk, which holds them only where the new side of the patch is the disk's.
+     */
+    const foldable = (row) => row.kind !== "D" && row.kind !== "U" && !row.path.startsWith("../") && (row.group === "work" || row.disk === " ");
+
+    /** @param {any} row @param {string} key @param {any} got @param {() => void} [go] */
+    async function readText(row, key, got, go) {
+      if (texts.get(key)?.loading === got.model.id) return;
+      const mine = era;
+      const entry = { model: 0, loading: got.model.id, lines: null, why: "" };
+      texts.set(key, entry);
+      try {
+        const r = await workspaceFiles.read(composerConn(), row.path);
+        const agrees = got.hunks.every((h) => h.rows.every((x) => x.type === "del" || r.lines[x.rightNum - 1] === x.right.replace(/\r$/, "")));
+        if (r.partial) entry.why = "cg.fold_long";
+        else if (r.binary || !agrees) entry.why = "cg.fold_gone";
+        else entry.lines = r.lines;
+      } catch (err) {
+        entry.why = "cg.fold_gone";
+      }
+      if (mine !== era || texts.get(key) !== entry) return;
+      entry.model = got.model.id;
+      if (entry.lines && go) go();
+      else draw();
+    }
+
+    /** What is known of a file's patch; asked for when that is old. */
+    function patchOf(row, key) {
+      const got = patches.get(key);
+      if (got?.gen === gen || reading.has(key) || reading.size >= READS) return got;
+      reading.add(key);
+      const [mine, at] = [era, gen];
+      readPatch(row).catch((err) => ({ why: shownReason(err) })).then((/** @type {any} */ now) => {
+        if (mine !== era) return;
+        reading.delete(key);
+        const was = patches.get(key);
+        // Nothing new in it: the difference on screen stays the one it is.
+        if (was?.model && was.text === now.text && Boolean(was.cut) === Boolean(now.cut)) now.model = was.model;
+        patches.set(key, { ...now, gen: at });
+        now.counts ? counts.set(key, now.counts) : counts.delete(key);
+        draw();
+      });
+      return got;
+    }
+
+    /** Whether both of Git's answers say the file was renamed, or neither. */
+    const fits = (row, s) => Boolean(row.from) === Boolean(s.from);
+
+    async function readPatch(row) {
+      const conn = composerConn();
+      if (row.group === "new") {
+        const r = await workspaceFiles.read(conn, row.path);
+        if (r.binary) return { binary: true };
+        if (!r.size) return { empty: true };
+        const text = r.lines.join("\n") + "\n";
+        return { text, model: DiffView.ofTexts("", text), cut: r.partial, counts: r.partial ? null : { add: r.lines.length, del: 0 } };
+      }
+      const known = (await whole[row.group])?.get(row.path);
+      let s = known && fits(row, known) && (!known.cut || (row.from && known.hunks.length)) ? known : null;
+      // Asked for one name of a renamed file, Git tells of a new file with all of its lines.
+      if (!s && row.from) return { apart: true };
+      if (!s) {
+        const d = await conn.send("tool.call", { name: "git.diff", input: { path: row.path, staged: row.group === "staged" } });
+        s = parseGitDiff(d.output, d.truncated)[0];
+        if (!s) return { same: true };
+      }
+      return {
+        text: s.text, hunks: s.hunks, binary: s.binary, modes: s.modes?.[1] ? s.modes : null, cut: s.cut,
+        empty: !s.binary && !s.hunks.length && (s.kind === "add" || s.kind === "del"),
+        same: !s.binary && !s.hunks.length && !s.modes && s.kind !== "add" && s.kind !== "del",
+        model: s.hunks.length ? DiffView.ofPatch(s) : null, counts: s.cut || s.binary ? null : { add: s.add, del: s.del },
+      };
+    }
+
+    // ---- asking Git ---------------------------------------------------------------------------------
+
+    async function load() {
+      const conn = composerConn();
+      // A core that is still starting says "ready" when there is someone to ask.
+      if (!conn?.isOpen()) return;
+      stale = false;
+      if (loading) {
+        again = true;
+        return;
+      }
+      loading = true;
+      const mine = era;
+      const tool = (name, input) => conn.send("tool.call", { name, input });
+      /** @type {any} */
+      let next;
+      try {
+        const s = await tool("git.status", { all_untracked: true });
+        next = { ...parseGitStatus(String(s.output || "")), state: "ok", why: "" };
+      } catch (err) {
+        // What was read before still stands beside the reason.
+        next = noRepository(err) ? { state: "none", rows: [], branch: "" } : { ...git, state: "error", why: shownReason(err) };
+      }
+      if (mine !== era) return;
+      loading = false;
+      git = next;
+      if (git.state === "ok") {
+        gen++;
+        whole = {};
+        for (const [group, staged] of /** @type {[string, boolean][]} */ ([["work", false], ["staged", true]])) {
+          const rows = git.rows.filter((r) => r.group === group);
+          if (rows.length) whole[group] = readWhole(rows, tool("git.diff", staged ? { staged } : {}), gen);
+        }
+        const there = new Set(git.rows.map((r) => keyOf(r.group, r)));
+        for (const kept of [counts, patches, texts]) for (const key of [...kept.keys()]) if (!there.has(key)) kept.delete(key);
+        for (const key of [...opened, ...views.keys()]) if (!key.startsWith("wait ") && !there.has(key)) (opened.delete(key), views.delete(key));
+      }
+      draw();
+      if (again) {
+        again = false;
+        void load();
+      }
+    }
+
+    /** One patch for all the files of a group: their numbers, and what is shown of those that are opened. */
+    async function readWhole(rows, asked, at) {
+      const mine = era;
+      let by = null;
+      try {
+        const d = await asked;
+        by = gitByPath(parseGitDiff(String(d.output || ""), d.truncated), rows.map((r) => r.path));
+      } catch {
+        // Without it each file is asked for when it is opened.
+      }
+      if (mine === era && at === gen) {
+        for (const row of rows) {
+          const s = by?.get(row.path);
+          const key = keyOf(row.group, row);
+          if (s && !s.binary && !s.cut && fits(row, s)) counts.set(key, { add: s.add, del: s.del });
+          else if (by) counts.delete(key);
+        }
+        draw();
+      }
+      return by;
+    }
+
+    // ---- all of it --------------------------------------------------------------------------------------
+
+    /** Every file that can be opened, by its key. */
+    const allKeys = (files) => [...files.filter((f) => !f.folder).map((f) => keyOf("wait", f)), ...git.rows.filter((r) => !r.path.endsWith("/")).map((r) => keyOf(r.group, r))];
+
+    function drawBar(files) {
+      const keys = allKeys(files);
+      const every = keys.length > 0 && keys.every((k) => opened.has(k));
+      reload.title = i18n("files.reload");
+      reload.setAttribute("aria-label", reload.title);
+      const branch = git.state === "ok" || git.branch ? git.branch || i18n("cg.no_branch") : "";
+      if (reload.parentNode !== bar) bar.append(UI.el("div", "cg-bar-in"), reload);
+      UI.draw(bar.firstElementChild, [
+        { tag: "span", cls: "cg-i", key: "i", icon: branch ? "git" : "diff" },
+        { tag: "span", cls: "cg-branch", key: "b", text: branch ? i18n("cg.branch", { name: shownText(branch) }) : i18n("panel.changes"), attrs: { title: shownText(branch) || null } },
+        { tag: "span", cls: "cg-gap" },
+        keys.length > 0 && {
+          tag: "button", cls: "cg-link", key: "all", text: i18n(every ? "cg.fold_all" : "cg.open_all"),
+          on: () => {
+            for (const k of keys) every ? opened.delete(k) : opened.add(k);
+            draw();
+          },
+        },
+      ]);
+    }
+
+    const title = (text, small) => [{ tag: "span", text }, small && { tag: "small", text: small }];
+
+    function draw() {
+      if (!visible) return;
+      const { files, unlisted } = waitingEdits();
+      const settled = settleNow();
+      room = { left: ROOM };
+      if (files.length !== shown.length || files.some((f, i) => f.path !== shown[i].path || f.before !== shown[i].before || f.after !== shown[i].after)) changedAt = Date.now();
+      shown = files;
+      const paths = new Set(files.map((f) => f.path));
+      for (const p of [...models.keys()]) if (!paths.has(p)) models.delete(p);
+      for (const k of [...opened, ...views.keys()]) if (k.startsWith("wait ") && !paths.has(k.slice(5))) (opened.delete(k), views.delete(k));
+      drawBar(files);
+
+      waits.box.hidden = !files.length && !unlisted;
+      UI.draw(waits.head, title(i18n("cg.waiting"), files.length ? i18nCount("cg.not_on_disk", files.length) : ""));
+      const refused = files.filter((f) => f.refused).map((f) => shownText(f.path));
+      UI.draw(waits.notes, [
+        unlisted && !files.length && note("unlisted", i18n("pending.unlisted")),
+        refused.length > 0 && note("refused", i18n("stage.refused", { files: refused.join(", ") }), true),
+        settled.error && !waits.box.hidden && note("error", shownReason(settled.error), true),
+      ].map((n) => n && { ...n, attrs: { role: "status" } }));
+      waitTree.tree.draw(filesByFolder(files, true));
+
+      const empty = waits.box.hidden && git.state === "ok" && !git.rows.length;
+      disk.box.hidden = empty;
+      UI.draw(disk.head, title(i18n("cg.on_disk"), git.rows.length ? i18nCount("cg.files", new Set(git.rows.map((r) => r.path)).size) : ""));
+      UI.draw(disk.notes, [
+        git.state === "wait" && note("wait", i18n("files.wait")),
+        git.state === "none" && note("none", i18n("cg.no_git")),
+        git.state === "error" && note("error", git.why, true),
+        git.state === "ok" && !git.rows.length && note("clean", i18n("cg.clean")),
+        git.partial && note("partial", i18n("cg.partial")),
+      ]);
+      for (const t of diskTrees) {
+        const rows = git.rows.filter((r) => r.group === t.group);
+        t.head.hidden = t.host.hidden = !rows.length;
+        UI.draw(t.head, title(i18n(GROUPS[t.group]), String(rows.length)));
+        t.tree.draw(filesByFolder(rows, true));
+      }
+      none.hidden = !empty;
+      UI.draw(none, empty ? [{ tag: "h2", text: i18n("cg.none") }, { tag: "p", text: i18n("cg.none_more") }] : []);
+    }
+
+    /** What is told of the edits, and what may have changed the files. */
+    const EDITS = new Set(["pendingOps", "pendingCleared", "pendingSettling", "clearMessages", "history", "sessionInfo", "uiLang"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
+
+    onRendererMessage((e) => {
+      const type = e.data?.type;
+      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+        stale = true;
+        if (visible) void load();
+      }
+      if (!EDITS.has(type)) return;
+      // New edits: the refusal was about the ones before them.
+      if (type === "pendingOps" && !e.data.restored) settleNow().error = "";
+      panel.refresh("changes");
+      draw();
+    });
+
+    panel.register({
+      id: "changes",
+      icon: "diff",
+      titleKey: "panel.changes",
+      fixed: true,
+      mount: (host) => host.append(root),
+      onShow() {
+        visible = true;
+        draw();
+        if (stale) void load();
+      },
+      onHide() {
+        visible = false;
+      },
+      badge() {
+        const n = waitingEdits().files.length;
+        return n ? { text: String(n), label: i18nCount("cg.badge", n) } : null;
+      },
+    });
+
+    return { reset };
+  }
+
+  const changesTab = document.getElementById("composer-wrap")?.prepend ? createChanges() : { reset() {} };
   // A read-only companion to the chat. Both requests go through the active
   // project's tool permissions, just like the composer's @ picker.
   const workspaceFiles = (() => {
@@ -27336,43 +36154,96 @@
     }
 
     const view = node("div", "wf-panel");
-    const review = node("div", "wf-panel");
+    const bar = node("div", "wf-head");
+    const strip = node("div", "wf-tabs");
+    const two = node("div", "wf-two");
+    const side = node("div", "wf-side");
+    const main = node("div", "wf-main");
     const welcome = node("div", "wf-welcome");
     composer.prepend(welcome);
-    const tabs = new Map();
     const desk = workspaceControls(node, action);
+    /** The files that are open, and how far each was scrolled. @type {Map<string, number>} */
+    const tabs = new Map();
 
-    let project, language, request = 0, files = null, folder = "", query = "", path = "";
-    /** Whether the view holds what it should; if not, it is drawn when shown. */
-    let drawn = false;
-    /** The same for the changes: what was read may not be so any more. */
-    let read = false, reading = 0;
+    let project, language, visible = false;
+    /** The file in front, or "": then the tree has the tab to itself. */
+    let path = "", query = "", treeOn = true;
+    /** What the disk holds, as last told; null before the first answer. @type {string[] | null} */
+    let files = null;
+    let onDisk = new Set();
+    /** Files known to be there since: opened, or written from an edit. @type {Set<string>} */
+    const met = new Set();
+    /** The list is old, a request for it is out, and why the last one failed. */
+    let stale = true, listing = 0, failed = "";
+    /** Goes up with every page that is asked for; an older answer is not shown. */
+    let request = 0;
+    /** The page in front: see showPage. @type {any} */
+    let page = null;
+    const openDirs = new Set();
+    /** Files whose waiting edit the person looks past, at the text on the disk. */
+    const asDisk = new Set();
+    /** @type {Map<string, any>} the edits that wait, by file */
+    let waiting = new Map();
+
     const search = node("input", "wf-search");
     search.type = "search";
-    const list = node("div", "wf-list");
     search.oninput = () => {
       query = search.value.trim().toLowerCase();
-      if (files) renderList();
+      drawTree();
     };
     search.onkeydown = e => {
-      if (e.key === "Enter") list.querySelector("button")?.click();
+      if (e.key === "Enter") {
+        const first = tree.first();
+        if (query && first) preview(first.path);
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        list.querySelector("button")?.focus();
+        tree.focus();
       }
     };
+    const notes = node("div", "wf-notes");
+    const list = node("div", "pt wf-list");
+    side.append(search, notes, list);
+    two.append(side, main);
+    view.append(bar, strip, two);
+
+    const tree = createPathTree(list, {
+      label: () => i18n("files.title"),
+      file(item, name) {
+        const waits = waiting.has(item.path);
+        const at = query && item.path.includes("/") ? item.path.slice(0, -name.length - 1) : "";
+        return {
+          said: [shownText(name), at && shownText(at), waits && i18n("cg.waits_said")].filter(Boolean).join(", "),
+          chosen: item.path === path,
+          kids: [
+            { tag: "span", cls: "pt-name", text: shownText(name) },
+            at && { tag: "small", cls: "pt-at", text: shownText(at) },
+            waits && { tag: "span", cls: "wf-waits", key: "waits", text: i18n("cg.waits") },
+          ],
+        };
+      },
+      folder(dir) {
+        const n = dir.all.filter((x) => waiting.has(x.path)).length;
+        return {
+          said: [shownText(dir.name), n && i18nCount("cg.badge", n)].filter(Boolean).join(", "),
+          kids: [
+            { tag: "span", cls: "pt-name", text: shownText(dir.name) },
+            n > 0 && { tag: "span", cls: "wf-waits", key: "waits", text: String(n), attrs: { title: i18nCount("cg.badge", n) } },
+          ],
+        };
+      },
+      isOpen: (dir) => openDirs.has(dir),
+      fold: (dir, open) => (open ? openDirs.add(dir) : openDirs.delete(dir), drawTree()),
+      press: (item) => preview(item.path),
+      lost: () => search.focus({ preventScroll: true }),
+    });
 
     function sync() {
       desk.context();
       if (project !== currentProjectId) {
         project = currentProjectId;
-        qualityFilter = "";
-        graphCheckPicked = "";
-        graphCheckAccepting = false;
-        graphCheckUnfolded.clear();
-        if (graphCheckOpen && graphViewActive()) renderGraphSide();
-        tabs.clear();
         desk.reset();
+        changesTab.reset();
         clear();
       }
       if (language === currentUiLang()) return;
@@ -27383,169 +36254,181 @@
       const logo = node("div", "studio-mark");
       logo.innerHTML = mark("idle");
       welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
-      drawn = read = false;
-      review.replaceChildren();
-      redraw();
+      draw();
     }
 
     /** The project changed: nothing of the last one stays, answers to come included. */
     function clear() {
       request++;
-      reading++;
-      drawn = read = false;
-      view.replaceChildren();
-      review.replaceChildren();
-      list.replaceChildren();
-      files = null;
-      search.value = folder = path = query = "";
+      listing++;
+      files = page = null;
+      onDisk = new Set();
+      waiting = new Map();
+      stale = treeOn = true;
+      search.value = path = query = failed = "";
+      for (const kept of [tabs, met, openDirs, asDisk]) kept.clear();
+      tree.forget();
+      draw();
     }
 
-    /** A patch that is open is being read: the list waits until it is folded. */
-    const reviewing = () => Boolean(review.querySelector('[aria-expanded="true"]'));
-
-    /** Draw what is in front and no longer holds. */
+    /** Show what is known, and ask for what is old. */
     function redraw() {
-      // A core that is still starting says "ready" when there is someone to ask.
-      if (!composerConn()?.isOpen()) return;
-      if (panel.current() === "files" && !drawn) path ? preview(path) : browse(folder, false, false);
-      if (panel.current() === "changes" && !read && !reviewing()) changes();
+      draw();
+      if (!visible || !composerConn()?.isOpen()) return;
+      if (stale) void readList();
+      if (path && (!page || page.stale)) void showPage(path);
     }
 
-    panel.register({
-      id: "changes",
-      icon: "diff",
-      titleKey: "panel.changes",
-      fixed: true,
-      mount: (host) => host.append(review),
-      onShow: redraw,
-    });
     panel.register({
       id: "files",
       icon: "folder",
       titleKey: "files.title",
       mount: (host) => host.append(view),
-      /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
-      onShow(args) {
-        if (args?.file) preview(args.file, args.line);
-        else if (args?.find) browse();
+      /** @param {{file?: string, line?: number}} [args] a file to read */
+      onShow(args, how) {
+        visible = true;
+        if (args?.file) preview(args.file, args.line, !how?.agent);
         else redraw();
+      },
+      onHide() {
+        visible = false;
       },
     });
 
-    // The connection came up, or the agent has just written: what was read of
-    // the changes may be old.
-    window.addEventListener("message", (e) => {
+    const EDITS = new Set(["pendingOps", "pendingCleared", "clearMessages", "history", "sessionInfo"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
+    onRendererMessage((e) => {
       const type = e.data?.type;
-      if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
-      read = false;
-      redraw();
-    });
-    review.addEventListener("click", redraw);
-
-    function header(title, back, reload) {
-      drawn = true;
-      const bar = node("div", "wf-head");
-      if (back) bar.append(action("arrow-left", i18n("files.title"), back));
-      const location = path ? path.split("/").slice(0,-1).join("  /  ") : "";
-      const name = node("strong", "", path ? location || workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title") : title);
-      name.title = title;
-      bar.append(name, action("reload", i18n("files.reload"), reload));
-      view.replaceChildren(bar);
-      if (tabs.size) {
-        const strip = node("div", "wf-tabs");
-        strip.setAttribute("aria-label", i18n("studio.tabs"));
-        strip.addEventListener("wheel", e => {
-          if (e.deltaY && strip.scrollWidth > strip.clientWidth) {
-            strip.scrollLeft += e.deltaY;
-            e.preventDefault();
-          }
-        }, {passive:false});
-        for (const file of tabs.keys()) {
-          const tab = node("div", "wf-tab");
-          const pick = action("read", file.split("/").pop(), () => preview(file), true);
-          pick.title = file;
-          tab.dataset.ext = file.split(".").pop().toLowerCase();
-          tab.addEventListener("auxclick", e => {
-            if (e.button === 1) tab.lastElementChild.click();
-          });
-          pick.setAttribute("aria-pressed", String(file === path));
-          tab.append(pick, action("close", i18n("desk.closeTab") + " " + file, () => {
-            tabs.delete(file);
-            if (file === path) {
-              const last = Array.from(tabs.keys()).pop();
-              last ? preview(last) : browse(folder);
-            } else {
-              tab.remove();
-              if (!tabs.size) strip.remove();
-            }
-          }));
-          strip.append(tab);
-        }
-        strip.append(action("plus", i18n("files.open"), () => browse()));
-        view.append(strip);
-        const active = strip.querySelector('[aria-pressed="true"]');
-        active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+        // An edit that has just been written is a file now, and its mark goes
+        // before the list is read again.
+        if (type === "filesApplied") for (const f of waiting.keys()) met.add(f);
+        stale = true;
+        if (page) page.stale = true;
+        redraw();
+      } else if (EDITS.has(type)) {
+        draw();
+        // The edit was all there was of it: the disk may know more by now.
+        if (page?.state === "none" && !waiting.has(path)) page.stale = true;
+        redraw();
       }
-      return ++request;
-    }
+    });
 
-    function changes() {
+    // ---- the list ------------------------------------------------------------------
+
+    async function readList() {
       const conn = composerConn();
       if (!conn) return;
-      read = true;
-      const id = ++reading;
-      if (!review.childElementCount) {
-        const bar = node("div", "wf-head");
-        bar.append(node("strong", "", i18n("desk.git")), action("reload", i18n("files.reload"), changes));
-        review.append(bar);
+      stale = false;
+      const id = ++listing;
+      try {
+        const r = await conn.send("tool.call", { name: "glob", input: { pattern: "**/*", limit: 25000 } });
+        if (id !== listing) return;
+        files = (r.files || []).map((f) => f.path.replace(/\\/g, "/")).sort();
+        onDisk = new Set(files);
+        failed = "";
+        met.clear();
+        // A file that is open is there, though the list may leave it out.
+        if (page?.lines && !page.edit) met.add(path);
+      } catch (err) {
+        if (id !== listing) return;
+        failed = shownReason(err);
       }
-      renderWorkspaceGit(review, conn, () => reading === id, node, action, open);
+      draw();
     }
 
-    function renderList() {
-      const prefix = folder ? folder + "/" : "";
-      const dirs = new Set(), rows = [];
-      for (const file of files) {
-        if (query) {
-          if (file.toLowerCase().includes(query)) rows.push(file);
-        } else if (file.startsWith(prefix)) {
-          const rest = file.slice(prefix.length);
-          if (rest.includes("/")) dirs.add(rest.split("/")[0]);
-          else rows.push(file);
+    function drawTree() {
+      const all = new Set(files || []);
+      for (const f of waiting.values()) if (!f.folder) all.add(f.path);
+      for (const f of met) all.add(f);
+      const items = Array.from(all, (p) => ({ path: p }));
+      const found = query ? items.filter((x) => x.path.toLowerCase().includes(query)).sort((a, b) => (a.path < b.path ? -1 : 1)) : items;
+      UI.draw(notes, [
+        !files && !failed && { tag: "p", cls: "wf-note", key: "wait", text: i18n("files.wait") },
+        failed && { tag: "p", cls: "wf-note", key: "failed", text: failed },
+        files?.length >= 25000 && { tag: "p", cls: "wf-note", key: "more", text: i18n("files.more") },
+        files && !found.length && { tag: "p", cls: "wf-note", key: "empty", text: i18n("files.empty") },
+      ]);
+      // What was looked for is a list, and the tree is as it was when the search is emptied.
+      tree.draw(query ? { path: "", name: "", dirs: [], files: found.map((item) => ({ name: item.path.split("/").pop(), item })), all: found } : filesByFolder(items));
+    }
+
+    // ---- the page --------------------------------------------------------------------
+
+    function draw() {
+      waiting = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      if (!visible) return;
+      drawHead();
+      side.hidden = Boolean(path) && !treeOn;
+      main.hidden = !path;
+      two.dataset.both = String(Boolean(path) && treeOn);
+      drawTree();
+      if (page && page.path === path) drawPage();
+    }
+
+    function drawHead() {
+      const cut = path.lastIndexOf("/") + 1;
+      const root = workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title");
+      const icon = (name, key, label, on, attrs) => ({ tag: "button", cls: "cg-icon", key, attrs: { title: label, "aria-label": label, ...attrs }, on, kids: [{ tag: "span", cls: "cg-i", icon: name }] });
+      UI.draw(bar, [
+        path ? icon("folder", "tree", i18n("cg.tree"), () => ((treeOn = !treeOn), draw()), { "aria-pressed": String(treeOn) }) : { tag: "span", cls: "cg-i", key: "i", icon: "folder" },
+        {
+          tag: "strong", cls: "wf-path", attrs: { title: path ? shownText(path) : workspaceRootNow() },
+          kids: path ? [{ tag: "span", cls: "wf-dir", key: "dir", text: shownText(path.slice(0, cut)) }, { tag: "span", cls: "wf-base", key: "base", text: shownText(path.slice(cut)) }] : [{ tag: "span", cls: "wf-base", key: "base", text: root }],
+        },
+        icon("reload", "reload", i18n("files.reload"), () => {
+          stale = true;
+          if (page) page.stale = true;
+          redraw();
+        }),
+      ]);
+      strip.hidden = !tabs.size;
+      strip.setAttribute("aria-label", i18n("studio.tabs"));
+      UI.draw(strip, [
+        ...Array.from(tabs.keys(), (file) => ({
+          cls: "wf-tab", key: "t " + file, attrs: { "data-path": file },
+          kids: [
+            { tag: "button", cls: "wf-pick", key: "pick", attrs: { title: shownText(file), "aria-pressed": String(file === path) }, text: shownText(file.split("/").pop()), on: () => preview(file) },
+            icon("close", "x", i18n("desk.closeTab") + " " + shownText(file), () => closeTab(file)),
+          ],
+        })),
+        tabs.size > 0 && icon("plus", "plus", i18n("files.open"), find),
+      ]);
+    }
+    strip.addEventListener("wheel", e => {
+      if (e.deltaY && strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, {passive:false});
+    strip.addEventListener("auxclick", e => {
+      const file = e.target.closest?.(".wf-tab")?.dataset.path;
+      if (e.button === 1 && file) closeTab(file);
+    });
+
+    function closeTab(file) {
+      const held = strip.contains(document.activeElement);
+      tabs.delete(file);
+      asDisk.delete(file);
+      if (file === path) {
+        const last = Array.from(tabs.keys()).pop();
+        if (last) preview(last, 0, false);
+        else {
+          request++;
+          path = "";
+          page = null;
+          draw();
         }
-      }
-      list.replaceChildren();
-      for (const dir of dirs) {
-        const b = action("folder", dir, () => browse(prefix + dir), true);
-        b.append(node("span", "wf-arrow", "›"));
-        list.append(b);
-      }
-      let shown = 0;
-      function more() {
-        for (const file of rows.slice(shown, shown + 200)) {
-          addFile(file);
-          shown++;
-        }
-        if (shown < rows.length) {
-          const next = action("chevron-down", i18n("files.next"), () => {
-            next.remove();
-            more();
-          }, true);
-          list.append(next);
-        }
-      }
-      function addFile(file) {
-        const name = file.split("/").pop();
-        const b = action("read", name, () => preview(file), true);
-        b.title = file;
-        b.dataset.ext = name.split(".").pop().toLowerCase();
-        if (query && file.includes("/")) b.append(node("small", "", file.slice(0, -name.length - 1)));
-        list.append(b);
-      }
-      more();
-      if (!list.childElementCount) list.append(node("p", "wf-note", i18n("files.empty")));
-      if (files.length >= 25000) list.prepend(node("p", "wf-note", i18n("files.more")));
-      list.scrollTop = 0;
+      } else draw();
+      if (held && !strip.contains(document.activeElement)) (strip.querySelector('[aria-pressed="true"]') || search).focus({ preventScroll: true });
+    }
+
+    /** The search, and the tree under it, to be typed in. */
+    function find() {
+      treeOn = true;
+      draw();
+      search.focus({ preventScroll: true });
+      search.select();
     }
 
     /** Read a file in the Files tab. */
@@ -27553,35 +36436,27 @@
       panel.open("files", { file, line });
     }
 
-    async function browse(dir = "", refresh = false, focus = true) {
-      const conn = composerConn();
-      if (!conn) return;
-      path = "";
-      if (dir !== folder) search.value = query = "";
-      folder = dir;
-      const back = dir ? () => browse(dir.split("/").slice(0, -1).join("/")) : null;
-      const id = header(dir || i18n("files.title"), back, () => browse(dir, true));
-      view.append(search, list);
-      if (focus) {
-        search.focus({ preventScroll: true });
-        search.select();
-      }
-      if (refresh) files = null;
-      if (!files) {
-        list.textContent = i18n("files.wait");
-        try {
-          const result = await conn.send("tool.call", { name: "glob", input: { pattern: "**/*", limit: 25000 } });
-          if (id !== request) return;
-          files = (result.files || []).map(f => f.path.replace(/\\/g, "/")).sort();
-        } catch (err) {
-          if (id === request) list.textContent = reasonOf(err);
-          return;
-        }
-      }
-      renderList();
+    /** @param {string} file @param {number} [lineNumber] @param {boolean} [focus] the keys may go to the text */
+    function preview(file, lineNumber = 0, focus = true) {
+      const root = workspaceRootNow();
+      file = file.replace(/\\/g, "/");
+      if (pathInsideWorkspace(root, file)) file = file.slice(root.replace(/[\\/]+$/, "").length + 1);
+      if (page?.path !== file) page = null;
+      path = file;
+      if (!tabs.has(path)) tabs.set(path, 0);
+      const parts = path.split("/").slice(0, -1);
+      parts.forEach((_, i) => openDirs.add(parts.slice(0, i + 1).join("/")));
+      // One who walks the tree goes on walking it.
+      focus = focus && !side.contains(document.activeElement);
+      draw();
+      if (stale && composerConn()?.isOpen()) void readList();
+      void showPage(path, lineNumber, focus);
+      strip.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (!query) tree.reveal(path);
     }
 
     function sourceLine(line, lang) {
+      line = shownText(line);
       const row = node("div", "");
       if (line.length > 1500 || !["go","js","jsx","ts","tsx","py","rust"].includes(lang)) {
         row.textContent = line;
@@ -27600,63 +36475,1041 @@
       return row;
     }
 
-    async function preview(file, lineNumber = 0) {
+    /** A file's text by lines, its beginning when it is long. @param {any} conn @param {string} file */
+    async function readText(conn, file) {
+      const r = await conn.send("tool.call", { name: "read", input: { path: file, max_bytes: 262144 } });
+      const text = r.content.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\r?\n\r?\n/, "");
+      const binary = text.includes("\0") || (!r.truncated && text.includes("\ufffd"));
+      // read numbers each line; the gutter is the page's own.
+      const lines = binary ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/).map((line) => line.replace(/^ *\d+: /, ""));
+      return { binary, lines, partial: Boolean(r.truncated), size: r.size };
+    }
+
+    /** So many lines are drawn at first, and with each press. */
+    const LINES = 2000;
+
+    /**
+     * Read the page of a file and show it. The one that is there stays until
+     * the new one has come, and the same text is not drawn twice.
+     * @param {string} file @param {number} [lineNumber] @param {boolean} [focus]
+     */
+    async function showPage(file, lineNumber = 0, focus = false) {
       const conn = composerConn();
+      const id = ++request;
+      const was = page;
+      page = was || { path: file, state: "wait" };
+      page.stale = false;
+      page.reading = true;
+      if (lineNumber) page.at = lineNumber;
+      page.focus = focus;
+      const next = { path: file, state: "text", lines: null, why: "", size: 0, partial: false };
+      drawPage();
       if (!conn) return;
-      const root = workspaceRootNow();
-      path = file.replace(/\\/g, "/");
-      if (pathInsideWorkspace(root, path)) path = path.slice(root.replace(/[\\/]+$/, "").length + 1);
-      if (!tabs.has(path)) tabs.set(path, 0);
-      const selected = path;
-      const id = header(path, () => browse(folder), () => preview(path));
-      const status = node("p", "wf-note", i18n("files.wait"));
-      status.setAttribute("role", "status");
-      view.append(status);
-      try {
-        const r = await conn.send("tool.call", { name: "read", input: { path, max_bytes: 262144 } });
-        if (id !== request) return;
-        const text = r.content.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\r?\n\r?\n/, "");
-        if (text.includes("\0") || (!r.truncated && text.includes("\ufffd"))) {
-          status.textContent = i18n("files.binary");
-          return;
+      // A file that waits to be made has nothing on the disk to ask for.
+      if (waiting.get(file)?.isNew && !onDisk.has(file)) next.state = "none";
+      else {
+        try {
+          const r = await readText(conn, file);
+          if (r.binary) next.state = "binary";
+          else Object.assign(next, { lines: r.lines, size: r.size, partial: r.partial });
+        } catch (err) {
+          Object.assign(next, { state: "error", why: shownReason(err) });
         }
-        const code = node("pre", "wf-code");
-        code.tabIndex = 0;
-        // read numbers each line. Keep the gutter outside the selectable text.
-        const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
-        const lang = langFromPath(path);
-        for (const line of lines) code.append(sourceLine(line.replace(/^ *\d+: /, ""), lang));
-        const foot = node("div", "wf-foot");
-        foot.append(node("small", "", r.truncated ? i18n("files.partial") :
-          lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
-          action("attach", i18n("files.attach"), () => {
-            toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
-            panel.showChat();
-            document.getElementById("input").focus();
-          }, true));
-        status.replaceWith(code, foot);
-        code.focus();
-        const target = lineNumber && code.children[lineNumber - 1];
-        if (target) {
-          target.classList.add("wf-target");
-          target.scrollIntoView({ block: "center" });
-        } else code.scrollTop = tabs.get(selected) || 0;
-        code.onscroll = () => {
-          if (id === request) tabs.set(selected, code.scrollTop);
-        };
-      } catch (err) {
-        if (id === request) status.textContent = reasonOf(err);
+        if (id !== request || file !== path) return;
+      }
+      page = Object.assign(next, { at: page.at, upto: page.upto || LINES, focus: page.focus });
+      if (page.lines && files && !onDisk.has(file) && !met.has(file)) {
+        met.add(file);
+        drawTree();
+        if (!query) tree.reveal(path);
+      }
+      drawPage();
+    }
+
+    function drawPage() {
+      const f = waiting.get(path);
+      const edited = f?.told && !f.binary ? f : null;
+      const disk = page.state !== "none";
+      // The text the agent goes on from, unless the person asked for the other.
+      const edit = edited && (!disk || !asDisk.has(path));
+      page.edit = Boolean(edit);
+      const lang = langFromPath(path);
+      const lines = edit ? edited.after.replace(/\r?\n$/, "").split(/\r?\n/) : page.lines;
+      const side = (word, on) => ({
+        tag: "button", cls: "wf-seg", key: word, text: i18n(word), attrs: { "aria-pressed": String(on === Boolean(edit)) },
+        on: () => (on ? asDisk.delete(path) : asDisk.add(path), drawPage()),
+      });
+      if (page.at) page.upto = Math.max(page.upto || LINES, page.at + 200);
+      const upto = Math.min(lines?.length || 0, page.upto || LINES);
+      const empty = lines && (edit ? !edited.after : !page.size);
+      UI.draw(main, [
+        f && !f.folder && {
+          cls: "wf-which", key: "which", kids: [
+            { tag: "span", cls: "wf-which-say", key: "say", attrs: { role: "status" }, text: i18n(edit ? (disk ? "cg.shown_edit" : "cg.shown_new") : edited ? "cg.shown_disk" : "cg.shown_disk_only") },
+            edited && disk && { cls: "wf-segs", key: "segs", attrs: { role: "group", "aria-label": i18n("cg.which") }, kids: [side("cg.with_edit", true), side("cg.disk", false)] },
+          ],
+        },
+        !lines && {
+          tag: "p", cls: "wf-note", key: "note", attrs: { role: "status" },
+          text: page.state === "binary" ? i18n("files.binary") : page.state === "error" ? i18n("cg.unreadable") + " " + page.why : i18n(page.state === "none" ? "diff.unavailable" : "files.wait"),
+        },
+        empty && { tag: "p", cls: "wf-note", key: "empty", text: i18n("cg.empty_file") },
+        lines && !empty && {
+          tag: "pre", cls: "wf-code", key: edit ? "code edit " + path : "code " + path, attrs: { tabindex: "0", "aria-label": shownText(path) },
+          of: [upto, lang, lines.length, lines.join("\n")].join("\0"),
+          fill: (code) => fillCode(code, lines.slice(0, upto), lang),
+        },
+        lines && upto < lines.length && { tag: "button", cls: "cg-link wf-rest", key: "rest", text: i18nCount("cg.more_lines", lines.length - upto), on: () => ((page.upto = upto + LINES), drawPage()) },
+        lines && {
+          cls: "wf-foot", key: "foot", kids: [
+            { tag: "small", key: "facts", text: (edit ? edited.afterCut : page.partial) ? i18n(edit ? "cg.cut" : "files.partial") : lang.toUpperCase() + "   ·   " + (empty ? 0 : lines.length) + " " + i18n("studio.lines") + (edit ? "" : "   ·   " + Math.ceil(page.size / 1024) + " KiB") },
+            { tag: "button", cls: "cg-btn", key: "attach", text: i18n("files.attach"), on: attach },
+          ],
+        },
+      ]);
+      const code = main.querySelector(".wf-code");
+      if (!code) return;
+      if (page.focus) {
+        page.focus = false;
+        code.focus({ preventScroll: true });
+      }
+      if (page.at) {
+        const target = code.children[page.at - 1];
+        // The text may come anew: the line is found in that one too.
+        if (!page.reading) page.at = 0;
+        code.querySelector(".wf-target")?.classList.remove("wf-target");
+        target?.classList.add("wf-target");
+        target?.scrollIntoView({ block: "center" });
       }
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-console")) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
-        if (document.getElementById("app").hidden) return;
-        e.preventDefault();
-        panel.open("files", { find: true });
-      }
-    });
-    return { sync, preview: open, quality: desk.quality, trust: desk.trust };
+    /** @param {any} code @param {string[]} lines @param {string} lang */
+    function fillCode(code, lines, lang) {
+      const file = path;
+      const top = code.childElementCount ? code.scrollTop : tabs.get(file) || 0;
+      code.replaceChildren(...lines.map((line) => sourceLine(line, lang)));
+      // It has no height to scroll in before it stands on the page.
+      queueMicrotask(() => {
+        if (!code.querySelector(".wf-target")) code.scrollTop = top;
+      });
+      code.onscroll = () => {
+        if (tabs.has(file)) tabs.set(file, code.scrollTop);
+      };
+    }
+
+    function attach() {
+      toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
+      panel.showChat();
+      document.getElementById("input").focus();
+    }
+
+    return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
   })();
+  // ---- one search over everything ---------------------------------------------------
+  //
+  // Chats, files, functions and actions in one window, over whatever is open.
+  // Ctrl+K and the menu's "Search" show all of it, Ctrl+P the files alone.
+  //
+  //   search.open({only, text})   only: "chats" | "files" | "funcs" | "actions"
+  //   search.changed()            the projects or their chats may be others now
+  //
+  // Each group is told as soon as it is known and says in its own place that it
+  // is still looking, or could not. What this page has (the names of chats, the
+  // list of files, the actions) is filtered at once; a core is asked when the
+  // typing rests. An answer to an older text is dropped.
+  //
+  // The focus stays in the field: the list is worked with the arrows and named to
+  // a screen reader through aria-activedescendant. It is a dialog of its own and
+  // not UI.popup, which has to stand at an anchor.
+  //
+  // Everything found is another's words: it goes in as text.
+
+  function createSearch() {
+    /** So many of each while all are shown, and of one alone. */
+    const SHORT = 6;
+    const LONG = 100;
+    const WAIT = 150;
+    /** What a core is asked for at most; that many may not be all. */
+    const LIMIT = 50;
+    const FILES = 25000;
+    const GROUPS = ["chats", "files", "funcs", "actions"];
+
+    let only = "";
+    /** The key of the row Enter would take: rows that come later do not move it. */
+    let picked = "";
+    /** The one last brought into view: a repaint leaves the list where the wheel took it. */
+    let brought = "";
+    /** Goes up with every text and when the window closes. */
+    let asked = 0;
+    let waiting = 0;
+    /** What the cores were asked for with this text: null before the first. */
+    let sought = { text: /** @type {string | null} */ (null), chats: false, funcs: false };
+    /** What was found in the chats' text, by project: rows, null while looked for, false when it failed. */
+    let inText = new Map();
+    let files = noFiles();
+    let funcs = noFuncs();
+    /** The files that fit, best first: a repaint does not go through them all again. */
+    let fitting = { list: files.list, q: "", found: /** @type {{path: string, rank: number}[]} */ ([]) };
+    /** The project the window was opened in: another one shows other files. */
+    let project = "";
+    /** @type {{key: string, id: string, run: () => void}[]} */
+    let options = [];
+    const ids = new Map();
+
+    function noFiles() {
+      return { state: "", list: /** @type {string[]} */ ([]), error: "" };
+    }
+    function noFuncs() {
+      return { state: "", rows: /** @type {any[]} */ ([]), error: "" };
+    }
+
+    // ---- the window ------------------------------------------------------------------
+
+    /** @type {any} */ let dialog = null;
+    /** @type {any} */ let field, scope, list, foot, live;
+
+    function build() {
+      dialog = UI.el("dialog", "sr");
+      const card = UI.el("div", "sr-card");
+      const top = UI.el("div", "sr-top");
+      scope = UI.el("button", "sr-scope");
+      scope.type = "button";
+      scope.addEventListener("click", () => show(""));
+      field = UI.el("input", "sr-field");
+      field.type = "text";
+      field.autocomplete = "off";
+      field.spellcheck = false;
+      for (const [k, v] of [["role", "combobox"], ["aria-expanded", "true"], ["aria-controls", "sr-list"], ["aria-autocomplete", "list"]]) {
+        field.setAttribute(k, v);
+      }
+      list = UI.el("div", "sr-list");
+      list.id = "sr-list";
+      list.setAttribute("role", "listbox");
+      // A browser stops with Tab at what scrolls; this is worked from the field.
+      list.tabIndex = -1;
+      foot = UI.el("p", "sr-none");
+      live = UI.el("div", "sr-live");
+      live.setAttribute("role", "status");
+      top.append(scope, field);
+      card.append(top, list, foot, live);
+      dialog.append(card);
+      document.body.append(dialog);
+
+      field.addEventListener("input", typed);
+      dialog.addEventListener("keydown", pressed);
+      // A press on a row leaves the focus in the field.
+      list.addEventListener("pointerdown", (ev) => ev.preventDefault());
+      list.addEventListener("mousedown", (ev) => ev.preventDefault());
+      dialog.addEventListener("click", (ev) => ev.target === dialog && close());
+      // Closed by the browser itself. It says so late: the window may be open again.
+      dialog.addEventListener("close", () => dialog.open || closed());
+    }
+
+    /** @param {{only?: string, text?: string}} [what] */
+    function open(what = {}) {
+      if (!dialog) build();
+      if (!dialog.open) {
+        dialog.setAttribute("aria-label", i18n("sr.everything"));
+        list.setAttribute("aria-label", i18n("sr.found"));
+        inText = new Map();
+        files = noFiles();
+        funcs = noFuncs();
+        project = currentProjectId;
+        sought.text = null;
+        field.value = "";
+        // A menu left open under the window would take the first Escape.
+        UI.closeAll();
+        dialog.showModal();
+        browserModalChanged();
+      }
+      if (what.text !== undefined) field.value = what.text;
+      only = what.only || "";
+      field.focus();
+      typed();
+    }
+
+    function close() {
+      if (dialog?.open) dialog.close();
+      closed();
+    }
+
+    function closed() {
+      asked++;
+      clearTimeout(waiting);
+      browserModalChanged();
+      notices.reachable();
+    }
+
+    /** One group alone, or all of them again, with what was found already. @param {string} group @param {string} [at] the row to stand on */
+    function show(group, at = "") {
+      only = group;
+      picked = at;
+      brought = "";
+      field.focus();
+      ask(false);
+    }
+
+    /** @param {any} ev */
+    function pressed(ev) {
+      // The page under the window has uses of its own for plain keys: Enter
+      // accepts edits there.
+      ev.stopPropagation();
+      if (ev.isComposing) return;
+      const action = ev.ctrlKey || ev.metaKey ? shortcuts.of(ev) : "";
+      if (action) {
+        // The browser's own use of the key is not meant either.
+        ev.preventDefault();
+        if (action === "find") show("");
+        if (action === "file" && project) show("files");
+        return;
+      }
+      const at = options.findIndex((o) => o.key === picked);
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        close();
+      } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (!options.length) return;
+        const n = options.length;
+        picked = options[(at + (ev.key === "ArrowDown" ? 1 : -1) + n) % n].key;
+        mark();
+      } else if (ev.key === "Enter" && ev.target === field) {
+        ev.preventDefault();
+        if (!ev.repeat) options[at]?.run();
+      } else if (ev.key === "Tab") {
+        // Round inside the window: past its last button there is the browser.
+        ev.preventDefault();
+        (ev.target === field && !scope.hidden ? scope : field).focus();
+      } else if (ev.key === "Backspace" && only && ev.target === field && !field.value) {
+        ev.preventDefault();
+        show("");
+      }
+    }
+
+    // ---- asking ----------------------------------------------------------------------------
+
+    const text = () => String(field.value || "").trim();
+
+    function typed() {
+      const link = parseChatLink(field.value);
+      if (link) {
+        close();
+        void openChatLink(link.projectId, link.sessionId);
+        return;
+      }
+      const anew = text() !== sought.text;
+      if (anew) picked = brought = "";
+      ask(anew);
+    }
+
+    /** Whether this group is on show. @param {string} group */
+    const wants = (group) => !only || only === group;
+
+    /** @param {boolean} anew another text or project; else only what was never asked is asked */
+    function ask(anew) {
+      const q = text();
+      if (anew) {
+        asked++;
+        clearTimeout(waiting);
+        sought = { text: q, chats: false, funcs: false };
+        inText = new Map();
+      }
+      const mine = asked;
+      const now = () => mine === asked && Boolean(dialog?.open);
+      if (wants("chats")) for (const p of known) wantList(p.id);
+      if (project && wants("files") && (q || only) && !files.state) void readFiles();
+      const chats = Boolean(q) && wants("chats") && !sought.chats;
+      const code = Boolean(q && project) && wants("funcs") && !sought.funcs;
+      if (chats) {
+        sought.chats = true;
+        inText = new Map(known.filter((p) => p.state === "ready" && !p.missing).map((p) => [p.id, null]));
+      }
+      if (code) {
+        sought.funcs = true;
+        // Those that still fit stay meanwhile, so the list does not jump.
+        funcs = { state: "asked", rows: funcs.rows.filter((s) => fits(s.name, wordsOf(q))), error: "" };
+      } else if (anew) funcs = noFuncs();
+      draw();
+      if (!chats && !code) return;
+      waiting = setTimeout(() => {
+        if (!now()) return;
+        if (chats) for (const id of inText.keys()) void askText(id, q, now);
+        if (code) void askFuncs(q, now);
+      }, WAIT);
+    }
+
+    /**
+     * What the chats of one open project say. Its core is asked over a socket of
+     * its own if it has none, which opens no chat there. One that another window
+     * holds is not dialled for: that would be fighting for it.
+     */
+    async function askText(id, q, now) {
+      /** @type {any} */ let rows = false;
+      try {
+        if (!heldElsewhere.has(id)) {
+          const r = await (await openCore(id)).send("session.search", { query: q, insensitive: true, limit: LIMIT });
+          rows = Array.isArray(r?.hits) ? r.hits : [];
+        }
+      } catch (err) {
+        // Said in the group's place: the names were looked through all the same.
+      }
+      if (!now()) return;
+      inText.set(id, rows);
+      draw();
+    }
+
+    async function askFuncs(q, now) {
+      let next = noFuncs();
+      try {
+        const r = (await liveConn(project).send("index.search", { query: q, limit: LIMIT })) || {};
+        next = { state: r.available === false ? "none" : "done", rows: Array.isArray(r.symbols) ? r.symbols : [], error: "" };
+      } catch (err) {
+        next = { state: "failed", rows: [], error: reasonOf(err) };
+      }
+      if (!now()) return;
+      funcs = next;
+      draw();
+    }
+
+    /** Once for each time the window is open, whatever is typed meanwhile. */
+    async function readFiles() {
+      const mine = (files = { state: "asked", list: [], error: "" });
+      try {
+        const r = (await liveConn(project).send("tool.call", { name: "glob", input: { pattern: "**/*", limit: FILES } })) || {};
+        mine.list = (Array.isArray(r.files) ? r.files : []).map((f) => String(f?.path || "").replace(/\\/g, "/")).filter(Boolean);
+        mine.state = "done";
+      } catch (err) {
+        mine.state = "failed";
+        mine.error = reasonOf(err);
+      }
+      if (mine === files && dialog?.open) draw();
+    }
+
+    // ---- what fits ------------------------------------------------------------------------------
+
+    const low = (s) => String(s || "").toLocaleLowerCase();
+    const wordsOf = (q) => low(q).split(/\s+/);
+    /** Every word of the question is somewhere in it. */
+    const fits = (what, words) => {
+      const whole = low(what);
+      return words.every((word) => whole.includes(word));
+    };
+
+    /** @returns {{rows: any[], n?: number, more?: boolean, note?: string, busy?: boolean, bad?: boolean, hint?: string}} */
+    function chatsFound(q) {
+      const words = wordsOf(q);
+      const seen = new Set();
+      const all = [];
+      const names = new Map(known.map((p) => [p.id, p.name || p.path]));
+      const row = (chat, snippet = "") => {
+        seen.add(chat.key);
+        all.push({ chat, snippet });
+      };
+      const chats = new Map();
+      for (const p of known) for (const chat of menuChats(p.id)) chats.set(chat.key, chat);
+      for (const chat of chats.values()) {
+        if (q ? fits(chat.title, words) : !chat.archived && (chat.listed || chat.status !== "idle")) row(chat);
+      }
+      const rank = (r) => (r.chat.status === "waiting" ? 1 : 0);
+      all.sort((a, b) => rank(b) - rank(a) || (b.chat.at || 0) - (a.chat.at || 0));
+      let capped = false;
+      for (const [id, hits] of inText) {
+        if (!hits) continue;
+        capped ||= hits.length >= LIMIT;
+        for (const h of hits) {
+          const key = chatKey(id, String(h?.session_id || ""));
+          // One row for a chat, however often it says it; one that is being
+          // deleted is not offered.
+          if (!h?.session_id || seen.has(key) || deletions.has(key)) continue;
+          const chat = chats.get(key) || menuChat(id, { id: String(h.session_id), title: h.title, updated_at: h.updated_at }, true);
+          row(chat, String(h.snippet || "").replace(/\s+/g, " ").trim());
+        }
+      }
+      const notes = [];
+      const failed = [...inText].filter(([, hits]) => hits === false).map(([id]) => names.get(id));
+      if (failed.length) notes.push(i18n("sr.text_failed", { names: failed.join(", ") }));
+      const lists = known.filter((p) => !p.missing).map((p) => ({ name: names.get(p.id), at: listStates.get(p.id) }));
+      for (const { name, at } of lists) {
+        if (at?.error) notes.push(i18n("menu.note_of", { name, note: i18n("menu.list_failed", { reason: at.error }) }));
+        else if (at?.partial) notes.push(i18n("menu.note_of", { name, note: i18n("menu.partial") }));
+      }
+      const busy = [...inText.values()].includes(null) || lists.some(({ at }) => at?.busy);
+      return {
+        rows: all.map(({ chat, snippet }) => ({
+          key: "c:" + chat.key,
+          icon: "chat",
+          text: chat.title,
+          side: [chat.projectId !== currentProjectId && names.get(chat.projectId), snippet || (!STATUS_WORD[chat.status] && !chat.archived && whenLabel(chat.at))].filter(Boolean).join(" · "),
+          state: chat.archived ? "" : STATUS_WORD[chat.status] && chat.status,
+          word: chat.archived ? i18n("menu.in_archive") : STATUS_WORD[chat.status] ? i18n(STATUS_WORD[chat.status]) : "",
+          run: () => openFoundChat(chat),
+        })),
+        capped,
+        bad: notes.length > 0,
+        busy,
+        note: [...notes, busy && i18n(q ? "sr.text_busy" : "menu.loading")].filter(Boolean).join(" "),
+        // A closed project's chats are known by their names alone.
+        hint: q && known.some((p) => p.state === "closed" && !p.missing) ? i18n("sr.closed_names") : "",
+      };
+    }
+
+    function openFoundChat(chat) {
+      // Whatever lies over the chat goes: it was asked for.
+      panel.showChat();
+      void openSessionRow(chat.projectId, chat.id);
+    }
+
+    const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+    /** @param {string} q */
+    function fittingFiles(q) {
+      if (fitting.list === files.list && fitting.q === q) return fitting.found;
+      const words = wordsOf(q);
+      const last = words[words.length - 1];
+      const rank = (path) => {
+        const n = low(fileName(path));
+        return !last || n === last || n.replace(/\.[^.]*$/, "") === last ? 0 : n.startsWith(last) ? 1 : n.includes(last) ? 2 : 3;
+      };
+      const found = files.list
+        .filter((path) => !q || fits(path, words))
+        .map((path) => ({ path, rank: rank(path) }))
+        .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || (a.path < b.path ? -1 : 1));
+      fitting = { list: files.list, q, found };
+      return found;
+    }
+
+    function filesFound(q) {
+      const found = q || only ? fittingFiles(q) : [];
+      const busy = files.state === "asked";
+      return {
+        rows: found.slice(0, LONG).map(({ path }) => ({
+          key: "f:" + path,
+          icon: "read",
+          text: fileName(path),
+          side: path.slice(0, -fileName(path).length - 1),
+          title: path,
+          run: () => workspaceFiles.preview(path),
+        })),
+        n: found.length,
+        busy,
+        bad: files.state === "failed",
+        note: busy ? i18n("sr.files_busy") : files.state === "failed" ? i18n("sr.files_failed", { reason: files.error }) : files.list.length >= FILES ? i18n("sr.files_capped") : "",
+        hint: inProject(),
+      };
+    }
+
+    function funcsFound() {
+      const busy = funcs.state === "asked";
+      return {
+        rows: funcs.rows.map((s) => ({
+          key: "s:" + s.path + "\n" + s.fqn + "\n" + s.line,
+          icon: "symbols",
+          text: String(s.name || ""),
+          word: mapKind(s.kind),
+          side: s.path + ":" + s.line,
+          run: () => panel.open("map", { path: s.path, to: { fqn: s.fqn, line: s.line } }),
+        })),
+        capped: funcs.rows.length >= LIMIT,
+        busy,
+        bad: funcs.state === "failed" || funcs.state === "none",
+        note: busy ? i18n("mu.finding") : funcs.state === "failed" ? i18n("mu.find_failed", { detail: funcs.error }) : funcs.state === "none" ? i18n("sr.no_map") : "",
+        hint: inProject(),
+      };
+    }
+
+    /** The files and the functions are of the project on screen, where there are more. */
+    const inProject = () => (known.length > 1 ? i18n("sr.only_in", { name: known.find((p) => p.id === project)?.name || project }) : "");
+
+    function actionsFound(q) {
+      // By either language's words: a person may know the other one's.
+      const words = wordsOf(q);
+      const said = (key) => Object.values(I18N_CATALOGUE).some((language) => fits(language[key], words));
+      return {
+        rows: shortcuts.actions().filter((a) => !q || said(a.name)).map((a) => ({
+          key: "a:" + a.id,
+          icon: "bolt",
+          text: i18n(a.name),
+          keys: shortcuts.say(a.id),
+          run: a.run,
+        })),
+      };
+    }
+
+    // ---- drawing -----------------------------------------------------------------------------------
+
+    function draw() {
+      const q = text();
+      const found = { chats: chatsFound, files: filesFound, funcs: funcsFound, actions: actionsFound };
+      const idle = !q && !only;
+      const groups = GROUPS.filter((g) => wants(g) && !(idle && (g === "files" || g === "funcs")))
+        .filter((g) => project || (g !== "files" && g !== "funcs"))
+        .map((id) => ({ id, ...found[id](q) }))
+        .filter((g) => g.rows.length || g.note);
+      options = [];
+      field.placeholder = i18n(only ? "sr.ask." + only : "sr.ask");
+      field.setAttribute("aria-label", field.placeholder);
+      scope.hidden = !only;
+      if (only) {
+        scope.textContent = i18n("sr.group." + only);
+        scope.title = i18n("sr.all_again");
+        scope.setAttribute("aria-label", scope.textContent + ". " + scope.title);
+      }
+      UI.draw(list, groups.map((g) => groupSpec(g, idle)));
+      const quiet = !groups.some((g) => g.rows.length || g.busy || g.bad);
+      foot.hidden = !quiet;
+      foot.textContent = quiet ? (q ? i18n("sr.nothing", { q }) : i18n("sr.nothing_yet")) : "";
+      say(groups, quiet);
+      if (!options.some((o) => o.key === picked)) picked = options[0]?.key || "";
+      mark();
+    }
+
+    /** One group: its name, its rows, the way to the rest, and what it has to say. */
+    function groupSpec(g, idle) {
+      const most = only ? LONG : SHORT;
+      const rows = g.rows.slice(0, most);
+      const n = g.n ?? g.rows.length;
+      const kids = rows.map((r) => ({
+        key: r.key,
+        cls: "sr-row",
+        attrs: { role: "option", id: idOf(r.key), title: r.title || null, "data-state": r.state || null },
+        on: () => run(r.run),
+        kids: [
+          { key: "icon", tag: "span", cls: "sr-icon", icon: r.icon },
+          { key: "text", tag: "span", cls: "sr-text", text: r.text },
+          r.word && { key: "word", tag: "span", cls: "sr-word", text: r.word },
+          r.side && { key: "side", tag: "span", cls: "sr-side", text: r.side },
+          r.keys && { key: "keys", tag: "kbd", cls: "sr-key", text: r.keys },
+        ],
+      }));
+      options.push(...rows.map((r) => ({ key: r.key, id: idOf(r.key), run: () => run(r.run) })));
+      if (!only && n > most) {
+        const key = "more:" + g.id;
+        const on = () => show(g.id, g.rows[most]?.key);
+        // Where a core stopped at its limit nobody knows how many there are.
+        const words = g.capped ? i18n("sr.more") : i18n("menu.more", { n: n - most });
+        kids.push({
+          key,
+          cls: "sr-row sr-more",
+          attrs: { role: "option", id: idOf(key), "aria-label": i18n("sr.group." + g.id) + ". " + words },
+          on,
+          kids: [{ key: "icon", tag: "span", cls: "sr-icon", icon: "chevron-down" }, { key: "text", tag: "span", cls: "sr-text", text: words }],
+        });
+        options.push({ key, id: idOf(key), run: on });
+      }
+      const cut = only && (g.capped || n > most) ? i18n("sr.first", { n: rows.length }) : "";
+      const note = [g.note, cut].filter(Boolean).join(" ");
+      const cap = idle && g.id === "chats" ? i18n("menu.recent") : i18n("sr.group." + g.id);
+      return {
+        key: g.id,
+        cls: "sr-group",
+        attrs: { role: "group", "aria-label": cap + (g.hint ? ", " + g.hint : "") },
+        kids: [
+          { key: "cap", cls: "sr-cap", attrs: { "aria-hidden": "true" }, kids: [{ tag: "span", text: cap }, g.hint && { tag: "span", cls: "sr-hint", text: g.hint }] },
+          ...kids,
+          // For the eye; the live region says the same aloud.
+          note && { key: "note", cls: "sr-note", attrs: { "aria-hidden": "true", "data-bad": g.bad ? "true" : null }, text: note },
+        ],
+      };
+    }
+
+    /** @param {string} key */
+    function idOf(key) {
+      if (!ids.has(key)) ids.set(key, "sr-o" + ids.size);
+      return ids.get(key);
+    }
+
+    /** Aloud: how many there are, once all have answered, and what went wrong. */
+    function say(groups, quiet) {
+      if (groups.some((g) => g.busy)) return;
+      const n = groups.reduce((sum, g) => sum + Math.min(g.rows.length, only ? LONG : SHORT), 0);
+      const words = [quiet ? foot.textContent : i18n("sr.shown", { n }), ...groups.map((g) => g.note)].filter(Boolean).join(" ");
+      if (live.textContent !== words) live.textContent = words;
+    }
+
+    /** Show which row Enter would take. */
+    function mark() {
+      const at = options.find((o) => o.key === picked);
+      for (const node of list.querySelectorAll('[role="option"]')) {
+        const on = node.id === at?.id;
+        node.setAttribute("aria-selected", String(on));
+        if (on && brought !== picked) node.scrollIntoView({ block: "nearest" });
+      }
+      // The first row brings the name of its group along.
+      if (at && at === options[0] && brought !== picked) list.scrollTop = 0;
+      brought = picked;
+      if (at) field.setAttribute("aria-activedescendant", at.id);
+      else field.removeAttribute("aria-activedescendant");
+    }
+
+    /** The window goes first and gives the focus back, so what comes may take it. */
+    function run(what) {
+      close();
+      what();
+    }
+
+    /** The menu was drawn anew. */
+    function changed() {
+      if (!dialog?.open) return;
+      // Another project came on screen under the window: nothing of the last stays.
+      if (project !== currentProjectId) {
+        project = currentProjectId;
+        files = noFiles();
+        funcs = noFuncs();
+        ask(true);
+      } else draw();
+    }
+
+    /** The menu's row names the key. */
+    function renamed() {
+      const key = document.getElementById("mn-seek-key");
+      if (key) key.textContent = shortcuts.say("find");
+    }
+
+    document.getElementById("mn-seek")?.addEventListener?.("click", () => open());
+    renamed();
+    return { open, close, changed, renamed, isOpen: () => Boolean(dialog?.open) };
+  }
+
+  const search = createSearch();
+  // ---- saying that a chat wants the person ---------------------------------------------
+  //
+  // A chat asks something, its edits wait, or its turn is over, and nobody looks
+  // at it: the window is not in front, or another chat is on screen. The chat on
+  // screen in a window in front never tells.
+  //
+  //   notices.asked(projectId, ask)              a permission, a question, a plan
+  //   notices.ended(projectId, sessionId, bad)   a turn is over
+  //   notices.changed()                          what was told may be settled by now
+  //   notices.reachable()                        the search no longer lies over the cards
+  //
+  // In the window it is a card. Out of it the system says it as well, and the card
+  // stays until the person is back: the desktop's notice cannot be pressed (its
+  // plugin does not hear of it), so the card is what leads to the chat. In a
+  // browser both lead there.
+  //
+  // Only the chat's name and what is wanted: a command, a file or an answer may be
+  // read by whoever stands beside the screen.
+  //
+  //   notices.system()                           what the system does of it, for the settings page
+  //   notices.setSystem(on)                      asks the browser, if it has to be asked
+  //
+  // Settings, both on unless "0": notify.ask, notify.done. notify.system is "off"
+  // when the person wants none outside the window; "no" and "yes" are what the
+  // browser answered.
+
+  // The search takes every press of the window while it is open: a card that comes
+  // meanwhile stands there once it is closed.
+
+  function createNotices() {
+    /** What comes within this time is one notice. An ask that is answered at once is none. */
+    const BURST = 400;
+    const STAYS = 10000;
+    const MOST = 3;
+
+    /**
+     * kind: permission, question, plan, edits, failed, done.
+     * @typedef {{projectId: string, sessionId: string, kind: string, ask: any}} Notice
+     */
+    /** @type {Notice[]} */
+    let queue = [];
+    let waiting = 0;
+    /** What came while the search was open. @type {Notice[]} */
+    let held = [];
+    /** What is over and found no room beside three cards that wait. @type {Notice[]} */
+    let behind = [];
+    /** @type {{events: Notice[], node: any, close: () => void, wait: () => void}[]} */
+    let cards = [];
+
+    // There from the start: a screen reader announces what appears in a live region.
+    const box = UI.el("div", "nt-notes");
+    box.setAttribute("role", "status");
+    document.body?.appendChild(box);
+
+    // ---- what has happened --------------------------------------------------------------------
+
+    /** @param {string} projectId @param {any} ask */
+    function asked(projectId, ask) {
+      const plan = ask.kind === "question" && ask.rendererMessage?.kind === "plan";
+      // One that names no chat is put to the one its project shows.
+      add({ projectId, sessionId: ask.sessionId || projectState(projectId).sessionId, kind: plan ? "plan" : ask.kind, ask });
+    }
+
+    /** @param {string} projectId @param {string} sessionId @param {boolean} bad */
+    function ended(projectId, sessionId, bad) {
+      const edits = projectState(projectId).pending.get(sessionId)?.ops?.length && prefs.get("notify.ask", "1") !== "0";
+      add({ projectId, sessionId, kind: bad ? "failed" : edits ? "edits" : "done", ask: null });
+    }
+
+    /** Nothing is wanted of the person. @param {Notice} e */
+    const isOver = (e) => e.kind === "done" || e.kind === "failed";
+
+    /** @param {Notice} event */
+    function add(event) {
+      if (prefs.get(isOver(event) ? "notify.done" : "notify.ask", "1") === "0") return;
+      queue.push(event);
+      if (!waiting) waiting = setTimeout(() => void tell(), BURST);
+    }
+
+    /** Whether there is still something to tell of. @param {Notice} e */
+    function stands(e) {
+      const st = peekProjectState(e.projectId);
+      if (!st || deletions.has(chatKey(e.projectId, e.sessionId))) return false;
+      if (e.ask) return st.asks.includes(e.ask);
+      return e.kind !== "edits" || st.pending.has(e.sessionId);
+    }
+
+    /** The chat is what the window shows. @param {Notice} e */
+    const shown = (e) =>
+      e.projectId === currentProjectId &&
+      e.sessionId === peekProjectState(e.projectId)?.sessionId &&
+      document.getElementById("rail-settings-modal")?.hidden !== false;
+
+    /** Whether the person has this window in front. */
+    async function inFront() {
+      if (document.hidden) return false;
+      if (typeof document.hasFocus !== "function" || document.hasFocus()) return true;
+      // The page in the browser view is a window of its own to this one: the
+      // focus may be there, and only that page knows.
+      if (!browserPanelAvailable() || !browserViewActive()) return false;
+      const answer = await Promise.race([
+        browserCdp("Runtime.evaluate", { expression: "document.hasFocus()", returnByValue: true }, true),
+        new Promise((r) => setTimeout(r, 500)),
+      ]);
+      return answer?.result?.value === true;
+    }
+
+    async function tell() {
+      const came = queue;
+      queue = [];
+      waiting = 0;
+      if (!came.some(stands)) return;
+      const front = await inFront();
+      const events = pick(came, front);
+      if (!events.length) return;
+      if (search.isOpen()) held.push(...events);
+      else addCard(events, say(events));
+      if (!front) void outside(events, say(events));
+    }
+
+    /** What is still to be told, the most urgent first. @param {Notice[]} came @param {boolean} front */
+    function pick(came, front) {
+      /** One for a chat: what it asks is more than that its turn is over. */
+      const byChat = new Map();
+      for (const e of came) {
+        if (!stands(e) || (front && shown(e))) continue;
+        const key = chatKey(e.projectId, e.sessionId);
+        const had = byChat.get(key);
+        if (!had || URGENT.indexOf(e.kind) < URGENT.indexOf(had.kind)) byChat.set(key, e);
+      }
+      return [...byChat.values()].sort((a, b) => URGENT.indexOf(a.kind) - URGENT.indexOf(b.kind));
+    }
+
+    function reachable() {
+      const events = pick(held, looks());
+      held = [];
+      if (events.length) addCard(events, say(events));
+      showBehind();
+    }
+
+    /** There may be room again for what is over. */
+    function showBehind() {
+      if (!behind.length || cards.length >= MOST || search.isOpen()) return;
+      const events = pick(behind, looks());
+      behind = [];
+      if (events.length) addCard(events, say(events));
+    }
+
+    const URGENT = ["permission", "question", "plan", "edits", "failed", "done"];
+
+    // ---- the words ---------------------------------------------------------------------------------
+
+    /** @param {Notice} e */
+    function nameOf(e) {
+      const chat = (sessionsByProject.get(e.projectId) || []).find((s) => s.id === e.sessionId);
+      const title = String(chat?.title || "").trim() || i18n("chrome.new_chat");
+      const project = e.projectId === currentProjectId ? "" : known.find((p) => p.id === e.projectId)?.name;
+      return project ? title + " · " + project : title;
+    }
+
+    /** @param {Notice[]} events @returns {{what: string, who: string, state: string}} */
+    function say(events) {
+      const first = events[0].kind;
+      const state = first === "failed" ? "bad" : first === "done" ? "done" : "asks";
+      const failed = events.filter((e) => e.kind === "failed").length;
+      const done = events.filter((e) => e.kind === "done").length;
+      const counts = [["nt.many_ask", events.length - failed - done], ["nt.many_failed", failed], ["nt.many", done]];
+      const what = events.length === 1 ? i18n("nt." + first) : counts.filter(([, n]) => n).map(([key, n]) => i18n(String(key), { n })).join(" · ");
+      return { what, who: events.map(nameOf).join(", "), state };
+    }
+
+    /** To the chat, the most urgent of several. @param {Notice[]} events */
+    function go(events) {
+      const e = events.find(stands) || events[0];
+      // Pressed out of the window: the search would lie over the chat.
+      held = held.filter((h) => !events.includes(h));
+      search.close();
+      if (document.getElementById("rail-settings-modal")?.hidden === false) showRailSettings(false);
+      panel.showChat();
+      void openSessionRow(e.projectId, e.sessionId);
+    }
+
+    // ---- in the window --------------------------------------------------------------------------------
+
+    /** @param {Notice[]} events @param {{what: string, who: string, state: string}} words */
+    function addCard(events, words) {
+      const same = (e) => events.some((n) => n.projectId === e.projectId && n.sessionId === e.sessionId);
+      for (const old of cards.slice()) if (old.events.every(same)) old.close();
+      // The chat has something newer to say.
+      behind = behind.filter((e) => !same(e));
+      while (cards.length >= MOST) {
+        const finished = cards.find((c) => c.events.every(isOver));
+        // One that waits for the person stays, whatever else has ended since:
+        // that is told as soon as one of them has gone.
+        if (!finished && events.every(isOver)) return void behind.push(...events);
+        (finished || cards[0]).close();
+      }
+
+      const node = UI.el("div", "nt-card");
+      const open = UI.el("button", "nt-go");
+      open.type = "button";
+      const what = UI.el("span", "nt-what", words.what);
+      what.dataset.state = words.state;
+      open.append(what, UI.el("b", "nt-who", words.who));
+      const x = UI.el("button", "nt-close");
+      x.type = "button";
+      labelButton(x, i18n("nt.close"));
+      x.innerHTML = orchIconMarkup("close", { size: "sm" });
+      node.append(open, x);
+
+      let timer = 0;
+      const holding = new Set();
+      const card = {
+        events,
+        node,
+        close() {
+          clearTimeout(timer);
+          if (!cards.includes(card)) return;
+          cards = cards.filter((c) => c !== card);
+          // The keys go on in the chat and not nowhere.
+          const hadFocus = node.contains?.(document.activeElement);
+          node.remove();
+          if (hadFocus) document.getElementById("input")?.focus();
+          sink();
+          // Later: a card closed to make room for another leaves none.
+          queueMicrotask(showBehind);
+        },
+        /** It goes by itself, once somebody has had the time to see it. */
+        wait() {
+          clearTimeout(timer);
+          if (holding.size) return;
+          timer = setTimeout(async () => (!search.isOpen() && (await inFront()) ? card.close() : card.wait()), STAYS);
+        },
+      };
+      for (const [by, on, off] of [["pointer", "pointerenter", "pointerleave"], ["focus", "focusin", "focusout"]]) {
+        node.addEventListener(on, () => (holding.add(by), card.wait()));
+        node.addEventListener(off, () => (holding.delete(by), card.wait()));
+      }
+      open.addEventListener("click", () => {
+        card.close();
+        go(events);
+      });
+      x.addEventListener("click", () => card.close());
+      cards.push(card);
+      box.append(node);
+      const sink = UI.float(node);
+      card.wait();
+    }
+
+    const looks = () => !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+
+    /** The person came to the chat, or somebody answered. */
+    function changed() {
+      const front = looks();
+      behind = behind.filter((e) => stands(e) && !(front && shown(e)));
+      for (const card of cards.slice()) {
+        if (card.events.every((e) => !stands(e) || (front && shown(e)))) card.close();
+      }
+    }
+    window.addEventListener?.("focus", () => {
+      changed();
+      // Whoever comes back has the whole time to read what is left.
+      for (const card of cards) card.wait();
+    });
+
+    // ---- out of the window --------------------------------------------------------------------------------
+
+    /** @param {Notice[]} events @param {{what: string, who: string}} words */
+    async function outside(events, words) {
+      if (prefs.get("notify.system", "") === "off") return;
+      const plugin = window.__TAURI__?.notification?.sendNotification;
+      try {
+        // Its page may send and may not ask: the desktop has no question to put.
+        if (plugin) return void plugin({ title: words.what, body: words.who });
+        if (window.__TAURI__ || typeof window.Notification !== "function") return;
+        if (window.Notification.permission === "default") askLater();
+        if (window.Notification.permission !== "granted") return;
+        const note = new window.Notification(words.what, { body: words.who });
+        note.onclick = () => {
+          window.focus();
+          note.close();
+          for (const card of cards.slice()) if (card.events === events) card.close();
+          go(events);
+        };
+      } catch (e) {
+        // A notice that cannot be raised is not worth an error in the chat.
+      }
+    }
+
+    let willAsk = false;
+
+    /**
+     * The browser's question, once, at the first press after the first need: some
+     * browsers refuse one that no press led to. Who said no is not asked again.
+     * Who said yes is, at another address: the permission is the address's, and
+     * the port is a new one at every start.
+     */
+    function askLater() {
+      if (willAsk || ["no", "off"].includes(prefs.get("notify.system", ""))) return;
+      willAsk = true;
+      const ask = async () => {
+        if (!willAsk) return;
+        willAsk = false;
+        // Written first: a question left open is a question asked.
+        const before = prefs.get("notify.system", "");
+        prefs.set("notify.system", "no");
+        const said = await Promise.resolve(window.Notification.requestPermission()).catch(() => "default");
+        if (said === "granted" || before === "yes") prefs.set("notify.system", said === "denied" ? "no" : "yes");
+      };
+      document.addEventListener("click", () => void ask(), { once: true, capture: true });
+    }
+
+    /** "app" shows notices without a question, "browser" asks the person first, "none" has none. */
+    function place() {
+      if (window.__TAURI__) return window.__TAURI__.notification?.sendNotification ? "app" : "none";
+      return typeof window.Notification === "function" ? "browser" : "none";
+    }
+
+    function system() {
+      const where = place();
+      const may = where === "browser" ? window.Notification.permission : where === "app" ? "granted" : "";
+      return { where, on: may === "granted" && prefs.get("notify.system", "") !== "off", refused: may === "denied" };
+    }
+
+    /** Called for a press of the person: the browser asks at no other time. @param {boolean} on */
+    async function setSystem(on) {
+      const where = place();
+      if (where === "none") throw new Error(i18n("ntf.none"));
+      willAsk = false;
+      if (on && where === "browser" && window.Notification.permission !== "granted") {
+        const said = await Promise.resolve(window.Notification.requestPermission()).catch(() => "default");
+        if (said === "denied") throw new Error(i18n("ntf.refused"));
+        if (said !== "granted") throw new Error(i18n("ntf.unanswered"));
+      }
+      await prefs.save("notify.system", on ? "yes" : "off");
+    }
+
+    return { asked, ended, changed, reachable, system, setSystem };
+  }
+
+  const notices = createNotices();
 })();

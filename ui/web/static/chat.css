@@ -722,10 +722,6 @@ body {
   scrollbar-width: thin;
 }
 
-.trace-details {
-  margin: 2px 0;
-}
-
 .trace-summary {
   cursor: pointer;
   color: var(--muted-foreground);
@@ -735,30 +731,6 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.trace-summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The set's chevron as a mask, not a ▾: the glyph was drawn by whichever
-   font carried it, at 10px, which put a different mark here from the one on
-   every tool row just below. It rotates rather than swapping shapes. */
-.trace-summary::after {
-  content: "";
-  flex: 0 0 auto;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  background-color: currentColor;
-  opacity: 0.7;
-  transition: transform 0.15s ease;
-  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.5l5.5 5.5 5.5-5.5'/%3E%3C/svg%3E");
-  -webkit-mask: var(--chev) center / contain no-repeat;
-  mask: var(--chev) center / contain no-repeat;
-}
-
-.trace-details[open] > .trace-summary::after {
-  transform: rotate(180deg);
 }
 
 .trace-body,
@@ -834,12 +806,115 @@ body {
 .tool-trace > .trace-summary {
   display: flex;
   width: 100%;
+  align-items: flex-start;
   gap: 6px;
-  padding: 2px 0 8px;
-  border-bottom: 1px solid var(--border-soft);
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
   color: var(--fg-dim, var(--fg));
+  font: inherit;
   font-size: 13px;
+  text-align: left;
 }
+
+.tool-trace > .trace-summary[hidden] {
+  display: none;
+}
+
+/* The words wrap; the chevron stays by their first line and says, by where it
+   points, what aria-expanded says. */
+.st-words {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.st-chev {
+  flex: 0 0 auto;
+  display: inline-flex;
+  padding-top: 2px;
+  color: var(--muted-foreground);
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.st-open > .st-head > .st-chev {
+  transform: none;
+}
+
+/* Folded, a group shows only the rows that still have something to say. */
+.tool-trace:not(.st-open) > .tool-trace-list > .tool-block:not(.st-keep) {
+  display: none;
+}
+
+/* The numbers of an edit, at the far end of its card's head. */
+.diff-head-counts {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+/* A subagent, under the call that started it. */
+.st-helper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  margin: 0 0 2px 26px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border-hover);
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.st-who {
+  font-weight: 600;
+}
+
+.st-what {
+  flex: 1 1 12ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.st-state {
+  color: var(--muted-foreground);
+}
+
+.st-helper.st-bad > .st-state {
+  color: var(--error-fg);
+}
+
+/* The way back to the end of the log, over its lower edge; it takes no room. */
+.st-latest-slot {
+  position: relative;
+  height: 0;
+  flex: 0 0 auto;
+  z-index: 6;
+}
+
+.st-latest {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.st-latest[hidden] {
+  display: none;
+}
+
+#app:is([data-view="subagents"], [data-view="trajectory"]) .st-latest-slot {
+  display: none;
+}
+
 
 .tool-trace > .trace-summary:hover {
   color: var(--fg);
@@ -2876,7 +2951,8 @@ body {
   color: var(--syn-cm);
 }
 
-.turn-inner > .tool-block.kind-write {
+.turn-inner > .tool-block.kind-write,
+.tool-trace-list > .tool-block.kind-write {
   margin: 10px 0;
   border-color: color-mix(in srgb, var(--ok-fg) 30%, var(--border));
   background: var(--surface);
@@ -2952,7 +3028,7 @@ body {
   max-height: none;
 }
 
-.turn-inner > .tool-block.kind-write .tool-diff-body.diff-preview-card .diff-preview-body {
+.tool-trace-list > .tool-block.kind-write .tool-diff-body.diff-preview-card .diff-preview-body {
   max-height: min(360px, 45vh);
 }
 
@@ -3189,10 +3265,12 @@ body {
 .subagents-head {
   flex: 0 0 auto;
   display: flex;
+  /* Beside a chat the pane is narrow: what does not fit takes a line of its own. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
+  gap: 8px 18px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--border);
   font-size: 12.5px;
   color: var(--muted-foreground);
@@ -3204,6 +3282,7 @@ body {
 }
 .sa-phases {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
@@ -3258,8 +3337,13 @@ body {
 .sa-world.gliding {
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.sa-head-gap {
-  flex: 1 1 auto;
+.sa-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 18px;
+  margin-left: auto;
 }
 .sa-seg {
   flex: 0 0 auto;
@@ -3847,14 +3931,15 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px 0 8px;
+  min-height: 26px;
+  padding: 3px 10px 3px 8px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--sa-role) 30%, var(--border));
   background: var(--surface);
   color: color-mix(in srgb, var(--sa-role) 75%, var(--fg));
   font: inherit;
   font-size: 12px;
+  text-align: left;
   cursor: pointer;
 }
 .sa-chip:hover {
@@ -4463,7 +4548,9 @@ body {
 
 /* Refused or never run: nothing happened, so no colour of its own. */
 .tool-block.tool-skipped .tool-icon,
-.tool-block.tool-skipped .tool-label {
+.tool-block.tool-skipped .tool-label,
+.tool-block.tool-stopped .tool-icon,
+.tool-block.tool-stopped .tool-label {
   color: var(--fg-dim);
 }
 
@@ -4576,6 +4663,17 @@ body {
   background: var(--well-bg);
 }
 
+/* Nothing to count over a result with no text: one line, not a bar. */
+.tool-body-bar.tool-body-line {
+  padding-bottom: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.tool-body-line > .tool-body-cmd {
+  padding: 0;
+}
+
 .tool-body-meta {
   flex: 1 1 auto;
   min-width: 0;
@@ -4629,6 +4727,12 @@ body {
    wrapped JSON line loses the indentation that made it readable. */
 .tool-block[data-body-expanded="1"] .tool-body-pre {
   max-height: 60vh;
+}
+
+.tool-body-cmd {
+  padding: 4px 10px 0;
+  font-size: 11px;
+  color: var(--muted-foreground);
 }
 
 .tool-body-pre.is-json {
@@ -5681,3 +5785,61 @@ body {
 :root[data-scale="150"] { --ui-scale: 1.5; }
 :root[data-scale="175"] { --ui-scale: 1.75; }
 :root[data-scale="200"] { --ui-scale: 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-chev,
+  .tool-chev,
+  .sa-world.gliding {
+    transition: none;
+  }
+  .typing-dot,
+  .tool-spinner,
+  .workflow-spin,
+  .todo-glyph.spinning,
+  .todos-chip-glyph.spinning,
+  .composer-status-spinner,
+  .context-btn.busy .context-ring-fill {
+    animation: none;
+  }
+}
+
+/* A picture a call left: small under its row, large when pressed. */
+.st-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px 22px;
+}
+
+.st-shot {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.st-shot:disabled {
+  padding: 4px 8px;
+  cursor: default;
+}
+
+.st-shot:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+
+.st-shot:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.st-shot img {
+  display: block;
+  max-width: min(280px, 100%);
+  max-height: 160px;
+}

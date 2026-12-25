@@ -1,4 +1,7 @@
-  window.addEventListener("message", (event) => {
+  // The web page hears only itself here (onRendererMessage, its prelude); in
+  // the editor the host's messages come from another window.
+  const hear = typeof onRendererMessage === "function" ? onRendererMessage : (fn) => window.addEventListener("message", fn);
+  hear((event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") {
       return;
@@ -161,6 +164,7 @@
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
           turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
+          refused: Array.isArray(payload.refused) ? payload.refused.map(String) : [],
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -187,6 +191,7 @@
         syncModeUi();
         syncAccessUi();
         syncEffortUi();
+        feedReword();
         // The context popover is built from labels, not from markup, so it
         // keeps the old language until something recomputes it.
         renderContextUi();
@@ -222,14 +227,14 @@
           break;
         }
         // Another chat's question is asked there; here only Auto answers it.
-        if (!msg.elsewhere) showPermissionOverlay(req);
+        if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker, msg.sessionId);
         break;
       case "asksDropped":
-        hideOverlay();
+        dropAsks(msg.askIds);
         break;
       case "clearMessages":
         resetTrajectory();
@@ -242,6 +247,10 @@
         assistantBubble = null;
         resetTurnState();
         logFollows = true;
+        feedLater.clear();
+        feedRows.clear();
+        feedNewTurn();
+        feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -266,6 +275,9 @@
         renderTodos();
         setWorkflow("", false);
         break;
+      case "attachmentData":
+        shotCame(msg);
+        break;
       case "trajectory":
         replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);
         if (!msg.error) saRebuildFromLog(msg.events);
@@ -275,6 +287,8 @@
         break;
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
+        // What is drawn below is this chat's, though its header may follow.
+        if (msg.sessionId) setActiveSession(msg.sessionId);
         const renderOne = (m) => {
           if (m.role === "user") {
             appendMsg("user", m.text || "", {
@@ -284,7 +298,7 @@
           } else if (m.role === "system") {
             // A line a client kept in the chat: what a command answered, why
             // something did not go. Only the second is a failure.
-            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+            appendMsg(m.systemKind === "error" ? "error" : "system", noticeWords(m.text || ""));
           } else {
             drawSavedAnswer(m);
           }
@@ -301,6 +315,11 @@
           moreBtn.className = "history-more";
           moreBtn.textContent = i18n("msg.show_older", { n: hidden.length });
           moreBtn.addEventListener("click", () => {
+            // What the reader has in front of them stays there, the button's
+            // own room included: the browser's anchoring does not hold at the
+            // very top.
+            const first = moreBtn.nextSibling;
+            const stood = first?.getBoundingClientRect?.().top;
             moreBtn.remove();
             const frag = document.createDocumentFragment();
             const anchor = messagesEl?.firstChild || null;
@@ -316,6 +335,7 @@
               }
               added.forEach((n) => frag.appendChild(n));
               messagesEl.insertBefore(frag, anchor);
+              if (first) feedStay(first, stood);
             }
             void syncToolDiffPreviews();
           });
@@ -325,6 +345,7 @@
           list.forEach(renderOne);
         }
         void syncToolDiffPreviews();
+        giveBegunWords();
         break;
       }
       case "queueUpdate":
@@ -366,12 +387,18 @@
         }
         updateBusyUi();
         break;
+      case "turnNamed":
+        feedNewTurn(msg.turnId);
+        break;
       case "userEcho": {
+        feedNewTurn();
         saTurnGoal = String(msg.text || "");
         const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
+          own: true,
         });
+        feedLatest();
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
@@ -572,6 +599,12 @@
         }
         break;
       }
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
+        setWorkflow("", false);
+        updateBusyUi();
+        break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
         break;

@@ -126,7 +126,7 @@
   }
   // The transcript changes wholesale on these; the observer above sees the
   // children, this sees the moment.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     const t = ev.data && ev.data.type;
     if (t === "clearMessages" || t === "history" || t === "userEcho") {
       scheduleTurnRail();

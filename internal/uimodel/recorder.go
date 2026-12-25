@@ -5,12 +5,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/cmdresult"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
 
 const (
 	// InterruptedResult is the result of a call the turn ended without.
-	InterruptedResult = "interrupted"
+	InterruptedResult = wire.ResultInterrupted
 	// UnfinishedCallResult is the result of a call the model began to write and
 	// the turn went on without: an answer cut off or refused, then asked again.
 	UnfinishedCallResult = "skipped: the call was not run"
@@ -183,7 +184,7 @@ func (r *TurnRecorder) ExecOutput(_ time.Time, chunk wire.ExecOutputChunk) bool 
 			running = tb
 		}
 		// Calls of one step run side by side; the output is a command's.
-		if isCommand(tb.Name) {
+		if cmdresult.IsCommand(strings.ToLower(tb.Name)) {
 			running = tb
 			return false
 		}
@@ -202,11 +203,6 @@ func (r *TurnRecorder) ExecOutput(_ time.Time, chunk wire.ExecOutputChunk) bool 
 	return true
 }
 
-func isCommand(name string) bool {
-	n := strings.ToLower(name)
-	return n == "bash" || n == "exec.run"
-}
-
 // Finish ends the record: err is why the turn failed, cancelled that the
 // person stopped it. What was still running did not get to end. The turn's
 // last words are why it stopped short, when it did.
@@ -218,7 +214,6 @@ func (r *TurnRecorder) Finish(at time.Time, err error, cancelled bool) bool {
 	r.eachCall(func(tb *ToolBlock) bool {
 		if tb.Status == ToolBlockRunning {
 			InterruptCall(tb)
-			endCall(tb, at)
 		}
 		return true
 	})
@@ -238,14 +233,13 @@ func (r *TurnRecorder) Finish(at time.Time, err error, cancelled bool) bool {
 }
 
 // InterruptCall marks a call that will not end. What its command had printed
-// stays.
+// stays, as much of it as a chat keeps of any command's output.
 func InterruptCall(tb *ToolBlock) {
 	tb.Status = ToolBlockFailed
-	if tb.Result == "" {
-		tb.Result = InterruptedResult
-	} else {
-		tb.Result = strings.TrimRight(tb.Result, "\n") + "\n[" + InterruptedResult + "]"
+	if cmdresult.IsCommand(strings.ToLower(tb.Name)) {
+		tb.Result = cmdresult.CutText(tb.Result, cmdresult.StoredLimit)
 	}
+	tb.Result = wire.Interrupted(tb.Result)
 }
 
 // Rows returns the turn's rows after the message that began it, in the order
@@ -389,8 +383,7 @@ func (r *TurnRecorder) callStarted(at time.Time, ev wire.AgentEvent) {
 }
 
 // callCompleted ends a call with its result. A call nobody saw start — an
-// answer that did not come as a stream — is shown too, with no duration: there
-// is no honest one.
+// answer that did not come as a stream — is shown too.
 func (r *TurnRecorder) callCompleted(at time.Time, ev wire.AgentEvent) {
 	tb := r.runningCall(ev.ToolCallID, ev.ToolCallName)
 	if tb == nil {
@@ -402,7 +395,7 @@ func (r *TurnRecorder) callCompleted(at time.Time, ev wire.AgentEvent) {
 		tb.ID = ev.ToolCallID
 	}
 	tb.Status = CallStatus(ev.Content)
-	tb.Result = ev.Content
+	tb.Result = keptResult(tb.Name, ev.Content)
 	tb.Diagnostics = nil
 	for _, d := range ev.Diagnostics {
 		tb.Diagnostics = append(tb.Diagnostics, ToolDiagnostic(d))
@@ -411,7 +404,26 @@ func (r *TurnRecorder) callCompleted(at time.Time, ev wire.AgentEvent) {
 	for _, a := range ev.Attachments {
 		tb.Attachments = append(tb.Attachments, ToolAttachment(a))
 	}
-	endCall(tb, at)
+	// The tool's own time as the core measured it. From start to end would count
+	// the wait for the person, and what no figure came with has no honest one.
+	tb.Duration = 0
+	if ev.DurationMS != nil {
+		tb.Duration = time.Duration(*ev.DurationMS) * time.Millisecond
+	}
+}
+
+// keptResult is what a row keeps of a call's result: of a command's output
+// less than the event carries, since the chat holds every one of them.
+func keptResult(name, content string) string {
+	if cmdresult.IsCommand(name) {
+		if printed, ok := strings.CutSuffix(content, "\n["+InterruptedResult+"]"); ok {
+			return wire.Interrupted(cmdresult.CutText(printed, cmdresult.StoredLimit))
+		}
+		if kept, ok := cmdresult.Cut([]byte(content), cmdresult.StoredLimit); ok {
+			return kept
+		}
+	}
+	return content
 }
 
 func callName(ev wire.AgentEvent) string {
@@ -421,20 +433,11 @@ func callName(ev wire.AgentEvent) string {
 	return ev.ToolCallName
 }
 
-func endCall(tb *ToolBlock, at time.Time) {
-	if tb.StartedAt.IsZero() {
-		return
-	}
-	if d := at.Sub(tb.StartedAt); d > 0 {
-		tb.Duration = d
-	}
-}
-
 // CallStatus reads how a call ended from its result, which is where the agent
 // puts it.
 func CallStatus(result string) ToolBlockStatus {
 	switch {
-	case strings.HasPrefix(result, "error: "):
+	case strings.HasPrefix(result, "error: "), result == InterruptedResult, strings.HasSuffix(result, "\n["+InterruptedResult+"]"):
 		return ToolBlockFailed
 	case strings.HasPrefix(result, "skipped: "):
 		return ToolBlockSkipped
@@ -458,7 +461,6 @@ func (r *TurnRecorder) stepDone(at time.Time, how string) {
 		r.eachCall(func(tb *ToolBlock) bool {
 			if tb.Status == ToolBlockRunning {
 				tb.Status, tb.Result = ToolBlockSkipped, UnfinishedCallResult
-				endCall(tb, at)
 			}
 			return true
 		})

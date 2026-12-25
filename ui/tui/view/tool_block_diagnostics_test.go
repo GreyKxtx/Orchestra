@@ -18,7 +18,7 @@ func TestBlockToolBody_EditWithDiagnostics(t *testing.T) {
 			{StartLine: 4, StartCol: 1, Severity: "error", Message: "undefined: badSymbol", Source: "compiler"},
 		},
 	}
-	body := blockToolBody(tb)
+	body := blockToolBody(tb, 80)
 	if !strings.Contains(body, "LSP diagnostics:") {
 		t.Fatalf("missing diagnostics header: %q", body)
 	}

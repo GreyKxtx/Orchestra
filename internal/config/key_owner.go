@@ -234,12 +234,19 @@ func (c *ProjectConfig) envFileDir() string {
 // written there. A field already read from ${NAME} keeps that name while it
 // is the same provider's, and a key from the user's own files is not copied.
 func (c *ProjectConfig) MoveKeysToEnvFile() error {
-	return c.moveKeys(c == nil || c.base == nil)
+	return c.moveKeys(c == nil || c.base == nil, c.writeVar)
+}
+
+// putVar stores a key under the name of its variable.
+type putVar func(name, key string) error
+
+func (c *ProjectConfig) writeVar(name, key string) error {
+	return UpsertEnvVar(c.envFileDir(), name, key)
 }
 
 // moveKeys is MoveKeysToEnvFile for a save that writes the whole config
 // (savesWhole) or only the change in it.
-func (c *ProjectConfig) moveKeys(whole bool) error {
+func (c *ProjectConfig) moveKeys(whole bool, put putVar) error {
 	if c == nil || c.envFileDir() == "" {
 		return nil
 	}
@@ -268,7 +275,9 @@ func (c *ProjectConfig) moveKeys(whole bool) error {
 		if stays(f) {
 			return nil // not this change's: it stays where the person has it
 		}
-		if ref, ok := c.envRefs[f.name]; ok && ref.resolved == *f.value {
+		// One that was lent (no literal) and is to be written all the same goes
+		// to another address than the block it is from.
+		if ref, ok := c.envRefs[f.name]; ok && ref.resolved == *f.value && (whole || ref.literal != "") {
 			return nil // untouched
 		}
 		if yes, _ := c.inheritedKey(f); yes {
@@ -278,7 +287,7 @@ func (c *ProjectConfig) moveKeys(whole bool) error {
 			c.noteEnvRef(f, "${"+name+"}", *f.value)
 			return nil
 		}
-		_, err := c.storeKey(f)
+		_, err := c.storeKey(f, put)
 		return err
 	})
 }
@@ -291,7 +300,7 @@ func (c *ProjectConfig) StoreKey(field string) (string, error) {
 	err := c.eachKeyField(func(f keyField) (err error) {
 		if f.name == field {
 			found = true
-			name, err = c.storeKey(f)
+			name, err = c.storeKey(f, c.writeVar)
 		}
 		return err
 	})
@@ -301,14 +310,14 @@ func (c *ProjectConfig) StoreKey(field string) (string, error) {
 	return name, err
 }
 
-func (c *ProjectConfig) storeKey(f keyField) (string, error) {
+func (c *ProjectConfig) storeKey(f keyField, put putVar) (string, error) {
 	key := strings.TrimSpace(*f.value)
 	if slices.Contains(c.localKeys, f.name) {
 		return "", fmt.Errorf("%s is set in %s, which wins over the project's config: change it there, a key saved here would not be used",
 			f.name, filepath.Base(localOverlayPath(".orchestra.yml")))
 	}
 	name := c.variableFor(f)
-	if err := UpsertEnvVar(c.envFileDir(), name, key); err != nil {
+	if err := put(name, key); err != nil {
 		return "", err
 	}
 	for field, ref := range c.envRefs { // one variable has one value
@@ -379,23 +388,33 @@ func (c *ProjectConfig) variableFree(name string, f keyField) bool {
 
 // SaveKeysOut is Save with the API keys moved to .orchestra.env first
 // (MoveKeysToEnvFile): what every settings screen uses.
-func SaveKeysOut(path string, cfg *ProjectConfig) error {
-	// Before a key goes anywhere: Save would refuse too late. Under the lock,
-	// for a file another save is replacing cannot be read for a moment.
-	unlock := acquireFileLock(path)
-	existing, err := readSavable(path)
-	if err == nil {
-		_, err = planSave(path, existing, cfg.Clone())
-	}
-	unlock()
-	if err != nil {
-		return err
-	}
+func SaveKeysOut(path string, cfg *ProjectConfig) error { return save(path, cfg, true) }
+
+// envVar is a key on its way into .orchestra.env.
+type envVar struct{ name, key string }
+
+// planKeysOut is planSave with the keys taken out first, and the variables that
+// have to be stored before the file is written. Nothing is written here: a save
+// that is refused has stored no key either.
+func planKeysOut(path string, existing []byte, now filesNow, cfg *ProjectConfig) (data []byte, vars []envVar, err error) {
 	cfg.configDir = filepath.Dir(path)
-	if err := cfg.moveKeys(cfg.savesWhole(path, existing)); err != nil {
-		return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
+	refs := cfg.envRefs
+	cfg.envRefs = maps.Clone(refs)
+	moved := cfg.moveKeys(cfg.savesWhole(path, existing), func(name, key string) error {
+		vars = append(vars, envVar{name, key})
+		return nil
+	})
+	if data, err = planSave(path, existing, now, cfg, vars...); err == nil && moved != nil {
+		err = fmt.Errorf("config not saved: %w", moved)
 	}
-	return save(path, cfg, noNewLiteralKey)
+	if err == nil {
+		err = noNewLiteralKey(existing, data)
+	}
+	if err != nil {
+		cfg.envRefs = refs
+		return nil, nil, err
+	}
+	return data, vars, nil
 }
 
 // noNewLiteralKey refuses a file with an API key spelled out in it that was not

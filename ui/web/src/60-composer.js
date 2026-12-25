@@ -773,7 +773,7 @@
         });
         return;
       case "/search":
-        await searchSessions(arg || "");
+        search.open({ text: arg || "" });
         return;
       case "/workflows":
         await listWorkflows();
@@ -800,6 +800,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
@@ -823,49 +824,42 @@
     }
   }
 
+  /** One such run at a time: Stop is for the one that goes on. Says so when there is one. @param {string} projectId */
+  function runGoesOn(projectId) {
+    const run = projectState(projectId).commandRun;
+    if (run) toRenderer({ type: "systemNote", text: i18n("web.run_goes_on", { name: run.name }) });
+    return Boolean(run);
+  }
+
   /**
    * A skill or a workflow run by a command. What it asks the person names no
    * chat, and goes with it.
    * @param {any} conn @param {string} method @param {any} params
    */
   async function sendRun(conn, method, params) {
+    const st = projectState(conn.projectId);
+    const call = conn.sendCancellable(method, params);
+    const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
+    st.commandRun = run;
+    // The person goes on past what stopped the last turn.
+    noteHalt(conn.projectId, run.sessionId, null);
+    postCommandRun(conn.projectId);
+    renderProjects();
+    let failed = false;
     try {
-      return (await conn.send(method, params)) || {};
+      const r = (await call.done) || {};
+      failed = Boolean(r.failure_reason);
+      return r;
+    } catch (err) {
+      failed = true;
+      throw run.stopped && saysCancelled(reasonOf(err)) ? new Error(i18n("turn.stopped")) : err;
     } finally {
+      if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
+      postCommandRun(conn.projectId);
       renderProjects();
+      if (!run.stopped) notices.ended(conn.projectId, run.sessionId, failed);
     }
-  }
-
-  /* ---- searching saved chats --------------------------------------------- */
-
-  /**
-   * Full-text search across this workspace's saved sessions. The core has
-   * shipped session.search since protocol v14 and no interface ever called
-   * it, so a conversation you remembered having could only be found by
-   * opening chats one at a time.
-   *
-   * Results land in the sidebar, where the chats already live and a row is
-   * already clickable — a list of titles in a chat note would name them
-   * without being able to open them.
-   * @param {string} query
-   */
-  async function searchSessions(query) {
-    const q = String(query || "").trim();
-    if (!q) {
-      showSessionSearch("");
-      toRenderer({ type: "systemNote", text: i18n("web.search_usage") });
-      return;
-    }
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
-      return;
-    }
-    // The results are drawn in the menu, which may be folded or off screen.
-    showRail(true);
-    showSearchField(true);
-    await showSessionSearch(q);
   }
 
   /* ---- workflows --------------------------------------------------------- */
@@ -920,6 +914,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {
@@ -1045,20 +1040,22 @@
     }
     const projectId = currentProjectId;
     const st = projectState(projectId);
-    if (!st.sessionId) {
+    const from = st.sessionId;
+    if (!from) {
       return;
     }
     // ui_message_index, exclusive, pointing at a user message — the same
     // index rewind takes (SessionForkParams).
     const r = await composerRpc(
       "session.fork",
-      { session_id: st.sessionId, ui_message_index: uiIndex },
+      { session_id: from, ui_message_index: uiIndex },
       i18n("web.do_branch")
     );
     const branchId = String((r && r.session_id) || "");
     if (!branchId) {
       return;
     }
+    newChatAccess.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
@@ -1070,6 +1067,9 @@
   function normPendingPath(p) {
     return String(p || "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
   }
+
+  /** What is being settled now: a second press for the same waits for the first one's answer. */
+  const settling = new Set();
 
   /**
    * Settle edits waiting for review. The renderer sends back whose edits its
@@ -1088,28 +1088,79 @@
       return; // the project was closed under the click
     }
     const sessionId = String(msg.sessionId || "") || st.sessionId;
+    const key = projectId + "\0" + sessionId;
+    const now = settles.get(key) || { waits: 0, error: "" };
+    // The buttons are off while an answer is awaited; a key pressed meanwhile
+    // is no answer either. What Auto accepts is not a press and is not lost.
+    if (now.waits && msg.auto !== true) return;
+    settles.set(key, now);
+    const tellPage = () => sessionOnScreen(projectId, sessionId) && toRenderer({ type: "pendingSettling" });
+    now.waits++;
+    now.error = "";
+    tellPage();
+    try {
+      now.error = (await askToSettle(apply, msg, projectId, sessionId, st)) || "";
+    } finally {
+      now.waits--;
+      tellPage();
+    }
+  }
+
+  /** Answers the core still owes, and its last refusal, by chat. @type {Map<string, {waits: number, error: string}>} */
+  const settles = new Map();
+
+  /** The same for the chat on screen: whoever offers the two answers is off while `waits`. */
+  function settleNow() {
+    const sessionId = peekProjectState(currentProjectId)?.sessionId;
+    return settles.get(currentProjectId + "\0" + sessionId) || { waits: 0, error: "" };
+  }
+
+  /** @returns {Promise<string | void>} why the core refused, when it did */
+  async function askToSettle(apply, msg, projectId, sessionId, st) {
     const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
-    const r = await composerRpc(
-      method,
+    const say = chatNow();
+    const key = JSON.stringify([projectId, sessionId, method, only]);
+    if (settling.has(key)) return;
+    settling.add(key);
+    let r;
+    try {
       // backup asks the applier for .orchestra.bak. The same call in VS Code
       // asks for one; this host wrote without it, so a user whose files are
       // not in git had no way back from an applied change.
-      {
+      r = await liveConn(projectId).send(method, {
         session_id: sessionId,
         ...(apply ? { backup: true } : {}),
         ...(only.length ? { paths: only } : {}),
-      },
-      i18n(apply ? "web.do_apply" : "web.do_discard"),
-      projectId
-    );
+      });
+    } catch (err) {
+      const held = st.pending.get(sessionId);
+      const changed = err && err.rpcData && err.rpcData.data && err.rpcData.data.paths;
+      if (apply && held && Array.isArray(changed) && changed.length) {
+        // The files changed on the disk under the edits. Nothing was written
+        // and all of them still wait; the strip says which stand in the way.
+        keepPending(projectId, sessionId, { ...held, refused: changed.map(String) });
+        if (sessionOnScreen(projectId, sessionId)) postPending(projectId, sessionId, { restored: true });
+        return;
+      }
+      const text = actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err);
+      say({ type: "systemNote", text });
+      return text;
+    } finally {
+      settling.delete(key);
+    }
     if (!r) {
       return;
     }
+    if (apply && r.applied === true) {
+      // Files on the disk changed, all of the edits or some: the map reads them again.
+      toRenderer({ type: "filesApplied", projectId });
+    }
     const remaining = Array.isArray(r.remaining_ops) ? r.remaining_ops : [];
     const onScreen = sessionOnScreen(projectId, sessionId);
-    if (only.length && remaining.length) {
+    if (remaining.length) {
+      // What remains is what the core says, whatever was asked for.
       // The core answers with ops only. The diffs for the files still pending
       // are the ones this page kept, so carry them over filtered down —
       // otherwise the review list would empty out after the first per-file
@@ -1117,8 +1168,8 @@
       const kept = new Set(remaining.map((op) => normPendingPath(op && op.path)));
       const held = st.pending.get(sessionId) || { ops: [], diff: [] };
       const diff = held.diff.filter((d) => kept.has(normPendingPath(d.path)));
-      const turnPaths = held.turnPaths && held.turnPaths.filter((p) => kept.has(normPendingPath(p)));
-      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths });
+      const [turnPaths, refused] = [held.turnPaths, held.refused].map((list) => list && list.filter((p) => kept.has(normPendingPath(p))));
+      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths, refused });
       if (onScreen) {
         // restored: what is left was there before, for Auto too.
         postPending(projectId, sessionId, { restored: true });

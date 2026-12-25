@@ -208,7 +208,9 @@ func TestRemoteClient_TellsItsOwnErrorsFromTheServers(t *testing.T) {
 		foreign bool
 		want    string
 	}{
-		"refused": {nil, false, "could not be reached"},
+		// The kept connection is found closed, or a new one is refused: whichever is
+		// seen first is named. "a redirect to a name" below is always the second.
+		"the server is gone": {nil, false, `mcp server "s" `},
 		"503": {func(w http.ResponseWriter, _ json.RawMessage) {
 			http.Error(w, said, http.StatusServiceUnavailable)
 		}, false, "503 Service Unavailable"},
@@ -334,6 +336,34 @@ func TestStartRemote_UnreachableEndpointFails(t *testing.T) {
 	// be reached must be reported at startup, not surface later as a missing tool.
 	if err == nil {
 		t.Fatal("connecting to a dead endpoint must fail")
+	}
+}
+
+// A server that refuses can repeat what it was sent, and an address can hold a key.
+func TestStartRemote_DoesNotRepeatTheKeysTheServerWasGiven(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID json.RawMessage `json:"id"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		said, _ := json.Marshal("refused: " + r.Header.Get("Authorization") + ", " + r.Header.Get("X-Service"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":%s}}`, req.ID, said)
+	}))
+	t.Cleanup(ts.Close)
+	t.Setenv("ORCH_TEST_MCP_TOKEN", "b3arer/value")
+
+	_, err := StartRemote(context.Background(), RemoteConfig{
+		Name: "test", URL: ts.URL + "/mcp?token=in-the-addr3ss", BearerTokenEnv: "ORCH_TEST_MCP_TOKEN",
+		Headers: map[string]string{"X-Service": "h3ader-value"},
+	}, StartOptions{})
+	if err == nil || !strings.Contains(err.Error(), "refused: ") {
+		t.Fatalf("err = %v", err)
+	}
+	for _, secret := range []string{"b3arer", "h3ader", "in-the-addr3ss"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("%q is in the error: %v", secret, err)
+		}
 	}
 }
 

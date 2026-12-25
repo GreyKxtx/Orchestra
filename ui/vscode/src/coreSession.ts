@@ -461,6 +461,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
+  /** A picture the runtime keeps for a call, as base64. */
+  async readAttachment(path: string): Promise<{ mime: string; data: string }> {
+    if (!this.client) {
+      throw new Error("core client missing");
+    }
+    return (await this.client.request("attachments.get", { path }, 30_000)) as { mime: string; data: string };
+  }
+
   /**
    * The session's append-only event log, as the core recorded it.
    * recorded:false means the session predates the log, which is not the same
@@ -1137,6 +1145,16 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       const stage = parseWorkflowStage(params);
       if (stage) {
         this.emit("workflowStage", "done", stage);
+      }
+      return;
+    }
+    if (method === "$/cancelRequest") {
+      // The core has withdrawn a question of its own: nobody waits for the answer.
+      const id = String((params as { id?: unknown } | undefined)?.id ?? "");
+      const gone = [...this.asks.keys()].filter((k) => String(k) === id);
+      gone.forEach((k) => this.asks.delete(k));
+      if (gone.length > 0) {
+        this.emit("asksDropped", gone);
       }
       return;
     }

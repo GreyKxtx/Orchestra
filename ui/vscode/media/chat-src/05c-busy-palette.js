@@ -69,6 +69,7 @@
   function beginTurn() {
     assistantBubble = null;
     resetTurnState();
+    feedNewTurn();
     toolBlocks.clear();
     toolArgs.clear();
     execSteps.clear();
@@ -112,7 +113,7 @@
     const el = typingIndicatorEl?.querySelector(".typing-time");
     if (!el) return;
     const sec = busySince ? Math.floor((Date.now() - busySince) / 1000) : 0;
-    el.textContent = sec < 1 ? "" : sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    el.textContent = sec < 1 ? "" : formatSeconds(sec);
   }
 
   function updateBusyUi() {
@@ -138,13 +139,14 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.title = stops ? i18n("composer.stop") : fieldHost?.sendTitle() || i18n("composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {

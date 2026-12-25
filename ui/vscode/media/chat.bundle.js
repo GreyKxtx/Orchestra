@@ -107,6 +107,7 @@
       "mp.off": "Not connected",
       "mp.connect": "Connect",
       "mp.no_key": "needs a key",
+      "mp.unnamed": "Model server",
       "mp.more": "Also available: {names}",
       "mp.why.http": "error {code}",
       "mp.why.offline": "does not answer",
@@ -147,8 +148,96 @@
       "turn.queued": " · {n} queued",
       "turn.tasks_done": "✓ Tasks done",
 
+      "tool.name.read": "Read",
+      "tool.name.ls": "List",
+      "tool.name.write": "Write",
+      "tool.name.edit": "Edit",
+      "tool.name.grep": "Search",
+      "tool.name.glob": "Find files",
+      "tool.name.symbols": "Symbols",
+      "tool.name.explore": "Explore code",
+      "tool.name.semantic_search": "Search by meaning",
+      "tool.name.repo_map": "Project map",
+      "tool.name.project_check": "Project check",
+      "tool.name.bash": "Command",
+      "tool.name.bash.output": "Command output",
+      "tool.name.bash.kill": "Stop command",
+      "tool.name.fs.delete": "Delete",
+      "tool.name.fs.rename": "Rename",
+      "tool.name.diff.preview": "Diff preview",
+      "tool.name.ast_rename": "Rename symbol",
+      "tool.name.task": "Task",
+      "tool.name.task_spawn": "Task",
+      "tool.name.task_wait": "Wait for tasks",
+      "tool.name.task_cancel": "Cancel task",
+      "tool.name.task_result": "Task result",
+      "tool.name.task_board": "Task board",
+      "tool.name.send_message": "Message to an agent",
+      "tool.name.agent_post": "Note to an agent",
+      "tool.name.contract_freeze": "Freeze contract",
+      "tool.name.todowrite": "Todo list",
+      "tool.name.todoread": "Read todo list",
+      "tool.name.memory_write": "Save to memory",
+      "tool.name.memory_read": "Read memory",
+      "tool.name.memory_search": "Search memory",
+      "tool.name.lesson_promote": "Save lesson",
+      "tool.name.playbook_promote": "Save playbook",
+      "tool.name.update_working_state": "Working notes",
+      "tool.name.question": "Question",
+      "tool.name.skill_invoke": "Skill",
+      "tool.name.plan_exit": "Finish plan",
+      "ask.agreed": "you agreed",
+      "ask.declined": "you declined",
+      "tool.name.plan_enter": "Start plan",
+      "tool.name.mode_switch": "Switch mode",
+      "tool.name.runtime_query": "Runtime traces",
+      "tool.name.webfetch": "Web page",
+      "tool.name.websearch": "Web search",
+      "tool.name.git.status": "Git status",
+      "tool.name.git.log": "Git log",
+      "tool.name.git.diff": "Git diff",
+      "tool.name.git.commit": "Git commit",
+      "tool.name.git.branch": "Git branch",
+      "tool.name.git.checkout": "Git checkout",
+      "tool.name.git.push": "Git push",
+      "tool.name.git.worktree.add": "Add worktree",
+      "tool.name.git.worktree.list": "Worktrees",
+      "tool.name.git.worktree.prune": "Prune worktrees",
+      "tool.name.git.worktree.remove": "Remove worktree",
+      "tool.name.gh.pr.list": "Pull requests",
+      "tool.name.gh.pr.view": "Pull request",
+      "tool.name.gh.pr.create": "New pull request",
+      "tool.name.gh.issue.list": "Issues",
+      "tool.name.gh.issue.view": "Issue",
+      "tool.name.lsp.definition": "Definition",
+      "tool.name.lsp.references": "References",
+      "tool.name.lsp.hover": "Symbol info",
+      "tool.name.lsp.diagnostics": "Diagnostics",
+      "tool.name.lsp.rename": "Rename symbol",
+      "tool.name.browser.navigate": "Open page",
+      "tool.name.browser.snapshot": "Page snapshot",
+      "tool.name.browser.screenshot": "Screenshot",
+      "tool.name.browser.click": "Click",
+      "tool.name.browser.type": "Type text",
+      "tool.name.browser.fill": "Fill field",
+      "tool.name.browser.select": "Select option",
+      "tool.name.browser.wait": "Wait for page",
+      "tool.name.browser.eval": "Run in page",
+      "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
+      "tool.refused": "you refused",
       "tool.skipped": "skipped",
+      "tool.stopped": "stopped",
+      "question.words_kept": "The question was withdrawn. The answer you had begun is in the message field.",
+      "tool.body.stopped": "Stopped before it gave a result",
+      "time.ms": "{n}ms",
+      "todos.none": "the list is empty",
+      "todos.count.one": "{n} to-do",
+      "todos.count.other": "{n} to-dos",
+      "todos.done": "{n} done",
+      "tool.cmd.code": "exit {n}",
+      "tool.cmd.truncated": "output cut off",
+      "tool.cmd.empty": "The command printed nothing",
       "tool.body.lines": "{n} lines",
       "tool.body.copy": "Copy",
       "tool.body.copied": "Copied",
@@ -164,8 +253,8 @@
       "diff.unfold": "Show {n} more",
       "diff.fold": "Collapse",
       "diff.open_file": "Open file (Shift+click: side-by-side diff)",
-      "diff.keep": "Keep",
-      "diff.drop": "Drop",
+      "diff.keep": "Apply",
+      "diff.drop": "Discard",
       "diff.keep_title": "Apply just this file (a)",
       "diff.drop_title": "Reject just this file (x)",
 
@@ -173,6 +262,7 @@
       "conn.reconnecting": "Reconnecting…",
       "conn.reconnecting_n": "Reconnecting… ({n})",
       "conn.lost": "lost the connection to the core — reload the page to try again",
+      "conn.last_unopened": "The last chat could not be opened, so this is a new one: {detail}",
       "conn.reopen_failed": "Reconnected, but this chat could not be read back: {detail}",
 
       "notice.turn_interrupted":
@@ -213,7 +303,6 @@
       "studio.monitor": "Terminal",
       "studio.fileSearch": "Search files",
       "studio.tabs": "Open tabs",
-      "desk.git": "Git changes",
       "desk.quality": "Project quality",
       "desk.restart": "Restart shell",
       "desk.rights": "with your rights",
@@ -227,8 +316,8 @@
       "panel.add": "Open a view",
       "panel.close_tab": "Close tab: {name}",
       "panel.width": "Panel width",
-      "panel.fold": "Hide the panel (Ctrl + J)",
-      "panel.show": "Show the panel (Ctrl + J)",
+      "panel.fold": "Hide the panel",
+      "panel.show": "Show the panel",
       "panel.max": "Widen over the chat",
       "panel.unmax": "Back to the usual width",
       "panel.failed": "This view could not open.",
@@ -242,15 +331,8 @@
       "desk.working": "Working tree",
       "desk.staged": "Staged",
       "desk.untracked": "Untracked",
-      "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
-      "desk.checked": "Criteria checked",
-      "desk.problems": "Problems",
-      "desk.hints": "Suggestions",
-      "desk.all": "All criteria",
       "desk.trace": "Open the log",
-      "desk.empty": "No active findings",
-      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -298,6 +380,10 @@
       "subagents.tok.out": "out",
       "subagents.tok.short": "{n} tok",
       "subagents.waiting": "{n} waiting",
+      "subagents.waits_for": "waits for: {who}",
+      "subagents.wait.depends": "It starts once what it builds on is ready.",
+      "subagents.wait.files": "They change the same files: one after another.",
+      "subagents.wait.slot": "As many subagents as the settings allow are working already.",
       "subagents.layout": "Graph layout",
       "subagents.layout.rays": "Rays",
       "subagents.layout.tree": "Tree",
@@ -343,6 +429,9 @@
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
       "subagents.status.incomplete": "unfinished",
+      "subagents.status.stopped": "stopped",
+      "subagents.stopped.one": "{n} stopped",
+      "subagents.stopped.other": "{n} stopped",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -433,7 +522,7 @@
       "browser.zoom_in": "Zoom in",
       "browser.zoom_out": "Zoom out",
       "browser.engine": "Search with",
-      "browser.app": "Open links in",
+      "browser.app": "Outside browser",
       "browser.app_default": "The system's browser",
       "browser.clear_cookies": "Clear cookies",
       "browser.clear_cache": "Clear cache",
@@ -441,6 +530,72 @@
       "browser.cleared": "Cleared",
       "browser.picking": "Click an element in the browser panel. Escape cancels.",
       "browser.picked": "Picked {tag} from {url} — attached as {name}",
+
+      // The browser's settings page
+      "brs.title": "Browser",
+      "brs.not_started": "The browser did not take the settings, so clearing, downloads and Global Privacy Control are not shown: {detail}",
+      "brs.agent": "The agent may use the browser",
+      "brs.agent_hint": "A new chat, and a window that has just been opened, start with looking at pages of the built-in browser allowed. Acting on a page and running code are allowed apart, in the chat's access menu.",
+      "brs.main": "General",
+      "brs.open": "Where links open",
+      "brs.open_hint": "Links from chats and from settings",
+      "brs.local": "Where local addresses open",
+      "brs.local_hint": "localhost, 127.0.0.1 and ::1: sites that run on this computer",
+      "brs.place.panel": "Built-in browser",
+      "brs.place.system": "System browser",
+      "brs.place.gone": "{name} (not installed)",
+      "brs.engine": "Search engine",
+      "brs.engine_hint": "Looks up what is typed in the address bar and is not an address",
+      "brs.full": "Show the full address",
+      "brs.full_hint": "Off: the bar shows the site and the beginning of the path, and the whole address when you click it. http:// is always shown.",
+      "brs.gpc": "Global Privacy Control",
+      "brs.gpc_hint": "Asks sites not to sell or share your data. It is up to a site to comply. Works for pages opened after it is turned on; WebSocket connections and background scripts may go without it.",
+      "brs.data": "Data",
+      "brs.clear": "Browser data",
+      "brs.clear_hint": "What the built-in browser has kept on this computer. The application's settings and other browsers are not touched.",
+      "brs.clear.open": "Clear…",
+      "brs.clear.what": "What to clear",
+      "brs.clear.since": "For how long back",
+      "brs.clear.go": "Clear",
+      "brs.clear.sure": "Clear {what} ({since})?",
+      "brs.clear.signins": "You will be signed out of sites.",
+      "brs.clearing": "Clearing…",
+      "brs.cleared": "Cleared",
+      "brs.not_cleared": "Could not clear: {detail}",
+      "brs.kind.history": "Browsing history",
+      "brs.kind.history_hint": "The pages you opened, and the address bar's suggestions from them",
+      "brs.kind.site": "Cookies and site data",
+      "brs.kind.site_hint": "Your sign-ins on sites will be lost",
+      "brs.kind.cache": "Cached files",
+      "brs.kind.cache_hint": "Pages may load slower the first time",
+      "brs.kind.downloads": "List of downloads",
+      "brs.kind.downloads_hint": "The files themselves stay",
+      "brs.back.1": "Last hour",
+      "brs.back.24": "Last 24 hours",
+      "brs.back.168": "Last 7 days",
+      "brs.back.720": "Last 30 days",
+      "brs.back.0": "All time",
+      "brs.history": "Browsing history",
+      "brs.history_hint": "The last pages opened in the built-in browser",
+      "brs.history.show": "Show",
+      "brs.history.hide": "Hide",
+      "brs.history.find": "Search history",
+      "brs.history.none": "No pages yet",
+      "brs.history.forget": "Remove {url} from history",
+      "brs.history.clear": "Clear history",
+      "brs.history.sure": "Clear all of the history?",
+      "brs.downloads": "Downloads",
+      "brs.folder": "Download folder",
+      "brs.folder.system": "The system's downloads folder",
+      "brs.folder.change": "Change",
+      "brs.folder.reset": "Use the system's",
+      "brs.folder.bad": "This folder cannot be used, files go to the system's one. {detail}",
+      "brs.ask": "Ask where to save each file",
+      "brs.ask_hint": "Downloaded files are never opened by themselves",
+      "brs.away": "The built-in browser is a part of the Orchestra application. This page is open in an ordinary browser, so these are set up in the application:",
+      "brs.unread": "The history could not be read, so nothing was changed. Try again.",
+      "brs.refused": "This cannot be set here",
+
       "composer.send": "Send",
       "composer.orchestra_title": "Orchestra roles & tiers",
       "cost.aria": "Spend and balance",
@@ -466,8 +621,33 @@
       "code.open_file": "Open file",
       "reason.brief": "Thought briefly",
       "reason.for": "Thought for {n}s",
-      "trace.calls.one": "{n} tool call",
-      "trace.calls.other": "{n} tool calls",
+      "feed.read.one": "read {n} file",
+      "feed.read.other": "read {n} files",
+      "feed.changed.one": "changed {n}",
+      "feed.changed.other": "changed {n}",
+      "feed.changed_files.one": "changed {n} file",
+      "feed.changed_files.other": "changed {n} files",
+      "feed.deleted.one": "deleted {n} file",
+      "feed.deleted.other": "deleted {n} files",
+      "feed.run.one": "ran {n} command",
+      "feed.run.other": "ran {n} commands",
+      "feed.search.one": "searched {n} time",
+      "feed.search.other": "searched {n} times",
+      "feed.helpers.one": "started {n} helper",
+      "feed.helpers.other": "started {n} helpers",
+      "feed.more.one": "{n} more action",
+      "feed.more.other": "{n} more actions",
+      "feed.actions.one": "{n} action",
+      "feed.actions.other": "{n} actions",
+      "feed.failed.one": "{n} failed",
+      "feed.failed.other": "{n} failed",
+      "feed.skipped.one": "{n} not run",
+      "feed.skipped.other": "{n} not run",
+      "feed.stopped.other": "{n} stopped",
+      "feed.latest": "To the latest",
+      "tool.running": "running",
+      "tool.waits": "waits for your yes",
+      "tool.waits_answer": "waits for your answer",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -589,6 +769,63 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "stage.aria": "What the chat is doing",
+      "stage.plan": "Plan",
+      "stage.work": "Work",
+      "stage.edits": "Edits",
+      "stage.allow_command": "Allow this command?",
+      "stage.what_runs": "What will run",
+      "stage.helper_asks": "A helper asks: {name}",
+      "stage.key_title": "Go to the question",
+      "stage.key_hint": "{keys} leads to it.",
+      "stage.more_wait": "{n} more waiting",
+      "stage.x_of_y": "{x} of {y}",
+      "stage.answer": "Answer",
+      "stage.own_answer": "Your own answer",
+      "stage.your_answer": "Your answer",
+      "stage.plan_ready": "The plan is ready.",
+      "stage.plan_note": "The agent starts changing files only after your word.",
+      "stage.mend": "Correct",
+      "stage.start": "Start",
+      "stage.plan_what": "What to change in the plan",
+      "stage.show_steps": "Show the tasks",
+      "stage.hide_steps": "Hide the tasks",
+      "stage.step.done": "done",
+      "stage.step.now": "now",
+      "stage.step.next": "ahead",
+      "stage.helpers.one": "{n} helper",
+      "stage.helpers.other": "{n} helpers",
+      "stage.seconds": "{n}s",
+      "stage.minutes": "{m}m {s}s",
+      "stage.say_work": "The agent is working.",
+      "stage.say_edits": "The edits wait for your decision.",
+      "stage.details": "Details",
+      "stage.continue": "Continue",
+      "stage.to_edits": "To the edits",
+      "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.try_again": "It could not go on just now. Try again.",
+      "stage.write_to_go_on": "Send a message to go on.",
+      "stage.wait_other": "Another chat is working. This one can go on after it.",
+      "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
+      "stage.halt.other": "The turn broke off.",
+      "stage.halt.no_resume": "This turn cannot be continued.",
+      "stage.halt.unreadable": "The model's answer could not be read, try after try.",
+      "stage.halt.key": "The provider did not accept the key.",
+      "stage.halt.balance": "The provider's account has run out of funds.",
+      "stage.halt.limit": "The provider asks to wait: too many requests.",
+      "stage.halt.window": "The conversation no longer fits the model's window.",
+      "stage.halt.timeout": "The model took too long to answer.",
+      "stage.halt.no_server": "There is no connection to the model's server.",
+      "stage.changed.one": "{n} file changed",
+      "stage.changed.other": "{n} files changed",
+      "stage.files": "Changed files",
+      "stage.discard_all": "Discard all the edits? They cannot be brought back.",
+      "stage.keep_edits": "Keep them",
+      "stage.apply_rest": "Apply the rest",
+      "stage.refused": "Not applied, changed on the disk since: {files}.",
+      "stage.others_wait": "The other edits still wait.",
+      "turn.resumed": "The turn goes on from where it stopped.",
+      "turn.broken_off": "The turn broke off",
       "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
@@ -612,7 +849,6 @@
       "menu.waiting": "Waiting for you",
       "menu.pinned": "Pinned",
       "menu.projects": "Projects",
-      "menu.found": "Found",
       "menu.st_waiting": "waiting",
       "menu.st_running": "running",
       "menu.st_interrupted": "interrupted",
@@ -652,11 +888,8 @@
       "menu.link_not_copied": "Could not copy the link",
       "menu.link_no_project": "The project of that link is not in your list",
       "menu.link_no_chat": "The chat of that link is not there",
-      "menu.search_aria": "Search the chats, or paste a chat link",
       "menu.search": "Search",
       "menu.head_rename": "{name}. Rename (F2)",
-      "menu.searching": "Searching…",
-      "menu.search_failed": "Could not search the text of every chat.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "waiting: {n}",
       "menu.held_elsewhere": "in another window",
@@ -674,9 +907,8 @@
       "account.all_settings": "All settings",
       "rail.close_settings": "Close settings",
       "rail.width": "Menu width",
-      "rail.show": "Show the menu (Ctrl + B)",
-      "rail.fold": "Fold the menu (Ctrl + B)",
-      "rail.search_chats": "Search chats",
+      "rail.show": "Show the menu",
+      "rail.fold": "Fold the menu",
       "rail.add_workspace": "Add a workspace folder",
       "files.title": "Files",
       "files.open": "Open file",
@@ -684,16 +916,84 @@
       "files.empty": "No files found",
       "files.more": "Showing the first 25,000 files",
       "files.next": "Show more",
-      "files.partial": "Preview limited to 256 KiB",
-      "files.binary": "Only text files can be previewed",
+      "files.partial": "Only the first 256 KiB are shown",
+      "files.binary": "This is a binary file: there is no text in it to show",
       "files.attach": "Attach to chat",
       "files.reload": "Refresh",
       "files.home": "What shall we work on?",
       "files.graph": "Explore graph",
       "files.wait": "Loading…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Waiting for your decision",
+      "cg.not_on_disk.one": "{n} file, not on the disk yet",
+      "cg.not_on_disk.other": "{n} files, not on the disk yet",
+      "cg.on_disk": "Already on the disk",
+      "cg.files.one": "{n} file",
+      "cg.files.other": "{n} files",
+      "cg.badge.one": "{n} file waits for your decision",
+      "cg.badge.other": "{n} files wait for your decision",
+      "cg.said_add.one": "{n} line added",
+      "cg.said_add.other": "{n} lines added",
+      "cg.said_del.one": "{n} line removed",
+      "cg.said_del.other": "{n} lines removed",
+      "cg.kind.changed": "changed",
+      "cg.kind.new": "new",
+      "cg.kind.deleted": "deleted",
+      "cg.kind.renamed": "renamed",
+      "cg.kind.copied": "copied",
+      "cg.kind.type": "type changed",
+      "cg.kind.conflict": "conflict",
+      "cg.kind.folder": "new folder",
+      "cg.kind.refused": "changed on the disk",
+      "cg.was": "Was {path}",
+      "cg.branch": "Branch {name}",
+      "cg.no_branch": "No branch",
+      "cg.open_all": "Unfold all",
+      "cg.fold_all": "Fold all",
+      "cg.open_file": "Open the whole file",
+      "cg.diff_of": "Changes in {file}",
+      "cg.fold.one": "{n} unchanged line",
+      "cg.fold.other": "{n} unchanged lines",
+      "cg.fold_tail": "The rest of the file, unchanged",
+      "cg.more_lines.one": "Show more, {n} line left",
+      "cg.more_lines.other": "Show more, {n} lines left",
+      "cg.show_lines.one": "Show {n} line",
+      "cg.show_lines.other": "Show {n} lines",
+      "cg.show_diff": "Show the changes",
+      "cg.more_rows": "Show more, {n} left",
+      "cg.more_files": "Show more, files left: {n}",
+      "cg.no_newline": "no line break at the end",
+      "cg.line_ends": "Only the line endings differ.",
+      "cg.binary": "A binary file: it has no lines to compare.",
+      "cg.cut": "The file is long: only the changes in its beginning are shown.",
+      "cg.cut_same": "The file is long, and there are no changes in the beginning of it that could be compared.",
+      "cg.mode": "File permissions: were {from}, now {to}.",
+      "cg.mode_only": "Only the file's permissions change.",
+      "cg.empty_file": "The file is empty.",
+      "cg.emptied": "The file will be left empty.",
+      "cg.only_name": "Only the name has changed.",
+      "cg.not_compared": "This file cannot be compared with the earlier one here.",
+      "cg.same_lines": "Git marks the file as changed, but its lines are the same.",
+      "cg.fold_gone": "The file has changed since. Refresh the list to unfold these lines.",
+      "cg.fold_long": "The file is too long to unfold the unchanged lines here.",
+      "cg.no_git": "This project is not in Git, so what has been written to the disk is not listed here.",
+      "cg.clean": "Everything on the disk is committed.",
+      "cg.partial": "Too many files: only the first of them are shown.",
+      "cg.none": "No changes",
+      "cg.none_more": "When the agent changes files, they appear here.",
+      "cg.tree": "File tree",
+      "cg.waits": "waits",
+      "cg.waits_said": "an edit waits for your decision",
+      "cg.which": "Which text to show",
+      "cg.with_edit": "With the edit",
+      "cg.disk": "On the disk",
+      "cg.shown_edit": "Shown with the edit that waits for your decision",
+      "cg.shown_disk": "Shown as it is on the disk, without the edit",
+      "cg.shown_disk_only": "An edit of this file waits for your decision. Shown as it is on the disk",
+      "cg.shown_new": "The file is not on the disk yet: this is the edit that waits for your decision",
+      "cg.unreadable": "The file could not be read.",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
-      "rail.no_match": "No chat mentions “{q}”",
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.close_project": "Close project",
@@ -757,7 +1057,6 @@
       "web.attempt_n": "attempt {n}",
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
-      "web.waiting_for_answer": "{name} is waiting for your answer",
       "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
@@ -787,12 +1086,12 @@
       "web.trust_revoked": "Trust revoked: the workspace's machine-level settings are no longer in effect.",
       "web.switch_tabs": "Switch chats from the tabs in the title bar.",
       "web.use_model_pill": "Use the model pill in the composer to change model.",
-      "web.search_usage": "/search text — find text across this workspace's chats.",
       "web.no_workflows": "No workflows in this workspace. They live in .orchestra/workflows.",
       "web.workflows_head": "Workflows:",
       "web.no_description": "(no description)",
       "web.stages_n": "{n} stage(s)",
       "web.running_workflow": "Running workflow “{name}”…",
+      "web.run_goes_on": "“{name}” is still running. Wait for its end, or stop it.",
       "web.changes_applied": "Changes applied.",
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
@@ -816,65 +1115,276 @@
         "@file — mention files in composer",
       ].join("\n"),
 
+      "map.title": "Map of the project",
+      "map.at": "Map of the project: {name}",
+      "map.project": "Project",
+      "map.root": "Project root",
+      "map.where": "Where you are on the map",
+      "map.up": "One level up",
+      "map.fit": "Show the whole map",
+      "map.more": "{n} more",
+      "map.more_in": "Show others that use it, {n} more",
+      "map.more_out": "Show others it uses, {n} more",
+      "map.more_inside": "Show the rest of what is inside, {n} more",
+      "map.more_top": "Show the other top-level folders, {n} more",
+      "map.in": "Used by: {n}",
+      "map.in_none": "Used by: none found",
+      "map.out": "Uses: {n}",
+      "map.out_none": "Uses: none found",
+      "map.both": "use each other",
+      "map.both_n": "Use each other: {n}",
+      "map.press": "Press a circle to go inside",
+      "map.hidden": "not shown: {folders} folders, {files} files (go into a folder)",
+      "map.truncated": "There are more files than the core lists",
+      "map.stale": "Could not refresh, this is the last map: {detail}",
+      "map.refreshing": "refreshing",
+      "map.web_part": "links drawn: {n} of {of}, the strongest",
+      "map.lines_n": "lines: {n}",
+      "map.bytes_n": "bytes: {n}",
+      "map.links_n": "used by: {in} · uses: {out}",
+      "map.outside": "not in the code index",
+      "map.indexing": "Reading the project's code for the map. The first time this can take a minute; the map will appear by itself.",
+      "map.not_indexed": "The project's code has not been indexed yet. Press “Refresh” above to build the map.",
+      "map.empty": "There are no files in this project yet. Add some, or ask for them in the chat, and the map will appear.",
+      "map.unnamed": "unnamed",
+      "map.symbol_stale": "The file has changed since it was read, so this text cannot be shown. Press “Refresh” above.",
+      "map.symbol_no_text": "The core sent no text for this. Open the file to read it.",
+      "map.symbol_part": "The first {n} of {of} lines",
+      "map.kind.func": "function",
+      "map.kind.method": "method",
+      "map.kind.struct": "struct",
+      "map.kind.interface": "interface",
+      "map.kind.type": "type",
+      "map.kind.test": "test",
+      "map.kind.const": "constant",
+      "map.kind.var": "variable",
+      "map.kind.element": "element",
+      "map.kind.style": "style",
+      "map.kind.package": "package",
+      "map.kind.class": "class",
+      "map.kind.enum": "enumeration",
+      "map.mark.seen": "seen",
+      "map.mark.read": "being read",
+      "map.mark.near": "affected by the edit",
+      "map.mark.run": "a command runs here",
+      "map.mark.edit": "edited",
+      "map.mark.finding": "a problem is here",
+      // ---- under the map
+      "map.mark.found": "found by the search",
+      "mu.tabs": "What to show about this place",
+      "mu.tab.state": "State",
+      "mu.tab.problems": "Problems",
+      "mu.tab.objects": "Objects",
+      "mu.tab.contents": "Contents",
+      "mu.tab.code": "Code",
+      "shot.reading": "Reading the screenshot",
+      "shot.alt": "Screenshot of the page the agent had open",
+      "shot.open": "Open the screenshot",
+      "shot.missing": "The file of this screenshot is no longer there",
+      "shot.refused": "This screenshot cannot be shown: it is over 10 MB, or no picture",
+      "shot.failed": "The screenshot could not be read: {detail}",
+      "mu.tab.turn": "Turn",
+      "mt.agent": "Agent",
+      "mt.main": "Main",
+      "mt.now": "Now",
+      "mt.goes_on": "the turn is running",
+      "mt.do.read": "reads",
+      "mt.do.edit": "edits",
+      "mt.do.create": "creates",
+      "mt.do.delete": "deletes",
+      "mt.do.run": "runs",
+      "mt.do.search": "searches",
+      "mt.do.other": "works:",
+      "mt.thinks": "thinks",
+      "mt.asks": "waits for your answer",
+      "mt.done": "done",
+      "mt.failed": "did not finish",
+      "mt.step_failed": "failed",
+      "mt.over": "The turn is over",
+      "mt.cut": "The turn was broken off",
+      "mt.not_on_map": "not on the map",
+      "mt.play": "Play the turn",
+      "mt.pause": "Pause",
+      "mt.to_agent": "Show the agent",
+      "mt.to_now": "Back to now",
+      "mt.sec": "{n} s",
+      "mt.min": "{m} min {s} s",
+      "mt.of": "{t} of {all}",
+      "mt.slider": "Moment of the turn",
+      "mt.look.think": "thinks",
+      "mt.look.read": "reads, searches",
+      "mt.look.run": "runs a command",
+      "mt.look.edit": "edits",
+      "mt.look.bad": "failed",
+      "mt.on_map": "On the map:",
+      "mt.edited": "Edited",
+      "mt.reaches": "Folders that use what was edited",
+      "mt.read": "Read",
+      "mt.reading": "Reading the record of the turn",
+      "mt.log_failed": "The record of the turn could not be read: {detail}",
+      "mt.log_failed_seen": "The record of the turn could not be read ({detail}). Shown is what this window has seen.",
+      "mt.unrecorded": "This chat is older than the record of turns, so there is nothing to show of what was done in it. The next turn will be here.",
+      "mt.unrecorded_seen": "The turns of this chat are not recorded. Shown is what this window has seen.",
+      "mt.empty": "The record of this chat is empty. That is so for a copy of a chat until its first turn.",
+      "mt.unreadable": "Lines of the record that could not be read: {n}. The rest is shown.",
+      "mt.no_places": "This record is an old one and does not say where the agent worked, so nothing is marked on the map.",
+      "mt.no_times": "This record has no times. The steps stand in their order, all of one length.",
+      "mt.only_said": "The agent touched no files in this turn.",
+      "mt.broken_off": "The turn was broken off: its record has no end.",
+      "mt.shortened": "Long waits are played faster than they were.",
+      "mu.split": "Height of what is under the map",
+      "mu.find": "Folder, file, function",
+      "mu.find_label": "Find a folder, a file or a function",
+      "mu.finding": "Looking for functions…",
+      "mu.find_failed": "Functions could not be searched: {detail}",
+      "mu.found_places": "Folders and files",
+      "mu.found_symbols": "Functions and types",
+      "mu.found_none": "Nothing found",
+      "mu.first_n": "first {n}",
+      "mu.checking": "Checking",
+      "mu.stale": "Files have changed since the check",
+      "mu.decided": "Your decision was saved after the check",
+      "mu.last_at": "Last checked {time}",
+      "mu.total": "Overall mark {n} out of 10",
+      "mu.of_ten": "out of 10",
+      "mu.no_mark": "no mark",
+      "mu.checked": "checked {n} of {of}",
+      "mu.partial": "checked in part",
+      "mu.short.without_tests": "without tests: {n}",
+      "mu.short.without_docs": "without a description: {n}",
+      "mu.clean": "nothing wrong found",
+      "mu.weakest": "weakest: {a} and {b}",
+      "mu.weakest_one": "weakest: {a}",
+      "mu.of_them": ", {hints} among them",
+      "mu.found_n": "Found: {n}",
+      "mu.no_core": "no connection to the core",
+      "mu.lines_at": "lines {from}–{to}",
+      "mu.ask.works": "Does it work",
+      "mu.ask.change": "Is it easy to change",
+      "mu.ask.order": "Is there order around it",
+      "mu.ask.other": "Also",
+      "mu.cat.build": "Build",
+      "mu.cat.tests": "Tests",
+      "mu.cat.security": "Security",
+      "mu.cat.arch": "Architecture",
+      "mu.cat.clean": "Clean code",
+      "mu.cat.fragile": "Stability",
+      "mu.cat.deps": "Dependencies",
+      "mu.cat.docs": "Description",
+      "mu.shape.library": "Library",
+      "mu.shape.monolith": "Monolith",
+      "mu.shape.modular_monolith": "Modular monolith",
+      "mu.shape.several_programs": "Several programs in one project",
+      "mu.shape.layered": "in layers",
+      "mu.why.cycles": "Circles of dependencies: {n}. Parts of a circle cannot be changed one at a time.",
+      "mu.why.layer_breaks": "Links against the order of layers: {n}.",
+      "mu.why.hubs": "Places everything goes through: {n}. A change in one reaches many others.",
+      "mu.why.heavy": "Functions that are too complex: {n}. They are long and have many branches.",
+      "mu.why.clones": "Repeated pieces of code: {n}.",
+      "mu.why.without_tests": "Packages without tests: {n} of {of}.",
+      "mu.why.without_docs": "Packages without a description: {n} of {of}. To learn what they are for, one has to read the code.",
+      "mu.why.unnamed": "The check does not name them yet, so they are not marked on the map.",
+      "mu.why.nothing": "Nothing wrong was found in what was checked.",
+      "mu.raise.arch": "The mark rises when circles are broken and links follow the order of layers.",
+      "mu.raise.clean": "The mark rises when these functions are made simpler or split.",
+      "mu.raise.tests": "The mark rises when these packages get tests.",
+      "mu.raise.docs": "The mark rises when each of them gets a comment before the word package.",
+      "mu.part.arch": "Checked in part: not all links between files could be read.",
+      "mu.part.clean": "Checked in part: repeated code is not looked for yet.",
+      "mu.part.tests": "Checked in part: the tests themselves were not run.",
+      "mu.part.docs": "Checked in part: some files could not be read.",
+      "mu.part.build": "Checked in part.",
+      "mu.part.security": "Checked in part.",
+      "mu.part.fragile": "Checked in part.",
+      "mu.part.deps": "Checked in part.",
+      "mu.part.other": "Checked in part.",
+      "mu.why_not.build": "This version does not run the build, so nothing can be said about it.",
+      "mu.why_not.security": "This version does not look for vulnerabilities and secrets.",
+      "mu.why_not.fragile": "This version does not look at how often files are repaired.",
+      "mu.why_not.deps": "This version does not look at the versions of libraries.",
+      "mu.why_not.tests": "Only Go projects are checked for this so far, and there is too little Go here.",
+      "mu.why_not.docs": "Only Go projects are checked for this so far, and there is too little Go here.",
+      "mu.why_not.arch": "Too few links between files could be read to judge.",
+      "mu.why_not.clean": "There is no code here in a language whose complexity is counted.",
+      "mu.why_not.other": "It was not checked.",
+      "mu.show_problems": "Show the problems",
+      "mu.size": "Size",
+      "mu.with_code": ", {n} of them with code",
+      "mu.more": "More",
+      "mu.gone": "Gone since last time",
+      "mu.bytes": "bytes",
+      "mu.wired_more": "Wired to, further",
+      "mu.outside": "This file is not in the code index: the project's check does not look at it.",
+      "mu.problems_here": "Problems here",
+      "mu.all_n": "All {n}",
+      "mu.all": "All",
+      "mu.filter": "Which problems to show",
+      "mu.none": "No problems found here in what was checked",
+      "mu.none_unchecked": "This was not checked",
+      "mu.new": "new",
+      "mu.other_page": "on another page of the map",
+      "mu.problem": "problem",
+      "mu.cancel": "Cancel",
+      "mu.accept_failed": "Not saved: {detail}",
+      "mu.cut": "Break {from} → {to} at",
+      "mu.find.cycle": "Circle of dependencies, parts: {n}",
+      "mu.find.layer_break": "Against the order of layers",
+      "mu.find.hub": "Everything goes through it · used by: {in}, uses: {out}",
+      "mu.find.heavy": "Complex function · {lines}, complexity {n}",
+      "mu.heavy": "complex",
+      "mu.open_file": "Open in Files",
+      "mu.inside": "Inside",
+      "mu.inside_n": "{n}, lines on the right",
+      "mu.fold": "Fold {name}",
+      "mu.unfold": "Unfold {name}",
+      "mu.empty_folder": "There are no files here",
+      "mu.large": "The file is over 2 MB. The core does not read files this large, so its text is not shown here.",
+      "mu.binary": "This is not a text file, there is nothing to read in it",
+      "mu.problems.one": "{n} problem",
+      "mu.problems.other": "{n} problems",
+      "mu.hints.one": "{n} suggestion",
+      "mu.hints.other": "{n} suggestions",
+      "mu.files.one": "{n} file",
+      "mu.files.other": "{n} files",
+      "mu.lines.one": "{n} line",
+      "mu.lines.other": "{n} lines",
+      "mu.folders.one": "{n} folder with code",
+      "mu.folders.other": "{n} folders with code",
+      "mu.links.one": "{n} link between files",
+      "mu.links.other": "{n} links between files",
+      "mu.symbols.one": "{n} function or type",
+      "mu.symbols.other": "{n} functions and types",
+      "mu.programs.one": "{n} program",
+      "mu.programs.other": "{n} programs",
+      "mu.modules.one": "{n} Go module",
+      "mu.modules.other": "{n} Go modules",
       "graph.depth_less": "One level of nesting less",
       "graph.depth_more": "One level of nesting more",
       "graph.files": "Files",
       "graph.files_title": "Draw the files, not only the folders",
-      "graph.links": "Links",
-      "graph.links_title": "Draw the calls between files",
-      "graph.fit": "Fit",
-      "graph.fit_title": "Fit the whole graph in view",
       "graph.refresh": "Refresh",
       "graph.refresh_title": "Read the graph again",
-      "graph.levels": "levels {n}/{max}",
-      "graph.levels_title": "How many levels of nesting the rings go out to",
-      "graph.files_on_title": "Draw folders only, with the calls between them summed up",
-      "graph.files_off_title": "Draw every file, not only the folders",
-      "graph.links_on_title": "Leave out the calls between files, keeping the nesting",
-      "graph.links_off_title": "Draw the calls between files again",
-      "graph.stats_links": "{folders} folders · {files} files · {n} links",
-      "graph.stats_heaviest":
-        "{folders} folders · {files} files · the {drawn} heaviest of {total} links",
+      "graph.levels": "Levels {n} of {max}",
+      "graph.levels_title": "How many levels of folders are shown",
       "graph.reading": "Reading the project graph…",
-      "graph.read_failed": "Could not read the graph: {detail}",
-      "graph.workspace_root": "(workspace root)",
+      "graph.read_failed": "Could not read the map: {detail}. Press “Refresh” above to try again.",
       "graph.row.file": "file",
-      "graph.row.workspace": "workspace",
       "graph.row.folder": "folder",
-      "graph.row.folded_in": "folded in",
-      "graph.row.links": "links",
       "graph.row.out_in": "{out} out · {in} in",
-      "graph.symbols_n": "{n} symbols",
       "graph.files_n": "{n} files",
-      "graph.files_deeper": "{n} files deeper",
-      "graph.check.title": "Project state",
-      "graph.check.button_title": "Check the project: what is wrong with it, by criterion",
-      "graph.check.busy": "Checking the project…",
       "graph.check.failed": "The check did not finish: {detail}",
       "graph.check.no_graph": "There is no code graph to check yet. Settings → Index & Graph → Rebuild graph.",
       "graph.check.at": "Checked {time}",
       "graph.check.first": "This is the first check: later ones are compared with it.",
       "graph.check.again": "Check again",
-      "graph.check.group.new": "New · {n}",
-      "graph.check.group.known": "Known · {n}",
       "graph.check.group.accepted": "Meant to be so · {n}",
-      "graph.check.group.fixed": "Gone · {n}",
       "graph.check.more": "{n} more",
       "graph.check.coverage": "Imports traced",
       "graph.check.unread": "Imports are not read for: {langs}",
-      "graph.check.criterion.build": "Build and types",
-      "graph.check.criterion.tests": "Tests",
-      "graph.check.criterion.arch": "Architecture",
-      "graph.check.criterion.logic": "Logic",
-      "graph.check.criterion.clones": "Duplicates",
-      "graph.check.criterion.security": "Security",
-      "graph.check.criterion.fragile": "Fragile places",
       "graph.check.state.good": "good",
       "graph.check.state.problems": "there are problems",
       "graph.check.state.hints": "there are hints",
       "graph.check.state.unchecked": "not checked",
-      "graph.check.problems_n": "problems: {n}",
-      "graph.check.hints_n": "hints: {n}",
       "graph.check.new_n": "new: {n}",
       "graph.check.kind.cycle": "Circle of dependencies, parts: {n} ({name})",
       "graph.check.kind.layer_break": "Against the order of layers: {name}",
@@ -891,17 +1401,11 @@
       "graph.section.indexed": "What is indexed",
       "graph.section.file_types": "File types",
       "graph.section.most_connected": "Most connected",
-      "graph.section.selection": "Selection",
-      "graph.section.file": "File",
-      "graph.section.folder": "Folder",
       "graph.section.wired_to": "Wired to",
-      "graph.section.inside": "Inside this file",
       "graph.link.styled_by": "styled by",
       "graph.link.styles": "styles",
       "graph.link.uses": "uses",
       "graph.link.used_by": "used by",
-      "graph.ro.files": "files",
-      "graph.ro.folders": "folders",
       "graph.ro.symbols": "symbols",
       "graph.ro.functions": "functions",
       "graph.ro.types": "types",
@@ -914,14 +1418,9 @@
       "graph.ro.levels_n": "{n} levels",
       "graph.ro.missing": " (+{n} missing)",
       "graph.ro.type": "type",
-      "graph.ro.folded_away": "folded away",
       "graph.ro.links_out": "links out",
       "graph.ro.links_in": "links in",
-      "graph.ro.lines": "lines",
-      "graph.select_hint": "Click a node to see what is inside it and what it is wired to.",
       "graph.reading_short": "Reading…",
-      "graph.no_symbols": "No symbols indexed in this file.",
-      "graph.not_indexed": "This file is not in the index.",
 
       // ---- the settings panel -------------------------------------------
       "set.error": "error",
@@ -1208,12 +1707,12 @@
       "set.mcp.kind_remote": "remote",
       "set.mcp.kind_featured": "featured",
       "set.mcp.remote_only": "remote only",
-      "set.mcp.remote_only_title": "Orchestra currently installs stdio MCP servers",
+      "set.mcp.remote_only_title": "This panel cannot add servers by address yet. Use the Orchestra window or .orchestra.yml.",
       "set.mcp.install": "Install",
       "set.mcp.install_env": "Install…",
       "set.mcp.docs": "Docs",
       "set.mcp.remote_not_supported":
-        "This registry entry is remote-only — stdio install not available yet.",
+        "This server is reached by its address, and this panel cannot add such servers yet. Use the Orchestra window or .orchestra.yml.",
       "set.mcp.fill_env": "Fill required env for {name}, then Done.",
       "set.mcp.installing": "Installing {name}…",
       "set.mcp.none_installed": "No MCP servers installed — browse the catalog to add some",
@@ -1259,7 +1758,6 @@
       "st.page.roles": "Roles",
       "st.page.answers": "Model answers",
       "st.page.instructions": "Instructions",
-      "st.page.mcp": "MCP servers",
       "st.page.index": "Index",
       "st.page.trust": "Trust",
       "st.prov.connected": "Connected",
@@ -1287,7 +1785,6 @@
       "st.tools.session": "Session",
       "st.tools.tasks": "Tasks and plan",
       "st.tools.other": "Other",
-      "st.mcp.catalog": "Catalogue",
       "st.mcp.check": "Check",
       "st.mcp.env": "Variables",
       "st.mcp.env_name": "Variable name",
@@ -1295,6 +1792,8 @@
       "st.mcp.env_add": "Add a variable",
       "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_twice": "{name} is given twice. Keep one of them.",
+      "st.mcp.env_hint": "Values are written to .orchestra.yml as typed. For a key write ${NAME}: it is then taken from this computer’s environment variable NAME.",
+      "st.mcp.env_bare": "The value of {name} will be written to .orchestra.yml as it is typed, for anyone who reads the file. Keep a key in an environment variable and write ${NAME} here.",
       "st.mcp.env_remove": "Remove",
       "st.index.graph": "Code graph",
       "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
@@ -1306,6 +1805,215 @@
       "st.trust.grant": "Trust this folder",
       "st.trust.revoke": "Revoke trust",
       "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
+      "st.page.plugins": "Plugins",
+      "st.plug.search": "Search plugins",
+      "st.plug.search_skills": "Search skills",
+      "st.plug.add": "Add",
+      "st.plug.from_list": "From the list",
+      "st.plug.own": "Your own server",
+      "st.plug.own_hint": "Any MCP server: a command that starts it here, or an address where it answers.",
+      "st.plug.own_url": "Instead of a command, for a server that runs elsewhere.",
+      "st.plug.own_missing": "Give a command or an address.",
+      "st.plug.own_save_first": "A server at an address is checked once it is saved.",
+      "st.plug.own_both": "Give a variable with the token or a sign-in in the browser, not both.",
+      "st.plug.bearer": "Variable with the token",
+      "st.plug.oauth": "Sign-in in the browser",
+      "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, the command to sign in is shown.",
+      "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, the command to sign in is shown.",
+      "st.plug.renamed": "A second server will be saved under this name; {name} stays as it is.",
+      "st.plug.renamed_far": "Headers written for it in .orchestra.yml are not taken along.",
+      "st.plug.group.popular": "Popular",
+      "st.plug.group.dev": "Development",
+      "st.plug.group.data": "Databases",
+      "st.plug.group.web": "Browser and web",
+      "st.plug.group.docs": "Documents and notes",
+      "st.plug.group.design": "Design",
+      "st.plug.group.watch": "Monitoring",
+      "st.plug.no_list": "The list of plugins could not be read. Reload the window.",
+      "st.plug.add_named": "Add {name}",
+      "st.plug.add_this": "Add to the project",
+      "st.plug.adding": "Adding…",
+      "st.plug.not_added": "Not added: {detail}",
+      "st.plug.checking": "Checking…",
+      "st.plug.works": "Works",
+      "st.plug.unset": "Variable not set",
+      "st.plug.no_tools": "The tools are shown once the server has been checked.",
+      "st.plug.works_one": "Works, 1 tool",
+      "st.plug.works_n": "Works, {n} tools",
+      "st.plug.off": "Off",
+      "st.plug.broken": "Does not start",
+      "st.plug.actions": "Actions: {name}",
+      "st.plug.edit": "Edit",
+      "st.plug.to_server": "Show in the list",
+      "st.plug.back": "All plugins",
+      "st.plug.by": "Published by {name}",
+      "st.plug.home": "Home page: {host}",
+      "st.plug.can": "What it can do",
+      "st.plug.how": "How it works",
+      "st.plug.will_run": "Will run on this computer:",
+      "st.plug.talks_to": "Will connect to the address:",
+      "st.plug.local_hint": "It runs with your rights, each time the project is opened.",
+      "st.plug.remote_hint": "Nothing is started here. What the model passes to its tools goes to this address.",
+      "st.plug.needs_node": "Needs Node.js. The first start downloads the package.",
+      "st.plug.needs_uv": "Needs uv. The first start downloads the package.",
+      "st.plug.asked": "At any access level of the chat you are asked about each call of its tools. Those the server marks as read-only, or you have allowed yourself, run without a question.",
+      "st.plug.var": "Variable with {name}",
+      "st.plug.var_ph": "NAME_OF_VARIABLE",
+      "st.plug.var_usual": "Use {name}",
+      "st.plug.var_hint": "The key itself stays in an environment variable of this computer; only the variable’s name is written to .orchestra.yml. Set the variable before Orchestra starts.",
+      "st.plug.var_missing": "Name the variable that holds the key.",
+      "st.plug.var_key": "This looks like the key itself. Give the name of the variable that holds it.",
+      "st.plug.var_form": "This is not the name of a variable: it has only Latin letters, digits and _, and does not begin with a digit.",
+      "st.plug.setting_hint": "Written to .orchestra.yml as it is typed.",
+      "st.plug.setting_missing": "Fill this in.",
+      "st.plug.sign_in": "It needs a sign-in in the browser. After adding, run this in the project’s folder, then press Check:",
+      "st.plug.name_missing": "Give the server a name.",
+      "st.plug.name_colon": "A name cannot have a colon.",
+      "st.plug.name_taken": "The name {name} is taken by another server of this project.",
+      "st.plug.taken_hint": "Another server of this project is called {name}; it stays as it is.",
+      "st.plug.untrusted": "This folder is not trusted: its servers do not run, and none can be added.",
+      "st.plug.go_trust": "Open Trust",
+      "st.plug.login_name": "This server needs a sign-in, which is a command, and a terminal would misread the name “{name}”. Save the server under another name: letters, digits, dots, dashes and spaces.",
+      "st.plug.copy": "Copy",
+      "st.plug.copied": "Copied",
+      "st.plug.copy_failed": "Could not copy",
+      "st.plug.why.missing": "The variable {name} is not set. Set it and restart Orchestra.",
+      "st.plug.why.login": "Sign in first: run this in the project’s folder, then press Check.",
+      "st.plug.why.node": "Node.js is not found. Install it from nodejs.org and restart Orchestra.",
+      "st.plug.why.uv": "uv is not found. Install it from docs.astral.sh/uv and restart Orchestra.",
+      "st.plug.why.program": "The program {name} is not found. Install it or correct the command.",
+      "st.plug.why.key": "The key was not accepted. Check the variable’s value and the key’s rights, then restart Orchestra.",
+      "st.plug.why.refused": "The server did not let Orchestra in: it wants a key or a sign-in.",
+      "st.plug.why.network": "There is no answer from the network. Check the connection and press Check.",
+      "st.plug.why.local": "Nothing answers at {url}. Start the program that serves it and press Check.",
+      "st.plug.why.slow": "It did not start in time. The first start may still be downloading the package: wait a little and press Check.",
+      "st.plug.why.silent": "The server did not answer in time. Press Check to try again.",
+      "st.plug.why.other": "The server did not start. This is what it said:",
+
+      // One search over everything, the keys, and what a chat out of sight says.
+      "sr.everything": "Search everything",
+      "sr.find_file": "Find a file",
+      "sr.project_state": "State of the project",
+      "sr.side_menu": "Side menu",
+      "sr.pick_model": "Choose a model",
+      "sr.other_theme": "Switch between light and dark",
+      "sr.found": "What was found",
+      "sr.ask": "Chat, file, function or action",
+      "sr.ask.chats": "Chat name or words from it",
+      "sr.ask.files": "File name or path",
+      "sr.ask.funcs": "Part of a function's name",
+      "sr.ask.actions": "What to do",
+      "sr.group.chats": "Chats",
+      "sr.group.files": "Files",
+      "sr.group.funcs": "Functions",
+      "sr.group.actions": "Actions",
+      "sr.all_again": "Search everywhere",
+      "sr.only_in": "only in “{name}”",
+      "sr.closed_names": "in closed projects, names only",
+      "sr.text_busy": "Searching the text of the chats…",
+      "sr.text_failed": "The text of the chats could not be searched: {names}.",
+      "sr.files_busy": "Reading the list of files…",
+      "sr.files_failed": "The list of files could not be read: {reason}",
+      "sr.files_capped": "Only the first 25,000 files were searched.",
+      "sr.no_map": "There is no map of the code yet. Open the Map and it will be made.",
+      "sr.more": "More",
+      "sr.first": "Showing the first {n}. Type more to narrow it down.",
+      "sr.nothing": "Nothing found for “{q}”",
+      "sr.nothing_yet": "Nothing here yet",
+      "sr.shown": "In the list: {n}.",
+      "keys.none": "No shortcut was pressed.",
+      "keys.clash": "{keys} is taken: “{name}”. Pick another.",
+      "keys.editing": "{keys} is needed for editing text and moving around.",
+      "keys.system": "{keys} belongs to the system.",
+      "keys.browser": "{keys} belongs to the browser and does not reach the page.",
+      "keys.bare": "Add {ctrl} or {alt}: a plain key is for typing.",
+      "nt.permission": "Needs your permission",
+      "nt.question": "Has a question for you",
+      "nt.plan": "The plan waits for your decision",
+      "nt.edits": "Edits wait for your decision",
+      "nt.done": "The turn is over",
+      "nt.failed": "The turn was cut short",
+      "nt.many_ask": "Chats that want you: {n}",
+      "nt.many": "Chats that are done: {n}",
+      "nt.many_failed": "Chats that were cut short: {n}",
+      "nt.close": "Dismiss",
+
+      // The settings of the application itself: general, notices, shortcuts, where a
+      // new chat starts, the archive.
+      "sr.question": "Go to the question",
+      "gen.title": "General",
+      "gen.start": "When a project opens",
+      "gen.start_hint": "Which chat is shown first. A chat opened by its link or picked in the menu is shown all the same.",
+      "gen.start.new": "New chat",
+      "gen.start.last": "Last chat",
+      "gen.field": "Message field",
+      "gen.send": "Key that sends a message",
+      "gen.send_hint": "{keys} starts a new line.",
+      "gen.not_kept": "the app could not keep the setting, the previous one still holds.",
+      "gen.refused": "this cannot be done here.",
+      "ntf.title": "Notices",
+      "ntf.when": "When to tell",
+      "ntf.when_hint": "Only of a chat you are not looking at.",
+      "ntf.ask": "Your answer is needed",
+      "ntf.ask_hint": "A permission, a question, a plan or finished edits.",
+      "ntf.done": "The turn is over",
+      "ntf.done_hint": "Finished, or cut short by an error.",
+      "ntf.out": "Outside the window",
+      "ntf.system": "System notices",
+      "ntf.system_app": "While another window is in front.",
+      "ntf.system_browser": "While another window is in front. The browser will ask for your permission.",
+      "ntf.none": "Notices cannot be shown outside the window here.",
+      "ntf.refused": "The browser refuses notices for this address. Open the site settings beside the address, allow notifications, then turn this on again.",
+      "ntf.unanswered": "the browser got no answer. Turn it on again to be asked once more.",
+      "kbd.title": "Shortcuts",
+      "kbd.hint": "Press a shortcut to change it, then press the new keys. Esc leaves it as it was.",
+      "kbd.group.chat": "Chat",
+      "kbd.group.project": "Project",
+      "kbd.group.window": "Window",
+      "kbd.send": "Send the message",
+      "kbd.line": "New line in the message",
+      "kbd.in_general": "Change in General",
+      "kbd.press": "Press the keys",
+      "kbd.unset": "Not set",
+      "kbd.change": "{name}: {keys}. Change",
+      "kbd.clear": "Remove the shortcut: {name}",
+      "kbd.reset": "Usual shortcut: {name}",
+      "kbd.reset_all": "Restore all",
+      "kbd.reset_all_hint": "The shortcuts as they were before you changed them.",
+      "kbd.reset_all_sure": "Drop your own shortcuts?",
+      "dfl.title": "Default access",
+      "dfl.level": "What the agent does without you in a new chat",
+      "dfl.menu": "As in the access menu",
+      "dfl.menu_hint": "The level last chosen under the message field.",
+      "dfl.auto": "Almost everything itself",
+      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
+      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
+      "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
+      "dfl.about": "What it applies to",
+      "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
+      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
+      "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
+      "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
+      "arc.title": "Archived chats",
+      "arc.find": "Find in the archive",
+      "arc.hint": "Put away from the menu and kept in their projects.",
+      "arc.none": "The archive is empty. A chat gets here from its menu: “Archive”.",
+      "arc.reading": "Reading the chats…",
+      "arc.failed": "The chats could not be read: {reason}",
+      "arc.missing": "the project’s folder is not there.",
+      "arc.partial": "Not all chats have been read.",
+      "arc.retry": "Try again",
+      "arc.rest": "Read the rest",
+      "arc.open": "Open to read: {title}",
+      "arc.back": "Return",
+      "arc.back_of": "Return to the project: {title}",
+      "arc.opening": "Working…",
+      "arc.returned": "“{title}” is back in “{project}”.",
+      "arc.delete_of": "Delete for good: {title}",
+      "arc.sure": "Delete for good? This cannot be undone.",
+      "arc.sure_working": "Its work will be stopped and the chat deleted for good. Delete?",
+      "arc.deleted": "“{title}” is deleted.",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -1386,6 +2094,7 @@
       "mp.off": "Не подключены",
       "mp.connect": "Подключить",
       "mp.no_key": "нужен ключ",
+      "mp.unnamed": "Сервер модели",
       "mp.more": "Можно подключить ещё: {names}",
       "mp.why.http": "ошибка {code}",
       "mp.why.offline": "не отвечает",
@@ -1426,8 +2135,98 @@
       "turn.queued": " · {n} в очереди",
       "turn.tasks_done": "✓ Задачи выполнены",
 
+      "tool.name.read": "Чтение",
+      "tool.name.ls": "Список",
+      "tool.name.write": "Запись",
+      "tool.name.edit": "Правка",
+      "tool.name.grep": "Поиск",
+      "tool.name.glob": "Поиск файлов",
+      "tool.name.symbols": "Символы",
+      "tool.name.explore": "Обзор кода",
+      "tool.name.semantic_search": "Поиск по смыслу",
+      "tool.name.repo_map": "Карта проекта",
+      "tool.name.project_check": "Проверка проекта",
+      "tool.name.bash": "Команда",
+      "tool.name.bash.output": "Вывод команды",
+      "tool.name.bash.kill": "Остановка команды",
+      "tool.name.fs.delete": "Удаление",
+      "tool.name.fs.rename": "Переименование",
+      "tool.name.diff.preview": "Просмотр правки",
+      "tool.name.ast_rename": "Переименование символа",
+      "tool.name.task": "Задача",
+      "tool.name.task_spawn": "Задача",
+      "tool.name.task_wait": "Ожидание задач",
+      "tool.name.task_cancel": "Отмена задачи",
+      "tool.name.task_result": "Итог задачи",
+      "tool.name.task_board": "Доска задач",
+      "tool.name.send_message": "Сообщение агенту",
+      "tool.name.agent_post": "Заметка агенту",
+      "tool.name.contract_freeze": "Фиксация контракта",
+      "tool.name.todowrite": "Список дел",
+      "tool.name.todoread": "Чтение списка дел",
+      "tool.name.memory_write": "Запись в память",
+      "tool.name.memory_read": "Чтение памяти",
+      "tool.name.memory_search": "Поиск в памяти",
+      "tool.name.lesson_promote": "Сохранение урока",
+      "tool.name.playbook_promote": "Сохранение сценария",
+      "tool.name.update_working_state": "Рабочие заметки",
+      "tool.name.question": "Вопрос",
+      "tool.name.skill_invoke": "Навык",
+      "tool.name.plan_exit": "Завершение плана",
+      "ask.agreed": "вы согласились",
+      "ask.declined": "вы отказались",
+      "tool.name.plan_enter": "Начало плана",
+      "tool.name.mode_switch": "Смена режима",
+      "tool.name.runtime_query": "Трассы запуска",
+      "tool.name.webfetch": "Веб-страница",
+      "tool.name.websearch": "Поиск в сети",
+      "tool.name.git.status": "Состояние git",
+      "tool.name.git.log": "История git",
+      "tool.name.git.diff": "Изменения git",
+      "tool.name.git.commit": "Коммит",
+      "tool.name.git.branch": "Ветка git",
+      "tool.name.git.checkout": "Переключение ветки",
+      "tool.name.git.push": "Отправка git",
+      "tool.name.git.worktree.add": "Новое рабочее дерево",
+      "tool.name.git.worktree.list": "Рабочие деревья",
+      "tool.name.git.worktree.prune": "Чистка рабочих деревьев",
+      "tool.name.git.worktree.remove": "Удаление рабочего дерева",
+      "tool.name.gh.pr.list": "Запросы на слияние",
+      "tool.name.gh.pr.view": "Запрос на слияние",
+      "tool.name.gh.pr.create": "Новый запрос на слияние",
+      "tool.name.gh.issue.list": "Задачи GitHub",
+      "tool.name.gh.issue.view": "Задача GitHub",
+      "tool.name.lsp.definition": "Определение",
+      "tool.name.lsp.references": "Ссылки",
+      "tool.name.lsp.hover": "О символе",
+      "tool.name.lsp.diagnostics": "Диагностика",
+      "tool.name.lsp.rename": "Переименование символа",
+      "tool.name.browser.navigate": "Открытие страницы",
+      "tool.name.browser.snapshot": "Снимок страницы",
+      "tool.name.browser.screenshot": "Снимок экрана",
+      "tool.name.browser.click": "Щелчок",
+      "tool.name.browser.type": "Ввод текста",
+      "tool.name.browser.fill": "Заполнение поля",
+      "tool.name.browser.select": "Выбор из списка",
+      "tool.name.browser.wait": "Ожидание страницы",
+      "tool.name.browser.eval": "Код на странице",
+      "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
+      "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
+      "tool.stopped": "остановлено",
+      "question.words_kept": "Вопрос снят. Ваш начатый ответ — в поле сообщения.",
+      "tool.body.stopped": "Вызов остановлен, результата нет",
+      "time.ms": "{n} мс",
+      "todos.none": "список пуст",
+      "todos.count.one": "{n} дело",
+      "todos.count.few": "{n} дела",
+      "todos.count.many": "{n} дел",
+      "todos.count.other": "{n} дела",
+      "todos.done": "сделано {n}",
+      "tool.cmd.code": "код {n}",
+      "tool.cmd.truncated": "вывод обрезан",
+      "tool.cmd.empty": "Команда ничего не вывела",
       "tool.body.lines": "строк: {n}",
       "tool.body.copy": "Копировать",
       "tool.body.copied": "Скопировано",
@@ -1443,7 +2242,7 @@
       "diff.unfold": "Развернуть · ещё {n}",
       "diff.fold": "Свернуть",
       "diff.open_file": "Открыть файл (Shift+клик: дифф в две колонки)",
-      "diff.keep": "Принять",
+      "diff.keep": "Применить",
       "diff.drop": "Отклонить",
       "diff.keep_title": "Применить только этот файл (a)",
       "diff.drop_title": "Отклонить только этот файл (x)",
@@ -1452,6 +2251,7 @@
       "conn.reconnecting": "Переподключаюсь…",
       "conn.reconnecting_n": "Переподключаюсь… ({n})",
       "conn.lost": "связь с ядром потеряна — перезагрузите страницу, чтобы попробовать снова",
+      "conn.last_unopened": "Последний чат открыть не удалось, это новый: {detail}",
       "conn.reopen_failed": "Переподключился, но этот чат не удалось прочитать: {detail}",
 
       "notice.turn_interrupted":
@@ -1492,7 +2292,6 @@
       "studio.monitor": "Терминал",
       "studio.fileSearch": "Поиск по файлам",
       "studio.tabs": "Открытые вкладки",
-      "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
       "desk.restart": "Перезапустить оболочку",
       "desk.rights": "с вашими правами",
@@ -1506,8 +2305,8 @@
       "panel.add": "Открыть вкладку",
       "panel.close_tab": "Закрыть вкладку: {name}",
       "panel.width": "Ширина панели справа",
-      "panel.fold": "Скрыть панель (Ctrl + J)",
-      "panel.show": "Показать панель (Ctrl + J)",
+      "panel.fold": "Скрыть панель",
+      "panel.show": "Показать панель",
       "panel.max": "Развернуть поверх чата",
       "panel.unmax": "Вернуть обычную ширину",
       "panel.failed": "Не удалось открыть вкладку.",
@@ -1521,15 +2320,8 @@
       "desk.working": "Рабочая папка",
       "desk.staged": "В индексе",
       "desk.untracked": "Новые файлы",
-      "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
-      "desk.checked": "Проверено критериев",
-      "desk.problems": "Проблемы",
-      "desk.hints": "Рекомендации",
-      "desk.all": "Все критерии",
       "desk.trace": "Открыть журнал",
-      "desk.empty": "Нет открытых замечаний",
-      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -1577,6 +2369,10 @@
       "subagents.tok.out": "выход",
       "subagents.tok.short": "{n} ток.",
       "subagents.waiting": "ждут: {n}",
+      "subagents.waits_for": "ждёт: {who}",
+      "subagents.wait.depends": "Начнёт, когда будет готово то, на что он опирается.",
+      "subagents.wait.files": "Меняют одни и те же файлы, поэтому работают по очереди.",
+      "subagents.wait.slot": "Уже работает столько помощников, сколько разрешено в настройках.",
       "subagents.layout": "Раскладка графа",
       "subagents.layout.rays": "Лучи",
       "subagents.layout.tree": "Дерево",
@@ -1622,6 +2418,11 @@
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
+      "subagents.status.stopped": "остановлен",
+      "subagents.stopped.one": "{n} остановлен",
+      "subagents.stopped.few": "{n} остановлены",
+      "subagents.stopped.many": "{n} остановлены",
+      "subagents.stopped.other": "{n} остановлены",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} помощник",
       "subagents.count.few": "{n} помощника",
@@ -1714,7 +2515,7 @@
       "browser.zoom_in": "Крупнее",
       "browser.zoom_out": "Мельче",
       "browser.engine": "Искать через",
-      "browser.app": "Открывать ссылки в",
+      "browser.app": "Внешний браузер",
       "browser.app_default": "Браузер системы",
       "browser.clear_cookies": "Очистить cookie",
       "browser.clear_cache": "Очистить кеш",
@@ -1722,6 +2523,72 @@
       "browser.cleared": "Очищено",
       "browser.picking": "Кликните элемент в панели браузера. Escape отменяет.",
       "browser.picked": "Взят {tag} со страницы {url} — вложен как {name}",
+
+      // The browser's settings page
+      "brs.title": "Браузер",
+      "brs.not_started": "Браузер не принял настройки, поэтому очистка, загрузки и Global Privacy Control не показаны: {detail}",
+      "brs.agent": "Агент может пользоваться браузером",
+      "brs.agent_hint": "В новом чате и в только что открытом окне агенту сразу разрешено смотреть страницы встроенного браузера. Действия на странице и выполнение кода разрешаются отдельно, в меню доступа чата.",
+      "brs.main": "Основные",
+      "brs.open": "Где открываются ссылки",
+      "brs.open_hint": "Ссылки из чатов и настроек",
+      "brs.local": "Где открываются локальные адреса",
+      "brs.local_hint": "localhost, 127.0.0.1 и ::1 — сайты, запущенные на этом компьютере",
+      "brs.place.panel": "Встроенный браузер",
+      "brs.place.system": "Браузер системы",
+      "brs.place.gone": "{name} (не установлен)",
+      "brs.engine": "Поисковая система",
+      "brs.engine_hint": "Ищет то, что введено в адресной строке и не похоже на адрес",
+      "brs.full": "Показывать полный адрес",
+      "brs.full_hint": "Если выключить, в строке видны сайт и начало пути, а весь адрес — по щелчку. http:// видно всегда.",
+      "brs.gpc": "Global Privacy Control",
+      "brs.gpc_hint": "Просит сайты не продавать и не передавать ваши данные. Выполнять просьбу или нет, решает сайт. Действует для страниц, открытых после включения; соединения WebSocket и фоновые скрипты могут идти без неё.",
+      "brs.data": "Данные",
+      "brs.clear": "Данные браузера",
+      "brs.clear_hint": "То, что встроенный браузер сохранил на этом компьютере. Настройки приложения и другие браузеры не затрагиваются.",
+      "brs.clear.open": "Очистить…",
+      "brs.clear.what": "Что очистить",
+      "brs.clear.since": "За какое время",
+      "brs.clear.go": "Очистить",
+      "brs.clear.sure": "Очистить: {what} ({since})?",
+      "brs.clear.signins": "Вы выйдете из аккаунтов на сайтах.",
+      "brs.clearing": "Очищаю…",
+      "brs.cleared": "Очищено",
+      "brs.not_cleared": "Не удалось очистить: {detail}",
+      "brs.kind.history": "История просмотра",
+      "brs.kind.history_hint": "Открытые страницы и подсказки из них в адресной строке",
+      "brs.kind.site": "Cookie и данные сайтов",
+      "brs.kind.site_hint": "Входы на сайтах будут потеряны",
+      "brs.kind.cache": "Файлы в кеше",
+      "brs.kind.cache_hint": "В первый раз страницы могут загружаться медленнее",
+      "brs.kind.downloads": "Список загрузок",
+      "brs.kind.downloads_hint": "Сами файлы останутся",
+      "brs.back.1": "За последний час",
+      "brs.back.24": "За последние 24 часа",
+      "brs.back.168": "За последние 7 дней",
+      "brs.back.720": "За последние 30 дней",
+      "brs.back.0": "За всё время",
+      "brs.history": "История просмотра",
+      "brs.history_hint": "Последние страницы, открытые во встроенном браузере",
+      "brs.history.show": "Показать",
+      "brs.history.hide": "Скрыть",
+      "brs.history.find": "Поиск в истории",
+      "brs.history.none": "Страниц пока нет",
+      "brs.history.forget": "Убрать {url} из истории",
+      "brs.history.clear": "Очистить историю",
+      "brs.history.sure": "Очистить всю историю?",
+      "brs.downloads": "Загрузки",
+      "brs.folder": "Папка для загрузок",
+      "brs.folder.system": "Системная папка загрузок",
+      "brs.folder.change": "Изменить",
+      "brs.folder.reset": "Вернуть системную",
+      "brs.folder.bad": "Эту папку использовать нельзя, файлы сохраняются в системную. {detail}",
+      "brs.ask": "Спрашивать, куда сохранить каждый файл",
+      "brs.ask_hint": "Скачанные файлы никогда не открываются сами",
+      "brs.away": "Встроенный браузер есть только в приложении Orchestra. Эта страница открыта в обычном браузере, поэтому следующее настраивается в приложении:",
+      "brs.unread": "Не удалось прочитать историю, поэтому ничего не изменено. Повторите попытку.",
+      "brs.refused": "Здесь это настроить нельзя",
+
       "composer.send": "Отправить",
       "composer.orchestra_title": "Роли и уровни Orchestra",
       "cost.aria": "Расходы и баланс",
@@ -1747,10 +2614,55 @@
       "code.open_file": "Открыть файл",
       "reason.brief": "Думал недолго",
       "reason.for": "Думал {n} с",
-      "trace.calls.one": "{n} вызов инструмента",
-      "trace.calls.few": "{n} вызова инструментов",
-      "trace.calls.many": "{n} вызовов инструментов",
-      "trace.calls.other": "{n} вызова инструментов",
+      "feed.read.one": "прочитал {n} файл",
+      "feed.read.few": "прочитал {n} файла",
+      "feed.read.many": "прочитал {n} файлов",
+      "feed.read.other": "прочитал {n} файла",
+      "feed.changed.one": "изменил {n}",
+      "feed.changed.few": "изменил {n}",
+      "feed.changed.many": "изменил {n}",
+      "feed.changed.other": "изменил {n}",
+      "feed.changed_files.one": "изменил {n} файл",
+      "feed.changed_files.few": "изменил {n} файла",
+      "feed.changed_files.many": "изменил {n} файлов",
+      "feed.changed_files.other": "изменил {n} файла",
+      "feed.deleted.one": "удалил {n} файл",
+      "feed.deleted.few": "удалил {n} файла",
+      "feed.deleted.many": "удалил {n} файлов",
+      "feed.deleted.other": "удалил {n} файла",
+      "feed.run.one": "выполнил {n} команду",
+      "feed.run.few": "выполнил {n} команды",
+      "feed.run.many": "выполнил {n} команд",
+      "feed.run.other": "выполнил {n} команды",
+      "feed.search.one": "искал {n} раз",
+      "feed.search.few": "искал {n} раза",
+      "feed.search.many": "искал {n} раз",
+      "feed.search.other": "искал {n} раза",
+      "feed.helpers.one": "запустил {n} помощника",
+      "feed.helpers.few": "запустил {n} помощников",
+      "feed.helpers.many": "запустил {n} помощников",
+      "feed.helpers.other": "запустил {n} помощников",
+      "feed.more.one": "ещё {n} действие",
+      "feed.more.few": "ещё {n} действия",
+      "feed.more.many": "ещё {n} действий",
+      "feed.more.other": "ещё {n} действия",
+      "feed.actions.one": "{n} действие",
+      "feed.actions.few": "{n} действия",
+      "feed.actions.many": "{n} действий",
+      "feed.actions.other": "{n} действия",
+      "feed.failed.one": "{n} не удалась",
+      "feed.failed.few": "{n} не удались",
+      "feed.failed.many": "{n} не удались",
+      "feed.failed.other": "{n} не удались",
+      "feed.skipped.one": "{n} не выполнена",
+      "feed.skipped.few": "{n} не выполнены",
+      "feed.skipped.many": "{n} не выполнены",
+      "feed.skipped.other": "{n} не выполнены",
+      "feed.stopped.other": "остановлено: {n}",
+      "feed.latest": "К последнему",
+      "tool.running": "выполняется",
+      "tool.waits": "ждёт разрешения",
+      "tool.waits_answer": "ждёт ответа",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -1869,6 +2781,67 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "stage.aria": "Что происходит в чате",
+      "stage.plan": "План",
+      "stage.work": "Работа",
+      "stage.edits": "Правки",
+      "stage.allow_command": "Разрешить команду?",
+      "stage.what_runs": "Что будет выполнено",
+      "stage.helper_asks": "Спрашивает помощник: {name}",
+      "stage.key_title": "Перейти к вопросу",
+      "stage.key_hint": "Перейти к нему: {keys}.",
+      "stage.more_wait": "ещё ждут: {n}",
+      "stage.x_of_y": "{x} из {y}",
+      "stage.answer": "Ответить",
+      "stage.own_answer": "Свой ответ",
+      "stage.your_answer": "Ваш ответ",
+      "stage.plan_ready": "План готов.",
+      "stage.plan_note": "Агент начнёт менять файлы только после вашего слова.",
+      "stage.mend": "Поправить",
+      "stage.start": "Начать",
+      "stage.plan_what": "Что изменить в плане",
+      "stage.show_steps": "Показать дела",
+      "stage.hide_steps": "Скрыть дела",
+      "stage.step.done": "сделано",
+      "stage.step.now": "сейчас",
+      "stage.step.next": "впереди",
+      "stage.helpers.one": "{n} помощник",
+      "stage.helpers.few": "{n} помощника",
+      "stage.helpers.many": "{n} помощников",
+      "stage.helpers.other": "{n} помощника",
+      "stage.seconds": "{n} с",
+      "stage.minutes": "{m} мин {s} с",
+      "stage.say_work": "Агент работает.",
+      "stage.say_edits": "Правки ждут вашего решения.",
+      "stage.details": "Подробнее",
+      "stage.continue": "Продолжить",
+      "stage.to_edits": "К правкам",
+      "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.try_again": "Сейчас продолжить не вышло. Попробуйте ещё раз.",
+      "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
+      "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
+      "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
+      "stage.halt.other": "Ход прервался.",
+      "stage.halt.no_resume": "Этот ход продолжить нельзя.",
+      "stage.halt.unreadable": "Модель раз за разом возвращала ответ, который не разобрать.",
+      "stage.halt.key": "Провайдер не принял ключ.",
+      "stage.halt.balance": "На счёте у провайдера кончились средства.",
+      "stage.halt.limit": "Провайдер просит подождать: слишком много запросов.",
+      "stage.halt.window": "Разговор больше не помещается в окно модели.",
+      "stage.halt.timeout": "Модель слишком долго не отвечала.",
+      "stage.halt.no_server": "Нет связи с сервером модели.",
+      "stage.changed.one": "Изменён {n} файл",
+      "stage.changed.few": "Изменено {n} файла",
+      "stage.changed.many": "Изменено {n} файлов",
+      "stage.changed.other": "Изменено {n} файла",
+      "stage.files": "Изменённые файлы",
+      "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
+      "stage.keep_edits": "Оставить",
+      "stage.apply_rest": "Применить остальные",
+      "stage.refused": "Не применено, файл изменился на диске: {files}.",
+      "stage.others_wait": "Остальные правки ждут.",
+      "turn.resumed": "Ход продолжается с того места, где остановился.",
+      "turn.broken_off": "Ход прервался",
       "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
@@ -1892,7 +2865,6 @@
       "menu.waiting": "Ждут вас",
       "menu.pinned": "Закреплённые",
       "menu.projects": "Проекты",
-      "menu.found": "Найдено",
       "menu.st_waiting": "ждёт",
       "menu.st_running": "идёт",
       "menu.st_interrupted": "прервался",
@@ -1932,11 +2904,8 @@
       "menu.link_not_copied": "Не удалось скопировать ссылку",
       "menu.link_no_project": "Проекта из ссылки нет в вашем списке",
       "menu.link_no_chat": "Чата из ссылки здесь нет",
-      "menu.search_aria": "Поиск по чатам или вставьте ссылку на чат",
       "menu.search": "Поиск",
       "menu.head_rename": "{name}. Переименовать (F2)",
-      "menu.searching": "Ищу…",
-      "menu.search_failed": "Не во всех чатах удалось поискать по тексту.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "ждут: {n}",
       "menu.held_elsewhere": "в другом окне",
@@ -1954,9 +2923,8 @@
       "account.all_settings": "Все настройки",
       "rail.close_settings": "Закрыть настройки",
       "rail.width": "Ширина меню",
-      "rail.show": "Показать меню (Ctrl + B)",
-      "rail.fold": "Свернуть меню (Ctrl + B)",
-      "rail.search_chats": "Поиск по чатам",
+      "rail.show": "Показать меню",
+      "rail.fold": "Свернуть меню",
       "rail.add_workspace": "Добавить папку проекта",
       "files.title": "Файлы",
       "files.open": "Открыть файл",
@@ -1965,15 +2933,99 @@
       "files.more": "Показаны первые 25 000 файлов",
       "files.next": "Показать ещё",
       "files.partial": "Показаны первые 256 КиБ",
-      "files.binary": "Просмотр доступен только для текстовых файлов",
+      "files.binary": "Это двоичный файл: текста, который можно показать, в нём нет",
       "files.attach": "Прикрепить к чату",
       "files.reload": "Обновить",
       "files.home": "Над чем поработаем?",
       "files.graph": "Посмотреть граф",
       "files.wait": "Загрузка…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Ждут решения",
+      "cg.not_on_disk.one": "{n} файл, на диске этого ещё нет",
+      "cg.not_on_disk.few": "{n} файла, на диске этого ещё нет",
+      "cg.not_on_disk.many": "{n} файлов, на диске этого ещё нет",
+      "cg.not_on_disk.other": "{n} файла, на диске этого ещё нет",
+      "cg.on_disk": "Уже на диске",
+      "cg.files.one": "{n} файл",
+      "cg.files.few": "{n} файла",
+      "cg.files.many": "{n} файлов",
+      "cg.files.other": "{n} файла",
+      "cg.badge.one": "{n} файл ждёт решения",
+      "cg.badge.few": "{n} файла ждут решения",
+      "cg.badge.many": "{n} файлов ждут решения",
+      "cg.badge.other": "{n} файла ждут решения",
+      "cg.said_add.one": "добавлена {n} строка",
+      "cg.said_add.few": "добавлено {n} строки",
+      "cg.said_add.many": "добавлено {n} строк",
+      "cg.said_add.other": "добавлено {n} строки",
+      "cg.said_del.one": "удалена {n} строка",
+      "cg.said_del.few": "удалено {n} строки",
+      "cg.said_del.many": "удалено {n} строк",
+      "cg.said_del.other": "удалено {n} строки",
+      "cg.kind.changed": "изменён",
+      "cg.kind.new": "новый",
+      "cg.kind.deleted": "удалён",
+      "cg.kind.renamed": "переименован",
+      "cg.kind.copied": "скопирован",
+      "cg.kind.type": "сменился тип",
+      "cg.kind.conflict": "конфликт",
+      "cg.kind.folder": "новая папка",
+      "cg.kind.refused": "изменился на диске",
+      "cg.was": "Раньше: {path}",
+      "cg.branch": "Ветка {name}",
+      "cg.no_branch": "Без ветки",
+      "cg.open_all": "Развернуть все",
+      "cg.fold_all": "Свернуть все",
+      "cg.open_file": "Открыть файл целиком",
+      "cg.diff_of": "Изменения в {file}",
+      "cg.fold.one": "{n} строка без изменений",
+      "cg.fold.few": "{n} строки без изменений",
+      "cg.fold.many": "{n} строк без изменений",
+      "cg.fold.other": "{n} строки без изменений",
+      "cg.fold_tail": "Дальше до конца файла без изменений",
+      "cg.more_lines.one": "Показать ещё, осталась {n} строка",
+      "cg.more_lines.few": "Показать ещё, осталось {n} строки",
+      "cg.more_lines.many": "Показать ещё, осталось {n} строк",
+      "cg.more_lines.other": "Показать ещё, осталось {n} строки",
+      "cg.show_lines.one": "Показать {n} строку",
+      "cg.show_lines.few": "Показать {n} строки",
+      "cg.show_lines.many": "Показать {n} строк",
+      "cg.show_lines.other": "Показать {n} строки",
+      "cg.show_diff": "Показать изменения",
+      "cg.more_rows": "Показать ещё, осталось: {n}",
+      "cg.more_files": "Показать ещё, осталось файлов: {n}",
+      "cg.no_newline": "нет перевода строки в конце",
+      "cg.line_ends": "Отличаются только концы строк.",
+      "cg.binary": "Двоичный файл: сравнить по строкам нельзя.",
+      "cg.cut": "Файл длинный: показаны только правки в его начале.",
+      "cg.cut_same": "Файл длинный, а в той его части, которую можно сравнить, правок нет.",
+      "cg.mode": "Права на файл: были {from}, стали {to}.",
+      "cg.mode_only": "Меняются только права на файл.",
+      "cg.empty_file": "Файл пустой.",
+      "cg.emptied": "Файл станет пустым.",
+      "cg.only_name": "Изменилось только имя.",
+      "cg.not_compared": "Сравнить файл с прежним здесь нельзя.",
+      "cg.same_lines": "Git отмечает файл как изменённый, но строки в нём те же.",
+      "cg.fold_gone": "Файл с тех пор изменился. Обновите список, чтобы развернуть эти строки.",
+      "cg.fold_long": "Файл слишком длинный, строки без изменений здесь не развернуть.",
+      "cg.no_git": "Проект не в Git, поэтому записанное на диск здесь не перечислено.",
+      "cg.clean": "На диске всё закоммичено.",
+      "cg.partial": "Файлов слишком много, показаны только первые.",
+      "cg.none": "Изменений нет",
+      "cg.none_more": "Когда агент изменит файлы, они появятся здесь.",
+      "cg.tree": "Дерево файлов",
+      "cg.waits": "ждёт",
+      "cg.waits_said": "правка ждёт решения",
+      "cg.which": "Какой текст показать",
+      "cg.with_edit": "С правкой",
+      "cg.disk": "На диске",
+      "cg.shown_edit": "Показано с правкой, которая ждёт решения",
+      "cg.shown_disk": "Показано то, что на диске, без правки",
+      "cg.shown_disk_only": "Правка этого файла ждёт решения. Показано то, что на диске",
+      "cg.shown_new": "Файла на диске ещё нет: это правка, которая ждёт решения",
+      "cg.unreadable": "Прочитать файл не удалось.",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
-      "rail.no_match": "Ни в одном чате нет «{q}»",
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.close_project": "Закрыть проект",
@@ -2036,7 +3088,6 @@
       "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
-      "web.waiting_for_answer": "{name} ждёт вашего ответа",
       "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
@@ -2067,12 +3118,12 @@
       "web.trust_revoked": "Доверие снято: настройки рабочей области, влияющие на машину, больше не применяются.",
       "web.switch_tabs": "Переключайте чаты вкладками в заголовке окна.",
       "web.use_model_pill": "Смените модель кнопкой модели в composer.",
-      "web.search_usage": "/search текст — искать текст по чатам этого проекта.",
       "web.no_workflows": "В этом проекте нет workflow. Они лежат в .orchestra/workflows.",
       "web.workflows_head": "Workflow:",
       "web.no_description": "(без описания)",
       "web.stages_n": "этапов: {n}",
       "web.running_workflow": "Запускаю workflow «{name}»…",
+      "web.run_goes_on": "«{name}» ещё выполняется. Дождитесь конца или остановите.",
       "web.changes_applied": "Изменения применены.",
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
@@ -2096,65 +3147,294 @@
         "@файл — упомянуть файлы в composer",
       ].join("\n"),
 
+      "map.title": "Карта проекта",
+      "map.at": "Карта проекта: {name}",
+      "map.project": "Проект",
+      "map.root": "Корень проекта",
+      "map.where": "Где вы на карте",
+      "map.up": "На уровень выше",
+      "map.fit": "Показать карту целиком",
+      "map.more": "Ещё {n}",
+      "map.more_in": "Показать остальных, кто это использует, ещё {n}",
+      "map.more_out": "Показать остальное, что здесь используется, ещё {n}",
+      "map.more_inside": "Показать остальное внутри, ещё {n}",
+      "map.more_top": "Показать другие папки верхнего уровня, ещё {n}",
+      "map.in": "Нужно этим: {n}",
+      "map.in_none": "Кому нужно: не найдено",
+      "map.out": "Использует: {n}",
+      "map.out_none": "Что использует: не найдено",
+      "map.both": "нужны друг другу",
+      "map.both_n": "Нужны друг другу: {n}",
+      "map.press": "Нажмите на круг, чтобы войти",
+      "map.hidden": "не видно: папок {folders}, файлов {files} (войдите в папку)",
+      "map.truncated": "Файлов больше, чем перечисляет ядро",
+      "map.stale": "Не удалось обновить, это прошлая карта: {detail}",
+      "map.refreshing": "обновляю",
+      "map.web_part": "связей на рисунке: {n} из {of}, самые сильные",
+      "map.lines_n": "строк: {n}",
+      "map.bytes_n": "байт: {n}",
+      "map.links_n": "нужно этим: {in} · использует: {out}",
+      "map.outside": "нет в индексе кода",
+      "map.indexing": "Читаю код проекта для карты. В первый раз это может занять минуту, карта появится сама.",
+      "map.not_indexed": "Код проекта ещё не проиндексирован. Нажмите «Обновить» вверху, чтобы построить карту.",
+      "map.empty": "В проекте пока нет файлов. Добавьте их или попросите в чате, и карта появится.",
+      "map.unnamed": "без имени",
+      "map.symbol_stale": "Файл изменился после чтения, поэтому текст показать нельзя. Нажмите «Обновить» вверху.",
+      "map.symbol_no_text": "Ядро не прислало этот текст. Откройте файл, чтобы прочитать его.",
+      "map.symbol_part": "Первые строки: {n} из {of}",
+      "map.kind.func": "функция",
+      "map.kind.method": "метод",
+      "map.kind.struct": "структура",
+      "map.kind.interface": "интерфейс",
+      "map.kind.type": "тип",
+      "map.kind.test": "тест",
+      "map.kind.const": "константа",
+      "map.kind.var": "переменная",
+      "map.kind.element": "элемент",
+      "map.kind.style": "стиль",
+      "map.kind.package": "пакет",
+      "map.kind.class": "класс",
+      "map.kind.enum": "перечисление",
+      "map.mark.seen": "просмотрено",
+      "map.mark.read": "читается сейчас",
+      "map.mark.near": "задевает правка",
+      "map.mark.run": "здесь выполняется команда",
+      "map.mark.edit": "изменено",
+      "map.mark.finding": "здесь проблема",
+      // ---- under the map
+      "map.mark.found": "найдено поиском",
+      "mu.tabs": "Что показать об этом месте",
+      "mu.tab.state": "Состояние",
+      "mu.tab.problems": "Проблемы",
+      "mu.tab.objects": "Объекты",
+      "mu.tab.contents": "Содержимое",
+      "mu.tab.code": "Код",
+      "shot.reading": "Читаю снимок",
+      "shot.alt": "Снимок страницы, которую открыл агент",
+      "shot.open": "Открыть снимок",
+      "shot.missing": "Файла этого снимка больше нет",
+      "shot.refused": "Этот снимок не показать: он больше 10 МБ или это не картинка",
+      "shot.failed": "Снимок не прочитался: {detail}",
+      "mu.tab.turn": "Ход",
+      "mt.agent": "Агент",
+      "mt.main": "Главный",
+      "mt.now": "Сейчас",
+      "mt.goes_on": "ход идёт",
+      "mt.do.read": "читает",
+      "mt.do.edit": "правит",
+      "mt.do.create": "создаёт",
+      "mt.do.delete": "удаляет",
+      "mt.do.run": "запускает",
+      "mt.do.search": "ищет",
+      "mt.do.other": "работает:",
+      "mt.thinks": "думает",
+      "mt.asks": "ждёт вашего ответа",
+      "mt.done": "готово",
+      "mt.failed": "не справился",
+      "mt.step_failed": "не вышло",
+      "mt.over": "Ход окончен",
+      "mt.cut": "Ход оборвался",
+      "mt.not_on_map": "нет на карте",
+      "mt.play": "Проиграть ход",
+      "mt.pause": "Пауза",
+      "mt.to_agent": "Показать агента",
+      "mt.to_now": "К тому, что сейчас",
+      "mt.sec": "{n} с",
+      "mt.min": "{m} мин {s} с",
+      "mt.of": "{t} из {all}",
+      "mt.slider": "Момент хода",
+      "mt.look.think": "думает",
+      "mt.look.read": "читает, ищет",
+      "mt.look.run": "запускает команду",
+      "mt.look.edit": "правит",
+      "mt.look.bad": "не вышло",
+      "mt.on_map": "На карте:",
+      "mt.edited": "Правит",
+      "mt.reaches": "Правка задевает папки",
+      "mt.read": "Прочитал",
+      "mt.reading": "Читаю запись хода",
+      "mt.log_failed": "Запись хода не прочиталась: {detail}",
+      "mt.log_failed_seen": "Запись хода не прочиталась ({detail}). Показано то, что видело это окно.",
+      "mt.unrecorded": "Этот чат старше записи ходов, поэтому показать, что в нём делалось, нельзя. Следующий ход здесь появится.",
+      "mt.unrecorded_seen": "Ходы этого чата не записываются. Показано то, что видело это окно.",
+      "mt.empty": "Запись этого чата пуста. Так бывает у копии чата до её первого хода.",
+      "mt.unreadable": "Строк записи, которые не прочитались: {n}. Остальное показано.",
+      "mt.no_places": "Запись старая: в ней не сказано, где работал агент, поэтому на карте ничего не отмечено.",
+      "mt.no_times": "В этой записи нет времени. Шаги стоят по порядку, все одной длины.",
+      "mt.only_said": "В этом ходе агент файлов не трогал.",
+      "mt.broken_off": "Ход оборвался: в записи нет его конца.",
+      "mt.shortened": "Долгие ожидания показаны быстрее, чем были.",
+      "mu.split": "Высота того, что под картой",
+      "mu.find": "Папка, файл, функция",
+      "mu.find_label": "Найти папку, файл или функцию",
+      "mu.finding": "Ищу функции…",
+      "mu.find_failed": "Поискать функции не удалось: {detail}",
+      "mu.found_places": "Папки и файлы",
+      "mu.found_symbols": "Функции и типы",
+      "mu.found_none": "Ничего не нашлось",
+      "mu.first_n": "первые {n}",
+      "mu.checking": "Проверяю",
+      "mu.stale": "После проверки файлы изменились",
+      "mu.decided": "Ваше решение сохранено уже после проверки",
+      "mu.last_at": "Прошлая проверка: {time}",
+      "mu.total": "Общая оценка {n} из 10",
+      "mu.of_ten": "из 10",
+      "mu.no_mark": "нет оценки",
+      "mu.checked": "проверено {n} из {of}",
+      "mu.partial": "проверено частично",
+      "mu.short.without_tests": "без тестов: {n}",
+      "mu.short.without_docs": "без описания: {n}",
+      "mu.clean": "проблем нет",
+      "mu.weakest": "слабее всего {a} и {b}",
+      "mu.weakest_one": "слабее всего {a}",
+      "mu.of_them": ", из них {hints}",
+      "mu.found_n": "Нашлось: {n}",
+      "mu.no_core": "нет связи с ядром",
+      "mu.lines_at": "строки {from}–{to}",
+      "mu.ask.works": "Работает ли",
+      "mu.ask.change": "Легко ли менять",
+      "mu.ask.order": "Порядок вокруг",
+      "mu.ask.other": "Ещё",
+      "mu.cat.build": "Сборка",
+      "mu.cat.tests": "Тесты",
+      "mu.cat.security": "Безопасность",
+      "mu.cat.arch": "Архитектура",
+      "mu.cat.clean": "Чистота кода",
+      "mu.cat.fragile": "Устойчивость",
+      "mu.cat.deps": "Зависимости",
+      "mu.cat.docs": "Описание",
+      "mu.shape.library": "Библиотека",
+      "mu.shape.monolith": "Монолит",
+      "mu.shape.modular_monolith": "Модульный монолит",
+      "mu.shape.several_programs": "Несколько программ в одном проекте",
+      "mu.shape.layered": "разложено по слоям",
+      "mu.why.cycles": "Кругов зависимостей: {n}. Части круга нельзя менять по отдельности.",
+      "mu.why.layer_breaks": "Связей против порядка слоёв: {n}.",
+      "mu.why.hubs": "Мест, через которые проходит почти всё: {n}. Правка в таком месте задевает многих.",
+      "mu.why.heavy": "Слишком сложных функций: {n}. Они длинные, и в них много ветвлений.",
+      "mu.why.clones": "Повторов кода: {n}.",
+      "mu.why.without_tests": "Пакетов без тестов: {n} из {of}.",
+      "mu.why.without_docs": "Пакетов без описания: {n} из {of}. Чтобы понять, зачем они, приходится читать код.",
+      "mu.why.unnamed": "Проверка пока не называет их, поэтому на карте они не отмечены.",
+      "mu.why.nothing": "В том, что проверено, проблем нет.",
+      "mu.raise.arch": "Оценка вырастет, если разорвать круги и вернуть связи к порядку слоёв.",
+      "mu.raise.clean": "Оценка вырастет, если упростить эти функции или разбить их на части.",
+      "mu.raise.tests": "Оценка вырастет, если написать тесты для этих пакетов.",
+      "mu.raise.docs": "Оценка вырастет, если в каждом появится комментарий перед словом package.",
+      "mu.part.arch": "Проверено частично: прочитать удалось не все связи между файлами.",
+      "mu.part.clean": "Проверено частично: повторы кода пока не ищутся.",
+      "mu.part.tests": "Проверено частично: сами тесты не запускались.",
+      "mu.part.docs": "Проверено частично: некоторые файлы не удалось прочитать.",
+      "mu.part.build": "Проверено частично.",
+      "mu.part.security": "Проверено частично.",
+      "mu.part.fragile": "Проверено частично.",
+      "mu.part.deps": "Проверено частично.",
+      "mu.part.other": "Проверено частично.",
+      "mu.why_not.build": "Эта версия не запускает сборку, поэтому сказать о ней нечего.",
+      "mu.why_not.security": "Эта версия не ищет уязвимости и секреты.",
+      "mu.why_not.fragile": "Эта версия не смотрит, как часто чинят файлы.",
+      "mu.why_not.deps": "Эта версия не смотрит на версии библиотек.",
+      "mu.why_not.tests": "Пока это проверяется только в проектах на Go, а здесь его слишком мало.",
+      "mu.why_not.docs": "Пока это проверяется только в проектах на Go, а здесь его слишком мало.",
+      "mu.why_not.arch": "Связей между файлами прочитано слишком мало, чтобы судить.",
+      "mu.why_not.clean": "Здесь нет кода на языках, для которых считается сложность.",
+      "mu.why_not.other": "Это не проверялось.",
+      "mu.show_problems": "Показать проблемы",
+      "mu.size": "Объём",
+      "mu.with_code": ", из них с кодом {n}",
+      "mu.more": "Подробнее",
+      "mu.gone": "Исчезло с прошлого раза",
+      "mu.bytes": "байт",
+      "mu.wired_more": "С чем ещё связан",
+      "mu.outside": "Этого файла нет в индексе кода: проверка проекта на него не смотрит.",
+      "mu.problems_here": "Проблемы здесь",
+      "mu.all_n": "Все: {n}",
+      "mu.all": "Все",
+      "mu.filter": "Какие проблемы показать",
+      "mu.none": "В том, что проверено, проблем здесь не нашлось",
+      "mu.none_unchecked": "Это не проверено",
+      "mu.new": "новое",
+      "mu.other_page": "на другой странице карты",
+      "mu.problem": "проблема",
+      "mu.cancel": "Отмена",
+      "mu.accept_failed": "Не сохранено: {detail}",
+      "mu.cut": "Разорвать {from} → {to} здесь:",
+      "mu.find.cycle": "Круг зависимостей, частей: {n}",
+      "mu.find.layer_break": "Против порядка слоёв",
+      "mu.find.hub": "Через это проходит почти всё · нужно этим: {in}, использует: {out}",
+      "mu.find.heavy": "Сложная функция · {lines}, сложность {n}",
+      "mu.heavy": "сложная",
+      "mu.open_file": "Открыть в «Файлах»",
+      "mu.inside": "Внутри",
+      "mu.inside_n": "{n}, справа число строк",
+      "mu.fold": "Свернуть {name}",
+      "mu.unfold": "Раскрыть {name}",
+      "mu.empty_folder": "Здесь нет файлов",
+      "mu.large": "Файл больше 2 МБ. Такие большие файлы ядро не читает, поэтому текста здесь нет.",
+      "mu.binary": "Это не текстовый файл, читать в нём нечего",
+      "mu.problems.one": "{n} проблема",
+      "mu.problems.few": "{n} проблемы",
+      "mu.problems.many": "{n} проблем",
+      "mu.problems.other": "{n} проблемы",
+      "mu.hints.one": "{n} подсказка",
+      "mu.hints.few": "{n} подсказки",
+      "mu.hints.many": "{n} подсказок",
+      "mu.hints.other": "{n} подсказки",
+      "mu.files.one": "{n} файл",
+      "mu.files.few": "{n} файла",
+      "mu.files.many": "{n} файлов",
+      "mu.files.other": "{n} файла",
+      "mu.lines.one": "{n} строка",
+      "mu.lines.few": "{n} строки",
+      "mu.lines.many": "{n} строк",
+      "mu.lines.other": "{n} строки",
+      "mu.folders.one": "{n} папка с кодом",
+      "mu.folders.few": "{n} папки с кодом",
+      "mu.folders.many": "{n} папок с кодом",
+      "mu.folders.other": "{n} папки с кодом",
+      "mu.links.one": "{n} связь между файлами",
+      "mu.links.few": "{n} связи между файлами",
+      "mu.links.many": "{n} связей между файлами",
+      "mu.links.other": "{n} связи между файлами",
+      "mu.symbols.one": "{n} функция или тип",
+      "mu.symbols.few": "{n} функции и типа",
+      "mu.symbols.many": "{n} функций и типов",
+      "mu.symbols.other": "{n} функции и типа",
+      "mu.programs.one": "{n} программа",
+      "mu.programs.few": "{n} программы",
+      "mu.programs.many": "{n} программ",
+      "mu.programs.other": "{n} программы",
+      "mu.modules.one": "{n} модуль Go",
+      "mu.modules.few": "{n} модуля Go",
+      "mu.modules.many": "{n} модулей Go",
+      "mu.modules.other": "{n} модуля Go",
       "graph.depth_less": "На уровень вложенности меньше",
       "graph.depth_more": "На уровень вложенности больше",
       "graph.files": "Файлы",
       "graph.files_title": "Рисовать файлы, а не только папки",
-      "graph.links": "Связи",
-      "graph.links_title": "Рисовать вызовы между файлами",
-      "graph.fit": "Вместить",
-      "graph.fit_title": "Вместить весь граф в окно",
       "graph.refresh": "Обновить",
       "graph.refresh_title": "Перечитать граф",
-      "graph.levels": "уровней {n}/{max}",
-      "graph.levels_title": "На сколько уровней вложенности расходятся кольца",
-      "graph.files_on_title": "Рисовать только папки, суммируя вызовы между ними",
-      "graph.files_off_title": "Рисовать каждый файл, а не только папки",
-      "graph.links_on_title": "Убрать вызовы между файлами, оставив вложенность",
-      "graph.links_off_title": "Снова рисовать вызовы между файлами",
-      "graph.stats_links": "папок {folders} · файлов {files} · связей {n}",
-      "graph.stats_heaviest":
-        "папок {folders} · файлов {files} · {drawn} самых тяжёлых связей из {total}",
+      "graph.levels": "Уровни {n} из {max}",
+      "graph.levels_title": "Сколько уровней папок показано",
       "graph.reading": "Читаю граф проекта…",
-      "graph.read_failed": "Не удалось прочитать граф: {detail}",
-      "graph.workspace_root": "(корень проекта)",
+      "graph.read_failed": "Не удалось прочитать карту: {detail}. Нажмите «Обновить» вверху, чтобы попробовать ещё раз.",
       "graph.row.file": "файл",
-      "graph.row.workspace": "проект",
       "graph.row.folder": "папка",
-      "graph.row.folded_in": "свёрнуто",
-      "graph.row.links": "связи",
       "graph.row.out_in": "{out} исх. · {in} вх.",
-      "graph.symbols_n": "символов: {n}",
       "graph.files_n": "файлов: {n}",
-      "graph.files_deeper": "файлов глубже: {n}",
-      "graph.check.title": "Состояние проекта",
-      "graph.check.button_title": "Проверить проект: что в нём не так, по критериям",
-      "graph.check.busy": "Проверяю проект…",
       "graph.check.failed": "Проверка не завершилась: {detail}",
       "graph.check.no_graph": "Графа кода ещё нет, проверять нечего. Настройки → Индекс и граф → Перестроить граф.",
       "graph.check.at": "Проверено {time}",
       "graph.check.first": "Это первая проверка: следующие сравниваются с ней.",
       "graph.check.again": "Проверить заново",
-      "graph.check.group.new": "Новое · {n}",
-      "graph.check.group.known": "Известное · {n}",
       "graph.check.group.accepted": "Так и задумано · {n}",
-      "graph.check.group.fixed": "Исчезло · {n}",
       "graph.check.more": "Ещё {n}",
       "graph.check.coverage": "Импорты разобраны",
       "graph.check.unread": "Импорты не читаются для: {langs}",
-      "graph.check.criterion.build": "Сборка и типы",
-      "graph.check.criterion.tests": "Тесты",
-      "graph.check.criterion.arch": "Архитектура",
-      "graph.check.criterion.logic": "Логика",
-      "graph.check.criterion.clones": "Дубли",
-      "graph.check.criterion.security": "Безопасность",
-      "graph.check.criterion.fragile": "Хрупкие места",
       "graph.check.state.good": "хорошо",
       "graph.check.state.problems": "есть проблемы",
       "graph.check.state.hints": "есть подсказки",
       "graph.check.state.unchecked": "не проверено",
-      "graph.check.problems_n": "проблем: {n}",
-      "graph.check.hints_n": "подсказок: {n}",
       "graph.check.new_n": "новых: {n}",
       "graph.check.kind.cycle": "Круг зависимостей, частей: {n} ({name})",
       "graph.check.kind.layer_break": "Против порядка слоёв: {name}",
@@ -2171,17 +3451,11 @@
       "graph.section.indexed": "Что проиндексировано",
       "graph.section.file_types": "Типы файлов",
       "graph.section.most_connected": "Больше всего связей",
-      "graph.section.selection": "Выбор",
-      "graph.section.file": "Файл",
-      "graph.section.folder": "Папка",
       "graph.section.wired_to": "С чем связан",
-      "graph.section.inside": "Что внутри файла",
       "graph.link.styled_by": "стиль",
       "graph.link.styles": "стилизует",
       "graph.link.uses": "трогает",
       "graph.link.used_by": "используется в",
-      "graph.ro.files": "файлы",
-      "graph.ro.folders": "папки",
       "graph.ro.symbols": "символы",
       "graph.ro.functions": "функции",
       "graph.ro.types": "типы",
@@ -2194,14 +3468,9 @@
       "graph.ro.levels_n": "уровней: {n}",
       "graph.ro.missing": " (+{n} не хватает)",
       "graph.ro.type": "тип",
-      "graph.ro.folded_away": "свёрнуто",
       "graph.ro.links_out": "связей наружу",
       "graph.ro.links_in": "связей внутрь",
-      "graph.ro.lines": "строк",
-      "graph.select_hint": "Нажмите на узел, чтобы увидеть, что внутри и с чем он связан.",
       "graph.reading_short": "Читаю…",
-      "graph.no_symbols": "В этом файле нет проиндексированных символов.",
-      "graph.not_indexed": "Этого файла нет в индексе.",
 
       // ---- the settings panel -------------------------------------------
       "set.error": "ошибка",
@@ -2491,12 +3760,12 @@
       "set.mcp.kind_remote": "удалённый",
       "set.mcp.kind_featured": "избранный",
       "set.mcp.remote_only": "только удалённый",
-      "set.mcp.remote_only_title": "Orchestra пока ставит только stdio-серверы MCP",
+      "set.mcp.remote_only_title": "Эта панель пока не добавляет серверы по адресу. Добавьте его в окне Orchestra или в .orchestra.yml.",
       "set.mcp.install": "Установить",
       "set.mcp.install_env": "Установить…",
       "set.mcp.docs": "Документация",
       "set.mcp.remote_not_supported":
-        "Эта запись реестра только удалённая — установки stdio пока нет.",
+        "Этот сервер подключается по адресу, а эта панель пока таких не добавляет. Добавьте его в окне Orchestra или в .orchestra.yml.",
       "set.mcp.fill_env": "Заполните обязательные переменные для {name} и нажмите «Готово».",
       "set.mcp.installing": "Устанавливаю {name}…",
       "set.mcp.none_installed": "Серверов MCP не установлено — добавьте их из каталога",
@@ -2542,7 +3811,6 @@
       "st.page.roles": "Роли",
       "st.page.answers": "Ответы модели",
       "st.page.instructions": "Инструкции",
-      "st.page.mcp": "MCP-серверы",
       "st.page.index": "Индекс",
       "st.page.trust": "Доверие",
       "st.prov.connected": "Подключены",
@@ -2570,7 +3838,6 @@
       "st.tools.session": "Сессия",
       "st.tools.tasks": "Задачи и план",
       "st.tools.other": "Прочее",
-      "st.mcp.catalog": "Каталог",
       "st.mcp.check": "Проверить",
       "st.mcp.env": "Переменные",
       "st.mcp.env_name": "Имя переменной",
@@ -2578,6 +3845,8 @@
       "st.mcp.env_add": "Добавить переменную",
       "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_twice": "{name} указана дважды. Оставьте одну.",
+      "st.mcp.env_hint": "Значения записываются в .orchestra.yml как есть. Для ключа напишите ${NAME}: он будет взят из переменной окружения NAME на этом компьютере.",
+      "st.mcp.env_bare": "Значение {name} попадёт в .orchestra.yml как есть, и его увидит любой, кто откроет файл. Храните ключ в переменной окружения, а здесь напишите ${NAME}.",
       "st.mcp.env_remove": "Убрать",
       "st.index.graph": "Граф кода",
       "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
@@ -2589,6 +3858,213 @@
       "st.trust.grant": "Доверять этой папке",
       "st.trust.revoke": "Отозвать доверие",
       "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
+      "st.page.plugins": "Плагины",
+      "st.plug.search": "Искать плагины",
+      "st.plug.search_skills": "Искать навыки",
+      "st.plug.add": "Добавить",
+      "st.plug.from_list": "Из списка",
+      "st.plug.own": "Свой сервер",
+      "st.plug.own_hint": "Любой MCP-сервер: команда, которая запускает его здесь, или адрес, по которому он отвечает.",
+      "st.plug.own_url": "Вместо команды, если сервер работает в другом месте.",
+      "st.plug.own_missing": "Укажите команду или адрес.",
+      "st.plug.own_save_first": "Сервер по адресу проверяется после сохранения.",
+      "st.plug.own_both": "Укажите переменную с токеном или вход в браузере, но не то и другое.",
+      "st.plug.bearer": "Переменная с токеном",
+      "st.plug.oauth": "Вход в браузере",
+      "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. После сохранения появится команда для входа.",
+      "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а после сохранения появится команда для входа.",
+      "st.plug.renamed": "Под этим именем сохранится второй сервер, а {name} останется как есть.",
+      "st.plug.renamed_far": "Заголовки, заданные для него в .orchestra.yml, не перенесутся.",
+      "st.plug.group.popular": "Популярное",
+      "st.plug.group.dev": "Разработка",
+      "st.plug.group.data": "Базы данных",
+      "st.plug.group.web": "Браузер и сеть",
+      "st.plug.group.docs": "Документы и заметки",
+      "st.plug.group.design": "Дизайн",
+      "st.plug.group.watch": "Наблюдение",
+      "st.plug.no_list": "Не удалось прочитать список плагинов. Перезагрузите окно.",
+      "st.plug.add_named": "Добавить {name}",
+      "st.plug.add_this": "Добавить в проект",
+      "st.plug.adding": "Добавляю…",
+      "st.plug.not_added": "Не добавлено: {detail}",
+      "st.plug.checking": "Проверяю…",
+      "st.plug.works": "Работает",
+      "st.plug.unset": "Не задана переменная",
+      "st.plug.no_tools": "Инструменты появятся после проверки сервера.",
+      "st.plug.works_one": "Работает, 1 инструмент",
+      "st.plug.works_n": "Работает, инструментов: {n}",
+      "st.plug.off": "Выключен",
+      "st.plug.broken": "Не запускается",
+      "st.plug.actions": "Действия: {name}",
+      "st.plug.edit": "Изменить",
+      "st.plug.to_server": "Показать в списке",
+      "st.plug.back": "Все плагины",
+      "st.plug.by": "Издатель: {name}",
+      "st.plug.home": "Сайт: {host}",
+      "st.plug.can": "Что умеет",
+      "st.plug.how": "Как работает",
+      "st.plug.will_run": "Запустится на этом компьютере:",
+      "st.plug.talks_to": "Подключится по адресу:",
+      "st.plug.local_hint": "Работает с вашими правами и запускается при каждом открытии проекта.",
+      "st.plug.remote_hint": "Здесь ничего не запускается. То, что модель передаёт инструментам, уходит на этот адрес.",
+      "st.plug.needs_node": "Нужен Node.js. При первом запуске скачивается пакет.",
+      "st.plug.needs_uv": "Нужен uv. При первом запуске скачивается пакет.",
+      "st.plug.asked": "При любом уровне доступа чата о каждом вызове его инструментов вас спросят. Без вопроса работают те, что сервер отметил как только читающие или что вы сами разрешили.",
+      "st.plug.var": "Переменная, где лежит {name}",
+      "st.plug.var_ph": "ИМЯ_ПЕРЕМЕННОЙ",
+      "st.plug.var_usual": "Взять {name}",
+      "st.plug.var_hint": "Сам ключ остаётся в переменной окружения на этом компьютере, в .orchestra.yml пишется только её имя. Задайте переменную до запуска Orchestra.",
+      "st.plug.var_missing": "Назовите переменную, в которой лежит ключ.",
+      "st.plug.var_key": "Похоже на сам ключ. Укажите имя переменной, в которой он лежит.",
+      "st.plug.var_form": "Это не имя переменной: в нём бывают только латинские буквы, цифры и _, и начинается оно не с цифры.",
+      "st.plug.setting_hint": "Записывается в .orchestra.yml как есть.",
+      "st.plug.setting_missing": "Заполните это поле.",
+      "st.plug.sign_in": "Нужен вход в браузере. После добавления выполните в папке проекта эту команду и нажмите «Проверить»:",
+      "st.plug.name_missing": "Дайте серверу имя.",
+      "st.plug.name_colon": "В имени не может быть двоеточия.",
+      "st.plug.name_taken": "Имя {name} уже занято другим сервером проекта.",
+      "st.plug.taken_hint": "В проекте уже есть другой сервер с именем {name}, он останется как есть.",
+      "st.plug.untrusted": "Эта папка не доверенная: её серверы не запускаются, и добавить новый нельзя.",
+      "st.plug.go_trust": "Открыть «Доверие»",
+      "st.plug.login_name": "Серверу нужен вход, он выполняется командой, а имя «{name}» терминал поймёт неверно. Сохраните сервер под другим именем: буквы, цифры, точки, дефисы и пробелы.",
+      "st.plug.copy": "Копировать",
+      "st.plug.copied": "Скопировано",
+      "st.plug.copy_failed": "Не удалось скопировать",
+      "st.plug.why.missing": "Переменная {name} не задана. Задайте её и перезапустите Orchestra.",
+      "st.plug.why.login": "Сначала войдите: выполните это в папке проекта, затем нажмите «Проверить».",
+      "st.plug.why.node": "Node.js не найден. Установите его с nodejs.org и перезапустите Orchestra.",
+      "st.plug.why.uv": "uv не найден. Установите его с docs.astral.sh/uv и перезапустите Orchestra.",
+      "st.plug.why.program": "Программа {name} не найдена. Установите её или исправьте команду.",
+      "st.plug.why.key": "Ключ не принят. Проверьте значение переменной и права ключа, затем перезапустите Orchestra.",
+      "st.plug.why.refused": "Сервер не впустил Orchestra: ему нужен ключ или вход.",
+      "st.plug.why.network": "Нет ответа из сети. Проверьте подключение и нажмите «Проверить».",
+      "st.plug.why.local": "По адресу {url} никто не отвечает. Запустите программу, которая его обслуживает, и нажмите «Проверить».",
+      "st.plug.why.slow": "Не успел запуститься. При первом запуске пакет мог ещё скачиваться: подождите немного и нажмите «Проверить».",
+      "st.plug.why.silent": "Сервер не ответил вовремя. Нажмите «Проверить», чтобы попробовать снова.",
+      "st.plug.why.other": "Сервер не запустился. Вот что он сообщил:",
+
+      // Один поиск по всему, сочетания и что говорит чат, которого не видно.
+      "sr.everything": "Поиск по всему",
+      "sr.find_file": "Найти файл",
+      "sr.project_state": "Состояние проекта",
+      "sr.side_menu": "Меню слева",
+      "sr.pick_model": "Выбрать модель",
+      "sr.other_theme": "Сменить тему",
+      "sr.found": "Что нашлось",
+      "sr.ask": "Чат, файл, функция или действие",
+      "sr.ask.chats": "Название чата или слова из него",
+      "sr.ask.files": "Имя файла или путь",
+      "sr.ask.funcs": "Часть имени функции",
+      "sr.ask.actions": "Что сделать",
+      "sr.group.chats": "Чаты",
+      "sr.group.files": "Файлы",
+      "sr.group.funcs": "Функции",
+      "sr.group.actions": "Действия",
+      "sr.all_again": "Искать везде",
+      "sr.only_in": "только в «{name}»",
+      "sr.closed_names": "в закрытых проектах — только по названию",
+      "sr.text_busy": "Ищу в тексте чатов…",
+      "sr.text_failed": "Не удалось поискать в тексте чатов: {names}.",
+      "sr.files_busy": "Читаю список файлов…",
+      "sr.files_failed": "Не удалось прочитать список файлов: {reason}",
+      "sr.files_capped": "Поиск идёт только по первым 25 000 файлов.",
+      "sr.no_map": "Карты кода ещё нет. Откройте «Карту», и она построится.",
+      "sr.more": "Ещё",
+      "sr.first": "Показаны первые {n}. Уточните запрос.",
+      "sr.nothing": "Ничего не найдено по «{q}»",
+      "sr.nothing_yet": "Здесь пока пусто",
+      "sr.shown": "В списке: {n}.",
+      "keys.none": "Сочетание не нажато.",
+      "keys.clash": "{keys} уже занято: «{name}». Выберите другое.",
+      "keys.editing": "{keys} нужно для правки текста и перемещения.",
+      "keys.system": "{keys} занято системой.",
+      "keys.browser": "{keys} занято браузером и до страницы не доходит.",
+      "keys.bare": "Добавьте {ctrl} или {alt}: без них клавиша нужна для набора текста.",
+      "nt.permission": "Нужно ваше разрешение",
+      "nt.question": "Есть вопрос к вам",
+      "nt.plan": "План ждёт вашего решения",
+      "nt.edits": "Правки ждут вашего решения",
+      "nt.done": "Ход закончен",
+      "nt.failed": "Ход прервался",
+      "nt.many_ask": "Чаты ждут вас: {n}",
+      "nt.many": "Ход закончен в чатах: {n}",
+      "nt.many_failed": "Ход прервался в чатах: {n}",
+      "nt.close": "Закрыть",
+
+      "sr.question": "Перейти к вопросу",
+      "gen.title": "Общие",
+      "gen.start": "При открытии проекта",
+      "gen.start_hint": "Какой чат показать первым. Чат, открытый по ссылке или выбранный в меню, откроется в любом случае.",
+      "gen.start.new": "Новый чат",
+      "gen.start.last": "Последний чат",
+      "gen.field": "Поле ввода",
+      "gen.send": "Отправка сообщения",
+      "gen.send_hint": "Новая строка — {keys}.",
+      "gen.not_kept": "приложение не смогло записать настройку, действует прежняя.",
+      "gen.refused": "здесь это невозможно.",
+      "ntf.title": "Уведомления",
+      "ntf.when": "Когда сообщать",
+      "ntf.when_hint": "Только о чате, который сейчас не у вас на экране.",
+      "ntf.ask": "Нужен ваш ответ",
+      "ntf.ask_hint": "Разрешение, вопрос, план или готовые правки.",
+      "ntf.done": "Ход закончен",
+      "ntf.done_hint": "Завершился сам или прервался из-за ошибки.",
+      "ntf.out": "Вне окна",
+      "ntf.system": "Уведомления системы",
+      "ntf.system_app": "Когда впереди другое окно.",
+      "ntf.system_browser": "Когда впереди другое окно. Браузер спросит вашего разрешения.",
+      "ntf.none": "Здесь уведомления вне окна показать нельзя.",
+      "ntf.refused": "Браузер запрещает уведомления для этого адреса. Откройте настройки сайта рядом с адресом, разрешите уведомления и включите снова.",
+      "ntf.unanswered": "браузер не получил ответа. Включите ещё раз, и он снова спросит.",
+      "kbd.title": "Сочетания клавиш",
+      "kbd.hint": "Нажмите на сочетание, чтобы его сменить, затем нажмите новые клавиши. Esc оставит прежнее.",
+      "kbd.group.chat": "Чат",
+      "kbd.group.project": "Проект",
+      "kbd.group.window": "Окно",
+      "kbd.send": "Отправить сообщение",
+      "kbd.line": "Новая строка в сообщении",
+      "kbd.in_general": "Изменить в «Общих»",
+      "kbd.press": "Нажмите клавиши",
+      "kbd.unset": "Не задано",
+      "kbd.change": "{name}: {keys}. Изменить",
+      "kbd.clear": "Убрать сочетание: {name}",
+      "kbd.reset": "Вернуть исходное: {name}",
+      "kbd.reset_all": "Вернуть все исходные",
+      "kbd.reset_all_hint": "Сочетания, какими они были до ваших изменений.",
+      "kbd.reset_all_sure": "Убрать ваши сочетания?",
+      "dfl.title": "Доступ по умолчанию",
+      "dfl.level": "Что агент делает без вас в новом чате",
+      "dfl.menu": "Как в меню доступа",
+      "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
+      "dfl.auto": "Почти всё сам",
+      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
+      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
+      "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
+      "dfl.about": "На что это действует",
+      "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
+      "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
+      "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
+      "arc.title": "Архив чатов",
+      "arc.find": "Найти в архиве",
+      "arc.hint": "Убраны из меню, но хранятся в своих проектах.",
+      "arc.none": "В архиве пусто. Чат попадает сюда из своего меню: «В архив».",
+      "arc.reading": "Читаем список чатов…",
+      "arc.failed": "Не удалось прочитать чаты: {reason}",
+      "arc.missing": "папки проекта нет на месте.",
+      "arc.partial": "Прочитаны не все чаты.",
+      "arc.retry": "Повторить",
+      "arc.rest": "Прочитать остальные",
+      "arc.open": "Открыть и прочитать: {title}",
+      "arc.back": "Вернуть",
+      "arc.back_of": "Вернуть в проект: {title}",
+      "arc.opening": "Выполняется…",
+      "arc.returned": "Чат «{title}» снова в проекте «{project}».",
+      "arc.delete_of": "Удалить навсегда: {title}",
+      "arc.sure": "Удалить навсегда? Вернуть будет нельзя.",
+      "arc.sure_working": "Работа в нём остановится, а чат исчезнет навсегда. Удалить?",
+      "arc.deleted": "Чат «{title}» удалён.",
     },
   };
 
@@ -2644,9 +4120,8 @@
       s = fallback && Object.prototype.hasOwnProperty.call(fallback, key) ? fallback[key] : key;
     }
     if (vars) {
-      for (const name of Object.keys(vars)) {
-        s = s.split("{" + name + "}").join(String(vars[name]));
-      }
+      // In one pass: a value that looks like a variable stays what it is.
+      s = s.replace(/\{(\w+)\}/g, (all, name) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : all));
     }
     return s;
   }
@@ -2684,6 +4159,8 @@
     if (!scope || typeof scope.querySelectorAll !== "function") {
       return;
     }
+    // A screen reader takes its voice from it, the browser its hyphens.
+    if (!root && document.documentElement) document.documentElement.lang = uiLang;
     const pairs = [
       ["data-i18n", null],
       ["data-i18n-html", "innerHTML"],
@@ -2815,6 +4292,7 @@
     attach: '<path d="M14.5 6.5l-6.4 6.4a2.6 2.6 0 0 0 3.7 3.7l6.7-6.7a4.3 4.3 0 0 0-6.1-6.1l-6.7 6.7a6 6 0 0 0 8.5 8.5l4.3-4.3"/>',
     send: '<path d="M12 19.5V5"/><path d="M6 11l6-6 6 6"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    pause: '<path d="M9 6v12M15 6v12"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
     sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
@@ -3201,7 +4679,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -3221,7 +4699,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -3229,8 +4707,21 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
+
+  /**
+   * A host that has more to say of the message field than the editor does: a
+   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * (68-app-settings.js). Null in the editor.
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   */
+  let fieldHost = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -3253,22 +4744,13 @@
   let assistantTurn = null;
   /** @type {HTMLElement | null} */
   let assistantTurnInner = null;
-  /** @type {HTMLDetailsElement | null} */
+  /** The group of steps being added to: see the feed in 05a. @type {HTMLElement | null} */
   let toolTraceEl = null;
-  /** @type {HTMLElement | null} */
-  let toolTraceSummary = null;
   /** The "Think" row of the thought being streamed, in the turn's trace. @type {HTMLElement | null} */
   let reasoningDetails = null;
   /** @type {HTMLElement | null} */
   let reasoningBody = null;
   let reasoningStarted = 0;
-  /** @type {{ read: number; search: number; write: number; other: number }} */
-  let turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-  // Wall time of the turn's tool work: first tool start to last tool finish.
-  // Zero means no live tool ran in this turn — restored history included,
-  // which is timed by nobody and must not report a duration.
-  let turnToolFirstStart = 0;
-  let turnToolLastEnd = 0;
   let busy = false;
   let busyStatusText = i18n("turn.working");
   // When the running turn began, for the status line's clock, and the timer
@@ -3329,6 +4811,12 @@
   // A question or the list of edits opening under the log takes its height
   // from it, and covered the lines the question was about.
   if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
 
   function escapeAttr(value) {
     return String(value || "")
@@ -3513,23 +5001,28 @@
   }
 
   function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
+    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
+  }
+
+  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
+  function holdsExec(t) {
+    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
   }
 
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const now = accessFlags();
-    return runningTurns.filter((t) => Object.keys(now).some((flag) => t[flag] === true && !now[flag]));
+    const { allowExec, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
   /** The turn in this chat is one of them, and runs commands without asking. */
   function accessHeldByTurn() {
-    return accessId !== "auto" && heldTurns().some((t) => t.here && t.allowExec);
+    return runningTurns.some((t) => t.here && holdsExec(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = t.allowExec && accessId !== "auto" ? "access.held" : "access.held.browser";
+    const what = holdsExec(t) ? "access.held" : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
@@ -3665,7 +5158,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
+    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 
@@ -3863,12 +5357,16 @@
     });
   }
 
+  const cardSources = new WeakMap();
+
   async function enhanceCodeRefCards(root) {
     if (!root) {
       return;
     }
     const cards = root.querySelectorAll(".code-ref-card:not([data-enhanced])");
     for (const card of cards) {
+      // As it was written, to know it again when the answer is drawn anew.
+      cardSources.set(card, card.outerHTML);
       card.dataset.enhanced = "1";
       bindCodeRefCard(card);
       const path = card.dataset.path || "";
@@ -4181,8 +5679,36 @@
   /** @param {HTMLElement} el @param {string} raw */
   function applyAssistantMarkdown(el, raw) {
     el.classList.add("turn-text", "md-body");
-    el.innerHTML = renderMarkdownToHtml(raw);
+    const next = document.createElement("div");
+    next.innerHTML = renderMarkdownToHtml(raw);
+    morphNodes(el, next);
     void enhanceCodeRefCards(el);
+  }
+
+  /**
+   * Makes what `from` holds read as `to`, keeping the nodes that are already
+   * right: the answer is drawn again with every piece of it that arrives, and a
+   * link or a button being pressed must be the same one when it is let go.
+   */
+  function morphNodes(from, to) {
+    const want = [...to.childNodes];
+    for (let i = 0; i < want.length; i++) {
+      const have = from.childNodes[i];
+      const node = want[i];
+      if (!have) from.appendChild(node);
+      else if (have.tagName !== node.tagName) from.insertBefore(node, have), from.removeChild(have);
+      else if (!node.tagName) {
+        if (have.textContent !== node.textContent) have.data = node.textContent;
+      } else if (have.outerHTML !== node.outerHTML && cardSources.get(have) !== node.outerHTML) {
+        const names = new Set([...have.getAttributeNames(), ...node.getAttributeNames()]);
+        // One whose attributes differ, such as a card drawn further, is new.
+        if ([...names].some((n) => have.getAttribute(n) !== node.getAttribute(n))) {
+          from.insertBefore(node, have);
+          from.removeChild(have);
+        } else morphNodes(have, node);
+      }
+    }
+    while (from.childNodes.length > want.length) from.removeChild(from.childNodes[want.length]);
   }
 
   /** @type {number | null} */
@@ -4241,17 +5767,41 @@
   }
 
   /**
-   * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
-   * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has. One the turn ended without says
-   * "interrupted", under what its command had printed.
+   * How a finished call ended: "ok", "failed", "skipped" (refused, or never
+   * run) or "stopped" (the turn was, under it). The core says so in the
+   * result's text rather than out of band, so this is the only signal a
+   * renderer has.
    */
-  function toolCallOutcome(result) {
+  function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // Before the exit code: what a stopped command had printed may hold one.
+    if (stoppedCall(s) !== null) return "stopped";
+    // A command that ran answers normally whatever it exited with. The key is
+    // looked for unescaped: what the command printed cannot hold it so.
+    if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
+      const code = /(?<!\\)"exit_code"\s*:\s*(-?\d+)/.exec(s);
+      if (code && Number(code[1]) !== 0) return "failed";
+    }
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
-    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
+  }
+
+  /**
+   * What a stopped call had printed by then, or null when the call was not
+   * stopped. "interrupted" is the core's word (wire.ResultInterrupted), under
+   * a command's output in brackets.
+   *
+   * An older core said "error: context canceled" of every stopped call, and a
+   * chat keeps that. The core now says it only of a call that was cancelled
+   * within itself with nobody stopping it, which is a failure: here it reads
+   * as stopped too. That is rare, and the old chats are many.
+   */
+  function stoppedCall(result) {
+    const s = String(result || "").trim();
+    if (s === "interrupted" || /^error: ([^\n]*: )?context canceled$/.test(s)) return "";
+    const mark = "\n[interrupted]";
+    return s.endsWith(mark) ? s.slice(0, -mark.length) : null;
   }
 
   /**
@@ -4356,6 +5906,30 @@
     }
   }
 
+  /**
+   * The head of an edit's card: built for a file once, then only its numbers
+   * change, so the name is the same button however often the card is drawn.
+   * @param {string} counts markup for what stands after the name
+   */
+  function drawDiffHead(block, head, filePath, counts) {
+    if (head.dataset.path !== filePath) {
+      head.dataset.path = filePath;
+      delete head.dataset.counts;
+      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + `<span class="diff-head-counts"></span>`;
+      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const d = blockDiff(block);
+        openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
+      });
+    }
+    const slot = head.querySelector(".diff-head-counts");
+    if (slot && head.dataset.counts !== counts) {
+      head.dataset.counts = counts;
+      slot.innerHTML = counts;
+    }
+  }
+
   function attachToolDiffShell(block, filePath) {
     if (!block || !filePath) return;
     if (block.querySelector(".tool-diff-body.diff-preview-card")) return;
@@ -4366,21 +5940,12 @@
     diffWrap.className = "tool-body tool-diff-body diff-preview-card";
     const head = document.createElement("div");
     head.className = "diff-preview-head";
-    head.innerHTML =
-      diffExtBadgeHtml(filePath) +
-      diffNameHtml(filePath) +
-      `<span class="tool-diff-pending">…</span>`;
+    drawDiffHead(block, head, filePath, `<span class="tool-diff-pending">…</span>`);
     const lines = document.createElement("div");
     lines.className = "diff-preview-body tool-diff-pending-body";
     lines.textContent = i18n("diff.loading");
     diffWrap.appendChild(head);
     diffWrap.appendChild(lines);
-    head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const d = blockDiff(block);
-      openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
-    });
     if (body) {
       body.replaceWith(diffWrap);
     } else {
@@ -4483,11 +6048,11 @@
    * never join them: the turn has read text someone else wrote, and the core
    * asks because the command may be that text's idea and not the person's. Nor
    * may "risk": it is what the turn's access level leaves to the person.
-   * @param {any} request
+   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
    */
-  function autoApprovesPermission(request) {
+  function autoApprovesPermission(request, level = accessId) {
     const kind = request && request.kind;
-    return accessId === "auto" && (!kind || kind === "exec");
+    return level === "auto" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
@@ -4512,27 +6077,41 @@
   // a new 200-line file was a wall of green between two sentences.
   const DIFF_FOLD_ROWS = 6;
 
+  const diffFolds = new WeakMap();
+
   function applyDiffFold(block, card, lines, stats) {
-    card.querySelector(".diff-fold-btn")?.remove();
+    let btn = card.querySelector(".diff-fold-btn");
     const rows = lines.querySelectorAll(".diff-u-row").length;
     const total = Math.max(rows, (stats?.add || 0) + (stats?.del || 0));
     // Folding away one or two lines costs a click and saves nothing.
     const foldable = rows > DIFF_FOLD_ROWS + 2;
     const open = block.dataset.diffOpen === "1";
     card.classList.toggle("folded", foldable && !open);
-    if (!foldable) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "diff-fold-btn";
+    if (!foldable) {
+      btn?.remove();
+      return;
+    }
+    // The same button however often the card is drawn: it may be pressed
+    // while the edit is still coming in.
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "diff-fold-btn";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const stood = card.getBoundingClientRect().top;
+        block.dataset.diffOpen = block.dataset.diffOpen === "1" ? "0" : "1";
+        const now = diffFolds.get(btn);
+        applyDiffFold(block, card, now.lines, now.stats);
+        feedStay(card, stood);
+      });
+    }
+    // What the card holds now, not what it held when the button was made.
+    diffFolds.set(btn, { lines, stats });
     btn.textContent = open ? i18n("diff.fold") : i18n("diff.unfold", { n: total - DIFF_FOLD_ROWS });
     btn.setAttribute("aria-expanded", String(open));
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      block.dataset.diffOpen = open ? "0" : "1";
-      applyDiffFold(block, card, lines, stats);
-    });
-    card.appendChild(btn);
+    if (btn.parentNode !== card) card.appendChild(btn);
     if (!lines.dataset.foldBound) {
       lines.dataset.foldBound = "1";
       lines.addEventListener("click", () => {
@@ -4552,6 +6131,7 @@
   }
 
   async function renderPendingReviewList() {
+    if (stageView) return stageView.draw();
     if (!pendingReviewListEl) return;
     bindPendingReviewListEvents();
     pendingReviewListEl.innerHTML = "";
@@ -4680,35 +6260,153 @@
     });
   }
 
-  /** Myers-style line alignment for side-by-side diff panes. */
+  /** How many pairs of lines one difference may compare: its time and its memory. */
+  const DIFF_CELLS = 4e6;
+
+  /**
+   * Line alignment of the two sides of a difference. What the sides begin and
+   * end with alike is set aside; the rest is compared line by line while that
+   * is affordable. Over the bound it is cut at the lines that stand once on
+   * both sides, and what is left between two such lines is shown as replaced.
+   */
   function alignDiffLines(before, after) {
-    const [a, b] = diffSides(before, after);
-    const n = a.length;
-    const m = b.length;
-    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
+    const [olds, news] = diffSides(before, after);
+    // Numbers in place of the lines: they are compared millions of times.
+    const numbers = new Map();
+    const [a, b] = [olds, news].map((lines) => lines.map((line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1)));
     const rows = [];
-    let i = 0;
-    let j = 0;
-    while (i < n || j < m) {
-      if (i < n && j < m && a[i] === b[j]) {
-        rows.push({ type: "same", left: a[i], right: b[j], leftNum: i + 1, rightNum: j + 1 });
-        i++;
-        j++;
-      } else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])) {
-        // On a tie the old line goes first: a replaced line reads − then +.
-        rows.push({ type: "del", left: a[i], leftNum: i + 1 });
-        i++;
-      } else if (j < m) {
-        rows.push({ type: "add", right: b[j], rightNum: j + 1 });
-        j++;
+    const same = (i, j) => rows.push({ type: "same", left: olds[i], right: news[j], leftNum: i + 1, rightNum: j + 1 });
+    const del = (i) => rows.push({ type: "del", left: olds[i], leftNum: i + 1 });
+    const add = (j) => rows.push({ type: "add", right: news[j], rightNum: j + 1 });
+    let cells = DIFF_CELLS;
+
+    function compare(i, n, j, m) {
+      const width = m - j + 1;
+      const best = new Uint32Array((n - i + 1) * width);
+      for (let x = n - i - 1; x >= 0; x--) {
+        for (let y = m - j - 1; y >= 0; y--) {
+          const at = x * width + y;
+          const down = best[at + width];
+          const right = best[at + 1];
+          best[at] = a[i + x] === b[j + y] ? best[at + width + 1] + 1 : down > right ? down : right;
+        }
+      }
+      let at = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          same(i++, j++);
+          at += width + 1;
+        } else if (i < n && (j >= m || best[at + width] >= best[at + 1])) {
+          // On a tie the old line goes first: a replaced line reads − then +.
+          del(i++);
+          at += width;
+        } else {
+          add(j++);
+          at++;
+        }
       }
     }
+
+    function range(i, n, j, m, depth) {
+      while (i < n && j < m && a[i] === b[j]) same(i++, j++);
+      let tail = 0;
+      while (i < n - tail && j < m - tail && a[n - tail - 1] === b[m - tail - 1]) tail++;
+      const [end, stop] = [n - tail, m - tail];
+      const size = (end - i) * (stop - j);
+      if (size <= cells) {
+        cells -= size;
+        compare(i, end, j, stop);
+      } else {
+        for (const [x, y] of depth < 8 ? sharedLines(a, i, end, b, j, stop) : []) {
+          range(i, x, j, y, depth + 1);
+          same(x, y);
+          [i, j] = [x + 1, y + 1];
+        }
+        while (i < end) del(i++);
+        while (j < stop) add(j++);
+      }
+      for (let k = 0; k < tail; k++) same(end + k, stop + k);
+    }
+
+    range(0, a.length, 0, b.length, 0);
     return rows;
+  }
+
+  /**
+   * The lines that stand exactly once in both ranges, as many of them as keep
+   * their order. @returns {[number, number][]} their places
+   */
+  function sharedLines(a, i, n, b, j, m) {
+    const seen = new Map();
+    for (let x = i; x < n; x++) seen.set(a[x], { x, y: -1, once: !seen.has(a[x]) });
+    for (let y = j; y < m; y++) {
+      const s = seen.get(b[y]);
+      if (!s) continue;
+      if (s.y >= 0) s.once = false;
+      s.y = y;
+    }
+    // The longest run of them that goes down on both sides.
+    const tops = [];
+    for (const s of seen.values()) {
+      if (!s.once || s.y < 0) continue;
+      let low = 0;
+      let high = tops.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (tops[mid].y < s.y) low = mid + 1;
+        else high = mid;
+      }
+      s.before = tops[low - 1];
+      tops[low] = s;
+    }
+    const out = [];
+    for (let s = tops[tops.length - 1]; s; s = s.before) out.push([s.x, s.y]);
+    return /** @type {[number, number][]} */ (out.reverse());
+  }
+
+  /** Longer lines are not compared by words. */
+  const WORD_LINE = 400;
+
+  /**
+   * What differs inside a line that was replaced: the places in the old line
+   * and in the new one. Null when the lines are too long to compare, or have
+   * too little in common for the marks to say anything.
+   * @returns {{left: [number, number][], right: [number, number][]} | null}
+   */
+  function diffWords(left, right) {
+    if (left.length > WORD_LINE || right.length > WORD_LINE) return null;
+    const cut = (s) => s.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) || [];
+    const [a, b] = [cut(left), cut(right)];
+    const width = b.length + 1;
+    const best = new Uint16Array((a.length + 1) * width);
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        const at = i * width + j;
+        best[at] = a[i] === b[j] ? best[at + width + 1] + 1 : Math.max(best[at + width], best[at + 1]);
+      }
+    }
+    const out = { left: [], right: [] };
+    const mark = (list, from, word) => {
+      const last = list[list.length - 1];
+      if (last && last[1] === from) last[1] += word.length;
+      else list.push([from, from + word.length]);
+    };
+    let [i, j, l, r, shared] = [0, 0, 0, 0, 0];
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        shared += a[i].trim().length;
+        l += a[i++].length;
+        r += b[j++].length;
+      } else if (i < a.length && (j >= b.length || best[(i + 1) * width + j] >= best[i * width + j + 1])) {
+        mark(out.left, l, a[i]);
+        l += a[i++].length;
+      } else {
+        mark(out.right, r, b[j]);
+        r += b[j++].length;
+      }
+    }
+    const weight = (s) => s.replace(/\s+/g, "").length;
+    return shared * 3 >= Math.max(weight(left), weight(right)) ? out : null;
   }
 
   async function renderDiffPanes(before, after, lang) {
@@ -4810,13 +6508,17 @@
     Object.assign(prev, fields);
     subagentByTask.set(taskId, prev);
     let idx = subagents.findIndex((s) => s.taskId === taskId);
-    if (idx < 0 && prev.parentToolCallId) {
+    if (idx < 0 && prev.parentToolCallId && !prev.parentTaskId) {
       // Upgrade the generic tool-call row (created on task/task_spawn start)
-      // in place instead of appending a duplicate.
+      // in place instead of appending a duplicate. Only the turn's own calls
+      // have such rows: a Lead's call may have the same id.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
+      // One that has not started is known by what its call asked for.
+      const call = subagents[idx];
+      if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
-      id: prev.parentToolCallId || taskId,
+      id: (!prev.parentTaskId && prev.parentToolCallId) || taskId,
       taskId,
       type: prev.type,
       label: prev.label,
@@ -4836,18 +6538,24 @@
       lessonPromote: prev.lessonPromote,
       playbookPromote: prev.playbookPromote,
       parentToolCallId: prev.parentToolCallId,
+      turn: prev.turn,
       toolsEl: prev.toolsEl,
       toolCount: prev.toolCount,
     };
     if (idx >= 0) subagents[idx] = row;
     else subagents.push(row);
+    feedHelper(row);
+    // Those that wait for it name it, and they may have been heard of first.
+    for (const n of subagentByTask.values()) {
+      if (n.status === "waiting" && n.waitingFor?.includes(taskId)) feedHelper(n);
+    }
     renderSubagents();
   }
 
   function ensureSubagentToolsHost(taskId, parentToolCallId) {
     const node = subagentByTask.get(taskId);
     if (!node || node.toolsEl) return node?.toolsEl;
-    const parentBlock = parentToolCallId ? toolBlocks.get(parentToolCallId) : null;
+    const parentBlock = parentToolCallId ? feedCallBlock(node) : null;
     if (parentBlock) {
       let host = parentBlock.querySelector(".subagent-tools");
       if (!host) {
@@ -4860,6 +6568,15 @@
       return host;
     }
     if (!messagesEl) return undefined;
+    const above = node.parentTaskId ? feedLine(taskId) : null;
+    if (above) {
+      const host = document.createElement("div");
+      host.className = "subagent-tools";
+      host.dataset.taskId = taskId;
+      above.appendChild(host);
+      node.toolsEl = host;
+      return host;
+    }
     const panel = document.createElement("div");
     panel.className = "subagent-panel";
     panel.dataset.taskId = taskId;
@@ -4881,23 +6598,34 @@
     return host;
   }
 
+  /**
+   * Where a subagent stands: the call and the subagent that started it, the
+   * turn, its role. Only what the event says: a later one may say less.
+   */
+  function subagentPlace(msg) {
+    const turn = msg.turnId || subagentByTask.get(msg.taskId)?.turn || (msg.quiet ? "" : feedTurn);
+    const place = { parentToolCallId: msg.parentToolCallId, turn, parentTaskId: msg.parentTaskId, depth: msg.depth, type: msg.subagentType };
+    return Object.fromEntries(Object.entries(place).filter(([, v]) => v));
+  }
+
+  /** What a subagent was asked for, whole and in a few words. */
+  function subagentAsked(msg) {
+    const goal = humanizeTaskLabel(msg.content || "");
+    return { goal, label: goal.length > 48 ? goal.slice(0, 45) + "…" : goal || msg.taskId };
+  }
+
   function handleChildLifecycle(msg) {
     const taskId = msg.taskId || "";
     if (!taskId) return;
     if (msg.phase === "started") {
-      const label = humanizeTaskLabel(msg.content || "");
       upsertSubagentTask(taskId, {
-        parentToolCallId: msg.parentToolCallId,
-        parentTaskId: msg.parentTaskId || "",
-        depth: Number(msg.depth) || 0,
-        type: msg.subagentType || "agent",
+        ...subagentPlace(msg),
+        ...subagentAsked(msg),
         tier: msg.tier || "",
         model: msg.model || "",
         agent: msg.agent || "",
         waitingFor: [],
         waitReason: "",
-        label: label.length > 48 ? label.slice(0, 45) + "…" : label || taskId,
-        goal: label,
         startedAt: msg.at || Date.now(),
         endedAt: 0,
         status: "running",
@@ -4906,21 +6634,28 @@
       // A chat rebuilt from its log already has its blocks; no panel of its own.
       if (!msg.quiet) ensureSubagentToolsHost(taskId, msg.parentToolCallId);
     } else if (msg.phase === "queued") {
-      // Held back until the tasks whose files it overlaps are through.
-      const patch = {
+      // Held back: by a task it builds on or whose files it overlaps, or for
+      // want of a slot.
+      upsertSubagentTask(taskId, {
+        ...subagentPlace(msg),
+        ...(msg.content ? subagentAsked(msg) : {}),
+        ...(msg.agent ? { agent: msg.agent } : {}),
         status: "waiting",
         waitingFor: Array.isArray(msg.waitingFor) ? msg.waitingFor.map(String) : [],
         waitReason: String(msg.reason || ""),
-      };
-      if (msg.parentToolCallId) patch.parentToolCallId = msg.parentToolCallId;
-      upsertSubagentTask(taskId, patch);
+      });
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
       // ended well did not: "timeout", "cancelled" and whatever comes later.
-      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
-      const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
+      // The person's stop is neither, and its reason is known: only the text
+      // tells it, since an older core called it a timeout.
+      const ended = msg.status === "done" || msg.status === "incomplete";
+      // Under the reason stands what the subagent had done by then.
+      const halted = !ended && /^([^\n]*: )?context canceled(\n|$)/.test(String(msg.error || ""));
+      const st = halted ? "stopped" : ended ? msg.status : "error";
+      const patch = { ...subagentPlace(msg), status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
-      if (st !== "done") {
+      if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
@@ -4943,13 +6678,9 @@
     assistantBubble = null;
     streamRawText = "";
     toolTraceEl = null;
-    toolTraceSummary = null;
     reasoningDetails = null;
     reasoningBody = null;
     reasoningStarted = 0;
-    turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-    turnToolFirstStart = 0;
-    turnToolLastEnd = 0;
     stepTexts = [];
     turnNotices = new Set();
   }
@@ -4962,36 +6693,22 @@
    */
   function besideRunningTurn(draw) {
     flushAssistantMarkdown();
-    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary];
+    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl];
     const thought = [reasoningDetails, reasoningBody, reasoningStarted];
-    const calls = [turnToolCount, turnToolFirstStart, turnToolLastEnd];
     const said = [stepTexts, turnNotices];
+    const name = feedTurn;
     const blocks = [...toolBlocks];
     const args = [...toolArgs];
     const lead = { ...saLead };
     resetTurnState();
     draw();
-    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary] = turn;
+    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl] = turn;
     [reasoningDetails, reasoningBody, reasoningStarted] = thought;
-    [turnToolCount, turnToolFirstStart, turnToolLastEnd] = calls;
     [stepTexts, turnNotices] = said;
     blocks.forEach(([id, block]) => toolBlocks.set(id, block));
     args.forEach(([id, raw]) => toolArgs.set(id, raw));
     Object.assign(saLead, lead);
-  }
-
-  // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
-  // shows this in its footer (ui/tui/view/tool_group.go); without it the
-  // webview could say a turn ran nine tools but never how long that cost.
-  function noteTurnToolStart() {
-    if (!turnToolFirstStart) {
-      turnToolFirstStart = Date.now();
-    }
-  }
-
-  function noteTurnToolEnd() {
-    turnToolLastEnd = Date.now();
-    updateToolTraceSummary();
+    feedTurn = name;
   }
 
   /** @returns {HTMLElement | null} */
@@ -5041,7 +6758,12 @@
     commitPreToolText();
     finalizeReasoningSummary();
     if (invalid) {
-      for (const el of stepTexts) el.remove();
+      for (const el of stepTexts) {
+        const inner = el.parentElement;
+        el.remove();
+        // A part of the answer that a notice ended goes with its last words.
+        if (inner !== assistantTurnInner && inner?.classList.contains("turn-inner") && !inner.firstElementChild) inner.parentElement?.remove();
+      }
     }
     stepTexts = [];
   }
@@ -5054,6 +6776,15 @@
     resetTurnState();
   }
 
+  /** A line about the turn is due under what stands now; the same answer goes on below it. */
+  function endAnswerPart() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
+    assistantTurn = assistantTurnInner = toolTraceEl = null;
+  }
+
   // Housekeeping the core tells of in words of its own: news, not a failure.
   // The rest of a turn's notices are what went wrong, in the core's words.
   const NOTICE_LINES = [
@@ -5062,7 +6793,14 @@
     ["контекст переполнен", "notice.compaction"],
     ["MAX_STEPS", "notice.max_steps"],
     ["the turn was stopped", "turn.stopped"],
+    ["the turn was resumed", "turn.resumed"],
   ];
+
+  /** The core's housekeeping line in the reader's words; any other text as it is. @param {string} text */
+  function noticeWords(text) {
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    return known ? i18n(known[1], { detail: text }) : text;
+  }
 
   /**
    * One line about the turn itself, where it happened: live from the event,
@@ -5078,19 +6816,79 @@
     }
     turnNotices.add(text);
     // It happened after what stands above it, and the answer goes on below.
-    commitPreToolText();
-    finalizeReasoningSummary();
+    endAnswerPart();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    if (stageView && kind === "error" && !known) return drawBrokenOff(text);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
   }
 
+  /**
+   * The turn broke off. Why is said over the message field (stageView), so here
+   * one quiet line marks the place; it opens to the core's own words, which a
+   * chat opened later has nowhere else.
+   * @param {string} text
+   */
+  function drawBrokenOff(text) {
+    const el = appendMsg("system", "");
+    if (!el) return;
+    const more = document.createElement("details");
+    more.className = "broken-off";
+    const line = document.createElement("summary");
+    line.textContent = i18n("turn.broken_off");
+    const why = document.createElement("p");
+    why.textContent = text;
+    more.append(line, why);
+    el.appendChild(more);
+  }
+
   /** @param {string} id */
   function modeName(id) {
     return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
+  }
+
+  /* ---- the feed: what the agent did, in a few lines of words ----------------
+   * The calls and thoughts between two pieces of the answer are one group. A
+   * group is a line that says what was done, over its rows; folded, it keeps
+   * only the rows that still say something of their own: one that runs or
+   * waits, one that did not work, one the person opened, one whose helper is
+   * at work, and, while the turn goes on, the last one.
+   */
+
+  /** What the person folded or unfolded, by the call it was: it outlives the page's redraws. */
+  const feedChoices = new Map();
+  /** What each group has counted so far. */
+  const feedStats = new WeakMap();
+  /** True while a saved answer is drawn: nobody is reading what is not there yet. */
+  let feedRestoring = false;
+  /** Rows due to fold that the pointer or the focus is still on. */
+  const feedLater = new Set();
+  let feedPressed = null;
+  let feedIds = 0;
+  /**
+   * The turn being drawn, as the core names it; "~n" until it has, or for one
+   * an older core never named. Ids of calls begin again in another turn.
+   */
+  let feedTurn = "";
+  let feedTurns = 0;
+  /** The rows of each call, by its turn and id: one id may come twice. */
+  const feedRows = new Map();
+
+  function feedNewTurn(name) {
+    feedTurn = name || "~" + ++feedTurns;
+  }
+
+  /** A row takes its name: the turn, the call's id, which of that id it is. */
+  function feedMark(row, id) {
+    row.dataset.turn = feedTurn;
+    const at = JSON.stringify([feedTurn, id]);
+    const list = feedRows.get(at) || [];
+    row.dataset.nth = String(list.length);
+    list.push(row);
+    feedRows.set(at, list);
   }
 
   /** @returns {HTMLElement | null} */
@@ -5099,57 +6897,316 @@
     if (!inner) {
       return null;
     }
+    // Words said since the group's last step: what comes now is told after them.
+    if (toolTraceEl && inner.lastElementChild !== toolTraceEl) {
+      settleToolTrace();
+      toolTraceEl = null;
+    }
     if (!toolTraceEl) {
-      toolTraceEl = document.createElement("details");
-      toolTraceEl.className = "tool-trace trace-details";
-      toolTraceSummary = document.createElement("summary");
-      toolTraceSummary.className = "trace-summary";
-      toolTraceSummary.textContent = i18n("turn.running_tools");
+      const group = document.createElement("div");
+      group.className = "tool-trace";
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "trace-summary st-head";
+      head.setAttribute("aria-expanded", "false");
+      head.hidden = true;
+      const words = document.createElement("span");
+      words.className = "st-words";
+      const chev = document.createElement("span");
+      chev.className = "st-chev";
+      chev.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
+      head.appendChild(words);
+      head.appendChild(chev);
       const list = document.createElement("div");
       list.className = "tool-trace-list";
-      toolTraceEl.appendChild(toolTraceSummary);
-      toolTraceEl.appendChild(list);
-      inner.appendChild(toolTraceEl);
-      // Open while the turn works: the rows are what the person watches.
-      toolTraceEl.open = true;
+      list.id = "st-list-" + ++feedIds;
+      head.setAttribute("aria-controls", list.id);
+      head.addEventListener("click", () => feedToggle(group));
+      group.appendChild(head);
+      group.appendChild(list);
+      feedStats.set(group, {
+        live: true,
+        last: null,
+        choice: undefined,
+        read: new Set(),
+        changed: new Set(),
+        deleted: new Set(),
+        run: 0,
+        search: 0,
+        helpers: 0,
+        other: 0,
+        failed: 0,
+        skipped: 0,
+        stopped: 0,
+        thoughts: 0,
+      });
+      inner.appendChild(group);
+      toolTraceEl = group;
     }
     return toolTraceEl.querySelector(".tool-trace-list");
   }
 
-  function bumpToolTraceCount(name) {
-    const kind = toolKind(name);
-    if (kind === "read" || kind === "list") {
-      turnToolCount.read++;
-    } else if (kind === "search" || kind === "glob") {
-      turnToolCount.search++;
-    } else if (kind === "write") {
-      turnToolCount.write++;
-    } else {
-      turnToolCount.other++;
-    }
-    updateToolTraceSummary();
-  }
-
-  // A finished group stays open when it is short enough to read at a glance;
-  // a long one folds to its "N tool calls" line. Thoughts do not count.
-  const TRACE_OPEN_MAX_CALLS = 12;
-
+  /** The group is over: nothing is its last step any more. */
   function settleToolTrace() {
-    if (!toolTraceEl) return;
-    const calls = toolTraceEl.querySelectorAll(".tool-trace-list > .tool-block:not(.think-row)").length;
-    toolTraceEl.open = calls <= TRACE_OPEN_MAX_CALLS;
+    const s = toolTraceEl && feedStats.get(toolTraceEl);
+    if (!s) return;
+    s.live = false;
+    if (s.last) feedKeep(s.last);
+    feedSay(toolTraceEl);
   }
 
-  function updateToolTraceSummary() {
-    if (!toolTraceSummary) {
+  /** A row has joined its group. @param {HTMLElement} row */
+  function feedAdd(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    // A group takes its name from its first row, and with it the person's choice.
+    if (group.querySelector(".tool-trace-list")?.firstElementChild === row) {
+      const chosen = feedChoices.get("group|" + feedKey(row));
+      if (chosen !== undefined) feedShow(group, chosen);
+    }
+    const before = s.last;
+    s.last = row;
+    feedKeep(row);
+    if (before) feedKeep(before);
+  }
+
+  /** Whether the person is on a row: folding it now would take it from under them. */
+  function feedHeld(row) {
+    return (feedPressed && row.contains(feedPressed)) || (document.activeElement && row.contains(document.activeElement));
+  }
+
+  /** Whether a row stays in sight when its group is folded. @param {HTMLElement} row */
+  function feedKeep(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    const keep =
+      row.classList.contains("running") ||
+      row.classList.contains("tool-failed") ||
+      row.classList.contains("tool-skipped") ||
+      row.dataset.opened === "1" ||
+      isAskTool(row.dataset.tool) ||
+      (s.live && s.last === row) ||
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
+    // What is in sight stays while the reader is up the log, or on it.
+    if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
+      feedLater.add(row);
       return;
     }
-    // "8 tool calls": the count is the one thing the folded group has to say;
-    // the per-kind breakdown ("Explored 3 reads, 2 searches, 1 tool") is
-    // what the rows below already show. A group of thoughts and no tools is
-    // named by the thinking.
-    const n = turnToolCount.read + turnToolCount.search + turnToolCount.write + turnToolCount.other;
-    toolTraceSummary.textContent = n ? i18nCount("trace.calls", n) : i18n("reason.brief");
+    feedLater.delete(row);
+    row.classList.toggle("st-keep", keep);
+  }
+
+  function feedRelease() {
+    for (const row of [...feedLater]) feedKeep(row);
+  }
+  document.addEventListener("pointerdown", (e) => {
+    feedPressed = /** @type {any} */ (e.target);
+  }, true);
+  // After the click the release makes, so it lands on what was pressed.
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(() => {
+      feedPressed = null;
+      feedRelease();
+    }, 0), true);
+  }
+  messagesEl?.addEventListener("focusout", () => setTimeout(feedRelease, 0));
+
+  /**
+   * The call a row stands for, the same when the chat is drawn again: its chat,
+   * its turn, its id (a thought has none) and which of that id it is.
+   */
+  function feedKey(row) {
+    return JSON.stringify([activeSessionId, row.dataset.turn || "", row.dataset.toolId || " think", row.dataset.nth || "0"]);
+  }
+
+  function feedShow(group, open) {
+    group.classList.toggle("st-open", open);
+    group.querySelector(".st-head")?.setAttribute("aria-expanded", String(open));
+  }
+
+  /** @param {HTMLElement} group */
+  function feedToggle(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    if (!s || !head) return;
+    const stood = head.getBoundingClientRect().top;
+    s.choice = !group.classList.contains("st-open");
+    feedShow(group, s.choice);
+    // Folding by hand folds what was waiting to.
+    if (!s.choice) {
+      for (const row of [...feedLater]) {
+        if (row.closest(".tool-trace") !== group) continue;
+        feedLater.delete(row);
+        row.classList.remove("st-keep");
+      }
+    }
+    const first = group.querySelector(".tool-trace-list")?.firstElementChild;
+    if (first) feedChoices.set("group|" + feedKey(first), s.choice);
+    feedStay(head, stood);
+  }
+
+  /** The line pressed stays where it was, and its reader is not thrown to the end. */
+  function feedStay(el, stood) {
+    if (!messagesEl) return;
+    feedResume = false;
+    messagesEl.scrollTop += el.getBoundingClientRect().top - stood;
+    logFollows = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 2;
+    feedLatest();
+  }
+
+  /** A row's own body was opened or shut by the person. @param {HTMLElement} row */
+  function feedRowChoice(row, open) {
+    row.dataset.opened = open ? "1" : "0";
+    feedChoices.set("row|" + feedKey(row), open);
+    feedKeep(row);
+  }
+
+  /** Paths of one file written two ways are one file. */
+  function feedAddPath(set, path) {
+    const clean = String(path).replace(/\\/g, "/").replace(/\/\.\//g, "/").replace(/^(\.\/)+/, "");
+    if (set.has(clean)) return;
+    if (/^([a-z]:)?\//i.test(clean) || set.hasFull) {
+      for (const other of set) if (samePath(other, clean)) return;
+      set.hasFull = true;
+    }
+    set.add(clean);
+  }
+
+  /** A call has ended: what it did is added to its group's words. @param {HTMLElement} row */
+  function feedCount(row, name, argsRaw, target, content) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s || row.dataset.counted) return;
+    row.dataset.counted = "1";
+    const outcome = toolCallOutcome(content, name);
+    if (outcome !== "ok") s[outcome]++;
+    else {
+      const step = stepOf(name, argsRaw, target);
+      if (step.kind === "read" || step.kind === "changed" || step.kind === "deleted") {
+        feedAddPath(s[step.kind], step.path || row.dataset.toolId || "");
+      } else s[step.kind]++;
+    }
+    feedSay(group);
+  }
+
+  /** The line's words. */
+  function feedWords(s) {
+    const parts = [];
+    const say = (key, n) => n && parts.push(i18nCount("feed." + key, n));
+    say("read", s.read.size);
+    say(s.read.size ? "changed" : "changed_files", s.changed.size);
+    say("deleted", s.deleted.size);
+    say("run", s.run);
+    say("search", s.search);
+    say("helpers", s.helpers);
+    say(parts.length ? "more" : "actions", s.other);
+    say("failed", s.failed);
+    say("skipped", s.skipped);
+    say("stopped", s.stopped);
+    const text = parts.join(", ");
+    return text ? text[0].toUpperCase() + text.slice(1) : "";
+  }
+
+  /** @param {HTMLElement} group */
+  function feedSay(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    const words = head?.querySelector(".st-words");
+    if (!s || !words) return;
+    const text = feedWords(s) || (s.thoughts && !s.live ? i18n("reason.brief") : "");
+    if (words.textContent !== text) words.textContent = text;
+    head.hidden = !text;
+  }
+
+  /** The page's language changed: every line and word of the feed is said again. */
+  function feedReword() {
+    for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
+    for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
+      if (row.querySelector(".tool-body-cmd") || row.classList.contains("tool-stopped")) renderToolBody(row);
+      // The name has a node of its own once the row has said what it ran on.
+      const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
+      if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
+      sayRow(row);
+    }
+    for (const el of messagesEl?.querySelectorAll(".think-row .tr-name") || []) el.textContent = i18n("think.label");
+    sayWhatWaits();
+    for (const node of subagentByTask.values()) feedHelper(node);
+  }
+
+  /** The row of the call that started a subagent, once it is drawn. */
+  function feedCallBlock(node) {
+    const id = node.parentToolCallId;
+    if (!id) return null;
+    // A subagent's call is its own: the Lead's call of the same id is not it.
+    const scoped = node.parentTaskId ? node.parentTaskId + ":" + id : id;
+    // Only the tools the core starts a child from (inprocess_tools.go and
+    // agency.go): a later step may reuse the id for a call that starts nobody.
+    const starts = (row) => ["task", "task_spawn", "task.spawn", "send_message"].includes((row.dataset.tool || "").toLowerCase());
+    // By its turn; an older core's log names none, and the newest row is it.
+    const newest = toolBlocks.get(scoped);
+    const rows = node.turn ? feedRows.get(JSON.stringify([node.turn, scoped])) || [] : newest ? [newest] : [];
+    return [...rows].reverse().find(starts) || null;
+  }
+
+  /** The line of a subagent already drawn, by its task. */
+  function feedLine(taskId) {
+    return [...(messagesEl?.querySelectorAll(".st-helper") || [])].find((h) => h.dataset.taskId === taskId) || null;
+  }
+
+  /** A subagent as another one names it: its role and what it was asked for. */
+  function subagentNamed(id) {
+    const node = subagentByTask.get(id);
+    return [subagentRoleName(node?.type || "agent"), !node || node.label === id ? "" : node.label].filter(Boolean).join(" · ");
+  }
+
+  /** Whom one that is held back still waits for: the first, and how many more. */
+  function subagentsAhead(node) {
+    const ids = (node.waitingFor || []).filter((id) => subagentByTask.has(id) && !subagentByTask.get(id).endedAt);
+    return ids.length ? subagentNamed(ids[0]) + (ids.length > 1 ? " +" + (ids.length - 1) : "") : "";
+  }
+
+  /** A subagent is told of beside the call that started it, by its task. */
+  function feedHelper(node) {
+    let line = feedLine(node.taskId);
+    // Beside the call that started it; when that call is not in the chat, as a
+    // subagent's are not in the web's, under the subagent that made it.
+    const call = feedCallBlock(node);
+    const above = !call && node.parentTaskId ? feedLine(node.parentTaskId) : null;
+    const block = line ? line.closest(".tool-block") : call || above?.closest(".tool-block");
+    if (!block) return;
+    const born = !line;
+    if (born) {
+      line = document.createElement("div");
+      line.className = "st-helper";
+      line.dataset.taskId = node.taskId;
+      for (const cls of ["st-who", "st-what", "st-state"]) {
+        const span = document.createElement("span");
+        span.className = cls;
+        line.appendChild(span);
+      }
+      if (above) above.appendChild(line);
+      else block.insertBefore(line, block.querySelector(".subagent-tools"));
+    }
+    const status = node.status || "running";
+    const say = (cls, text) => {
+      const el = line.querySelector("." + cls);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    say("st-who", subagentRoleName(node.type || "agent"));
+    say("st-what", node.label || node.taskId);
+    const ahead = status === "waiting" ? subagentsAhead(node) : "";
+    say("st-state", ahead ? i18n("subagents.waits_for", { who: ahead }) : i18n("subagents.status." + status));
+    line.classList.toggle("st-alive", status === "running" || status === "waiting");
+    line.classList.toggle("st-bad", status === "error" || status === "incomplete");
+    feedKeep(block);
+    // Those it started, told of before it was drawn.
+    if (born) {
+      for (const child of subagentByTask.values()) {
+        if (child.parentTaskId === node.taskId) feedHelper(child);
+      }
+    }
   }
 
   /**
@@ -5165,6 +7222,7 @@
     if (!list) return null;
     const row = document.createElement("div");
     row.className = "tool-block done think-row";
+    feedMark(row, " think");
     const head = document.createElement("button");
     head.type = "button";
     head.className = "tool-head";
@@ -5176,17 +7234,23 @@
     const body = document.createElement("pre");
     body.className = "trace-body think-body hidden";
     head.addEventListener("click", () => {
+      const stood = head.getBoundingClientRect().top;
       body.classList.toggle("hidden");
       head.classList.toggle("open");
+      feedRowChoice(row, head.classList.contains("open"));
+      feedStay(head, stood);
     });
     row.appendChild(head);
     row.appendChild(body);
     list.appendChild(row);
+    const s = feedStats.get(toolTraceEl);
+    if (s) s.thoughts++;
+    feedAdd(row);
     if (text) {
       body.textContent = text;
       setThinkLine(row, false);
     }
-    updateToolTraceSummary();
+    feedSay(toolTraceEl);
     return row;
   }
 
@@ -5197,6 +7261,24 @@
     if (!body || !detail) return;
     const flat = (body.textContent || "").replace(/\s+/g, " ").trim();
     detail.textContent = live && flat.length > 240 ? "…" + flat.slice(-240) : flat;
+  }
+
+  /** A thought that came to nothing leaves its group, and an empty group the page. */
+  function feedDrop(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    const before = row.previousElementSibling;
+    row.remove();
+    if (!s) return;
+    s.thoughts--;
+    if (s.last === row) {
+      s.last = before;
+      if (before) feedKeep(before);
+    }
+    if (!group.querySelector(".tool-trace-list")?.firstElementChild) {
+      group.remove();
+      if (toolTraceEl === group) toolTraceEl = null;
+    } else feedSay(group);
   }
 
   /** @returns {HTMLElement | null} the body of the thought being streamed. */
@@ -5227,9 +7309,17 @@
       return;
     }
     if (!(reasoningBody.textContent || "").trim()) {
-      reasoningDetails.remove();
+      feedDrop(reasoningDetails);
     } else {
       setThinkLine(reasoningDetails, false);
+      const open = feedChoices.get("row|" + feedKey(reasoningDetails));
+      // Set as it stood, not pressed: a press would also move the log.
+      if (open) {
+        reasoningDetails.dataset.opened = "1";
+        reasoningDetails.querySelector(".think-body")?.classList.remove("hidden");
+        reasoningDetails.querySelector(".tool-head")?.classList.add("open");
+        feedKeep(reasoningDetails);
+      }
     }
     reasoningDetails = null;
     reasoningBody = null;
@@ -5244,10 +7334,6 @@
         }
         if (node.toolsEl) return node.toolsEl;
       }
-    }
-    // Write/edit diffs stay in the main turn stream — never inside collapsed tool trace.
-    if (toolKind(msg.toolName) === "write") {
-      return ensureTurn();
     }
     return ensureToolTraceList() || messagesEl;
   }
@@ -5332,6 +7418,8 @@
    * @param {KeyboardEvent} e
    */
   function isDiffReviewKey(e) {
+    // On the web page the list is the strip's, and out of sight behind a question.
+    if (stageView && !stageView.reviewing()) return false;
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
     if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
@@ -5414,7 +7502,7 @@
       diffWrap.className = "tool-body tool-diff-body diff-preview-card";
       const head = document.createElement("div");
       head.className = "diff-preview-head";
-      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
+      drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       const lines = document.createElement("div");
       lines.className = "diff-preview-body";
       diffWrap.appendChild(head);
@@ -5424,20 +7512,10 @@
       } else {
         block.appendChild(diffWrap);
       }
-      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-      });
     } else {
       const head = diffWrap.querySelector(".diff-preview-head");
       if (head) {
-        head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
-        head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-        });
+        drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       }
     }
     const lines = diffWrap.querySelector(".diff-preview-body");
@@ -5456,84 +7534,238 @@
     applyDiffFold(block, diffWrap, lines, stats);
     followLog();
   }
-  function hideOverlay() {
+  /**
+   * What the agent asks the person now, or null. One question, whoever draws
+   * it: the card over the composer, or the web page's stage strip (stageView).
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number, chat: string, words: string, begun: boolean}}
+   *   chat: whose question it is; words: what the person has begun to write in
+   *   answer to this step; begun: the question came back with such words.
+   */
+  let askState = null;
+
+  /**
+   * Answers begun and not given, by the question's id: its chat was left, and
+   * they stand in the question again when it does. asked: the questions, as
+   * another core may give the same id to others. gone: the question was
+   * withdrawn meanwhile, and the words are for the chat's message field.
+   * @type {Map<any, {chat: string, asked: string, index: number, answers: string[], words: string, gone: boolean}>}
+   */
+  const begunAnswers = new Map();
+
+  /**
+   * The web page's strip over the message field, which says in one place what
+   * the card, the line under the chat, the checklist and the bar of edits say
+   * here. draw: what it shows has changed; first: what takes the focus of a
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
+   */
+  let stageView = null;
+
+  /** How long a question that has just come takes no answer: the press may be for the one before it. */
+  const ASK_HOLD_MS = 400;
+
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
+  /** Whether an answer given now is for the question on screen. */
+  function askHeard() {
+    return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
+  }
+
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing wait for it, or, when nobody waits for the answer, go to the
+   * message field. The person's keys go there either way: left where the
+   * question was, the next letter would answer the question that comes after it.
+   * @param {boolean} gone nobody waits for the answer any more
+   */
+  function leaveQuestion(gone) {
+    if (!askState || !inputEl) return;
+    const { askId, chat, questions, index, answers } = askState;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    const words = String(field?.value || "").trim();
+    if (gone) wordsToMessage(answers, words, false);
+    else if (words || index) begunAnswers.set(askId, { chat, asked: JSON.stringify(questions), index, answers: [...answers], words, gone: false });
+    if (field && field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /**
+   * An answer nobody waits for goes to the message field, under what is written
+   * there already: what was answered to the steps before, a line for each, and
+   * then the words begun. A line in the chat says so when the person may not
+   * see it happen: the field had words of its own, they were in another chat,
+   * or what comes back had left the screen steps ago.
+   * @param {string[]} answers @param {string} words @param {boolean} late
+   */
+  function wordsToMessage(answers, words, late) {
+    const given = [...answers, words].filter((a) => String(a || "").trim()).join("\n");
+    if (!given || !inputEl) return;
+    const draft = inputEl.value.trimEnd();
+    inputEl.value = draft ? draft + "\n\n" + given : given;
+    wordsCameAt = Date.now();
+    autoGrow();
+    updateBusyUi();
+    if (!draft && !late && !answers.length) return;
+    endAnswerPart();
+    appendMsg("system", i18n("question.words_kept"));
+  }
+
+  /**
+   * The host takes the question off the screen: its chat was left, or, with
+   * ids, these questions, on the screen or not, wait for no answer any more.
+   * @param {any[]} [ids]
+   */
+  function dropAsks(ids) {
+    if (!Array.isArray(ids)) return hideOverlay();
+    if (askState && ids.includes(askState.askId)) hideOverlay(false, true);
+    for (const id of ids) {
+      const begun = begunAnswers.get(id);
+      if (begun) begun.gone = true;
+    }
+    giveBegunWords();
+  }
+
+  /** The chat on screen gets the words of its questions that were withdrawn while it was not. */
+  function giveBegunWords() {
+    for (const [id, begun] of begunAnswers) {
+      if (!begun.gone || begun.chat !== activeSessionId) continue;
+      begunAnswers.delete(id);
+      wordsToMessage(begun.answers, begun.words, true);
+    }
+  }
+
+  /**
+   * @param {boolean} [answered] by the person, and not taken back or replaced
+   * @param {boolean} [gone] nobody waits for the answer any more
+   */
+  function hideOverlay(answered, gone) {
+    if (!answered) leaveQuestion(Boolean(gone));
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
-    questionState.mode = "";
+    askState = null;
+    sayWhatWaits();
+    stageView?.draw();
   }
 
   /** @param {any} request */
-  function showPermissionOverlay(request) {
+  function isLspAsk(request) {
+    return request.kind === "lsp.install" || request.tool === "lsp.install";
+  }
+
+  /**
+   * What a permission can be answered with. One of them is the main one: a yes
+   * for ever is not given by the way.
+   * @param {any} request
+   * @returns {{label: string, approved: boolean, always?: boolean, main?: boolean}[]}
+   */
+  function permissionChoices(request) {
+    if (isLspAsk(request)) {
+      return [
+        { label: i18n("perm.skip"), approved: false },
+        { label: i18n("perm.install_always"), approved: true, always: true },
+        { label: i18n("perm.install_once"), approved: true, main: true },
+      ];
+    }
+    // After untrusted text each call is asked about: a yes for ever is what
+    // that text would want. So is each risky one.
+    const each = request.kind === "taint" || request.kind === "risk";
+    return [
+      { label: i18n("perm.deny"), approved: false },
+      ...(each ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
+      { label: i18n("perm.allow_once"), approved: true, main: true },
+    ];
+  }
+
+  /** @param {{approved: boolean, always?: boolean}} choice */
+  function answerPermission(choice) {
+    if (!askHeard() || askState.kind !== "permission") return;
+    const askId = askState.askId;
+    hideOverlay(true);
+    host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
+  }
+
+  /** The answer to the step on screen; the last one sends them all. @param {string} text */
+  function answerQuestion(text) {
+    if (!askHeard() || askState.kind === "permission") return;
+    askState.answers.push(text);
+    askState.index += 1;
+    askState.words = "";
+    askState.begun = false;
+    askState.since = Date.now();
+    renderQuestionStep();
+  }
+
+  /** @param {any} request @param {any} [askId] */
+  function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now(), chat: activeSessionId, words: "", begun: false };
+    const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const isTaint = request.kind === "taint";
-    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
+    const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
-    const buttons = isLSP
-      ? [
-          { label: i18n("perm.skip"), approved: false },
-          { label: i18n("perm.install_once"), approved: true },
-          { label: i18n("perm.install_always"), approved: true, always: true },
-        ]
-      : [
-          { label: i18n("perm.deny"), approved: false },
-          { label: i18n("perm.allow_once"), approved: true },
-          // After untrusted text each call is asked about: a yes for ever is what
-          // that text would want. So is each risky one.
-          ...(isTaint || request.kind === "risk" ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
-        ];
-    buttons.forEach((btn) => {
+    permissionChoices(request).forEach((choice) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "pill" + (btn.approved ? " primary" : "");
-      el.textContent = btn.label;
-      el.addEventListener("click", () => {
-        hideOverlay();
-        host.postMessage({
-          type: "permissionReply",
-          approved: btn.approved,
-          always: Boolean(btn.always),
-        });
-      });
+      el.className = "pill" + (choice.main ? " primary" : "");
+      el.textContent = choice.label;
+      el.addEventListener("click", () => answerPermission(choice));
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    sayWhatWaits();
+    stageView?.draw();
   }
 
-  /** @param {any[]} questions */
-  function showQuestionOverlay(questions) {
-    if (!questions.length) {
-      host.postMessage({ type: "questionReply", answers: [] });
-      return;
-    }
+  /**
+   * @param {any[]} questions @param {any} [askId]
+   * @param {string} [kind] "plan" for the plan's own question
+   * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   * @param {string} [chat] whose turn asks
+   */
+  function showQuestionOverlay(questions, askId, kind, asker, chat) {
     hideOverlay();
-    questionState = { questions, index: 0, answers: [], mode: "question" };
+    const kept = begunAnswers.get(askId);
+    begunAnswers.delete(askId);
+    const { index, answers, words } = kept && kept.asked === JSON.stringify(questions) ? kept : { index: 0, answers: [], words: "" };
+    askState = {
+      askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index, answers, since: Date.now(),
+      chat: chat || activeSessionId, words, begun: Boolean(words),
+    };
     renderQuestionStep();
+    sayWhatWaits();
   }
 
   function renderQuestionStep() {
-    const q = questionState.questions[questionState.index];
+    const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
-      host.postMessage({ type: "questionReply", answers: questionState.answers });
-      hideOverlay();
+      const { answers = [], askId } = askState || {};
+      hideOverlay(true);
+      host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
     overlayTitle.textContent = i18n("question.step", {
-      n: questionState.index + 1,
-      total: questionState.questions.length,
+      n: askState.index + 1,
+      total: askState.questions.length,
     });
     overlayBody.textContent = q.question || "";
     overlayOptions.innerHTML = "";
     overlayActions.innerHTML = "";
+    overlayInput?.classList.add("hidden");
     if (q.options && q.options.length) {
       q.options.forEach((opt, i) => {
         const btn = document.createElement("button");
@@ -5548,36 +7780,37 @@
         const label = document.createElement("span");
         label.textContent = opt;
         btn.appendChild(label);
-        btn.addEventListener("click", () => {
-          questionState.answers.push(opt);
-          questionState.index += 1;
-          renderQuestionStep();
-        });
+        btn.addEventListener("click", () => answerQuestion(opt));
         overlayOptions.appendChild(btn);
       });
     } else {
       overlayInput?.classList.remove("hidden");
-      if (overlayInput) overlayInput.value = "";
+      if (overlayInput) overlayInput.value = askState.words;
       const next = document.createElement("button");
       next.type = "button";
       next.className = "pill primary";
       next.textContent = i18n("question.next");
-      next.addEventListener("click", () => {
-        questionState.answers.push(overlayInput?.value || "");
-        questionState.index += 1;
-        overlayInput?.classList.add("hidden");
-        renderQuestionStep();
-      });
+      next.addEventListener("click", () => answerQuestion(overlayInput?.value || ""));
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    // The panel sits above the composer; take the focus so the keyboard
-    // answers it (a digit picks an option, Enter sends a typed answer).
-    if (q.options && q.options.length) {
-      /** @type {HTMLElement | null} */ (overlayOptions.querySelector("button"))?.focus({ preventScroll: true });
-    } else {
-      overlayInput?.focus({ preventScroll: true });
-    }
+    stageView?.draw();
+    // The question takes the focus so the keyboard answers it (a digit picks
+    // an option, Enter sends a typed answer), but never out of a text the
+    // person is writing: the next key would be the answer.
+    if (!isTextField(document.activeElement) || askPlace()?.contains(document.activeElement)) focusAsk();
+  }
+
+  /** Where the question stands. */
+  function askPlace() {
+    return stageView ? stageView.place : overlay;
+  }
+
+  /** Put the focus where the question is answered; for a permission, on the refusal. */
+  function focusAsk() {
+    const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
+    const at = stageView ? stageView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    at?.focus({ preventScroll: true });
   }
 
   overlayInput?.addEventListener("keydown", (ev) => {
@@ -5587,20 +7820,36 @@
     }
   });
 
+  // A key that is held down answers one question, not every one that follows.
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.repeat && askState && (ev.key === "Enter" || ev.key === " ") && askPlace()?.contains(ev.target)) ev.preventDefault();
+    },
+    true
+  );
+
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
-  // beside the chat or over it.
+  // beside the chat or over it. Alt+Q leads to the question from anywhere,
+  // a text field included; a host that lets the person choose the keys has it
+  // in its own table (83-keys.js).
   document.addEventListener("keydown", (ev) => {
-    if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
-    const t = /** @type {HTMLElement | null} */ (ev.target);
-    if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
-    if (!/^[1-9]$/.test(ev.key)) return;
+    if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
+    if (ev.altKey) {
+      if (!fieldHost && ev.code === "KeyQ" && !ev.shiftKey) {
+        ev.preventDefault();
+        focusAsk();
+      }
+      return;
+    }
+    if (askState.kind === "permission" || !/^[1-9]$/.test(ev.key)) return;
+    if (isTextField(/** @type {any} */ (ev.target))) return;
     if (viewHost && !viewHost.chatKey(ev.target)) return;
-    const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
-    if (btn) {
+    const opt = askState.questions[askState.index]?.options?.[Number(ev.key) - 1];
+    if (opt !== undefined) {
       ev.preventDefault();
-      /** @type {HTMLElement} */ (btn).click();
+      answerQuestion(opt);
     }
   });
   function runStatusLabel() {
@@ -5674,6 +7923,7 @@
   function beginTurn() {
     assistantBubble = null;
     resetTurnState();
+    feedNewTurn();
     toolBlocks.clear();
     toolArgs.clear();
     execSteps.clear();
@@ -5717,7 +7967,7 @@
     const el = typingIndicatorEl?.querySelector(".typing-time");
     if (!el) return;
     const sec = busySince ? Math.floor((Date.now() - busySince) / 1000) : 0;
-    el.textContent = sec < 1 ? "" : sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    el.textContent = sec < 1 ? "" : formatSeconds(sec);
   }
 
   function updateBusyUi() {
@@ -5743,13 +7993,14 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.title = stops ? i18n("composer.stop") : fieldHost?.sendTitle() || i18n("composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {
@@ -6180,30 +8431,28 @@
     return orchIconMarkup(toolIcon(name), { size: "md" });
   }
 
+  /** Other spellings of our tools' names (internal/agent/digest/names.go). */
+  const TOOL_ALIASES = {
+    "fs.read": "read", "fs.list": "ls", "list": "ls", "fs.write": "write", "file.write_atomic": "write", "fs.edit": "edit",
+    "fs.glob": "glob", "search.text": "grep", "search": "grep", "code.symbols": "symbols", "explore_codebase": "explore",
+    "exec.run": "bash", "exec": "bash", "bash_output": "bash.output", "bash_kill": "bash.kill",
+    "todo.write": "todowrite", "todo.read": "todoread", "task.spawn": "task_spawn", "task.wait": "task_wait",
+    "task.cancel": "task_cancel", "task.result": "task_result", "web.fetch": "webfetch", "web.search": "websearch",
+    "memory.write": "memory_write", "memory.read": "memory_read",
+  };
+
+  /**
+   * The word a call is told by: ours in the reader's language; an MCP tool, and
+   * one not known here, by its own name.
+   */
   function toolDisplayName(name) {
-    switch (toolKind(name)) {
-      case "read":
-        return "Read";
-      case "list":
-        return "Ls";
-      case "write":
-        return name === "edit" ? "Edit" : "Write";
-      case "search":
-        return "Grep";
-      case "glob":
-        return "Glob";
-      case "symbols":
-        return "Symbols";
-      case "exec":
-        return "Shell";
-      case "task":
-        return "Task";
-      default:
-        // The raw name. `git.log`, `lsp.references` and `mcp:ctx7:query-docs`
-        // say more about the step than any word this function could invent
-        // for them, and they are the names the docs and the CLI use.
-        return name || "Tool";
-    }
+    const raw = String(name || "");
+    if (!raw) return "Tool";
+    const n = raw.toLowerCase();
+    if (n.startsWith("mcp:")) return raw;
+    const key = "tool.name." + (Object.hasOwn(TOOL_ALIASES, n) ? TOOL_ALIASES[n] : n);
+    const word = i18n(key);
+    return word === key ? raw : word;
   }
 
   function parseToolArgs(raw) {
@@ -6257,16 +8506,34 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
+  /** The checklist a call wrote, in words: "3 to-dos · 1 done". */
+  function todosWords(todos) {
+    if (!todos.length) return i18n("todos.none");
+    const done = todos.filter((t) => normalizeTodoStatus(t?.status) === "done").length;
+    return i18nCount("todos.count", todos.length) + (done ? " · " + i18n("todos.done", { n: done }) : "");
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
    * the path as the model gave it, the pattern, or a command's own
    * description (the command itself when it has none, and in the tooltip).
+   * Of a result only plain words are shown, never JSON.
    * @returns {{ name: string; detail: string; title: string }}
    */
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
+    if (isAskTool(name)) {
+      const detail = askedAndSaid(argsRaw, content);
+      if (detail) return { name: disp, detail, title: detail };
+    }
     // A search names what it looked for; the folder it looked in ("." more
     // often than not) goes to the tooltip.
     if (kind === "search" || kind === "glob") {
@@ -6281,29 +8548,93 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
-    if (content && content.length < 80) {
-      return { name: disp, detail: content, title: "" };
+    if (kind === "todo" || kind === "task") {
+      const args = parseToolArgs(argsRaw);
+      const said = Array.isArray(args.todos) ? todosWords(args.todos) : String(args.description || args.goal || "");
+      if (said) return { name: disp, detail: said, title: said };
     }
-    return { name: disp, detail: "", title: "" };
+    const view = toolResultView(stoppedCall(content) ?? content);
+    const plain = view.kind === "text" && !/^\s*[[{]/.test(view.text) && view.text.length < 80;
+    return { name: disp, detail: plain ? view.text : "", title: "" };
   }
 
-  // formatToolDuration renders a tool's wall time the way the TUI does
-  // (ui/tui/view/tool_group.go): sub-second work in ms because "0.4s" hides
-  // the difference between 350ms and 450ms, seconds with one decimal, and
-  // anything past a minute in m/s because "91.4s" stops being readable.
+  /** The calls that put a question to the person: their rows keep the answer. */
+  function isAskTool(name) {
+    return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
+  }
+
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
+  /** "question — answer" of such a call; what is not known is left out. */
+  function askedAndSaid(argsRaw, content) {
+    let result = null;
+    try {
+      result = JSON.parse(content || "");
+    } catch {
+      /* no answer yet, or a refusal in plain words */
+    }
+    if (typeof result?.status === "string") {
+      const word = { switched: "ask.agreed", continue: "ask.declined", declined: "ask.declined" }[result.status];
+      return [word ? i18n(word) : "", String(result.user_answer || "")].filter(Boolean).join(": ");
+    }
+    const questions = parseToolArgs(argsRaw).questions;
+    const answers = Array.isArray(result?.answers) ? result.answers : [];
+    const pairs = Array.isArray(questions) ? questions.map((q, i) => [q?.question, answers[i]]) : answers.map((a) => [a]);
+    return pairs.map((pair) => pair.filter(Boolean).join(" — ")).filter(Boolean).join("; ");
+  }
+
+  /**
+   * What a call did, for the feed's words: from where the core says it worked
+   * (its target), or, for a saved call that has none, from the same arguments
+   * the core reads it from (internal/agent/tool_target.go).
+   * @param {{ path?: string, action?: string }=} target
+   * @returns {{ kind: "read"|"changed"|"deleted"|"run"|"search"|"helpers"|"other", path?: string }}
+   */
+  function stepOf(name, argsRaw, target) {
+    const n = String(name || "").toLowerCase();
+    if (n.startsWith("mcp:")) return { kind: "other" };
+    if (["task", "task_spawn", "task.spawn"].includes(n)) return { kind: "helpers" };
+    const args = parseToolArgs(argsRaw);
+    const actions = { read: "read", edit: "changed", create: "changed", delete: "deleted", run: "run", search: "search" };
+    const byName = {
+      "read": "read", "fs.read": "read", "fs.edit": "changed", "explore_codebase": "search", "write": "changed", "edit": "changed", "fs.write": "changed",
+      "file.write_atomic": "changed", "fs.rename": "changed", "fs.delete": "deleted", "bash": "run",
+      "exec.run": "run", "exec": "run", "grep": "search", "search.text": "search", "search": "search",
+      "glob": "search", "symbols": "search", "code.symbols": "search", "explore": "search",
+    };
+    const kind = (target && actions[target.action]) || byName[n] || "other";
+    const path = target?.path || (n === "fs.rename" ? args.new_path : args.path || args.filePath || args.file_path);
+    return { kind, path: typeof path === "string" ? path.trim() : "" };
+  }
+
+  // formatToolDuration renders a tool's own time the way the TUI does
+  // (ui/tui/view/tool_group.go), in the page's language: sub-second work in ms
+  // because "0.4s" hides the difference between 350ms and 450ms, seconds with
+  // one decimal, and anything past a minute in m/s because "91.4s" stops being
+  // readable.
   function formatToolDuration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return "";
-    if (ms < 1000) return Math.round(ms) + "ms";
+    if (ms < 999.5) return i18n("time.ms", { n: Math.round(ms) });
     // 59950+ rounds to "60.0s", which reads like a bug next to "1m 00s".
-    if (ms < 59950) return (ms / 1000).toFixed(1) + "s";
+    if (ms < 59950) {
+      const n = (ms / 1000).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return i18n("stage.seconds", { n });
+    }
     // Round to whole seconds BEFORE splitting: rounding the remainder
     // separately turns 59999ms into "0m 60s".
-    const totalSec = Math.round(ms / 1000);
-    return Math.floor(totalSec / 60) + "m " + String(totalSec % 60).padStart(2, "0") + "s";
+    return formatSeconds(Math.round(ms / 1000));
+  }
+
+  /** "12s", "1m 05s": how long something has been going on, in whole seconds. */
+  function formatSeconds(sec) {
+    return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
   }
 
   /* ---- a tool's result, made readable ------------------------------ *
@@ -6352,6 +8683,68 @@
     return { text: JSON.stringify(parsed, null, 2), kind: "json", unwrapped: false };
   }
 
+  const CUT_MARK = "...(truncated)";
+
+  /**
+   * A command's result (tools/exec.RunResponse) as what it printed, or null
+   * when it is not that. The core's event carries only the start of a long one,
+   * cut anywhere: what came of it is read.
+   * @returns {{ code: number, ms?: number, cut: boolean, text: string } | null}
+   */
+  function commandResult(raw) {
+    let s = String(raw || "").trim();
+    const cut = s.endsWith(CUT_MARK);
+    let r = null;
+    // Cut after what was printed, only the figures behind it are lost.
+    let lost = cut;
+    if (!cut) {
+      try {
+        r = JSON.parse(s);
+      } catch {
+        return null;
+      }
+    } else {
+      s = s.slice(0, -CUT_MARK.length);
+      const head = /^\{"exit_code":(-?\d+),"stdout":"/.exec(s);
+      if (!head) return null;
+      // A string from here to its quote, or to where it was cut.
+      const read = (from) => {
+        const body = /^(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*/.exec(s.slice(from))[0];
+        try {
+          return { value: JSON.parse('"' + body + '"'), end: from + body.length };
+        } catch {
+          return { value: "", end: s.length };
+        }
+      };
+      const out = read(head[0].length);
+      const next = '","stderr":"';
+      const err = s.startsWith(next, out.end) ? read(out.end + next.length) : null;
+      lost = !err || s[err.end] !== '"';
+      r = { exit_code: Number(head[1]), stdout: out.value, stderr: err ? err.value : "" };
+    }
+    if (!r || typeof r.exit_code !== "number" || typeof r.stdout !== "string" || typeof r.stderr !== "string") return null;
+    const text = [r.stderr, r.stdout]
+      .map((part) => part.replace(/\r\n/g, "\n").replace(/\n+$/, ""))
+      .filter(Boolean)
+      .join("\n");
+    return { code: r.exit_code, ms: r.duration_ms, cut: lost || r.truncated === true, text };
+  }
+
+  /** The quiet line above a command's output. */
+  function commandNote(run) {
+    const parts = [i18n("tool.cmd.code", { n: run.code })];
+    if (typeof run.ms === "number") parts.push(formatToolDuration(run.ms));
+    if (run.cut) parts.push(i18n("tool.cmd.truncated"));
+    return parts.join(" · ");
+  }
+
+  /** What the body shows of a command, unless asked for as it is. */
+  function commandShown(block) {
+    const name = String(block.dataset.tool || "").toLowerCase();
+    if (block.dataset.bodyFormat === "raw" || !["bash", "exec", "exec.run"].includes(name)) return null;
+    return commandResult(toolFullContent.get(block));
+  }
+
   /**
    * Colour a pretty-printed JSON document. A tokeniser rather than a
    * parser: it runs over text this renderer produced with
@@ -6359,19 +8752,19 @@
    * Everything is escaped before a span goes near it.
    */
   function highlightJson(text) {
-    return escapeHtml(text).replace(
-      /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-      (m, str, colon, lit, num) => {
-        if (str) {
-          return colon
-            ? `<span class="jkey">${str}</span>${colon}`
-            : `<span class="jstr">${str}</span>`;
-        }
-        if (lit) return `<span class="jlit">${lit}</span>`;
-        if (num) return `<span class="jnum">${num}</span>`;
-        return m;
-      }
-    );
+    // Read as it is and escaped piece by piece: a number looked for in escaped
+    // text is found inside "&#39;" too, and the entity came out as letters.
+    const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+    const span = (cls, s) => `<span class="${cls}">${escapeHtml(s)}</span>`;
+    let out = "";
+    let last = 0;
+    for (let m; (m = token.exec(text)); last = token.lastIndex) {
+      const [, str, colon, lit, num] = m;
+      out += escapeHtml(text.slice(last, m.index));
+      if (str) out += span(colon ? "jkey" : "jstr", str) + (colon || "");
+      else out += lit ? span("jlit", lit) : span("jnum", num);
+    }
+    return out + escapeHtml(text.slice(last));
   }
 
   /** "12 lines · 3.4 KB", the label that tells you what you are not seeing. */
@@ -6399,8 +8792,34 @@
     const raw = block.dataset.bodyFormat === "raw";
     // Parsed once. A tool result can be a megabyte of JSON, and this runs
     // again on every fold, unfold and format flip.
-    const formatted = toolResultView(full);
-    const view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    const command = /^(bash|exec|exec\.run)$/i.test(block.dataset.tool || "");
+    const run = commandShown(block);
+    // While a command runs its body is what it prints, whatever that looks like.
+    const printing = command && block.classList.contains("running");
+    const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
+    let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    // Of a call that was stopped, what it had printed, or that it was stopped.
+    const cutShort = printing ? null : stoppedCall(full);
+    if (cutShort !== null) view = { text: cutShort || i18n("tool.body.stopped"), kind: "text", unwrapped: false };
+    // What came with no text has nothing to count over it: the line of how the
+    // command ended takes the buttons, and the bar is not drawn as one.
+    const bar = body.querySelector(".tool-body-bar");
+    const silent = run ? !run.text : cutShort === "";
+    bar?.classList.toggle("tool-body-line", silent);
+    let note = body.querySelector(".tool-body-cmd");
+    if (run && !note) {
+      note = document.createElement("div");
+      note.className = "tool-body-cmd";
+    }
+    if (note) {
+      note.hidden = !run;
+      if (run) {
+        note.textContent = commandNote(run);
+        if (silent && bar) bar.insertBefore(note, bar.firstChild);
+        else body.insertBefore(note, pre);
+      }
+    }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
     const capped = lines.length > TOOL_BODY_MAX_LINES;
@@ -6416,10 +8835,10 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = toolBodyMeta(lines.length, full.length);
+    if (metaEl) metaEl.textContent = silent ? "" : toolBodyMeta(lines.length, (run ? run.text : cutShort ?? full).length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
-      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped);
+      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
       fmtBtn.textContent = raw ? i18n("tool.body.pretty") : i18n("tool.body.raw");
     }
     if (moreBtn) {
@@ -6447,10 +8866,12 @@
   /**
    * Copy the whole result — the original bytes, not the prettified view,
    * because what gets pasted into a shell or an issue has to be what the
-   * tool actually returned.
+   * tool actually returned. A command's is what it printed, as shown.
    */
   function copyToolBody(block, btn) {
-    const full = toolFullContent.get(block) || "";
+    const run = commandShown(block);
+    const kept = toolFullContent.get(block) || "";
+    const full = run ? run.text : stoppedCall(kept) || kept;
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");
@@ -6480,15 +8901,6 @@
   function updateToolHead(block, name, argsRaw, content, running) {
     const head = block.querySelector(".tool-head");
     if (!head) return;
-    // Durations exist only for tools this session actually watched run.
-    // Restored history has none — the session snapshot does not persist
-    // them — and replaying a start/complete pair would time the replay, not
-    // the tool, printing "0ms" beside every historical call.
-    const durEl = head.querySelector(".tool-dur");
-    if (durEl) {
-      const ms = Number(block.dataset.durationMs);
-      durEl.textContent = block.dataset.durationMs ? formatToolDuration(ms) : "";
-    }
     const icon = head.querySelector(".tool-icon");
     const label = head.querySelector(".tool-label");
     const sub = head.querySelector(".tool-sub");
@@ -6506,36 +8918,96 @@
       icon.innerHTML = toolIconMarkup(name);
       icon.dataset.iconFor = name || "";
     }
-    const outcome = running ? "" : toolCallOutcome(content);
+    const outcome = running ? "" : toolCallOutcome(content, name);
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
+      block.classList.toggle("tool-stopped", outcome === "stopped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
-      label.textContent = "";
-      const nameEl = document.createElement("span");
-      nameEl.className = "tr-name";
-      nameEl.textContent = parts.name;
-      label.appendChild(nameEl);
+      // Written into the nodes that are there: the arguments stream in while
+      // the person may be pressing the row.
+      const put = (cls, text) => {
+        let el = label.querySelector("." + cls);
+        if (!el) {
+          if (label.firstElementChild === null) label.textContent = "";
+          el = document.createElement("span");
+          el.className = cls;
+          label.appendChild(el);
+        }
+        if (el.textContent !== text) el.textContent = text;
+        return el;
+      };
+      put("tr-name", parts.name);
       if (parts.detail) {
-        const detailEl = document.createElement("span");
-        detailEl.className = "tr-detail" + (filePath && parts.detail === filePath ? " tr-path" : "");
-        detailEl.textContent = parts.detail;
-        label.appendChild(detailEl);
+        put("tr-detail", parts.detail).classList.toggle("tr-path", Boolean(filePath && parts.detail === filePath));
+      } else {
+        label.querySelector(".tr-detail")?.remove();
       }
       if (parts.title) head.title = parts.title;
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
-    if (sub) {
-      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+    const word = running ? "" : refusedByPerson(content) ? "refused" : outcome === "ok" ? "" : outcome;
+    if (sub && running) sub.textContent = i18n(`tool.${block === callThatWaits() ? wordOfWaiting() : "running"}`);
+    if (!running) {
+      // Only these say something of their arguments in the page's own words.
+      const own = toolKind(name) === "todo" || isAskTool(name);
+      rowSaid.set(block, { word, detail: own ? () => toolRowParts(name, argsRaw, content).detail : null });
+      sayRow(block);
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /** What an ended row says in the page's language: how it ended, and the words of its detail when they are the page's own. */
+  const rowSaid = new WeakMap();
+
+  /** The words of an ended row, said now or, in another language, again. @param {any} block */
+  function sayRow(block) {
+    const said = rowSaid.get(block);
+    const head = block.querySelector(".tool-head");
+    if (!said || !head) return;
+    const put = (cls, text) => {
+      const el = head.querySelector(cls);
+      if (el) el.textContent = text;
+    };
+    put(".tool-sub", said.word ? i18n(`tool.${said.word}`) : "");
+    put(".tool-dur", block.dataset.durationMs ? formatToolDuration(Number(block.dataset.durationMs)) : "");
+    if (said.detail) put(".tr-detail", said.detail());
+  }
+
+  /**
+   * The turn's own call that waits for the person: it does not run. The
+   * request does not name the call: of several it is the one whose words are
+   * asked about, else the first, as the calls of a step run in their order.
+   */
+  function callThatWaits() {
+    const permission = askState?.kind === "permission" ? askState.request : null;
+    const asker = permission || askState?.asker;
+    if (!askState || asker?.agent || asker?.task_id) return null;
+    const running = Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running"));
+    if (!permission) return running.find((b) => isAskTool(b.dataset.tool)) || null;
+    const name = toolDisplayName(permission.tool || "");
+    const plain = (text) => String(text || "").replace(/["'\\]/g, "");
+    const rows = running.filter((b) => b.querySelector(".tr-name")?.textContent === name);
+    return rows.find((b) => plain(b.querySelector(".tool-head")?.title) === plain(permission.description)) || rows[0] || null;
+  }
+
+  /** What the person is to give it. */
+  const wordOfWaiting = () => (askState?.kind === "permission" ? "waits" : "waits_answer");
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(`tool.${block === waits ? wordOfWaiting() : "running"}`);
     }
   }
 
@@ -6895,8 +9367,7 @@
     }
     if (!subagents.length) return html;
     html +=
-      `<span class="sa-head-gap"></span>` +
-      `<span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
+      `<span class="sa-tools"><span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
       SA_LAYOUTS.map(
         (l) => `<button type="button" data-layout="${l}" aria-pressed="${saView.layout === l ? "true" : "false"}">${escapeAttr(i18n("subagents.layout." + l))}</button>`
       ).join("") +
@@ -6905,7 +9376,7 @@
       const on = Boolean(saView.replay);
       html += `<button type="button" class="sa-replay${on ? " on" : ""}" data-act="replay">${orchIconMarkup(on ? "stop" : "play", { size: 14 })}${escapeAttr(i18n(on ? "subagents.replay_stop" : "subagents.replay"))}</button>`;
     }
-    return html;
+    return html + `</span>`;
   }
 
   /** The head's buttons, bound once: its markup is drawn again on every change. */
@@ -7132,7 +9603,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "stopped" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -7364,10 +9835,10 @@
                     .map((id) => {
                       const w = tree.byKey.get(id);
                       const r = w ? subagentRole(w.type) : "agent";
-                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(w ? subagentRoleName(w.type) : id)}</button>`;
+                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(subagentNamed(id))}</button>`;
                     })
                     .join("")}</div>`
-                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(sa.waitReason)}</p>` : "")
+                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(saWaitReason(sa.waitReason))}</p>` : "")
             )
           : "";
       const files = Array.isArray(live.files) ? live.files : [];
@@ -7465,7 +9936,7 @@
     return (
       `<div class="sa-sec"><h3>${escapeAttr(i18n("subagents.sec.steps", { n: steps.length }))}</h3><ol class="sa-steps" start="${steps.length - shown.length + 1}">` +
       shown
-        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
+        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.tool ? toolDisplayName(st.tool) : st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
         .join("") +
       `</ol></div>`
     );
@@ -7498,7 +9969,7 @@
   /** The block in the chat a subagent's calls are under. */
   function saChatTarget(sa) {
     const live = saLive(sa);
-    return (sa.parentToolCallId && toolBlocks.get(sa.parentToolCallId)) || (live && live.toolsEl) || null;
+    return feedCallBlock(sa) || (live && live.toolsEl) || null;
   }
 
   function saPlacePop() {
@@ -7535,7 +10006,7 @@
     // that streamed in between.
     const steps = Array.isArray(node.steps) ? node.steps : (node.steps = []);
     if (phase === "start" || !steps.length || steps[steps.length - 1].done) {
-      steps.push({ name: parts.name, detail: parts.detail || "", done: phase === "complete" });
+      steps.push({ tool: toolName, name: parts.name, detail: parts.detail || "", done: phase === "complete" });
       if (steps.length > 300) steps.splice(0, steps.length - 300);
     } else {
       Object.assign(steps[steps.length - 1], { name: parts.name, detail: parts.detail || "", done: true });
@@ -7643,7 +10114,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => /^child_(queued|started|done)$/.test(e.data.type))) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -7668,17 +10140,21 @@
           if (d.type === "done") lead.endedAt = at;
           if (d.type === "tool_call_start") lead.calls++;
         }
+        const where = {
+          quiet: true,
+          at,
+          taskId: d.task_id,
+          parentToolCallId: d.parent_tool_call_id,
+          turnId: d.turn_id,
+          parentTaskId: d.parent_task_id,
+          depth: d.depth,
+          subagentType: d.subagent_type,
+        };
         switch (d.type) {
           case "child_started":
             handleChildLifecycle({
+              ...where,
               phase: "started",
-              quiet: true,
-              at,
-              taskId: d.task_id,
-              parentToolCallId: d.parent_tool_call_id,
-              parentTaskId: d.parent_task_id,
-              depth: d.depth,
-              subagentType: d.subagent_type,
               tier: d.tier,
               model: d.model,
               agent: d.agent,
@@ -7686,10 +10162,10 @@
             });
             break;
           case "child_queued":
-            handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
+            handleChildLifecycle({ ...where, phase: "queued", agent: d.agent, content: d.content, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ ...where, phase: "done", status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
@@ -7833,12 +10309,19 @@
     else if (!n && viewUp("subagents")) setView("chat");
   }
 
+  /** Why a subagent is held back: the core's reason in the page's words, or as it came. */
+  function saWaitReason(reason) {
+    const known = [[/^depends_on\b/, "depends"], [/^overlapping target_files\b/, "files"], [/\bagency\.max_parallel\b/, "slot"]].find(([re]) => re.test(reason));
+    return known ? i18n("subagents.wait." + known[1]) : reason;
+  }
+
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, stopped: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
       else if (s.status === "incomplete") count.incomplete++;
+      else if (s.status === "stopped") count.stopped++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -7848,6 +10331,7 @@
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
     if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
+    if (count.stopped) parts.push(i18nCount("subagents.stopped", count.stopped));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }
@@ -7864,6 +10348,7 @@
     const res = String(content || "").trim();
     const outcome = toolCallOutcome(res);
     if (outcome === "skipped") return null;
+    if (outcome === "stopped") return { status: "stopped", error: "" };
     let status = "";
     let error = "";
     if (res.startsWith("{")) {
@@ -8147,12 +10632,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
+    // A picture the runtime keeps is no file to open in an editor.
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -8171,8 +10655,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }
@@ -8299,6 +10889,7 @@
       content: tb.result || "",
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
+      attachments: tb.attachments,
     });
   }
 
@@ -8324,7 +10915,18 @@
    * @param {any} m a "history" row
    */
   function drawSavedAnswer(m) {
+    feedRestoring = true;
+    try {
+      drawSavedParts(m);
+    } finally {
+      feedRestoring = false;
+    }
+  }
+
+  /** @param {any} m a "history" row */
+  function drawSavedParts(m) {
     resetTurnState();
+    feedNewTurn(m.turnId);
     for (const part of savedParts(m)) {
       switch (part.kind) {
         case "reasoning":
@@ -8433,10 +11035,98 @@
       el.textContent = text;
     }
     messagesEl.appendChild(el);
-    if (role === "user") logFollows = true;
+    // One's own message is always shown; one drawn from the history moves nobody.
+    if (opts?.own) logFollows = true;
     followLog();
     return el;
   }
+
+  /* ---- following the end ----------------------------------------------------
+   * 02-util keeps the log at its end until the reader is 40px off it. Here any
+   * move up of theirs lets go, and a button leads back.
+   */
+  let feedTop = 0;
+  /** The end was let go of only while something in the log is being pressed. */
+  let feedResume = false;
+
+  // What comes in would move the pressed button from under the pointer, and the
+  // click would be lost.
+  messagesEl?.addEventListener("pointerdown", (e) => {
+    if (!logFollows || !e.target?.closest?.("button, a")) return;
+    feedResume = true;
+    logFollows = false;
+  });
+  function feedPressOver() {
+    if (!feedResume) return;
+    feedResume = false;
+    logFollows = true;
+    followLog();
+    feedLatest();
+  }
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(feedPressOver, 0), true);
+  }
+  // A release that will not be heard: the window was left, or the pointer
+  // taken away.
+  window.addEventListener("blur", feedPressLost);
+  messagesEl?.addEventListener("lostpointercapture", () => setTimeout(feedPressLost, 0));
+  function feedPressLost() {
+    feedPressOver();
+    feedPressed = null;
+    feedRelease();
+  }
+
+  const feedSlot = document.createElement("div");
+  feedSlot.className = "st-latest-slot";
+  const feedLatestEl = document.createElement("button");
+  feedLatestEl.type = "button";
+  feedLatestEl.className = "st-latest";
+  feedLatestEl.textContent = i18n("feed.latest");
+  // The language is settled after this is built: the markup pass words it.
+  feedLatestEl.setAttribute("data-i18n", "feed.latest");
+  feedLatestEl.hidden = true;
+  feedSlot.appendChild(feedLatestEl);
+  (messagesEl?.parentElement || document.body)?.insertBefore(feedSlot, messagesEl?.parentElement ? messagesEl.nextSibling : null);
+
+  function feedLatest() {
+    feedLatestEl.hidden = logFollows;
+    if (logFollows && feedLater.size) {
+      feedRelease();
+      followLog();
+    }
+  }
+
+  feedLatestEl.addEventListener("click", () => {
+    logFollows = true;
+    followLog();
+    feedLatest();
+    inputEl?.focus({ preventScroll: true });
+  });
+
+  messagesEl?.addEventListener("scroll", () => {
+    const top = messagesEl.scrollTop;
+    // At the very end after a move up, the log got shorter under the reader.
+    if (top < feedTop && messagesEl.scrollHeight - top - messagesEl.clientHeight >= 2) {
+      // A reader who moved while pressing has said where they want to be.
+      logFollows = false;
+      feedResume = false;
+    }
+    feedTop = top;
+    feedLatest();
+  });
+
+  // The wheel says so before the scroll does, and the next piece of the answer
+  // may come in between.
+  messagesEl?.addEventListener("wheel", (e) => {
+    if (!(e.deltaY < 0) || messagesEl.scrollHeight <= messagesEl.clientHeight) return;
+    // A list or an output inside the log that can still go up takes the wheel.
+    for (let el = e.target; el && el !== messagesEl; el = el.parentElement) {
+      if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) return;
+    }
+    logFollows = false;
+    feedResume = false;
+    feedLatest();
+  }, { passive: true });
 
   /**
    * The row of a call: its head and, when it folds, the body its result goes
@@ -8480,8 +11170,11 @@
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
+        const stood = head.getBoundingClientRect().top;
         body.classList.toggle("hidden");
         head.classList.toggle("open");
+        feedRowChoice(block, head.classList.contains("open"));
+        feedStay(head, stood);
       });
       // The body's own controls. Delegated from the wrapper so the three
       // buttons need no separate bookkeeping, and stopped here so a click
@@ -8492,6 +11185,7 @@
         e.preventDefault();
         e.stopPropagation();
         const action = btn.dataset.bodyAction;
+        const stood = head.getBoundingClientRect().top;
         if (action === "format") {
           block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
         } else if (action === "expand") {
@@ -8501,6 +11195,8 @@
           return;
         }
         renderToolBody(block);
+        // Longer or shorter now: the reader keeps their place.
+        feedStay(head, stood);
       });
     } else {
       bindWriteToolHead(block, head);
@@ -8532,16 +11228,8 @@
         commitPreToolText();
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
-        // A diff lives outside the fold. Finish the preceding group so a
-        // later test run cannot appear above the edit it was testing.
-        if (kind === "write") {
-          settleToolTrace();
-          toolTraceEl = toolTraceSummary = null;
-          turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-        }
       }
       const host = messagesHostFor(msg);
-      if (msg.scope !== "child" && kind !== "write") bumpToolTraceCount(msg.toolName);
       toolArgs.set(id, "");
       const block = document.createElement("div");
       block.className = `tool-block running kind-${kind}` + (msg.scope === "child" ? " child-tool" : "");
@@ -8550,9 +11238,11 @@
       // would measure the replay. Only live tools carry a start stamp.
       if (!msg.restored) {
         block.dataset.startedAt = String(Date.now());
-        noteTurnToolStart();
+        feedFresh(block);
       }
       if (msg.taskId) block.dataset.taskId = msg.taskId;
+      block.dataset.tool = msg.toolName || "";
+      feedMark(block, id);
       if (typeof msg.step === "number") {
         block.dataset.step = String(msg.step);
         if (msg.scope !== "child") {
@@ -8563,6 +11253,7 @@
         block.classList.add("write-card-only");
         (host || messagesEl).appendChild(block);
         toolBlocks.set(id, block);
+        feedStart(block, msg);
         if (msg.scope === "child" && msg.taskId) {
           const node = subagentByTask.get(msg.taskId);
           if (node) {
@@ -8578,13 +11269,13 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-        if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
         followLog();
         return;
       }
       buildToolRow(block, msg.toolName, kind !== "write");
       (host || messagesEl).appendChild(block);
       toolBlocks.set(id, block);
+      feedStart(block, msg);
       if (msg.scope === "child" && msg.taskId) {
         const node = subagentByTask.get(msg.taskId);
         if (node) {
@@ -8600,7 +11291,6 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-      if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
       followLog();
       return;
     }
@@ -8635,15 +11325,13 @@
       const head = block.querySelector(".tool-head");
       const spinner = block.querySelector(".tool-spinner");
       if (spinner) spinner.remove();
-      if (block.dataset.startedAt) {
-        block.dataset.durationMs = String(Date.now() - Number(block.dataset.startedAt));
-        noteTurnToolEnd();
-      } else if (typeof msg.durationMs === "number" && msg.durationMs > 0) {
-        // Restored from the session snapshot: the tool was timed when it ran,
-        // by whichever surface ran it (sessionfile.UIToolBlock.duration_ms).
-        block.dataset.durationMs = String(msg.durationMs);
-      }
+      // The tool's own time, as the core measured it: from start to end it would
+      // count the wait for the person. A command says its own in its result,
+      // and its box repeats it.
+      const took = (/^(bash|exec|exec\.run)$/i.test(msg.toolName || "") && commandResult(msg.content)?.ms) || msg.durationMs;
+      if (took > 0) block.dataset.durationMs = String(took);
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
+      if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
 
       if (body && msg.content && folds) {
@@ -8654,7 +11342,18 @@
         delete block.dataset.bodyExpanded;
         setToolBodyContent(block, msg.content);
         body.classList.add("hidden");
+        // Its reason is in sight from the start; what the person chose holds.
+        const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
+        // Refused too: the reason is what the person needs.
+        const open = chosen === undefined ? ["failed", "skipped"].includes(toolCallOutcome(msg.content, msg.toolName)) && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
+        if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
+        if (open) {
+          body.classList.remove("hidden");
+          head?.classList.add("open");
+        }
       }
+
+      showShots(block, msg.attachments);
 
       if (msg.diagnostics && msg.diagnostics.length) {
         const diag = document.createElement("div");
@@ -8679,6 +11378,8 @@
       } else if (msg.taskId) {
         noteChildActivity(msg.taskId, msg.toolName, argsRaw, "complete", false);
       }
+      if (msg.scope !== "child") feedCount(block, msg.toolName, argsRaw, msg.target, msg.content || "");
+      feedKeep(block);
       syncToolDiffStats();
       toolArgs.delete(id);
       if (msg.scope !== "child") commitPreToolText();
@@ -8686,9 +11387,23 @@
         setChromeHint("", false);
       }
     }
-    const parent = block.parentElement;
-    if (parent && parent !== messagesEl) parent.scrollTop = parent.scrollHeight;
     followLog();
+  }
+
+  /** A row drawn now, or just ended: it may move once. */
+  function feedFresh(row, how = "st-new") {
+    row.classList.add(how);
+    setTimeout(() => row.classList.remove(how), 400);
+  }
+
+  /** A new row takes its place in the feed, with the subagents already known to be its own. */
+  function feedStart(block, msg) {
+    if (msg.scope !== "child") feedAdd(block);
+    for (const node of subagentByTask.values()) {
+      const task = msg.scope === "child" ? msg.taskId : "";
+      const mine = node.parentToolCallId === msg.toolCallId && (node.parentTaskId || "") === (task || "");
+      if (mine && (!node.turn || node.turn === block.dataset.turn)) feedHelper(node);
+    }
   }
 
   /** @param {number} step @param {string} chunk @param {string} id the call's, when the host knows it */
@@ -9698,10 +12413,11 @@
     host.setState({ ...(host.getState() || {}), modeId });
   }
 
-  /** @param {string} id */
+  /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
+    fieldHost?.picked(id);
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
     host.postMessage({ type: "accessChanged", ...accessFlags() });
@@ -9987,11 +12703,20 @@
     return Boolean(inputEl?.value.trim()) || files.length > 0;
   }
 
+  /**
+   * Whether the field's button is Stop: while a turn or a command's run goes on
+   * over an empty composer. With something typed it sends, and the host hands
+   * the message to the running turn (or queues it for the next one) instead of
+   * the work being thrown away.
+   */
+  function composerStops() {
+    return (busy || Boolean(commandRun)) && !composerHasDraft();
+  }
+
   function send() {
-    // While a turn runs, an empty composer's button is Stop. With something
-    // typed it sends, and the host hands the message to the running turn (or
-    // queues it for the next one) instead of the work being thrown away.
-    if (busy && !composerHasDraft()) {
+    if (composerStops()) {
+      // Enter pressed twice sends once, and stops nothing.
+      if (Date.now() - sendFacedAt < ASK_HOLD_MS) return;
       host.postMessage({ type: "cancelTurn" });
       return;
     }
@@ -10287,7 +13012,18 @@
     showCostPopover(!costPopoverOpen);
   });
 
-  sendBtn?.addEventListener("click", send);
+  // One button is Send and Stop by turns, at one place. A press is for what it
+  // said when it went down, if it had said it long enough to be read: a turn
+  // that ends under the finger must not send the draft.
+  const sendFace = () => ({ stops: composerStops(), heard: Date.now() - sendFacedAt >= ASK_HOLD_MS });
+  /** @type {null | {stops: boolean, heard: boolean}} */
+  let sendPress = null;
+  sendBtn?.addEventListener("pointerdown", () => (sendPress = sendFace()));
+  sendBtn?.addEventListener("click", (ev) => {
+    const press = (ev.detail && sendPress) || sendFace();
+    sendPress = null;
+    if (press.heard && press.stops === composerStops()) send();
+  });
   inputEl?.addEventListener("keydown", (e) => {
     if (paletteMode && paletteItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
       e.preventDefault();
@@ -10307,6 +13043,8 @@
         applyPaletteItem(paletteIndex);
         return;
       }
+      // The Enter was for the question that has just left (giveWordsBack).
+      if (Date.now() - wordsCameAt < ASK_HOLD_MS) return;
       send();
     }
     if (e.key === "Escape") {
@@ -10316,8 +13054,11 @@
   inputEl?.addEventListener("input", () => {
     autoGrow();
     onInputPalette();
-    // The button is Stop over an empty composer and Send over a draft.
-    if (busy) updateBusyUi();
+    // The button is Stop over an empty composer and Send over a draft. Who
+    // turned it by typing knows what it says.
+    const faced = sendFacedAt;
+    updateBusyUi();
+    if (sendFacedAt !== faced) sendFacedAt = 0;
   });
 
   modeBtn?.addEventListener("click", (e) => {
@@ -10671,7 +13412,10 @@
   effortMenu?.addEventListener("click", (e) => e.stopPropagation());
   sessionMenu?.addEventListener("click", (e) => e.stopPropagation());
   modelMenu?.addEventListener("click", (e) => e.stopPropagation());
-  window.addEventListener("message", (event) => {
+  // The web page hears only itself here (onRendererMessage, its prelude); in
+  // the editor the host's messages come from another window.
+  const hear = typeof onRendererMessage === "function" ? onRendererMessage : (fn) => window.addEventListener("message", fn);
+  hear((event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") {
       return;
@@ -10834,6 +13578,7 @@
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
           turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
+          refused: Array.isArray(payload.refused) ? payload.refused.map(String) : [],
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -10860,6 +13605,7 @@
         syncModeUi();
         syncAccessUi();
         syncEffortUi();
+        feedReword();
         // The context popover is built from labels, not from markup, so it
         // keeps the old language until something recomputes it.
         renderContextUi();
@@ -10895,14 +13641,14 @@
           break;
         }
         // Another chat's question is asked there; here only Auto answers it.
-        if (!msg.elsewhere) showPermissionOverlay(req);
+        if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker, msg.sessionId);
         break;
       case "asksDropped":
-        hideOverlay();
+        dropAsks(msg.askIds);
         break;
       case "clearMessages":
         resetTrajectory();
@@ -10915,6 +13661,10 @@
         assistantBubble = null;
         resetTurnState();
         logFollows = true;
+        feedLater.clear();
+        feedRows.clear();
+        feedNewTurn();
+        feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -10939,6 +13689,9 @@
         renderTodos();
         setWorkflow("", false);
         break;
+      case "attachmentData":
+        shotCame(msg);
+        break;
       case "trajectory":
         replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);
         if (!msg.error) saRebuildFromLog(msg.events);
@@ -10948,6 +13701,8 @@
         break;
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
+        // What is drawn below is this chat's, though its header may follow.
+        if (msg.sessionId) setActiveSession(msg.sessionId);
         const renderOne = (m) => {
           if (m.role === "user") {
             appendMsg("user", m.text || "", {
@@ -10957,7 +13712,7 @@
           } else if (m.role === "system") {
             // A line a client kept in the chat: what a command answered, why
             // something did not go. Only the second is a failure.
-            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+            appendMsg(m.systemKind === "error" ? "error" : "system", noticeWords(m.text || ""));
           } else {
             drawSavedAnswer(m);
           }
@@ -10974,6 +13729,11 @@
           moreBtn.className = "history-more";
           moreBtn.textContent = i18n("msg.show_older", { n: hidden.length });
           moreBtn.addEventListener("click", () => {
+            // What the reader has in front of them stays there, the button's
+            // own room included: the browser's anchoring does not hold at the
+            // very top.
+            const first = moreBtn.nextSibling;
+            const stood = first?.getBoundingClientRect?.().top;
             moreBtn.remove();
             const frag = document.createDocumentFragment();
             const anchor = messagesEl?.firstChild || null;
@@ -10989,6 +13749,7 @@
               }
               added.forEach((n) => frag.appendChild(n));
               messagesEl.insertBefore(frag, anchor);
+              if (first) feedStay(first, stood);
             }
             void syncToolDiffPreviews();
           });
@@ -10998,6 +13759,7 @@
           list.forEach(renderOne);
         }
         void syncToolDiffPreviews();
+        giveBegunWords();
         break;
       }
       case "queueUpdate":
@@ -11039,12 +13801,18 @@
         }
         updateBusyUi();
         break;
+      case "turnNamed":
+        feedNewTurn(msg.turnId);
+        break;
       case "userEcho": {
+        feedNewTurn();
         saTurnGoal = String(msg.text || "");
         const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
+          own: true,
         });
+        feedLatest();
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
@@ -11245,6 +14013,12 @@
         }
         break;
       }
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
+        setWorkflow("", false);
+        updateBusyUi();
+        break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
         break;

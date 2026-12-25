@@ -17,7 +17,8 @@
 /**
  * A saved call (sessionfile.UIToolBlock).
  * @typedef {{id?: string, name?: string, args_preview?: string, args_raw?: string, status?: string,
- *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number}} RawToolBlock
+ *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number,
+ *   attachments?: Array<{path: string, mime: string}>}} RawToolBlock
  */
 
 /**
@@ -65,6 +66,7 @@ function savedCall(t) {
     result: t.result,
     diagnostics: t.diagnostics && t.diagnostics.length > 0 ? t.diagnostics : undefined,
     durationMs: t.duration_ms || undefined,
+    attachments: t.attachments && t.attachments.length > 0 ? t.attachments : undefined,
   };
 }
 
@@ -111,6 +113,8 @@ function savedMessage(m, index, text, files) {
     role: interjection ? "user" : role,
     text,
     uiIndex: role === "user" ? index : undefined,
+    // An answer is told from the others by its turn; one saved unnamed, by its place.
+    turnId: role === "assistant" ? m.turn_id || `#${index}` : undefined,
     files: files?.length ? files : undefined,
     systemKind: role === "system" && !interjection ? m.system_kind : undefined,
     segments: segments.length > 0 ? segments : undefined,

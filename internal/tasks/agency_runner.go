@@ -173,16 +173,34 @@ const upstreamResultMaxBytes = 1500
 //
 // tainted names the first dependency whose result came from untrusted text:
 // its line is marked as such, and the task starts tainted (agent/taint.go).
-func (r *TaskRunner) awaitDeps(ctx context.Context, e *taskEntry) (upstream, tainted string, _ *agent.SubtaskResult) {
+func (r *TaskRunner) awaitDeps(ctx context.Context, e *taskEntry, queued queuedFunc) (upstream, tainted string, _ *agent.SubtaskResult) {
+	var ahead []*taskEntry
+	for _, d := range e.deps {
+		select {
+		case <-d.done:
+		default:
+			ahead = append(ahead, d)
+		}
+	}
+	if len(ahead) > 0 {
+		queued(ahead, "depends_on: waits for the tasks it builds on")
+	}
 	var b strings.Builder
 	b.WriteString("<upstream_results>\nTasks this one depends on have finished:\n")
 	for _, d := range e.deps {
 		select {
 		case <-d.done:
 		case <-ctx.Done():
-			return "", "", &agent.SubtaskResult{TaskID: e.id, Status: "timeout", Error: "cancelled while waiting for depends_on"}
+		}
+		if ctx.Err() != nil {
+			return "", "", endedWaiting(ctx, e.id, "waiting for depends_on")
 		}
 		res, name, addr := r.graph.depView(d)
+		// The turn's stop ends the dependency too, and maybe before this task
+		// hears of it: it did not fail for want of what it waited for.
+		if stoppedWithTurn(res) {
+			return "", "", &agent.SubtaskResult{TaskID: e.id, Status: res.Status, Error: context.Canceled.Error()}
+		}
 		if !depSucceeded(d, res) {
 			status := "without a result"
 			if res != nil {
@@ -226,7 +244,7 @@ func (r *TaskRunner) awaitDeps(ctx context.Context, e *taskEntry) (upstream, tai
 // acquireSlot takes one of the per-depth concurrency slots. Per depth, not
 // one shared pool: a Lead waiting on its workers holds its own slot, and with
 // one pool four Leads could hold all four while their workers queue forever.
-func (r *TaskRunner) acquireSlot(ctx context.Context, e *taskEntry, parentToolCallID string) (func(), error) {
+func (r *TaskRunner) acquireSlot(ctx context.Context, e *taskEntry, queued queuedFunc) (func(), error) {
 	ch := r.graph.slot(e.depth)
 	if ch == nil {
 		return func() {}, nil
@@ -238,14 +256,7 @@ func (r *TaskRunner) acquireSlot(ctx context.Context, e *taskEntry, parentToolCa
 		return release, nil
 	default:
 	}
-	if r.child.NotifyAgentEvent != nil {
-		r.child.NotifyAgentEvent(wire.AgentEvent{
-			Type:             wire.EventChildQueued,
-			TaskID:           e.id,
-			ParentToolCallID: parentToolCallID,
-			Reason:           fmt.Sprintf("%d agents already running at depth %d (agency.max_parallel)", n, e.depth),
-		})
-	}
+	queued(nil, fmt.Sprintf("%d agents already running at depth %d (agency.max_parallel)", n, e.depth))
 	select {
 	case ch <- struct{}{}:
 		return release, nil

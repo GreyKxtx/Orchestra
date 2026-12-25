@@ -13,61 +13,6 @@
   /** Each project's sessions, as last listed. @type {Map<string, Array<any>>} */
   const sessionsByProject = new Map();
   /**
-   * The search over saved chats. query "" means "not searching", so the menu
-   * draws its tree; hits is what the open cores found in the chats' text, null
-   * while they are asked.
-   * failed: a core could not be asked, so the hits are not all there may be.
-   * @type {{query: string, hits: Array<any>|null, failed: boolean}}
-   */
-  const sessionSearch = { query: "", hits: null, failed: false };
-
-  /**
-   * Full-text search across the saved chats of every open project
-   * (session.search). A closed project is matched by its chats' names alone:
-   * its files are not read for text, and no core is opened to look.
-   * @param {string} query
-   */
-  async function showSessionSearch(query) {
-    const q = String(query || "").trim();
-    sessionSearch.query = q;
-    sessionSearch.hits = null;
-    sessionSearch.failed = false;
-    renderProjects();
-    if (!q) return;
-    const asked = known
-      .filter((p) => p.state === "ready" && !p.missing)
-      // Its core is asked over a socket of its own if it has none, which
-      // opens no chat there.
-      .map((p) =>
-        // One another window holds is not dialled for: that would be fighting
-        // for it. Its text is among what could not be searched.
-        (heldElsewhere.has(p.id) ? Promise.reject() : openCore(p.id))
-          .then((conn) => conn.send("session.search", { query: q, insensitive: true, limit: 50 }))
-          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: p.id })))
-          .catch(() => null)
-      );
-    const answers = await Promise.all(asked);
-    const found = answers.filter(Boolean).flat();
-    // A slow search that lands after the person typed on is not an answer.
-    if (sessionSearch.query !== q) {
-      return;
-    }
-    // One row per chat: a chat matching six times is one chat to open, and the
-    // first hit carries the snippet worth showing.
-    const seen = new Set();
-    sessionSearch.failed = answers.includes(null);
-    sessionSearch.hits = found.filter((h) => {
-      const key = chatKey(h.project_id, String((h && h.session_id) || ""));
-      if (!h.session_id || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-    renderProjects();
-  }
-
-  /**
    * How each project's list was got: from its core or, for a closed one, from
    * its files (closed). partial: the server ran out of time before the end.
    * @type {Map<string, {closed: boolean, busy?: boolean, error?: string, partial?: boolean}>}
@@ -144,6 +89,8 @@
       followBusy(projectId);
       renderProjects();
     } catch (err) {
+      // Read meanwhile by the project's own connection.
+      if (listStates.get(projectId) !== state) return;
       listStates.set(projectId, { closed, error: reasonOf(err) });
       renderProjects();
     }
@@ -459,7 +406,7 @@
         st.activeChildren.clear();
         st.turnSessionId = "";
         postTurnAccess();
-        st.asks = [];
+        forgetAsks(id, () => true);
         showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
@@ -486,9 +433,6 @@
       },
       onServerRequest: (id, msg) => {
         handleServerRequest(id, msg);
-        if (projectState(id).status === "asking") {
-          notifyAsking(id);
-        }
       },
     };
     const conn = createConn(projectId, handlers, background);
@@ -666,6 +610,7 @@
       // No chat open there yet: the handshake opens one, and it is to be a
       // new one, not the one remembered. A second start would make two.
       st.sessionId = "";
+      st.wantsNew = true;
       if (id !== currentProjectId) {
         await switchProject(id);
         return;
@@ -859,6 +804,7 @@
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
     keepDeleted(projectId);
+    newChatAccess.forget(projectId);
     sessionsByProject.delete(projectId);
     listStates.delete(projectId);
     closeConnOnPurpose(projectId);

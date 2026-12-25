@@ -123,7 +123,7 @@
           "type": "string"
         },
         "tool_call_id": {
-          "description": "Tool calls: tool_call_start carries the name and id; tool_call_delta\nthe next piece of the arguments; tool_call_completed the result in\nContent and the diagnostics an edit produced. ToolCallIndex tells\nparallel calls of one step apart when a model sends no ids.",
+          "description": "Tool calls: tool_call_start carries the name and id; tool_call_delta\nthe next piece of the arguments; tool_call_completed the result in\nContent (its first 256 bytes; a command's whole JSON result, its stdout\nand stderr up to 16 KiB; ResultInterrupted when the turn was stopped\nunder it) and the diagnostics an edit produced. ToolCallIndex tells\nparallel calls of one step apart when a model sends no ids.",
           "type": "string"
         },
         "tool_call_index": {
@@ -139,7 +139,7 @@
           "type": "string"
         },
         "waiting_for": {
-          "description": "WaitingFor and Reason say why a child_queued task waits.",
+          "description": "WaitingFor and Reason say why a child_queued task waits: WaitingFor names\nthe tasks ahead of it, those it depends_on or whose files it overlaps, and\nis empty while it waits for a slot.",
           "items": {
             "type": "string"
           },
@@ -706,6 +706,10 @@
         "preview": {
           "description": "Preview off returns the symbol list without reading the file.",
           "type": "boolean"
+        },
+        "symbol": {
+          "description": "Symbol, a symbol's fqn in this file, narrows the answer to it and gives\nits whole text in preview (v29). A symbol comes with stale: true and no\npreview when the file is not what the graph read and reading it again\ndid not help.",
+          "type": "string"
         }
       },
       "required": [
@@ -727,6 +731,41 @@
       },
       "required": [
         "graph"
+      ],
+      "type": "object"
+    },
+    "IndexSearchParams": {
+      "description": "IndexSearchParams looks functions and types up by part of their name (v29).",
+      "properties": {
+        "limit": {
+          "description": "Limit is at most 50, which is also what 0 means.",
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "IndexSearchResult": {
+      "description": "IndexSearchResult is what index.search found, the best match first.\nAvailable is false when the workspace has no graph store.",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "symbols": {
+          "items": {
+            "$ref": "#/$defs/IndexSymbolHit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "available",
+        "symbols"
       ],
       "type": "object"
     },
@@ -771,6 +810,34 @@
         "embed",
         "graph",
         "graph_ui_port"
+      ],
+      "type": "object"
+    },
+    "IndexSymbolHit": {
+      "description": "IndexSymbolHit is one symbol index.search found; line is 1-based.",
+      "properties": {
+        "fqn": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "fqn",
+        "kind",
+        "path",
+        "line"
       ],
       "type": "object"
     },
@@ -1022,13 +1089,17 @@
       "type": "object"
     },
     "MCPServerParams": {
-      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not here (its URL, headers,\nsampling and sign-in); a command takes the place of the URL. allowed_tools\nleft out keeps the server's list, and an empty one allows every tool.",
+      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not sent: how it is reached\n(url, bearer_token_env, headers, oauth) and what it may ask for (sampling,\nelicitation). A command takes the place of the URL, and another URL starts\nwithout the old one's token, headers and sign-in. allowed_tools left out\nkeeps the server's list, and an empty one allows every tool.",
       "properties": {
         "allowed_tools": {
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "bearer_token_env": {
+          "description": "BearerTokenEnv names the variable that holds the token, never the token.",
+          "type": "string"
         },
         "call_timeout_s": {
           "type": "integer"
@@ -1048,7 +1119,21 @@
           },
           "type": "object"
         },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "name": {
+          "type": "string"
+        },
+        "oauth": {
+          "description": "OAuth: the server wants a browser sign-in, which `orchestra mcp login`\ndoes. A client id and scopes set in the config stay.",
+          "type": "boolean"
+        },
+        "url": {
+          "description": "URL is a remote server's address (Streamable HTTP), in place of Command.",
           "type": "string"
         }
       },
@@ -1066,6 +1151,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "bearer_token_env": {
+          "description": "BearerTokenEnv and OAuth say how a remote server lets Orchestra in; its\nheaders, which can hold a key, are not in the list.",
+          "type": "string"
         },
         "call_timeout_s": {
           "type": "integer"
@@ -1088,8 +1177,18 @@
         "error": {
           "type": "string"
         },
+        "missing_env": {
+          "description": "MissingEnv is that of mcp.test: a running server can still be without its key.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "name": {
           "type": "string"
+        },
+        "oauth": {
+          "type": "boolean"
         },
         "status": {
           "description": "running | disabled | error | stopped",
@@ -1185,6 +1284,13 @@
         },
         "error": {
           "type": "string"
+        },
+        "missing_env": {
+          "description": "MissingEnv names the variables the server's settings refer to that are\nempty or not set where the core runs. A server can start without its key\nand fail at the first call, so this is said when OK is true too.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "name": {
           "type": "string"
@@ -1447,6 +1553,10 @@
     "QuestionAsk": {
       "description": "QuestionAsk is the params of question/ask.",
       "properties": {
+        "agent": {
+          "description": "Agent and TaskID, as on PermissionRequest: the subagent whose question it\nis. The question itself may begin with its department in brackets, for a\nclient that does not know the fields. (ProtocolVersion 29.)",
+          "type": "string"
+        },
         "kind": {
           "description": "Kind is \"plan\" when the question is whether to carry out the plan\n(plan_exit), empty for any other. (ProtocolVersion 29.)",
           "type": "string"
@@ -1459,6 +1569,9 @@
         },
         "session_id": {
           "description": "SessionID and TurnID, as on PermissionRequest.",
+          "type": "string"
+        },
+        "task_id": {
           "type": "string"
         },
         "turn_id": {
@@ -3122,6 +3235,7 @@
       "index.graph",
       "index.outline",
       "index.rebuild",
+      "index.search",
       "index.status",
       "initialize",
       "lesson.rule_respond",
@@ -3251,6 +3365,14 @@
         },
         "result": {
           "$ref": "#/$defs/IndexRebuildResult"
+        }
+      },
+      "index.search": {
+        "params": {
+          "$ref": "#/$defs/IndexSearchParams"
+        },
+        "result": {
+          "$ref": "#/$defs/IndexSearchResult"
         }
       },
       "index.status": {

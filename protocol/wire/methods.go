@@ -61,6 +61,7 @@ const (
 	MethodIndexEmbed     = "index.embed"
 	MethodIndexGraph     = "index.graph"
 	MethodIndexOutline   = "index.outline"
+	MethodIndexSearch    = "index.search"
 
 	MethodProjectCheck  = "project.check"
 	MethodProjectAccept = "project.accept"
@@ -112,7 +113,7 @@ var methods = []string{
 	MethodWorkspaceTrustStatus, MethodWorkspaceTrust,
 	MethodMCPList, MethodMCPPrompts, MethodMCPPromptGet, MethodMCPUpsert, MethodMCPDelete, MethodMCPSetDisabled, MethodMCPTest,
 	MethodAgentsList, MethodAgentsUpsert, MethodAgentsDelete,
-	MethodIndexStatus, MethodIndexConfigure, MethodIndexRebuild, MethodIndexEmbed, MethodIndexGraph, MethodIndexOutline,
+	MethodIndexStatus, MethodIndexConfigure, MethodIndexRebuild, MethodIndexEmbed, MethodIndexGraph, MethodIndexOutline, MethodIndexSearch,
 	MethodProjectCheck, MethodProjectAccept,
 	MethodAttachmentsStore, MethodAttachmentsGet,
 	MethodWorkflowList, MethodWorkflowRun, MethodSkillList, MethodSkillInvoke,

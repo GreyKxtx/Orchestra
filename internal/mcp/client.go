@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -89,6 +90,10 @@ type Client struct {
 	// output. L9 + S1 in audit ledger: shared with LSP via subproc package
 	// so both packages don't carry the same drainStderr/StderrTail pair.
 	stderr *subproc.StderrRing
+	// stderrDone closes once the server's stderr has been read to its end.
+	stderrDone <-chan struct{}
+	// secrets are taken out of what the server says before it is quoted.
+	secrets *secrets
 
 	// allowedTools, if non-empty, restricts which tools from this server
 	// are advertised via Tools() and accepted in Call. Patterns support
@@ -125,9 +130,9 @@ func (c *Client) SetInbound(opts InboundOptions) {
 
 // StderrTail returns the last <=64 KiB of the MCP server's stderr — useful
 // for surfacing crash dumps / npm-install errors / etc. without polluting
-// Orchestra's own stderr.
+// Orchestra's own stderr. The values the server was given are taken out.
 func (c *Client) StderrTail() string {
-	return c.stderr.Tail()
+	return c.secrets.hide(strings.ToValidUTF8(c.stderr.Tail(), ""))
 }
 
 // Start spawns the MCP server and performs the initialize handshake.
@@ -197,6 +202,7 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 		pending:     make(map[int64]chan rpcResponse),
 		done:        make(chan struct{}),
 		stderr:      subproc.NewStderrRing(0),
+		secrets:     serverSecrets(command, env),
 	}
 	// Before the handshake: initialize advertises capabilities derived from
 	// these, and a capability that appears afterwards is one the server never
@@ -206,24 +212,53 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 	// Set a generous scan buffer for large tool descriptions.
 	c.stdout.Buffer(make([]byte, 4*1024*1024), 4*1024*1024)
 
-	go c.stderr.Drain(stderrPipe)
+	drained := make(chan struct{})
+	c.stderrDone = drained
+	go func() {
+		defer close(drained)
+		c.stderr.Drain(stderrPipe)
+	}()
 	go c.readLoop()
 
 	// Initialize handshake.
 	if err := c.initialize(ctx); err != nil {
-		c.Close()
-		return nil, fmt.Errorf("mcp %q: initialize: %w", name, err)
+		return nil, fmt.Errorf("mcp %q: initialize: %w%s", name, c.secrets.hideIn(err), c.closeAndQuote())
 	}
 
 	// Discover tools.
 	tools, err := c.listTools(ctx)
 	if err != nil {
-		c.Close()
-		return nil, fmt.Errorf("mcp %q: tools/list: %w", name, err)
+		return nil, fmt.Errorf("mcp %q: tools/list: %w%s", name, c.secrets.hideIn(err), c.closeAndQuote())
 	}
 	c.tools = tools
 
 	return c, nil
+}
+
+// startSaid is how much of a server's stderr goes into the error of a start
+// that failed: its last lines hold the reason.
+const startSaid = 600
+
+// closeAndQuote ends a server that did not start and gives the end of what it
+// printed, as the tail of the error. The values it was given are taken out
+// first: half a key is left of one that stands across the cut.
+func (c *Client) closeAndQuote() string {
+	// Wait closes the pipe under the reader, so the rest is read first; a
+	// grandchild that holds it open is not waited for.
+	_ = c.stdin.Close()
+	select {
+	case <-c.stderrDone:
+	case <-time.After(time.Second):
+	}
+	_ = c.Close()
+	said := strings.TrimSpace(c.StderrTail())
+	if said == "" {
+		return ""
+	}
+	if len(said) > startSaid {
+		said = "…" + strings.ToValidUTF8(said[len(said)-startSaid:], "")
+	}
+	return "; it printed: " + said
 }
 
 // SetAllowedTools sets a per-server tool allowlist. Names are bare MCP

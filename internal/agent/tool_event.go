@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/agent/format"
 	"github.com/orchestra/orchestra/internal/attachments"
+	"github.com/orchestra/orchestra/internal/cmdresult"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
@@ -21,6 +23,8 @@ const toolCompletedPreviewMax = 256
 // callReport is one call's way to the client: what is known of it so far,
 // which its events carry.
 type callReport struct {
+	// ctx is the turn's: once it is cancelled, the person has stopped the turn.
+	ctx      context.Context
 	step     int
 	id, name string
 	info     CallInfo
@@ -30,7 +34,7 @@ type callReport struct {
 // runs it, and starts its report. The event carries the target and never the
 // arguments: they can hold file text and secrets.
 func (a *Agent) announceCall(ctx context.Context, step int, name, toolCallID string, input json.RawMessage) *callReport {
-	r := &callReport{step: step, id: toolCallID, name: name}
+	r := &callReport{ctx: ctx, step: step, id: toolCallID, name: name}
 	r.info.Target = a.toolTarget(ctx, name, input)
 	a.emitCall(r, llm.StreamEvent{
 		Kind:         llm.StreamEventToolCallReady,
@@ -52,7 +56,55 @@ func (a *Agent) emitCall(r *callReport, ev llm.StreamEvent) {
 
 // reportCallEnd sends the call's tool_call_completed: what came of it.
 func (a *Agent) reportCallEnd(r *callReport, out []byte, callErr error) {
+	if printed, cut := r.cutShort(out, callErr); cut {
+		a.emitCall(r, llm.StreamEvent{
+			Kind:         llm.StreamEventToolCallCompleted,
+			ToolCallName: r.name,
+			ToolCallID:   r.id,
+			Content:      wire.Interrupted(printed),
+		})
+		return
+	}
 	a.emitCall(r, toolCallCompletedStreamEvent(r.name, r.id, out, callErr))
+}
+
+// cutShort reports whether the call ended because the run it belongs to was
+// cancelled, and what its command had printed by then. For the turn's own call
+// that is the person's stop. A subagent's run is also cancelled by task_cancel,
+// a stale contract, the turn's budget or a waiter that gave up: its call did
+// not fail either, and why the subagent ended is in its child_done. What had
+// ended well before that keeps its result.
+func (r *callReport) cutShort(out []byte, callErr error) (printed string, cut bool) {
+	if r.ctx == nil || !errors.Is(r.ctx.Err(), context.Canceled) {
+		return "", false
+	}
+	if callErr != nil {
+		return "", true
+	}
+	var res struct {
+		ExitCode int    `json:"exit_code"`
+		Stdout   string `json:"stdout"`
+		Stderr   string `json:"stderr"`
+		Error    string `json:"error"`
+		Results  []struct {
+			Status string `json:"status"`
+		} `json:"results"`
+	}
+	if json.Unmarshal(out, &res) != nil {
+		return "", false
+	}
+	if cmdresult.IsCommand(r.name) && res.ExitCode != 0 {
+		// As the page shows a command's output: what went wrong first.
+		printed = strings.TrimLeft(strings.TrimRight(res.Stderr, "\n")+"\n"+res.Stdout, "\n")
+		return cmdresult.CutText(printed, cmdresult.EventLimit), true
+	}
+	// Tools that wait for others tell of a stop in their result.
+	for _, r := range res.Results { // task_wait for several
+		if r.Status == "cancelled" {
+			return "", true
+		}
+	}
+	return "", res.Error != ""
 }
 
 // reportCallSkipped tells the UI that a call it saw begin was not run, and why.
@@ -192,13 +244,19 @@ func toolCallCompletedStreamEvent(name, toolCallID string, out []byte, callErr e
 		return ev
 	}
 	ev.Content = toolCompletedPreview(string(out))
+	if cmdresult.IsCommand(name) {
+		if result, ok := cmdresult.Cut(out, cmdresult.EventLimit); ok {
+			ev.Content = result
+		}
+	}
 	if name == "write" || name == "edit" {
 		ev.Diagnostics = format.ExtractDiagnosticsJSON(out)
 	}
 	return ev
 }
 
-// toolCompletedPreview is the start of a result, cut between two letters.
+// toolCompletedPreview is the start of a result, cut between two letters. A
+// command's result goes whole or cut in the middle instead (internal/cmdresult).
 func toolCompletedPreview(s string) string {
 	if len(s) <= toolCompletedPreviewMax {
 		return s

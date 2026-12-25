@@ -77,30 +77,28 @@
     return orchIconMarkup(toolIcon(name), { size: "md" });
   }
 
+  /** Other spellings of our tools' names (internal/agent/digest/names.go). */
+  const TOOL_ALIASES = {
+    "fs.read": "read", "fs.list": "ls", "list": "ls", "fs.write": "write", "file.write_atomic": "write", "fs.edit": "edit",
+    "fs.glob": "glob", "search.text": "grep", "search": "grep", "code.symbols": "symbols", "explore_codebase": "explore",
+    "exec.run": "bash", "exec": "bash", "bash_output": "bash.output", "bash_kill": "bash.kill",
+    "todo.write": "todowrite", "todo.read": "todoread", "task.spawn": "task_spawn", "task.wait": "task_wait",
+    "task.cancel": "task_cancel", "task.result": "task_result", "web.fetch": "webfetch", "web.search": "websearch",
+    "memory.write": "memory_write", "memory.read": "memory_read",
+  };
+
+  /**
+   * The word a call is told by: ours in the reader's language; an MCP tool, and
+   * one not known here, by its own name.
+   */
   function toolDisplayName(name) {
-    switch (toolKind(name)) {
-      case "read":
-        return "Read";
-      case "list":
-        return "Ls";
-      case "write":
-        return name === "edit" ? "Edit" : "Write";
-      case "search":
-        return "Grep";
-      case "glob":
-        return "Glob";
-      case "symbols":
-        return "Symbols";
-      case "exec":
-        return "Shell";
-      case "task":
-        return "Task";
-      default:
-        // The raw name. `git.log`, `lsp.references` and `mcp:ctx7:query-docs`
-        // say more about the step than any word this function could invent
-        // for them, and they are the names the docs and the CLI use.
-        return name || "Tool";
-    }
+    const raw = String(name || "");
+    if (!raw) return "Tool";
+    const n = raw.toLowerCase();
+    if (n.startsWith("mcp:")) return raw;
+    const key = "tool.name." + (Object.hasOwn(TOOL_ALIASES, n) ? TOOL_ALIASES[n] : n);
+    const word = i18n(key);
+    return word === key ? raw : word;
   }
 
   function parseToolArgs(raw) {
@@ -154,16 +152,34 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
+  /** The checklist a call wrote, in words: "3 to-dos · 1 done". */
+  function todosWords(todos) {
+    if (!todos.length) return i18n("todos.none");
+    const done = todos.filter((t) => normalizeTodoStatus(t?.status) === "done").length;
+    return i18nCount("todos.count", todos.length) + (done ? " · " + i18n("todos.done", { n: done }) : "");
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
    * the path as the model gave it, the pattern, or a command's own
    * description (the command itself when it has none, and in the tooltip).
+   * Of a result only plain words are shown, never JSON.
    * @returns {{ name: string; detail: string; title: string }}
    */
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
+    if (isAskTool(name)) {
+      const detail = askedAndSaid(argsRaw, content);
+      if (detail) return { name: disp, detail, title: detail };
+    }
     // A search names what it looked for; the folder it looked in ("." more
     // often than not) goes to the tooltip.
     if (kind === "search" || kind === "glob") {
@@ -178,29 +194,93 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
-    if (content && content.length < 80) {
-      return { name: disp, detail: content, title: "" };
+    if (kind === "todo" || kind === "task") {
+      const args = parseToolArgs(argsRaw);
+      const said = Array.isArray(args.todos) ? todosWords(args.todos) : String(args.description || args.goal || "");
+      if (said) return { name: disp, detail: said, title: said };
     }
-    return { name: disp, detail: "", title: "" };
+    const view = toolResultView(stoppedCall(content) ?? content);
+    const plain = view.kind === "text" && !/^\s*[[{]/.test(view.text) && view.text.length < 80;
+    return { name: disp, detail: plain ? view.text : "", title: "" };
   }
 
-  // formatToolDuration renders a tool's wall time the way the TUI does
-  // (ui/tui/view/tool_group.go): sub-second work in ms because "0.4s" hides
-  // the difference between 350ms and 450ms, seconds with one decimal, and
-  // anything past a minute in m/s because "91.4s" stops being readable.
+  /** The calls that put a question to the person: their rows keep the answer. */
+  function isAskTool(name) {
+    return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
+  }
+
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
+  /** "question — answer" of such a call; what is not known is left out. */
+  function askedAndSaid(argsRaw, content) {
+    let result = null;
+    try {
+      result = JSON.parse(content || "");
+    } catch {
+      /* no answer yet, or a refusal in plain words */
+    }
+    if (typeof result?.status === "string") {
+      const word = { switched: "ask.agreed", continue: "ask.declined", declined: "ask.declined" }[result.status];
+      return [word ? i18n(word) : "", String(result.user_answer || "")].filter(Boolean).join(": ");
+    }
+    const questions = parseToolArgs(argsRaw).questions;
+    const answers = Array.isArray(result?.answers) ? result.answers : [];
+    const pairs = Array.isArray(questions) ? questions.map((q, i) => [q?.question, answers[i]]) : answers.map((a) => [a]);
+    return pairs.map((pair) => pair.filter(Boolean).join(" — ")).filter(Boolean).join("; ");
+  }
+
+  /**
+   * What a call did, for the feed's words: from where the core says it worked
+   * (its target), or, for a saved call that has none, from the same arguments
+   * the core reads it from (internal/agent/tool_target.go).
+   * @param {{ path?: string, action?: string }=} target
+   * @returns {{ kind: "read"|"changed"|"deleted"|"run"|"search"|"helpers"|"other", path?: string }}
+   */
+  function stepOf(name, argsRaw, target) {
+    const n = String(name || "").toLowerCase();
+    if (n.startsWith("mcp:")) return { kind: "other" };
+    if (["task", "task_spawn", "task.spawn"].includes(n)) return { kind: "helpers" };
+    const args = parseToolArgs(argsRaw);
+    const actions = { read: "read", edit: "changed", create: "changed", delete: "deleted", run: "run", search: "search" };
+    const byName = {
+      "read": "read", "fs.read": "read", "fs.edit": "changed", "explore_codebase": "search", "write": "changed", "edit": "changed", "fs.write": "changed",
+      "file.write_atomic": "changed", "fs.rename": "changed", "fs.delete": "deleted", "bash": "run",
+      "exec.run": "run", "exec": "run", "grep": "search", "search.text": "search", "search": "search",
+      "glob": "search", "symbols": "search", "code.symbols": "search", "explore": "search",
+    };
+    const kind = (target && actions[target.action]) || byName[n] || "other";
+    const path = target?.path || (n === "fs.rename" ? args.new_path : args.path || args.filePath || args.file_path);
+    return { kind, path: typeof path === "string" ? path.trim() : "" };
+  }
+
+  // formatToolDuration renders a tool's own time the way the TUI does
+  // (ui/tui/view/tool_group.go), in the page's language: sub-second work in ms
+  // because "0.4s" hides the difference between 350ms and 450ms, seconds with
+  // one decimal, and anything past a minute in m/s because "91.4s" stops being
+  // readable.
   function formatToolDuration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return "";
-    if (ms < 1000) return Math.round(ms) + "ms";
+    if (ms < 999.5) return i18n("time.ms", { n: Math.round(ms) });
     // 59950+ rounds to "60.0s", which reads like a bug next to "1m 00s".
-    if (ms < 59950) return (ms / 1000).toFixed(1) + "s";
+    if (ms < 59950) {
+      const n = (ms / 1000).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return i18n("stage.seconds", { n });
+    }
     // Round to whole seconds BEFORE splitting: rounding the remainder
     // separately turns 59999ms into "0m 60s".
-    const totalSec = Math.round(ms / 1000);
-    return Math.floor(totalSec / 60) + "m " + String(totalSec % 60).padStart(2, "0") + "s";
+    return formatSeconds(Math.round(ms / 1000));
+  }
+
+  /** "12s", "1m 05s": how long something has been going on, in whole seconds. */
+  function formatSeconds(sec) {
+    return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
   }
 
   /* ---- a tool's result, made readable ------------------------------ *
@@ -249,6 +329,68 @@
     return { text: JSON.stringify(parsed, null, 2), kind: "json", unwrapped: false };
   }
 
+  const CUT_MARK = "...(truncated)";
+
+  /**
+   * A command's result (tools/exec.RunResponse) as what it printed, or null
+   * when it is not that. The core's event carries only the start of a long one,
+   * cut anywhere: what came of it is read.
+   * @returns {{ code: number, ms?: number, cut: boolean, text: string } | null}
+   */
+  function commandResult(raw) {
+    let s = String(raw || "").trim();
+    const cut = s.endsWith(CUT_MARK);
+    let r = null;
+    // Cut after what was printed, only the figures behind it are lost.
+    let lost = cut;
+    if (!cut) {
+      try {
+        r = JSON.parse(s);
+      } catch {
+        return null;
+      }
+    } else {
+      s = s.slice(0, -CUT_MARK.length);
+      const head = /^\{"exit_code":(-?\d+),"stdout":"/.exec(s);
+      if (!head) return null;
+      // A string from here to its quote, or to where it was cut.
+      const read = (from) => {
+        const body = /^(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*/.exec(s.slice(from))[0];
+        try {
+          return { value: JSON.parse('"' + body + '"'), end: from + body.length };
+        } catch {
+          return { value: "", end: s.length };
+        }
+      };
+      const out = read(head[0].length);
+      const next = '","stderr":"';
+      const err = s.startsWith(next, out.end) ? read(out.end + next.length) : null;
+      lost = !err || s[err.end] !== '"';
+      r = { exit_code: Number(head[1]), stdout: out.value, stderr: err ? err.value : "" };
+    }
+    if (!r || typeof r.exit_code !== "number" || typeof r.stdout !== "string" || typeof r.stderr !== "string") return null;
+    const text = [r.stderr, r.stdout]
+      .map((part) => part.replace(/\r\n/g, "\n").replace(/\n+$/, ""))
+      .filter(Boolean)
+      .join("\n");
+    return { code: r.exit_code, ms: r.duration_ms, cut: lost || r.truncated === true, text };
+  }
+
+  /** The quiet line above a command's output. */
+  function commandNote(run) {
+    const parts = [i18n("tool.cmd.code", { n: run.code })];
+    if (typeof run.ms === "number") parts.push(formatToolDuration(run.ms));
+    if (run.cut) parts.push(i18n("tool.cmd.truncated"));
+    return parts.join(" · ");
+  }
+
+  /** What the body shows of a command, unless asked for as it is. */
+  function commandShown(block) {
+    const name = String(block.dataset.tool || "").toLowerCase();
+    if (block.dataset.bodyFormat === "raw" || !["bash", "exec", "exec.run"].includes(name)) return null;
+    return commandResult(toolFullContent.get(block));
+  }
+
   /**
    * Colour a pretty-printed JSON document. A tokeniser rather than a
    * parser: it runs over text this renderer produced with
@@ -256,19 +398,19 @@
    * Everything is escaped before a span goes near it.
    */
   function highlightJson(text) {
-    return escapeHtml(text).replace(
-      /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-      (m, str, colon, lit, num) => {
-        if (str) {
-          return colon
-            ? `<span class="jkey">${str}</span>${colon}`
-            : `<span class="jstr">${str}</span>`;
-        }
-        if (lit) return `<span class="jlit">${lit}</span>`;
-        if (num) return `<span class="jnum">${num}</span>`;
-        return m;
-      }
-    );
+    // Read as it is and escaped piece by piece: a number looked for in escaped
+    // text is found inside "&#39;" too, and the entity came out as letters.
+    const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+    const span = (cls, s) => `<span class="${cls}">${escapeHtml(s)}</span>`;
+    let out = "";
+    let last = 0;
+    for (let m; (m = token.exec(text)); last = token.lastIndex) {
+      const [, str, colon, lit, num] = m;
+      out += escapeHtml(text.slice(last, m.index));
+      if (str) out += span(colon ? "jkey" : "jstr", str) + (colon || "");
+      else out += lit ? span("jlit", lit) : span("jnum", num);
+    }
+    return out + escapeHtml(text.slice(last));
   }
 
   /** "12 lines · 3.4 KB", the label that tells you what you are not seeing. */
@@ -296,8 +438,34 @@
     const raw = block.dataset.bodyFormat === "raw";
     // Parsed once. A tool result can be a megabyte of JSON, and this runs
     // again on every fold, unfold and format flip.
-    const formatted = toolResultView(full);
-    const view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    const command = /^(bash|exec|exec\.run)$/i.test(block.dataset.tool || "");
+    const run = commandShown(block);
+    // While a command runs its body is what it prints, whatever that looks like.
+    const printing = command && block.classList.contains("running");
+    const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
+    let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    // Of a call that was stopped, what it had printed, or that it was stopped.
+    const cutShort = printing ? null : stoppedCall(full);
+    if (cutShort !== null) view = { text: cutShort || i18n("tool.body.stopped"), kind: "text", unwrapped: false };
+    // What came with no text has nothing to count over it: the line of how the
+    // command ended takes the buttons, and the bar is not drawn as one.
+    const bar = body.querySelector(".tool-body-bar");
+    const silent = run ? !run.text : cutShort === "";
+    bar?.classList.toggle("tool-body-line", silent);
+    let note = body.querySelector(".tool-body-cmd");
+    if (run && !note) {
+      note = document.createElement("div");
+      note.className = "tool-body-cmd";
+    }
+    if (note) {
+      note.hidden = !run;
+      if (run) {
+        note.textContent = commandNote(run);
+        if (silent && bar) bar.insertBefore(note, bar.firstChild);
+        else body.insertBefore(note, pre);
+      }
+    }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
     const capped = lines.length > TOOL_BODY_MAX_LINES;
@@ -313,10 +481,10 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = toolBodyMeta(lines.length, full.length);
+    if (metaEl) metaEl.textContent = silent ? "" : toolBodyMeta(lines.length, (run ? run.text : cutShort ?? full).length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
-      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped);
+      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
       fmtBtn.textContent = raw ? i18n("tool.body.pretty") : i18n("tool.body.raw");
     }
     if (moreBtn) {
@@ -344,10 +512,12 @@
   /**
    * Copy the whole result — the original bytes, not the prettified view,
    * because what gets pasted into a shell or an issue has to be what the
-   * tool actually returned.
+   * tool actually returned. A command's is what it printed, as shown.
    */
   function copyToolBody(block, btn) {
-    const full = toolFullContent.get(block) || "";
+    const run = commandShown(block);
+    const kept = toolFullContent.get(block) || "";
+    const full = run ? run.text : stoppedCall(kept) || kept;
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");
@@ -377,15 +547,6 @@
   function updateToolHead(block, name, argsRaw, content, running) {
     const head = block.querySelector(".tool-head");
     if (!head) return;
-    // Durations exist only for tools this session actually watched run.
-    // Restored history has none — the session snapshot does not persist
-    // them — and replaying a start/complete pair would time the replay, not
-    // the tool, printing "0ms" beside every historical call.
-    const durEl = head.querySelector(".tool-dur");
-    if (durEl) {
-      const ms = Number(block.dataset.durationMs);
-      durEl.textContent = block.dataset.durationMs ? formatToolDuration(ms) : "";
-    }
     const icon = head.querySelector(".tool-icon");
     const label = head.querySelector(".tool-label");
     const sub = head.querySelector(".tool-sub");
@@ -403,36 +564,96 @@
       icon.innerHTML = toolIconMarkup(name);
       icon.dataset.iconFor = name || "";
     }
-    const outcome = running ? "" : toolCallOutcome(content);
+    const outcome = running ? "" : toolCallOutcome(content, name);
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
+      block.classList.toggle("tool-stopped", outcome === "stopped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
-      label.textContent = "";
-      const nameEl = document.createElement("span");
-      nameEl.className = "tr-name";
-      nameEl.textContent = parts.name;
-      label.appendChild(nameEl);
+      // Written into the nodes that are there: the arguments stream in while
+      // the person may be pressing the row.
+      const put = (cls, text) => {
+        let el = label.querySelector("." + cls);
+        if (!el) {
+          if (label.firstElementChild === null) label.textContent = "";
+          el = document.createElement("span");
+          el.className = cls;
+          label.appendChild(el);
+        }
+        if (el.textContent !== text) el.textContent = text;
+        return el;
+      };
+      put("tr-name", parts.name);
       if (parts.detail) {
-        const detailEl = document.createElement("span");
-        detailEl.className = "tr-detail" + (filePath && parts.detail === filePath ? " tr-path" : "");
-        detailEl.textContent = parts.detail;
-        label.appendChild(detailEl);
+        put("tr-detail", parts.detail).classList.toggle("tr-path", Boolean(filePath && parts.detail === filePath));
+      } else {
+        label.querySelector(".tr-detail")?.remove();
       }
       if (parts.title) head.title = parts.title;
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
-    if (sub) {
-      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+    const word = running ? "" : refusedByPerson(content) ? "refused" : outcome === "ok" ? "" : outcome;
+    if (sub && running) sub.textContent = i18n(`tool.${block === callThatWaits() ? wordOfWaiting() : "running"}`);
+    if (!running) {
+      // Only these say something of their arguments in the page's own words.
+      const own = toolKind(name) === "todo" || isAskTool(name);
+      rowSaid.set(block, { word, detail: own ? () => toolRowParts(name, argsRaw, content).detail : null });
+      sayRow(block);
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /** What an ended row says in the page's language: how it ended, and the words of its detail when they are the page's own. */
+  const rowSaid = new WeakMap();
+
+  /** The words of an ended row, said now or, in another language, again. @param {any} block */
+  function sayRow(block) {
+    const said = rowSaid.get(block);
+    const head = block.querySelector(".tool-head");
+    if (!said || !head) return;
+    const put = (cls, text) => {
+      const el = head.querySelector(cls);
+      if (el) el.textContent = text;
+    };
+    put(".tool-sub", said.word ? i18n(`tool.${said.word}`) : "");
+    put(".tool-dur", block.dataset.durationMs ? formatToolDuration(Number(block.dataset.durationMs)) : "");
+    if (said.detail) put(".tr-detail", said.detail());
+  }
+
+  /**
+   * The turn's own call that waits for the person: it does not run. The
+   * request does not name the call: of several it is the one whose words are
+   * asked about, else the first, as the calls of a step run in their order.
+   */
+  function callThatWaits() {
+    const permission = askState?.kind === "permission" ? askState.request : null;
+    const asker = permission || askState?.asker;
+    if (!askState || asker?.agent || asker?.task_id) return null;
+    const running = Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running"));
+    if (!permission) return running.find((b) => isAskTool(b.dataset.tool)) || null;
+    const name = toolDisplayName(permission.tool || "");
+    const plain = (text) => String(text || "").replace(/["'\\]/g, "");
+    const rows = running.filter((b) => b.querySelector(".tr-name")?.textContent === name);
+    return rows.find((b) => plain(b.querySelector(".tool-head")?.title) === plain(permission.description)) || rows[0] || null;
+  }
+
+  /** What the person is to give it. */
+  const wordOfWaiting = () => (askState?.kind === "permission" ? "waits" : "waits_answer");
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(`tool.${block === waits ? wordOfWaiting() : "running"}`);
     }
   }
 
@@ -792,8 +1013,7 @@
     }
     if (!subagents.length) return html;
     html +=
-      `<span class="sa-head-gap"></span>` +
-      `<span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
+      `<span class="sa-tools"><span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
       SA_LAYOUTS.map(
         (l) => `<button type="button" data-layout="${l}" aria-pressed="${saView.layout === l ? "true" : "false"}">${escapeAttr(i18n("subagents.layout." + l))}</button>`
       ).join("") +
@@ -802,7 +1022,7 @@
       const on = Boolean(saView.replay);
       html += `<button type="button" class="sa-replay${on ? " on" : ""}" data-act="replay">${orchIconMarkup(on ? "stop" : "play", { size: 14 })}${escapeAttr(i18n(on ? "subagents.replay_stop" : "subagents.replay"))}</button>`;
     }
-    return html;
+    return html + `</span>`;
   }
 
   /** The head's buttons, bound once: its markup is drawn again on every change. */
@@ -1029,7 +1249,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "stopped" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -1261,10 +1481,10 @@
                     .map((id) => {
                       const w = tree.byKey.get(id);
                       const r = w ? subagentRole(w.type) : "agent";
-                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(w ? subagentRoleName(w.type) : id)}</button>`;
+                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(subagentNamed(id))}</button>`;
                     })
                     .join("")}</div>`
-                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(sa.waitReason)}</p>` : "")
+                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(saWaitReason(sa.waitReason))}</p>` : "")
             )
           : "";
       const files = Array.isArray(live.files) ? live.files : [];
@@ -1362,7 +1582,7 @@
     return (
       `<div class="sa-sec"><h3>${escapeAttr(i18n("subagents.sec.steps", { n: steps.length }))}</h3><ol class="sa-steps" start="${steps.length - shown.length + 1}">` +
       shown
-        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
+        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.tool ? toolDisplayName(st.tool) : st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
         .join("") +
       `</ol></div>`
     );
@@ -1395,7 +1615,7 @@
   /** The block in the chat a subagent's calls are under. */
   function saChatTarget(sa) {
     const live = saLive(sa);
-    return (sa.parentToolCallId && toolBlocks.get(sa.parentToolCallId)) || (live && live.toolsEl) || null;
+    return feedCallBlock(sa) || (live && live.toolsEl) || null;
   }
 
   function saPlacePop() {
@@ -1432,7 +1652,7 @@
     // that streamed in between.
     const steps = Array.isArray(node.steps) ? node.steps : (node.steps = []);
     if (phase === "start" || !steps.length || steps[steps.length - 1].done) {
-      steps.push({ name: parts.name, detail: parts.detail || "", done: phase === "complete" });
+      steps.push({ tool: toolName, name: parts.name, detail: parts.detail || "", done: phase === "complete" });
       if (steps.length > 300) steps.splice(0, steps.length - 300);
     } else {
       Object.assign(steps[steps.length - 1], { name: parts.name, detail: parts.detail || "", done: true });
@@ -1540,7 +1760,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => /^child_(queued|started|done)$/.test(e.data.type))) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -1565,17 +1786,21 @@
           if (d.type === "done") lead.endedAt = at;
           if (d.type === "tool_call_start") lead.calls++;
         }
+        const where = {
+          quiet: true,
+          at,
+          taskId: d.task_id,
+          parentToolCallId: d.parent_tool_call_id,
+          turnId: d.turn_id,
+          parentTaskId: d.parent_task_id,
+          depth: d.depth,
+          subagentType: d.subagent_type,
+        };
         switch (d.type) {
           case "child_started":
             handleChildLifecycle({
+              ...where,
               phase: "started",
-              quiet: true,
-              at,
-              taskId: d.task_id,
-              parentToolCallId: d.parent_tool_call_id,
-              parentTaskId: d.parent_task_id,
-              depth: d.depth,
-              subagentType: d.subagent_type,
               tier: d.tier,
               model: d.model,
               agent: d.agent,
@@ -1583,10 +1808,10 @@
             });
             break;
           case "child_queued":
-            handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
+            handleChildLifecycle({ ...where, phase: "queued", agent: d.agent, content: d.content, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ ...where, phase: "done", status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
@@ -1730,12 +1955,19 @@
     else if (!n && viewUp("subagents")) setView("chat");
   }
 
+  /** Why a subagent is held back: the core's reason in the page's words, or as it came. */
+  function saWaitReason(reason) {
+    const known = [[/^depends_on\b/, "depends"], [/^overlapping target_files\b/, "files"], [/\bagency\.max_parallel\b/, "slot"]].find(([re]) => re.test(reason));
+    return known ? i18n("subagents.wait." + known[1]) : reason;
+  }
+
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, stopped: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
       else if (s.status === "incomplete") count.incomplete++;
+      else if (s.status === "stopped") count.stopped++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -1745,6 +1977,7 @@
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
     if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
+    if (count.stopped) parts.push(i18nCount("subagents.stopped", count.stopped));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }
@@ -1761,6 +1994,7 @@
     const res = String(content || "").trim();
     const outcome = toolCallOutcome(res);
     if (outcome === "skipped") return null;
+    if (outcome === "stopped") return { status: "stopped", error: "" };
     let status = "";
     let error = "";
     if (res.startsWith("{")) {
@@ -2044,12 +2278,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
+    // A picture the runtime keeps is no file to open in an editor.
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -2068,8 +2301,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }

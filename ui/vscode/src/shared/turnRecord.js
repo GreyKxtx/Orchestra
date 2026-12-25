@@ -18,7 +18,8 @@
  * replaces it.
  * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
  *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
- *   startedAt: number, durationMs?: number}} TurnCall
+ *   durationMs?: number, target?: AgentEventParams["target"],
+ *   attachments?: AgentEventParams["attachments"]}} TurnCall
  */
 
 /**
@@ -79,6 +80,11 @@ class TurnRecord {
     };
   }
 
+  /** The core's name for the turn, told to the page once there is one. @private @returns {HostToWebview[]} */
+  named() {
+    return this.turnId ? [{ type: "turnNamed", turnId: this.turnId }] : [];
+  }
+
   /**
    * Where the turn's question is in the session's saved messages; -1 while it
    * is not there.
@@ -116,10 +122,14 @@ class TurnRecord {
       case "turn_started": {
         const d = /** @type {{turn_id?: string, ui_message_index?: number}} */ (ev.data || {});
         this.turnId = d.turn_id || ev.turn_id || "";
-        // From now on it can be rewound to and branched from, however it ends.
-        return this.echoId && typeof d.ui_message_index === "number"
-          ? [{ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index }]
-          : [];
+        return [
+          // The page keeps what the person folds by the turn's name.
+          ...this.named(),
+          // From now on it can be rewound to and branched from, however it ends.
+          ...(this.echoId && typeof d.ui_message_index === "number"
+            ? [/** @type {const} */ ({ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index })]
+            : []),
+        ];
       }
       case "message_delta": {
         if (!ev.content) return [];
@@ -135,9 +145,7 @@ class TurnRecord {
         if (this.calls().some((c) => c.running && c.named && c.id === ev.tool_call_id)) {
           return []; // announced twice
         }
-        const call = this.addCall(ev);
-        call.startedAt = Date.now();
-        return [this.started(call)];
+        return [this.started(this.addCall(ev))];
       }
       case "tool_call_delta": {
         const call = ev.args_delta ? this.runningCall(ev) : undefined;
@@ -154,6 +162,12 @@ class TurnRecord {
           out.push({ ...this.started(call), restored: true });
         }
         call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
+        // Where the call worked, for the words the page says about the turn.
+        call.target = ev.target;
+        // The pictures it left in the project.
+        call.attachments = Array.isArray(ev.attachments) && ev.attachments.length ? ev.attachments : undefined;
+        // The tool's own time; the wait for the person is not in it.
+        call.durationMs = ev.duration_ms;
         out.push(this.end(call, ev.content || ""));
         return out;
       }
@@ -250,7 +264,7 @@ class TurnRecord {
   /** The turn so far, with the messages that drew it live. @returns {HostToWebview[]} */
   replay() {
     /** @type {HostToWebview[]} */
-    const out = [];
+    const out = [...this.named()];
     let at = 0;
     const stepTo = (/** @type {number} */ step) => {
       if (step !== at) {
@@ -286,7 +300,7 @@ class TurnRecord {
   }
 
   /**
-   * A finished call is marked restored: the page must not time the replay.
+   * A finished call is marked restored: nothing arrives now.
    * @private @param {TurnCall} call @returns {HostToWebview[]}
    */
   replayCall(call) {
@@ -297,7 +311,7 @@ class TurnRecord {
       out.push({ ...this.head(call), phase: "update", argsDelta: call.argsRaw, restored });
     }
     if (!call.running) {
-      out.push({ ...this.completed(call), restored, durationMs: call.durationMs });
+      out.push({ ...this.completed(call), restored });
     } else if (call.output && call.step !== undefined) {
       out.push({ type: "execChunk", step: call.step, toolCallId: call.id, chunk: call.output });
     }
@@ -335,7 +349,6 @@ class TurnRecord {
       running: true,
       result: "",
       output: "",
-      startedAt: 0,
     };
     this.parts.push({ kind: "tool", at: this.at, call });
     return call;
@@ -361,8 +374,6 @@ class TurnRecord {
     call.running = false;
     call.result = result;
     call.output = "";
-    // Only when this window saw it start.
-    call.durationMs = call.startedAt ? Date.now() - call.startedAt : undefined;
     return this.completed(call);
   }
 
@@ -390,6 +401,9 @@ class TurnRecord {
       phase: /** @type {const} */ ("complete"),
       content: call.result,
       diagnostics: call.diagnostics,
+      durationMs: call.durationMs,
+      target: call.target,
+      attachments: call.attachments,
     };
   }
 }

@@ -162,12 +162,16 @@
     });
   }
 
+  const cardSources = new WeakMap();
+
   async function enhanceCodeRefCards(root) {
     if (!root) {
       return;
     }
     const cards = root.querySelectorAll(".code-ref-card:not([data-enhanced])");
     for (const card of cards) {
+      // As it was written, to know it again when the answer is drawn anew.
+      cardSources.set(card, card.outerHTML);
       card.dataset.enhanced = "1";
       bindCodeRefCard(card);
       const path = card.dataset.path || "";
@@ -480,8 +484,36 @@
   /** @param {HTMLElement} el @param {string} raw */
   function applyAssistantMarkdown(el, raw) {
     el.classList.add("turn-text", "md-body");
-    el.innerHTML = renderMarkdownToHtml(raw);
+    const next = document.createElement("div");
+    next.innerHTML = renderMarkdownToHtml(raw);
+    morphNodes(el, next);
     void enhanceCodeRefCards(el);
+  }
+
+  /**
+   * Makes what `from` holds read as `to`, keeping the nodes that are already
+   * right: the answer is drawn again with every piece of it that arrives, and a
+   * link or a button being pressed must be the same one when it is let go.
+   */
+  function morphNodes(from, to) {
+    const want = [...to.childNodes];
+    for (let i = 0; i < want.length; i++) {
+      const have = from.childNodes[i];
+      const node = want[i];
+      if (!have) from.appendChild(node);
+      else if (have.tagName !== node.tagName) from.insertBefore(node, have), from.removeChild(have);
+      else if (!node.tagName) {
+        if (have.textContent !== node.textContent) have.data = node.textContent;
+      } else if (have.outerHTML !== node.outerHTML && cardSources.get(have) !== node.outerHTML) {
+        const names = new Set([...have.getAttributeNames(), ...node.getAttributeNames()]);
+        // One whose attributes differ, such as a card drawn further, is new.
+        if ([...names].some((n) => have.getAttribute(n) !== node.getAttribute(n))) {
+          from.insertBefore(node, have);
+          from.removeChild(have);
+        } else morphNodes(have, node);
+      }
+    }
+    while (from.childNodes.length > want.length) from.removeChild(from.childNodes[want.length]);
   }
 
   /** @type {number | null} */

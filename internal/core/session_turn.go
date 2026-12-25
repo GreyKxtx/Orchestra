@@ -78,6 +78,9 @@ type SessionMessageParams struct {
 
 	// OnEvent is set programmatically by the RPC handler for streaming notifications.
 	OnEvent func(method string, params any) `json:"-"`
+	// OnFailure is told, when a turn that began ends in an error, whether a
+	// resume can go on with it.
+	OnFailure func(canResume bool) `json:"-"`
 
 	// PermissionRequester, if non-nil, is consulted before exec.run/bash runs.
 	// Set programmatically by the RPC handler.
@@ -156,6 +159,14 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 		return nil, err
 	}
 	defer idle()
+	if params.OnFailure != nil {
+		defer func() {
+			if err != nil {
+				cp, cerr := checkpoint.Load(c.workspaceRoot, t.id)
+				params.OnFailure(cerr == nil && cp.Resumable())
+			}
+		}()
+	}
 	// Whatever ends the turn from here on — a refusal, the model, the person, a
 	// panic — the chat keeps what was said and why it stopped.
 	defer func() {
@@ -173,10 +184,12 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	defer leave()
 	defer t.turn.End()
 	if err := t.prepare(ctx); err != nil {
+		t.neverRan(err)
 		return nil, err
 	}
 	defer t.launch.Close()
 	if err := t.run(); err != nil {
+		t.neverRan(err)
 		return nil, err
 	}
 	t.finish(ctx)
@@ -281,6 +294,9 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	t.todos = sess.CopyTodos()
 	t.planPath = sessionPlanPathLocked(sess, t.params.Mode)
 	t.startsAt = len(t.history)
+	if err := t.fillEmptyCheckpoint(); err != nil {
+		return nil, err
+	}
 	// What came before this message, for the auto-router: taken before the
 	// message itself joins the chat.
 	t.earlier = earlierExchange(sess.UIMessages())
@@ -345,6 +361,32 @@ func (t *sessionTurn) openNewLocked() {
 		Role:    llm.RoleUser,
 		Content: promptpkg.UserQueryBlock(t.query),
 	})
+}
+
+// fillEmptyCheckpoint gives a checkpoint without a history the one its turn
+// began from. An older core kept none until the turn's first step was done,
+// and going on from nothing would write nothing over the session's conversation.
+// It can be told only while the session still ends where the turn began;
+// otherwise the resume is refused and the session is left as it is.
+func (t *sessionTurn) fillEmptyCheckpoint() error {
+	if t.resumed == nil || len(t.resumed.History) > 0 {
+		return nil
+	}
+	start, asked := t.recorded.TurnStart, promptpkg.UserQueryBlock(t.query)
+	var note []llm.Message
+	if n := len(t.history); start == n-2 && strings.HasPrefix(t.history[start+1].Content, pendingNoteOpen) {
+		// The turn was told of the edits that waited when it began (prepare).
+		note = t.history[start+1:]
+	}
+	if end := start + len(note); end != len(t.history) && (end != len(t.history)-1 || t.history[start].Content != asked) {
+		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: its checkpoint has no conversation and the chat has changed since; there is nothing to resume", t.id), nil)
+	}
+	t.resumed.History = append(append([]llm.Message(nil), t.history[:start]...), llm.Message{Role: llm.RoleUser, Content: asked})
+	t.resumed.History = append(t.resumed.History, note...)
+	if source := taintOfOlder(t.resumed); source != "" {
+		t.recorded.Tainted = source
+	}
+	return nil
 }
 
 // openResumedLocked opens a turn its core did not finish. Its message and its
@@ -468,6 +510,15 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 	return nil
 }
 
+// neverRan ends the checkpoint of a turn that got no further than its launch,
+// or it would say for ever that the turn runs. A refused resume leaves the
+// record as it found it.
+func (t *sessionTurn) neverRan(err error) {
+	if t.resumed == nil {
+		t.ck.finish(err)
+	}
+}
+
 // ownEdits is what the turn itself staged. The edits it only carried were in
 // the session before it began.
 func ownEdits(staged []checkpoint.StagedFile) []fs.StagedSnapshot {
@@ -498,7 +549,13 @@ func (t *sessionTurn) newCheckpoint() {
 	t.ck.beforeSave = func() bool { return t.c.keepPending(t.sess) }
 	if t.resumed != nil {
 		t.ck.resumeFrom(t.resumed)
+		return
 	}
+	// The conversation and the message that opens the turn: one that ends before
+	// its first step is done goes on from here, not from nothing.
+	// On disk before the model is asked: its first answer can be minutes away.
+	t.ck.openWith(t.history)
+	t.ck.save()
 }
 
 func (t *sessionTurn) launchSpec() agentLaunchSpec {
@@ -527,7 +584,7 @@ func (t *sessionTurn) launchSpec() agentLaunchSpec {
 		PermissionRequester: p.PermissionRequester,
 		QuestionAsker:       p.QuestionAsker,
 		Session:             t.sess,
-		Resumed:             t.resumed != nil,
+		Resumed:             leftUnfinished(t.resumed),
 		Attachments:         p.Attachments,
 		UserImages:          t.images,
 		Multimodal:          len(t.images) > 0,
@@ -607,7 +664,7 @@ func (t *sessionTurn) finish(ctx context.Context) {
 	// After the checkpoint, which records what was still running so a resume
 	// starts it again: a task that committed its edits once the pending ones
 	// were taken stock of would leave them staged with nobody told.
-	launch.TaskRunner.Close()
+	launch.closeTasks()
 	finalizeAgentUsage(launch.Usage, c.workspaceRoot)
 
 	// Accumulate this turn's spend into the session before the snapshot so

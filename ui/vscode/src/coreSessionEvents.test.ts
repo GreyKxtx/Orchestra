@@ -17,7 +17,7 @@ test("a subagent's name and the messages between agents reach the page", async (
     agent: "frontend@web",
     parent_agent: "lead",
   });
-  h.event("a", { type: "child_queued", scope: "child", task_id: "t3", waiting_for: ["t2"], reason: "depends_on" });
+  h.event("a", { type: "child_queued", scope: "child", task_id: "t3", parent_task_id: "t1", depth: 2, subagent_type: "explore", content: "look", waiting_for: ["t2"], reason: "depends_on" });
   h.event("a", { type: "agent_message", channel: "send", from: "lead", to: "frontend@web", kind: "note", content: "hi" });
 
   const [started, queued] = h.only("childLifecycle");
@@ -27,6 +27,7 @@ test("a subagent's name and the messages between agents reach the page", async (
   assert.equal(started.depth, 2);
   assert.deepEqual(queued.waitingFor, ["t2"]);
   assert.equal(queued.reason, "depends_on");
+  assert.deepEqual([queued.parentTaskId, queued.depth, queued.subagentType, queued.content], ["t1", 2, "explore", "look"]);
   const [msg] = h.only("agentMessage");
   assert.deepEqual([msg.channel, msg.from, msg.to, msg.kind], ["send", "lead", "frontend@web", "note"]);
 });

@@ -16,6 +16,67 @@ import { miniDocument } from "../mini-dom.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.join(__dirname, "..", "..");
 
+// ---- a failed check on a node of the page --------------------------------------
+//
+// Node prints both sides of a failed comparison, and a node leads to the whole
+// page: tens of gigabytes, outside of what --max-old-space-size limits. So a
+// comparison of nodes, or of what holds nodes, is made on names that stand for
+// them. `assert` is one object for every file that imports this one.
+
+const isNode = (v) => !!v && typeof v === "object" && ("parentNode" in v || typeof v.createElement === "function");
+
+/** @type {WeakMap<object, string>} the same node has the same name, no two share one */
+const nodeNames = new WeakMap();
+let nodesNamed = 0;
+
+function nodeName(node) {
+  let name = nodeNames.get(node);
+  if (!name) {
+    const tag = node.tagName ? node.tagName.toLowerCase() : node.createElement ? "document" : "text";
+    const classes = String(node.className || "").split(/\s+/).filter(Boolean).map((c) => "." + c).join("");
+    name = `<${tag}${node.id ? "#" + node.id : ""}${classes}>`.slice(0, 120) + ` (node ${++nodesNamed})`;
+    nodeNames.set(node, name);
+  }
+  return name;
+}
+
+/** The value with names in place of nodes; the value itself when it holds none. */
+function withoutNodes(value) {
+  const copies = new Map();
+  let found = false;
+  const copy = (v) => {
+    if (!v || typeof v !== "object") return v;
+    if (isNode(v)) return (found = true), nodeName(v);
+    if (copies.has(v)) return copies.get(v);
+    const kind = Object.prototype.toString.call(v);
+    if (kind === "[object Map]" || kind === "[object Set]") {
+      const into = kind === "[object Map]" ? new Map() : new Set();
+      copies.set(v, into);
+      for (const item of v) kind === "[object Map]" ? into.set(copy(item[0]), copy(item[1])) : into.add(copy(item));
+      return into;
+    }
+    if (kind !== "[object Object]" && kind !== "[object Array]") return v;
+    const into = Array.isArray(v) ? [] : {};
+    copies.set(v, into);
+    Object.setPrototypeOf(into, Object.getPrototypeOf(v));
+    for (const key of Reflect.ownKeys(v)) if (Object.prototype.propertyIsEnumerable.call(v, key)) Object.defineProperty(into, key, { value: copy(v[key]), writable: true, enumerable: true, configurable: true });
+    if (Array.isArray(v)) into.length = v.length;
+    return into;
+  };
+  const named = copy(value);
+  return found ? named : value;
+}
+
+for (const name of ["equal", "strictEqual", "notEqual", "notStrictEqual", "deepEqual", "deepStrictEqual"]) {
+  const compare = assert[name];
+  assert[name] = function (actual, expected, ...message) {
+    // Two objects are the same or not before they are copied.
+    if (!name.startsWith("deep") && Object.is(actual, expected) !== name.startsWith("not")) return;
+    const a = withoutNodes(actual);
+    compare(a, Object.is(actual, expected) ? a : withoutNodes(expected), ...message);
+  };
+}
+
 /** The page as it is served: what is open and what is hidden when it loads. */
 const pageMarkup = fs.readFileSync(path.join(root, "index.src.html"), "utf8");
 
@@ -38,6 +99,7 @@ export const WIRE_MIN = Number(/\n\s*MIN_PROTOCOL_VERSION: (\d+)/.exec(wireSrc)[
 export function loadBundle(opts = {}) {
   const src = fs.readFileSync(path.join(root, "static", "web.bundle.js"), "utf8");
 
+  let ahead = 0;
   const sent = [];
   const inbound = [];
   const sockets = [];
@@ -77,6 +139,7 @@ export function loadBundle(opts = {}) {
   const hideHandlers = [];
   const resizeHandlers = [];
   const focusHandlers = [];
+  const blurHandlers = [];
   const store = new Map();
   // What the renderer remembers between loads: the access mode, the mode pill.
   if (opts.state) store.set("orchestra.web.state", JSON.stringify(opts.state));
@@ -225,7 +288,11 @@ export function loadBundle(opts = {}) {
 
   const sandbox = {
     console,
-    setTimeout,
+    // A long rest of the page does not keep the tests from ending.
+    setTimeout: (fn, ms, ...args) => {
+      const timer = setTimeout(fn, ms, ...args);
+      return ms > 9000 ? timer.unref() : timer;
+    },
     clearTimeout,
     setInterval,
     clearInterval,
@@ -258,6 +325,17 @@ export function loadBundle(opts = {}) {
         return e;
       },
       createElement: () => el(),
+      // Only the map draws with these, and it asks a picture what it contains.
+      // The other nodes have no contains(): the page takes that for a document
+      // too light for the composer and the panel.
+      createElementNS: () => {
+        const node = el();
+        node.contains = (n) => {
+          for (let at = n; at; at = at.parentNode) if (at === node) return true;
+          return false;
+        };
+        return node;
+      },
       createTextNode: () => el(),
       createDocumentFragment: () => {
         const f = el();
@@ -277,7 +355,11 @@ export function loadBundle(opts = {}) {
     URLSearchParams,
     TextEncoder,
     crypto: { randomUUID: () => "test-uuid" },
-    Date,
+    Date: class extends Date {
+      static now() {
+        return super.now() + ahead;
+      }
+    },
     Math,
     JSON,
     Promise,
@@ -314,8 +396,10 @@ export function loadBundle(opts = {}) {
     if (type === "pagehide") hideHandlers.push(fn);
     if (type === "resize") resizeHandlers.push(fn);
     if (type === "focus") focusHandlers.push(fn);
+    if (type === "blur") blurHandlers.push(fn);
   };
   sandbox.window.removeEventListener = () => {};
+  let pageWindow = null;
   sandbox.window.postMessage = (msg) => {
     // A real postMessage structurally clones its payload — the listener never
     // sees the sender's own object. The vm sandbox otherwise hands back the
@@ -328,7 +412,8 @@ export function loadBundle(opts = {}) {
     inbound.push(cloned);
     for (const fn of handlers.slice()) {
       try {
-        fn({ data: cloned });
+        // A window's message to itself names itself as the source.
+        fn({ data: cloned, source: pageWindow, origin: sandbox.location?.origin });
       } catch (e) {
         // A renderer fragment tripping over the stub DOM must not mask what the
         // adapter did; the adapter's own listeners are registered first.
@@ -375,16 +460,24 @@ export function loadBundle(opts = {}) {
   };
 
   vm.createContext(sandbox);
+  // `window` as the page's own code sees it: not the object handed in here.
+  pageWindow = vm.runInContext("window", sandbox);
   vm.runInContext(src, sandbox, { filename: "web.bundle.js" });
 
   return {
     sent,
     inbound,
     body: sandbox.document.body,
+    /** The page's clock goes on by a second: what is on screen has been there long enough to be read. */
+    read: () => (ahead += 1000),
+    passTime: (ms) => (ahead += ms),
+    document: sandbox.document,
     /** The window has its new width and has not told of it yet. */
     resizedUntold: (innerWidth) => {
       sandbox.innerWidth = innerWidth;
     },
+    /** The window is left for another. */
+    blurWindow: () => blurHandlers.forEach((fn) => fn({})),
     /** The window changes its size. */
     resizeWindow: (innerWidth) => {
       if (innerWidth) sandbox.innerWidth = innerWidth;
@@ -422,6 +515,11 @@ export function loadBundle(opts = {}) {
     },
     post: (msg) => sandbox.window.postMessage(msg),
     pagehide: () => hideHandlers.forEach((fn) => fn({})),
+    /** A message from a frame the page knows nothing about. */
+    postForeign: (msg) => {
+      const ev = { data: JSON.parse(JSON.stringify(msg)), source: {}, origin: sandbox.location.origin };
+      for (const fn of handlers.slice()) fn(ev);
+    },
     /**
      * A message from an iframe: same-origin, with the frame's contentWindow as
      * its source. 50-settings.js accepts nothing else on the window's message
@@ -446,6 +544,8 @@ export function loadBundle(opts = {}) {
     },
     /** A helper the bundle deliberately leaves on the global for a test. */
     globalFn: (name) => sandbox[name],
+    /** What this window remembers of itself between loads. */
+    windowState: () => JSON.parse(store.get("orchestra.web.state") || "{}"),
     /** Whatever last had focus() called on it — the rail must not lose it. */
     activeElement: () => sandbox.document.activeElement,
   };

@@ -104,6 +104,14 @@ const (
 	//      runtime.get_orchestra names the configured tiers, and a settings
 	//      change that would itself leave the config invalid is refused with
 	//      the reason.
+	//      The project map: index.graph gives folder_links, other_files and
+	//      each file node's lines, bytes and language, and its meta keys are
+	//      English words; index.outline takes a symbol and returns its whole
+	//      text, and a symbol has complexity; index.search finds functions and
+	//      types by name.
+	//      A command's tool_call_completed carries its result as JSON that
+	//      parses, stdout and stderr up to 16 KiB together, where it had the
+	//      first 256 bytes of it. A chat keeps 4 KiB of that output.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

@@ -16,6 +16,9 @@ type OutlineSymbol struct {
 	LineEnd   int    `json:"line_end"`
 	CallsOut  int    `json:"calls_out"`
 	CallsIn   int    `json:"calls_in"`
+	// Complexity is how many branches a function or method has, 0 for a
+	// straight one; absent where they are not counted (MeasuresComplexity).
+	Complexity *int `json:"complexity,omitempty"`
 	// Links are the symbol's web relations (web.go): the rules that style an
 	// element, the elements a rule styles, the elements a function reaches.
 	Links []OutlineLink `json:"links,omitempty"`
@@ -46,6 +49,8 @@ type FileOutline struct {
 	Language  string          `json:"language"`
 	Available bool            `json:"available"`
 	Symbols   []OutlineSymbol `json:"symbols"`
+	// Hash is of the content the symbols' lines are lines of (ContentHash).
+	Hash string `json:"-"`
 }
 
 // BuildFileOutline reads one file's symbols out of the graph store, with how
@@ -53,7 +58,11 @@ type FileOutline struct {
 // queries keyed on the file, never the whole graph.
 func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*FileOutline, error) {
 	out := &FileOutline{Path: filePath, Symbols: []OutlineSymbol{}}
-	if store == nil || store.db == nil {
+	if store == nil {
+		return out, nil
+	}
+	defer store.readLock(ctx)()
+	if store.db == nil {
 		return out, nil
 	}
 	clean := strings.TrimSpace(strings.ReplaceAll(filePath, "\\", "/"))
@@ -64,8 +73,8 @@ func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*File
 
 	var fileID int64
 	var lang string
-	row := store.q(ctx).QueryRowContext(ctx, "SELECT id, language FROM files WHERE path = ?", clean)
-	if err := row.Scan(&fileID, &lang); err != nil {
+	row := store.q(ctx).QueryRowContext(ctx, "SELECT id, language, hash FROM files WHERE path = ?", clean)
+	if err := row.Scan(&fileID, &lang, &out.Hash); err != nil {
 		// No such file in the store is an answer, not an error.
 		return out, nil
 	}
@@ -73,7 +82,7 @@ func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*File
 	out.Language = lang
 
 	rows, err := store.q(ctx).QueryContext(ctx,
-		"SELECT id, fqn, short_name, kind, line_start, line_end FROM nodes WHERE file_id = ?", fileID)
+		"SELECT id, fqn, short_name, kind, line_start, line_end, complexity FROM nodes WHERE file_id = ?", fileID)
 	if err != nil {
 		return nil, err
 	}
@@ -83,19 +92,23 @@ func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*File
 	for rows.Next() {
 		var id int64
 		var fqn, name, kind string
-		var start, end int
-		if err := rows.Scan(&id, &fqn, &name, &kind, &start, &end); err != nil {
+		var start, end, complexity int
+		if err := rows.Scan(&id, &fqn, &name, &kind, &start, &end, &complexity); err != nil {
 			continue
 		}
 		byID[id] = len(out.Symbols)
 		ids = append(ids, id)
-		out.Symbols = append(out.Symbols, OutlineSymbol{
+		s := OutlineSymbol{
 			Name:      name,
 			FQN:       fqn,
 			Kind:      kind,
 			LineStart: start,
 			LineEnd:   end,
-		})
+		}
+		if (kind == "func" || kind == "method") && MeasuresComplexity(clean) {
+			s.Complexity = &complexity
+		}
+		out.Symbols = append(out.Symbols, s)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

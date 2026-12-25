@@ -6,37 +6,6 @@
   // and its open name field. The folded menu is the strip of projects instead.
   // What is done to a row is in 42-projects-chrome.js.
 
-  // ---- the rail ----------------------------------------------------------
-
-  /**
-   * Tell the person a chat they are not looking at needs an answer.
-   *
-   * Only the desktop shell can raise a Windows notification, and only because
-   * capabilities/core-page.json grants this page exactly that call; in a plain
-   * browser there is nothing to call and the rail's badge is the whole signal.
-   * One whose prompt is on screen never notifies.
-   * @param {string} projectId
-   */
-  function notifyAsking(projectId) {
-    if (isDisplayedAskFor(projectId)) {
-      return;
-    }
-    const entry = known.find((p) => p.id === projectId);
-    const name = (entry && (entry.name || entry.path)) || projectId;
-    const t = window.__TAURI__;
-    if (!t || !t.notification || !t.notification.sendNotification) {
-      return;
-    }
-    try {
-      t.notification.sendNotification({
-        title: "Orchestra",
-        body: i18n("web.waiting_for_answer", { name }),
-      });
-    } catch (e) {
-      // A notification that cannot be raised is not worth an error in the chat.
-    }
-  }
-
   // ---- repainting without throwing the rail away ---------------------------
 
   /**
@@ -375,7 +344,7 @@
   /** The state a folded project shows. @param {any[]} chats @param {any} st */
   function projectStatusOf(chats, st) {
     if (chats.some((c) => c.status === "waiting") || st?.asks.length) return "waiting";
-    if (chats.some((c) => c.status === "running") || st?.status === "working") return "running";
+    if (chats.some((c) => c.status === "running") || st?.status === "working" || st?.commandRun) return "running";
     return "";
   }
 
@@ -427,49 +396,8 @@
     }
   }
 
-  /** The search's answer: chats whose name matches, then those whose text does. */
-  function searchEntries(rows) {
-    const out = [{ key: "cap:found", kind: "cap", text: i18n("menu.found") }];
-    const needle = sessionSearch.query.toLocaleLowerCase();
-    const seen = new Set();
-    const chats = [];
-    for (const row of rows) {
-      wantList(row.id);
-      for (const chat of menuChats(row.id)) {
-        chats.push(chat);
-        if (chat.title.toLocaleLowerCase().includes(needle)) {
-          seen.add(chat.key);
-          out.push({ key: "c:" + chat.key, kind: "chat", chat, project: row.name });
-        }
-      }
-    }
-    for (const hit of sessionSearch.hits || []) {
-      const id = String(hit.session_id);
-      const key = chatKey(hit.project_id, id);
-      if (seen.has(key) || deletions.has(key)) continue;
-      seen.add(key);
-      // A hit carries no marks: the list has them.
-      const listed = chats.find((c) => c.key === key);
-      const chat = listed || menuChat(hit.project_id, { id, title: hit.title, updated_at: hit.updated_at }, true);
-      const row = rows.find((r) => r.id === hit.project_id);
-      out.push({ key: "c:" + key, kind: "chat", chat, project: row?.name || "", snippet: String(hit.snippet || "").trim() });
-    }
-    const found = out.length > 1;
-    // "Nothing matches" is said only when everything has been looked at.
-    const busy = sessionSearch.hits === null || rows.some((r) => listStates.get(r.id)?.busy);
-    const short = rows.some((r) => listStates.get(r.id)?.error || listStates.get(r.id)?.partial);
-    if (busy) out.push({ key: "searching", kind: "note", text: i18n("menu.searching") });
-    else if (sessionSearch.failed) out.push({ key: "unsearched", kind: "note", text: i18n("menu.search_failed") });
-    for (const row of rows) listNotes(out, row.id, 1, row.name);
-    if (!found && !busy && !short && !sessionSearch.failed) {
-      out.push({ key: "no-hits", kind: "note", text: i18n("rail.no_match", { q: sessionSearch.query }) });
-    }
-    return out;
-  }
-
   /** @param {any[]} rows the projects, as renderProjects has them */
   function menuEntries(rows) {
-    if (sessionSearch.query) return searchEntries(rows);
     const out = [];
     const all = new Map(rows.map((r) => [r.id, menuChats(r.id)]));
     const names = new Map(rows.map((r) => [r.id, r.name]));
@@ -727,7 +655,7 @@
     // A repaint happens at every turn of status; three hundred rows that did
     // not change are left alone.
     const when = whenLabel(chat.at);
-    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, entry.snippet, note, editing, currentUiLang()]);
+    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, note, editing, currentUiLang()]);
     if (node.orchSig === sig) return;
     node.orchSig = sig;
     node.dataset.status = chat.status;
@@ -743,7 +671,7 @@
     }
     title.hidden = editing;
     title.textContent = chat.title;
-    node.title = chat.title + (entry.project ? " — " + entry.project : "") + (entry.snippet ? "\n" + entry.snippet : "");
+    node.title = chat.title + (entry.project ? " — " + entry.project : "");
     state.textContent = chat.archived
       ? i18n("menu.in_archive")
       : STATUS_WORD[chat.status]
@@ -754,7 +682,7 @@
     more.dataset.off = String(!chat.listed);
     labelButton(more, i18n("menu.chat_actions"));
     const line = parts.note;
-    line.textContent = note?.text || entry.snippet || "";
+    line.textContent = note?.text || "";
     line.hidden = !line.textContent;
     node.dataset.busy = String(Boolean(note?.busy));
   }
@@ -844,6 +772,9 @@
       drawnProject = currentProjectId;
     }
     syncViews();
+    search.changed();
+    notices.changed();
+    appSettings.changed();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);
@@ -866,10 +797,6 @@
     const list = document.getElementById("project-rail-list");
     if (!list) {
       return;
-    }
-    const search = document.getElementById("mn-search");
-    if (search && document.activeElement !== search && search.value !== sessionSearch.query) {
-      search.value = sessionSearch.query;
     }
     const before = treeItems(list);
     const held = before.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));

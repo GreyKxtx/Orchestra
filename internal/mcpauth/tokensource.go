@@ -3,7 +3,6 @@ package mcpauth
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/orchestra/orchestra/internal/authstore"
 	"golang.org/x/oauth2"
@@ -23,7 +22,7 @@ func TokenSourceFor(ctx context.Context, serverName string) (oauth2.TokenSource,
 	tok, err := LoadToken(serverName)
 	if err != nil {
 		if errors.Is(err, ErrNoToken) {
-			return nil, fmt.Errorf("mcp server %q: not authenticated, run: orchestra mcp login %s", serverName, serverName)
+			return nil, NeedsSignIn(serverName)
 		}
 		return nil, err
 	}

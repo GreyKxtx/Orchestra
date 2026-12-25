@@ -198,7 +198,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -218,7 +218,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -226,8 +226,21 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
+
+  /**
+   * A host that has more to say of the message field than the editor does: a
+   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * (68-app-settings.js). Null in the editor.
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   */
+  let fieldHost = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -250,22 +263,13 @@
   let assistantTurn = null;
   /** @type {HTMLElement | null} */
   let assistantTurnInner = null;
-  /** @type {HTMLDetailsElement | null} */
+  /** The group of steps being added to: see the feed in 05a. @type {HTMLElement | null} */
   let toolTraceEl = null;
-  /** @type {HTMLElement | null} */
-  let toolTraceSummary = null;
   /** The "Think" row of the thought being streamed, in the turn's trace. @type {HTMLElement | null} */
   let reasoningDetails = null;
   /** @type {HTMLElement | null} */
   let reasoningBody = null;
   let reasoningStarted = 0;
-  /** @type {{ read: number; search: number; write: number; other: number }} */
-  let turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-  // Wall time of the turn's tool work: first tool start to last tool finish.
-  // Zero means no live tool ran in this turn — restored history included,
-  // which is timed by nobody and must not report a duration.
-  let turnToolFirstStart = 0;
-  let turnToolLastEnd = 0;
   let busy = false;
   let busyStatusText = i18n("turn.working");
   // When the running turn began, for the status line's clock, and the timer

@@ -71,7 +71,8 @@ func (t *SubagentTracker) HasActive() bool {
 	return false
 }
 
-// OnQueued records a child_queued event (overlapping target_files).
+// OnQueued records a child_queued event: the task waits for its depends_on, for
+// overlapping target_files or for a free slot.
 func (t *SubagentTracker) OnQueued(taskID, role, goal, reason string) {
 	if t == nil || strings.TrimSpace(taskID) == "" {
 		return

@@ -1,172 +1,1127 @@
 {
-  "version": 1,
+  "version": 2,
   "entries": [
+    {
+      "id": "github",
+      "name": "github",
+      "title": "GitHub",
+      "group": "popular",
+      "publisher": "GitHub",
+      "homepage": "https://github.com/github/github-mcp-server",
+      "description": "Issues, pull requests, code and workflow runs",
+      "descriptions": {
+        "en": "Issues, pull requests, code and workflow runs",
+        "ru": "Задачи, пул-реквесты, код и запуски Actions"
+      },
+      "can": {
+        "en": [
+          "Read repositories and search code",
+          "Create and comment on issues and pull requests",
+          "Look at GitHub Actions runs"
+        ],
+        "ru": [
+          "Читать репозитории и искать по коду",
+          "Создавать задачи и пул-реквесты, отвечать в них",
+          "Смотреть запуски GitHub Actions"
+        ]
+      },
+      "note": {
+        "en": "The token decides what it may do: give it only the repositories and rights you need.",
+        "ru": "Что ему можно, решает токен: дайте ему только нужные репозитории и права."
+      },
+      "mark": "mark:github",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "bearer": "GITHUB_PERSONAL_ACCESS_TOKEN",
+      "checked": {
+        "source": "https://github.com/github/github-mcp-server",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
+    },
+    {
+      "id": "context7",
+      "name": "context7",
+      "title": "Context7",
+      "group": "popular",
+      "publisher": "Upstash",
+      "homepage": "https://github.com/upstash/context7",
+      "description": "Current documentation of libraries, with examples",
+      "descriptions": {
+        "en": "Current documentation of libraries, with examples",
+        "ru": "Свежая документация библиотек с примерами"
+      },
+      "can": {
+        "en": [
+          "Find a library by its name",
+          "Fetch the pages of its documentation that answer the question"
+        ],
+        "ru": [
+          "Находить библиотеку по названию",
+          "Доставать страницы её документации по вопросу"
+        ]
+      },
+      "note": {
+        "en": "Works without a key within a lower limit of requests.",
+        "ru": "Работает без ключа, но с меньшим лимитом запросов."
+      },
+      "mark": "letter",
+      "url": "https://mcp.context7.com/mcp",
+      "checked": {
+        "source": "https://github.com/upstash/context7",
+        "date": "2026-12-25"
+      }
+    },
     {
       "id": "filesystem",
       "name": "filesystem",
       "title": "Filesystem",
-      "description": "Read and write files under the project root via MCP.",
-      "category": "Local",
-      "command": "npx -y @modelcontextprotocol/server-filesystem ${workspaceRoot}",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem"
+      "group": "popular",
+      "publisher": "Model Context Protocol",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+      "description": "Read and change files of this project",
+      "descriptions": {
+        "en": "Read and change files of this project",
+        "ru": "Чтение и правка файлов этого проекта"
+      },
+      "can": {
+        "en": [
+          "Read, search and list files",
+          "Write, edit and move files"
+        ],
+        "ru": [
+          "Читать файлы, искать их и показывать списком",
+          "Записывать, править и перемещать файлы"
+        ]
+      },
+      "note": {
+        "en": "It writes straight to disk: its changes do not go through the review of edits.",
+        "ru": "Пишет сразу на диск: его правки не проходят через просмотр изменений."
+      },
+      "mark": "icon:list",
+      "command": "npx -y @modelcontextprotocol/server-filesystem .",
+      "checked": {
+        "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "playwright",
+      "name": "playwright",
+      "title": "Playwright",
+      "group": "popular",
+      "publisher": "Microsoft",
+      "homepage": "https://github.com/microsoft/playwright-mcp",
+      "description": "Drives a browser: opens pages, clicks, fills forms",
+      "descriptions": {
+        "en": "Drives a browser: opens pages, clicks, fills forms",
+        "ru": "Управляет браузером: открывает страницы, нажимает, заполняет формы"
+      },
+      "can": {
+        "en": [
+          "Open pages and read what is on them",
+          "Click, type and fill in forms",
+          "Take screenshots"
+        ],
+        "ru": [
+          "Открывать страницы и читать их",
+          "Нажимать, печатать и заполнять формы",
+          "Делать снимки экрана"
+        ]
+      },
+      "mark": "mark:playwright",
+      "command": "npx @playwright/mcp@latest",
+      "checked": {
+        "source": "https://github.com/microsoft/playwright-mcp",
+        "date": "2026-12-25"
+      }
     },
     {
       "id": "memory",
       "name": "memory",
       "title": "Memory",
-      "description": "Local knowledge-graph memory for facts across sessions.",
-      "category": "Local",
+      "group": "popular",
+      "publisher": "Model Context Protocol",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+      "description": "Remembers facts between chats",
+      "descriptions": {
+        "en": "Remembers facts between chats",
+        "ru": "Помнит факты между чатами"
+      },
+      "can": {
+        "en": [
+          "Keep facts and how they are connected",
+          "Find them again in another chat"
+        ],
+        "ru": [
+          "Хранить факты и связи между ними",
+          "Находить их в другом чате"
+        ]
+      },
+      "note": {
+        "en": "Facts lie in the server’s own folder. The variable MEMORY_FILE_PATH names a file of yours instead.",
+        "ru": "Факты лежат в папке самого сервера. Свой файл можно назвать переменной MEMORY_FILE_PATH."
+      },
+      "mark": "icon:memory",
       "command": "npx -y @modelcontextprotocol/server-memory",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory"
-    },
-    {
-      "id": "git",
-      "name": "git",
-      "title": "Git",
-      "description": "Inspect git status, log, and diffs for a repository.",
-      "category": "Local",
-      "command": "npx -y @modelcontextprotocol/server-git --repository ${workspaceRoot}",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/git"
-    },
-    {
-      "id": "time",
-      "name": "time",
-      "title": "Time",
-      "description": "Current time and timezone conversion helpers.",
-      "category": "Local",
-      "command": "npx -y @modelcontextprotocol/server-time",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/time"
+      "checked": {
+        "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+        "date": "2026-12-25"
+      }
     },
     {
       "id": "sequential-thinking",
       "name": "sequential-thinking",
       "title": "Sequential Thinking",
-      "description": "Structured multi-step reasoning tool for harder problems.",
-      "category": "Local",
+      "group": "popular",
+      "publisher": "Model Context Protocol",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+      "description": "Works through a hard question step by step",
+      "descriptions": {
+        "en": "Works through a hard question step by step",
+        "ru": "Разбирает трудный вопрос по шагам"
+      },
+      "can": {
+        "en": [
+          "Break a task into numbered thoughts",
+          "Go back to a thought and take another branch"
+        ],
+        "ru": [
+          "Делить задачу на шаги рассуждения",
+          "Возвращаться к шагу и пробовать другой путь"
+        ]
+      },
+      "mark": "icon:think",
       "command": "npx -y @modelcontextprotocol/server-sequential-thinking",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking"
+      "checked": {
+        "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+        "date": "2026-12-25"
+      }
     },
     {
-      "id": "everything",
-      "name": "everything",
-      "title": "Everything (reference)",
-      "description": "Official MCP reference server — useful for testing the bridge.",
-      "category": "Local",
-      "command": "npx -y @modelcontextprotocol/server-everything",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/everything"
-    },
-    {
-      "id": "github",
-      "name": "github",
-      "title": "GitHub",
-      "description": "Issues, PRs, and repo tools. Needs a personal access token.",
-      "category": "Dev",
-      "command": "npx -y @modelcontextprotocol/server-github",
-      "env": ["GITHUB_PERSONAL_ACCESS_TOKEN="],
-      "envRequired": true,
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/github"
+      "id": "git",
+      "name": "git",
+      "title": "Git",
+      "group": "dev",
+      "publisher": "Model Context Protocol",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+      "description": "History, changes and commits of this repository",
+      "descriptions": {
+        "en": "History, changes and commits of this repository",
+        "ru": "История, изменения и коммиты этого репозитория"
+      },
+      "can": {
+        "en": [
+          "Show the state, the history and differences",
+          "Stage changes, commit and switch branches"
+        ],
+        "ru": [
+          "Показывать состояние, историю и различия",
+          "Добавлять изменения, делать коммиты и менять ветку"
+        ]
+      },
+      "mark": "icon:git",
+      "command": "uvx mcp-server-git --repository .",
+      "checked": {
+        "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+        "date": "2026-12-25"
+      }
     },
     {
       "id": "gitlab",
       "name": "gitlab",
       "title": "GitLab",
-      "description": "GitLab issues and merge requests via personal access token.",
-      "category": "Dev",
-      "command": "npx -y @modelcontextprotocol/server-gitlab",
-      "env": ["GITLAB_PERSONAL_ACCESS_TOKEN=", "GITLAB_API_URL=https://gitlab.com/api/v4"],
-      "envRequired": true,
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/gitlab"
+      "group": "dev",
+      "publisher": "GitLab",
+      "homepage": "https://docs.gitlab.com/user/model_context_protocol/mcp_server/",
+      "description": "Issues, merge requests and pipelines on GitLab.com",
+      "descriptions": {
+        "en": "Issues, merge requests and pipelines on GitLab.com",
+        "ru": "Задачи, мердж-реквесты и пайплайны на GitLab.com"
+      },
+      "can": {
+        "en": [
+          "Read and create issues",
+          "Look at merge requests and their pipelines"
+        ],
+        "ru": [
+          "Читать и создавать задачи",
+          "Смотреть мердж-реквесты и их пайплайны"
+        ]
+      },
+      "mark": "mark:gitlab",
+      "url": "https://gitlab.com/api/v4/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://docs.gitlab.com/user/model_context_protocol/mcp_server/",
+        "date": "2026-12-25"
+      }
     },
     {
-      "id": "sentry",
-      "name": "sentry",
-      "title": "Sentry",
-      "description": "Query Sentry issues and events for debugging.",
-      "category": "Dev",
-      "command": "npx -y @modelcontextprotocol/server-sentry",
-      "env": ["SENTRY_AUTH_TOKEN=", "SENTRY_ORG=", "SENTRY_PROJECT="],
-      "envRequired": true,
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/sentry"
+      "id": "linear",
+      "name": "linear",
+      "title": "Linear",
+      "group": "dev",
+      "publisher": "Linear",
+      "homepage": "https://linear.app/docs/mcp",
+      "description": "Issues, projects and documents in Linear",
+      "descriptions": {
+        "en": "Issues, projects and documents in Linear",
+        "ru": "Задачи, проекты и документы в Linear"
+      },
+      "can": {
+        "en": [
+          "Find and read issues, projects and documents",
+          "Create and change them"
+        ],
+        "ru": [
+          "Находить и читать задачи, проекты и документы",
+          "Создавать и менять их"
+        ]
+      },
+      "mark": "mark:linear",
+      "url": "https://mcp.linear.app/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://linear.app/docs/mcp",
+        "date": "2026-12-25"
+      }
     },
     {
-      "id": "postgres",
-      "name": "postgres",
-      "title": "PostgreSQL",
-      "description": "Read-only SQL access. Edit the connection string in Command after install.",
-      "category": "Data",
-      "command": "npx -y @modelcontextprotocol/server-postgres postgresql://localhost/mydb",
-      "env": [],
-      "envRequired": true,
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/postgres"
+      "id": "next-devtools",
+      "name": "next-devtools",
+      "title": "Next.js DevTools",
+      "group": "dev",
+      "publisher": "Vercel",
+      "homepage": "https://github.com/vercel/next-devtools-mcp",
+      "description": "Errors and state of a running Next.js app",
+      "descriptions": {
+        "en": "Errors and state of a running Next.js app",
+        "ru": "Ошибки и состояние запущенного приложения Next.js"
+      },
+      "can": {
+        "en": [
+          "Find the Next.js development servers that are running",
+          "Read their build and runtime errors"
+        ],
+        "ru": [
+          "Находить запущенные серверы разработки Next.js",
+          "Читать их ошибки сборки и работы"
+        ]
+      },
+      "note": {
+        "en": "Needs Next.js 16 or later with its development server running.",
+        "ru": "Нужен Next.js 16 или новее с запущенным сервером разработки."
+      },
+      "mark": "mark:nextdotjs",
+      "command": "npx -y next-devtools-mcp@latest",
+      "checked": {
+        "source": "https://github.com/vercel/next-devtools-mcp",
+        "date": "2026-12-25"
+      }
     },
     {
-      "id": "sqlite",
-      "name": "sqlite",
-      "title": "SQLite",
-      "description": "Query a local SQLite database (uvx). Edit --db-path if needed.",
-      "category": "Data",
-      "command": "uvx mcp-server-sqlite --db-path ${workspaceRoot}/data.db",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers"
+      "id": "cloudflare",
+      "name": "cloudflare",
+      "title": "Cloudflare",
+      "group": "dev",
+      "publisher": "Cloudflare",
+      "homepage": "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/",
+      "description": "Workers, DNS, R2 and the rest of your Cloudflare account",
+      "descriptions": {
+        "en": "Workers, DNS, R2 and the rest of your Cloudflare account",
+        "ru": "Workers, DNS, R2 и остальное в вашем аккаунте Cloudflare"
+      },
+      "can": {
+        "en": [
+          "Search the Cloudflare API and call it",
+          "Search Cloudflare’s developer documentation"
+        ],
+        "ru": [
+          "Искать нужный вызов в API Cloudflare и выполнять его",
+          "Искать в документации Cloudflare"
+        ]
+      },
+      "mark": "mark:cloudflare",
+      "url": "https://mcp.cloudflare.com/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "supabase",
+      "name": "supabase",
+      "title": "Supabase",
+      "group": "data",
+      "publisher": "Supabase",
+      "homepage": "https://supabase.com/docs/guides/ai-tools/mcp",
+      "description": "Tables, queries and migrations of Supabase projects",
+      "descriptions": {
+        "en": "Tables, queries and migrations of Supabase projects",
+        "ru": "Таблицы, запросы и миграции проектов Supabase"
+      },
+      "can": {
+        "en": [
+          "Look at tables and run SQL",
+          "Apply migrations",
+          "Read logs and the documentation"
+        ],
+        "ru": [
+          "Смотреть таблицы и выполнять SQL",
+          "Применять миграции",
+          "Читать логи и документацию"
+        ]
+      },
+      "note": {
+        "en": "A production project can hold sensitive data: Supabase advises to limit the server to one project and to reading there.",
+        "ru": "В рабочем проекте могут быть важные данные: Supabase советует ограничить сервер одним проектом и чтением."
+      },
+      "mark": "mark:supabase",
+      "url": "https://mcp.supabase.com/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://supabase.com/docs/guides/ai-tools/mcp",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "neon",
+      "name": "neon",
+      "title": "Neon",
+      "group": "data",
+      "publisher": "Neon",
+      "homepage": "https://neon.com/docs/ai/neon-mcp-server",
+      "description": "Serverless Postgres: projects, branches and SQL",
+      "descriptions": {
+        "en": "Serverless Postgres: projects, branches and SQL",
+        "ru": "Postgres без своего сервера: проекты, ветки и SQL"
+      },
+      "can": {
+        "en": [
+          "Create projects and database branches",
+          "Run SQL and migrations"
+        ],
+        "ru": [
+          "Создавать проекты и ветки базы",
+          "Выполнять SQL и миграции"
+        ]
+      },
+      "mark": "mark:neon",
+      "url": "https://mcp.neon.tech/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://neon.com/docs/ai/neon-mcp-server",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "mongodb",
+      "name": "mongodb",
+      "title": "MongoDB",
+      "group": "data",
+      "publisher": "MongoDB",
+      "homepage": "https://github.com/mongodb-js/mongodb-mcp-server",
+      "description": "Collections and queries, reading only",
+      "descriptions": {
+        "en": "Collections and queries, reading only",
+        "ru": "Коллекции и запросы, только чтение"
+      },
+      "can": {
+        "en": [
+          "List databases, collections and their schema",
+          "Find documents and run aggregations"
+        ],
+        "ru": [
+          "Показывать базы, коллекции и их устройство",
+          "Находить документы и выполнять агрегации"
+        ]
+      },
+      "note": {
+        "en": "The variable holds the whole connection string, password included.",
+        "ru": "В переменной лежит вся строка подключения вместе с паролем."
+      },
+      "mark": "mark:mongodb",
+      "command": "npx -y mongodb-mcp-server@latest --readOnly",
+      "env": [
+        "MDB_MCP_CONNECTION_STRING="
+      ],
+      "keys": [
+        "MDB_MCP_CONNECTION_STRING"
+      ],
+      "checked": {
+        "source": "https://github.com/mongodb-js/mongodb-mcp-server",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
+    },
+    {
+      "id": "clickhouse",
+      "name": "clickhouse",
+      "title": "ClickHouse",
+      "group": "data",
+      "publisher": "ClickHouse",
+      "homepage": "https://github.com/ClickHouse/mcp-clickhouse",
+      "description": "Tables and SQL queries in ClickHouse",
+      "descriptions": {
+        "en": "Tables and SQL queries in ClickHouse",
+        "ru": "Таблицы и SQL-запросы в ClickHouse"
+      },
+      "can": {
+        "en": [
+          "List databases and tables",
+          "Run SQL queries"
+        ],
+        "ru": [
+          "Показывать базы и таблицы",
+          "Выполнять SQL-запросы"
+        ]
+      },
+      "mark": "mark:clickhouse",
+      "command": "uv run --with mcp-clickhouse --python 3.12 mcp-clickhouse",
+      "env": [
+        "CLICKHOUSE_HOST=",
+        "CLICKHOUSE_USER=",
+        "CLICKHOUSE_PASSWORD="
+      ],
+      "keys": [
+        "CLICKHOUSE_PASSWORD"
+      ],
+      "checked": {
+        "source": "https://github.com/ClickHouse/mcp-clickhouse",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
+    },
+    {
+      "id": "redis",
+      "name": "redis",
+      "title": "Redis",
+      "group": "data",
+      "publisher": "Redis",
+      "homepage": "https://github.com/redis/mcp-redis",
+      "description": "Keys and data structures of a Redis on this computer",
+      "descriptions": {
+        "en": "Keys and data structures of a Redis on this computer",
+        "ru": "Ключи и структуры данных Redis на этом компьютере"
+      },
+      "can": {
+        "en": [
+          "Read and change keys, lists, hashes and streams",
+          "Look at the server’s state"
+        ],
+        "ru": [
+          "Читать и менять ключи, списки, хеши и потоки",
+          "Смотреть состояние сервера"
+        ]
+      },
+      "note": {
+        "en": "It connects to localhost:6379. Another address goes into the command after adding.",
+        "ru": "Подключается к localhost:6379. Другой адрес можно указать в команде после добавления."
+      },
+      "mark": "mark:redis",
+      "command": "uvx --from redis-mcp-server@latest redis-mcp-server --url redis://localhost:6379/0",
+      "checked": {
+        "source": "https://github.com/redis/mcp-redis",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "chrome-devtools",
+      "title": "Chrome DevTools",
+      "group": "web",
+      "publisher": "Google",
+      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "description": "Looks into a page in Chrome: console, network, speed",
+      "descriptions": {
+        "en": "Looks into a page in Chrome: console, network, speed",
+        "ru": "Смотрит страницу в Chrome изнутри: консоль, сеть, скорость"
+      },
+      "can": {
+        "en": [
+          "Read the console and network requests",
+          "Record how fast a page is",
+          "Click and type on a page"
+        ],
+        "ru": [
+          "Читать консоль и сетевые запросы",
+          "Записывать скорость страницы",
+          "Нажимать и печатать на странице"
+        ]
+      },
+      "note": {
+        "en": "Google collects usage statistics from it; the flag --no-usage-statistics in the command turns that off.",
+        "ru": "Google собирает статистику использования; её выключает флаг --no-usage-statistics в команде."
+      },
+      "mark": "mark:googlechrome",
+      "command": "npx -y chrome-devtools-mcp@latest",
+      "checked": {
+        "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+        "date": "2026-12-25"
+      }
     },
     {
       "id": "fetch",
       "name": "fetch",
       "title": "Fetch",
-      "description": "Fetch URL content and convert HTML to markdown for the model.",
-      "category": "Web",
-      "command": "npx -y @modelcontextprotocol/server-fetch",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch"
+      "group": "web",
+      "publisher": "Model Context Protocol",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+      "description": "Reads a web page as plain text",
+      "descriptions": {
+        "en": "Reads a web page as plain text",
+        "ru": "Читает веб-страницу как обычный текст"
+      },
+      "can": {
+        "en": [
+          "Open an address and turn the page into Markdown",
+          "Read a long page in parts"
+        ],
+        "ru": [
+          "Открывать адрес и превращать страницу в Markdown",
+          "Читать длинную страницу частями"
+        ]
+      },
+      "mark": "icon:web",
+      "command": "uvx mcp-server-fetch",
+      "checked": {
+        "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+        "date": "2026-12-25"
+      }
     },
     {
       "id": "brave-search",
       "name": "brave-search",
       "title": "Brave Search",
-      "description": "Web search via Brave Search API.",
-      "category": "Web",
-      "command": "npx -y @modelcontextprotocol/server-brave-search",
-      "env": ["BRAVE_API_KEY="],
-      "envRequired": true,
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/brave-search"
+      "group": "web",
+      "publisher": "Brave",
+      "homepage": "https://github.com/brave/brave-search-mcp-server",
+      "description": "Search of the web, news, pictures and places",
+      "descriptions": {
+        "en": "Search of the web, news, pictures and places",
+        "ru": "Поиск по сети, новостям, картинкам и местам"
+      },
+      "can": {
+        "en": [
+          "Search web pages and news",
+          "Find pictures, videos and places"
+        ],
+        "ru": [
+          "Искать страницы и новости",
+          "Находить картинки, видео и места"
+        ]
+      },
+      "mark": "mark:brave",
+      "command": "npx -y @brave/brave-search-mcp-server --transport stdio",
+      "env": [
+        "BRAVE_API_KEY="
+      ],
+      "keys": [
+        "BRAVE_API_KEY"
+      ],
+      "checked": {
+        "source": "https://github.com/brave/brave-search-mcp-server",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
     },
     {
-      "id": "puppeteer",
-      "name": "puppeteer",
-      "title": "Puppeteer",
-      "description": "Browser automation: navigate, screenshot, click, fill forms.",
-      "category": "Web",
-      "command": "npx -y @modelcontextprotocol/server-puppeteer",
-      "env": [],
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/puppeteer"
+      "id": "exa",
+      "name": "exa",
+      "title": "Exa",
+      "group": "web",
+      "publisher": "Exa",
+      "homepage": "https://github.com/exa-labs/exa-mcp-server",
+      "description": "Web search made for agents",
+      "descriptions": {
+        "en": "Web search made for agents",
+        "ru": "Поиск по сети для агентов"
+      },
+      "can": {
+        "en": [
+          "Search the web",
+          "Read the pages it found"
+        ],
+        "ru": [
+          "Искать в сети",
+          "Читать найденные страницы"
+        ]
+      },
+      "note": {
+        "en": "Works without a key within a limit of requests.",
+        "ru": "Работает без ключа, но с лимитом запросов."
+      },
+      "mark": "letter",
+      "url": "https://mcp.exa.ai/mcp",
+      "checked": {
+        "source": "https://github.com/exa-labs/exa-mcp-server",
+        "date": "2026-12-25"
+      }
     },
     {
-      "id": "slack",
-      "name": "slack",
-      "title": "Slack",
-      "description": "List channels and post messages with a Slack bot token.",
-      "category": "Productivity",
-      "command": "npx -y @modelcontextprotocol/server-slack",
-      "env": ["SLACK_BOT_TOKEN=", "SLACK_TEAM_ID="],
-      "envRequired": true,
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/slack"
+      "id": "tavily",
+      "name": "tavily",
+      "title": "Tavily",
+      "group": "web",
+      "publisher": "Tavily",
+      "homepage": "https://github.com/tavily-ai/tavily-mcp",
+      "description": "Web search and reading of pages",
+      "descriptions": {
+        "en": "Web search and reading of pages",
+        "ru": "Поиск по сети и чтение страниц"
+      },
+      "can": {
+        "en": [
+          "Search the web",
+          "Take the text out of pages",
+          "Go through the pages of a site"
+        ],
+        "ru": [
+          "Искать в сети",
+          "Доставать текст страниц",
+          "Обходить страницы сайта"
+        ]
+      },
+      "mark": "letter",
+      "url": "https://mcp.tavily.com/mcp/",
+      "bearer": "TAVILY_API_KEY",
+      "checked": {
+        "source": "https://github.com/tavily-ai/tavily-mcp",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
     },
     {
-      "id": "google-maps",
-      "name": "google-maps",
-      "title": "Google Maps",
-      "description": "Places, directions, and geocoding via Google Maps API.",
-      "category": "Productivity",
-      "command": "npx -y @modelcontextprotocol/server-google-maps",
-      "env": ["GOOGLE_MAPS_API_KEY="],
-      "envRequired": true,
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/google-maps"
+      "id": "firecrawl",
+      "name": "firecrawl",
+      "title": "Firecrawl",
+      "group": "web",
+      "publisher": "Firecrawl",
+      "homepage": "https://github.com/firecrawl/firecrawl-mcp-server",
+      "description": "Turns sites into clean text and data",
+      "descriptions": {
+        "en": "Turns sites into clean text and data",
+        "ru": "Превращает сайты в чистый текст и данные"
+      },
+      "can": {
+        "en": [
+          "Read a page or a whole site",
+          "Search the web and extract data"
+        ],
+        "ru": [
+          "Читать страницу или сайт целиком",
+          "Искать в сети и извлекать данные"
+        ]
+      },
+      "mark": "letter",
+      "url": "https://mcp.firecrawl.dev/v2/mcp",
+      "bearer": "FIRECRAWL_API_KEY",
+      "checked": {
+        "source": "https://github.com/firecrawl/firecrawl-mcp-server",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
+    },
+    {
+      "id": "perplexity",
+      "name": "perplexity",
+      "title": "Perplexity",
+      "group": "web",
+      "publisher": "Perplexity",
+      "homepage": "https://github.com/perplexityai/modelcontextprotocol",
+      "description": "Answers from the web, with sources",
+      "descriptions": {
+        "en": "Answers from the web, with sources",
+        "ru": "Ответы из сети с источниками"
+      },
+      "can": {
+        "en": [
+          "Search the web",
+          "Answer a question with links to sources"
+        ],
+        "ru": [
+          "Искать в сети",
+          "Отвечать на вопрос со ссылками на источники"
+        ]
+      },
+      "mark": "mark:perplexity",
+      "url": "https://api.perplexity.ai/mcp",
+      "bearer": "PERPLEXITY_API_KEY",
+      "checked": {
+        "source": "https://github.com/perplexityai/modelcontextprotocol",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
+    },
+    {
+      "id": "notion",
+      "name": "notion",
+      "title": "Notion",
+      "group": "docs",
+      "publisher": "Notion",
+      "homepage": "https://developers.notion.com/guides/mcp/get-started-with-mcp",
+      "description": "Pages and databases of your Notion",
+      "descriptions": {
+        "en": "Pages and databases of your Notion",
+        "ru": "Страницы и базы вашего Notion"
+      },
+      "can": {
+        "en": [
+          "Search and read pages",
+          "Create and change pages and databases"
+        ],
+        "ru": [
+          "Искать и читать страницы",
+          "Создавать и менять страницы и базы"
+        ]
+      },
+      "mark": "mark:notion",
+      "url": "https://mcp.notion.com/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://developers.notion.com/guides/mcp/get-started-with-mcp",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "atlassian",
+      "name": "atlassian",
+      "title": "Atlassian",
+      "group": "docs",
+      "publisher": "Atlassian",
+      "homepage": "https://support.atlassian.com/atlassian-ai-gateway/docs/get-started-with-the-atlassian-remote-mcp-server/",
+      "description": "Jira issues, Confluence pages and Bitbucket",
+      "descriptions": {
+        "en": "Jira issues, Confluence pages and Bitbucket",
+        "ru": "Задачи Jira, страницы Confluence и Bitbucket"
+      },
+      "can": {
+        "en": [
+          "Search and read issues and pages",
+          "Create and change them with your rights"
+        ],
+        "ru": [
+          "Искать и читать задачи и страницы",
+          "Создавать и менять их с вашими правами"
+        ]
+      },
+      "mark": "mark:atlassian",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://support.atlassian.com/atlassian-ai-gateway/docs/get-started-with-the-atlassian-remote-mcp-server/",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "todoist",
+      "name": "todoist",
+      "title": "Todoist",
+      "group": "docs",
+      "publisher": "Doist",
+      "homepage": "https://github.com/Doist/todoist-mcp",
+      "description": "Your tasks and projects in Todoist",
+      "descriptions": {
+        "en": "Your tasks and projects in Todoist",
+        "ru": "Ваши дела и проекты в Todoist"
+      },
+      "can": {
+        "en": [
+          "Find tasks by date, project or text",
+          "Add, change and complete tasks"
+        ],
+        "ru": [
+          "Находить дела по дате, проекту или тексту",
+          "Добавлять, менять и завершать дела"
+        ]
+      },
+      "mark": "mark:todoist",
+      "url": "https://ai.todoist.net/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://github.com/Doist/todoist-mcp",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "microsoft-learn",
+      "name": "microsoft-learn",
+      "title": "Microsoft Learn",
+      "group": "docs",
+      "publisher": "Microsoft",
+      "homepage": "https://github.com/MicrosoftDocs/mcp",
+      "description": "Microsoft’s documentation: Azure, .NET, Windows",
+      "descriptions": {
+        "en": "Microsoft’s documentation: Azure, .NET, Windows",
+        "ru": "Документация Microsoft: Azure, .NET, Windows"
+      },
+      "can": {
+        "en": [
+          "Search the official documentation",
+          "Read a page of it and find code samples"
+        ],
+        "ru": [
+          "Искать в официальной документации",
+          "Читать её страницы и находить примеры кода"
+        ]
+      },
+      "mark": "letter",
+      "url": "https://learn.microsoft.com/api/mcp",
+      "checked": {
+        "source": "https://github.com/MicrosoftDocs/mcp",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "deepwiki",
+      "name": "deepwiki",
+      "title": "DeepWiki",
+      "group": "docs",
+      "publisher": "Cognition",
+      "homepage": "https://docs.devin.ai/work-with-devin/deepwiki-mcp",
+      "description": "Questions about public GitHub repositories",
+      "descriptions": {
+        "en": "Questions about public GitHub repositories",
+        "ru": "Вопросы об открытых репозиториях GitHub"
+      },
+      "can": {
+        "en": [
+          "Read the documentation DeepWiki made for a repository",
+          "Ask a question about its code"
+        ],
+        "ru": [
+          "Читать документацию, которую DeepWiki составил по репозиторию",
+          "Задавать вопросы о его коде"
+        ]
+      },
+      "mark": "letter",
+      "url": "https://mcp.deepwiki.com/mcp",
+      "checked": {
+        "source": "https://docs.devin.ai/work-with-devin/deepwiki-mcp",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "figma-desktop",
+      "name": "figma-desktop",
+      "title": "Figma",
+      "group": "design",
+      "publisher": "Figma",
+      "homepage": "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/",
+      "description": "The design selected in the Figma app, ready for code",
+      "descriptions": {
+        "en": "The design selected in the Figma app, ready for code",
+        "ru": "Выделенный макет из приложения Figma для вёрстки"
+      },
+      "can": {
+        "en": [
+          "Read the layout you selected",
+          "Take its variables, components and pictures"
+        ],
+        "ru": [
+          "Читать выделенный макет",
+          "Брать его переменные, компоненты и картинки"
+        ]
+      },
+      "note": {
+        "en": "The Figma desktop app must be open with its MCP server turned on in Dev Mode.",
+        "ru": "Приложение Figma должно быть открыто, а его сервер MCP включён в режиме разработчика."
+      },
+      "mark": "mark:figma",
+      "url": "http://127.0.0.1:3845/mcp",
+      "checked": {
+        "source": "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "shadcn",
+      "name": "shadcn",
+      "title": "shadcn/ui",
+      "group": "design",
+      "publisher": "shadcn",
+      "homepage": "https://ui.shadcn.com/docs/mcp",
+      "description": "Finds and adds interface components",
+      "descriptions": {
+        "en": "Finds and adds interface components",
+        "ru": "Находит и добавляет компоненты интерфейса"
+      },
+      "can": {
+        "en": [
+          "Search components in registries",
+          "Show how a component is used and added"
+        ],
+        "ru": [
+          "Искать компоненты в реестрах",
+          "Показывать, как компонент добавить и применить"
+        ]
+      },
+      "mark": "mark:shadcnui",
+      "command": "npx shadcn@latest mcp",
+      "checked": {
+        "source": "https://ui.shadcn.com/docs/mcp",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "miro",
+      "name": "miro",
+      "title": "Miro",
+      "group": "design",
+      "publisher": "Miro",
+      "homepage": "https://developers.miro.com/docs/connecting-to-miro-mcp",
+      "description": "Boards and diagrams in Miro",
+      "descriptions": {
+        "en": "Boards and diagrams in Miro",
+        "ru": "Доски и схемы в Miro"
+      },
+      "can": {
+        "en": [
+          "Read what is on a board",
+          "Draw diagrams on it"
+        ],
+        "ru": [
+          "Читать содержимое доски",
+          "Рисовать на ней схемы"
+        ]
+      },
+      "mark": "mark:miro",
+      "url": "https://mcp.miro.com/",
+      "oauth": true,
+      "checked": {
+        "source": "https://developers.miro.com/docs/connecting-to-miro-mcp",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "webflow",
+      "name": "webflow",
+      "title": "Webflow",
+      "group": "design",
+      "publisher": "Webflow",
+      "homepage": "https://developers.webflow.com/mcp/reference/getting-started",
+      "description": "Pages, styles and content of Webflow sites",
+      "descriptions": {
+        "en": "Pages, styles and content of Webflow sites",
+        "ru": "Страницы, стили и содержимое сайтов Webflow"
+      },
+      "can": {
+        "en": [
+          "Read and change pages and styles",
+          "Manage collections of content"
+        ],
+        "ru": [
+          "Читать и менять страницы и стили",
+          "Управлять коллекциями содержимого"
+        ]
+      },
+      "mark": "mark:webflow",
+      "url": "https://mcp.webflow.com/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://developers.webflow.com/mcp/reference/getting-started",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "sentry",
+      "name": "sentry",
+      "title": "Sentry",
+      "group": "watch",
+      "publisher": "Sentry",
+      "homepage": "https://mcp.sentry.dev/",
+      "description": "Errors of your apps and what caused them",
+      "descriptions": {
+        "en": "Errors of your apps and what caused them",
+        "ru": "Ошибки ваших приложений и их причины"
+      },
+      "can": {
+        "en": [
+          "Find and read issues and events",
+          "Look into the cause of an error"
+        ],
+        "ru": [
+          "Находить и читать ошибки и события",
+          "Разбирать причину ошибки"
+        ]
+      },
+      "mark": "mark:sentry",
+      "url": "https://mcp.sentry.dev/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://mcp.sentry.dev/",
+        "date": "2026-12-25"
+      }
+    },
+    {
+      "id": "grafana",
+      "name": "grafana",
+      "title": "Grafana",
+      "group": "watch",
+      "publisher": "Grafana Labs",
+      "homepage": "https://github.com/grafana/mcp-grafana",
+      "description": "Dashboards, metrics and logs in Grafana",
+      "descriptions": {
+        "en": "Dashboards, metrics and logs in Grafana",
+        "ru": "Панели, метрики и логи в Grafana"
+      },
+      "can": {
+        "en": [
+          "Find and read dashboards",
+          "Query metrics and logs",
+          "Look at alerts and incidents"
+        ],
+        "ru": [
+          "Находить и читать панели",
+          "Запрашивать метрики и логи",
+          "Смотреть оповещения и инциденты"
+        ]
+      },
+      "mark": "mark:grafana",
+      "command": "uvx mcp-grafana",
+      "env": [
+        "GRAFANA_URL=",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN="
+      ],
+      "keys": [
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN"
+      ],
+      "checked": {
+        "source": "https://github.com/grafana/mcp-grafana",
+        "date": "2026-12-25"
+      },
+      "envRequired": true
+    },
+    {
+      "id": "posthog",
+      "name": "posthog",
+      "title": "PostHog",
+      "group": "watch",
+      "publisher": "PostHog",
+      "homepage": "https://posthog.com/docs/model-context-protocol",
+      "description": "Product analytics, flags and experiments",
+      "descriptions": {
+        "en": "Product analytics, flags and experiments",
+        "ru": "Аналитика продукта, флаги и эксперименты"
+      },
+      "can": {
+        "en": [
+          "Query trends, funnels and retention",
+          "Manage feature flags and experiments"
+        ],
+        "ru": [
+          "Смотреть тренды, воронки и удержание",
+          "Управлять флагами и экспериментами"
+        ]
+      },
+      "mark": "mark:posthog",
+      "url": "https://mcp.posthog.com/mcp",
+      "oauth": true,
+      "checked": {
+        "source": "https://posthog.com/docs/model-context-protocol",
+        "date": "2026-12-25"
+      }
     }
   ]
 }

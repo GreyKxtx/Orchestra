@@ -32,6 +32,10 @@ import (
 type Core struct {
 	*coreState
 
+	// indexHook, in tests, is told where the index methods are: they read the
+	// disk while the project goes on changing under them.
+	indexHook func(point string)
+
 	workspaceRoot string
 	projectID     string
 	debug         bool

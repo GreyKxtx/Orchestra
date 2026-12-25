@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"net/url"
 	"strings"
 )
 
@@ -76,6 +77,26 @@ func ResolveProviderConfig(reg ProviderRegistry, key string) (LLMConfig, Catalog
 	return cfg, cat, true
 }
 
+// KeyRequired reports whether requests to a provider at base need a key. The
+// catalogue says so for the provider's own cloud; at an address of one's own (a
+// local server, a proxy) none is asked for. A provider without one address of
+// its own (azure, cloudflare) is that cloud wherever it is.
+func KeyRequired(cat CatalogEntry, base string) bool {
+	if !cat.NeedsKey {
+		return false
+	}
+	base = strings.TrimSpace(base)
+	if base == "" || cat.EndpointEditable || cat.DefaultAPIBase == "" {
+		return true
+	}
+	own, err := url.Parse(base)
+	cloud, cloudErr := url.Parse(cat.DefaultAPIBase)
+	if err != nil || cloudErr != nil || own.Hostname() == "" {
+		return true
+	}
+	return strings.EqualFold(own.Hostname(), cloud.Hostname())
+}
+
 // ProviderConfigured reports whether credentials exist for probe/list_models.
 func ProviderConfigured(cat CatalogEntry, cfg LLMConfig) bool {
 	base := strings.TrimSpace(cfg.APIBase)
@@ -85,7 +106,7 @@ func ProviderConfigured(cat CatalogEntry, cfg LLMConfig) bool {
 	if base == "" {
 		return false
 	}
-	if cat.NeedsKey && strings.TrimSpace(cfg.APIKey) == "" {
+	if KeyRequired(cat, base) && strings.TrimSpace(cfg.APIKey) == "" {
 		return false
 	}
 	return true

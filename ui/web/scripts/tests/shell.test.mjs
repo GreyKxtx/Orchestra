@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { answer, dispatch, handshakeFor, loadBundle, plain, ready, settled, tick } from "./harness.mjs";
+import { clock } from "./tree-kit.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -573,7 +574,9 @@ test("a menu folded back before it has moved leaves nothing moving", async () =>
 });
 
 test("after a project switch the next tab waits for the last one to be gone", async () => {
-  const b = loadBundle({ dom: true, window: { innerWidth: 1440 } });
+  // The panel waits for a view so long and no longer: on a busy computer that
+  // was over before the test had looked. This clock stands still.
+  const b = loadBundle({ dom: true, window: { innerWidth: 1440, ...clock().window } });
   b.setFetchResponder((url) => (/ui-state/.test(url) ? {} : TWO));
   const panel = b.globalFn("__orchPanel");
   const calls = [];
@@ -722,6 +725,7 @@ test("the review list's keys are not pressed from beside the chat, nor under wha
     ops: [{ op: "file.write_atomic", path: "a.go" }], diff: [{ path: "a.go", before: "", after: "a" }], applied: false } } });
   await tick();
   b.elementById("pending-toggle-btn").click();
+  b.read();
   const count = () => b.sent.filter((m) => /session\.(apply|discard)_pending/.test(m.method)).length;
   panel.open("one");
   const menuButton = b.elementById("project-rail").appendChild(doc.createElement("button"));
@@ -945,6 +949,8 @@ test("a digit answers the question only from the chat, and only when it is seen"
     b.deliver({ jsonrpc: "2.0", id: "ask-" + ++n, method: "question/ask", params: { questions: [{ question: "Which?", options: ["A", "B"] }] } });
     await tick();
     assert.ok(!b.elementById("overlay").classList.contains("hidden"));
+    // A question that has just come takes no answer yet.
+    await new Promise((r) => setTimeout(r, 450));
   };
   const answered = () => b.sent.some((m) => m.id === "ask-" + n && m.result);
   await ask();
@@ -1203,7 +1209,7 @@ test("every button of the old browser bar is there", async () => {
   for (const c of controls) assert.match(named(c), /\p{L}{2}/u, "a control of the menu has no name: " + c.className);
   const names = controls.map(named).join(" | ");
   for (const word of [/Take screenshot/, /Capture area/, /Hard reload/, /Copy current URL/, /Open in a browser/, /Zoom out/, /Zoom in/, /100%/,
-    /Search with/, /Open links in/, /Clear cookies/, /Clear cache/, /Clear this site/]) assert.match(names, word);
+    /Search with/, /Outside browser/, /Clear cookies/, /Clear cache/, /Clear this site/]) assert.match(names, word);
 });
 
 test("the browser's own menus stay above the page", async () => {
@@ -1232,6 +1238,26 @@ test("the browser's own menus stay above the page", async () => {
     await settled();
     assert.equal(s.panel.current(), "");
   }
+});
+
+test("the search stays above the page", async () => {
+  const s = await browsing(1100);
+  const open = () => s.key({ key: "k", code: "KeyK", ctrlKey: true });
+  open();
+  const found = s.doc.querySelectorAll("dialog").find((d) => d.open);
+  assert.ok(found, "Ctrl+K opened nothing");
+  found.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1100, bottom: 900, width: 1100, height: 900 });
+  s.key({ key: "Escape", code: "Escape" }, s.doc.activeElement);
+  await wait(30);
+  s.said.length = 0;
+  open();
+  await wait(30);
+  assert.equal(s.last("browser_bounds")?.rect.width, 0, "the page lies over the search");
+  s.key({ key: "Escape", code: "Escape" }, s.doc.activeElement);
+  await wait(30);
+  assert.ok(!found.open);
+  assert.equal(s.panel.current(), "browser", "one Escape did two things");
+  assert.ok(s.last("browser_bounds").rect.width > 0, "the page did not come back");
 });
 
 test("a menu of the browser goes with its tab, and its button closes it", async () => {

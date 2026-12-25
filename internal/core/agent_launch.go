@@ -78,7 +78,8 @@ type agentLaunchSpec struct {
 	// Session is the session whose turn this is, nil for a run without one. It
 	// is told when the turn waits for the person.
 	Session *coresession.Session
-	// Resumed: the turn goes on from a checkpoint.
+	// Resumed: the turn goes on from one its core never finished, so a launch
+	// that is refused leaves it unfinished instead of writing its end.
 	Resumed bool
 
 	Attachments []MessageAttachment
@@ -113,6 +114,8 @@ type agentLaunch struct {
 	telemetry  *telemetry.Exporter
 	outcome    string
 	outcomeErr string
+	// stopped: the run ended because it was cancelled, by the person as a rule.
+	stopped bool
 
 	// turnStartedAt is when the boundary was recorded, so Close can say how
 	// long the turn took rather than leaving a reader to subtract timestamps
@@ -124,8 +127,8 @@ type agentLaunch struct {
 	// rest of the turn from it again (switchTurnMode).
 	prep *turnPrep
 
-	// refusedResume: the turn was to go on from a checkpoint and its agent has
-	// not begun. It is as unfinished as before.
+	// refusedResume: the turn was to go on from one its core never finished and
+	// its agent has not begun. It is as unfinished as before.
 	refusedResume bool
 }
 
@@ -159,7 +162,7 @@ func (l *agentLaunch) Close() {
 	// Children nobody waited for — a task_spawn the turn ended without
 	// collecting, workers relayed from a Lead's batch — stop with the turn
 	// instead of editing the workspace after it has been reported done.
-	l.TaskRunner.Close()
+	l.closeTasks()
 	// The run's agents are gone with it; what they were given (a directory's
 	// ORCHESTRA.md) is forgotten so the memo does not carry every run the
 	// core ever served.
@@ -186,6 +189,16 @@ func (l *agentLaunch) Close() {
 	_ = l.Trajectory.Close()
 }
 
+// closeTasks ends the tasks still running, and says of a stopped turn's that
+// they were stopped (noteOutcome comes first).
+func (l *agentLaunch) closeTasks() {
+	if l.stopped {
+		l.TaskRunner.CloseStopped()
+		return
+	}
+	l.TaskRunner.Close()
+}
+
 // noteOutcome records how the run ended, for the trace Close sends: the
 // agent's stop reason, or the error.
 func (l *agentLaunch) noteOutcome(res *agent.Result, err error) {
@@ -198,6 +211,7 @@ func (l *agentLaunch) noteOutcome(res *agent.Result, err error) {
 			l.outcome = "cancelled"
 		}
 		l.outcomeErr = err.Error()
+		l.stopped = errors.Is(err, context.Canceled)
 		return
 	}
 	if res != nil && res.StopReason != "" {

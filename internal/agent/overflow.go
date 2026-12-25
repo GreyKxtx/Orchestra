@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
-
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -80,6 +78,7 @@ func (a *Agent) recoverFromOverflow(ctx context.Context, userQuery string, hist 
 		a.logf("overflow compaction skipped: previous LLM call was unreachable")
 	} else if compacted, cerr := a.compactHistory(ctx, userQuery, hist); cerr == nil {
 		out = compacted
+		a.compactionStuckAt = 0
 	} else {
 		if llm.IsUnreachableError(cerr) {
 			a.llmInfraErr = cerr
@@ -91,7 +90,7 @@ func (a *Agent) recoverFromOverflow(ctx context.Context, userQuery string, hist 
 	// Always enforce the hard byte target: a checkpoint that stayed too big
 	// would 400 again on the retry.
 	if target > 0 && historyBytes(out) > target {
-		out = agenthistory.TruncateMessages(out, target)
+		out = a.truncateHistory(out, target)
 	}
 	after := historyBytes(out)
 	a.logf("context overflow recovery: history %d → %d bytes (target %d)", before, after, target)

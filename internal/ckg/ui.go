@@ -31,6 +31,11 @@ type GraphNode struct {
 	Group string         `json:"group"` // file, folder, struct, interface, func, method, test, global_var
 	Name  string         `json:"name"`
 	Meta  map[string]any `json:"meta,omitempty"` // Rich metadata for the Bottom Panel
+	// Lines, Bytes and Language are a file node's, from the file on disk
+	// (FileSizes). Absent is not known; an empty file says 0.
+	Lines    *int   `json:"lines,omitempty"`
+	Bytes    *int   `json:"bytes,omitempty"`
+	Language string `json:"language,omitempty"`
 }
 
 type GraphLink struct {
@@ -49,7 +54,13 @@ type GraphLink struct {
 // and not what "the shape of the project" means to someone looking at it.
 // Symbols whose target has no file (external, unresolved) contribute nothing.
 func BuildFileGraphData(ctx context.Context, store *Store) (*GraphData, error) {
-	full, err := BuildGraphData(ctx, store)
+	defer store.readLock(ctx)()
+	return buildFileGraph(ctx, store)
+}
+
+// buildFileGraph is BuildFileGraphData under the caller's read lock.
+func buildFileGraph(ctx context.Context, store *Store) (*GraphData, error) {
+	full, err := buildGraph(ctx, store)
 	if err != nil {
 		return nil, err
 	}
@@ -237,14 +248,31 @@ func requireUIToken(token string, next http.Handler) http.Handler {
 	})
 }
 
+// BuildGraphData is the graph symbol by symbol. It waits out a refresh, which
+// writes a file at a time and links the calls last.
 func BuildGraphData(ctx context.Context, store *Store) (*GraphData, error) {
+	defer store.readLock(ctx)()
+	return buildGraph(ctx, store)
+}
+
+// hiddenFromGraph says a file of the store is not shown: fixtures and copies
+// of other people's code are no part of the project's shape.
+func hiddenFromGraph(p string) bool {
+	return strings.HasPrefix(p, "testdata") || strings.HasPrefix(p, "vendor")
+}
+
+// buildGraph is BuildGraphData under the caller's read lock.
+func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
+	if store.db == nil {
+		return nil, errStoreClosed
+	}
 	data := &GraphData{
 		Nodes: []GraphNode{},
 		Links: []GraphLink{},
 	}
 
 	// 1. Fetch Files
-	fileRows, err := store.db.QueryContext(ctx, "SELECT id, path, language FROM files")
+	fileRows, err := store.q(ctx).QueryContext(ctx, "SELECT id, path, language FROM files")
 	if err != nil {
 		return nil, err
 	}
@@ -256,28 +284,31 @@ func BuildGraphData(ctx context.Context, store *Store) (*GraphData, error) {
 	for fileRows.Next() {
 		var id int64
 		var filePath, lang string
-		if err := fileRows.Scan(&id, &filePath, &lang); err == nil {
-			fileIDtoPath[id] = filePath
-
-			// Skip testdata and vendor from graph visualization
-			if strings.HasPrefix(filePath, "testdata") || strings.HasPrefix(filePath, "vendor") {
-				continue
-			}
-			// We will update 'Символов внутри' later
-			data.Nodes = append(data.Nodes, GraphNode{
-				ID:    filePath,
-				Group: "file",
-				Name:  path.Base(filePath),
-				Meta: map[string]any{
-					"Файл": filePath,
-					"Язык": lang,
-				},
-			})
+		if err := fileRows.Scan(&id, &filePath, &lang); err != nil {
+			return nil, err
 		}
+		fileIDtoPath[id] = filePath
+		if hiddenFromGraph(filePath) {
+			continue
+		}
+		data.Nodes = append(data.Nodes, GraphNode{
+			ID:       filePath,
+			Group:    "file",
+			Name:     path.Base(filePath),
+			Language: lang,
+			// The count of its symbols is added below.
+			Meta: map[string]any{
+				"file":     filePath,
+				"language": lang,
+			},
+		})
+	}
+	if err := fileRows.Err(); err != nil {
+		return nil, err
 	}
 
 	// 2. Fetch Nodes (v2 schema: fqn, short_name, kind)
-	nodeRows, err := store.db.QueryContext(ctx, "SELECT id, file_id, fqn, short_name, kind, line_start, line_end FROM nodes")
+	nodeRows, err := store.q(ctx).QueryContext(ctx, "SELECT id, file_id, fqn, short_name, kind, line_start, line_end FROM nodes")
 	if err != nil {
 		return nil, err
 	}
@@ -295,73 +326,79 @@ func BuildGraphData(ctx context.Context, store *Store) (*GraphData, error) {
 		var id, fileID int64
 		var fqn, shortName, kind string
 		var start, end int
-		if err := nodeRows.Scan(&id, &fileID, &fqn, &shortName, &kind, &start, &end); err == nil {
-			filePath := fileIDtoPath[fileID]
-
-			// Skip nodes from testdata/vendor
-			if strings.HasPrefix(filePath, "testdata") || strings.HasPrefix(filePath, "vendor") {
-				continue
-			}
-			fileStats[filePath]++
-
-			// Map v2 kind → UI group. Keep "func" as default.
-			group := "func"
-			switch kind {
-			case "method":
-				group = "method"
-			case "struct":
-				group = "struct"
-			case "interface":
-				group = "interface"
-			case "type":
-				group = "struct" // render generic types as struct
-			case "element", "style":
-				group = kind // a page's components and its rules (web.go)
-			}
-
-			// Simple heuristic: if short_name starts with Test, it's a test
-			if strings.HasPrefix(shortName, "Test") {
-				group = "test"
-			}
-
-			// Use FQN as the unique graph ID; short_name as the display label
-			globalID := fqn
-			nodeIdToGlobalId[id] = globalID
-			fqnToGlobalId[fqn] = globalID
-
-			meta := map[string]any{
-				"Имя":    shortName,
-				"FQN":    fqn,
-				"Файл":   filePath,
-				"Строки": fmt.Sprintf("%d-%d", start, end),
-			}
-
-			data.Nodes = append(data.Nodes, GraphNode{
-				ID:    globalID,
-				Group: group,
-				Name:  shortName, // JSON "name" backed by short_name
-				Meta:  meta,
-			})
-
-			data.Links = append(data.Links, GraphLink{
-				Source:   globalID,
-				Target:   filePath,
-				Relation: "in_file",
-			})
+		if err := nodeRows.Scan(&id, &fileID, &fqn, &shortName, &kind, &start, &end); err != nil {
+			return nil, err
 		}
+		filePath := fileIDtoPath[fileID]
+
+		// Skip nodes from testdata/vendor
+		if hiddenFromGraph(filePath) {
+			continue
+		}
+		fileStats[filePath]++
+
+		// Map v2 kind → UI group. Keep "func" as default.
+		group := "func"
+		switch kind {
+		case "method":
+			group = "method"
+		case "struct":
+			group = "struct"
+		case "interface":
+			group = "interface"
+		case "type":
+			group = "struct" // render generic types as struct
+		case "element", "style":
+			group = kind // a page's components and its rules (web.go)
+		}
+
+		// Simple heuristic: if short_name starts with Test, it's a test
+		if strings.HasPrefix(shortName, "Test") {
+			group = "test"
+		}
+
+		// Use FQN as the unique graph ID; short_name as the display label
+		globalID := fqn
+		nodeIdToGlobalId[id] = globalID
+		fqnToGlobalId[fqn] = globalID
+
+		meta := map[string]any{
+			"name":       shortName,
+			"fqn":        fqn,
+			"file":       filePath,
+			"line_start": start,
+			"line_end":   end,
+		}
+
+		data.Nodes = append(data.Nodes, GraphNode{
+			ID:    globalID,
+			Group: group,
+			Name:  shortName, // JSON "name" backed by short_name
+			Meta:  meta,
+		})
+
+		data.Links = append(data.Links, GraphLink{
+			Source:   globalID,
+			Target:   filePath,
+			Relation: "in_file",
+		})
+	}
+
+	if err := nodeRows.Err(); err != nil {
+		return nil, err
 	}
 
 	// Update file symbol counts
 	for i, n := range data.Nodes {
 		if n.Group == "file" {
-			data.Nodes[i].Meta["Символов внутри"] = fileStats[n.ID]
+			data.Nodes[i].Meta["symbols"] = fileStats[n.ID]
 		}
 	}
 
 	// 3. Fetch Edges (v2 schema: source_id, target_id, target_fqn, relation)
 	// source_id and target_id are FKs to nodes.id; target_fqn is always populated
 	// (target_id may be NULL for external/unresolved symbols).
-	edgeRows, err := store.db.QueryContext(ctx, `
+	edgeRows, err := store.q(ctx).QueryContext(ctx, `
 		SELECT e.source_id, e.target_id, e.target_fqn, e.relation
 		FROM edges e
 	`)
@@ -374,46 +411,51 @@ func BuildGraphData(ctx context.Context, store *Store) (*GraphData, error) {
 		var sourceID int64
 		var targetIDPtr *int64
 		var targetFQN, relation string
-		if err := edgeRows.Scan(&sourceID, &targetIDPtr, &targetFQN, &relation); err == nil {
-			sourceGlobalID, ok := nodeIdToGlobalId[sourceID]
-			if !ok {
-				// Source node was skipped (testdata/vendor) or not yet indexed
-				continue
-			}
-
-			// Prefer target_id lookup (internal node); fall back to target_fqn as label
-			var targetGlobalID string
-			if targetIDPtr != nil {
-				if gid, ok := nodeIdToGlobalId[*targetIDPtr]; ok {
-					targetGlobalID = gid
-				}
-			}
-			if targetGlobalID == "" {
-				// External symbol: use target_fqn as the graph node ID.
-				// If the FQN happens to match an indexed node, use that.
-				if gid, ok := fqnToGlobalId[targetFQN]; ok {
-					targetGlobalID = gid
-				} else {
-					targetGlobalID = targetFQN
-				}
-			}
-
-			data.Links = append(data.Links, GraphLink{
-				Source:   sourceGlobalID,
-				Target:   targetGlobalID,
-				Relation: relation,
-			})
-
-			callsCount[sourceGlobalID]++
-			calledByCount[targetGlobalID]++
+		if err := edgeRows.Scan(&sourceID, &targetIDPtr, &targetFQN, &relation); err != nil {
+			return nil, err
 		}
+		sourceGlobalID, ok := nodeIdToGlobalId[sourceID]
+		if !ok {
+			// Source node was skipped (testdata/vendor) or not yet indexed
+			continue
+		}
+
+		// Prefer target_id lookup (internal node); fall back to target_fqn as label
+		var targetGlobalID string
+		if targetIDPtr != nil {
+			if gid, ok := nodeIdToGlobalId[*targetIDPtr]; ok {
+				targetGlobalID = gid
+			}
+		}
+		if targetGlobalID == "" {
+			// External symbol: use target_fqn as the graph node ID.
+			// If the FQN happens to match an indexed node, use that.
+			if gid, ok := fqnToGlobalId[targetFQN]; ok {
+				targetGlobalID = gid
+			} else {
+				targetGlobalID = targetFQN
+			}
+		}
+
+		data.Links = append(data.Links, GraphLink{
+			Source:   sourceGlobalID,
+			Target:   targetGlobalID,
+			Relation: relation,
+		})
+
+		callsCount[sourceGlobalID]++
+		calledByCount[targetGlobalID]++
+	}
+
+	if err := edgeRows.Err(); err != nil {
+		return nil, err
 	}
 
 	// Add counts to node metadata
 	for i, n := range data.Nodes {
 		if n.Group == "func" || n.Group == "method" {
-			data.Nodes[i].Meta["Вызовов (исходящих)"] = callsCount[n.ID]
-			data.Nodes[i].Meta["Вызовов (входящих)"] = calledByCount[n.ID]
+			data.Nodes[i].Meta["calls_out"] = callsCount[n.ID]
+			data.Nodes[i].Meta["calls_in"] = calledByCount[n.ID]
 		}
 	}
 
@@ -421,7 +463,7 @@ func BuildGraphData(ctx context.Context, store *Store) (*GraphData, error) {
 	folders := make(map[string]bool)
 	folderFilesCount := make(map[string]int) // direct children only
 	for _, p := range fileIDtoPath {
-		if strings.HasPrefix(p, "testdata") || strings.HasPrefix(p, "vendor") {
+		if hiddenFromGraph(p) {
 			continue
 		}
 		// Count only direct parent folder
@@ -443,8 +485,8 @@ func BuildGraphData(ctx context.Context, store *Store) (*GraphData, error) {
 			Group: "folder",
 			Name:  path.Base(f),
 			Meta: map[string]any{
-				"Путь":          f,
-				"Файлов внутри": folderFilesCount[f],
+				"path":  f,
+				"files": folderFilesCount[f],
 			},
 		})
 	}

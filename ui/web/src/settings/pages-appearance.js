@@ -1,6 +1,5 @@
-  // Application › Appearance: this window's look and language, kept on this
-  // computer. The parent stores the choice and echoes it, so the chat and this
-  // frame agree.
+  // Application › Appearance: this window's look, kept on this computer. The
+  // parent stores the choice and echoes it, so the chat and this frame agree.
 
   /** Choices of which one is checked. */
   function stChoices(host, attr, label, values, name, onPick) {
@@ -38,19 +37,6 @@
           stSetScale(v);
           vscode.postMessage({ type: "setScale", scale: v });
         });
-      const lang = stRow(card, { key: "uiLanguage", name: i18n("set.lang.title"), hint: i18n("set.lang.hint"), scope: "app" });
-      const select = stEl("select", "st-input");
-      select.setAttribute("aria-labelledby", lang.name.id);
-      // A language names itself in its own language.
-      stOptions(select, [["", i18n("set.lang.auto")], ...UI_LANGUAGES.map((l) => [l.id, l.label])]);
-      select.value = typeof window.__ORCH_LANG === "string" ? window.__ORCH_LANG : "";
-      select.addEventListener("change", () => {
-        window.__ORCH_LANG = select.value;
-        vscode.postMessage({ type: "setLanguage", lang: select.value });
-        stLanguage();
-        stBuild();
-      });
-      lang.control.appendChild(select);
       return () => {
         theme.hint.textContent = i18n("set.appear." + stTheme + "_hint");
         // Built off the page, then marked: the rows are not there to be found before.

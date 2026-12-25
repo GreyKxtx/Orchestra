@@ -91,7 +91,7 @@ test("the page writes no answer into the session, however the turn ends", async 
 
 /**
  * What the chat shows, a tag to a line, without what differs between a turn
- * watched and a turn remembered: how long a call took, the names of blocks, the
+ * watched and a turn remembered: the names of blocks, the
  * clock under a running turn, and the subagent's own log, which is read from
  * the event log. "open" says how a head's body stands, and its class does too.
  */
@@ -99,9 +99,13 @@ function drawn(b) {
   return b
     .elementById("messages")
     .innerHTML.replace(/ data-(started-at|duration-ms|tool-id|step)="[^"]*"/g, "")
-    .replace(/(<span class="tool-dur">)[^<]*/g, "$1")
     .replace(/<div class="msg typing-indicator".*?<\/div>/g, "")
     .replace(/<div class="subagent-tools"[^>]*><\/div>/g, "")
+    // A subagent's line beside its call is read from that log too; the arrival's
+    // motion and the number a group's list is named by say nothing.
+    .replace(/<div class="st-helper[^>]*>.*?<\/div>/g, "")
+    .replace(/ st-(new|done)\b/g, "")
+    .replace(/ (id|aria-controls)="st-list-\d+"/g, "")
     .replace(/></g, ">\n<");
 }
 
@@ -417,7 +421,9 @@ test("the error that ended a turn is not said twice", async () => {
       { role: "assistant", turn_id: "t-s-1", segments: [{ kind: "notice", notice_kind: "error", text: "the provider refused" }] },
     ],
   });
-  assert.deepEqual(b.elementById("messages").querySelectorAll(".msg.error").map((n) => n.textContent), ["the provider refused"]);
+  // Once in the feed, as the quiet line that opens to it (stages.test.mjs).
+  assert.deepEqual(b.elementById("messages").querySelectorAll(".broken-off p").map((n) => n.textContent), ["the provider refused"]);
+  assert.equal(b.elementById("messages").querySelectorAll(".msg.error").length, 0);
 });
 
 // A screen reader said nothing of the conversation: not the answer, not the

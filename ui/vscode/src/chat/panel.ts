@@ -25,7 +25,7 @@ import type {
 import { SettingsView } from "./settings";
 import { matchSkillCommand, skillSlashNames } from "./skillCommands";
 import { memoryNoticeText } from "./memoryNotice";
-import { parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage } from "../shared/coreEvents";
+import { attachmentError, parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage } from "../shared/coreEvents";
 import { contextLimitOf } from "../shared/coreSettings";
 import { restoredUsage, savedMessage, savedText, type RawUIMessage } from "../shared/savedChat";
 import { looksLikeCorruptedStream, sanitizeAssistantStream, stripFinalEnvelope } from "../shared/streamSanitize";
@@ -206,10 +206,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         void this.showQuestionDialog(questions, ask);
         return;
       }
-      this.ask({ ...ask, msg: { type: "questionAsk", questions, askId: ask.id } });
+      this.ask({ ...ask, msg: { type: "questionAsk", questions, askId: ask.id, sessionId: ask.sessionId } });
     };
     const onAsksDropped = (ids: Array<number | string>): void => {
       this.asks = this.asks.filter((a) => !ids.includes(a.id));
+      if (this.shownAsk && ids.includes(this.shownAsk.id)) {
+        this.shownAsk = undefined;
+      }
+      this.post({ type: "asksDropped", askIds: ids });
       this.showAsk();
       this.postTabs();
     };
@@ -911,6 +915,17 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           }
           return;
         }
+        case "readAttachment": {
+          const requestId = msg.requestId;
+          try {
+            const r = await this.session.readAttachment(msg.path);
+            this.post({ type: "attachmentData", requestId, mime: r.mime, data: r.data });
+          } catch (err) {
+            const detail = err instanceof RpcError ? err.reason : err instanceof Error ? err.message : String(err);
+            this.post({ type: "attachmentData", requestId, error: attachmentError(err instanceof RpcError ? err.code : 0), detail });
+          }
+          return;
+        }
         case "attachBytes": {
           const name = (msg.name || "attachment").trim() || "attachment";
           const data = Buffer.from(msg.dataBase64 || "", "base64");
@@ -1205,7 +1220,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "questionReply": {
-          const ask = this.answered("questionAsk");
+          const ask = this.answered("questionAsk", msg.askId);
           if (ask) {
             this.session.resolveQuestion(
               ask.id,
@@ -2467,8 +2482,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   }
 
   /**
-   * The question a reply answers: the one on screen, or the one Auto answered
-   * unseen. A stale click answers nothing.
+   * The question a reply answers: the one it names — on screen, or answered by
+   * Auto unseen — or else the one on screen. A stale click answers nothing.
    */
   private answered(type: Ask["msg"]["type"], id?: number | string): Ask | undefined {
     const ask = id === undefined ? this.shownAsk : this.asks.find((a) => a.id === id);

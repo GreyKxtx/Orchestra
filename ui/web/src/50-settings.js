@@ -18,7 +18,7 @@
     if (!settingsFrame || !settingsFrame.contentWindow) {
       return;
     }
-    if (msg.type === "settled") msg = { ...msg, turnRunning: settingsTurnRunning() };
+    if (msg.type === "settled") msg = { turnRunning: settingsTurnRunning(), ...msg };
     try {
       settingsFrame.contentWindow.postMessage(msg, window.location.origin);
     } catch (e) {
@@ -194,6 +194,8 @@
   }
 
   async function pushSettingsState() {
+    void browserSettings?.post();
+    appSettings.post();
     postSettingsWorkspace();
     // Without a project there is nothing to read; the page says so itself.
     if (!currentProjectId) return postSettingsHost();
@@ -226,15 +228,14 @@
   }
 
   /**
-   * A web address from the panel, in a browser. The desktop shell opens it with
-   * the machine's own; in a browser the frame does, which holds the click that
-   * a new window needs.
+   * A web address from the panel. The desktop application opens it where links
+   * open there (66-browser-settings.js); in a browser the frame does, which
+   * holds the click that a new window needs.
    * @param {string} url
    */
   async function openSettingsLink(url) {
     if (!/^https?:\/\//i.test(url)) return;
-    const t = window.__TAURI__;
-    if (t && t.core && t.core.invoke) await t.core.invoke("browser_external", { url, exe: "" });
+    if (browserBridge()) await browserSettings.openLink(url);
     else postToSettings({ type: "openExternalFromFrame", url });
   }
 
@@ -254,7 +255,7 @@
         chooseScale(String(msg.scale || "auto"));
         return;
       case "setLanguage":
-        applyUiLanguageChoice(String(msg.lang || ""));
+        await appSettings.setLanguage(msg);
         return;
       case "ready":
         // The frame read what the server had when it loaded; a change still on
@@ -296,6 +297,8 @@
         postToSettings({ type: "mcpCatalogBusy", busy: false, prefetching: false });
         return;
       default:
+        if (await browserSettings.handle(msg)) return;
+        if (await appSettings.handle(msg)) return;
         await settingsHost.handle(msg);
     }
   }

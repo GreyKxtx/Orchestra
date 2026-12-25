@@ -90,7 +90,6 @@ export const FADED = {
   ".session-tab.active .session-tab-icon": ICON,
   ".session-tab:hover .session-tab-close": ICON,
   ".session-tab.active .session-tab-close": ICON,
-  ".trace-summary::after": ICON,
   ".tool-trace-list .tool-head:hover .tool-chev": ICON,
   ".tool-trace-list .tool-head.open .tool-chev": ICON,
   ".pill .chev": ICON,
@@ -121,6 +120,7 @@ export const FADED = {
   '.start-card[data-busy="true"] .start-action': WAITS,
   '.start-card[data-busy="true"] .start-recent-item': WAITS,
   ".orch-model-row.dimmed": "cannot be chosen: the list is full",
+  ".sg-btn.sg-held": "takes no press for its first 0.4 s, whole again after",
   ".sa-node.dim": "steps back while another agent is chosen, whole again after",
 };
 

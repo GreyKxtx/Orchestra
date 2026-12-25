@@ -18,19 +18,24 @@
 
 ### История ProtocolVersion
 
-- **v29** (2026-12-24): рабочее место в окне приложения. Клиенту v28 ничего менять не нужно: всё ниже — новые методы и дополнительные поля.
+- **v29** (2026-12-24): рабочее место в окне приложения. Клиенту v28 менять нужно одно, если он читал `meta` у узлов `index.graph`: ключи там переименованы (см. ниже). Остальное — новые методы и дополнительные поля.
   - `project.check`: в отчёте появились `categories` (восемь оценок из 10), `total`, `checked`, `size` и `shape`. `criteria` и остальные поля прежние.
   - `session.set_meta` меняет название чата, закрепляет его и убирает в архив, в том числе во время хода. Закреплённые и архивные чаты `retention.*` не удаляет.
   - `session.list`: у чата появились `pinned`, `archived`, `status` (`idle` | `running` | `waiting` | `interrupted`) и `has_pending`.
-  - `question/ask`: `kind: "plan"` у вопроса `plan_exit`.
+  - `child_queued` приходит и задаче, которая ждёт `depends_on`, и называет её место в дереве и задание. Поля прежние.
+  - `question/ask`: `kind: "plan"` у вопроса `plan_exit`; `agent` и `task_id` называют подагента, чей это вопрос.
+  - Ошибка `session.message` говорит, можно ли продолжить ход: `data.can_resume`. Checkpoint хода пишется до первого ответа модели, так что продолжить можно и ход, прерванный на первом шаге.
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает. Уровень действует и на подагентов, скиллы и проверки хода, а `resume` продолжает ход на более строгом из двух уровней — записанном и присланном; без присланного ход с уровнем идёт на `ask`. `apply` и `patch_path` присылает сам запрос с `resume`. Тот же `access` принимают `skill.invoke` и `workflow.run`. `permission/request` называет подагента, который спрашивает: `agent` и `task_id`.
+  - Данные карты проекта: `index.graph` на уровне `file` даёт `folder_links`, `other_files`, `other_truncated` и у узла файла `lines`, `bytes`, `language`; ключи `meta` — английские слова вместо русских надписей, клиент переводит их сам. `index.outline` принимает `symbol` и отдаёт текст этого символа целиком, у функций есть `complexity`. Новый метод `index.search`.
   - `$/cancelRequest` приходит и от core: на запрос, который он задал клиенту (`permission/request`, `question/ask`, `browser/call`), ответа больше не ждут, и вопрос можно убрать с экрана.
   - `agent/event`: новый тип `tool_call_ready`; поле `target` у него и у `tool_call_completed`; у `tool_call_completed` ещё `exit_code`, `duration_ms`, `attachments`. `exec/output_chunk` называет свой вызов (`tool_call_id`). `session.trajectory` принимает `turn_id`. `attachments.get` отдаёт картинку из `.orchestra/attachments`; снимки браузера теперь сохраняются туда.
   - `index.status` и `index.configure`: `limits` и `embed` приходят под теми именами, под которыми клиенты их читают (`context_kb`, `max_files`, `semantic_auto_explore`…), без ключа; раньше — под именами полей Go.
   - `runtime.configure_orchestra`: `default_tier` читается и без `tiers`; свои `embed.api_base` и `embed.api_key` остаются, пока провайдер и модель эмбеддингов те же; модель провайдера по умолчанию задают только изменённые строки ролей.
   - `runtime.get_orchestra`: поле `tiers` — имена уровней, описанных в конфиге.
+  - `needs_key` (`runtime.list_providers`, `runtime.get_orchestra`) говорит об используемом адресе: по своему адресу провайдер подключён и без ключа.
+  - `mcp.upsert` и `mcp.test` принимают сервер по адресу: `url`, `bearer_token_env`, `headers`, `oauth`; `mcp.list` говорит `bearer_token_env` и `oauth`; `mcp.list` и `mcp.test` называют незаданные переменные (`missing_env`). То, что сервер напечатал при неудачном запуске, приходит в `error` без переданных ему значений.
   - Изменение настроек, которое само сделало бы конфиг незагружаемым или недопустимым, отклоняется с причиной и ничего не меняет; ошибка, бывшая в файлах до изменения, ему не мешает.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
@@ -483,7 +488,7 @@ Response `result`:
 }
 ```
 
-`ready` means credentials are sufficient to call `/models`. `models_error` is set when probe fails.
+`needs_key` is about the address in use: true for a provider's own cloud address, false at an address of one's own (a local server, a proxy), except providers that have no single address (azure, cloudflare) (v29+). `ready` means credentials are sufficient to call `/models`. `models_error` is set when probe fails. `active_provider` — запись, которую выбрали: у провайдера с двумя записями (своей и под другим именем, с `provider:`) это та, чьи адрес и ключ действуют (v29+).
 
 ### `runtime.get_llm`
 
@@ -492,6 +497,8 @@ Returns active LLM connection settings. API key is never returned in full — on
 ### `runtime.configure_llm`
 
 Updates `api_base` / `api_key` / `model` / `provider` / temperature / max_tokens / `prompt_family` (hot-swap client). Empty `api_key` keeps the existing key; `max_tokens: 0` clears the limit. Default `persist: true` writes `.orchestra.yml`.
+
+Отказ сохранить («config not saved: …») ничего не меняет (v29+): ни `.orchestra.yml`, ни `.orchestra.env`, ни действующие настройки и клиент модели. Адрес, введённый для провайдера из `.orchestra.local.yml`, сохраняется вместе с его ключом: ключ уходит в `.orchestra.env`, в файле проекта — имя переменной.
 
 ### `runtime.get_system_prompt`
 
@@ -511,19 +518,21 @@ Writes or clears `.orchestra/system.txt` (`content` / `clear`). Optional `prompt
 
 ### `mcp.list`
 
-Returns configured MCP servers with runtime `status` (`running` | `disabled` | `error` | `stopped`), `tool_count`, and last error if any. У удалённого сервера вместо `command` — `url` (v27+).
+Returns configured MCP servers with runtime `status` (`running` | `disabled` | `error` | `stopped`), `tool_count`, and last error if any. У удалённого сервера вместо `command` — `url` (v27+). `missing_env` (v29+) — незаданные переменные, как у `mcp.test`: и работающий сервер может быть без ключа.
 
 ### `mcp.upsert` / `mcp.delete` / `mcp.set_disabled`
 
 Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Идущий ход пользуется этими серверами, поэтому во время хода вызов сразу отклоняется: `ExecFailed`, «a turn is running; change the MCP servers after it ends». Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
 
-Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`.
+В недоверенной рабочей области core не запускает серверы по просьбе клиента (v29+): `mcp.upsert` и `mcp.set_disabled`, после которых сервер работал бы, и `mcp.test` отвечают `ExecFailed` со словами «is not started: this workspace is not trusted» и с тем, как ей доверять; ничего не пишется, работающие серверы остаются. Сохранить выключенный сервер, выключить и удалить можно и без доверия. Серверы из `~/.orchestra/config.yml` работают и здесь, но `mcp.test` и для них ждёт доверия.
 
-`mcp.upsert` меняет у уже настроенного сервера только эти поля; остальное (`url`, `headers`, `bearer_token_env`, `oauth`, `allow_sampling`, `allow_elicitation`) остаётся как в конфиге. У удалённого сервера `command` не нужен; если его прислать, он заменит адрес. Без поля `allowed_tools` список разрешённых инструментов остаётся прежним; пустой список (`[]`) разрешает все. До этого отсутствие поля тоже означало «все».
+Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`; у удалённого сервера вместо `command` — `url`, а с ним `bearer_token_env` (имя переменной с токеном, не сам токен), `headers` и `oauth: true` (нужен вход в браузере, его выполняет `orchestra mcp login <name>`) (v29+). `command` вместе с `url`, как и `bearer_token_env` вместе с `oauth`, отклоняются.
+
+`mcp.upsert` меняет у уже настроенного сервера только присланное; `url`, `headers`, `bearer_token_env` и `oauth`, которых в запросе нет, а также `allow_sampling` и `allow_elicitation` остаются как в конфиге. Другой `url` заменяет адрес вместе с токеном, заголовками и входом: старый токен на новый адрес не уходит. `command`, присланный удалённому серверу, заменит адрес. Без поля `allowed_tools` список разрешённых инструментов остаётся прежним; пустой список (`[]`) разрешает все. До этого отсутствие поля тоже означало «все».
 
 ### `mcp.test`
 
-Temporary connect (or use named cfg entry) and list tool names; does not persist. По `name` проверяется и удалённый сервер (`url`) — с его заголовками, токеном или сохранённым входом OAuth. `tools` — все инструменты сервера, включая не входящие в `allowed_tools`. Запросы самого сервера (sampling, elicitation) при проверке не обслуживаются и не объявляются.
+Temporary connect (or use named cfg entry) and list tool names; does not persist. По `name` проверяется и удалённый сервер (`url`) — с его заголовками, токеном или сохранённым входом OAuth. `tools` — все инструменты сервера, включая не входящие в `allowed_tools`. Запросы самого сервера (sampling, elicitation) при проверке не обслуживаются и не объявляются. `missing_env` (v29+) — переменные, на которые ссылаются настройки сервера и которых нет там, где работает core; сервер может запуститься и без ключа, поэтому поле бывает и при `ok: true`. Если локальный сервер не запустился, в `error` попадает конец того, что он напечатал в stderr; переданные ему значения (переменные, токен, заголовки, пароль из адреса) от 6 байт длиной заменены на `***`.
 
 ### `mcp.prompts`
 
@@ -713,8 +722,8 @@ Response `result`:
 События агентства (`agent/event`, tools v16; клиент, который их не знает, может их пропускать):
 
 - `child_started` дополнительно несёт `agent` (адрес: отдел, custom-агент или роль), `depth` (дети корня — 1) и, для вложенных детей, `parent_agent` / `parent_task_id` — по ним дерево строится без `parent_tool_call_id`, который у внуков принадлежит вызову Lead'а, а не корня.
-- `child_done` несёт те же `depth` и `parent_task_id`, что и `child_started`, и приходит ровно один раз на каждую задачу — в том числе на отменённую до старта (в очереди за конфликтующей WorkOrder, в ожидании слота, при проваленной зависимости). `status`: `done`, `incomplete` (агент остановлен лимитом шагов или предохранителем, не закончив; причина — в `error`, что он успел — в `content`), `error`, `timeout`, `cancelled`. Тот же `status` приходит модели в ответах `task` / `task_wait` и в `task_board`. По парам `child_started` / `child_done` дерево делегирования восстанавливается из лога целиком.
-- `child_queued` может прийти с `reason` о занятых слотах (`agency.max_parallel`) — без `waiting_for`.
+- `child_done` несёт те же `depth` и `parent_task_id`, что и `child_started`, и приходит ровно один раз на каждую задачу — в том числе на отменённую до старта (в очереди за конфликтующей WorkOrder, в ожидании слота, при проваленной зависимости). `status`: `done`, `incomplete` (агент остановлен лимитом шагов или предохранителем, не закончив; причина — в `error`, что он успел — в `content`), `error`, `timeout`, `cancelled` (в том числе когда остановили ход; тогда первая строка `error` — `context canceled`, а при другой причине — её слова; под ней может стоять, что задача успела). Задача, которая ещё ждала слота, зависимости или конфликтующей WorkOrder, кончается так же, а `timeout` у неё — только истёкшее время. Тот же `status` приходит модели в ответах `task` / `task_wait` и в `task_board`. По парам `child_started` / `child_done` дерево делегирования восстанавливается из лога целиком.
+- `child_queued` — задача поставлена, но ещё не началась. `reason` говорит почему, `waiting_for` — за какими задачами она стоит: `depends_on…` — ждёт незаконченных зависимостей (v29+), `overlapping target_files…` — задач, которые правят те же файлы, `…agency.max_parallel…` — свободного слота, без `waiting_for`. Одна задача может прислать его несколько раз: дождалась зависимостей — ждёт слота. С v29 несёт и то, что скажет `child_started`: `subagent_type`, `agent`, `depth`, `parent_task_id`, `content` (задание) — остановленная в очереди задача `child_started` не присылает.
 - `agent_message` — `{channel: send|reply|post, from, to, kind, content, task_id?}`: переписка между агентами (`content` урезан до 600 байт).
 - `workorders_relayed` — `{agent, task_ids[], rejected}`: рантайм раздал `batch_workorders[]` Lead'а.
 - `integration_verify` — `{status: passed|failed, workers, files, summary}`: общая проверка правок нескольких воркеров после `task_wait{task_ids}`.
@@ -815,6 +824,8 @@ Response `result`: `{ "sessions": [ { "id", "title", "model", "created_at", "upd
 
 **Одна сессия в нескольких core.** TUI и расширение VS Code могут держать открытым один чат, каждый в своём процессе. Core, у которого копия чата старее файла, перечитывает файл и делает изменение поверх него: чужой ответ не пропадает. Пока ход сессии выполняет другой процесс (`external_turn`), `session.message`, `session.compact`, `session.rewind`, `session.ui_sync`, `session.apply_pending`, `session.discard_pending` и `session.close` отвечают ошибкой `ExecFailed` с `data.holder_pid`; ничего не меняется, вызов можно повторить, когда тот ход закончится.
 
+**Файловая система без блокировок.** Некоторые сетевые и смонтированные диски не дают заблокировать файл. На таком диске `session.set_meta` отвечает ошибкой, а `retention.*` не удаляет ни одного чата: отметки пользователя без блокировки не переписать и не проверить.
+
 ### `session.ui_sync`
 
 Сохраняет то, что в чате принадлежит клиенту: его собственные строки, что в нём развёрнуто, название и модель. Разговор — сообщения и ответы — записывает core (v27+), и этим вызовом его не изменить: ни добавить, ни убрать, ни переписать.
@@ -876,7 +887,9 @@ Response `result`: `{ "session_id": "...", "saved": true }`
 - `max_invalid_retries` (int, optional)
 - `max_prompt_bytes` (int, optional)
 - `apply_output` / `patch_path` / `profile` — как у `agent.run`
-- `resume` (string, optional; v25+) — продолжить ход этой сессии, который не завершился, с его checkpoint'а: `turn_id` (из ответа `session.message` или `resumable_turn_id` в `session.start`) или `"last"`. Ход — тот, что записан в checkpoint'е: его сообщение, `mode`, `profile`, `apply_output` и лимиты; `content` может быть пустым. Запись может только сдержать ход: согласие (`allow_exec`, `allow_browser`) и `patch_path` берутся из этого запроса, правки пишутся на диск, только если `apply` есть и в записи, и в запросе, а `backup` действует, если он есть хотя бы в одном из них. Уровень доступа — см. `access`. Возвращаются staged-правки и граф задач (как у `agent.run`), агент получает `<resume_notice>`; в чат сессии добавляется системное сообщение о продолжении, а вопрос пользователя — только если крах случился до того, как snapshot сессии его записал. Ход другой сессии или прогон `agent.run` — `InvalidParams`; завершённый ход продолжить нельзя.
+- `resume` (string, optional; v25+) — продолжить ход этой сессии, который не завершился, с его checkpoint'а: `turn_id` (из ответа `session.message` или `resumable_turn_id` в `session.start`) или `"last"`. Ход — тот, что записан в checkpoint'е: его сообщение, `mode`, `profile`, `apply_output` и лимиты; `content` может быть пустым. Запись может только сдержать ход: согласие (`allow_exec`, `allow_browser`) и `patch_path` берутся из этого запроса, правки пишутся на диск, только если `apply` есть и в записи, и в запросе, а `backup` действует, если он есть хотя бы в одном из них. Уровень доступа — см. `access`. Возвращаются staged-правки и граф задач (как у `agent.run`), агент получает `<resume_notice>`; в чат сессии добавляется системное сообщение о продолжении, а вопрос пользователя — только если крах случился до того, как snapshot сессии его записал. Ход другой сессии или прогон `agent.run` — `InvalidParams`; завершённый ход продолжить нельзя. Если в checkpoint'е нет разговора (его писал более старый core, а ход не закончил ни одного шага), он берётся из истории сессии до начала хода; если чат с тех пор ушёл дальше — `InvalidParams`, и история не меняется.
+
+Ошибка хода, который начался (`turn_started` уже был), несёт `data.can_resume` (bool; v29+): есть ли checkpoint, с которого `resume` пойдёт дальше. У отказа до начала хода (сессия занята, нечего продолжать) поля нет; у core до v29 его нет никогда.
 
 Response `result`:
 
@@ -914,7 +927,9 @@ Response `result`:
 - `tool_call_ready` — аргументы вызова разобраны; приходит один раз на вызов, до того как его проверят, спросят о нём или откажут. Несёт `tool_call_id`, `tool_call_name` и `target`. Самих аргументов в нём нет: там бывают тексты файлов и секреты. Согласия он не даёт и не просит.
 - `target` (у `tool_call_ready` и `tool_call_completed`): `{path?, start_line?, end_line?, action}`. `action`: `read` (`read`), `create` или `edit` (`write` — `create`, когда файла для этого хода не было, с учётом его непринятых правок), `edit` (`edit`, `fs.rename` с новым именем), `delete` (`fs.delete`), `search` (`grep`, `glob`, `symbols`, `explore`), `run` (`bash`, без пути). `path` — от корня проекта с прямыми слэшами; его нет, когда вызов не называет одного места (поиск по всему проекту, по нескольким путям). У прочих инструментов `target` нет. Его нет и тогда, когда вызов называет путь вне проекта — сам по себе или через ссылку.
 - `start_line`, `end_line` (с 1, включительно) — только у `tool_call_completed` удавшихся `write` и `edit`: строки, которые инструмент назвал изменёнными. Когда строки только убраны, есть один `start_line`.
+- **Результат команды** (`bash`, `exec`, `exec.run`; v29+): `content` — тот же JSON, что вернул инструмент (`exit_code`, `stdout`, `stderr`, `duration_ms`, `truncated`), всегда целиком разбираемый. `stdout` и `stderr` вместе не больше 16 КиБ: `stderr` берёт нужное до половины, остальное — `stdout`; у урезанного потока остаются начало и конец (конца больше), между ними строка `[... N bytes left out ...]`, и `truncated: true`. Разрез идёт по границам символов UTF-8. Ошибка самого вызова (`error: …`, отказ, пропуск), фоновый запуск и остальные инструменты — 256 байт, как раньше. Так же у команды субагента и в `session.trajectory`. В `ui_messages` (и так в `session.get`) у команды остаётся меньше, чем было в событии: `stdout` и `stderr` вместе не больше 4 КиБ, по тому же правилу и тем же JSON с `truncated: true`; `stderr` — не больше половины. Строка о пропущенном там одна, и `N` в ней считается от того вывода, что сохранил инструмент, а не от урезанного для события. У команды, до конца которой ход не дошёл, от напечатанного по ходу так же остаётся 4 КиБ (начало, строка о пропущенном, конец), за ними — `[interrupted]`. Сам инструмент берёт только начало вывода, не больше своего предела (`exec.output_limit_kb`, по умолчанию 100 КиБ на `stdout` и `stderr` вместе; вызов может задать `output_limit_kb`), и остальное отбрасывает с `truncated: true`: у такой команды «конец» — это конец сохранённого, а напечатанного позже (и в `stderr`) нет.
 - `exit_code` — только у команды, которая сама завершилась с кодом; у остановленной, прерванной по времени и фоновой его нет.
+- **Остановленный вызов** (v29+): когда ход остановили (`session.cancel`, отмена запроса) и вызов из-за этого не дошёл до конца, его `content` — `interrupted`, у команды — то, что она успела напечатать, и последней строкой `[interrupted]`. Так же кончается начатый вызов субагента, когда отменили самого субагента: остановкой хода, `task_cancel`, сменой контракта (`contract_refs`), бюджетом хода или потому, что его перестали ждать; причина — в `error` его `child_done`. Это не ошибка: `error: …` остаётся за вызовом, который не удался сам, в том числе не уложился в отведённое время. Вызов, который к остановке уже закончился удачно, сохраняет свой результат. Те же слова стоят в `ui_messages`.
 - `duration_ms` — время самого инструмента, без ожидания ответа человека. Нет у вызова, который не выполнялся (отказ, пропуск), у инструментов, которые спрашивают человека или ждут другого агента, а тот может спросить: `question`, `plan_exit`, `mode_switch`, `contract_freeze`, `update_working_state`, `task`, `task_wait`, `skill_invoke`, `send_message`, `agent_post`, а также у вызова `mcp:*`, во время которого сервер спросил человека (согласие на sampling или elicitation).
 - `attachments` — `[{path, mime}]`: снимок `browser.screenshot`, сохранённый в `.orchestra/attachments/` (и в прогоне без `apply`: это запись чата, а не правка проекта). Читается `attachments.get`. Те же `attachments` лежат у блока инструмента в `ui_messages`. Модель получает от инструмента то же, что и раньше. Снимок живёт, пока его называет хоть один сохранённый чат (в сообщениях или в журнале событий: снимок субагента есть только там): удаление чата (`session.close`, очистка по `retention.sessions`) убирает его снимки, кроме тех, что называет другой чат, например ветка; снимок крупнее 10 МБ не сохраняется и не называется. Снимок, оставшийся без чата, core убирает при запуске, когда ему больше недели. Если другой чат не прочитать, снимок остаётся. Файлы, приложенные человеком, по-прежнему убираются при запуске, когда им больше недели.
 - `exec/output_chunk` несёт `tool_call_id` своей команды.
@@ -1132,6 +1147,11 @@ Response `result`:
 - `nodes` (array of `{id, group, name, meta}`) — на уровне `file` группы `folder` и `file`; на уровне `symbol` ещё `func`, `method`, `struct`, `interface`, `test`. `id` файла и папки — путь от корня с прямыми слэшами; `id` символа — его FQN.
 - `links` (array of `{source, target, relation, weight?}`) — на уровне `file`: `in_folder` (файл или папка → родительская папка) и отношения между файлами (`calls`, `uses`, …) с `weight` — числом символьных связей, которые они заменяют; на уровне `symbol`: `in_file` и отношения между символами без `weight`.
 - `stats` (object) — счётчики индекса: `available`, `files`, `nodes`, `edges`, `embeddings`, `missing_embeddings`, `funcs`, `types`, `packages`, `tests`, `langs` (`{язык: файлов}`). Тот же набор, что у `index.status`, без `db_path`.
+- `meta` узла (ключи v29+): у файла `file`, `language`, `symbols`; у папки `path`, `files`; у символа `name`, `fqn`, `file`, `line_start`, `line_end`, у функций и методов ещё `calls_out`, `calls_in`.
+- У узла `file` (v29+): `lines`, `bytes` — по файлу на диске сейчас (последняя строка без перевода строки тоже строка; пустой файл — `0`), `language`. Если файла на диске уже нет, `lines` и `bytes` отсутствуют; у файла крупнее 8 МБ есть `bytes`, а `lines` отсутствует — строки не считались.
+- `folder_links` (v29+; array of `{source, target, weight}`) — импорты между папками; `"."` — корень, узла папки у него нет. `weight` — число разных пар «файл → то, что он импортирует там». Ссылок папки на себя нет, `testdata` и `vendor` не считаются. Связи есть только у языков, импорты которых читаются (Go, Python, JavaScript, TypeScript): Go-импорт называет пакет, поэтому суммой связей файлов это не получить.
+- `other_files` (v29+; array of `{path, bytes}`) — файлы проекта, у которых нет узла `file`: документы, настройки, данные, код крупнее 512 КБ, `testdata`. Только имена и размеры. Исключённое `exclude_dirs` и ignore-файлами (`.gitignore`, `.orchestraignore`), `.git`, `.orchestra`, `node_modules` и файлы с ключами (`.orchestra.env`, `.orchestra.local.yml`) не входят; ссылки не проходятся. Сначала файлы верхних папок. Не больше 20 000; `other_truncated` — были ещё.
+- На уровне `symbol` и без графа `folder_links` и `other_files` — `[]`. `other_files` — `[]` и пока проект не проиндексирован (в графе нет файлов и этот core ещё не проходил по дереву): иначе «прочими» оказались бы все файлы.
 
 Пример:
 
@@ -1150,6 +1170,8 @@ Response `result`:
 `params`:
 
 - `path` (string) — путь файла от корня рабочего пространства с прямыми слэшами (`id` узла-файла из `index.graph`). Путь наружу рабочего пространства отклоняется (`PathTraversal`).
+- `symbol` (string, optional; v29+) — `fqn` символа этого файла. В ответе только он, и `preview` — весь его текст, не больше 256 КБ (обрезается по границе символа UTF-8, тогда `truncated: true`). Нет такого символа в проиндексированном файле — `InvalidParams`; файла нет в графе — пустой ответ, как без `symbol`.
+- Строки символов граф берёт из того содержимого, которое он прочитал. Если файл на диске с тех пор изменился (v29+), core сначала заново читает в граф этот один файл и строит ответ по нему. Если и после этого содержимое не совпадает (файл меняется прямо сейчас, перечитать не вышло, файла нет или он крупнее 2 МБ) или запрошенный символ из файла пропал, символ приходит без `preview` и с `stale: true`; `line_start` и `line_end` у него тогда старые. То же для превью в 40 строк. С `preview: false` файл не сверяется.
 - `preview` (bool, optional) — `false` возвращает список символов, не читая файл.
 
 Response `result`:
@@ -1157,7 +1179,7 @@ Response `result`:
 - `available` (bool) — файл есть в графе.
 - `path`, `language` (string)
 - `lines`, `bytes` (int) — размер файла; `0`, если файл не прочитан (нет на диске, каталог, больше 2 МБ).
-- `symbols` (array of `{name, fqn, kind, line_start, line_end, calls_out, calls_in, links?, preview?, truncated?}`) — по возрастанию `line_start`. `preview` — не больше 40 строк символа, суммарно не больше 2000 строк на ответ; `truncated` — превью обрывается раньше `line_end`.
+- `symbols` (array of `{name, fqn, kind, line_start, line_end, calls_out, calls_in, complexity?, links?, preview?, truncated?, stale?}`) — по возрастанию `line_start`. `complexity` (v29+) — число ветвлений функции или метода (`0` — их нет); поля нет у остальных символов и там, где ветвления не считаются. `preview` — не больше 40 строк символа, суммарно не больше 2000 строк на ответ; `truncated` — превью обрывается раньше `line_end`, в том числе когда на символ не осталось строк и `preview` нет вовсе.
 - `links` (array of `{relation, dir, name, path, line}`, optional) — связи символа страницы и стилей (`kind`: `element`, `style`, функции скрипта страницы): `relation` — `styled_by` (элемент → правило CSS) или `uses` (функция → элемент); `dir` — `out`, если символ источник, `in` — если цель; `name`, `path`, `line` — другой конец. Не больше 30 на символ.
 
 Пример:
@@ -1167,7 +1189,25 @@ Response `result`:
 ```
 
 ```json
-{"result": {"available": true, "path": "internal/core/core.go", "language": "go", "lines": 412, "bytes": 11238, "symbols": [{"name": "New", "fqn": "internal/core.New", "kind": "func", "line_start": 61, "line_end": 140, "calls_out": 18, "calls_in": 4, "preview": "func New(cfg *config.ProjectConfig) (*Core, error) {", "truncated": true}]}}
+{"result": {"available": true, "path": "internal/core/core.go", "language": "go", "lines": 412, "bytes": 11238, "symbols": [{"name": "New", "fqn": "internal/core.New", "kind": "func", "line_start": 61, "line_end": 140, "calls_out": 18, "calls_in": 4, "complexity": 9, "preview": "func New(cfg *config.ProjectConfig) (*Core, error) {", "truncated": true}]}}
+```
+
+### `index.search`
+
+Функции и типы проекта по части имени (v29+). Читается из графа; ничего не индексирует.
+
+`params`:
+
+- `query` (string) — часть имени. Регистр не важен, в том числе у кириллицы; все знаки, включая `%`, `_` и `\`, означают сами себя. Пустая строка или пробелы — пустой ответ.
+- `limit` (int, optional) — не больше 50; `0` или нет поля — 50.
+
+Response `result`:
+
+- `available` (bool) — есть граф кода.
+- `symbols` (array of `{name, fqn, kind, path, line}`, `[]` когда ничего нет) — сначала имя, равное запросу, потом начинающиеся с него, потом содержащие его; у метода учитывается и его имя без типа. `kind`: `func`, `method`, `struct`, `interface`, `type`. `testdata` и `vendor` не входят.
+
+```json
+{"method": "index.search", "params": {"query": "reload", "limit": 20}}
 ```
 
 ### `project.check`
@@ -1430,7 +1470,7 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `tool_call_start` | LLM declared intent to call a tool | `tool_call_name`, `tool_call_id` |
 | `tool_call_delta` | More argument bytes for in-progress call | `args_delta` |
 | `tool_call_ready` | The call's arguments are whole; it has not been checked or run yet (v29) | `tool_call_name`, `tool_call_id`, `target` — never the arguments |
-| `tool_call_completed` | Agent loop finished `tools.Call` | `tool_call_name`, `tool_call_id`, `content` (truncated preview, 256 bytes); v29: `target`, `exit_code`, `duration_ms`, `attachments` — see «Что и где делает вызов» |
+| `tool_call_completed` | Agent loop finished `tools.Call` | `tool_call_name`, `tool_call_id`, `content` (truncated preview, 256 bytes; v29: a command's result is JSON, see «Результат команды»); v29: `target`, `exit_code`, `duration_ms`, `attachments` — see «Что и где делает вызов» |
 | `step_done` | End of one agent loop iteration | `content` ∈ {tool_call, final, invalid, final_retry} |
 | `pending_ops` | Agent finalized patches (dry-run or pre-apply) | `data` = `{ops: [...], diff: [{path, before, after}], applied: bool, turn_paths: [...]}`; see «Непринятые правки» for `turn_paths` (v27) |
 | `step_usage` | Provider reported token usage for a completed LLM call | `data` = `{prompt_tokens, completion_tokens, total_tokens, cached_prompt_tokens, cache_write_tokens, cost_usd, context_tokens?}` — measured, provider-reported numbers only; `context_tokens` is the window of the model the agent ran on (the gauge's ceiling), absent when unknown |
@@ -1552,6 +1592,8 @@ Params:
 ```
 
 `kind` (v29) is `"plan"` when the question is `plan_exit`'s — whether to carry out the plan the turn has written — and is absent from every other question.
+
+`agent` and `task_id` (v29) name the subagent, skill or workflow stage whose question it is, in the same words as on `permission/request`. One case is a department's open question that the runtime puts to the person: its text begins with the department in brackets (`[backend] …`), for a client that does not know the fields. Both are absent when the turn's own agent asks.
 
 Expected response (`result`):
 

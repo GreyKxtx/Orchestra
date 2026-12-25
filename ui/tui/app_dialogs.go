@@ -458,6 +458,9 @@ func (a *App) persistSettingsCmd(r view.SettingsDialogResult) tea.Cmd {
 // switchProvider makes the provider the one in use, at the address base if one
 // was given, with its own credentials.
 func switchProvider(cfg *config.ProjectConfig, name, base string) error {
+	if strings.EqualFold(name, strings.TrimSpace(cfg.LLM.Provider)) && base == view.NormalizeEndpoint(cfg.LLM.APIBase) {
+		return nil // the one in use, whichever entry it was chosen by
+	}
 	if own, _ := cfg.FindProvider(name); base != "" && view.NormalizeEndpoint(own.APIBase) != base &&
 		!strings.EqualFold(name, strings.TrimSpace(cfg.LLM.Provider)) {
 		if cfg.Providers == nil {

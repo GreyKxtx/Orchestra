@@ -16,7 +16,7 @@
    */
   function chatStatus(projectId, s) {
     if (sessionAsks(projectId, s.id)) return "waiting";
-    if (turnRunsIn(projectId, s.id)) return "running";
+    if (turnRunsIn(projectId, s.id) || commandRunsIn(projectId, s.id)) return "running";
     return s.status || "idle";
   }
 
@@ -194,6 +194,7 @@
     deletions.delete(key);
     keepPending(projectId, sessionId, null);
     forgetTurnRecords(projectId, sessionId);
+    newChatAccess.forget(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }
