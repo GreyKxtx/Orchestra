@@ -339,8 +339,11 @@ var (
 	// code at all.
 	ofTheProject = regexp.MustCompile(`(?i)^\s*\(?\s*(?:github\.(?:sha|ref|ref_name|base_ref|workflow_sha|workflow_ref|repository|repository_owner|actor|token|server_url|run_id|event\.before|event\.(?:repository|pull_request\.base)\.[\w.]+)|(?:vars|secrets|runner)\.\w+|'[^']*'|[\d.]+)\s*\)?\s*$`)
 	builds       = regexp.MustCompile(`(?i)^(?:docker/(?:build-push|bake)-action|golangci/golangci-lint-action|goreleaser/goreleaser-action|gradle/gradle-build-action|actions-rs/cargo|cypress-io/github-action|borales/actions-yarn|bahmutov/npm-install|github/codeql-action/autobuild)(?:@|$)`)
-	runsNothing  = regexp.MustCompile(`(?i)^actions/(?:checkout|setup-[\w-]+|cache(?:/restore|/save)?|(?:upload|download)-artifact)$`)
-	aScript      = regexp.MustCompile(`(?i)^actions/github-script$`)
+	buildsImage  = regexp.MustCompile(`(?i)^docker/(?:build-push|bake)-action$`)
+	// onlySays are inputs that name the result or tell somebody about it.
+	onlySays    = map[string]bool{"tag": true, "tags": true, "label": true, "labels": true, "name": true, "title": true, "message": true, "body": true, "description": true}
+	runsNothing = regexp.MustCompile(`(?i)^actions/(?:checkout|setup-[\w-]+|cache(?:/restore|/save)?|(?:upload|download)-artifact)$`)
+	aScript     = regexp.MustCompile(`(?i)^actions/github-script$`)
 	// loads is a script that takes in a file by its path, or starts a program.
 	loads = regexp.MustCompile(`\brequire\s*\(\s*(?:["'\x60]\.{0,2}/|[^\s"'\x60])|\brequire\s*\(\s*\x60\$|\bimport\s*\(` +
 		`|(?:^|[^.\w])(?:exec|execSync|execFile|execFileSync|spawn|spawnSync|fork)\s*\(|(?:\bexec|\bcp|\bchild_process(?:["'\x60]\s*\))?)\s*\.\s*(?:getExecOutput|exec\w*|spawn\w*|fork)\s*\(`)
@@ -564,7 +567,15 @@ func (s *steps) step(o *object, step *Step) bool {
 			if checkout && (code == foreign || key == "ref" || key == "repository") {
 				s.got(step.Line, code)
 			}
-			if code == foreign && !runsNothing.MatchString(name) {
+			switch input := strings.ToLower(key); {
+			case (input == "context" || input == "source") && buildsImage.MatchString(name):
+				// It builds what it is told, and leaves nothing for the next steps.
+				if code == foreign {
+					s.foreign = true
+				} else if code == unknown && strings.Contains(text(with.at[key]), "://") {
+					s.note(step.Line, whyWhose)
+				}
+			case code == foreign && !onlySays[input] && !runsNothing.MatchString(name):
 				s.note(step.Line, whyHanded+show(uses))
 			}
 		}

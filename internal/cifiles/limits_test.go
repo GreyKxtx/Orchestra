@@ -18,9 +18,10 @@ func jobOf(t *testing.T, on, steps string) (Job, Pipeline) {
 
 func TestRead_OnlyAFewActionsRunNothing(t *testing.T) {
 	const (
-		head   = "    - {uses: actions/checkout@v4, with: {ref: '${{ github.event.pull_request.head.sha }}'}}\n"
-		some   = "    - {uses: actions/checkout@v4, with: {ref: '${{ steps.pr.outputs.sha }}'}}\n"
-		script = "    - {uses: actions/github-script@v7, with: {script: \"%s\"}}\n"
+		head    = "    - {uses: actions/checkout@v4, with: {ref: '${{ github.event.pull_request.head.sha }}'}}\n"
+		some    = "    - {uses: actions/checkout@v4, with: {ref: '${{ steps.pr.outputs.sha }}'}}\n"
+		script  = "    - {uses: actions/github-script@v7, with: {script: \"%s\"}}\n"
+		builder = "    - {uses: docker/build-push-action@v6, with: {%s}}\n"
 	)
 	for _, c := range []struct {
 		name, on, steps string
@@ -52,6 +53,13 @@ func TestRead_OnlyAFewActionsRunNothing(t *testing.T) {
 		{"and nothing runs after it", "pull_request_target", "    - {uses: some/checkout@v1, with: {ref: '${{ steps.x.outputs.y }}'}}\n", false, ""},
 		{"one of others alone", "pull_request_target", "    - uses: some/thing@v1\n", false, ""},
 		{"a checkout of others", "pull_request_target", "    - uses: some/checkout@v1\n", false, ""},
+		{"a name for what is built", "pull_request_target", fmt.Sprintf(builder, "context: ., tags: 'x:${{ github.event.pull_request.head.sha }}', labels: 'a=${{ github.event.pull_request.head.sha }}'"), false, ""},
+		{"a builder that is given the code", "pull_request_target", fmt.Sprintf(builder, "context: 'https://h/a/b.git#${{ github.event.pull_request.head.sha }}'"), true, ""},
+		{"and one that has it as its source", "pull_request_target", strings.Replace(fmt.Sprintf(builder, "source: 'https://h/a/b.git#${{ github.event.pull_request.head.sha }}'"), "build-push", "bake", 1), true, ""},
+		{"a builder whose arguments name it", "pull_request_target", fmt.Sprintf(builder, "build-args: 'x=${{ github.event.pull_request.head.sha }}'"), false, "docker/build-push-action"},
+		{"after a builder nothing else has it", "pull_request", fmt.Sprintf(builder, "context: 'https://h/a/b.git#${{ github.event.pull_request.head.sha }}'") + "    - run: make\n", false, ""},
+		{"words of a message", "pull_request_target", "    - uses: some/chat@v1\n      with: {Message: 'a ${{ github.event.pull_request.head.sha }}', title: '${{ github.event.pull_request.head.sha }}', body: '${{ github.head_ref }}', description: '${{ github.event.pull_request.head.sha }}', name: '${{ github.event.pull_request.head.sha }}', tag: '${{ github.event.pull_request.head.sha }}', label: '${{ github.event.pull_request.head.sha }}'}\n", false, ""},
+		{"and the code beside them", "pull_request_target", "    - {uses: some/chat@v1, with: {title: '${{ github.event.pull_request.head.sha }}', ref: '${{ github.event.pull_request.head.sha }}'}}\n", false, "some/chat"},
 		{"with no rights to lose", "pull_request", head + "    - uses: some/thing@v1\n", false, ""},
 		{"those that run nothing", "pull_request_target", head + "    - uses: actions/setup-node@v4\n    - uses: actions/cache@v4\n    - uses: actions/cache/restore@v4\n" +
 			"    - uses: actions/cache/save@v4\n    - uses: actions/upload-artifact@v4\n    - uses: Actions/Checkout@v4\n", false, ""},
