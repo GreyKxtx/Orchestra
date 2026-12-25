@@ -175,20 +175,6 @@ func suggestLocalOverlay(projectRoot, configPath string) {
 	}
 }
 
-// detectedLanguages returns the languages workspace-detect actually found in
-// projectRoot, for the ORCHESTRA.md "Language / runtime" line. Deliberately
-// NOT provision.InitServerSpecs, which folds in the go+typescript+python LSP
-// fallback on an empty repo — that fallback is right for "give the user
-// something to try", wrong for "state what this project is written in".
-func detectedLanguages(projectRoot string) []string {
-	entries := provision.Detect(projectRoot)
-	out := make([]string, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, e.Language)
-	}
-	return out
-}
-
 func lspServersFromInit(projectRoot string) []config.LSPServerConfig {
 	specs := provision.InitServerSpecs(projectRoot)
 	out := make([]config.LSPServerConfig, len(specs))

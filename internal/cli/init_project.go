@@ -35,10 +35,10 @@ func initProject(ctx context.Context, root string, opts InitOptions) error {
 		if err := ensureLearningDirs(root); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not create learning dirs: %v\n", err)
 		}
-		if action, foundFallback, err := ensureOrchestraMD(root, opts.DryRun, detectedLanguages(root)); err != nil {
+		if action, foundFallback, err := ensureOrchestraMD(root, opts.DryRun); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not create ORCHESTRA.md: %v\n", err)
 		} else {
-			reportOrchestraMD(action, foundFallback)
+			fmt.Print(orchestraMDReport(action, foundFallback))
 		}
 		suggestLocalOverlay(root, configPath)
 		return nil
@@ -149,10 +149,10 @@ func initProject(ctx context.Context, root string, opts InitOptions) error {
 	if err := ensureLearningDirs(root); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: could not create learning dirs: %v\n", err)
 	}
-	if action, foundFallback, err := ensureOrchestraMD(root, opts.DryRun, detectedLanguages(root)); err != nil {
+	if action, foundFallback, err := ensureOrchestraMD(root, opts.DryRun); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: could not create ORCHESTRA.md: %v\n", err)
 	} else {
-		reportOrchestraMD(action, foundFallback)
+		fmt.Print(orchestraMDReport(action, foundFallback))
 	}
 
 	if opts.Instrument {

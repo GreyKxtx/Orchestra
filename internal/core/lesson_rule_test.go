@@ -3,13 +3,17 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/lessons"
+	"github.com/orchestra/orchestra/internal/projectdoc"
+	"github.com/orchestra/orchestra/protocol"
 )
 
 func TestRPC_LessonRuleRespond_AcceptAppendsToOrchestraMD(t *testing.T) {
@@ -166,5 +170,174 @@ func TestRuleSuggestionPayload_MirrorsAgentRuleSuggestion(t *testing.T) {
 	}
 	if ruleSuggestionPayload(nil) != nil {
 		t.Error("payload for a nil suggestion must be nil")
+	}
+}
+
+var testRule = RuleSuggestionRespondParams{
+	Accept: true, Dept: "engineering", File: "src/App.jsx", Verify: "StaleContent", RuleLine: "read src/App.jsx whole first",
+}
+
+// ruleProject has a rule suggested (three repeats) and the files given.
+func ruleProject(t *testing.T, files map[string]string) (*Core, string) {
+	t.Helper()
+	isolateHome(t)
+	root := t.TempDir()
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range lessons.RuleSuggestThreshold {
+		bumpTestRule(root)
+	}
+	c, _ := setupInitializedCore(t, root, &fixedLLM{})
+	return c, root
+}
+
+func bumpTestRule(root string) int {
+	return lessons.BumpRuleSignal(root, testRule.Dept, lessons.FileAntiPatternKey(testRule.File, testRule.Verify, ""))
+}
+
+func readProjectFile(t *testing.T, root, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func document(text map[projectdoc.TopicID]string) string {
+	d := projectdoc.Parse([]byte(projectdoc.Marker + "\n\n## About\n"))
+	for _, topic := range projectdoc.Topics {
+		d = d.With(topic.ID, text[topic.ID])
+	}
+	return string(d.Bytes())
+}
+
+func TestLessonRule_GoesToTheRulesTopic(t *testing.T) {
+	before := map[projectdoc.TopicID]string{projectdoc.TopicAbout: "A.", projectdoc.TopicRules: "- One.", projectdoc.TopicDecisions: "- D."}
+	c, root := ruleProject(t, map[string]string{"ORCHESTRA.md": document(before), "CLAUDE.md": "theirs"})
+	res, err := c.RuleSuggestionRespond(testRule)
+	if err != nil || !res.Applied {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	before[projectdoc.TopicRules] += "\n- " + testRule.RuleLine
+	if got := readProjectFile(t, root, "ORCHESTRA.md"); got != document(before) {
+		t.Errorf("got\n%s", got)
+	}
+	if readProjectFile(t, root, "CLAUDE.md") != "theirs" {
+		t.Error("the other file changed")
+	}
+	if n := bumpTestRule(root); n != 1 {
+		t.Errorf("the count was not cleared: %d", n)
+	}
+}
+
+// Nothing is written into an empty document while another file is read: with
+// its first text the model would stop reading that file, and nobody agreed.
+func TestLessonRule_AnEmptyDocumentLeavesTheOtherFileRead(t *testing.T) {
+	c, root := ruleProject(t, map[string]string{"ORCHESTRA.md": document(nil), "CLAUDE.md": "theirs\n"})
+	if _, err := c.RuleSuggestionRespond(testRule); err != nil {
+		t.Fatal(err)
+	}
+	if got := readProjectFile(t, root, "CLAUDE.md"); got != "theirs\n\n- "+testRule.RuleLine+"\n" {
+		t.Errorf("CLAUDE.md: %q", got)
+	}
+	if readProjectFile(t, root, "ORCHESTRA.md") != document(nil) {
+		t.Error("the document changed")
+	}
+}
+
+func TestLessonRule_FullTopicKeepsTheSignal(t *testing.T) {
+	full := document(map[projectdoc.TopicID]string{projectdoc.TopicRules: strings.Repeat("x", 1200)})
+	c, root := ruleProject(t, map[string]string{"ORCHESTRA.md": full})
+	res, err := c.RuleSuggestionRespond(testRule)
+	perr, ok := protocol.AsError(err)
+	if res != nil || !ok || perr.Code != protocol.InvalidParams {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	for _, want := range []string{"Code rules", "400", "Document"} {
+		if !strings.Contains(perr.Message, want) {
+			t.Errorf("%q does not say %q", perr.Message, want)
+		}
+	}
+	if readProjectFile(t, root, "ORCHESTRA.md") != full {
+		t.Error("the document changed")
+	}
+	if n := bumpTestRule(root); n != 4 {
+		t.Errorf("the count is %d", n)
+	}
+}
+
+func TestLessonRule_FailedWriteKeepsTheSignal(t *testing.T) {
+	c, root := ruleProject(t, nil)
+	if err := os.Mkdir(filepath.Join(root, "ORCHESTRA.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := c.RuleSuggestionRespond(testRule); err == nil {
+		t.Fatalf("written into a folder: %+v", res)
+	}
+	if n := bumpTestRule(root); n != 4 {
+		t.Errorf("the count is %d", n)
+	}
+}
+
+func TestLessonRule_HandwrittenFileGetsALine(t *testing.T) {
+	for name, tc := range map[string]struct{ file, text, eol string }{
+		"by hand":             {"ORCHESTRA.md", "## Code rules\n\n- One.\n\n## Other\n\ntext\n", "\n"},
+		"no end of line":      {"ORCHESTRA.md", "mine", "\n"},
+		"CRLF":                {"AGENTS.md", "theirs\r\n", "\r\n"},
+		"personal rules only": {"ORCHESTRA.local.md", "mine\n", "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, root := ruleProject(t, map[string]string{tc.file: tc.text})
+			if _, err := c.RuleSuggestionRespond(testRule); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := readProjectFile(t, root, tc.file), tc.text+tc.eol+"- "+testRule.RuleLine+tc.eol; got != want {
+				t.Errorf("got %q", got)
+			}
+		})
+	}
+}
+
+// Answers in two windows, and an edit of the document between them, all stay.
+func TestLessonRule_ManyAtOnceLoseNothing(t *testing.T) {
+	for name, text := range map[string]string{"document": document(nil), "by hand": "mine\n"} {
+		t.Run(name, func(t *testing.T) {
+			c, root := ruleProject(t, map[string]string{"ORCHESTRA.md": text})
+			var wg sync.WaitGroup
+			for i := range 8 {
+				p := testRule
+				p.RuleLine = fmt.Sprintf("rule number %d", i)
+				wg.Go(func() {
+					if _, err := c.RuleSuggestionRespond(p); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			wg.Wait()
+			got := readProjectFile(t, root, "ORCHESTRA.md")
+			for i := range 8 {
+				if strings.Count(got, fmt.Sprintf("- rule number %d\n", i)) != 1 {
+					t.Errorf("rule %d:\n%s", i, got)
+				}
+			}
+		})
+	}
+}
+
+// A file that changed at every try is said in a sentence, not as an internal
+// error with the store's words.
+func TestLessonRule_AFileThatKeepsChangingIsExplained(t *testing.T) {
+	perr, ok := protocol.AsError(ruleError(fmt.Errorf("x: %w", projectdoc.ErrStale)))
+	if !ok || perr.Code != protocol.StaleContent {
+		t.Fatalf("%+v", perr)
+	}
+	for _, want := range []string{"not added", "suggested again"} {
+		if !strings.Contains(perr.Message, want) {
+			t.Errorf("%q does not say %q", perr.Message, want)
+		}
 	}
 }

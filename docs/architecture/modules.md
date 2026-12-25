@@ -43,7 +43,7 @@ Shared UI DTOs (client-neutral):
 | `internal/agent` | tools, llm, prompt, … | `ui/*`, `cli`, `core` |
 | `internal/app` | agent, tools, config, llm | its callers: `core`, `cli`, `tasks`, `skillrun`, `workflow` |
 | `internal/workflow` | `patch/ops`, `patch/patches` | `agent`, `tools`, `skillrun` (it asks a `StageInvoker`) |
-| `internal/verify` | `internal/tools/exec`, `protocol`, stdlib | `internal/tools` itself, `tasks`, `agent`, `projectcheck`, `core` (`TestVerifyIsALeaf`) |
+| `internal/verify` | `internal/tools/exec`, `protocol`, stdlib; `verify/commands` also `internal/projectdoc` | `internal/tools` itself, `tasks`, `agent`, `projectcheck`, `core` (`TestVerifyIsALeaf`) |
 | `internal/core` | agent, tools, sessionfile, uimodel, … | `ui/*` (except none — **zero** ui imports) |
 | `ui/tui` | protocol, uimodel (via state aliases), rpcclient | should avoid `internal/agent` directly |
 | `ui/vscode` | — (TypeScript); DTOs from `docs/PROTOCOL.md` | Go internals |

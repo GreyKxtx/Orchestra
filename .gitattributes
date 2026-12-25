@@ -5,3 +5,7 @@ internal/prompt/files/** text eol=lf
 internal/workflow/catalog/builtin/** text eol=lf
 # What programs really wrote, with the line ends they wrote.
 internal/verify/parse/testdata/** -text
+# Old templates are compared with what lies in a project; the examples hold
+# their line ends on purpose.
+internal/projectdoc/old/** text eol=lf
+internal/projectdoc/testdata/** -text

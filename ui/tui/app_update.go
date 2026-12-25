@@ -309,6 +309,9 @@ func (a *App) updateCoreMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return a, a.handleWorkflowResult(m), true
 	case skillResultMsg:
 		return a, a.handleSkillResult(m), true
+	case ruleAnsweredMsg:
+		a.handleRuleAnswered(m)
+		return a, nil, true
 	case memoryOpenDoneMsg:
 		a.handleMemoryOpenDone(m)
 		return a, nil, true

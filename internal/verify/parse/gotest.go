@@ -137,6 +137,7 @@ type test struct {
 	name   string
 	order  int
 	state  testState
+	again  bool // it has failed, and runs once more
 	paused bool
 	out    []byte
 	crash  string // the first line of a panic
@@ -167,7 +168,7 @@ func (p *testParser) line(line []byte, long bool) {
 		if p.built.from != "" {
 			p.built.from, p.built.pkg, p.built.open = "", "", false
 		}
-		p.built.line(plainLine(string(whole))) // with its indent: it may go on with the last
+		p.built.line(plainLine(string(whole)), string(whole)) // with its indent: it may go on with the last
 		return
 	}
 	var e testEvent
@@ -260,7 +261,8 @@ func (p *testParser) event(e testEvent) {
 	}
 	switch e.Action {
 	case "run":
-		if t.state != failed { // with -count a test runs again
+		// With -count a test runs again. That it failed once stays.
+		if t.again = t.state == failed; !t.again {
 			t.state = running
 		}
 	case "pause":
@@ -281,6 +283,7 @@ func (p *testParser) event(e testEvent) {
 }
 
 func (p *testParser) finish(pk *testPackage, t *test, state testState) {
+	t.again = false
 	if t.state == failed {
 		return
 	}
@@ -348,9 +351,10 @@ func (p *testParser) place(pk *testPackage, t *test, line string) {
 	if t.framed || !strings.Contains(line, ".go:") {
 		return
 	}
+	raw := line
 	line = plainLine(line)
 	if stack {
-		if m := frameLine.FindStringSubmatch(line); m != nil {
+		if m := frameLine.FindStringSubmatch(line); m != nil && strings.Contains(raw, m[1]) {
 			file := slashes(m[1])
 			if !isAbs(file) { // built with -trimpath: the package's path
 				dir, ok := p.of.dir(path.Dir(file))
@@ -367,7 +371,7 @@ func (p *testParser) place(pk *testPackage, t *test, line string) {
 		}
 	}
 	// The last one: a test logs first and gives up last.
-	if m := logLine.FindStringSubmatch(line); m != nil {
+	if m := logLine.FindStringSubmatch(line); m != nil && strings.Contains(raw, m[1]) {
 		dir, ok := p.of.dir(pk.name)
 		if !ok {
 			return
@@ -418,7 +422,7 @@ func (p *testParser) count(pk *testPackage, blame bool) int {
 		tests = append(tests, t)
 	}
 	underTheirParents(tests, func(t *test, above []*test) {
-		for i := len(above) - 1; i >= 0 && t.state == running && !above[i].childRunning; i-- {
+		for i := len(above) - 1; i >= 0 && (t.state == running || t.again) && !above[i].childRunning; i-- {
 			above[i].childRunning = true
 		}
 	})
@@ -444,7 +448,8 @@ func (p *testParser) count(pk *testPackage, blame bool) int {
 			p.run.Passed++
 		case t.state == skipped && !t.hasChild:
 			p.run.Skipped++
-		case t.state == running && !t.childRunning && !t.benchmark():
+		}
+		if (t.state == running || t.again) && !t.childRunning && !t.benchmark() {
 			p.run.Truncated = true
 			if len(p.run.Unfinished) < maxFailures {
 				p.run.Unfinished = append(p.run.Unfinished, t.told(pk))
