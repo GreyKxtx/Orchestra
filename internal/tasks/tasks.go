@@ -684,21 +684,24 @@ func (r *TaskRunner) runTask(parent, taskCtx context.Context, entry *taskEntry, 
 		}
 	}()
 
+	queued := func(behind []*taskEntry, reason string) {
+		r.notifyChildQueued(entry, req, plan.target.name, behind, reason)
+	}
 	upstream, upstreamTaint := "", ""
 	if len(entry.deps) > 0 {
 		r.setStatus(entry, "waiting_deps")
 		var res *agent.SubtaskResult
-		upstream, upstreamTaint, res = r.awaitDeps(taskCtx, entry)
+		upstream, upstreamTaint, res = r.awaitDeps(taskCtx, entry, queued)
 		if res != nil {
 			r.setResult(entry, res)
 			return
 		}
 	}
-	if res := r.waitForConflicts(taskCtx, entry, req.ParentToolCallID, conflicts); res != nil {
+	if res := r.waitForConflicts(taskCtx, entry, queued, conflicts); res != nil {
 		r.setResult(entry, res)
 		return
 	}
-	release, err := r.acquireSlot(taskCtx, entry, req.ParentToolCallID)
+	release, err := r.acquireSlot(taskCtx, entry, queued)
 	if err != nil {
 		r.setResult(entry, endedWaiting(taskCtx, entry.id, "waiting for a free slot (agency.max_parallel)"))
 		return
@@ -711,11 +714,11 @@ func (r *TaskRunner) runTask(parent, taskCtx context.Context, entry *taskEntry, 
 // waitForConflicts holds the task behind the unfinished tasks whose scope
 // overlaps its own; the result is the cancellation, when the task's context
 // ends first.
-func (r *TaskRunner) waitForConflicts(ctx context.Context, entry *taskEntry, parentToolCallID string, conflicts []*taskEntry) *agent.SubtaskResult {
+func (r *TaskRunner) waitForConflicts(ctx context.Context, entry *taskEntry, queued queuedFunc, conflicts []*taskEntry) *agent.SubtaskResult {
 	if len(conflicts) == 0 {
 		return nil
 	}
-	r.notifyQueued(entry.id, parentToolCallID, conflicts)
+	queued(conflicts, "overlapping target_files; serialized per spec §5.6")
 	for _, c := range conflicts {
 		select {
 		case <-c.done:
@@ -738,23 +741,6 @@ func proseWorkOrder(dept string) *WorkOrder {
 		wo.Context = map[string]any{"scratchpad": agent.DeptScratchpadDir + "/" + dept + ".md"}
 	}
 	return wo
-}
-
-func (r *TaskRunner) notifyQueued(taskID, parentToolCallID string, conflicts []*taskEntry) {
-	if r.child.NotifyAgentEvent == nil {
-		return
-	}
-	ids := make([]string, 0, len(conflicts))
-	for _, c := range conflicts {
-		ids = append(ids, c.id)
-	}
-	r.child.NotifyAgentEvent(wire.AgentEvent{
-		Type:             wire.EventChildQueued,
-		TaskID:           taskID,
-		ParentToolCallID: parentToolCallID,
-		WaitingFor:       ids,
-		Reason:           "overlapping target_files; serialized per spec §5.6",
-	})
 }
 
 // root is the workspace's, or "" for a runner built without tools.
@@ -1302,8 +1288,9 @@ func classifyChildRunErr(ctx context.Context, runErr error) (status, errMsg stri
 		errors.Is(cause, ErrCauseShutdown),
 		errors.Is(cause, ErrCauseTurnBudget):
 		return "cancelled", cause.Error()
-	case errors.Is(cause, context.Canceled):
-		// The turn it worked for was stopped. Said in one form, whatever
+	case errors.Is(ctx.Err(), context.Canceled) && !errors.Is(cause, context.DeadlineExceeded):
+		// The turn it worked for was stopped, by the person or by a signal,
+		// which has a cause of its own. Said in one form, whatever
 		// request it was in: a client knows the person's stop by it.
 		return "cancelled", context.Canceled.Error()
 	default:
@@ -1392,7 +1379,7 @@ func (r *TaskRunner) wait(ctx context.Context, taskID string, timeoutMS int, giv
 		}
 		return r.abandon(entry, context.DeadlineExceeded), nil
 	case <-ctx.Done():
-		return r.abandon(entry, ctx.Err()), nil
+		return r.abandon(entry, context.Cause(ctx)), nil
 	}
 }
 
@@ -1406,12 +1393,20 @@ func (r *TaskRunner) collect(entry *taskEntry) *agent.SubtaskResult {
 	return result
 }
 
+// stoppedWithTurn reports whether a task was ended by the turn's stop. Under the
+// reason stands what the task had done by then (childFailed).
+func stoppedWithTurn(res *agent.SubtaskResult) bool {
+	return res != nil && res.Status == "cancelled" && firstLine(res.Error, 120) == context.Canceled.Error()
+}
+
 // abandon cancels a task its waiter gave up on and returns what it ended with.
+// why is what ended the waiter, and the task then ends by the same: a scout of
+// a Lead that was cancelled was not stopped by the person.
 func (r *TaskRunner) abandon(entry *taskEntry, why error) *agent.SubtaskResult {
 	taskID := entry.id
-	cause := ErrCauseWaitAbandoned
-	if errors.Is(why, context.Canceled) {
-		cause = context.Canceled // the waiter's turn was stopped
+	cause := why
+	if errors.Is(why, context.DeadlineExceeded) {
+		cause = ErrCauseWaitAbandoned
 	}
 	entry.cancel(cause)
 	// Wait for the child goroutine to exit before returning so callers

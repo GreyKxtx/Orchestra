@@ -288,7 +288,7 @@ Lead возвращает в `task_result` JSON с `batch_workorders[]`. Ран�
 `agent/event` (см. [PROTOCOL.md](PROTOCOL.md)): `child_started` с `agent`,
 `depth`, `parent_agent`, `parent_task_id`; `agent_message`
 (`send | reply | post`); `workorders_relayed`; `integration_verify`;
-`child_queued` с причиной `max_parallel`.
+`child_queued` с причиной `max_parallel`, `depends_on` или `overlapping target_files`.
 
 ## Код
 

@@ -139,7 +139,7 @@
           "type": "string"
         },
         "waiting_for": {
-          "description": "WaitingFor and Reason say why a child_queued task waits.",
+          "description": "WaitingFor and Reason say why a child_queued task waits: WaitingFor names\nthe tasks ahead of it, those it depends_on or whose files it overlaps, and\nis empty while it waits for a slot.",
           "items": {
             "type": "string"
           },
