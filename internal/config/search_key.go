@@ -295,7 +295,7 @@ func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err
 		}
 	}
 	if !reference && left != u.text {
-		where := "it was not kept anywhere else"
+		where := "this save stored no copy of it"
 		if kept != "" {
 			where = "it is " + kept + " in " + EnvFileName
 		}

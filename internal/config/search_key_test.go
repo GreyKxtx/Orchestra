@@ -1002,15 +1002,40 @@ func TestSearchKey_ASpelledOutKeyThatLeavesTheFileIsNamed(t *testing.T) {
 			}
 			notes := cfg.SaveNotes()
 			if len(notes) != 1 || !strings.Contains(notes[0], "web.search.api_key") || !strings.Contains(notes[0], ".orchestra.yml") ||
-				!strings.Contains(notes[0], tc.stored) || (tc.stored == "") != strings.Contains(notes[0], "it was not kept") || strings.Contains(notes[0], "made-up") {
+				!strings.Contains(notes[0], tc.stored) || (tc.stored == "") != strings.Contains(notes[0], "this save stored no copy of it") || strings.Contains(notes[0], "made-up") {
 				t.Errorf("notes: %q", notes)
 			}
-			if strings.Contains(envFile(t, path), madeUpKey) != (tc.stored != "") || strings.Contains(readFile(t, path), madeUpKey) {
+			if tc.stored != "" && !strings.Contains(envFile(t, path), madeUpKey) || strings.Contains(readFile(t, path), madeUpKey) {
 				t.Errorf("the note is not true; the project's file:\n%s", readFile(t, path))
 			}
 			cfg.Web.Search.MaxResults = 7
 			if err := SaveKeysOut(path, cfg); err != nil || len(cfg.SaveNotes()) != 0 {
 				t.Errorf("the next save: %v, notes %q", err, cfg.SaveNotes())
+			}
+		})
+	}
+}
+
+// The note claims only what the save did: a copy may be stored already.
+func TestSearchKey_ANoteDoesNotDenyAStoredCopy(t *testing.T) {
+	for name, storeFirst := range map[string]bool{"cleared": false, "stored by hand": true} {
+		t.Run(name, func(t *testing.T) {
+			enforceTrust(t)
+			path := searchProject(t, searchHead+"    provider: tavily\n    api_key: "+madeUpKey+"\n")
+			cfg := mustLoad(t, path)
+			if storeFirst {
+				if _, err := cfg.StoreKey(searchKeyField); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeSibling(t, path, EnvFileName, tavilyVar+"="+madeUpKey+"\n")
+				cfg.Web.Search.APIKey = ""
+			}
+			if err := SaveKeysOut(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if notes := cfg.SaveNotes(); !strings.Contains(envFile(t, path), madeUpKey) || len(notes) != 1 || strings.Contains(notes[0], "not kept") {
+				t.Errorf("notes: %q", notes)
 			}
 		})
 	}
