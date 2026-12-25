@@ -94,6 +94,9 @@ type versionNumber struct {
 	// Const names the constant when another file declares it. At is then where
 	// the constant is used, not where the number stands.
 	Const string
+	// Compared says that a database with a lower number, or with another one, is
+	// told apart by it.
+	Compared bool
 }
 
 // Constants are put into texts as often as they are named, and into each other:
@@ -294,7 +297,7 @@ func readGoOf(path string, src []byte, consts map[string]string, own map[string]
 		path: path, src: src, file: fset.File(f.FileStart), consts: consts,
 		out:      goFile{Package: f.Name.Name},
 		packages: map[string]string{}, numbers: map[string]*ast.BasicLit{}, joined: map[string]bool{}, passed: map[string]bool{},
-		versions: map[versionNumber]bool{}, own: own, continued: map[string]bool{},
+		versions: map[versionNumber]int{}, own: own, continued: map[string]bool{},
 	}
 	r.lines = r.file.Lines()
 	for _, imp := range f.Imports {

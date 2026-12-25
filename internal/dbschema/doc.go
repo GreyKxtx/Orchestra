@@ -72,11 +72,24 @@
 //
 // # What an edit is
 //
-// Propose turns edits of a schema into the next migration of its folder. It is
-// given back as text: the package writes nothing and runs nothing. The files
-// that are there stay as they are. An edit is refused, with a code and the place
-// that stands in the way, wherever the schema is not sure: the rules are those
-// for saying that something is missing, for a whole and closed database.
+// Propose turns edits of a schema into the next migration of its folder, or into
+// other text of the Go files whose strings are the schema. It is given back as
+// text: the package writes nothing and runs nothing. A migration that is there
+// never changes. An edit is refused, with a code and the place that stands in
+// the way, wherever the schema is not sure: the rules are those for saying that
+// something is missing, for a whole and closed database.
+//
+// The text of CREATE TABLE in a program changes no database there is already, so
+// an edit of it needs a way for those: a list of fields that the program adds
+// where they are not there, or one version number by which it drops the table
+// and makes it again, and which is then one more. The rows of such a table are
+// gone, which a note says. An index is taken out without that, and the databases
+// that are there keep it. Only a text that stands in one literal without an
+// escape is edited.
+//
+// The queries of the project follow a field to its new name: those that are
+// whole, in SQL or in Go, and in which it is certain what every name means.
+// Every other place that may mean the field is told and left as it is.
 //
 // What is asked for comes from a person or a model and goes into SQL. So a name
 // is a plain word, a type is one of a list or an enum of PostgreSQL that the
@@ -148,9 +161,10 @@
 //     a view that is broken already it refuses the proposal, or its way back.
 //   - A table of PostgreSQL that others inherit from gives them its new field:
 //     when one of them has it with another type, the server refuses.
-//   - Of a renamed field the queries that use it are only told, and so are the
-//     views, the triggers and the routines. A field of a row that is read by its
-//     name after SELECT * is known by the "*" alone.
+//   - Views, triggers and routines that use a renamed field are only told, and
+//     so are the queries that are put together, have an escape or stand in a
+//     test. A field of a row that is read by its name after SELECT *, or by the
+//     name the query gave it, is not told by itself.
 //   - Whether a server is old enough for a statement is told by a note, as its
 //     version is not known.
 //   - A file that is called a way back and has the number of a step beside it is

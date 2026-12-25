@@ -20,7 +20,7 @@ type goReader struct {
 	numbers   map[string]*ast.BasicLit // the whole numbers among this file's constants
 	joined    map[string]bool          // see goFile.Joined
 	passed    map[string]bool          // see goFile.Passed
-	versions  map[versionNumber]bool   // those that are in out
+	versions  map[versionNumber]int    // the places in out of those that are there
 	own       map[string]bool          // the methods that are no database calls, see goFile.Continues
 	continued map[string]bool          // those of this file
 	used      int                      // of maxConstUse
@@ -952,9 +952,19 @@ func (r *goReader) versionIn(t goText, toks []token, holes []textHole, stack []a
 }
 
 func (r *goReader) addVersion(v versionNumber) {
-	if v.Value != 0 && !r.versions[v] {
-		r.versions[v] = true
-		r.out.Versions = append(r.out.Versions, v)
+	if v.Value == 0 {
+		return
+	}
+	key := v
+	key.Compared = false
+	i, known := r.versions[key]
+	if !known {
+		i = len(r.out.Versions)
+		r.versions[key] = i
+		r.out.Versions = append(r.out.Versions, key)
+	}
+	if v.Compared {
+		r.out.Versions[i].Compared = true
 	}
 }
 
@@ -1047,10 +1057,14 @@ func (r *goReader) comparisons(n ast.Node) {
 			switch n.Op {
 			case gotoken.EQL, gotoken.NEQ, gotoken.LSS, gotoken.LEQ, gotoken.GTR, gotoken.GEQ:
 				x, y := is(n.X), is(n.Y)
-				if x && !y {
-					r.addVersion(r.versionOf(n.Y))
-				} else if y && !x {
-					r.addVersion(r.versionOf(n.X))
+				if x != y {
+					number, newer := n.Y, gotoken.GTR
+					if y {
+						number, newer = n.X, gotoken.LSS
+					}
+					v := r.versionOf(number)
+					v.Compared = n.Op != newer // that one is from a program to come
+					r.addVersion(v)
 				}
 				found = found || x != y
 			}
@@ -1061,7 +1075,9 @@ func (r *goReader) comparisons(n ast.Node) {
 			for _, s := range n.Body.List {
 				if c, ok := s.(*ast.CaseClause); ok {
 					for _, e := range c.List {
-						r.addVersion(r.versionOf(e))
+						v := r.versionOf(e)
+						v.Compared = true
+						r.addVersion(v)
 						found = true
 					}
 				}

@@ -796,9 +796,18 @@ func TestPropose_Cancel(t *testing.T) {
 	for i := range 3000 {
 		fmt.Fprintf(&b, "CREATE TABLE t%d (id integer);\n", i)
 	}
-	f := files{"m/1_x.up.sql": editOne + "\n" + b.String(), "a.go": "package a\n"}
+	t.Run("migrations", func(t *testing.T) {
+		stopsAnywhere(t, files{"m/1_x.up.sql": editOne + "\n" + b.String(), "a.go": "package a\n"},
+			Edit{Kind: EditAddColumn, Table: "users", Column: "age", Type: "integer"}, Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_title"})
+	})
+	t.Run("Go", func(t *testing.T) {
+		stopsAnywhere(t, files{"s/s.go": goStore + goFileOf("func more() { db.Exec(~" + b.String() + "~) }")[len("package store\n"):]}, goEdits["all of them"].edits...)
+	})
+}
+
+// stopsAnywhere stops a proposal at every look at the context there is.
+func stopsAnywhere(t *testing.T, f files, edits ...Edit) {
 	db := readOne(t, f)
-	edits := []Edit{{Kind: EditAddColumn, Table: "users", Column: "age", Type: "integer"}, {Kind: EditDropIndex, Table: "posts", Index: "posts_title"}}
 	r := NewReader()
 	ask := func(ctx context.Context) (*Proposal, error) {
 		return r.Propose(ctx, f.input(), db.ID, db.Version, edits, editTime)
@@ -877,6 +886,22 @@ func TestPropose_CostGrowsEvenly(t *testing.T) {
 				f[fmt.Sprintf("m/%d_x.up.sql", i+2)] = fmt.Sprintf("CREATE TABLE t%d (id integer);", i)
 			}
 			return f
+		},
+		"statements of Go": func(n int) files {
+			var b, q strings.Builder
+			b.WriteString("CREATE TABLE a (id integer")
+			for i := range 100 {
+				fmt.Fprintf(&b, ", c%d text", i)
+			}
+			b.WriteString(");\n")
+			for i := range 100 {
+				fmt.Fprintf(&b, "CREATE INDEX x%d ON a (c%d) WHERE c%d > 1;\n", i, i, i)
+			}
+			for i := range n {
+				fmt.Fprintf(&b, "CREATE TABLE t%d (id integer);\n", i)
+				fmt.Fprintf(&q, "func q%d() { db.Query(\"SELECT c1 FROM a WHERE id = %d\"); db.Exec(\"PRAGMA user_version = 3\") }\n", i, i)
+			}
+			return files{"s/s.go": goTable("~"+b.String()+"~") + q.String()}
 		},
 	} {
 		growsEvenly(t, name, func(n int) {

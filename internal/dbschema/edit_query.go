@@ -466,7 +466,7 @@ func (e *editor) followed(queries []Query) bool {
 // project: its tests, and what a program writes. They are never changed.
 func (e *editor) strangers(before *queryReader, renamed map[int]renaming) {
 	for _, file := range slices.Sorted(slices.Values(e.p.in.Files)) {
-		test := strings.HasSuffix(file, "_test.go") && isRead(strings.TrimSuffix(file, "_test.go")+".go")
+		test := isTest(file)
 		if g := e.p.now.gos[file]; !test && (g == nil || !g.skipped) {
 			continue
 		}
@@ -490,6 +490,12 @@ func (e *editor) strangers(before *queryReader, renamed map[int]renaming) {
 			e.stranger(file, f.src, n, added, before, renamed)
 		}
 	}
+}
+
+// isTest reports whether a file is a test of the project's own.
+func isTest(file string) bool {
+	name, ok := strings.CutSuffix(file, "_test.go")
+	return ok && isRead(name+".go")
 }
 
 // stranger puts the places of one such file with those a person has to look at.

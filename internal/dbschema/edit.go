@@ -51,13 +51,15 @@ type Proposal struct {
 
 // The notes of a proposal.
 const (
-	NoteNoRollback          = "no_rollback"                // the tool, or the folder, keeps no way back
-	NoteRenameNeedsSQLite   = "needs_sqlite_3_25"          // RENAME COLUMN
-	NoteRollbackNeedsSQLite = "rollback_needs_sqlite_3_35" // DROP COLUMN
-	NoteRenameNeedsMySQL    = "needs_mysql_8"              // RENAME COLUMN; MariaDB has it since 10.5
-	NoteSeveralStatements   = "needs_multi_statements"     // a connection of MySQL takes one statement at a time unless told otherwise
-	NoteOrderByNumber       = "order_by_number"            // by its name alone the new file comes before the last one
-	NoteIndexComesBackPlain = "index_comes_back_plain"     // what was said of the index after it was made is not in the way back
+	NoteNoRollback            = "no_rollback"                // the tool, or the folder, keeps no way back
+	NoteRenameNeedsSQLite     = "needs_sqlite_3_25"          // RENAME COLUMN
+	NoteRollbackNeedsSQLite   = "rollback_needs_sqlite_3_35" // DROP COLUMN
+	NoteRenameNeedsMySQL      = "needs_mysql_8"              // RENAME COLUMN; MariaDB has it since 10.5
+	NoteSeveralStatements     = "needs_multi_statements"     // a connection of MySQL takes one statement at a time unless told otherwise
+	NoteOrderByNumber         = "order_by_number"            // by its name alone the new file comes before the last one
+	NoteIndexComesBackPlain   = "index_comes_back_plain"     // what was said of the index after it was made is not in the way back
+	NoteTableIsRebuilt        = "table_is_rebuilt"           // a database that is there loses what its tables hold: they are made anew
+	NoteOldDatabasesKeepIndex = "old_databases_keep_index"   // only one that is made from now on is without the index
 )
 
 // Refusal says why there is no proposal: one edit that cannot be done safely is
@@ -83,7 +85,7 @@ func (r *Refusal) Error() string {
 const (
 	// Of the database.
 	RefuseStale         = "stale"                // it is not there, or not as it was when the edit was made
-	RefuseNoUpgradePath = "no_upgrade_path"      // its files say what it is, not how an old one becomes a new one
+	RefuseNoUpgradePath = "no_upgrade_path"      // nothing in its files makes an old one into a new one, or it is not certain what does
 	RefuseGenerated     = "generated_migrations" // a tool writes its migrations out of something else
 	RefuseDialect       = "unknown_dialect"      // and the dialects write this differently
 	RefuseOpen          = "open_database"        // it was not read whole, or something else changes it too
@@ -128,12 +130,13 @@ var RefusalCodes = []string{
 // NoteCodes is every code Proposal.Notes may have.
 var NoteCodes = []string{
 	NoteNoRollback, NoteRenameNeedsSQLite, NoteRollbackNeedsSQLite, NoteRenameNeedsMySQL, NoteSeveralStatements, NoteOrderByNumber,
-	NoteIndexComesBackPlain,
+	NoteIndexComesBackPlain, NoteTableIsRebuilt, NoteOldDatabasesKeepIndex,
 }
 
 // Propose gives a migration that does the edits, one after another, to the
-// database dbID; version is the Version it had when they were made. No
-// migration that is there changes; the queries follow a field to its new name.
+// database dbID, or the Go files with a schema that has them; version is the
+// Version it had when they were made. No migration that is there changes; the
+// queries follow a field to its new name.
 //
 // The error is that of ctx or a *Refusal. The files are read again with the new
 // ones among them: a proposal is given only when that gives the schema that was
@@ -165,9 +168,14 @@ func (r *Reader) Propose(ctx context.Context, in Input, dbID, version string, ed
 			return nil, refused
 		}
 	}
-	step, ok := e.folder.next(e.slug(edits), now, e.up, e.down)
-	if !ok {
-		return nil, &Refusal{Code: RefuseNotVerified, Edit: -1}
+	var step *newStep
+	if e.goes == nil {
+		var ok bool
+		if step, ok = e.folder.next(e.slug(edits), now, e.up, e.down); !ok {
+			return nil, &Refusal{Code: RefuseNotVerified, Edit: -1}
+		}
+	} else if refused := e.goChanges(); refused != nil {
+		return nil, refused
 	}
 	e.follow()
 	changed, refused := e.changed()
@@ -177,7 +185,11 @@ func (r *Reader) Propose(ctx context.Context, in Input, dbID, version string, ed
 	if refused != nil {
 		return nil, refused
 	}
-	out := &Proposal{Files: slices.Concat(step.files, changed), ByHand: e.hands(), Notes: e.notesWith(step)}
+	files := changed
+	if step != nil {
+		files = slices.Concat(step.files, changed)
+	}
+	out := &Proposal{Files: files, ByHand: e.hands(), Notes: e.notesWith(step)}
 	if p.stopped() {
 		return nil, p.err
 	}
@@ -193,8 +205,9 @@ func (r *Reader) Propose(ctx context.Context, in Input, dbID, version string, ed
 type editor struct {
 	p       *project
 	db      *Database
-	n       int // the number of the database
-	folder  *migrationFolder
+	n       int              // the number of the database
+	folder  *migrationFolder // nil when the tables stand in strings of Go
+	goes    *inGo            // nil when they do not
 	dialect string
 	s       *schemaState // for its names alone
 	facts   *historyFacts
@@ -221,7 +234,7 @@ func refuse(code string, at *Place) *Refusal { return &Refusal{Code: code, Edit:
 
 // editor looks at what is asked of the database as a whole.
 func (p *project) editor(db *Database, n int) (*editor, *Refusal) {
-	if db.From != "migrations" {
+	if db.From != "migrations" && db.From != "go" {
 		return nil, refuse(RefuseNoUpgradePath, nil)
 	}
 	var folder *migrationFolder
@@ -231,10 +244,13 @@ func (p *project) editor(db *Database, n int) (*editor, *Refusal) {
 			folder = f
 		}
 	}
+	if db.From == "go" {
+		folder = nil
+	}
 	switch {
-	case folder == nil:
+	case folder == nil && db.From != "go":
 		return nil, refuse(RefuseNotVerified, nil)
-	case folder.tool == ToolPrisma, folder.tool == ToolDrizzle, p.atlas[folder.id]:
+	case folder != nil && (folder.tool == ToolPrisma || folder.tool == ToolDrizzle || p.atlas[folder.id]):
 		return nil, refuse(RefuseGenerated, nil)
 	case !db.Whole:
 		return nil, refuse(RefuseOpen, db.WhyAt)
@@ -252,6 +268,12 @@ func (p *project) editor(db *Database, n int) (*editor, *Refusal) {
 	}
 	for i := range e.tables {
 		e.byName[foldAs(e.dialect, e.tables[i].Name)] = i
+	}
+	if folder == nil {
+		if refused := e.openGo(); refused != nil {
+			return nil, refused
+		}
+		return e, nil
 	}
 	for i := range p.history {
 		if o := &p.history[i]; folder.countsWith(o) {
@@ -300,9 +322,13 @@ type guard struct {
 	names map[string]bool
 }
 
+func newFacts() *historyFacts {
+	return &historyFacts{again: map[string]Place{}, enums: map[string]bool{}, told: map[string]bool{}, fields: map[string]bool{}}
+}
+
 // factsOfHistory goes through the statements that make the schema.
 func (p *project) factsOfHistory(f *migrationFolder, dialect string) *historyFacts {
-	facts := &historyFacts{again: map[string]Place{}, enums: map[string]bool{}, told: map[string]bool{}, fields: map[string]bool{}}
+	facts := newFacts()
 	for _, m := range f.files {
 		if m.way == wayDown {
 			continue
@@ -579,9 +605,12 @@ func (e *editor) edit(edit *Edit) *Refusal {
 		}
 	}
 	t := &e.tables[n]
-	name, code := e.tableName(t)
-	if code != "" {
-		return refuse(code, &t.At)
+	name := ""
+	if e.goes == nil {
+		var code string
+		if name, code = e.tableName(t); code != "" {
+			return refuse(code, &t.At)
+		}
 	}
 	switch edit.Kind {
 	case EditAddColumn:
@@ -596,7 +625,7 @@ func (e *editor) edit(edit *Edit) *Refusal {
 func (e *editor) table(n int) *Refusal {
 	t := &e.tables[n]
 	switch {
-	case isOwnTable(t.Name), !slices.ContainsFunc(e.folder.files, func(m migrationFile) bool { return m.path == t.At.File }):
+	case isOwnTable(t.Name), !e.makes(t.At.File):
 		return refuse(RefuseOtherMaker, &t.At)
 	case !e.db.Tables[n].Whole: // it has heard of more than the schemas alone
 		return refuse(RefusePartialTable, e.db.Tables[n].WhyAt)
@@ -607,6 +636,14 @@ func (e *editor) table(n int) *Refusal {
 		return refuse(RefuseElsewhere, at)
 	}
 	return nil
+}
+
+// makes reports whether a file is one of those the database is made of.
+func (e *editor) makes(file string) bool {
+	if e.goes != nil {
+		return slices.ContainsFunc(e.db.Sources, func(s Place) bool { return s.File == file })
+	}
+	return slices.ContainsFunc(e.folder.files, func(m migrationFile) bool { return m.path == file })
 }
 
 // ownTable is a table with lists of its own: those of the model are kept for
@@ -633,6 +670,9 @@ func (e *editor) has(list []string, name string) bool {
 }
 
 func (e *editor) do(up, down string) {
+	if e.goes != nil {
+		return // see goChanges
+	}
 	e.up, e.down = append(e.up, up), append(e.down, down)
 }
 
@@ -645,6 +685,9 @@ func (e *editor) addColumn(n int, table string, edit *Edit) *Refusal {
 	if i := e.column(t, name.model); i >= 0 {
 		return refuse(RefuseNameTaken, &t.Columns[i].At)
 	}
+	if e.goes != nil {
+		e.facts.strict = e.strictIn(n)
+	}
 	typ, ok := readType(e.dialect, e.facts.strict, edit.Type)
 	if !ok {
 		if typ, ok = e.typeOfProject(edit.Type); !ok {
@@ -652,7 +695,7 @@ func (e *editor) addColumn(n int, table string, edit *Edit) *Refusal {
 		}
 	}
 	col := Column{Name: name.model, Type: typ.sql, NotNull: edit.NotNull}
-	sql := name.sql + " " + typ.sql
+	sql := typ.sql
 	null := true
 	if edit.Default != nil {
 		value, ok := readDefault(*edit.Default)
@@ -676,9 +719,16 @@ func (e *editor) addColumn(n int, table string, edit *Edit) *Refusal {
 	if col.Default != nil {
 		sql += " DEFAULT " + *col.Default
 	}
-	t.Columns, e.was[n] = append(t.Columns, col), append(e.was[n], "")
-	e.do("ALTER TABLE "+table+" ADD COLUMN "+sql+";", "ALTER TABLE "+table+" DROP COLUMN "+name.sql+";")
-	if e.dialect == SQLite || e.dialect == "" {
+	at := len(t.Columns)
+	if e.goes != nil {
+		var refused *Refusal
+		if at, refused = e.addInGo(n, name.model, sql); refused != nil {
+			return refused
+		}
+	}
+	t.Columns, e.was[n] = slices.Insert(t.Columns, at, col), slices.Insert(e.was[n], at, "")
+	e.do("ALTER TABLE "+table+" ADD COLUMN "+name.sql+" "+sql+";", "ALTER TABLE "+table+" DROP COLUMN "+name.sql+";")
+	if e.goes == nil && (e.dialect == SQLite || e.dialect == "") {
 		e.notes[NoteRollbackNeedsSQLite] = true
 	}
 	// An INSERT that does not name its fields gives one value too few now, and
@@ -746,7 +796,7 @@ func (e *editor) renameColumn(n int, table string, edit *Edit) *Refusal {
 		return refuse(code, nil)
 	}
 	from, code := e.quote(old)
-	if code != "" {
+	if code != "" && e.goes == nil {
 		return refuse(code, &t.Columns[i].At)
 	}
 	if taken := e.column(t, name.model); taken >= 0 {
@@ -760,9 +810,17 @@ func (e *editor) renameColumn(n int, table string, edit *Edit) *Refusal {
 			}
 		}
 	}
+	if was := e.was[n][i]; e.goes != nil && was != "" {
+		if refused := e.renameInGo(n, was); refused != nil {
+			return refused
+		}
+	}
 	// MySQL does not rename what an expression of the table names.
 	folded := foldAs(e.dialect, old)
 	for _, g := range e.facts.guards {
+		if e.goes != nil {
+			break // it is written anew
+		}
 		mine := g.table == lastName(t.Name)
 		if mine && g.names[folded] {
 			return refuse(RefuseInUse, &g.at)
@@ -772,7 +830,7 @@ func (e *editor) renameColumn(n int, table string, edit *Edit) *Refusal {
 			return refuse(RefuseMayBeInUse, &g.at)
 		}
 	}
-	if e.dialect == MySQL || e.dialect == "" {
+	if e.goes == nil && (e.dialect == MySQL || e.dialect == "") {
 		for _, x := range t.Indexes {
 			if slices.Contains(x.Columns, "") {
 				return refuse(RefuseInUse, &x.At)
@@ -816,10 +874,10 @@ func (e *editor) renameColumn(n int, table string, edit *Edit) *Refusal {
 		t.Indexes[k].Where = e.s.renameIn(t.Indexes[k].Where, old, name.model)
 	}
 	e.do("ALTER TABLE "+table+" RENAME COLUMN "+from+" TO "+name.sql+";", "ALTER TABLE "+table+" RENAME COLUMN "+name.sql+" TO "+from+";")
-	if e.dialect == SQLite || e.dialect == "" {
+	if e.goes == nil && (e.dialect == SQLite || e.dialect == "") {
 		e.notes[NoteRenameNeedsSQLite] = true
 	}
-	if e.dialect == MySQL || e.dialect == "" {
+	if e.goes == nil && (e.dialect == MySQL || e.dialect == "") {
 		e.notes[NoteRenameNeedsMySQL] = true
 	}
 	return nil
@@ -840,7 +898,7 @@ func (e *editor) dropIndex(n int, table string, edit *Edit) *Refusal {
 		return refuse(RefuseImplicitIndex, &x.At)
 	case x.Unique:
 		return refuse(RefuseUniqueIndex, &x.At)
-	case e.dialect == "":
+	case e.dialect == "" && e.goes == nil:
 		return refuse(RefuseDialect, nil)
 	}
 	if at, ok := e.facts.again[foldAs(e.dialect, x.Name)]; ok {
@@ -848,6 +906,13 @@ func (e *editor) dropIndex(n int, table string, edit *Edit) *Refusal {
 	}
 	if at := e.holds(t, i); at != nil {
 		return refuse(RefuseInUse, at)
+	}
+	if e.goes != nil {
+		if refused := e.dropInGo(t, &x); refused != nil {
+			return refused
+		}
+		e.goneIndex(t, i)
+		return nil
 	}
 	name, code := e.quote(x.Name)
 	if code != "" {
@@ -870,11 +935,15 @@ func (e *editor) dropIndex(n int, table string, edit *Edit) *Refusal {
 	if down != "" && (e.facts.told[strings.ToLower(unquote(x.Name))] || e.facts.newIndex && len(e.facts.told) > 0) {
 		e.notes[NoteIndexComesBackPlain] = true
 	}
-	t.Indexes = slices.Delete(t.Indexes, i, i+1)
 	e.do(up+";", down)
-	e.dropped = append(e.dropped, droppedIndex{t.Name, strings.ToLower(unquote(x.Name))})
-	e.copies(t.Name, "")
+	e.goneIndex(t, i)
 	return nil
+}
+
+func (e *editor) goneIndex(t *Table, i int) {
+	e.dropped = append(e.dropped, droppedIndex{t.Name, strings.ToLower(unquote(t.Indexes[i].Name))})
+	t.Indexes = slices.Delete(t.Indexes, i, i+1)
+	e.copies(t.Name, "")
 }
 
 // implicit gives the rule that makes an index of the name, as far as the model
@@ -906,8 +975,14 @@ func (e *editor) implicit(t *Table, name string) *Place {
 	return nil
 }
 
-// source is the tokens of a stretch of the migrations.
+// source is the tokens of a stretch of what makes the schema.
 func (e *editor) source(at Place) []token {
+	if e.goes != nil {
+		if src, code := e.contentOf(at.File); code == "" && at.Start <= at.End && at.End <= len(src) {
+			return e.lexed(src[at.Start:at.End])
+		}
+		return nil
+	}
 	for _, m := range e.folder.files {
 		if m.path == at.File && at.Start <= at.End && at.End <= len(m.sql) {
 			toks, _ := lexFor(e.dialect, m.sql[at.Start:at.End])
@@ -1058,10 +1133,17 @@ func (e *editor) mentions() {
 		return
 	}
 	own := map[string]bool{}
-	for _, m := range e.folder.files {
-		own[m.path] = true
+	if e.goes == nil {
+		for _, m := range e.folder.files {
+			own[m.path] = true
+		}
 	}
 	files := slices.Clone(e.p.all)
+	for _, file := range e.p.in.Files {
+		if isTest(file) {
+			files = append(files, file)
+		}
+	}
 	for _, f := range e.p.sql {
 		files = append(files, f.path)
 	}
@@ -1090,6 +1172,9 @@ func (e *editor) mentions() {
 				start, end := from+i, from+i+len(x.name)
 				from = end
 				if start > 0 && isWordByte(low[start-1]) || end < len(low) && isWordByte(low[end]) {
+					continue
+				}
+				if e.goes != nil && slices.ContainsFunc(e.goes.cuts[file], func(s splice) bool { return s.start <= start && end <= s.end }) {
 					continue
 				}
 				if lines == nil {
@@ -1121,6 +1206,9 @@ func compareHands(a, b Hand) int {
 
 // notesWith is the notes in the order of NoteCodes.
 func (e *editor) notesWith(step *newStep) (out []string) {
+	if step == nil {
+		return e.noteList()
+	}
 	if !step.back {
 		delete(e.notes, NoteRollbackNeedsSQLite)
 		e.notes[NoteNoRollback] = true
@@ -1131,6 +1219,10 @@ func (e *editor) notesWith(step *newStep) (out []string) {
 	if step.outOfOrder && (e.folder.tool == ToolNumbered || e.folder.tool == ToolDbmate) {
 		e.notes[NoteOrderByNumber] = true
 	}
+	return e.noteList()
+}
+
+func (e *editor) noteList() (out []string) {
 	for _, note := range NoteCodes {
 		if e.notes[note] {
 			out = append(out, note)
@@ -1146,8 +1238,10 @@ func (e *editor) verify(step *newStep, changed []FileChange, now time.Time) (boo
 	after := slices.Clone(before)
 	after[e.n].Tables = e.tables
 	files, contents := slices.Clone(e.p.in.Files), map[string]string{}
-	for _, f := range step.files {
-		files, contents[f.Path] = append(files, f.Path), f.After
+	if step != nil {
+		for _, f := range step.files {
+			files, contents[f.Path] = append(files, f.Path), f.After
+		}
 	}
 	for _, f := range changed {
 		contents[f.Path] = f.After
@@ -1161,7 +1255,7 @@ func (e *editor) verify(step *newStep, changed []FileChange, now time.Time) (boo
 	known := e.p.now
 	reads := func(want []Database, steps int) (*project, bool, error) {
 		p := e.p.r.over(e.p.ctx, in, known)
-		if len(e.expected) > 0 && steps == 1 {
+		if len(e.expected) > 0 && steps < 2 {
 			dbs, err := p.read()
 			if err != nil {
 				return nil, false, err
@@ -1183,6 +1277,10 @@ func (e *editor) verify(step *newStep, changed []FileChange, now time.Time) (boo
 			}
 		}
 		return p, len(got[e.n].Migrations) == len(before[e.n].Migrations)+steps, nil
+	}
+	if step == nil {
+		_, ok, err := reads(after, 0)
+		return ok, err
 	}
 	p, ok, err := reads(after, 1)
 	if err != nil || !ok {

@@ -3,6 +3,8 @@ package dbschema
 import (
 	"context"
 	"database/sql"
+	"go/parser"
+	gotoken "go/token"
 	"maps"
 	"slices"
 	"strings"
@@ -137,4 +139,102 @@ func runsInSQLite(t *testing.T, first string, p *Proposal) {
 	if len(rows(t, db, "SELECT name FROM sqlite_master WHERE type = 'table'")) != 1 {
 		t.Errorf("%+v: a table more, or one less", p.Files)
 	}
+}
+
+// goLayouts is one table, in the ways its text may stand in a program. SQLite
+// makes the same of all of them.
+var goLayouts = []string{
+	goTable("\"CREATE TABLE a (id integer PRIMARY KEY, b varchar(9), c text CHECK (b <> 'b'))\""),
+	goTable("~CREATE TABLE a (id integer PRIMARY KEY, b varchar(9), c text CHECK (b <> 'b'));\nCREATE INDEX i ON a (b);\n~"),
+	goTable("~\n\tCREATE TABLE a (\n\t\tid integer PRIMARY KEY, -- ключ\n\t\tb  varchar(9), /* b */\n\t\tc  text CHECK (b <> 'b') -- c\n\t);\n\tCREATE INDEX i ON a (b) WHERE b > 'b'~"),
+	goTable("~CREATE TABLE a (\n\tid integer\n\t, b varchar(9)\n\t, c text\n\t, CONSTRAINT b PRIMARY KEY (id), CHECK (b <> 'b'))~"),
+	goFileOf("import _ \"modernc.org/sqlite\"\n\nfunc f() {\n\tdb.Exec(~CREATE TABLE IF NOT EXISTS a (id integer PRIMARY KEY, b varchar(9))~)\n" +
+		"\tfor _, c := range [][3]string{\n\t\t{\"a\", \"c\", \"text\"}, // c\n\t} {\n\t\tdb.Exec(\"ALTER TABLE \" + c[0] + \" ADD COLUMN \" + c[1] + \" \" + c[2])\n\t}\n" +
+		"\tdb.Exec(~CREATE INDEX IF NOT EXISTS i ON a (b)~)\n\tdb.Query(~SELECT b FROM a~)\n}"),
+}
+
+// Whatever is asked for, the file that is given back is one of Go, and what it
+// makes in SQLite is what the old one and the edit do.
+func FuzzGoEdit(f *testing.F) {
+	for i := range uint8(len(goLayouts)) {
+		f.Add(i, "add_column", "a", "d", "text", "'x'", "", true)
+		f.Add(i, "rename_column", "A", "B", "", "", "d", false)
+		f.Add(i, "drop_index", "a", "i", "", "", "", false)
+	}
+	f.Add(uint8(0), "add_column", "a", "d", "text", "'\"'", "", false)
+	f.Add(uint8(1), "add_column", "a", "d", "varchar(9)", "'`'", "", false)
+	f.Add(uint8(4), "add_column", "a", "d", "text", "'\"'", "", false)
+	f.Add(uint8(4), "add_column", "a", "d", "text", "'\"`'", "", false)
+	f.Add(uint8(4), "add_column", "a", "d", "text", "'\\n'", "", false)
+	f.Add(uint8(2), "add_column", "a", "d", "text)`); drop(); //", "", "", false)
+	f.Add(uint8(2), "add_column", "a", "order", "numeric(10,2)", "0.1", "", false)
+	f.Add(uint8(3), "rename_column", "a", "b", "", "", "group", false)
+	f.Add(uint8(0), "rename_column", "a", "b", "", "", "d\" text)\"); drop(); //", false)
+	f.Add(uint8(0x84), "add_column", "a", "D", "timestamp", "CURRENT_TIMESTAMP", "", true)
+	r := NewReader()
+	f.Fuzz(func(t *testing.T, layout uint8, kind, table, column, typ, def, to string, notNull bool) {
+		src := goLayouts[int(layout&0x7f)%len(goLayouts)]
+		if layout&0x80 != 0 {
+			src = strings.ReplaceAll(src, "\n", "\r\n")
+		}
+		edit := Edit{Kind: kind, Table: table, Column: column, Type: typ, To: to, NotNull: notNull}
+		if kind == EditDropIndex {
+			edit = Edit{Kind: kind, Table: table, Index: column}
+		}
+		if def != "" {
+			edit.Default = &def
+		}
+		in := files{"s/s.go": src}
+		dbs, err := r.Read(context.Background(), in.input())
+		if err != nil || len(dbs) != 1 {
+			t.Fatalf("%d databases, %v", len(dbs), err)
+		}
+		p, err := r.Propose(context.Background(), in.input(), dbs[0].ID, dbs[0].Version, []Edit{edit}, editTime)
+		if err != nil {
+			if code := codeOf(err); !slices.Contains(RefusalCodes, code) || code == RefuseNotVerified {
+				t.Errorf("%+v: %v", edit, err)
+			}
+			return
+		}
+		if pathsOf(p) != "s/s.go" || p.Files[0].Before != src {
+			t.Fatalf("files %s", pathsOf(p))
+		}
+		after := p.Files[0].After
+		if _, err := parser.ParseFile(gotoken.NewFileSet(), "s.go", after, parser.AllErrors); err != nil {
+			t.Fatalf("%+v: %v\n%s", edit, err, after)
+		}
+		was, now := openSQLite(t), openSQLite(t)
+		defer func() { _, _ = was.Close(), now.Close() }()
+		runGo(t, was, src)
+		quoted := func(name string) string { return `"` + strings.Trim(name, "\"`[]") + `"` }
+		does := "ALTER TABLE a ADD COLUMN " + quoted(column) + " " + typ
+		switch {
+		case kind == EditRenameColumn:
+			does = "ALTER TABLE a RENAME COLUMN " + quoted(column) + " TO " + quoted(to)
+		case kind == EditDropIndex:
+			does = "DROP INDEX " + quoted(column)
+		default:
+			if notNull {
+				does += " NOT NULL"
+			}
+			if def != "" {
+				does += " DEFAULT " + def
+			}
+		}
+		if _, err := was.Exec(does); err != nil {
+			t.Fatalf("SQLite refuses %q: %v", does, err)
+		}
+		runGo(t, now, after)
+		// A new table has the fields of a list last, whenever they came.
+		sorted := func(db *sql.DB) string {
+			tables := sqliteTables(t, db)
+			for _, tab := range tables {
+				slices.SortFunc(tab.Columns, func(a, b Column) int { return strings.Compare(a.Name, b.Name) })
+			}
+			return shapeOf(t, tables)
+		}
+		if got, want := sorted(now), sorted(was); got != want {
+			t.Errorf("%s: SQLite has\n%s\nwant\n%s\n%s", does, got, want, after)
+		}
+	})
 }
