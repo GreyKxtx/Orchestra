@@ -10750,11 +10750,13 @@
     summary: "#fda4af", // light pink
     messages: "#f472b6", // pink
     conversation: "#f472b6", // an older core's whole history
+    other: "#888888", // grey
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
-  /** The parts the catalogue names; any other keeps the core's own label. */
+  /** The parts the catalogue names; all others are one row, Other: a later core's
+   * label is in one language only. */
   const CTX_PARTS = ["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web",
     "summary", "messages", "conversation"];
 
@@ -10772,7 +10774,6 @@
     const sum = parts.reduce((n, c) => n + c.tokens, 0);
     let seen = 0;
     let given = 0;
-    // One row for one name: a part nobody knows and "other" are the same to a reader.
     /** @type {Map<string, { key: string, label: string, tokens: number }>} */
     const rows = new Map();
     for (const c of parts) {
@@ -10780,10 +10781,10 @@
       const upTo = Math.round((seen / sum) * used);
       const tokens = upTo - given;
       given = upTo;
-      const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
-      const row = rows.get(c.key + label);
+      const key = CTX_PARTS.includes(c.key) ? c.key : "other";
+      const row = rows.get(key);
       if (row) row.tokens += tokens;
-      else rows.set(c.key + label, { key: c.key, label, tokens });
+      else rows.set(key, { key, label: i18n("ctx.part." + key), tokens });
     }
     return [...rows.values()];
   }

@@ -360,14 +360,14 @@ test("full access is asked about once, and a no leaves the level as it was", asy
 const usage = (b, u) => b.post({ type: "stepUsage", usage: u });
 const parts = (b) => byClass(menu(b), "cp-ctx-row").map((r) => [r.children[0].textContent, r.children[2].textContent]);
 
-test("the parts of the context add up to the total, one nobody knows too", async () => {
+test("the parts of the context add up to the total, and what nobody knows is Other", async () => {
   const b = await page();
   usage(b, {
     prompt_tokens: 1000, source: "estimate",
     breakdown: [{ key: "system", label: "System prompt", tokens: 100 }, { key: "from_a_later_core", label: "Something new", tokens: 700 }, { key: "other", label: "", tokens: 200 }],
   });
   b.elementById("context-btn").click();
-  assert.deepEqual(parts(b), [["Something new", "700"], ["Other", "200"], ["Agent instructions", "100"]]);
+  assert.deepEqual(parts(b), [["Other", "900"], ["Agent instructions", "100"]]);
   assert.match(menu(b).textContent, /~1,000 of 20,000/);
   assert.match(menu(b).textContent, /This is an estimate/);
   // The provider counts fewer than the parts were guessed at.
