@@ -103,6 +103,13 @@ export class ChatHost {
     await this.settle();
   }
 
+  /** The core has come up: what it holds back is offered to be trusted. */
+  offerTrust(): void {
+    const session = this.session as unknown as { trustOffered: boolean; offerWorkspaceTrust(): void };
+    session.trustOffered = false;
+    session.offerWorkspaceTrust();
+  }
+
   /** From now on the test answers this method itself (last(method).resolve). */
   hold(method: string): void {
     this.held.add(method);

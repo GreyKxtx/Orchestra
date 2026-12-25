@@ -392,8 +392,7 @@
 
       case "provider_switched":
         if (ev.data?.reason === "untrusted") break;
-        chatModel.noteReplaced(projectId, sessionId, ev.data?.from);
-        if (sessionOnScreen(projectId, sessionId)) postLLMInfo(projectId);
+        chatModel.noteReplaced(projectId, sessionId);
         break;
 
       // The context gauge under the composer.
@@ -401,8 +400,10 @@
       case "context_estimate": {
         const message = usageMessage(ev);
         if (message) {
-          if (!isChild && chatModel.answersElse(projectId, sessionId)) delete message.usage.context_tokens;
-          if (!isChild) rec.noteUsage(message.usage);
+          if (!isChild) {
+            rec.noteUsage(message.usage);
+            chatModel.noteWindow(projectId, sessionId, message.usage.context_tokens);
+          }
           show(message);
         }
         break;

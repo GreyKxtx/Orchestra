@@ -953,6 +953,14 @@
 .trust-panel p { margin:8px 0 0; color:var(--fg-dim); }
 .trust-panel code { display:block; font-size:12px; overflow-wrap:anywhere; }
 .trust-panel code:first-of-type { margin-top:10px; }
+.trust-panel .trust-refused { color:var(--warning); }
+.trust-give {
+  display:block; margin:12px 0 0 auto; min-height:28px; padding:0 var(--sp-3);
+  border:1px solid var(--primary); border-radius:var(--radius-md);
+  background:var(--primary); color:var(--primary-foreground); font:inherit; font-weight:500; cursor:pointer;
+}
+.trust-give:disabled { opacity:.65; cursor:default; }
+.trust-give:focus-visible { outline:2px solid var(--ring); outline-offset:1px; }
 .trust-panel {
   background: var(--surface);
   border: 1px solid var(--border);

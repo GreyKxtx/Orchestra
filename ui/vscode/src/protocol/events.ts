@@ -295,6 +295,8 @@ export type HostToWebview =
   | { type: "userIndex"; echoId: string; uiIndex: number }
   /** The message drawn under this name was refused, and is not in the chat. */
   | { type: "echoGone"; echoId: string }
+  /** The person has trusted the project, or taken that back. */
+  | { type: "trusted"; yes: boolean }
   | { type: "turnNamed"; turnId: string }
   /** A message sent during the turn reached the model here. */
   | { type: "userInterjection"; text: string }

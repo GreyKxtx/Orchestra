@@ -8,8 +8,8 @@
   // The commit has gone nowhere until it is sent, and that is asked every time,
   // by name, at every level of access: the core does not ask about a call the
   // window makes itself. The branch is the one Git says the commit was made on,
-  // the server the one that branch follows; the core names no others, so without
-  // one nothing is offered to be sent.
+  // the server the one that branch follows. A new branch follows none: it goes to
+  // the only server there is, or to the one the person chooses.
 
   function createCommits() {
     const el = UI.el;
@@ -18,11 +18,12 @@
     const written = new Map();
     /**
      * The stage of each chat.
-     * step: "message", "running", "sent", "ask" (whether to push) or "pushing";
+     * step: "message", "running", "sent", "where" (to which server), "ask" (whether to push) or "pushing";
      * add: the names Git is given, both of a renamed file;
      * branch: where the commit would be made, then where it was, "" for none;
-     * at: once it is made, where the repository stands and what that follows.
-     * @type {Map<string, {step: string, count: number, add: string[], branch: string, message: string, at?: {branch: string, remote: string},
+     * at: once it is made, where the repository stands, what that follows, and the servers there are;
+     * to: the server the person chose for a branch that follows none.
+     * @type {Map<string, {step: string, count: number, add: string[], branch: string, message: string, at?: {branch: string, remote: string, follows: string, remotes: string[]}, to?: string,
      *   why?: string, text?: string, id?: any, stopped?: boolean}>}
      */
     const stages = new Map();
@@ -79,22 +80,25 @@
       const said = String(answer?.output || "");
       const git = parseGitStatus(said);
       const follows = /^## (?:(?:No commits yet|Initial commit) on )?\S+?\.\.\.(\S+)/.exec(said)?.[1] || "";
-      // The name of a server may have a slash in it too.
-      const same = follows.endsWith("/" + git.branch);
-      const remote = same ? follows.slice(0, -git.branch.length - 1) : follows.includes("/") ? follows.split("/")[0] : "";
-      return { ...git, remote };
+      const remotes = (Array.isArray(answer?.remotes) ? answer.remotes : []).map(String);
+      // The name of a server may have a slash in it, and so may a branch of this repository.
+      const [remote = ""] = remotes.filter((r) => follows.startsWith(r + "/")).sort((a, b) => b.length - a.length);
+      return { ...git, remote, follows, remotes };
     }
     const look = (projectId) => call(projectId, "git.status", STATUS).done.then(read, () => null);
 
-    const sendable = (c) => Boolean(c.branch && c.at?.branch === c.branch && c.at.remote);
+    /** Where the branch goes: "" while the person has to choose, or there is nowhere. */
+    const target = ({ at, to }) => at?.remote || (at?.remotes.length === 1 ? at.remotes[0] : at?.remotes.find((r) => r === to) || "");
+    const sendable = (c) => Boolean(c.branch && c.at?.branch === c.branch && c.at.remotes.length);
     /** Where the repository stands since the commit: what can be sent depends on it. */
     function stands(c, at) {
       c.at = at || undefined;
       if (!sendable(c)) c.step = "sent";
+      else if (c.step === "ask" && !target(c)) c.step = "where";
     }
     async function lookAgain(projectId, sessionId, c) {
       const at = await look(projectId);
-      if (!["sent", "ask"].includes(c.step)) return;
+      if (!["sent", "where", "ask"].includes(c.step)) return;
       stands(c, at);
       redraw(projectId, sessionId);
     }
@@ -106,7 +110,7 @@
       const st = peekProjectState(projectId);
       const before = stages.get(key);
       if (!st || (st.protocol || 0) < 29 || turnRunsIn(projectId, sessionId)) return;
-      if (["sent", "ask"].includes(before?.step || "")) return void lookAgain(projectId, sessionId, before);
+      if (["sent", "where", "ask"].includes(before?.step || "")) return void lookAgain(projectId, sessionId, before);
       if (!files?.size || (before && before.step !== "message")) return;
       const git = await look(projectId);
       // No repository, or Git is not there: there is nothing to offer.
@@ -219,15 +223,17 @@
       const projectId = currentProjectId;
       const sessionId = projectState(projectId).sessionId;
       const { branch } = c;
-      const remote = c.at?.remote || "";
+      const remote = target(c);
       // The repository may have left the branch since, in a terminal.
       const said = await run(projectId, sessionId, c, "pushing", "git.status", STATUS, "ask", "commit.push_failed");
       if (!said) return;
       c.step = "ask";
       stands(c, read(said));
       // Another server than the one the person said yes to is asked about anew.
-      if (c.step !== "ask" || c.at?.remote !== remote) return redraw(projectId, sessionId);
-      const r = await run(projectId, sessionId, c, "pushing", "git.push", { remote, branch }, "ask", "commit.push_failed");
+      if (c.step !== "ask" || target(c) !== remote) return redraw(projectId, sessionId);
+      // What the branch follows is set by its first push; one here stays as it is.
+      const first = c.at?.follows ? {} : { set_upstream: true };
+      const r = await run(projectId, sessionId, c, "pushing", "git.push", { remote, branch, ...first }, "ask", "commit.push_failed");
       if (!r) return;
       tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch, remote }) });
       leave(projectId, sessionId);
@@ -265,10 +271,18 @@
       redraw(currentProjectId, projectState(currentProjectId).sessionId);
     }
 
+    /** The person wants to send it: where to is asked first when there is a choice. */
+    function send() {
+      const c = here();
+      if (!c) return;
+      c.to = "";
+      goTo(target(c) ? "ask" : "where");
+    }
+
     /** What the stage shows now: drawn anew only when this changes. */
     function key() {
       const c = here();
-      return c ? [c.step, c.count, c.branch, c.at?.branch, c.at?.remote, c.why, c.text, c.stopped].join("|") : "";
+      return c ? [c.step, c.count, c.branch, c.at?.branch, c.at?.remotes.join(" "), c.at && target(c), c.why, c.text, c.stopped].join("|") : "";
     }
 
     function draw() {
@@ -326,13 +340,25 @@
           done,
           acts(
             button("", i18n("commit.close"), () => leave(currentProjectId, projectState(currentProjectId).sessionId)),
-            sendable(c) ? button("sg-main", i18n("commit.push"), () => goTo("ask")) : null
+            sendable(c) ? button("sg-main", i18n("commit.push"), send) : null
           )
         );
         if (c.branch && c.at && !sendable(c)) box.append(el("p", "sg-note", i18n(c.at.branch === c.branch ? "commit.no_server" : "commit.left", { branch: c.branch })));
+      } else if (c.step === "where") {
+        row(el("span", "sg-q", i18n("commit.where", { branch: c.branch })), acts(button("", i18n("commit.not_now"), () => goTo("sent"))));
+        const list = el("div", "sg-options");
+        for (const name of c.at.remotes) {
+          list.append(
+            button("sg-option", name, () => {
+              c.to = name;
+              goTo("ask");
+            })
+          );
+        }
+        box.append(list);
       } else {
         row(
-          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" })),
+          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: target(c) })),
           acts(button("", i18n("commit.not_now"), () => goTo("sent")), button("sg-main", i18n("commit.send"), () => void push()))
         );
       }
@@ -344,7 +370,8 @@
       const c = here();
       if (!c) return "";
       if (c.why) return c.why;
-      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" });
+      if (c.step === "where") return i18n("commit.where", { branch: c.branch });
+      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: target(c) });
       return i18n({ message: "commit.say", running: "commit.running", pushing: "commit.pushing" }[c.step] || "commit.done");
     }
 

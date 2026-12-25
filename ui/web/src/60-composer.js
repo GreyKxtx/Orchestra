@@ -778,6 +778,7 @@
         const projectId = currentProjectId;
         const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
+          trustGiven(projectId, !revoke);
           void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });

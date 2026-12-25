@@ -882,7 +882,8 @@
       "commit.push_ask": "Send {branch} to {remote}?",
       "commit.not_now": "Not now",
       "commit.left": "The repository is no longer on {branch}, so nothing is offered to be sent.",
-      "commit.no_server": "{branch} follows no branch on a server. Send it from a terminal the first time.",
+      "commit.where": "Where to send {branch}?",
+      "commit.no_server": "This repository has no server to send {branch} to. Add one in a terminal: git remote add.",
       "commit.send": "Send",
       "commit.pushing": "Sending…",
       "commit.push_failed": "The commit was not sent.",
@@ -1155,7 +1156,8 @@
         "Another chat of this project is working. This message waits here and goes out when that turn ends.",
       "studio.restricted": "Restricted mode",
       "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
-      "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
+      "studio.trustHelp": "Trust the project if it is yours. /trust revoke in the chat takes that back.",
+      "studio.trustFailed": "The core did not take the trust: {reason}",
       "model.offline": "Offline",
       "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -3014,7 +3016,8 @@
       "commit.push_ask": "Отправить ветку {branch} в {remote}?",
       "commit.not_now": "Не сейчас",
       "commit.left": "Репозиторий уже не на ветке {branch}, поэтому отправить её здесь нельзя.",
-      "commit.no_server": "Ветка {branch} не связана с веткой на сервере. В первый раз отправьте её из терминала.",
+      "commit.where": "Куда отправить ветку {branch}?",
+      "commit.no_server": "У репозитория нет сервера, куда отправить ветку {branch}. Добавьте его в терминале: git remote add.",
       "commit.send": "Отправить",
       "commit.pushing": "Отправляю…",
       "commit.push_failed": "Коммит не отправлен.",
@@ -3305,7 +3308,8 @@
         "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
       "studio.restricted": "Ограниченный режим",
       "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
-      "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
+      "studio.trustHelp": "Доверяйте проекту, если он ваш. Отозвать доверие можно командой /trust revoke в чате.",
+      "studio.trustFailed": "Ядро не приняло доверие: {reason}",
       "model.offline": "Нет связи",
       "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -7190,6 +7194,9 @@
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
   }
 
+  /** The person has trusted the project since this page is open. */
+  let projectTrusted = false;
+
   /**
    * Another provider answers than the one that was asked: its server is silent,
    * or one that only a project nobody has trusted names was not asked.
@@ -7199,7 +7206,7 @@
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
     // In a chat that is read again it is what happened, not something to do.
-    if (!el || feedRestoring) return;
+    if (!el || feedRestoring || projectTrusted) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";
@@ -14251,6 +14258,11 @@
         }
         break;
       }
+      case "trusted":
+        // Given anywhere, it is not asked for again in the feed.
+        projectTrusted = msg.yes === true;
+        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        break;
       case "echoGone": {
         // The core took no such message: the host keeps its words.
         echoedMessages.get(msg.echoId)?.remove();
@@ -14361,9 +14373,9 @@
           ctxState.estimated = u.source === "estimate";
           // Measured against the model the turn ran on: the project's llm:
           // can name another one (a Lead on Claude over a local llm: model).
-          if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
-            ctxState.limit = u.context_tokens;
-            ctxState.limitKnown = true;
+          if (typeof u.context_tokens === "number") {
+            ctxState.limitKnown = u.context_tokens > 0;
+            if (ctxState.limitKnown) ctxState.limit = u.context_tokens;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;

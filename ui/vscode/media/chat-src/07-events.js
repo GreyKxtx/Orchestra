@@ -416,6 +416,11 @@
         }
         break;
       }
+      case "trusted":
+        // Given anywhere, it is not asked for again in the feed.
+        projectTrusted = msg.yes === true;
+        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        break;
       case "echoGone": {
         // The core took no such message: the host keeps its words.
         echoedMessages.get(msg.echoId)?.remove();
@@ -526,9 +531,9 @@
           ctxState.estimated = u.source === "estimate";
           // Measured against the model the turn ran on: the project's llm:
           // can name another one (a Lead on Claude over a local llm: model).
-          if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
-            ctxState.limit = u.context_tokens;
-            ctxState.limitKnown = true;
+          if (typeof u.context_tokens === "number") {
+            ctxState.limitKnown = u.context_tokens > 0;
+            if (ctxState.limitKnown) ctxState.limit = u.context_tokens;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;

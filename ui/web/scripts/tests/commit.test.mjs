@@ -61,7 +61,8 @@ const wrote = (applied, ...paths) => ({
 /** The page of changes asks for the same. */
 const everyStatus = async (b, result, error) => {
   assert.ok(tool(b, "git.status"), "Git was not asked");
-  while (tool(b, "git.status")) await reply(b, tool(b, "git.status"), result, error);
+  const said = result && { remotes: ["origin", "team"], ...result };
+  while (tool(b, "git.status")) await reply(b, tool(b, "git.status"), said, error);
 };
 const status = (b, ...lines) => everyStatus(b, { output: ["## main...origin/main", ...lines, ""].join("\n") });
 /** The stage with a message to edit, over one file. */
@@ -203,10 +204,10 @@ test("files committed elsewhere meanwhile are looked for again", async () => {
 });
 
 /** The commit is made on a branch, and Git says where the repository stands after it. */
-async function committed(b, branch, head) {
+async function committed(b, branch, head, more) {
   await press(b, /^Commit$/);
   await reply(b, tool(b, "git.commit"), { output: `checks: ok\n[${branch} 1a2b3c4] Sort the list\n 1 file changed\n`, hash: "1a2b3c4" });
-  await everyStatus(b, { output: `## ${head}\n` });
+  await everyStatus(b, { output: `## ${head}\n`, ...more });
 }
 
 test("push is always asked", async () => {
@@ -289,15 +290,76 @@ test("a push is offered only while the repository stands on the branch", async (
   assert.match(strip(b).textContent, /no longer on main/);
 });
 
-test("without a server known to Git no push is offered, and it is said why", async () => {
+test("the first push of a branch names the one server there is, and has the branch follow it", async () => {
   const b = await offered();
-  await committed(b, "main", "main");
+  const alone = { remotes: ["github"] };
+  await committed(b, "topic", "topic", alone);
+  await press(b, /^Push/);
+  assert.match(strip(b).textContent, /Send topic to github\?/);
+  assert.equal(tool(b, "git.push"), undefined);
+  await press(b, /^Send$/);
+  await everyStatus(b, { output: "## topic\n", ...alone });
+  assert.deepEqual(tool(b, "git.push").params.input, { remote: "github", branch: "topic", set_upstream: true });
+  await reply(b, tool(b, "git.push"), { output: "" });
+  assert.match(feed(b), /Sent: topic to github/);
+});
+
+test("with several servers the person chooses where a new branch goes, and nothing goes without it", async () => {
+  const b = await offered();
+  await committed(b, "topic", "topic");
+  await press(b, /^Push/);
+  assert.match(strip(b).textContent, /Where to send topic\?/);
+  assert.equal(act(b, /^Send$/), undefined, "it can be sent before a server is chosen");
+  const names = strip(b).querySelectorAll(".sg-option").map((n) => n.textContent);
+  assert.deepEqual(names, ["origin", "team"]);
+  await press(b, /^team$/);
+  assert.match(strip(b).textContent, /Send topic to team\?/);
+  assert.equal(tool(b, "git.push"), undefined, "the choice sent it");
+  // No is no, and the next time it is asked from the beginning.
+  await press(b, /^Not now$/);
+  await press(b, /^Push/);
+  await press(b, /^team$/);
+  // The one chosen is gone by now: another is not taken for it.
+  await press(b, /^Send$/);
+  await everyStatus(b, { output: "## topic\n", remotes: ["backup", "origin"] });
+  assert.equal(tool(b, "git.push"), undefined);
+  await press(b, /^backup$/);
+  await press(b, /^Send$/);
+  await everyStatus(b, { output: "## topic\n", remotes: ["backup", "origin"] });
+  assert.deepEqual(tool(b, "git.push").params.input, { remote: "backup", branch: "topic", set_upstream: true });
+});
+
+test("a second server that appeared meanwhile is a choice, not a yes to the first", async () => {
+  const b = await offered();
+  await committed(b, "topic", "topic", { remotes: ["origin"] });
+  await press(b, /^Push/);
+  await press(b, /^Send$/);
+  await everyStatus(b, { output: "## topic\n", remotes: ["origin", "team"] });
+  assert.equal(tool(b, "git.push"), undefined);
+  assert.match(strip(b).textContent, /Where to send topic\?/);
+});
+
+test("without a server no push is offered, and it is said why", async () => {
+  const b = await offered();
+  await committed(b, "main", "main", { remotes: [] });
   assert.equal(act(b, /^Push/), undefined, "a server was guessed");
-  assert.match(strip(b).textContent, /follows no branch on a server/);
-  // One that follows a branch of this repository has none either.
-  const local = await offered();
-  await committed(local, "topic", "topic...main");
-  assert.equal(act(local, /^Push/), undefined);
+  assert.match(strip(b).textContent, /has no server to send main to/);
+});
+
+test("a branch of this repository is not taken for a server", async () => {
+  // It follows a branch here: that is left as it is.
+  const b = await offered();
+  await committed(b, "topic", "topic...feature/topic", { remotes: ["origin"] });
+  await press(b, /^Push/);
+  assert.match(strip(b).textContent, /Send topic to origin\?/);
+  await press(b, /^Send$/);
+  await everyStatus(b, { output: "## topic...feature/topic\n", remotes: ["origin"] });
+  assert.deepEqual(tool(b, "git.push").params.input, { remote: "origin", branch: "topic" });
+  // A server may have a slash in its name.
+  const odd = await offered();
+  await committed(odd, "topic", "topic...my/team/topic", { remotes: ["my", "my/team"] });
+  await press(odd, /^Push/);
+  assert.match(strip(odd).textContent, /Send topic to my\/team\?/);
 });
 
 test("what a turn writes while the commit runs is offered after it", async () => {

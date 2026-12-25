@@ -314,22 +314,38 @@ test("the context gauge moves before the provider has answered", async () => {
   assert.equal(gauge[0].usage.cost_usd, undefined, "an estimate was counted as spend");
 });
 
-test("how much the model holds is not said while another provider answers in its place", async () => {
+test("the gauge goes by the window the core names, whoever answers", async () => {
   const h = new ChatHost("a");
   await h.click({ type: "setModel", model: "gemma", provider: "lmstudio" });
   await h.send("build it");
   h.shown.length = 0;
-  h.event("a", { type: "provider_switched", data: { from: "fast", to: "spare", reason: "unreachable" } });
-  h.event("a", { type: "step_usage", data: { prompt_tokens: 9000, context_tokens: 20000 } });
-  assert.equal(h.only("contextInfo").length, 0, "a helper's provider is not the chat's");
-  assert.equal(h.only("stepUsage")[0].usage.context_tokens, 20000);
   h.event("a", { type: "provider_switched", data: { from: "lmstudio", to: "spare", reason: "unreachable" } });
-  assert.equal(h.only("contextInfo").pop()?.info.limitKnown, false);
-  h.event("a", { type: "step_usage", data: { prompt_tokens: 9100, context_tokens: 20000 } });
-  assert.equal(h.only("stepUsage")[1].usage.context_tokens, undefined);
-  await h.click({ type: "setModel", model: "gemma", provider: "lmstudio" });
-  h.event("a", { type: "step_usage", data: { prompt_tokens: 9200, context_tokens: 20000 } });
-  assert.equal(h.only("stepUsage")[2].usage.context_tokens, 20000);
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 9000, context_tokens: 8000 } });
+  assert.equal(h.only("stepUsage")[0].usage.context_tokens, 8000);
+  // Opened again it is still that one.
+  const again = async () => {
+    await h.click({ type: "openSession", sessionId: "b" });
+    await h.click({ type: "openSession", sessionId: "a" });
+    return h.only("contextInfo").pop()?.info;
+  };
+  assert.deepEqual([(await again())?.contextLimit, (await again())?.limitKnown], [8000, true]);
+  // One the core cannot name is not known, and is not put in place of another.
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 9100 } });
+  assert.equal(h.only("stepUsage").pop()?.usage.context_tokens, 0);
+  assert.equal((await again())?.limitKnown, false);
+});
+
+test("a switch of the provider stands in the chat as it was said, live and read again", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.shown.length = 0;
+  h.event("a", { type: "provider_switched", data: { from: "lab", to: "spare", reason: "unreachable" } });
+  const line = "provider: lab → spare (unreachable)";
+  assert.deepEqual(h.only("turnNotice").map((m) => [m.kind, m.text]), [["info", line]]);
+  h.views.b = { ui_messages: [{ role: "user", text: "go", turn_id: "t" }, { role: "assistant", turn_id: "t", text: "yes", segments: [{ kind: "notice", notice_kind: "info", text: line }, { kind: "text", text: "yes" }] }] };
+  await h.click({ type: "openSession", sessionId: "b" });
+  const row = h.only("history").pop()?.messages.pop() as unknown as { segments?: unknown[] };
+  assert.deepEqual(row.segments?.[0], { kind: "notice", noticeKind: "info", text: line });
 });
 
 test("the result of a skill is said in the chat that asked for it", async () => {
@@ -682,11 +698,12 @@ test("an older core has one model for the project", async () => {
 const refused = (more: Record<string, unknown>, top: Record<string, unknown> = {}) => ({
   code: "InvalidParams", ...top, data: { reason: "provider_unavailable", provider: "openrouter", ...more },
 });
-const answerDialog = (pick: (items: string[]) => string | undefined) => {
+const answerDialog = (pick: (items: string[]) => string | undefined, details: string[] = []) => {
   const said: string[] = [];
   vscode.window.showWarningMessage = (async (text: string, options: vscode.MessageOptions, ...items: string[]) => {
     assert.equal(options.modal, true, "a note that hides by itself takes the message with it");
     said.push(text);
+    details.push(options.detail ?? "");
     // The first is what Enter presses, and Enter may be on its way from the message.
     assert.doesNotMatch(items[0], /[Tt]rust/);
     return pick(items);
@@ -714,6 +731,49 @@ test("a message refused for want of trust goes again once it is given, or back i
   await no.settle();
   assert.equal(no.calls.filter((c) => c.method === "session.message").length, 1);
   assert.equal(no.only("restoreDraft").pop()?.text, "sort it");
+});
+
+test("the dialog names what the trust turns on, and the trust ends the other offers", async () => {
+  const details: string[] = [];
+  answerDialog((items) => items[1], details);
+  const h = new ChatHost("a");
+  h.hold("workspace.trust_status");
+  await h.click({ type: "send", text: "sort it", access: "full" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  h.last("workspace.trust_status").resolve({ enforced: true, trusted: false, ignored: ["mcp.servers", "providers.openrouter.api_base (the project chose where it goes)"] });
+  await h.settle();
+  assert.match(details[0], /mcp\.servers, providers\.openrouter\.api_base$/);
+  assert.equal(h.only("trusted").length, 1);
+  assert.equal(h.calls.filter((c) => c.method === "session.message").length, 2);
+});
+
+test("the offer of trust names what is held back, and pressed after the trust was given does nothing", async () => {
+  const real = vscode.window.showWarningMessage;
+  const said: string[] = [];
+  let press: (item: string | undefined) => void = () => undefined;
+  vscode.window.showWarningMessage = (async (text: string, ...items: string[]) => {
+    said.push(text, ...items);
+    return new Promise((r) => (press = r));
+  }) as unknown as typeof vscode.window.showWarningMessage;
+  try {
+    const h = new ChatHost("a");
+    h.hold("workspace.trust_status");
+    h.offerTrust();
+    await h.settle();
+    h.last("workspace.trust_status").resolve({ enforced: true, trusted: false, ignored: ["providers.lab.api_base (the project chose where it goes)"] });
+    await h.settle();
+    assert.match(said[0], /providers\.lab\.api_base\./);
+    assert.doesNotMatch(said[0], /the project chose/);
+    // In the dialog over a refused message meanwhile.
+    press(said[1]);
+    await h.settle();
+    h.last("workspace.trust_status").resolve({ enforced: true, trusted: true });
+    await h.settle();
+    assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false, "the same was asked twice");
+  } finally {
+    vscode.window.showWarningMessage = real;
+  }
 });
 
 test("a message the chat has already is gone on with after the trust, not sent twice", async () => {

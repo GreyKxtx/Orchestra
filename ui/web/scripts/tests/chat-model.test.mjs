@@ -146,7 +146,7 @@ test("the window of the chat's own model is the one shown", async () => {
   assert.deepEqual([info.contextLimit, info.limitKnown, info.model], [200000, true, "opus"]);
 });
 
-test("how much the model holds is not said while another provider answers in its place", async () => {
+test("the gauge goes by the window the core names, whoever answers", async () => {
   const b = await page();
   await pick(b, "opus");
   await send(b);
@@ -155,20 +155,24 @@ test("how much the model holds is not said while another provider answers in its
   let ring = "";
   b.elementById("context-ring-fill").style.setProperty = (name, value) => name === "--ctx-pct" && (ring = value);
   const measured = (window) => b.deliver(agentEvent("s-1", { type: "step_usage", data: { prompt_tokens: 10000, context_tokens: window } }));
-  // A helper's provider is not the chat's.
-  b.deliver(switched("fast", "lmstudio", "unreachable"));
   measured(200000);
   await settled();
   assert.match(label(), /5%/);
+  // The fallback answers, and the core names its window.
   b.deliver(switched("openrouter", "lmstudio", "unreachable"));
+  measured(20000);
   await settled();
-  assert.doesNotMatch(label(), /%/);
-  // The core goes on naming the window of the model that was picked.
-  measured(200000);
+  assert.match(label(), /50%/);
+  // In the chat opened again it is still that one, not the window of the model it chose.
+  await openChat(b, "s-2");
+  await openChat(b, "s-1", { model_choice: { provider: "openrouter", model: "opus" }, ui_messages: [{ role: "user", text: "go" }, { role: "assistant", text: "yes", prompt_ctx: 10000 }] });
+  assert.match(label(), /50%/);
+  // One nobody can name is not put in place of another.
+  measured(undefined);
   await settled();
   assert.doesNotMatch(label(), /%/);
   assert.equal(ring, "0", "the ring is filled by a window nobody named");
-  // Picked again, it is asked again, and its own window counts.
+  // Picked again, the model is asked again, and its own window counts.
   await pick(b, "opus");
   assert.match(label(), /5%/);
 });
@@ -407,6 +411,52 @@ test("a helper nobody trusts is told of in plain words with the offer to trust",
   b.elementById("messages").querySelectorAll("button").find((n) => /Trust the project/.test(n.textContent)).click();
   await settled();
   assert.equal(open(b, "workspace.trust").length, 1);
+});
+
+test("what the core holds back is named where the trust is offered, and is offered nowhere once it is given", async () => {
+  const b = await handshake(loadBundle({ dom: true }), WIRE_MAX);
+  await reply(b, open(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio", num_ctx: 20000 });
+  const ignored = ["mcp.servers", "providers.openrouter.api_base (the project chose where it goes)"];
+  const held = { trusted: false, enforced: true, ignored };
+  await reply(b, open(b, "workspace.trust_status")[0], held);
+  const shield = b.elementById("project-rail-list").querySelector(".desk-trust");
+  const panel = () => byClass(b.body, "trust-panel")[0];
+  assert.equal(shield.hidden, false);
+  await reply(b, await send(b, "sort the list"), null, refusal("no", { reason: "provider_unavailable", provider: "openrouter", needs_trust: true }));
+  assert.match(strip(b).textContent, /mcp\.servers, providers\.openrouter\.api_base/);
+  assert.doesNotMatch(strip(b).textContent, /the project chose/);
+  shield.click();
+  assert.match(panel().textContent, /mcp\.servers.*providers\.openrouter\.api_base/);
+  const trust = () => panel().querySelectorAll("button").find((n) => /Trust the project/.test(n.textContent));
+  trust().click();
+  await settled();
+  assert.equal(trust().disabled, true, "it can be asked twice");
+  await reply(b, open(b, "workspace.trust")[0], null, { code: -32603, message: "a turn is running; change workspace trust after it ends" });
+  assert.match(panel().textContent, /a turn is running\. Try again/);
+  trust().click();
+  await settled();
+  await reply(b, open(b, "workspace.trust")[0], { trusted: true });
+  await reply(b, open(b, "workspace.trust_status")[0], { trusted: true, enforced: true });
+  assert.equal(shield.hidden, true);
+  // The message that waited for it only has to be sent.
+  assert.equal(act(b, /Trust/), undefined, "the same is asked again over the field");
+  await press(b, /^Send$/);
+  assert.equal(open(b, "session.message").pop().params.content, "sort the list");
+});
+
+test("the offer in the feed goes once the project is trusted from elsewhere", async () => {
+  const b = await page();
+  await send(b);
+  b.deliver(switched("fast", "openrouter", "untrusted"));
+  await settled();
+  const offers = () => b.elementById("messages").querySelectorAll(".notice-act").length;
+  assert.equal(offers(), 1);
+  dispatch(b, { type: "slashCommand", cmd: "/trust" });
+  await settled();
+  await reply(b, open(b, "workspace.trust")[0], { trusted: true });
+  await reply(b, open(b, "workspace.trust_status")[0], { trusted: true, enforced: true });
+  assert.equal(offers(), 0);
+  assert.match(feed(b), /fast was not asked/);
 });
 
 test("a notice of a turn nobody knows is plain text, and not nothing", async () => {

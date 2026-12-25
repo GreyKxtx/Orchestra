@@ -28,7 +28,7 @@ import { SettingsView } from "./settings";
 import { matchSkillCommand, skillSlashNames } from "./skillCommands";
 import { memoryNoticeText } from "./memoryNotice";
 import { attachmentError, parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage } from "../shared/coreEvents";
-import { contextLimitOf } from "../shared/coreSettings";
+import { contextLimitOf, heldSettings } from "../shared/coreSettings";
 import { restoredUsage, savedMessage, savedText, type RawUIMessage } from "../shared/savedChat";
 import { looksLikeCorruptedStream, sanitizeAssistantStream, stripFinalEnvelope } from "../shared/streamSanitize";
 import { TurnRecord } from "../shared/turnRecord";
@@ -129,8 +129,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly picks = new Map<string, ModelChoice>();
   /** How much each model holds, by provider and id, from the last list. */
   private readonly windows = new Map<string, number>();
-  /** Chats whose provider another one answers for: the core goes on naming the window of the first. */
-  private readonly replaced = new Map<string, string>();
+  /** The window the core last named in each chat, 0 for one it cannot, and the project's model then. */
+  private readonly measured = new Map<string, { window: number; of: string }>();
   /** The open chat's own model and the project's, as last read. */
   private known?: { sessionId: string; own?: ModelChoice; model: string; provider: string; title: string };
   /**
@@ -271,6 +271,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.session.on("permissionRequest", onPermission);
     this.session.on("questionAsk", onQuestion);
     this.session.on("asksDropped", onAsksDropped);
+    const onTrusted = (yes: boolean): void => this.post({ type: "trusted", yes });
+    this.session.on("trusted", onTrusted);
 
     this.disposables.push({
       dispose: () => {
@@ -281,6 +283,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         this.session.off("permissionRequest", onPermission);
         this.session.off("questionAsk", onQuestion);
         this.session.off("asksDropped", onAsksDropped);
+        this.session.off("trusted", onTrusted);
       },
     });
 
@@ -730,7 +733,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.post({
       type: "contextInfo",
       info: {
-        ...(own.ownModel ? this.windowOf(own) : { contextLimit: contextLimitOf(llm), limitKnown: !this.answersElse(id) }),
+        ...this.windowNow(id, own.ownModel ? this.windowOf(own) : { contextLimit: contextLimitOf(llm), limitKnown: true }),
         maxResponseTokens: llm.maxTokens > 0 ? llm.maxTokens : 4096,
         model: own.model || llm.model,
       },
@@ -1553,24 +1556,33 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   private windowOf(own: { provider: string; model: string }): { contextLimit: number; limitKnown: boolean } {
     const tokens = this.windows.get(own.provider + "\n" + own.model) || 0;
-    return { contextLimit: contextLimitOf({ numCtx: 0, contextTokens: tokens }), limitKnown: tokens > 0 && !this.answersElse(this.openChat()) };
+    return { contextLimit: contextLimitOf({ numCtx: 0, contextTokens: tokens }), limitKnown: tokens > 0 };
   }
 
-  /** Whether another model than the chat's answers in it. Of a chat that is not open only the switch is known. */
-  private answersElse(id: string): boolean {
-    const from = this.replaced.get(id);
-    return from !== undefined && (id !== this.openChat() || from === this.chatModel().provider);
+  /** The project's model, by which a chat without one of its own goes. */
+  private projectModel(): string {
+    return (this.known?.provider || "") + "\n" + (this.known?.model || "");
+  }
+
+  /**
+   * The window of what answers in a chat, which may be a fallback: the core names
+   * it with every step. Until it has for the model set now, `set` is.
+   */
+  private windowNow(id: string, set: { contextLimit: number; limitKnown: boolean }): { contextLimit: number; limitKnown: boolean } {
+    const m = this.measured.get(id);
+    if (!m || m.of !== this.projectModel()) return set;
+    return { contextLimit: m.window || set.contextLimit, limitKnown: m.window > 0 };
   }
 
   /** The person chose a model or an effort for a chat; its next message says so. */
   private pick(change: ModelChoice, id = this.openChat()): void {
     this.picks.set(id, { ...this.picks.get(id), ...change });
-    if (change.model !== undefined) this.replaced.delete(id);
+    if (change.model !== undefined) this.measured.delete(id);
     if (id !== this.openChat()) return; // another is opening: this one shows it when it is drawn again
     const own = this.chatModel();
     this.post({ type: "header", sessionId: id, title: this.known?.title || "New chat", ...own });
     if (own.ownModel) {
-      this.post({ type: "contextInfo", info: { ...this.windowOf(own), maxResponseTokens: 4096, model: own.model } });
+      this.post({ type: "contextInfo", info: { ...this.windowNow(id, this.windowOf(own)), maxResponseTokens: 4096, model: own.model } });
     }
   }
 
@@ -1583,7 +1595,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    */
   private async askTrust(sessionId: string, text: string, yes: string, no = t("refuse.not_now")): Promise<boolean> {
     try {
-      if ((await vscode.window.showWarningMessage(text, { modal: true }, no, yes)) !== yes) return false;
+      const held = heldSettings(await this.session.workspaceTrustStatus().catch(() => undefined));
+      const detail = held.length ? t("trust.turns_on", { names: held.join(", ") }) : undefined;
+      if ((await vscode.window.showWarningMessage(text, { modal: true, detail }, no, yes)) !== yes) return false;
       await this.session.trustWorkspace(false);
       return true;
     } catch (err) {
@@ -2115,27 +2129,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         }
         break;
       }
-      case "provider_switched": {
-        const moved = event.data as { from?: string; reason?: string } | undefined;
-        if (moved?.reason === "untrusted" || this.answersElse(sid)) {
-          break;
-        }
-        this.replaced.set(sid, moved?.from ?? "");
-        // A helper's provider is not what the chat is measured against.
-        if (sid === this.openChat() && this.answersElse(sid)) {
-          const own = this.chatModel();
-          post({ type: "contextInfo", info: { ...this.windowOf(own), maxResponseTokens: 4096, model: own.model } });
-        }
-        break;
-      }
       case "step_usage":
       case "context_estimate": {
         const message = usageMessage(event);
         if (message) {
-          if (event.scope !== "child" && this.answersElse(sid)) {
-            delete message.usage.context_tokens;
-          }
           if (event.scope !== "child") {
+            this.measured.set(sid, { window: message.usage.context_tokens ?? 0, of: this.projectModel() });
             turn.noteUsage(message.usage);
           }
           post(message);

@@ -882,7 +882,8 @@
       "commit.push_ask": "Send {branch} to {remote}?",
       "commit.not_now": "Not now",
       "commit.left": "The repository is no longer on {branch}, so nothing is offered to be sent.",
-      "commit.no_server": "{branch} follows no branch on a server. Send it from a terminal the first time.",
+      "commit.where": "Where to send {branch}?",
+      "commit.no_server": "This repository has no server to send {branch} to. Add one in a terminal: git remote add.",
       "commit.send": "Send",
       "commit.pushing": "Sending…",
       "commit.push_failed": "The commit was not sent.",
@@ -1155,7 +1156,8 @@
         "Another chat of this project is working. This message waits here and goes out when that turn ends.",
       "studio.restricted": "Restricted mode",
       "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
-      "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
+      "studio.trustHelp": "Trust the project if it is yours. /trust revoke in the chat takes that back.",
+      "studio.trustFailed": "The core did not take the trust: {reason}",
       "model.offline": "Offline",
       "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -3014,7 +3016,8 @@
       "commit.push_ask": "Отправить ветку {branch} в {remote}?",
       "commit.not_now": "Не сейчас",
       "commit.left": "Репозиторий уже не на ветке {branch}, поэтому отправить её здесь нельзя.",
-      "commit.no_server": "Ветка {branch} не связана с веткой на сервере. В первый раз отправьте её из терминала.",
+      "commit.where": "Куда отправить ветку {branch}?",
+      "commit.no_server": "У репозитория нет сервера, куда отправить ветку {branch}. Добавьте его в терминале: git remote add.",
       "commit.send": "Отправить",
       "commit.pushing": "Отправляю…",
       "commit.push_failed": "Коммит не отправлен.",
@@ -3305,7 +3308,8 @@
         "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
       "studio.restricted": "Ограниченный режим",
       "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
-      "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
+      "studio.trustHelp": "Доверяйте проекту, если он ваш. Отозвать доверие можно командой /trust revoke в чате.",
+      "studio.trustFailed": "Ядро не приняло доверие: {reason}",
       "model.offline": "Нет связи",
       "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -6448,7 +6452,8 @@
         tokens: finiteOrNone(b.tokens) ?? 0,
       }))
       .filter((/** @type {any} */ b) => b.tokens > 0);
-    // The window of the model that answered: the gauge's ceiling.
+    // The window of the model that answered, the gauge's ceiling; 0 when the
+    // core cannot name it.
     const window = finiteOrNone(d.context_tokens);
     return {
       prompt_tokens: finiteOrNone(d.prompt_tokens),
@@ -6457,7 +6462,7 @@
       cost_usd: finiteOrNone(d.cost_usd),
       source: stringOrNone(d.source),
       breakdown: breakdown.length > 0 ? breakdown : undefined,
-      context_tokens: window && window > 0 ? window : undefined,
+      context_tokens: window && window > 0 ? window : 0,
     };
   }
 
@@ -6824,6 +6829,16 @@
   function contextLimitOf(llm) {
     const known = [llm.numCtx, llm.contextTokens].filter((n) => n > 0);
     return known.length > 0 ? Math.min(...known) : 128000;
+  }
+
+  /**
+   * The project's settings that wait for its trust, as the config names them:
+   * the core adds in brackets, in English, why some of them do.
+   * @param {any} st workspace.trust_status's answer @returns {string[]}
+   */
+  function heldSettings(st) {
+    if (!st || st.enforced === false || st.trusted) return [];
+    return [...new Set(listOf(st.ignored).map((name) => String(name).replace(/ \((?!allow\)).*\)$/, "")))];
   }
 
   /** How a sign-in ended: the code is for the panel's own words, error for one it does not know. @param {any} r @returns {SignInEnd} */
@@ -9979,6 +9994,9 @@
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
   }
 
+  /** The person has trusted the project since this page is open. */
+  let projectTrusted = false;
+
   /**
    * Another provider answers than the one that was asked: its server is silent,
    * or one that only a project nobody has trusted names was not asked.
@@ -9988,7 +10006,7 @@
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
     // In a chat that is read again it is what happened, not something to do.
-    if (!el || feedRestoring) return;
+    if (!el || feedRestoring || projectTrusted) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";
@@ -17040,6 +17058,11 @@
         }
         break;
       }
+      case "trusted":
+        // Given anywhere, it is not asked for again in the feed.
+        projectTrusted = msg.yes === true;
+        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        break;
       case "echoGone": {
         // The core took no such message: the host keeps its words.
         echoedMessages.get(msg.echoId)?.remove();
@@ -17150,9 +17173,9 @@
           ctxState.estimated = u.source === "estimate";
           // Measured against the model the turn ran on: the project's llm:
           // can name another one (a Lead on Claude over a local llm: model).
-          if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
-            ctxState.limit = u.context_tokens;
-            ctxState.limitKnown = true;
+          if (typeof u.context_tokens === "number") {
+            ctxState.limitKnown = u.context_tokens > 0;
+            if (ctxState.limitKnown) ctxState.limit = u.context_tokens;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;
@@ -17566,7 +17589,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
-   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, trustGiven?: boolean, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
    *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
@@ -17646,9 +17669,7 @@
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
-    state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
-      ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
-      : [];
+    state.ignoredSettings = heldSettings(st);
     state.trusted = st.trusted === true || st.enforced === false;
     chatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
@@ -17767,6 +17788,7 @@
    */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
+    toRenderer({ type: "trusted", yes: st.trustGiven === true });
     const now = chatModel.of(projectId, st.sessionId);
     if (!now) {
       const unread = chatModel.unread(projectId, st.sessionId);
@@ -17778,6 +17800,7 @@
       return;
     }
     const own = now.own && !now.same;
+    const named = chatModel.windowOf(projectId, st.sessionId);
     toRenderer({
       type: "header",
       sessionId: st.sessionId,
@@ -17788,8 +17811,8 @@
     toRenderer({
       type: "contextInfo",
       info: {
-        contextLimit: own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit,
-        limitKnown: !chatModel.answersElse(projectId, st.sessionId) && (own ? now.window > 0 : st.llm.limitKnown),
+        contextLimit: named || (own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit),
+        limitKnown: named !== undefined ? named > 0 : own ? now.window > 0 : st.llm.limitKnown,
         maxResponseTokens: st.llm?.maxResponseTokens || 4096,
         model: now.model,
       },
@@ -19336,8 +19359,7 @@
 
       case "provider_switched":
         if (ev.data?.reason === "untrusted") break;
-        chatModel.noteReplaced(projectId, sessionId, ev.data?.from);
-        if (sessionOnScreen(projectId, sessionId)) postLLMInfo(projectId);
+        chatModel.noteReplaced(projectId, sessionId);
         break;
 
       // The context gauge under the composer.
@@ -19345,8 +19367,10 @@
       case "context_estimate": {
         const message = usageMessage(ev);
         if (message) {
-          if (!isChild && chatModel.answersElse(projectId, sessionId)) delete message.usage.context_tokens;
-          if (!isChild) rec.noteUsage(message.usage);
+          if (!isChild) {
+            rec.noteUsage(message.usage);
+            chatModel.noteWindow(projectId, sessionId, message.usage.context_tokens);
+          }
           show(message);
         }
         break;
@@ -24599,7 +24623,7 @@
       try {
         const answer = await settingsSend(id, conn, "workspace.trust_status", {});
         if (typeof answer.trusted === "boolean") {
-          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: answer.ignored || [] };
+          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: heldSettings(answer) };
         }
       } catch (err) {
         // Not known is shown as not checked.
@@ -24646,6 +24670,7 @@
       postToSettings({ type: "settled", rid: msg.rid, ok: false, error: String((err && err.message) || err) });
       return;
     }
+    trustGiven(id, !msg.revoke);
     void refreshTrustStatus(id);
     void pushLLMInfo(id);
     await pushSettingsState();
@@ -25647,6 +25672,7 @@
         const projectId = currentProjectId;
         const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
+          trustGiven(projectId, !revoke);
           void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
@@ -26115,8 +26141,10 @@
     const known = new Set();
     /** The chats the core could not tell of when it was asked. @type {Set<string>} */
     const failed = new Set();
-    /** Chats a provider was replaced in, and which: their model can be picked again to try it anew. @type {Map<string, string>} */
-    const replaced = new Map();
+    /** Chats another provider answers in: their model can be picked again to try its own anew. @type {Set<string>} */
+    const replaced = new Set();
+    /** The window the core last named in a chat, 0 for one it cannot, and the model that was set then. @type {Map<string, {window: number, of: string}>} */
+    const measured = new Map();
 
     const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
     const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
@@ -26148,7 +26176,10 @@
     function pick(change) {
       const key = hereKey();
       picks.set(key, { ...picks.get(key), ...change });
-      if (change.model !== undefined) replaced.delete(key);
+      if (change.model !== undefined) {
+        replaced.delete(key);
+        measured.delete(key);
+      }
       postLLMInfo(currentProjectId);
       composerMenus?.redraw();
     }
@@ -26200,13 +26231,17 @@
     /** What was picked and not begun with, to compare. */
     const picked = (projectId, sessionId) => picks.get(chatKey(projectId, sessionId));
 
+    const setNow = (projectId, sessionId) => {
+      const now = of(projectId, sessionId);
+      return [now?.provider, now?.model, peekProjectState(projectId)?.llm?.contextLimit].join("\n");
+    };
     /**
-     * Whether another model than the chat's answers in it. Nobody says which, and
-     * the core goes on naming the window of the chat's: how full it is, is not known.
+     * The window of what answers in a chat, which may be a fallback: the core
+     * names it with every step. Undefined until it has, for the model set now.
      */
-    function answersElse(projectId, sessionId) {
-      const from = replaced.get(chatKey(projectId, sessionId));
-      return from !== undefined && from === (of(projectId, sessionId)?.provider || "");
+    function windowOf(projectId, sessionId) {
+      const m = measured.get(chatKey(projectId, sessionId));
+      return m && m.of === setNow(projectId, sessionId) ? m.window : undefined;
     }
 
     /** What was picked before there was a chat is for the one made now. */
@@ -26225,7 +26260,7 @@
     /** A chat is gone, or with no `sessionId` a project and all of its chats. */
     function forget(projectId, sessionId) {
       const gone = chatKey(projectId, sessionId || "");
-      for (const map of [held, picks, flying, replaced, known, failed]) {
+      for (const map of [held, picks, flying, replaced, measured, known, failed]) {
         for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
       }
     }
@@ -26236,14 +26271,13 @@
       notRead(projectId, sessionId) {
         if (!known.has(chatKey(projectId, sessionId))) failed.add(chatKey(projectId, sessionId));
       },
-      /** The core works with another provider than the chat's. */
-      noteReplaced(projectId, sessionId, from) {
-        const key = chatKey(projectId, sessionId);
-        // A helper's provider replaced later does not bring the chat's own back.
-        if (!answersElse(projectId, sessionId)) replaced.set(key, String(from || ""));
-      },
+      /** The core works with another provider than one it was told. */
+      noteReplaced: (projectId, sessionId) => void replaced.add(chatKey(projectId, sessionId)),
       isReplaced: () => replaced.has(hereKey()),
-      answersElse,
+      noteWindow(projectId, sessionId, window) {
+        measured.set(chatKey(projectId, sessionId), { window, of: setNow(projectId, sessionId) });
+      },
+      windowOf,
     };
   }
 
@@ -26332,6 +26366,36 @@
     }
   }
 
+  /**
+   * Trust a project. What waited for that in any of its chats only has to be sent
+   * then, and nothing asks for it again.
+   * @returns {Promise<string>} why the core did not take it, "" when it did
+   */
+  async function giveTrust(projectId) {
+    try {
+      await liveConn(projectId).send("workspace.trust", {});
+    } catch (err) {
+      return reasonOf(err);
+    }
+    trustGiven(projectId, true);
+    void refreshTrustStatus(projectId);
+    return "";
+  }
+
+  /** The person has trusted the project, or taken that back. @param {string} projectId @param {boolean} yes */
+  function trustGiven(projectId, yes) {
+    const st = peekProjectState(projectId);
+    if (!st) return;
+    st.trustGiven = yes;
+    if (projectId === currentProjectId) toRenderer({ type: "trusted", yes });
+    if (!yes) return;
+    for (const [sessionId, halt] of [...st.halts]) {
+      const offer = halt.offer;
+      // A busy one is the press that gave it, and goes on by itself.
+      if (offer?.act === "trust" && !offer.trusted && !offer.busy) noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, trusted: true } });
+    }
+  }
+
   /** Trust the project, and go on where it was refused. */
   async function haltTrust() {
     const at = haltHere();
@@ -26339,16 +26403,10 @@
     const { projectId, sessionId, halt } = at;
     const { offer } = halt;
     noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, busy: true } });
-    let refused = "";
-    try {
-      await liveConn(projectId).send("workspace.trust", {});
-    } catch (err) {
-      refused = reasonOf(err);
-    }
+    const refused = await giveTrust(projectId);
     if (!peekProjectState(projectId)?.halts.get(sessionId)?.offer?.busy) return;
     noteHalt(projectId, sessionId, { ...halt, refused, offer: { ...offer, trusted: !refused } });
     if (refused) return;
-    void refreshTrustStatus(projectId);
     // In another chat by now: the button there says to send it.
     if (sessionOnScreen(projectId, sessionId)) haltAgain();
   }
@@ -27475,8 +27533,8 @@
   // The commit has gone nowhere until it is sent, and that is asked every time,
   // by name, at every level of access: the core does not ask about a call the
   // window makes itself. The branch is the one Git says the commit was made on,
-  // the server the one that branch follows; the core names no others, so without
-  // one nothing is offered to be sent.
+  // the server the one that branch follows. A new branch follows none: it goes to
+  // the only server there is, or to the one the person chooses.
 
   function createCommits() {
     const el = UI.el;
@@ -27485,11 +27543,12 @@
     const written = new Map();
     /**
      * The stage of each chat.
-     * step: "message", "running", "sent", "ask" (whether to push) or "pushing";
+     * step: "message", "running", "sent", "where" (to which server), "ask" (whether to push) or "pushing";
      * add: the names Git is given, both of a renamed file;
      * branch: where the commit would be made, then where it was, "" for none;
-     * at: once it is made, where the repository stands and what that follows.
-     * @type {Map<string, {step: string, count: number, add: string[], branch: string, message: string, at?: {branch: string, remote: string},
+     * at: once it is made, where the repository stands, what that follows, and the servers there are;
+     * to: the server the person chose for a branch that follows none.
+     * @type {Map<string, {step: string, count: number, add: string[], branch: string, message: string, at?: {branch: string, remote: string, follows: string, remotes: string[]}, to?: string,
      *   why?: string, text?: string, id?: any, stopped?: boolean}>}
      */
     const stages = new Map();
@@ -27546,22 +27605,25 @@
       const said = String(answer?.output || "");
       const git = parseGitStatus(said);
       const follows = /^## (?:(?:No commits yet|Initial commit) on )?\S+?\.\.\.(\S+)/.exec(said)?.[1] || "";
-      // The name of a server may have a slash in it too.
-      const same = follows.endsWith("/" + git.branch);
-      const remote = same ? follows.slice(0, -git.branch.length - 1) : follows.includes("/") ? follows.split("/")[0] : "";
-      return { ...git, remote };
+      const remotes = (Array.isArray(answer?.remotes) ? answer.remotes : []).map(String);
+      // The name of a server may have a slash in it, and so may a branch of this repository.
+      const [remote = ""] = remotes.filter((r) => follows.startsWith(r + "/")).sort((a, b) => b.length - a.length);
+      return { ...git, remote, follows, remotes };
     }
     const look = (projectId) => call(projectId, "git.status", STATUS).done.then(read, () => null);
 
-    const sendable = (c) => Boolean(c.branch && c.at?.branch === c.branch && c.at.remote);
+    /** Where the branch goes: "" while the person has to choose, or there is nowhere. */
+    const target = ({ at, to }) => at?.remote || (at?.remotes.length === 1 ? at.remotes[0] : at?.remotes.find((r) => r === to) || "");
+    const sendable = (c) => Boolean(c.branch && c.at?.branch === c.branch && c.at.remotes.length);
     /** Where the repository stands since the commit: what can be sent depends on it. */
     function stands(c, at) {
       c.at = at || undefined;
       if (!sendable(c)) c.step = "sent";
+      else if (c.step === "ask" && !target(c)) c.step = "where";
     }
     async function lookAgain(projectId, sessionId, c) {
       const at = await look(projectId);
-      if (!["sent", "ask"].includes(c.step)) return;
+      if (!["sent", "where", "ask"].includes(c.step)) return;
       stands(c, at);
       redraw(projectId, sessionId);
     }
@@ -27573,7 +27635,7 @@
       const st = peekProjectState(projectId);
       const before = stages.get(key);
       if (!st || (st.protocol || 0) < 29 || turnRunsIn(projectId, sessionId)) return;
-      if (["sent", "ask"].includes(before?.step || "")) return void lookAgain(projectId, sessionId, before);
+      if (["sent", "where", "ask"].includes(before?.step || "")) return void lookAgain(projectId, sessionId, before);
       if (!files?.size || (before && before.step !== "message")) return;
       const git = await look(projectId);
       // No repository, or Git is not there: there is nothing to offer.
@@ -27686,15 +27748,17 @@
       const projectId = currentProjectId;
       const sessionId = projectState(projectId).sessionId;
       const { branch } = c;
-      const remote = c.at?.remote || "";
+      const remote = target(c);
       // The repository may have left the branch since, in a terminal.
       const said = await run(projectId, sessionId, c, "pushing", "git.status", STATUS, "ask", "commit.push_failed");
       if (!said) return;
       c.step = "ask";
       stands(c, read(said));
       // Another server than the one the person said yes to is asked about anew.
-      if (c.step !== "ask" || c.at?.remote !== remote) return redraw(projectId, sessionId);
-      const r = await run(projectId, sessionId, c, "pushing", "git.push", { remote, branch }, "ask", "commit.push_failed");
+      if (c.step !== "ask" || target(c) !== remote) return redraw(projectId, sessionId);
+      // What the branch follows is set by its first push; one here stays as it is.
+      const first = c.at?.follows ? {} : { set_upstream: true };
+      const r = await run(projectId, sessionId, c, "pushing", "git.push", { remote, branch, ...first }, "ask", "commit.push_failed");
       if (!r) return;
       tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch, remote }) });
       leave(projectId, sessionId);
@@ -27732,10 +27796,18 @@
       redraw(currentProjectId, projectState(currentProjectId).sessionId);
     }
 
+    /** The person wants to send it: where to is asked first when there is a choice. */
+    function send() {
+      const c = here();
+      if (!c) return;
+      c.to = "";
+      goTo(target(c) ? "ask" : "where");
+    }
+
     /** What the stage shows now: drawn anew only when this changes. */
     function key() {
       const c = here();
-      return c ? [c.step, c.count, c.branch, c.at?.branch, c.at?.remote, c.why, c.text, c.stopped].join("|") : "";
+      return c ? [c.step, c.count, c.branch, c.at?.branch, c.at?.remotes.join(" "), c.at && target(c), c.why, c.text, c.stopped].join("|") : "";
     }
 
     function draw() {
@@ -27793,13 +27865,25 @@
           done,
           acts(
             button("", i18n("commit.close"), () => leave(currentProjectId, projectState(currentProjectId).sessionId)),
-            sendable(c) ? button("sg-main", i18n("commit.push"), () => goTo("ask")) : null
+            sendable(c) ? button("sg-main", i18n("commit.push"), send) : null
           )
         );
         if (c.branch && c.at && !sendable(c)) box.append(el("p", "sg-note", i18n(c.at.branch === c.branch ? "commit.no_server" : "commit.left", { branch: c.branch })));
+      } else if (c.step === "where") {
+        row(el("span", "sg-q", i18n("commit.where", { branch: c.branch })), acts(button("", i18n("commit.not_now"), () => goTo("sent"))));
+        const list = el("div", "sg-options");
+        for (const name of c.at.remotes) {
+          list.append(
+            button("sg-option", name, () => {
+              c.to = name;
+              goTo("ask");
+            })
+          );
+        }
+        box.append(list);
       } else {
         row(
-          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" })),
+          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: target(c) })),
           acts(button("", i18n("commit.not_now"), () => goTo("sent")), button("sg-main", i18n("commit.send"), () => void push()))
         );
       }
@@ -27811,7 +27895,8 @@
       const c = here();
       if (!c) return "";
       if (c.why) return c.why;
-      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" });
+      if (c.step === "where") return i18n("commit.where", { branch: c.branch });
+      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: target(c) });
       return i18n({ message: "commit.say", running: "commit.running", pushing: "commit.pushing" }[c.step] || "commit.done");
     }
 
@@ -36492,13 +36577,28 @@
     const details = node("div", "trust-panel");
     details.popover = "auto";
     document.body.append(details);
-    const trust = action("shield", "", () => {
-      const keys = peekProjectState(currentProjectId)?.ignoredSettings || [];
-      details.replaceChildren(node("strong", "", trust.title),
+    /** What is held back, and the trust that ends it. @param {string} [refused] why the core did not take it */
+    function drawTrust(refused) {
+      const projectId = currentProjectId;
+      const keys = peekProjectState(projectId)?.ignoredSettings || [];
+      const give = node("button", "trust-give", i18n("refuse.trust_only"));
+      give.type = "button";
+      give.addEventListener("click", async () => {
+        give.disabled = true;
+        const why = await giveTrust(projectId);
+        // The state it is given in says the rest: what was held back is not any more.
+        if (why && projectId === currentProjectId) drawTrust(why);
+      });
+      details.replaceChildren(
+        node("strong", "", trust.title),
         node("p", "", i18n("studio.restrictedInfo")),
-        ...keys.map(key => node("code", "", key)),
-        node("p", "", i18n("studio.trustHelp")));
-    });
+        ...keys.map((key) => node("code", "", key)),
+        ...(refused ? [node("p", "trust-refused", /a turn is running/.test(refused) ? i18n("refuse.trust_busy") : i18n("studio.trustFailed", { reason: refused }))] : []),
+        node("p", "", i18n("studio.trustHelp")),
+        give
+      );
+    }
+    const trust = action("shield", "", () => drawTrust());
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
     function context() {

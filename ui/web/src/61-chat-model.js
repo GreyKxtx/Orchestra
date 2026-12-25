@@ -18,8 +18,10 @@
     const known = new Set();
     /** The chats the core could not tell of when it was asked. @type {Set<string>} */
     const failed = new Set();
-    /** Chats a provider was replaced in, and which: their model can be picked again to try it anew. @type {Map<string, string>} */
-    const replaced = new Map();
+    /** Chats another provider answers in: their model can be picked again to try its own anew. @type {Set<string>} */
+    const replaced = new Set();
+    /** The window the core last named in a chat, 0 for one it cannot, and the model that was set then. @type {Map<string, {window: number, of: string}>} */
+    const measured = new Map();
 
     const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
     const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
@@ -51,7 +53,10 @@
     function pick(change) {
       const key = hereKey();
       picks.set(key, { ...picks.get(key), ...change });
-      if (change.model !== undefined) replaced.delete(key);
+      if (change.model !== undefined) {
+        replaced.delete(key);
+        measured.delete(key);
+      }
       postLLMInfo(currentProjectId);
       composerMenus?.redraw();
     }
@@ -103,13 +108,17 @@
     /** What was picked and not begun with, to compare. */
     const picked = (projectId, sessionId) => picks.get(chatKey(projectId, sessionId));
 
+    const setNow = (projectId, sessionId) => {
+      const now = of(projectId, sessionId);
+      return [now?.provider, now?.model, peekProjectState(projectId)?.llm?.contextLimit].join("\n");
+    };
     /**
-     * Whether another model than the chat's answers in it. Nobody says which, and
-     * the core goes on naming the window of the chat's: how full it is, is not known.
+     * The window of what answers in a chat, which may be a fallback: the core
+     * names it with every step. Undefined until it has, for the model set now.
      */
-    function answersElse(projectId, sessionId) {
-      const from = replaced.get(chatKey(projectId, sessionId));
-      return from !== undefined && from === (of(projectId, sessionId)?.provider || "");
+    function windowOf(projectId, sessionId) {
+      const m = measured.get(chatKey(projectId, sessionId));
+      return m && m.of === setNow(projectId, sessionId) ? m.window : undefined;
     }
 
     /** What was picked before there was a chat is for the one made now. */
@@ -128,7 +137,7 @@
     /** A chat is gone, or with no `sessionId` a project and all of its chats. */
     function forget(projectId, sessionId) {
       const gone = chatKey(projectId, sessionId || "");
-      for (const map of [held, picks, flying, replaced, known, failed]) {
+      for (const map of [held, picks, flying, replaced, measured, known, failed]) {
         for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
       }
     }
@@ -139,14 +148,13 @@
       notRead(projectId, sessionId) {
         if (!known.has(chatKey(projectId, sessionId))) failed.add(chatKey(projectId, sessionId));
       },
-      /** The core works with another provider than the chat's. */
-      noteReplaced(projectId, sessionId, from) {
-        const key = chatKey(projectId, sessionId);
-        // A helper's provider replaced later does not bring the chat's own back.
-        if (!answersElse(projectId, sessionId)) replaced.set(key, String(from || ""));
-      },
+      /** The core works with another provider than one it was told. */
+      noteReplaced: (projectId, sessionId) => void replaced.add(chatKey(projectId, sessionId)),
       isReplaced: () => replaced.has(hereKey()),
-      answersElse,
+      noteWindow(projectId, sessionId, window) {
+        measured.set(chatKey(projectId, sessionId), { window, of: setNow(projectId, sessionId) });
+      },
+      windowOf,
     };
   }
 
@@ -235,6 +243,36 @@
     }
   }
 
+  /**
+   * Trust a project. What waited for that in any of its chats only has to be sent
+   * then, and nothing asks for it again.
+   * @returns {Promise<string>} why the core did not take it, "" when it did
+   */
+  async function giveTrust(projectId) {
+    try {
+      await liveConn(projectId).send("workspace.trust", {});
+    } catch (err) {
+      return reasonOf(err);
+    }
+    trustGiven(projectId, true);
+    void refreshTrustStatus(projectId);
+    return "";
+  }
+
+  /** The person has trusted the project, or taken that back. @param {string} projectId @param {boolean} yes */
+  function trustGiven(projectId, yes) {
+    const st = peekProjectState(projectId);
+    if (!st) return;
+    st.trustGiven = yes;
+    if (projectId === currentProjectId) toRenderer({ type: "trusted", yes });
+    if (!yes) return;
+    for (const [sessionId, halt] of [...st.halts]) {
+      const offer = halt.offer;
+      // A busy one is the press that gave it, and goes on by itself.
+      if (offer?.act === "trust" && !offer.trusted && !offer.busy) noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, trusted: true } });
+    }
+  }
+
   /** Trust the project, and go on where it was refused. */
   async function haltTrust() {
     const at = haltHere();
@@ -242,16 +280,10 @@
     const { projectId, sessionId, halt } = at;
     const { offer } = halt;
     noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, busy: true } });
-    let refused = "";
-    try {
-      await liveConn(projectId).send("workspace.trust", {});
-    } catch (err) {
-      refused = reasonOf(err);
-    }
+    const refused = await giveTrust(projectId);
     if (!peekProjectState(projectId)?.halts.get(sessionId)?.offer?.busy) return;
     noteHalt(projectId, sessionId, { ...halt, refused, offer: { ...offer, trusted: !refused } });
     if (refused) return;
-    void refreshTrustStatus(projectId);
     // In another chat by now: the button there says to send it.
     if (sessionOnScreen(projectId, sessionId)) haltAgain();
   }

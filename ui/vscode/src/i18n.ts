@@ -21,6 +21,7 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
   en: {
     "trust.ignored":
       "Orchestra: this workspace is not trusted, so its settings that act on this machine are not in effect — {ignored}. Trust it if the project is yours.",
+    "trust.turns_on": "The trust turns on these settings of the project: {names}",
     "trust.action": "Trust workspace",
     "trust.granted": "Orchestra: workspace trusted — its settings are in effect.",
     "trust.revoked": "Orchestra: trust revoked — the workspace's machine-level settings are no longer in effect.",
@@ -92,6 +93,7 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
   ru: {
     "trust.ignored":
       "Orchestra: рабочая область не доверена, её настройки, влияющие на машину, не применяются — {ignored}. Доверьте её, если проект ваш.",
+    "trust.turns_on": "С доверием заработают эти настройки проекта: {names}",
     "trust.action": "Доверить рабочей области",
     "trust.granted": "Orchestra: рабочая область доверена — её настройки применены.",
     "trust.revoked": "Orchestra: доверие снято — настройки рабочей области, влияющие на машину, больше не применяются.",

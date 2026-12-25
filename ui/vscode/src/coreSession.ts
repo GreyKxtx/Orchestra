@@ -20,7 +20,7 @@ import type {
   WorkflowStagePayload,
 } from "./protocol/events";
 import { saysCancelled } from "./shared/coreEvents";
-import { coreSettings } from "./shared/coreSettings";
+import { coreSettings, heldSettings } from "./shared/coreSettings";
 import type { RawUIMessage } from "./shared/savedChat";
 // The protocol versions this extension speaks, newest and oldest, from the
 // contract generated out of protocol/wire. initialize picks the newest both
@@ -158,6 +158,8 @@ export interface CoreSessionEvents {
   questionAsk: (questions: QuestionItemPayload[], ask: AskRef) => void;
   /** These have been answered for the person: a stop, a turn that ended, a core that is gone. */
   asksDropped: (ids: Array<number | string>) => void;
+  /** The person has trusted the workspace, or taken that back. */
+  trusted: (yes: boolean) => void;
 }
 
 /**
@@ -371,11 +373,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing after ensure");
     }
-    return (await this.client.request(
+    const st = (await this.client.request(
       "workspace.trust",
       revoke ? { revoke: true } : {},
       30_000
     )) as WorkspaceTrustState;
+    this.emit("trusted", !revoke);
+    return st;
   }
 
   /**
@@ -395,8 +399,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       } catch {
         return;
       }
-      const ignored = Array.isArray(st.ignored) ? st.ignored : [];
-      if (!st.enforced || st.trusted || ignored.length === 0) {
+      const ignored = heldSettings(st);
+      if (ignored.length === 0) {
         return;
       }
       this.output.appendLine(`[orchestra] workspace not trusted; ignored: ${ignored.join(", ")}`);
@@ -409,6 +413,10 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
         return;
       }
       try {
+        // The note stays on screen, and the trust may have been given elsewhere since.
+        if ((await this.workspaceTrustStatus()).trusted) {
+          return;
+        }
         const res = await this.trustWorkspace(false);
         const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
         void vscode.window.showInformationMessage(t("trust.granted") + warnings);

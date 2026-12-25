@@ -360,6 +360,9 @@
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
   }
 
+  /** The person has trusted the project since this page is open. */
+  let projectTrusted = false;
+
   /**
    * Another provider answers than the one that was asked: its server is silent,
    * or one that only a project nobody has trusted names was not asked.
@@ -369,7 +372,7 @@
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
     // In a chat that is read again it is what happened, not something to do.
-    if (!el || feedRestoring) return;
+    if (!el || feedRestoring || projectTrusted) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";

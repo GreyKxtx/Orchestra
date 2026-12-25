@@ -9,7 +9,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
-   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, trustGiven?: boolean, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
    *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
@@ -89,9 +89,7 @@
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
-    state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
-      ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
-      : [];
+    state.ignoredSettings = heldSettings(st);
     state.trusted = st.trusted === true || st.enforced === false;
     chatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
@@ -210,6 +208,7 @@
    */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
+    toRenderer({ type: "trusted", yes: st.trustGiven === true });
     const now = chatModel.of(projectId, st.sessionId);
     if (!now) {
       const unread = chatModel.unread(projectId, st.sessionId);
@@ -221,6 +220,7 @@
       return;
     }
     const own = now.own && !now.same;
+    const named = chatModel.windowOf(projectId, st.sessionId);
     toRenderer({
       type: "header",
       sessionId: st.sessionId,
@@ -231,8 +231,8 @@
     toRenderer({
       type: "contextInfo",
       info: {
-        contextLimit: own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit,
-        limitKnown: !chatModel.answersElse(projectId, st.sessionId) && (own ? now.window > 0 : st.llm.limitKnown),
+        contextLimit: named || (own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit),
+        limitKnown: named !== undefined ? named > 0 : own ? now.window > 0 : st.llm.limitKnown,
         maxResponseTokens: st.llm?.maxResponseTokens || 4096,
         model: now.model,
       },

@@ -92,7 +92,8 @@ function parseStepUsage(data) {
       tokens: finiteOrNone(b.tokens) ?? 0,
     }))
     .filter((/** @type {any} */ b) => b.tokens > 0);
-  // The window of the model that answered: the gauge's ceiling.
+  // The window of the model that answered, the gauge's ceiling; 0 when the
+  // core cannot name it.
   const window = finiteOrNone(d.context_tokens);
   return {
     prompt_tokens: finiteOrNone(d.prompt_tokens),
@@ -101,7 +102,7 @@ function parseStepUsage(data) {
     cost_usd: finiteOrNone(d.cost_usd),
     source: stringOrNone(d.source),
     breakdown: breakdown.length > 0 ? breakdown : undefined,
-    context_tokens: window && window > 0 ? window : undefined,
+    context_tokens: window && window > 0 ? window : 0,
   };
 }
 
