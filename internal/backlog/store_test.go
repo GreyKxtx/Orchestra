@@ -786,6 +786,43 @@ func TestStore_Move(t *testing.T) {
 			t.Errorf("%d tasks once the setting can be read", got)
 		}
 	})
+	t.Run("an error, and the setting is saved all the same", func(t *testing.T) {
+		root, dir, s, files := setup(t)
+		cause := errors.New("late")
+		n, err := s.Move("tasks", func() error { return errors.Join(dir.set("tasks")(), cause) })
+		if n != 3 || !errors.Is(err, ErrLeftBehind) || !errors.Is(err, cause) {
+			t.Errorf("Move = %d, %v, want ErrLeftBehind and the cause", n, err)
+		}
+		holds(t, root, "tasks", files)
+		holds(t, root, LocalDir, files)
+		if got := len(list(t, s).Tasks); got != 3 {
+			t.Errorf("%d tasks where the setting says", got)
+		}
+	})
+	t.Run("an error, and the setting cannot be read", func(t *testing.T) {
+		root, dir, _, files := setup(t)
+		busy, cause := false, errors.New("no")
+		s := Open(Options{Root: root, Memory: memoryOf(root), Dir: func() (string, error) {
+			if busy {
+				return "", errors.New("busy")
+			}
+			return dir.now()
+		}})
+		n, err := s.Move("tasks", func() error { busy = true; return cause })
+		if n != 0 || errors.Is(err, ErrLeftBehind) || !errors.Is(err, cause) {
+			t.Errorf("Move = %d, %v, want the cause alone", n, err)
+		}
+		holds(t, root, "tasks", files)
+		holds(t, root, LocalDir, files)
+	})
+	t.Run("an error with nothing to move", func(t *testing.T) {
+		_, dir, s, _ := setup(t)
+		cause := errors.New("no")
+		n, err := s.Move(LocalDir, func() error { return errors.Join(dir.set(LocalDir)(), cause) })
+		if n != 0 || errors.Is(err, ErrLeftBehind) || !errors.Is(err, cause) {
+			t.Errorf("Move = %d, %v", n, err)
+		}
+	})
 	t.Run("to nowhere", func(t *testing.T) {
 		root, dir, s, files := setup(t)
 		if _, err := s.Move("../x", dir.set("../x")); !errors.Is(err, ErrBadDir) {
@@ -1178,6 +1215,63 @@ func TestStore_KeepsTheMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	mode("tasks/ORC-1.md")
+}
+
+// A stop while a file is written leaves what it was written into.
+func TestStore_LeftoversGo(t *testing.T) {
+	root := project(t, "Orchestra")
+	dir := &setting{dir: "tasks"}
+	s := open(root, dir)
+	add(t, s, "one")
+	ours := []string{"ORC-1.md.tmp-123", "ORC-7.md.tmp-1", "ORC-7.md.tmp-1.tmp-456"}
+	theirs := []string{"orc-1.md.tmp-1", "ORC-1.md.tmp-", "ORC-1.md.tmp-x", "ORC-1.md.tmp", "notes.md.tmp-1", "ORC-1.md.tmp-1.bak", "ORC-1.md.tmp-1.tmp-2.tmp-3"}
+	leave := func(folder string, names []string) {
+		for _, n := range names {
+			put(t, root, folder+"/"+n, "x")
+		}
+	}
+	gone := func(when, folder string, want bool) {
+		t.Helper()
+		for _, n := range ours {
+			if missing(root, folder+"/"+n) != want {
+				t.Errorf("%s: %s/%s gone is %v", when, folder, n, !want)
+			}
+		}
+	}
+	leave("tasks", ours)
+	if l := list(t, s); l.Foreign != 0 || len(l.Tasks) != 1 || len(l.Problems) != 0 {
+		t.Errorf("List = %+v", l)
+	}
+	gone("reading", "tasks", false)
+	if got := SuggestDir(root); got != "tasks" {
+		t.Errorf("SuggestDir passes over the folder: %q", got)
+	}
+	if _, err := s.Update("ORC-1", "", Edit{Title: ptr("x")}); err != nil {
+		t.Fatal(err)
+	}
+	gone("an edit", "tasks", true)
+
+	leave("tasks", ours)
+	leave("docs/tasks", ours)
+	if _, err := s.Move("docs/tasks", dir.set("docs/tasks")); err != nil {
+		t.Fatal(err)
+	}
+	gone("a move, in the new folder", "docs/tasks", true)
+	if !missing(root, "tasks") {
+		t.Error("the old folder stays because of what was left in it")
+	}
+
+	leave("docs/tasks", theirs)
+	put(t, root, "docs/tasks/ORC-9.md.tmp-1/x", "a folder of that name")
+	add(t, s, "two")
+	for _, n := range append(theirs, "ORC-9.md.tmp-1/x") {
+		if missing(root, "docs/tasks/"+n) {
+			t.Errorf("%s was not ours to remove", n)
+		}
+	}
+	if l := list(t, s); l.Foreign != len(theirs)+1 {
+		t.Errorf("%d foreign, want %d", l.Foreign, len(theirs)+1)
+	}
 }
 
 func TestStore_NoNumbersLeft(t *testing.T) {

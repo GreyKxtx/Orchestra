@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -427,6 +428,9 @@ func (s *Store) scan(ctx context.Context, dir string) (folder, error) {
 		return folder{}, err
 	}
 	for i, e := range entries {
+		if isLeftover(e) {
+			continue
+		}
 		f.names = append(f.names, e.Name())
 		t, err := files[i], errs[i]
 		switch {
@@ -596,6 +600,26 @@ func modeOf(path string) fs.FileMode {
 		return st.Mode().Perm()
 	}
 	return newMode
+}
+
+// leftoverRe is what a file is written into before it gets its name: by create
+// and by fsutil.AtomicWriteFile, or by the second for the first.
+var leftoverRe = regexp.MustCompile(`^(.+\.md)(?:\.tmp-[0-9]+){1,2}$`)
+
+func isLeftover(e fs.DirEntry) bool {
+	m := leftoverRe.FindStringSubmatch(e.Name())
+	return m != nil && e.Type().IsRegular() && idOfFile(m[1])+".md" == m[1]
+}
+
+// sweep removes what a write that was cut short has left in the folder. The
+// caller holds the lock, so nobody is writing now.
+func (s *Store) sweep(dir string) {
+	entries, _ := os.ReadDir(dir) // a folder that cannot be read is the caller's to report
+	for _, e := range entries {
+		if isLeftover(e) {
+			_ = os.Remove(filepath.Join(dir, e.Name())) // in use for a moment, it goes next time
+		}
+	}
 }
 
 // linkFile is a variable so that a test can be a disk without hard links.
