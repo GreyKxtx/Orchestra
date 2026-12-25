@@ -32,7 +32,8 @@
   /** Whether a chat waits for the person. @param {string} projectId @param {string} sessionId */
   function sessionAsks(projectId, sessionId) {
     const st = peekProjectState(projectId);
-    return Boolean(st && st.asks.some((a) => a.sessionId === sessionId));
+    // One that names no chat is put to the chat on screen, so it is that chat's.
+    return Boolean(st && st.asks.some((a) => (a.sessionId || st.sessionId) === sessionId));
   }
 
   /**

@@ -862,6 +862,9 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    // The results are drawn in the menu, which may be folded or off screen.
+    showRail(true);
+    showSearchField(true);
     await showSessionSearch(q);
   }
 

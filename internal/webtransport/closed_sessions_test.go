@@ -96,11 +96,12 @@ func TestClosedProjectSessions(t *testing.T) {
 		}
 	}
 
-	// An open project has a core, which knows more than the files say.
+	// An open project has a core, which knows more than the files say: it
+	// answers here too, so the page needs no socket to list the chats.
 	if status, body := doJSON(t, http.MethodPost, base+"/api/projects", map[string]any{"path": root}); status != http.StatusCreated {
 		t.Fatalf("open: %d %v", status, body)
 	}
-	if status, body := doJSON(t, http.MethodGet, at(idOf(root)), nil); status != http.StatusConflict || body["error"] != "project_open" {
+	if status, body := doJSON(t, http.MethodGet, at(idOf(root)), nil); status != http.StatusOK || body["partial"] != false {
 		t.Errorf("open project: %d %v", status, body)
 	}
 }

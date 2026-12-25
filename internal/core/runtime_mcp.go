@@ -149,6 +149,7 @@ func persistDefaultTrue(persist *bool) bool {
 // and saved with them. A running turn is calling these servers, so the change
 // is refused while there is one.
 func (c *Core) changeMCP(ctx context.Context, persist *bool, edit func(cfg *config.ProjectConfig) error) (persisted bool, warnings []string, err error) {
+	defer c.working()()
 	release, err := c.exclusively(ctx, "change the MCP servers")
 	if err != nil {
 		return false, nil, err

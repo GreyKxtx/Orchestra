@@ -221,7 +221,7 @@ test("settings opened while the workspace is still coming up fill in once it is 
   // The gear is reachable now, before the core has said a word. The markup
   // ships the dialog with the hidden attribute; the stub has to be told.
   b.elementById("rail-settings-modal").hidden = true;
-  b.elementById("rail-settings-btn").click();
+  dispatch(b, { type: "openSettings" });
   const posted = attachSettingsFrame(b);
   b.postFromFrame("settings-frame", { type: "ready" });
   await tick();

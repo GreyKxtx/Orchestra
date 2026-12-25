@@ -21,118 +21,508 @@
     }
   }
 
-  const railMenu = (() => {
-    const el = document.createElement("div");
-    el.className = "project-menu";
-    el.hidden = true;
-    if (document.body && document.body.appendChild) {
-      document.body.appendChild(el);
-    }
-    return el;
-  })();
+  // ---- menus -----------------------------------------------------------------
 
-  /** @param {string} projectId @param {number} x @param {number} y */
-  function openRailMenu(projectId, x, y) {
-    railMenu.innerHTML = "";
-    const entry = known.find((p) => p.id === projectId);
-    if (entry && entry.state !== "closed") {
-      const close = document.createElement("button");
-      close.type = "button";
-      close.textContent = i18n("rail.close_project");
-      close.addEventListener("click", () => {
-        railMenu.hidden = true;
-        void closeProject(projectId);
+  /**
+   * A menu at `anchor`, through the kit (04-ui-kit.js), worked with the arrows.
+   * An item runs after the menu has closed and given the focus back, so what it
+   * focuses keeps it.
+   * @param {any} anchor
+   * @param {Array<{label?: string, hint?: string, icon?: string, run?: () => void, danger?: boolean, checked?: boolean, cap?: string, sep?: boolean}>} items
+   */
+  function openMenu(anchor, items) {
+    const menu = UI.el("div", "mn-menu");
+    menu.setAttribute("role", "menu");
+    const buttons = [];
+    let popup = null;
+    for (const item of items) {
+      if (item.sep) {
+        menu.append(UI.el("hr", "mn-menu-line"));
+        continue;
+      }
+      if (item.cap) {
+        menu.append(UI.el("div", "mn-menu-cap", item.cap));
+        continue;
+      }
+      const b = UI.el("button", item.danger ? "mn-item mn-item-danger" : "mn-item");
+      b.type = "button";
+      const checked = item.checked !== undefined;
+      b.setAttribute("role", checked ? "menuitemradio" : "menuitem");
+      if (checked) b.setAttribute("aria-checked", String(item.checked));
+      const icon = UI.el("span", "mn-item-icon");
+      if (item.icon) icon.innerHTML = orchIconMarkup(item.icon, { size: "sm" });
+      else if (item.checked) icon.innerHTML = orchIconMarkup("check", { size: "sm" });
+      const text = UI.el("span", "mn-item-text", item.label);
+      if (item.hint) text.append(UI.el("small", "", item.hint));
+      b.append(icon, text);
+      b.addEventListener("click", () => {
+        popup?.close();
+        item.run?.();
       });
-      railMenu.appendChild(close);
+      buttons.push(b);
+      menu.append(b);
     }
-    const forget = document.createElement("button");
-    forget.type = "button";
-    forget.textContent = i18n("rail.forget_project");
-    forget.addEventListener("click", () => {
-      railMenu.hidden = true;
-      void forgetProject(projectId);
+    menu.addEventListener("keydown", (ev) => {
+      const at = buttons.indexOf(document.activeElement);
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: buttons.length - 1 }[ev.key];
+      if (to === undefined) {
+        // Tab would walk out of a menu that stays open.
+        if (ev.key === "Tab") popup?.close();
+        return;
+      }
+      ev.preventDefault();
+      buttons[(to + buttons.length) % buttons.length]?.focus();
     });
-    railMenu.appendChild(forget);
-    // clientX/clientY are viewport pixels, but chat.css zooms :root on very
-    // wide displays and this menu is positioned inside that zoom — so the
-    // same number means a different place. Divide it back out.
-    const z = rootZoom();
-    railMenu.style.left = x / z + "px";
-    railMenu.style.top = y / z + "px";
-    railMenu.hidden = false;
+    popup = UI.popup(anchor, menu);
+    (buttons.find((b) => b.getAttribute("aria-checked") === "true") || buttons[0])?.focus();
   }
 
-  // The whole <nav>: the tiles live on the strip and the chats in the pane,
-  // and one handler covers both.
+  /** @param {string} projectId @param {any} anchor */
+  function openProjectMenu(projectId, anchor) {
+    const entry = known.find((p) => p.id === projectId);
+    if (!entry) return;
+    const items = [];
+    if (!entry.missing) {
+      items.push({ label: i18n("chrome.new_chat"), icon: "plus", run: () => startChatIn(projectId) });
+      if (projectId !== currentProjectId) {
+        items.push({ label: i18n("menu.open_project"), icon: "folder", run: () => void switchProject(projectId) });
+      }
+    }
+    if (entry.state !== "closed") {
+      items.push({ label: i18n("rail.close_project"), icon: "close", run: () => void closeProject(projectId) });
+    }
+    items.push({
+      label: i18n("rail.forget_project"),
+      hint: i18n("menu.forget_hint"),
+      icon: "trash",
+      run: () => void forgetProject(projectId),
+    });
+    openMenu(anchor, items);
+  }
+
+  /** @param {string} projectId @param {string} sessionId @param {any} anchor */
+  function openChatMenu(projectId, sessionId, anchor) {
+    const chat = menuChats(projectId).find((c) => c.id === sessionId);
+    // A chat with no message yet is not written down: there is nothing to mark.
+    if (!chat || !chat.listed) return;
+    openMenu(anchor, [
+      { label: i18n("menu.rename"), icon: "write", run: () => startRename(projectId, sessionId) },
+      {
+        label: i18n(chat.pinned ? "menu.unpin" : "menu.pin"),
+        icon: "pin",
+        run: () => void setChatMeta(projectId, sessionId, { pinned: !chat.pinned }),
+      },
+      {
+        label: i18n(chat.archived ? "menu.unarchive" : "menu.archive"),
+        icon: "archive",
+        run: () =>
+          void (chat.archived
+            ? setChatMeta(projectId, sessionId, { archived: false })
+            : archiveChat(projectId, sessionId)),
+      },
+      { label: i18n("menu.copy_link"), icon: "copy", run: () => void copyChatLink(projectId, sessionId) },
+      { sep: true },
+      { label: i18n("menu.delete"), icon: "trash", danger: true, run: () => void deleteSession(projectId, sessionId) },
+    ]);
+  }
+
+  /** @param {string} projectId @param {string} sessionId */
+  async function copyChatLink(projectId, sessionId) {
+    try {
+      await navigator.clipboard.writeText(chatLink(projectId, sessionId));
+      UI.toast(i18n("menu.link_copied"));
+    } catch (e) {
+      UI.toast(i18n("menu.link_not_copied"));
+    }
+  }
+
+  function openViewMenu(anchor) {
+    const set = (key, value) => () => {
+      prefs.set(key, value);
+      renderProjects();
+    };
+    openMenu(anchor, [
+      { cap: i18n("menu.show") },
+      { label: i18n("menu.by_projects"), checked: !menuFlat(), run: set("menuGroup", "projects") },
+      { label: i18n("menu.one_list"), checked: menuFlat(), run: set("menuGroup", "flat") },
+      { cap: i18n("menu.order") },
+      { label: i18n("menu.newest"), checked: !menuByName(), run: set("menuSort", "new") },
+      { label: i18n("menu.by_name"), checked: menuByName(), run: set("menuSort", "name") },
+      { sep: true },
+      {
+        label: i18n("menu.fold_all"),
+        icon: "chevron-up",
+        run: () => {
+          prefs.set("menuOpen", JSON.stringify(Object.fromEntries(known.map((p) => [p.id, false]))));
+          showingAll.clear();
+          renderProjects();
+        },
+      },
+    ]);
+  }
+
+  // ---- recent chats ----------------------------------------------------------
+
+  /** The open list of recent chats. @type {{rows: any[], close: () => void, held: boolean} | null} */
+  let recentList = null;
+
+  /**
+   * The chats last on screen, then the latest of the rest.
+   * @param {any} anchor
+   * @param {boolean} held opened by Ctrl+Tab: letting Ctrl go picks
+   */
+  function openRecent(anchor, held) {
+    const chats = known.flatMap((p) => menuChats(p.id)).filter((c) => !c.archived);
+    const rank = (c) => {
+      const at = recentChats.indexOf(c.key);
+      return at < 0 ? recentChats.length : at;
+    };
+    chats.sort((a, b) => rank(a) - rank(b) || (b.at || 0) - (a.at || 0));
+    const shown = chats.slice(0, 9);
+    const box = UI.el("div", "mn-menu mn-recent");
+    box.setAttribute("role", "menu");
+    box.setAttribute("aria-label", i18n("menu.recent"));
+    box.append(UI.el("div", "mn-menu-cap", i18n("menu.recent")));
+    const rows = shown.map((chat) => {
+      const b = UI.el("button", "mn-item");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      const text = UI.el("span", "mn-item-text", chat.title);
+      text.append(UI.el("small", "", known.find((p) => p.id === chat.projectId)?.name || ""));
+      b.append(text);
+      b.title = chat.title;
+      b.addEventListener("click", () => {
+        popup.close();
+        void openChatRow(chat.projectId, chat.id);
+      });
+      box.append(b);
+      return b;
+    });
+    if (!rows.length) box.append(UI.el("div", "mn-menu-cap", i18n("rail.no_sessions")));
+    box.addEventListener("keydown", (ev) => {
+      const step = ev.key === "ArrowDown" ? 1 : ev.key === "ArrowUp" ? -1 : 0;
+      if (!step) return;
+      ev.preventDefault();
+      moveRecent(step);
+    });
+    // A popup with no place for it closes before this returns.
+    let gone = false;
+    const popup = UI.popup(anchor, box, {
+      onClose: () => {
+        gone = true;
+        recentList = null;
+      },
+    });
+    if (gone) return false;
+    recentList = { rows, close: popup.close, held };
+    // Ctrl+Tab once goes to the chat before this one.
+    rows[held && rows.length > 1 ? 1 : 0]?.focus();
+    return true;
+  }
+
+  function moveRecent(step) {
+    const rows = recentList?.rows;
+    if (!rows?.length) return;
+    const at = rows.indexOf(document.activeElement);
+    rows[(at + step + rows.length) % rows.length].focus();
+  }
+
+  if (document.addEventListener) {
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Tab" || !ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (!currentProjectId) return;
+      if (recentList) {
+        ev.preventDefault();
+        return moveRecent(ev.shiftKey ? -1 : 1);
+      }
+      // A menu that is over the chat is raised; one the person folded stays so.
+      if (railAlone()) showRail(true);
+      // The search field does not scroll away and has room under it; a folded
+      // menu has only its mark.
+      const field = document.getElementById("mn-search");
+      const row = field?.hidden ? "mn-seek" : "mn-search";
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : row);
+      if (anchor && openRecent(anchor, true)) ev.preventDefault();
+    });
+    document.addEventListener("keyup", (ev) => {
+      if (ev.key !== "Control" || !recentList?.held) return;
+      const picked = document.activeElement;
+      if (recentList.rows.includes(picked)) picked.click();
+    });
+  }
+
+  // ---- renaming in place -----------------------------------------------------
+
+  /**
+   * @param {string} projectId @param {string} sessionId
+   * @param {"row"|"head"=} where the menu's row, or the name over the chat
+   */
+  function startRename(projectId, sessionId, where = "row") {
+    const chat = menuChats(projectId).find((c) => c.id === sessionId);
+    if (!chat || !chat.listed) return;
+    renaming = { key: chat.key, projectId, sessionId, title: chat.title, where };
+    renderProjects();
+    const host = where === "head" ? chromeTitleEl : document.getElementById("project-rail-list");
+    const input = host?.querySelector(".mn-rename");
+    input?.focus();
+    input?.select?.();
+  }
+
+  /** The name field of a row. Its text is the person's until it is left. */
+  function renameField() {
+    const input = UI.el("input", "mn-rename");
+    input.type = "text";
+    input.value = renaming.title;
+    input.setAttribute("aria-label", i18n("menu.rename_label"));
+    input.addEventListener("keydown", (ev) => {
+      if (ev.isComposing) return;
+      ev.stopPropagation();
+      if (ev.key === "Enter" || ev.key === "Escape") {
+        ev.preventDefault();
+        endRename(input, ev.key === "Enter", true);
+      }
+    });
+    input.addEventListener("click", (ev) => ev.stopPropagation());
+    // A repaint may take the row away and put it back in one go: only a field
+    // that is still without the focus afterwards was left.
+    input.addEventListener("blur", () =>
+      queueMicrotask(() => {
+        if (document.activeElement !== input) endRename(input, true, false);
+      })
+    );
+    return input;
+  }
+
+  /** @param {any} input @param {boolean} save @param {boolean} refocus */
+  function endRename(input, save, refocus) {
+    const was = renaming;
+    if (!was || !input.isConnected) return;
+    renaming = null;
+    const title = String(input.value || "").trim();
+    const row = input.parentNode;
+    renderProjects();
+    if (refocus) row?.focus?.();
+    if (save && title && title !== was.title) {
+      void setChatMeta(was.projectId, was.sessionId, { title }).then((done) => {
+        // The header of the chat on screen carries its name.
+        if (done && was.projectId === currentProjectId) postSessionHeader(was.projectId);
+      });
+    }
+  }
+
+  // ---- clicks and keys --------------------------------------------------------
+
+  /** @param {string} projectId */
+  function startChatIn(projectId) {
+    void newSessionIn(projectId);
+    if (railAlone()) panel.showChat();
+  }
+
+  /** @param {string} projectId @param {string} sessionId */
+  async function openChatRow(projectId, sessionId) {
+    if (railAlone()) panel.showChat();
+    await openSessionRow(projectId, sessionId);
+  }
+
+  /** What a click or Enter on a row does. @param {any} row */
+  function activateRow(row) {
+    const projectId = row.dataset.projectId || "";
+    if (row.dataset.sessionId) {
+      void openChatRow(projectId, row.dataset.sessionId);
+    } else {
+      unfoldProject(projectId, row.getAttribute("aria-expanded") !== "true");
+    }
+  }
+
+  /** The buttons of the tree that are not rows. */
+  const TREE_ACTIONS = {
+    "add-project": () => void addProject(),
+    view: (b) => openViewMenu(b),
+    recent: (b) => openRecent(b, false),
+    "new-chat": (b) => startChatIn(b.dataset.projectId || ""),
+    waiting: () => {
+      onlyWaiting = !onlyWaiting;
+      renderProjects();
+    },
+    "show-all": (b) => {
+      const list = document.getElementById("project-rail-list");
+      const had = new Set(treeItems(list).map((n) => n.dataset.key));
+      showingAll.add(b.dataset.projectId);
+      renderProjects();
+      // The focus goes to the first of the chats that were asked for.
+      treeItems(list)
+        .find((n) => n.dataset.sessionId && n.dataset.projectId === b.dataset.projectId && !had.has(n.dataset.key))
+        ?.focus();
+    },
+    retry: (b) => void loadList(b.dataset.projectId),
+    rest: (b) => void loadRest(b.dataset.projectId),
+  };
+
+  /** A closed project's core reads all of its chats, without a time limit. */
+  async function loadRest(projectId) {
+    listStates.set(projectId, { closed: false, busy: true });
+    renderProjects();
+    try {
+      await openCore(projectId);
+    } catch (err) {
+      noteListError(projectId, err);
+      return;
+    }
+    await loadList(projectId);
+  }
+
+  /** @param {any} row @param {any} [anchor] */
+  function openRowMenu(row, anchor) {
+    const projectId = row.dataset.projectId || "";
+    if (row.dataset.sessionId) openChatMenu(projectId, row.dataset.sessionId, anchor || row);
+    else openProjectMenu(projectId, anchor || row);
+  }
+
+  const treeEl = document.getElementById("project-rail-list");
+  if (treeEl && treeEl.addEventListener) {
+    treeEl.addEventListener("click", (ev) => {
+      const act = ev.target?.closest?.("[data-mn-act]");
+      if (act) {
+        TREE_ACTIONS[act.dataset.mnAct]?.(act);
+        return;
+      }
+      const row = ev.target?.closest?.('[role="treeitem"]');
+      if (!row) return;
+      const more = ev.target.closest(".mn-more");
+      if (more) openRowMenu(row, more);
+      // The trust and the quality buttons of the open project are their own.
+      else if (!ev.target.closest("button, input")) activateRow(row);
+    });
+    treeEl.addEventListener("contextmenu", (ev) => {
+      const row = ev.target?.closest?.('[role="treeitem"]');
+      if (!row || ev.target.closest("input")) return;
+      ev.preventDefault?.();
+      openRowMenu(row);
+    });
+    treeEl.addEventListener("keydown", (ev) => {
+      const row = ev.target?.closest?.('[role="treeitem"]');
+      if (!row || ev.target !== row || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const items = Array.from(treeEl.querySelectorAll('[role="treeitem"]'));
+      const at = items.indexOf(row);
+      const go = (node) => {
+        if (!node) return;
+        for (const n of items) n.tabIndex = n === node ? 0 : -1;
+        node.focus();
+        node.scrollIntoView?.({ block: "nearest" });
+      };
+      const project = !row.dataset.sessionId;
+      const expanded = row.getAttribute("aria-expanded") === "true";
+      const keys = {
+        ArrowDown: () => go(items[at + 1]),
+        ArrowUp: () => go(items[at - 1]),
+        Home: () => go(items[0]),
+        End: () => go(items[items.length - 1]),
+        ArrowRight: () => {
+          if (!project) return;
+          if (!expanded) unfoldProject(row.dataset.projectId, true);
+          else go(items[at + 1]?.getAttribute("aria-level") === "2" ? items[at + 1] : null);
+        },
+        ArrowLeft: () => {
+          if (project) {
+            if (expanded) unfoldProject(row.dataset.projectId, false);
+          } else if (row.getAttribute("aria-level") === "2") {
+            go(items.slice(0, at).reverse().find((n) => !n.dataset.sessionId));
+          }
+        },
+        Enter: () => activateRow(row),
+        " ": () => activateRow(row),
+        F2: () => !project && startRename(row.dataset.projectId, row.dataset.sessionId),
+        ContextMenu: () => openRowMenu(row),
+      };
+      const run = ev.key === "F10" && ev.shiftKey ? keys.ContextMenu : keys[ev.key];
+      if (!run) return;
+      ev.preventDefault();
+      run();
+    });
+  }
+
+  const undoEl = document.getElementById("mn-undo");
+  undoEl?.addEventListener?.("click", (ev) => {
+    const b = ev.target?.closest?.(".mn-undo-act");
+    if (b) undoDelete(b.dataset.key);
+  });
+
+  const searchEl = document.getElementById("mn-search");
+  const seekEl = document.getElementById("mn-seek");
+
+  /** Search is a row of the menu until it is used, then the field. @param {boolean} on */
+  function showSearchField(on) {
+    if (!searchEl || !seekEl) return;
+    searchEl.hidden = !on;
+    seekEl.hidden = on;
+  }
+
+  seekEl?.addEventListener?.("click", () => {
+    showSearchField(true);
+    searchEl.focus();
+  });
+  searchEl?.addEventListener?.("blur", () => {
+    if (!searchEl.value.trim()) showSearchField(false);
+  });
+  if (searchEl && searchEl.addEventListener) {
+    let debounce = 0;
+    const clear = () => {
+      clearTimeout(debounce);
+      searchEl.value = "";
+      void showSessionSearch("");
+    };
+    searchEl.addEventListener("input", () => {
+      clearTimeout(debounce);
+      const text = String(searchEl.value || "");
+      const link = parseChatLink(text);
+      if (link) {
+        clear();
+        void openChatLink(link.projectId, link.sessionId);
+        return;
+      }
+      // Each search reads every saved chat, so let the typing settle first.
+      debounce = setTimeout(() => void showSessionSearch(text), 200);
+    });
+    searchEl.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      if (searchEl.value) clear();
+      showSearchField(false);
+    });
+  }
+
+  // The folded menu: the strip of projects. (The whole <nav>, so the add button
+  // under the tiles is heard too.)
   const railEl = document.getElementById("project-rail");
   if (railEl && railEl.addEventListener) {
     railEl.addEventListener("click", (ev) => {
-      // The two add buttons: the strip's (static markup) and the pane heading's
-      // (written by renderProjects). Same attribute, same handler.
-      // First, because they sit inside a heading that is itself clickable.
-      const add = ev.target && ev.target.closest ? ev.target.closest("[data-rail-action]") : null;
-      if (add) {
-        if (add.dataset.railAction === "add-project") {
-          void addProject();
-        } else if (add.dataset.railAction === "new-session") {
-          void newSessionIn(add.dataset.projectId || "");
-          if (railAlone()) panel.showChat();
-        }
+      if (ev.target?.closest?.('[data-rail-action="add-project"]')) {
+        void addProject();
         return;
       }
-      const row = ev.target && ev.target.closest ? ev.target.closest(".rail-session") : null;
-      if (row) {
-        void openSessionRow(row.dataset.projectId || "", row.dataset.sessionId || "");
-        if (railAlone()) panel.showChat();
-        return;
-      }
-      const chip = ev.target && ev.target.closest ? ev.target.closest(".project-chip") : null;
+      const chip = ev.target?.closest?.(".project-chip");
       if (!chip) {
         return;
       }
       const projectId = chip.dataset.projectId || "";
       if (projectId === currentProjectId) {
         // Already on screen. The one useful thing the click can do is bring
-        // the chats back if the sidebar was folded to the strip.
+        // the chats back.
         showRail(true);
         return;
       }
       void switchProject(projectId);
     });
-    railEl.addEventListener("contextmenu", (ev) => {
-      const chip = ev.target && ev.target.closest ? ev.target.closest(".project-chip") : null;
-      if (!chip) {
-        return;
-      }
-      if (ev.preventDefault) ev.preventDefault();
-      openRailMenu(chip.dataset.projectId || "", ev.clientX || 0, ev.clientY || 0);
-    });
-    // "Close project" and "Remove from list" were reachable only through
-    // contextmenu, which a keyboard user cannot fire at all. Shift+F10 and the
-    // ContextMenu key are the platform's own keyboard equivalent of a
-    // right-click, so give the focused chip that path into the same menu
-    // rather than building a second one.
+    const chipMenu = (ev) => {
+      const chip = ev.target?.closest?.(".project-chip");
+      if (!chip) return;
+      ev.preventDefault?.();
+      openProjectMenu(chip.dataset.projectId || "", chip);
+    };
+    railEl.addEventListener("contextmenu", chipMenu);
     railEl.addEventListener("keydown", (ev) => {
-      const chip = ev.target && ev.target.closest ? ev.target.closest(".project-chip") : null;
-      if (!chip) {
-        return;
-      }
-      const isMenuKey = ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey);
-      if (!isMenuKey) {
-        return;
-      }
-      if (ev.preventDefault) ev.preventDefault();
-      const rect = chip.getBoundingClientRect ? chip.getBoundingClientRect() : null;
-      const x = rect ? rect.left : 0;
-      const y = rect ? rect.bottom : 0;
-      openRailMenu(chip.dataset.projectId || "", x, y);
-    });
-  }
-  if (document.addEventListener) {
-    document.addEventListener("click", (ev) => {
-      if (!railMenu.hidden && ev.target !== railMenu) {
-        railMenu.hidden = true;
-      }
+      if (ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey)) chipMenu(ev);
     });
   }
 
@@ -336,12 +726,6 @@
     }
   }
 
-  if (railSettingsBtn && railSettingsBtn.addEventListener) {
-    railSettingsBtn.addEventListener("click", () => {
-      showRailSettings(Boolean(railSettingsModal && railSettingsModal.hidden));
-    });
-  }
-
   if (railSettingsCloseBtn && railSettingsCloseBtn.addEventListener) {
     railSettingsCloseBtn.addEventListener("click", () => showRailSettings(false));
   }
@@ -371,20 +755,37 @@
   void prefs.move();
 
   /**
-   * Open one session from the sidebar. A row of another project is reachable
-   * whenever that project has been on screen before, so switch first and only
-   * then ask for the session.
+   * Open one chat from the menu, of whichever project it is. A project that has
+   * no session yet is told which one to open, so it does not start another.
    * @param {string} projectId @param {string} sessionId
    */
   async function openSessionRow(projectId, sessionId) {
     if (!projectId || !sessionId) {
       return;
     }
+    const st = projectState(projectId);
     if (projectId !== currentProjectId) {
+      if (!st.ready) st.sessionId = sessionId;
       await switchProject(projectId);
       if (projectId !== currentProjectId) {
         return;
       }
+    } else if (known.find((p) => p.id === projectId)?.state === "closed") {
+      // The project on screen was closed: switchProject would not open it.
+      st.sessionId = sessionId;
+      currentProjectId = "";
+      await switchProject(projectId);
+      return;
+    } else if (!st.ready) {
+      // Between sockets, or its first chat would not open.
+      const opening = connFor(projectId)?.starting;
+      if (!opening) {
+        st.sessionId = sessionId;
+        await connectCurrent(projectId);
+        return;
+      }
+      await opening.catch(() => {});
+      if (projectId !== currentProjectId) return;
     }
     if (projectState(projectId).sessionId === sessionId) {
       return;

@@ -1,9 +1,10 @@
-  // ---- the rail and the header's tab strip -----------------------------------
+  // ---- the menu: a tree of projects and their chats -------------------------
   //
-  // Split out of 40-projects.js, which had grown to 2035 lines carrying four
-  // jobs behind comment banners. The bundler concatenates these fragments
-  // numerically into one IIFE, so everything 40 declares is in scope here and
-  // the startup block still runs last.
+  // One flat list in #project-rail-list: captions, projects, days and chats are
+  // all its children, and a row's depth is its aria-level. So a chat that moves
+  // to "waiting" or "pinned" is the same node in another place, with its focus
+  // and its open name field. The folded menu is the strip of projects instead.
+  // What is done to a row is in 42-projects-chrome.js.
 
   // ---- the rail ----------------------------------------------------------
 
@@ -36,124 +37,17 @@
     }
   }
 
-  /* The plus, from the one icon set — see media/icons.js. It used to be
-     hand-drawn here at 13px and stroke 2.4, beside 15px/2 and 18px/2.2
-     copies elsewhere on the same screen. */
-  const PLUS_SVG = orchIconMarkup("plus", { size: "sm" });
-
-  /**
-   * The button that starts a session, on the pane's heading. (The one that
-   * adds a workspace is static markup at the foot of the strip; both reach
-   * the same delegated handler through data-rail-action.)
-   * @param {string} action "new-session" | "add-project"
-   * @param {string} label
-   * @param {string} [projectId]
-   * @returns {HTMLElement}
-   */
-  function railAddButton(action, label, projectId) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "rail-add";
-    btn.dataset.railAction = action;
-    if (projectId) {
-      btn.dataset.projectId = projectId;
-    }
-    btn.title = label;
-    btn.setAttribute("aria-label", label);
-    btn.innerHTML = PLUS_SVG;
-    return btn;
-  }
-
-  /**
-   * The button that throws a chat away. It asks twice — the first click arms
-   * it for a few seconds — because there is no undo: the core removes the
-   * snapshot and the event log from disk.
-   * @param {string} projectId @param {string} sessionId
-   */
-  function railDeleteButton(projectId, sessionId) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "rail-session-del";
-    btn.dataset.projectId = projectId;
-    btn.dataset.sessionId = sessionId;
-    btn.title = i18n("rail.delete_chat");
-    btn.setAttribute("aria-label", i18n("rail.delete_chat"));
-    btn.textContent = "×";
-    let armed = 0;
-    btn.addEventListener("click", (e) => {
-      if (e && e.stopPropagation) e.stopPropagation();
-      if (e && e.preventDefault) e.preventDefault();
-      if (!armed) {
-        armed = 1;
-        btn.classList.add("armed");
-        btn.textContent = i18n("rail.delete_confirm");
-        btn.title = i18n("rail.delete_confirm_title");
-        setTimeout(() => {
-          if (!armed) return;
-          armed = 0;
-          btn.classList.remove("armed");
-          btn.textContent = "×";
-          btn.title = i18n("rail.delete_chat");
-        }, 4000);
-        return;
-      }
-      armed = 0;
-      void deleteSession(projectId, sessionId);
-    });
-    return btn;
-  }
-
-  /**
-   * The box above a workspace's chats. It searches their text, not their
-   * titles: the core reads the saved messages, so "that thing about the
-   * circuit breaker" finds the chat even when its title says nothing.
-   * @param {string} projectId @returns {HTMLElement}
-   */
-  function railSessionSearchBox(projectId) {
-    const box = document.createElement("input");
-    box.type = "search";
-    box.className = "rail-session-search";
-    box.placeholder = i18n("rail.search_chats");
-    box.setAttribute("aria-label", i18n("rail.search_aria"));
-    if (sessionSearch.projectId === projectId) {
-      box.value = sessionSearch.query;
-    }
-    let debounce = 0;
-    box.addEventListener("input", () => {
-      const q = String(box.value || "");
-      if (debounce) {
-        clearTimeout(debounce);
-      }
-      // Each keystroke is a file walk across every saved session, so let the
-      // typing settle first.
-      debounce = setTimeout(() => {
-        void showSessionSearch(q);
-      }, 200);
-    });
-    box.addEventListener("keydown", (e) => {
-      if (e && e.key === "Escape") {
-        box.value = "";
-        void showSessionSearch("");
-      }
-    });
-    return box;
-  }
-
   // ---- repainting without throwing the rail away ---------------------------
 
   /**
    * Put `entries` under `parent`, in order, reusing the nodes already there.
    *
    * The rail repaints on every status flip, and a running turn flips status
-   * constantly, so emptying the list first — which is what it used to do —
-   * cost the user real things. The keyboard focus came off whatever chip they
-   * were on. The chat-search box emptied mid-word: its value only reaches
-   * sessionSearch after a 200 ms debounce, so a repaint inside that window
-   * threw the keystrokes away. And the delete button's "click again to
-   * confirm" lives in a closure, so an armed one silently disarmed.
+   * constantly, so emptying the list first would cost the user real things: the
+   * keyboard focus, and whatever a node's listeners closed over.
    *
    * Matching by key keeps every node that is still wanted, along with its
-   * focus, its caret, its listeners and whatever those listeners closed over.
+   * focus, its caret and its listeners.
    * Each entry renders from the node it had last time, or from nothing on the
    * first paint; a key no entry claims is removed — first, so the rows after
    * it stay where they are instead of being moved over it.
@@ -215,67 +109,6 @@
     return node;
   }
 
-  /**
-   * One chat row: the button that opens it and the one that throws it away.
-   * `snippet`, present only on a search result, is the matching line.
-   * @typedef {{id: string, label: string, age: string, tooltip: string, snippet?: string}} RailSessionInfo
-   * @param {string} projectId @param {RailSessionInfo} info @param {boolean} active @param {any} existing
-   */
-  function railSessionRow(projectId, info, active, existing) {
-    const rowEl = railNode(existing, "div", "rail-session-row");
-    // A button cannot nest in a button, so the row is a pair.
-    reconcileByKey(rowEl, [
-      { key: "open", render: (had) => railSessionButton(projectId, info, active, had) },
-      { key: "del", render: (had) => had || railDeleteButton(projectId, info.id) },
-    ]);
-    return rowEl;
-  }
-
-  /** @param {string} projectId @param {RailSessionInfo} info @param {boolean} active @param {any} existing */
-  function railSessionButton(projectId, info, active, existing) {
-    const item = railNode(existing, "button", "rail-session");
-    item.type = "button";
-    item.dataset.projectId = projectId;
-    item.dataset.sessionId = info.id;
-    item.dataset.active = active ? "true" : "false";
-    // Its ask is raised with the chat; until then this is all that says so.
-    const asks = !active && sessionAsks(projectId, info.id);
-    item.dataset.asking = asks ? "true" : "false";
-    item.title = info.tooltip;
-    const parts = [
-      {
-        key: "title",
-        render: (had) => {
-          const t = railNode(had, "span", "rail-session-title");
-          // textContent: titles are the user's own first message.
-          t.textContent = info.label;
-          return t;
-        },
-      },
-      {
-        key: "time",
-        render: (had) => {
-          const a = railNode(had, "span", "rail-session-time");
-          a.textContent = asks ? i18n("rail.asks") : info.age;
-          return a;
-        },
-      },
-    ];
-    if (info.snippet) {
-      parts.push({
-        key: "snippet",
-        render: (had) => {
-          const line = railNode(had, "span", "rail-session-snippet");
-          // textContent: a snippet is the user's or the model's own words.
-          line.textContent = info.snippet;
-          return line;
-        },
-      });
-    }
-    reconcileByKey(item, parts);
-    return item;
-  }
-
   /** The one character on a tile: the first letter or digit of the name. */
   function projectGlyph(name) {
     const m = String(name || "").trim().match(/[\p{L}\p{N}]/u);
@@ -302,6 +135,7 @@
     chip.setAttribute("aria-selected", row.active ? "true" : "false");
     // The label under the square is cut to the strip's width, so the tooltip
     // carries the whole name, the path, and whether the project is waiting.
+    chip.setAttribute("aria-haspopup", "menu");
     chip.title =
       (row.name || "?") + "\n" + (row.path || "") + (row.status === "asking" ? i18n("rail.waiting") : "");
     chip.setAttribute("aria-label", row.name + " (" + row.status + ")");
@@ -368,149 +202,607 @@
     return chip;
   }
 
-  /** The chats under one workspace — or its search results, which replace them. */
-  function railProjectSessions(row, existing) {
-    const sessions = railNode(existing, "div", "project-sessions");
-    const listed = sessionsByProject.get(row.id) || [];
-    const openSessionId = (peekProjectState(row.id) || {}).sessionId || "";
-    const entries = [];
-    if (row.active) {
-      entries.push({
-        key: "search",
-        render: (had) => {
-          if (!had) {
-            return railSessionSearchBox(row.id);
-          }
-          // Keep the box in step with the state — /search in the composer
-          // sets the query from outside — but never while the user is in it:
-          // their keystrokes only reach sessionSearch after the debounce, and
-          // writing the older value back over them is the exact data loss
-          // this reconciliation exists to stop.
-          const want = sessionSearch.projectId === row.id ? sessionSearch.query : "";
-          if (document.activeElement !== had && had.value !== want) {
-            had.value = want;
-          }
-          return had;
-        },
-      });
-    }
+  // ---- what the tree remembers ---------------------------------------------
 
-    // Searching replaces the list rather than sitting beside it: the whole
-    // point is to narrow a hundred chats to the three that mention a thing.
-    const searching = row.active && sessionSearch.projectId === row.id && sessionSearch.hits !== null;
-    if (searching) {
-      const hits = sessionSearch.hits || [];
-      if (hits.length === 0) {
-        entries.push({
-          key: "no-hits",
-          render: (had) => {
-            const empty = railNode(had, "div", "rail-sessions-empty");
-            empty.textContent = i18n("rail.no_match", { q: sessionSearch.query });
-            return empty;
-          },
-        });
-      }
-      // Drawn as ordinary chat rows, so the rail's existing click handler
-      // opens them, with the matching line underneath.
-      for (const h of hits) {
-        const id = String((h && h.session_id) || "");
-        const snippet = String((h && h.snippet) || "").trim();
-        const info = {
-          id,
-          label: String((h && h.title) || "") || id || "untitled",
-          age: sessionAge({ id, updated_at: h && h.updated_at }),
-          tooltip: snippet,
-          snippet,
-        };
-        entries.push({
-          key: "hit:" + id,
-          render: (had) => railSessionRow(row.id, info, id === openSessionId, had),
-        });
-      }
-      reconcileByKey(sessions, entries);
-      return sessions;
+  /** Projects unfolded or folded by hand, by id. @returns {Record<string, boolean>} */
+  function unfoldedProjects() {
+    try {
+      return JSON.parse(prefs.get("menuOpen", "{}")) || {};
+    } catch (e) {
+      return {};
     }
+  }
 
-    // session.list only returns sessions that have been written to disk, and
-    // a session is written by its first message — so the session the user is
-    // looking at is missing from the list until they say something. Showing
-    // it anyway is the difference between "where am I" and an empty sidebar.
-    const openIsListed = listed.some((s) => s.id === openSessionId);
-    if (row.active && openSessionId && !openIsListed) {
-      const info = {
-        id: openSessionId,
-        label: i18n("rail.new_session_label"),
-        age: i18n("rail.now"),
-        tooltip: openSessionId,
+  /** The project on screen is unfolded unless it was folded. @param {string} projectId */
+  function isUnfolded(projectId) {
+    const kept = unfoldedProjects()[projectId];
+    return kept === undefined ? projectId === currentProjectId : kept;
+  }
+
+  /** @param {string} projectId @param {boolean} on */
+  function unfoldProject(projectId, on) {
+    const kept = unfoldedProjects();
+    kept[projectId] = on;
+    prefs.set("menuOpen", JSON.stringify(kept));
+    // Unfolded again, a list that failed is asked for again, and so is one that
+    // no socket keeps fresh.
+    if (on && (listStates.get(projectId)?.error || !conns.has(projectId))) listStates.delete(projectId);
+    renderProjects();
+  }
+
+  const menuFlat = () => prefs.get("menuGroup", "projects") === "flat";
+  const menuByName = () => prefs.get("menuSort", "new") === "name";
+
+  /** How many chats a project shows before "more". */
+  const CHATS_SHOWN = 5;
+  /** Projects showing all their chats, for this page's life. */
+  const showingAll = new Set();
+
+  /** The chat whose name is being edited. @type {{key: string, projectId: string, sessionId: string, title: string, where: "row"|"head"} | null} */
+  let renaming = null;
+
+  /** Whether the tree shows only the chats that wait for the person. */
+  let onlyWaiting = false;
+
+  /**
+   * The open chat's name over the chat. Built here and carrying no id: the
+   * markup inside #app is the same as the editor's webview.
+   * @type {any}
+   */
+  let chromeTitleEl = null;
+
+  function paintChromeTitle() {
+    const inner = document.getElementById("chrome-inner");
+    if (!inner || !inner.appendChild) return;
+    if (!chromeTitleEl) {
+      chromeTitleEl = UI.el("div", "mn-head");
+      const rename = () => {
+        const sessionId = peekProjectState(currentProjectId)?.sessionId;
+        if (sessionId && !renaming) startRename(currentProjectId, sessionId, "head");
       };
-      entries.push({ key: "new", render: (had) => railSessionButton(row.id, info, true, had) });
-    }
-    if (listed.length === 0 && !(row.active && openSessionId)) {
-      entries.push({
-        key: "empty",
-        render: (had) => {
-          const empty = railNode(had, "div", "rail-sessions-empty");
-          empty.textContent = i18n("rail.no_sessions");
-          return empty;
-        },
+      chromeTitleEl.addEventListener("dblclick", rename);
+      chromeTitleEl.addEventListener("keydown", (ev) => {
+        // Not the Enter that ends the name field inside.
+        if (ev.target && ev.target !== chromeTitleEl) return;
+        if (ev.key === "F2" || ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault?.();
+          rename();
+        }
       });
+      chromeTitleEl.append(UI.el("span", "mn-head-text"));
+      const view = document.getElementById("view-switch");
+      if (view?.parentNode === inner) inner.insertBefore(chromeTitleEl, view);
+      else inner.appendChild(chromeTitleEl);
     }
-    for (const s of listed.slice(0, 100)) {
-      const info = {
-        id: s.id || "",
-        label: s.title || s.id || "untitled",
-        age: sessionAge(s),
-        tooltip: s.title || s.id || "",
-      };
-      const active = Boolean(row.active && s.id === openSessionId);
-      entries.push({
-        key: "row:" + info.id,
-        render: (had) => railSessionRow(row.id, info, active, had),
-      });
+    const [text, field] = chromeTitleEl.children;
+    const openId = peekProjectState(currentProjectId)?.sessionId || "";
+    const listed = (sessionsByProject.get(currentProjectId) || []).find((s) => s.id === openId);
+    const project = known.find((p) => p.id === currentProjectId);
+    // Another person's words: text only.
+    const name = String(listed?.title || "").trim() || project?.name || "";
+    text.textContent = name;
+    chromeTitleEl.title = name;
+    chromeTitleEl.hidden = !name;
+    const editing = renaming?.where === "head" && renaming.sessionId === openId && renaming.projectId === currentProjectId;
+    text.hidden = editing;
+    if (editing && !field) chromeTitleEl.append(renameField());
+    if (!editing && field) field.remove();
+    // A button only while there is a name to change.
+    const renames = Boolean(listed) && !editing;
+    chromeTitleEl.tabIndex = renames ? 0 : -1;
+    if (renames) {
+      chromeTitleEl.setAttribute("role", "button");
+      chromeTitleEl.setAttribute("aria-label", i18n("menu.head_rename", { name }));
+    } else {
+      chromeTitleEl.removeAttribute?.("role");
+      chromeTitleEl.removeAttribute?.("aria-label");
     }
-    reconcileByKey(sessions, entries);
-    return sessions;
+    if (renaming?.where === "head" && !editing) renaming = null;
+  }
+
+  /** Chats by when they were on screen, the latest first. @type {string[]} */
+  const recentChats = [];
+
+  // ---- the chats ------------------------------------------------------------
+
+  /**
+   * A project's chats as the menu knows them: what was listed, less what is
+   * being deleted, and the one on screen or waiting that is not written down
+   * yet (a chat is, with its first message).
+   * @param {string} projectId
+   */
+  function menuChats(projectId) {
+    const listed = sessionsByProject.get(projectId) || [];
+    const ids = new Set(listed.map((s) => s.id));
+    const chats = listed.filter((s) => s.id && !deletions.has(chatKey(projectId, s.id))).map((s) => menuChat(projectId, s, true));
+    const st = peekProjectState(projectId);
+    const unwritten = new Set();
+    if (st) {
+      if (projectId === currentProjectId && st.sessionId) unwritten.add(st.sessionId);
+      for (const ask of st.asks) if (ask.sessionId) unwritten.add(ask.sessionId);
+      if (st.turnSessionId) unwritten.add(st.turnSessionId);
+    }
+    for (const id of unwritten) {
+      if (!ids.has(id) && !deletions.has(chatKey(projectId, id))) {
+        chats.unshift(menuChat(projectId, { id, updated_at: new Date().toISOString() }, false));
+      }
+    }
+    return chats;
+  }
+
+  /** @param {string} projectId @param {any} s a session.list row @param {boolean} listed */
+  function menuChat(projectId, s, listed) {
+    return {
+      projectId,
+      id: s.id,
+      key: chatKey(projectId, s.id),
+      title: String(s.title || "").trim() || i18n("chrome.new_chat"),
+      status: chatStatus(projectId, s),
+      pinned: Boolean(s.pinned),
+      archived: Boolean(s.archived),
+      at: sessionStamp(s),
+      listed,
+    };
+  }
+
+  /** @param {any} a @param {any} b */
+  function menuOrder(a, b) {
+    if (menuByName()) return a.title.localeCompare(b.title, currentUiLang());
+    return (b.at || 0) - (a.at || 0);
+  }
+
+  /** The group of days a chat was last worked in. @param {number} at */
+  function dayLabel(at) {
+    if (!isFinite(at)) return i18n("menu.earlier");
+    const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((midnight(new Date()) - midnight(new Date(at))) / 86400000);
+    if (days <= 0) return i18n("menu.today");
+    if (days === 1) return i18n("menu.yesterday");
+    return i18n(days < 7 ? "menu.this_week" : "menu.earlier");
+  }
+
+  /** The short "when" at a row's end: the time today, the date before. @param {number} at */
+  function whenLabel(at) {
+    if (!isFinite(at)) return "";
+    const day = new Date(at);
+    return day.toDateString() === new Date().toDateString()
+      ? day.toLocaleTimeString(currentUiLang(), { hour: "2-digit", minute: "2-digit" })
+      : day.toLocaleDateString(currentUiLang(), { day: "numeric", month: "short" });
+  }
+
+  const STATUS_WORD = { waiting: "menu.st_waiting", running: "menu.st_running", interrupted: "menu.st_interrupted" };
+
+  /** The state a folded project shows. @param {any[]} chats @param {any} st */
+  function projectStatusOf(chats, st) {
+    if (chats.some((c) => c.status === "waiting") || st?.asks.length) return "waiting";
+    if (chats.some((c) => c.status === "running") || st?.status === "working") return "running";
+    return "";
+  }
+
+  // ---- the entries ------------------------------------------------------------
+
+  /** Days over the chats, unless they are sorted by name. */
+  function withDays(out, chats, scope, extra) {
+    let last = "";
+    for (const chat of chats) {
+      if (!menuByName()) {
+        const label = dayLabel(chat.at);
+        if (label !== last) {
+          last = label;
+          out.push({ key: "day:" + scope + ":" + label, kind: "day", text: label });
+        }
+      }
+      out.push({ key: "c:" + chat.key, kind: "chat", chat, ...extra });
+    }
   }
 
   /**
-   * The pane's heading: which workspace these chats belong to — the name,
-   * how many there are — and the button that starts one. The path is not
-   * repeated here; it is the tooltip on the name, as it is on the tile.
-   * @param {any} row @param {any} existing
+   * What a project's list has to say for itself: that it is being read, could
+   * not be, or is not all of it. A list that failed is never an empty one.
    */
-  function railPaneHead(row, existing) {
-    const head = railNode(existing, "div", "rail-pane-head");
-    // The open workspace prefers its live list, so starting a session bumps
-    // the count straight away instead of at the next poll.
-    const listedNow = sessionsByProject.get(row.id);
-    const count = listedNow ? listedNow.length : row.sessions;
-    const parts = [
-      {
-        key: "name",
-        render: (h) => {
-          const t = railNode(h, "span", "rail-pane-title");
-          t.textContent = i18n("studio.chats");
-          t.title = row.path || "";
-          return t;
-        },
-      },
-    ];
-    if (typeof count === "number" && count >= 0) {
-      parts.push({
-        key: "count",
-        render: (h) => {
-          const c = railNode(h, "span", "rail-pane-count");
-          c.textContent = String(count);
-          return c;
-        },
+  function listNotes(out, projectId, count, name) {
+    const state = listStates.get(projectId);
+    // Among other projects' chats a note says whose it is.
+    const say = (note) => (name ? i18n("menu.note_of", { name, note }) : note);
+    if (state?.busy && !count) {
+      out.push({ key: "load:" + projectId, kind: "note", projectId, text: say(i18n("menu.loading")) });
+    } else if (state?.error) {
+      out.push({
+        key: "error:" + projectId,
+        kind: "note",
+        projectId,
+        text: say(i18n("menu.list_failed", { reason: state.error })),
+        action: "retry",
+        label: i18n("menu.retry"),
+      });
+    } else if (state?.partial) {
+      out.push({
+        key: "partial:" + projectId,
+        kind: "note",
+        projectId,
+        text: say(i18n("menu.partial")),
+        action: "rest",
+        label: i18n("menu.load_rest"),
       });
     }
-    parts.push({
-      key: "add",
-      render: (had) => had || railAddButton("new-session", i18n("rail.new_session"), row.id),
-    });
-    reconcileByKey(head, parts);
-    return head;
+  }
+
+  /** The search's answer: chats whose name matches, then those whose text does. */
+  function searchEntries(rows) {
+    const out = [{ key: "cap:found", kind: "cap", text: i18n("menu.found") }];
+    const needle = sessionSearch.query.toLocaleLowerCase();
+    const seen = new Set();
+    const chats = [];
+    for (const row of rows) {
+      wantList(row.id);
+      for (const chat of menuChats(row.id)) {
+        chats.push(chat);
+        if (chat.title.toLocaleLowerCase().includes(needle)) {
+          seen.add(chat.key);
+          out.push({ key: "c:" + chat.key, kind: "chat", chat, project: row.name });
+        }
+      }
+    }
+    for (const hit of sessionSearch.hits || []) {
+      const id = String(hit.session_id);
+      const key = chatKey(hit.project_id, id);
+      if (seen.has(key) || deletions.has(key)) continue;
+      seen.add(key);
+      // A hit carries no marks: the list has them.
+      const listed = chats.find((c) => c.key === key);
+      const chat = listed || menuChat(hit.project_id, { id, title: hit.title, updated_at: hit.updated_at }, true);
+      const row = rows.find((r) => r.id === hit.project_id);
+      out.push({ key: "c:" + key, kind: "chat", chat, project: row?.name || "", snippet: String(hit.snippet || "").trim() });
+    }
+    const found = out.length > 1;
+    // "Nothing matches" is said only when everything has been looked at.
+    const busy = sessionSearch.hits === null || rows.some((r) => listStates.get(r.id)?.busy);
+    const short = rows.some((r) => listStates.get(r.id)?.error || listStates.get(r.id)?.partial);
+    if (busy) out.push({ key: "searching", kind: "note", text: i18n("menu.searching") });
+    else if (sessionSearch.failed) out.push({ key: "unsearched", kind: "note", text: i18n("menu.search_failed") });
+    for (const row of rows) listNotes(out, row.id, 1, row.name);
+    if (!found && !busy && !short && !sessionSearch.failed) {
+      out.push({ key: "no-hits", kind: "note", text: i18n("rail.no_match", { q: sessionSearch.query }) });
+    }
+    return out;
+  }
+
+  /** @param {any[]} rows the projects, as renderProjects has them */
+  function menuEntries(rows) {
+    if (sessionSearch.query) return searchEntries(rows);
+    const out = [];
+    const all = new Map(rows.map((r) => [r.id, menuChats(r.id)]));
+    const names = new Map(rows.map((r) => [r.id, r.name]));
+    const every = [...all.values()].flat().sort(menuOrder);
+    const waiting = every.filter((c) => c.status === "waiting");
+    const pinned = every.filter((c) => c.pinned && !c.archived && c.status !== "waiting");
+    // A chat is drawn once.
+    const lifted = new Set([...waiting, ...pinned].map((c) => c.key));
+    const rest = (chats) => chats.filter((c) => !c.archived && !lifted.has(c.key)).sort(menuOrder);
+    const flatRow = (c) => ({ key: "c:" + c.key, kind: "chat", chat: c, project: names.get(c.projectId) });
+    if (waiting.length) {
+      out.push({ key: "cap:waiting", kind: "cap", text: i18n("menu.waiting") });
+      out.push(...waiting.map(flatRow));
+    }
+    if (pinned.length) {
+      out.push({ key: "cap:pinned", kind: "cap", text: i18n("menu.pinned") });
+      out.push(...pinned.map(flatRow));
+    }
+    if (!waiting.length) onlyWaiting = false;
+    const all_ = { key: "cap:all", kind: "cap", tools: true, waiting: waiting.length };
+    if (onlyWaiting) {
+      return [{ ...all_, text: i18n("menu.waiting") }, ...waiting.map(flatRow)];
+    }
+    out.push({ ...all_, text: i18n(menuFlat() ? "studio.chats" : "menu.projects") });
+    if (menuFlat()) {
+      for (const row of rows) {
+        wantList(row.id);
+        listNotes(out, row.id, all.get(row.id).length, row.name);
+      }
+      const chats = rest(every);
+      const unsure = rows.some((r) => {
+        const state = listStates.get(r.id);
+        return state?.busy || state?.error || state?.partial;
+      });
+      if (!every.length && !unsure) out.push({ key: "empty", kind: "note", text: i18n("rail.no_sessions") });
+      withDays(out, chats, "flat", { flat: true });
+      return out;
+    }
+    for (const row of rows) {
+      const chats = all.get(row.id);
+      const open = isUnfolded(row.id);
+      out.push({ key: "p:" + row.id, kind: "project", row, open, status: projectStatusOf(chats, peekProjectState(row.id)) });
+      if (!open) continue;
+      if (row.missing) {
+        out.push({ key: "gone:" + row.id, kind: "note", projectId: row.id, text: i18n("menu.folder_gone") });
+        continue;
+      }
+      wantList(row.id);
+      listNotes(out, row.id, chats.length);
+      const here = rest(chats);
+      let shown = here;
+      if (!showingAll.has(row.id) && here.length > CHATS_SHOWN) {
+        // The chat on screen is not one of the "more".
+        const open = peekProjectState(row.id)?.sessionId;
+        shown = here.filter((c, i) => i < CHATS_SHOWN || (row.active && c.id === open) || renaming?.key === c.key);
+      }
+      withDays(out, shown, row.id, {});
+      if (shown.length < here.length) {
+        out.push({ key: "more:" + row.id, kind: "more", projectId: row.id, count: here.length - shown.length });
+      }
+      const state = listStates.get(row.id);
+      if (!chats.length && !state?.busy && !state?.error && !state?.partial) {
+        out.push({ key: "empty:" + row.id, kind: "note", projectId: row.id, text: i18n("rail.no_sessions") });
+      }
+    }
+    if (!rows.length) out.push({ key: "none", kind: "note", text: i18n("start.none") });
+    return out;
+  }
+
+  // ---- the rows -----------------------------------------------------------------
+
+  /** A button drawn as one icon of the set, out of the Tab order unless asked. */
+  function iconButton(cls, icon) {
+    const b = UI.el("button", cls);
+    b.type = "button";
+    b.tabIndex = -1;
+    b.innerHTML = orchIconMarkup(icon, { size: "sm" });
+    return b;
+  }
+
+  /** @param {any} node @param {string} label */
+  function labelButton(node, label) {
+    node.title = label;
+    node.setAttribute("aria-label", label);
+  }
+
+  /** @param {any} entry */
+  function makeEntry(entry) {
+    switch (entry.kind) {
+      case "cap": {
+        const cap = UI.el("div", "mn-cap");
+        cap.setAttribute("role", "presentation");
+        cap.append(UI.el("span", "mn-cap-text"));
+        if (entry.tools) {
+          const waiting = UI.el("button", "mn-waiting");
+          waiting.type = "button";
+          waiting.dataset.mnAct = "waiting";
+          cap.append(waiting);
+          for (const [act, icon] of [["recent", "history"], ["view", "dots"], ["add-project", "plus"]]) {
+            const b = iconButton("mn-tool", icon);
+            b.tabIndex = 0;
+            b.dataset.mnAct = act;
+            cap.append(b);
+          }
+        }
+        return cap;
+      }
+      case "day": {
+        const day = UI.el("div", "mn-day");
+        day.setAttribute("role", "presentation");
+        return day;
+      }
+      case "project": {
+        const row = UI.el("div", "mn-row mn-project");
+        row.setAttribute("role", "treeitem");
+        row.setAttribute("aria-level", "1");
+        row.tabIndex = -1;
+        const fold = UI.el("span", "mn-fold");
+        fold.setAttribute("aria-hidden", "true");
+        fold.innerHTML = orchIconMarkup("folder", { size: "sm" }) + orchIconMarkup("chevron-right", { size: "sm" });
+        const add = iconButton("mn-new", "plus");
+        add.dataset.mnAct = "new-chat";
+        const more = iconButton("mn-more", "dots");
+        more.setAttribute("aria-haspopup", "menu");
+        // Kept by name: the trust and quality buttons come to sit between them,
+        // and a child counted by its place would then be one of those.
+        const parts = { title: UI.el("span", "mn-title"), state: UI.el("span", "mn-state"), add, more };
+        row.append(fold, parts.title, parts.state, add, more);
+        // @ts-ignore
+        row.orchParts = parts;
+        return row;
+      }
+      case "chat": {
+        const row = UI.el("div", "mn-row mn-chat");
+        row.setAttribute("role", "treeitem");
+        row.tabIndex = -1;
+        const more = iconButton("mn-more", "dots");
+        more.setAttribute("aria-haspopup", "menu");
+        const note = UI.el("span", "mn-row-note");
+        note.setAttribute("role", "status");
+        const parts = { title: UI.el("span", "mn-title"), state: UI.el("span", "mn-state"), more, note, input: null };
+        row.append(parts.title, parts.state, more, note);
+        // @ts-ignore
+        row.orchParts = parts;
+        return row;
+      }
+      case "more": {
+        const b = UI.el("button", "mn-morerow");
+        b.type = "button";
+        b.dataset.mnAct = "show-all";
+        return b;
+      }
+      default: {
+        const note = UI.el("div", "mn-note");
+        note.setAttribute("role", "presentation");
+        note.append(UI.el("span", "mn-note-text"));
+        return note;
+      }
+    }
+  }
+
+  /** @param {any} node @param {any} entry */
+  function updateEntry(node, entry) {
+    if (entry.kind === "project") return updateProjectRow(node, entry);
+    if (entry.kind === "chat") return updateChatRow(node, entry);
+    if (entry.kind === "day") {
+      node.textContent = entry.text;
+    } else if (entry.kind === "more") {
+      node.dataset.projectId = entry.projectId;
+      node.textContent = i18n("menu.more", { n: entry.count });
+    } else if (entry.kind === "cap") {
+      node.firstChild.textContent = entry.text;
+      if (entry.tools) {
+        const [, waiting, recent, view, add] = node.children;
+        waiting.hidden = !entry.waiting;
+        waiting.textContent = i18n("menu.only_waiting", { n: entry.waiting });
+        waiting.setAttribute("aria-pressed", String(onlyWaiting));
+        labelButton(recent, i18n("menu.recent"));
+        labelButton(view, i18n("menu.view"));
+        labelButton(add, i18n("rail.add_workspace"));
+      }
+    } else {
+      node.firstChild.textContent = entry.text;
+      let act = node.children[1];
+      if (!entry.action) {
+        act?.remove();
+        return;
+      }
+      if (!act) {
+        act = UI.el("button", "mn-note-act");
+        act.type = "button";
+        node.append(act);
+      }
+      act.dataset.mnAct = entry.action;
+      act.dataset.projectId = entry.projectId;
+      act.textContent = entry.label;
+    }
+  }
+
+  /** @param {any} node @param {any} entry */
+  function updateProjectRow(node, entry) {
+    const row = entry.row;
+    const { title, state, add, more } = node.orchParts;
+    node.dataset.projectId = row.id;
+    node.dataset.key = entry.key;
+    node.setAttribute("aria-expanded", String(entry.open));
+    node.dataset.closed = String(row.state === "closed");
+    const opening = railOpeningId === row.id;
+    const status = opening ? "" : entry.status;
+    node.dataset.status = status;
+    // Folder names are other people's text.
+    title.textContent = row.name || "?";
+    node.title = (row.name || "") + "\n" + (row.path || "");
+    // A project that waits says so unfolded too: on a narrow window the menu
+    // covers the chat and the panel, and this is what tells of the question.
+    const marked = status === "waiting" || (status && !entry.open);
+    const held = !row.active && heldElsewhere.has(row.id);
+    // A question outranks where the project is: it is what needs the person.
+    state.textContent = opening
+      ? i18n("menu.opening_short")
+      : held && status !== "waiting"
+        ? i18n("menu.held_elsewhere")
+        : marked
+          ? i18n(STATUS_WORD[status])
+          : "";
+    add.dataset.projectId = row.id;
+    labelButton(add, i18n("menu.new_chat_in", { name: row.name }));
+    labelButton(more, i18n("menu.project_actions"));
+    // What the open project says of itself stands on its row.
+    for (const extra of row.active ? [workspaceFiles.trust, workspaceFiles.quality] : []) {
+      if (extra && extra.parentNode !== node) node.insertBefore(extra, add);
+    }
+    if (!row.active) {
+      for (const extra of [workspaceFiles.trust, workspaceFiles.quality]) {
+        if (extra && extra.parentNode === node) extra.remove();
+      }
+    }
+  }
+
+  /** @param {any} node @param {any} entry */
+  function updateChatRow(node, entry) {
+    const chat = entry.chat;
+    const note = rowNotes.get(chat.key);
+    const openId = peekProjectState(chat.projectId)?.sessionId || "";
+    const active = chat.projectId === currentProjectId && chat.id === openId;
+    const flat = Boolean(entry.project);
+    const editing = renaming?.key === chat.key && renaming.where === "row";
+    node.dataset.key = entry.key;
+    node.dataset.projectId = chat.projectId;
+    node.dataset.sessionId = chat.id;
+    node.setAttribute("aria-level", flat || entry.flat ? "1" : "2");
+    node.setAttribute("aria-selected", String(active));
+    if (active) node.setAttribute("aria-current", "page");
+    else node.removeAttribute("aria-current");
+    // A repaint happens at every turn of status; three hundred rows that did
+    // not change are left alone.
+    const when = whenLabel(chat.at);
+    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, entry.snippet, note, editing, currentUiLang()]);
+    if (node.orchSig === sig) return;
+    node.orchSig = sig;
+    node.dataset.status = chat.status;
+    node.dataset.archived = String(chat.archived);
+    const parts = node.orchParts;
+    const { title, state, more } = parts;
+    if (editing && !parts.input) {
+      parts.input = renameField();
+      node.insertBefore(parts.input, title);
+    } else if (!editing && parts.input) {
+      parts.input.remove();
+      parts.input = null;
+    }
+    title.hidden = editing;
+    title.textContent = chat.title;
+    node.title = chat.title + (entry.project ? " — " + entry.project : "") + (entry.snippet ? "\n" + entry.snippet : "");
+    state.textContent = chat.archived
+      ? i18n("menu.in_archive")
+      : STATUS_WORD[chat.status]
+        ? i18n(STATUS_WORD[chat.status])
+        : when;
+    // Not `hidden`: an unused button still has its gap, and without it the
+    // "when" of this row would stand further right than every other row's.
+    more.dataset.off = String(!chat.listed);
+    labelButton(more, i18n("menu.chat_actions"));
+    const line = parts.note;
+    line.textContent = note?.text || entry.snippet || "";
+    line.hidden = !line.textContent;
+    node.dataset.busy = String(Boolean(note?.busy));
+  }
+
+  // ---- drawing --------------------------------------------------------------------
+
+  /** The project on screen when the menu was drawn last. */
+  let drawnProject = "";
+
+  /** @param {any} list */
+  const treeItems = (list) => (list.querySelectorAll ? Array.from(list.querySelectorAll('[role="treeitem"]')) : []);
+
+  /** One row of the tree takes Tab; the arrows move from there. */
+  function placeTabStop(list) {
+    const items = treeItems(list);
+    if (!items.length) return;
+    const stop =
+      items.find((n) => n === document.activeElement || n.contains(document.activeElement)) ||
+      items.find((n) => n.tabIndex === 0) ||
+      items.find((n) => n.getAttribute("aria-current") === "page") ||
+      items[0];
+    for (const n of items) n.tabIndex = n === stop ? 0 : -1;
+  }
+
+  /** The deletions that can still be taken back, each with its own button. */
+  function drawUndo() {
+    const host = document.getElementById("mn-undo");
+    if (!host) return;
+    const open = [...deletions].filter(([, d]) => !d.sent);
+    UI.list(
+      host,
+      open,
+      ([key]) => key,
+      () => {
+        const line = UI.el("div", "mn-undo-line");
+        const b = UI.el("button", "mn-undo-act");
+        b.type = "button";
+        line.append(UI.el("span", "mn-undo-text"), b);
+        return line;
+      },
+      (line, [key, d]) => {
+        const [text, b] = line.children;
+        text.textContent = i18n(d.running ? "menu.deleted_running" : "menu.deleted", { title: d.title });
+        text.title = text.textContent;
+        b.textContent = i18n("menu.undo");
+        b.dataset.key = key;
+      }
+    );
   }
 
   /**
@@ -526,6 +818,7 @@
         name: p.name || p.path,
         path: p.path,
         state: p.state,
+        missing: Boolean(p.missing),
         status: p.state === "closed" || !st ? "closed" : st.status,
         active: p.id === currentProjectId,
         // -1 from the server means "could not read in time", which the rail
@@ -543,192 +836,54 @@
     panel.sync();
 
     paintChromeProject();
+    paintChromeTitle();
+
+    // A chat left to be deleted stays if the person goes elsewhere.
+    if (drawnProject !== currentProjectId) {
+      if (drawnProject) keepDeleted();
+      drawnProject = currentProjectId;
+    }
+    syncViews();
+    const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
+    if (openId) {
+      const key = chatKey(currentProjectId, openId);
+      if (recentChats[0] !== key) {
+        const at = recentChats.indexOf(key);
+        if (at >= 0) recentChats.splice(at, 1);
+        recentChats.unshift(key);
+      }
+    }
 
     // The strip: one tile per workspace, in the registry's own order.
     const strip = document.getElementById("project-strip");
     if (strip) {
       reconcileByKey(
         strip,
-        rows.map((row) => ({
-          key: "chip:" + row.id,
-          render: (had) => {
-            const group = railNode(had, "div", "studio-project");
-            const chip = railProjectChip(row, group.children[0]);
-            if (!had) group.appendChild(chip);
-            if (row.active && workspaceFiles.trust && workspaceFiles.trust.parentNode !== group) {
-              group.appendChild(workspaceFiles.trust);
-            }
-            if (row.active && workspaceFiles.quality && workspaceFiles.quality.parentNode !== group) {
-              group.appendChild(workspaceFiles.quality);
-            }
-            return group;
-          }
-        }))
+        rows.map((row) => ({ key: "chip:" + row.id, render: (had) => railProjectChip(row, had) }))
       );
     }
 
-    // The pane: the open workspace's chats under a heading that names it.
-    // Only the project on screen has a session list — the core is asked for
-    // one per connection — which is why there is one pane and not a tree.
     const list = document.getElementById("project-rail-list");
     if (!list) {
       return;
     }
-    const activeRow = rows.find((r) => r.active) || null;
-    const entries = [];
-    if (activeRow) {
-      entries.push({ key: "head", render: (had) => railPaneHead(activeRow, had) });
-      entries.push({ key: "sessions", render: (had) => railProjectSessions(activeRow, had) });
-    } else {
-      entries.push({
-        key: "none",
-        render: (had) => {
-          const empty = railNode(had, "div", "rail-pane-none");
-          empty.textContent = i18n("rail.pick_project");
-          return empty;
-        },
-      });
+    const search = document.getElementById("mn-search");
+    if (search && document.activeElement !== search && search.value !== sessionSearch.query) {
+      search.value = sessionSearch.query;
     }
-    reconcileByKey(list, entries);
-    pushSessionTabs();
-  }
-
-  // ---- the header's tab strip ---------------------------------------------
-  //
-  // The strip itself is chat-src's (renderSessionTabs in 02-util.js), painted
-  // from the "sessionTabs" message and clicked back through "openSession" /
-  // "closeSession" — exactly what the VS Code panel drives. All the web was
-  // ever missing is a sender, so this is it; nothing inside #app changes.
-  //
-  // Hence "push", not "render": every fragment shares one function scope, so
-  // naming this renderSessionTabs redefined the renderer's own and routed
-  // 07-events.js straight back here, posting the message again forever.
-  // check-web.mjs fails on a redeclaration now.
-
-  /** Sessions closed out of the strip, per project. @type {Map<string, Set<string>>} */
-  const hiddenTabs = new Map();
-
-  /** @param {string} projectId */
-  function hiddenTabsFor(projectId) {
-    let set = hiddenTabs.get(projectId);
-    if (!set) {
-      set = new Set();
-      hiddenTabs.set(projectId, set);
+    const before = treeItems(list);
+    const held = before.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));
+    UI.list(list, menuEntries(rows), (e) => e.key, makeEntry, updateEntry);
+    // A field whose row left the list is not to come back with it.
+    if (renaming?.where === "row" && list.querySelector && !list.querySelector(".mn-rename")) renaming = null;
+    // The row that had the focus is gone: the next one has it, or the one
+    // before, and not the page.
+    if (held >= 0 && !before[held].isConnected) {
+      const next = before.slice(held + 1).find((n) => n.isConnected) || before.slice(0, held).reverse().find((n) => n.isConnected);
+      next?.focus();
     }
-    return set;
-  }
-
-  /** The tabs for the project on screen, most recent first. */
-  function visibleTabs() {
-    if (!currentProjectId) {
-      return [];
-    }
-    const hidden = hiddenTabsFor(currentProjectId);
-    return (sessionsByProject.get(currentProjectId) || [])
-      .filter((s) => s.id && !hidden.has(s.id))
-      .slice()
-      .sort(byRecent);
-  }
-
-  function pushSessionTabs() {
-    const openSessionId = currentProjectId
-      ? (peekProjectState(currentProjectId) || {}).sessionId || ""
-      : "";
-    const tabs = visibleTabs()
-      .slice(0, 16)
-      .map((s) => ({
-        id: s.id,
-        title: (s.title || i18n("chrome.new_chat")).trim() || i18n("chrome.new_chat"),
-        model: s.model,
-        msg_count: s.msg_count,
-      }));
-    // session.list only returns sessions already written to disk, and a
-    // session is written by its first message — so the one being looked at
-    // has no row until the user says something. Lead with it anyway.
-    const shown = openSessionId && !hiddenTabsFor(currentProjectId || "").has(openSessionId);
-    if (shown && !tabs.some((t) => t.id === openSessionId)) {
-      tabs.unshift({ id: openSessionId, title: i18n("chrome.new_chat") });
-    }
-    toRenderer({ type: "sessionTabs", activeId: openSessionId, tabs });
-  }
-
-  /**
-   * Closing a tab hides it from the strip: the session stays on disk and in
-   * the sidebar, which is the list of everything. Closing the one on screen
-   * moves to the next tab, or starts a fresh session when none is left —
-   * what a tab strip is expected to do.
-   * @param {string} sessionId
-   */
-  function closeSessionTab(sessionId) {
-    if (!sessionId || !currentProjectId) {
-      return;
-    }
-    const openSessionId = (peekProjectState(currentProjectId) || {}).sessionId || "";
-    hiddenTabsFor(currentProjectId).add(sessionId);
-    if (sessionId !== openSessionId) {
-      pushSessionTabs();
-      return;
-    }
-    const next = visibleTabs()[0];
-    if (next) {
-      void openSessionRow(currentProjectId, next.id);
-    } else {
-      void startSession(undefined);
-    }
-    pushSessionTabs();
-  }
-
-  /**
-   * Delete a chat for good: the core removes its snapshot and its event log
-   * (session.close, which cancels a running turn first). Closing a tab only
-   * hides it from the strip — this is the one that throws the chat away, so
-   * the rail's button asks twice before calling it.
-   *
-   * The chat on screen can be deleted too; a workspace is never left without
-   * one, so a fresh session takes its place.
-   * @param {string} projectId @param {string} sessionId
-   */
-  async function deleteSession(projectId, sessionId) {
-    if (!projectId || !sessionId) {
-      return;
-    }
-    const conn = connFor(projectId);
-    if (!conn || !conn.isOpen()) {
-      toRenderer({ type: "error", message: i18n("rail.delete_no_workspace") });
-      return;
-    }
-    try {
-      await conn.send("session.close", { session_id: sessionId });
-    } catch (err) {
-      toRenderer({
-        type: "error",
-        message: i18n("rail.delete_failed", { detail: String((err && err.message) || err) }),
-      });
-      return;
-    }
-    // Off the strip and out of the cached list before anything is read back,
-    // so the row goes away on the click rather than on the next poll.
-    hiddenTabsFor(projectId).delete(sessionId);
-    noteSessionList(
-      projectId,
-      (sessionsByProject.get(projectId) || []).filter((s) => s && s.id !== sessionId)
-    );
-    const st = projectState(projectId);
-    keepPending(projectId, sessionId, null);
-    forgetTurnRecords(projectId, sessionId);
-    if (st.sessionId === sessionId) {
-      st.sessionId = "";
-      if (projectId === currentProjectId) {
-        const next = visibleTabs()[0];
-        if (next) {
-          await openSessionRow(projectId, next.id);
-        } else {
-          await startSession(undefined);
-        }
-      }
-    }
-    pushSessionTabs();
-    void refreshSessionList(projectId);
+    placeTabStop(list);
+    drawUndo();
   }
 
   /**
@@ -744,8 +899,9 @@
       return false;
     }
     showRail(true);
-    renderProjects();
-    const active = list.querySelector ? list.querySelector('.rail-session[data-active="true"]') : null;
+    if (!isUnfolded(currentProjectId)) unfoldProject(currentProjectId, true);
+    else renderProjects();
+    const active = list.querySelector ? list.querySelector('[aria-current="page"]') : null;
     if (active && active.scrollIntoView) {
       active.scrollIntoView({ block: "nearest" });
     }

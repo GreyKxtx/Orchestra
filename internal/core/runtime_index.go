@@ -325,6 +325,7 @@ func (c *Core) IndexRebuild(ctx context.Context, _ IndexRebuildParams) (*IndexRe
 	if c == nil || c.tools == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	defer c.working()()
 	// Shared: it is the pass every explore makes, over the whole tree, and
 	// the store takes one writer at a time.
 	release, err := c.shareRun(ctx)
@@ -347,6 +348,7 @@ func (c *Core) IndexEmbed(ctx context.Context, params IndexEmbedParams) (*IndexE
 	if c == nil || c.tools == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	defer c.working()()
 	rebuild := false
 	if params.Rebuild != nil {
 		rebuild = *params.Rebuild

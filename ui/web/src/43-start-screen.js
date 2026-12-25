@@ -218,9 +218,9 @@
 
         let countText = "";
         if (p.missing) {
-          countText = "folder is gone";
+          countText = i18n("menu.folder_gone_short");
         } else if (typeof p.sessions === "number" && p.sessions >= 0) {
-          countText = p.sessions === 1 ? "1 chat" : p.sessions + " chats";
+          countText = p.sessions === 1 ? i18n("rail.chats_one") : i18n("rail.chats_n", { n: p.sessions });
         }
         const parts = [
           {
@@ -518,8 +518,12 @@
   // id-before-socket note inside the IIFE.
 
   (async () => {
-    const startupId = new URLSearchParams(location.search).get("project") || "";
-    if (startupId) {
+    const params = new URLSearchParams(location.search);
+    const startupId = params.get("project") || "";
+    const startupChat = params.get("chat") || "";
+    // A link to a chat opens as a plain start does and then goes to the chat,
+    // whose project may be closed.
+    if (startupId && !startupChat) {
       currentProjectId = startupId;
       setActiveConn(ensureConn(startupId));
       await refreshProjects();
@@ -536,16 +540,36 @@
     // session forever, and clicking the chip could not repair it because
     // `switchProject` returns early on the id it already holds.
     await refreshProjects();
-    const first = known.find((p) => p.state === "ready");
+    const ready = known.filter((p) => p.state === "ready");
+    const first = ready.find((p) => p.id === startupId) || ready[0];
     if (!first) {
       // Nothing open: --no-project, or every workspace closed from the rail.
       // The start screen takes the window until one is picked, and no socket
       // is opened for a project that does not exist.
       currentProjectId = "";
       renderProjects();
+      if (startupChat) await followStartupLink();
       return;
     }
     currentProjectId = first.id;
+    // A link into the project shown first names its chat before anything is
+    // opened in that core, which could prune it.
+    if (startupChat && first.id === startupId) {
+      try {
+        if (await hasChat(startupId, startupChat)) projectState(startupId).sessionId = startupChat;
+      } catch (err) {
+        // Followed below, which says what happened.
+      }
+    }
     setActiveConn(ensureConn(currentProjectId));
+    connectOpenProjects();
     renderProjects();
+    if (startupChat) await followStartupLink();
+
+    // Once followed, the link leaves the address: a reload later would
+    // otherwise jump back to that chat from whichever one is on screen.
+    async function followStartupLink() {
+      if (typeof history !== "undefined") history.replaceState?.(null, "", location.pathname);
+      await openChatLink(startupId, startupChat);
+    }
   })();

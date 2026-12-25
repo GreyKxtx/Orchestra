@@ -101,13 +101,13 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 	// core would take the whole server down.
 	var busyMu sync.Mutex
 	live := map[string]*liveConn{}
-	acquire := func(key string, cancel context.CancelFunc) (*liveConn, bool) {
+	acquire := func(key string, cancel context.CancelFunc, window string, background bool) (*liveConn, bool) {
 		busyMu.Lock()
 		defer busyMu.Unlock()
 		if _, taken := live[key]; taken {
 			return nil, false
 		}
-		lc := &liveConn{cancel: cancel, done: make(chan struct{})}
+		lc := &liveConn{cancel: cancel, done: make(chan struct{}), window: window, background: background}
 		live[key] = lc
 		return lc, true
 	}
@@ -137,6 +137,44 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 			return true, lc.done
 		case <-time.After(wait):
 			return false, lc.done
+		}
+	}
+
+	// takeOver ends a connection that only holds key in the background, so a
+	// window that shows the project can have it. A holder that shows it keeps
+	// it, and so does one whose core is at work on a turn: a turn lives on its
+	// connection's context (internal/core/session_turn.go), and ending the
+	// socket would end the turn.
+	takeOver := func(key string, c *core.Core) bool {
+		busyMu.Lock()
+		lc := live[key]
+		busyMu.Unlock()
+		if lc == nil {
+			return true
+		}
+		// Busy takes the sessions' locks: never ask under busyMu.
+		if c.Busy() {
+			return false
+		}
+		busyMu.Lock()
+		background, ws := live[key] == lc && lc.background, lc.ws
+		busyMu.Unlock()
+		// Asked again right before the close: a turn may have begun, or the
+		// holder's window may have come to show the project, since the first
+		// look.
+		if !background || c.Busy() {
+			return false
+		}
+		if ws != nil {
+			// Say why before the context ends and drops the socket.
+			_ = ws.Close(statusTakenOver, "taken over")
+		}
+		lc.cancel()
+		select {
+		case <-lc.done:
+			return true
+		case <-time.After(takeOverWait):
+			return false
 		}
 	}
 
@@ -184,7 +222,12 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 		defer cancel()
 
 		guardKey := projectID // "" is the project-less default connection
-		lc, ok := acquire(guardKey, cancel)
+		window := r.URL.Query().Get("window")
+		background := projectID != "" && r.URL.Query().Get("background") == "1"
+		lc, ok := acquire(guardKey, cancel, window, background)
+		if !ok && projectID != "" && !background && sameOrigin(r) && takeOver(guardKey, projectCore) {
+			lc, ok = acquire(guardKey, cancel, window, background)
+		}
 		if !ok {
 			http.Error(w, "a client is already connected", http.StatusConflict)
 			return
@@ -211,6 +254,9 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 			return
 		}
 		c.SetReadLimit(jsonrpc.DefaultMaxContentBytes)
+		busyMu.Lock()
+		lc.ws = c
+		busyMu.Unlock()
 
 		p := NewPipe(connCtx, c)
 		defer func() { _ = p.Close() }()
@@ -285,7 +331,29 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 			}
 			handleCloneProject(ctx, w, r, opts)
 		}))
-		mux.HandleFunc("/api/projects/{id}/sessions", api(closedSessions(opts)))
+		mux.HandleFunc("/api/projects/{id}/sessions", api(projectSessions(opts)))
+		// A window says whether it shows the project whose socket it holds.
+		mux.HandleFunc("/api/projects/{id}/view", api(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			var body struct {
+				Window string `json:"window"`
+				Shown  bool   `json:"shown"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+				http.Error(w, "bad request", http.StatusBadRequest)
+				return
+			}
+			busyMu.Lock()
+			// Only the holder speaks for its connection.
+			if lc := live[r.PathValue("id")]; lc != nil && body.Window != "" && lc.window == body.Window {
+				lc.background = !body.Shown
+			}
+			busyMu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		}))
 		mux.HandleFunc("/api/projects/", api(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodDelete {
 				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -392,6 +460,24 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 type liveConn struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	// What follows is read and written under Serve's busyMu. window names the
+	// page that holds the slot, background that it does not show the project.
+	window     string
+	background bool
+	ws         *websocket.Conn
+}
+
+// statusTakenOver closes a background socket whose project another window
+// shows. The page does not dial it again by itself.
+const statusTakenOver = websocket.StatusCode(4001)
+
+// takeOverWait bounds how long a dial waits for the holder's handler to end.
+const takeOverWait = 5 * time.Second
+
+// sameOrigin reports whether r carries no Origin header or this server's.
+func sameOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	return origin == "" || strings.EqualFold(origin, "http://"+r.Host) || strings.EqualFold(origin, "https://"+r.Host)
 }
 
 // requireSameOrigin rejects a request whose Origin header names another
@@ -401,11 +487,9 @@ type liveConn struct {
 // "site".
 func requireSameOrigin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-			if !strings.EqualFold(origin, "http://"+r.Host) && !strings.EqualFold(origin, "https://"+r.Host) {
-				http.Error(w, "cross-origin request refused", http.StatusForbidden)
-				return
-			}
+		if !sameOrigin(r) {
+			http.Error(w, "cross-origin request refused", http.StatusForbidden)
+			return
 		}
 		next(w, r)
 	}

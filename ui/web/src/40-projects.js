@@ -13,62 +13,66 @@
   /** Each project's sessions, as last listed. @type {Map<string, Array<any>>} */
   const sessionsByProject = new Map();
   /**
-   * The live search over saved chats. hits=null means "not searching", so the
-   * sidebar draws the ordinary list; an empty array means "searched and found
-   * nothing", which has to look different from it.
-   * @type {{projectId: string, query: string, hits: Array<any>|null}}
+   * The search over saved chats. query "" means "not searching", so the menu
+   * draws its tree; hits is what the open cores found in the chats' text, null
+   * while they are asked.
+   * failed: a core could not be asked, so the hits are not all there may be.
+   * @type {{query: string, hits: Array<any>|null, failed: boolean}}
    */
-  const sessionSearch = { projectId: "", query: "", hits: null };
+  const sessionSearch = { query: "", hits: null, failed: false };
 
   /**
-   * Full-text search across this workspace's saved chats (session.search,
-   * protocol v14 — implemented in the core since then and never called by any
-   * interface until now). Results replace the session list in place, so a hit
-   * is opened by the same click that opens any chat.
+   * Full-text search across the saved chats of every open project
+   * (session.search). A closed project is matched by its chats' names alone:
+   * its files are not read for text, and no core is opened to look.
    * @param {string} query
    */
   async function showSessionSearch(query) {
     const q = String(query || "").trim();
-    if (!q) {
-      sessionSearch.projectId = "";
-      sessionSearch.query = "";
-      sessionSearch.hits = null;
-      renderProjects();
-      return;
-    }
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) {
-      return;
-    }
-    sessionSearch.projectId = projectId;
     sessionSearch.query = q;
-    revealSessionList();
-    let hits = [];
-    try {
-      const r = (await conn.send("session.search", { query: q, insensitive: true, limit: 50 })) || {};
-      hits = Array.isArray(r.hits) ? r.hits : [];
-    } catch (err) {
-      hits = [];
-    }
-    // A slow search that lands after the user moved on must not repaint
-    // someone else's sidebar.
-    if (sessionSearch.query !== q || sessionSearch.projectId !== projectId) {
+    sessionSearch.hits = null;
+    sessionSearch.failed = false;
+    renderProjects();
+    if (!q) return;
+    const asked = known
+      .filter((p) => p.state === "ready" && !p.missing)
+      // Its core is asked over a socket of its own if it has none, which
+      // opens no chat there.
+      .map((p) =>
+        // One another window holds is not dialled for: that would be fighting
+        // for it. Its text is among what could not be searched.
+        (heldElsewhere.has(p.id) ? Promise.reject() : openCore(p.id))
+          .then((conn) => conn.send("session.search", { query: q, insensitive: true, limit: 50 }))
+          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: p.id })))
+          .catch(() => null)
+      );
+    const answers = await Promise.all(asked);
+    const found = answers.filter(Boolean).flat();
+    // A slow search that lands after the person typed on is not an answer.
+    if (sessionSearch.query !== q) {
       return;
     }
     // One row per chat: a chat matching six times is one chat to open, and the
     // first hit carries the snippet worth showing.
     const seen = new Set();
-    sessionSearch.hits = hits.filter((h) => {
-      const id = String((h && h.session_id) || "");
-      if (!id || seen.has(id)) {
+    sessionSearch.failed = answers.includes(null);
+    sessionSearch.hits = found.filter((h) => {
+      const key = chatKey(h.project_id, String((h && h.session_id) || ""));
+      if (!h.session_id || seen.has(key)) {
         return false;
       }
-      seen.add(id);
+      seen.add(key);
       return true;
     });
     renderProjects();
   }
+
+  /**
+   * How each project's list was got: from its core or, for a closed one, from
+   * its files (closed). partial: the server ran out of time before the end.
+   * @type {Map<string, {closed: boolean, busy?: boolean, error?: string, partial?: boolean}>}
+   */
+  const listStates = new Map();
 
   /**
    * Called by refreshSessionList for every project, on screen or not, so the
@@ -77,8 +81,109 @@
    */
   function noteSessionList(projectId, sessions) {
     sessionsByProject.set(projectId, Array.isArray(sessions) ? sessions : []);
+    listStates.set(projectId, { closed: false });
     postTurnAccess();
     renderProjects();
+  }
+
+  /** @param {string} projectId @param {any} err */
+  function noteListError(projectId, err) {
+    listStates.set(projectId, { closed: false, error: reasonOf(err) });
+    renderProjects();
+  }
+
+  /**
+   * Ask for a project's chats if nobody has since it was last opened or closed.
+   * The project on screen is listed by its connection (10-adapter-session.js).
+   * @param {string} projectId
+   */
+  function wantList(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (!entry || entry.missing) return;
+    const closed = entry.state === "closed";
+    if (!closed && projectId === currentProjectId) return;
+    const had = listStates.get(projectId);
+    if (had && had.closed === closed) return;
+    void loadList(projectId);
+  }
+
+  /**
+   * A closed project's list comes from the server, which opens no core for it;
+   * an open one's from its core.
+   * @param {string} projectId
+   */
+  async function loadList(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (!entry) return;
+    const closed = entry.state === "closed";
+    const state = { closed, busy: true };
+    listStates.set(projectId, state);
+    try {
+      if (connInitialized(projectId)) {
+        const epoch = metaEpoch(projectId);
+        const res = (await connFor(projectId).send("session.list", {})) || {};
+        if (epoch !== metaEpoch(projectId)) {
+          await loadList(projectId);
+          return;
+        }
+        noteSessionList(projectId, res.sessions || []);
+        return;
+      }
+      // Without a socket the server answers, from the core of an open project
+      // and from the files of a closed one.
+      const body = await api("/api/projects/" + encodeURIComponent(projectId) + "/sessions", { method: "GET" });
+      if (listStates.get(projectId) !== state) return;
+      let rows = Array.isArray(body.sessions) ? body.sessions : [];
+      if (body.partial) {
+        // What was seen before is still there, whatever this read got to.
+        const got = new Set(rows.map((r) => r.id));
+        rows = rows.concat((sessionsByProject.get(projectId) || []).filter((r) => !got.has(r.id)));
+      }
+      sessionsByProject.set(projectId, rows);
+      listStates.set(projectId, { closed, partial: Boolean(body.partial) });
+      followBusy(projectId);
+      renderProjects();
+    } catch (err) {
+      listStates.set(projectId, { closed, error: reasonOf(err) });
+      renderProjects();
+    }
+  }
+
+  /** Projects whose socket another window has; showing one asks for it again. */
+  const heldElsewhere = new Set();
+
+  /**
+   * A chat at work in a project off screen is listened to, so that its question
+   * is seen. No other project gets a socket at all.
+   * @param {string} projectId
+   */
+  function followBusy(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (!entry || entry.state !== "ready" || projectId === currentProjectId) return;
+    if (conns.has(projectId) || heldElsewhere.has(projectId) || reconnectAttempts.has(projectId)) return;
+    if (hasBusyChat(projectId)) ensureConn(projectId);
+  }
+
+  /** @param {string} projectId */
+  function hasBusyChat(projectId) {
+    return (sessionsByProject.get(projectId) || []).some((s) => s.status === "running" || s.status === "waiting");
+  }
+
+  /**
+   * A turn of this chat ended: a row that still says it runs or waits is read
+   * again.
+   * @param {string} projectId @param {string} sessionId
+   */
+  function noteChatEnded(projectId, sessionId) {
+    const row = (sessionsByProject.get(projectId) || []).find((s) => s.id === sessionId);
+    if (row && (row.status === "running" || row.status === "waiting")) void refreshSessionList(projectId);
+  }
+
+  /** The chats of every open project are followed, so one that waits is seen. */
+  function connectOpenProjects() {
+    for (const p of known) {
+      if (p.state === "ready" && p.id !== currentProjectId) wantList(p.id);
+    }
   }
 
   /** Chats the list was read again for, so one it never names is asked for once. */
@@ -120,27 +225,6 @@
     return (isFinite(y) ? y : 0) - (isFinite(x) ? x : 0);
   }
 
-  /** "4m" / "3h" / "5d" for a session row. @param {any} s */
-  function sessionAge(s) {
-    const ms = sessionStamp(s);
-    if (!isFinite(ms)) {
-      return "";
-    }
-    const secs = Math.max(0, Math.round((Date.now() - ms) / 1000));
-    if (secs < 60) {
-      return secs + "s";
-    }
-    const mins = Math.round(secs / 60);
-    if (mins < 60) {
-      return mins + "m";
-    }
-    const hours = Math.round(mins / 60);
-    if (hours < 24) {
-      return hours + "h";
-    }
-    return Math.round(hours / 24) + "d";
-  }
-
   /** The Conn for an open project, or null. @param {string} projectId */
   function connFor(projectId) {
     return conns.get(projectId) || null;
@@ -174,6 +258,94 @@
     conns.delete(projectId);
   }
 
+  /** Whether the project's core can be asked about its chats. @param {string} projectId */
+  function connInitialized(projectId) {
+    const conn = connFor(projectId);
+    return Boolean(peekProjectState(projectId)?.initialized && conn && conn.isOpen());
+  }
+
+  /** What the server was last asked to take down, so the calls stay in order. */
+  let viewChain = Promise.resolve();
+
+  /**
+   * Tell the server which of this page's sockets show their project: the others
+   * give way to a window that does.
+   */
+  function syncViews() {
+    const changed = [];
+    for (const [projectId, conn] of conns) {
+      const shown = projectId === currentProjectId;
+      // Said once the socket is open: before that the server holds nothing.
+      if (!projectId || !conn.isOpen() || conn.shown === shown) continue;
+      conn.shown = shown;
+      changed.push([projectId, shown, conn]);
+    }
+    // What is left first: a project is never held as shown and hidden at once.
+    changed.sort((a, b) => Number(a[1]) - Number(b[1]));
+    for (const [projectId, shown, conn] of changed) {
+      viewChain = viewChain
+        .then(() =>
+          api("/api/projects/" + encodeURIComponent(projectId) + "/view", {
+            method: "POST",
+            body: JSON.stringify({ window: WINDOW_ID, shown }),
+          })
+        )
+        .catch(() => {
+          // Not taken: the server still holds the old answer. Say it again.
+          if (conns.get(projectId) !== conn) return;
+          conn.shown = !shown;
+          setTimeout(syncViews, 2000);
+        });
+    }
+  }
+
+  // What is held elsewhere changes without this page hearing of it.
+  window.addEventListener?.("focus", () => {
+    for (const projectId of heldElsewhere) {
+      listStates.delete(projectId);
+      wantList(projectId);
+    }
+  });
+
+  /** A session has been started on the project's connection. @param {string} projectId */
+  function noteConnReady(projectId) {
+    conns.get(projectId)?.settle.resolve(conns.get(projectId));
+  }
+
+  /** The handshake failed. @param {string} projectId @param {string} reason */
+  function noteConnFailed(projectId, reason) {
+    const conn = conns.get(projectId);
+    if (!conn) return;
+    conn.failed = true;
+    conn.settle.reject(new Error(reason));
+  }
+
+  /**
+   * The project's connection with a session on it, dialled if there is none.
+   * @param {string} projectId @returns {Promise<any>}
+   */
+  function readyConn(projectId) {
+    if (conns.get(projectId)?.failed) closeConnOnPurpose(projectId);
+    return ensureConn(projectId).ready;
+  }
+
+  /**
+   * A refused dial tells the page nothing, so the server is asked whether the
+   * project is at work: a long call shows on no chat's row.
+   * @param {string} projectId
+   */
+  async function sayNotAnswering(projectId) {
+    let busy = hasBusyChat(projectId);
+    try {
+      const body = await api("/api/projects/" + encodeURIComponent(projectId) + "/sessions", { method: "GET" });
+      busy = busy || body.busy === true;
+    } catch (e) {
+      // The server is not answering either.
+    }
+    if (projectId !== currentProjectId || conns.has(projectId)) return;
+    toRenderer({ type: "status", status: "error", detail: i18n(busy ? "conn.busy_elsewhere" : "conn.lost") });
+  }
+
   /** @param {string} projectId */
   function scheduleReconnect(projectId) {
     const attempt = reconnectAttempts.get(projectId) || 0;
@@ -182,11 +354,10 @@
       // than leaving a spinner that never resolves.
       reconnectAttempts.delete(projectId);
       if (projectId === currentProjectId) {
-        toRenderer({
-          type: "status",
-          status: "error",
-          detail: i18n("conn.lost"),
-        });
+        void sayNotAnswering(projectId);
+      } else {
+        heldElsewhere.add(projectId);
+        renderProjects();
       }
       return;
     }
@@ -233,22 +404,37 @@
    * Create the project's connection if it has none. The handshake runs from
    * onOpen, so a caller only awaits the socket, not the session.
    * @param {string} projectId
+   * @param {boolean=} shown the project is about to be put on screen
    */
-  function ensureConn(projectId) {
+  function ensureConn(projectId, shown) {
+    if (shown) heldElsewhere.delete(projectId);
     const existing = conns.get(projectId);
     if (existing) {
       return existing;
     }
-    const conn = createConn(projectId, {
+    const background = Boolean(projectId) && !shown && projectId !== currentProjectId;
+    const handlers = {
       onOpen: (id) => {
         reconnectAttempts.delete(id);
+        if (heldElsewhere.delete(id)) renderProjects();
+        // The dial has told the server; syncViews says what changed since.
+        conn.shown = !background;
+        syncViews();
         if (id === currentProjectId) {
+          setActiveConn(conn);
           toRenderer({ type: "status", status: "ok" });
         }
         void onConnected(id);
       },
-      onClose: (id) => {
+      onClose: (id, code) => {
+        conn.settle.reject(new Error(i18n("conn.dropped")));
+        // A connection given up for a newer one has nothing left to say.
+        if (conns.has(id) && conns.get(id) !== conn) {
+          closingOnPurpose.delete(id);
+          return;
+        }
         conns.delete(id);
+        keepDeleted(id);
         noteProjectLive(id);
         if (closingOnPurpose.has(id)) {
           // We closed it: the project was closed or forgotten. Nothing to
@@ -268,6 +454,7 @@
         // The turn died with the socket, whatever it had reached. Its id and
         // any outstanding prompt refer to a connection that no longer exists.
         st.ready = false;
+        st.initialized = false;
         st.inFlightTurnId = null;
         st.activeChildren.clear();
         st.turnSessionId = "";
@@ -276,7 +463,13 @@
         showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
-        scheduleReconnect(id);
+        // Taken over by a window that shows it: not fought for.
+        if ((code === 4001 || heldElsewhere.has(id)) && id !== currentProjectId) {
+          heldElsewhere.add(id);
+          reconnectAttempts.delete(id);
+        } else {
+          scheduleReconnect(id);
+        }
 
         renderProjects();
       },
@@ -297,7 +490,13 @@
           notifyAsking(id);
         }
       },
+    };
+    const conn = createConn(projectId, handlers, background);
+    conn.ready = new Promise((resolve, reject) => {
+      conn.settle = { resolve, reject };
     });
+    // Nobody may be waiting for it.
+    conn.ready.catch(() => {});
     conns.set(projectId, conn);
     return conn;
   }
@@ -327,7 +526,7 @@
         return;
       }
     }
-    ensureConn(projectId);
+    ensureConn(projectId, true);
     await activateProject(projectId);
   }
 
@@ -459,15 +658,43 @@
     if (!id) {
       return;
     }
+    const st = projectState(id);
+    // One whose handshake failed opens no chat: it is dialled anew.
+    if (connFor(id)?.failed && !st.initialized) closeConnOnPurpose(id);
+    const opening = connFor(id)?.starting;
+    if (!st.ready && !opening) {
+      // No chat open there yet: the handshake opens one, and it is to be a
+      // new one, not the one remembered. A second start would make two.
+      st.sessionId = "";
+      if (id !== currentProjectId) {
+        await switchProject(id);
+        return;
+      }
+      toRenderer({ type: "clearMessages" });
+      await connectCurrent(id);
+      return;
+    }
     if (id !== currentProjectId) {
       await switchProject(id);
       if (id !== currentProjectId) {
         return;
       }
     }
+    if (opening) {
+      await opening.catch(() => {});
+      // The person has gone to another project while it opened.
+      if (id !== currentProjectId) return;
+    }
+    await startSession(undefined);
+  }
+
+  /**
+   * Connect the project on screen. switchProject returns early for it, so a
+   * closed current workspace is opened here.
+   * @param {string} id
+   */
+  async function connectCurrent(id) {
     if (!connFor(id)) {
-      // switchProject returns early for the project already on screen, so a
-      // closed current workspace is opened here.
       const entry = known.find((p) => p.id === id);
       if (entry && entry.state === "closed") {
         markRailOpening(id);
@@ -477,13 +704,9 @@
           return;
         }
       }
-      ensureConn(id);
-      await activateProject(id);
-      if (!connFor(id)) {
-        return;
-      }
+      ensureConn(id, true);
     }
-    await startSession(undefined);
+    await activateProject(id);
   }
 
   // ---- the HTTP half -----------------------------------------------------
@@ -561,6 +784,7 @@
     try {
       const body = await api("/api/projects", { method: "GET" });
       known = Array.isArray(body.projects) ? body.projects : [];
+      if (currentProjectId) connectOpenProjects();
     } catch (err) {
       toRenderer({
         type: "systemNote",
@@ -612,6 +836,7 @@
 
   /** Close a project. It stays in the list. @param {string} projectId */
   async function closeProject(projectId) {
+    keepDeleted(projectId);
     closeConnOnPurpose(projectId);
     forgetProjectState(projectId);
     try {
@@ -633,6 +858,9 @@
 
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
+    keepDeleted(projectId);
+    sessionsByProject.delete(projectId);
+    listStates.delete(projectId);
     closeConnOnPurpose(projectId);
     forgetProjectState(projectId);
     try {

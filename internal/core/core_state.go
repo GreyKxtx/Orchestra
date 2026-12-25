@@ -25,6 +25,10 @@ type coreState struct {
 	// ones; everybody else reads a pinned copy.
 	root *Core
 
+	// longCalls counts the calls under way that live on their connection's
+	// context (see Busy).
+	longCalls atomic.Int32
+
 	initMu      sync.Mutex
 	initialized bool
 	initParams  *InitializeParams

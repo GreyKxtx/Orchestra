@@ -135,7 +135,7 @@ test("a chat's question is asked in that chat, and the rail says who waits", asy
   const b = await handshake(loadBundle());
   const asked = () => b.inbound.filter((m) => m.type === "permissionRequest" || m.type === "questionAsk");
   const overlayUp = () => !b.elementById("overlay").classList.contains("hidden");
-  const row = (id) => byClass(b.elementById("project-rail-list"), "rail-session").find((n) => n.dataset.sessionId === id);
+  const row = (id) => byClass(b.elementById("project-rail-list"), "mn-row mn-chat").find((n) => n.dataset.sessionId === id);
   await answerLast(b, "session.list", { sessions: [{ id: "s-1", title: "one" }, { id: "s-2", title: "two" }] });
   await openChat(b, "s-2");
   await answerLast(b, "session.list", { sessions: [{ id: "s-1", title: "one" }, { id: "s-2", title: "two" }] });
@@ -146,8 +146,8 @@ test("a chat's question is asked in that chat, and the rail says who waits", asy
   ask("srv-1", "s-1");
   await tick();
   assert.equal(overlayUp(), false, "s-1's question is asked over s-2");
-  assert.equal(row("s-1").dataset.asking, "true", "nothing says that s-1 waits");
-  assert.equal(row("s-2").dataset.asking, "false");
+  assert.equal(row("s-1").dataset.status, "waiting", "nothing says that s-1 waits");
+  assert.equal(row("s-2").dataset.status, "idle");
 
   ask("srv-2", "s-2");
   assert.ok(overlayUp());
@@ -165,7 +165,7 @@ test("a chat's question is asked in that chat, and the rail says who waits", asy
   await openChat(b, "s-1");
   dispatch(b, { type: "permissionReply", approved: true, always: false });
   assert.equal(b.sent.find((m) => m.id === "srv-1" && m.result).result.approved, true);
-  assert.equal(row("s-1").dataset.asking, "false");
+  assert.equal(row("s-1").dataset.status, "idle");
 });
 
 // The editor's panel hands the page another chat's question for Auto alone.

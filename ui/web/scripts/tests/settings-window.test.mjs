@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { miniDocument } from "../mini-dom.mjs";
-import { loadBundle, tick, handshake, handshakeFor, plain, attachSettingsFrame, answerLast, settled, byClass, root, repoRoot } from "./harness.mjs";
+import { loadBundle, dispatch, tick, handshake, handshakeFor, plain, attachSettingsFrame, answerLast, settled, byClass, root, repoRoot } from "./harness.mjs";
 
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8");
 
@@ -886,7 +886,7 @@ test("nothing behind the window takes the keyboard while it is up", async () => 
   const s = await inChat();
   const behind = () => ["project-rail", "rail-resizer", "work", "start-screen"].map((id) => Boolean(s.b.elementById(id).inert));
   s.b.elementById("rail-settings-modal").hidden = true;
-  s.b.elementById("rail-settings-btn").click();
+  dispatch(s.b, { type: "openSettings" });
   assert.deepEqual(behind(), [true, true, true, true]);
   s.b.postFromFrame("settings-frame", { type: "backToChat" });
   await tick();
@@ -1321,9 +1321,10 @@ test("Connect opens the provider's row, in settings that had not loaded yet", as
 
 test("Connect opens the provider's row in settings that are there already", async () => {
   const s = await pressConnect();
-  s.b.elementById("rail-settings-btn").click();
+  dispatch(s.b, { type: "openSettings" });
   await s.ready();
-  s.b.elementById("rail-settings-btn").click();
+  s.b.postFromFrame("settings-frame", { type: "backToChat" });
+  await settled();
   s.told();
   await s.press();
   const told = s.told();
@@ -1338,7 +1339,8 @@ test("Connect opens the provider's row in settings that are there already", asyn
 test("a Connect pressed again before the settings loaded is not lost", async () => {
   const s = await pressConnect();
   await s.press();
-  s.b.elementById("rail-settings-btn").click();
+  s.b.postFromFrame("settings-frame", { type: "backToChat" });
+  await settled();
   await s.press();
   await s.ready();
   assert.deepEqual(s.told(), LED);

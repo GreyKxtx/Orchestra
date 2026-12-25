@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
 )
@@ -24,6 +25,8 @@ func TestCoreHookHelperProcess(t *testing.T) {
 	switch mode {
 	case "capture":
 		_ = os.WriteFile(os.Getenv("ORCH_CORE_HOOK_OUT"), stdin, 0o644)
+	case "slow":
+		time.Sleep(3 * time.Second)
 	case "context":
 		os.Stdout.WriteString(`{"decision":"allow","context":"the repo is in a release freeze"}`)
 	case "deny":

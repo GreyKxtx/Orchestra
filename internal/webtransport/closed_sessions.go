@@ -10,27 +10,38 @@ import (
 	"github.com/orchestra/orchestra/protocol/wire"
 )
 
-// closedSessions implements GET /api/projects/{id}/sessions: the chats of a
-// remembered project that is not open, read from its files. No core is started
-// for it. The id has to be one of the remembered list; a path is never taken
-// from the request.
-func closedSessions(opts Options) http.HandlerFunc {
+// projectSessions implements GET /api/projects/{id}/sessions. An open
+// project's chats come from its core, so the page lists them without a socket;
+// those of a remembered project that is not open are read from its files, and no
+// core is started for it. The id has to be one the server knows; a path is never
+// taken from the request.
+func projectSessions(opts Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		id := r.PathValue("id")
-		for _, p := range opts.Registry.List() {
-			if p.ID == id {
-				// Its core answers session.list, and knows what the files do not.
-				writeJSONStatus(w, http.StatusConflict, map[string]any{"error": "project_open"})
-				return
-			}
-		}
 		var root string
 		if opts.Known != nil {
 			root, _ = opts.Known.PathForID(id)
+		}
+		if c, ok := opts.Registry.Get(id); ok {
+			// The core knows which chats run or wait, the files do not say.
+			list, err := c.SessionList(core.SessionListParams{})
+			if err != nil {
+				writeJSONStatus(w, http.StatusInternalServerError, map[string]any{"error": "list_failed", "detail": err.Error()})
+				return
+			}
+			// busy: a window refused a socket cannot read why from the dial.
+			writeJSONStatus(w, http.StatusOK, map[string]any{"sessions": list.Sessions, "partial": false, "busy": c.Busy()})
+			return
+		}
+		// Listed but with no core: still opening, or it failed to open.
+		for _, p := range opts.Registry.List() {
+			if p.ID == id {
+				root = p.Path
+			}
 		}
 		if root == "" {
 			writeJSONStatus(w, http.StatusNotFound, map[string]any{"error": "unknown_project"})
