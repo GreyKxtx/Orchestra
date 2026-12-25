@@ -28,7 +28,13 @@ func readSavable(path string) ([]byte, error) {
 	}
 	var doc yaml.Node
 	if err = yaml.Unmarshal(data, &doc); err == nil {
-		err = doc.Decode(new(ProjectConfig))
+		var m map[string]any
+		if doc.Decode(&m) == nil {
+			err = textSettings(m) // names the setting, where YAML names the line
+		}
+		if err == nil {
+			err = doc.Decode(new(ProjectConfig))
+		}
 	}
 	if err == nil && len(doc.Content) == 1 {
 		if top := doc.Content[0]; top.Kind != yaml.MappingNode && top.Tag != "!!null" {

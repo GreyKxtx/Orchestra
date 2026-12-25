@@ -106,7 +106,7 @@ func orchestraNamedSnapshot(cfg *config.ProjectConfig) map[string]RuntimeOrchest
 		out[name] = RuntimeOrchestraNamedProvider{
 			Key:        name,
 			APIBase:    strings.TrimSpace(pcfg.APIBase),
-			APIKeySet:  strings.TrimSpace(pcfg.APIKey) != "",
+			APIKeySet:  config.HasKey(pcfg),
 			Model:      strings.TrimSpace(pcfg.Model),
 			NeedsKey:   needs,
 			Label:      label,
@@ -127,7 +127,7 @@ func orchestraNamedSnapshot(cfg *config.ProjectConfig) map[string]RuntimeOrchest
 			out[cat.Key] = RuntimeOrchestraNamedProvider{
 				Key:        cat.Key,
 				APIBase:    firstNonEmpty(strings.TrimSpace(cfg.LLM.APIBase), cat.DefaultAPIBase),
-				APIKeySet:  strings.TrimSpace(cfg.LLM.APIKey) != "",
+				APIKeySet:  config.HasKey(cfg.LLM),
 				Model:      strings.TrimSpace(cfg.LLM.Model),
 				NeedsKey:   llm.KeyRequired(cat, cfg.LLM.APIBase),
 				Label:      cat.Name,

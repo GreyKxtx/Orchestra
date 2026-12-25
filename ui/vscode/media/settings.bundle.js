@@ -4934,7 +4934,7 @@
     return {
       provider: selectedProviderKey || input("provider")?.value || "",
       apiBase: input("apiBase")?.value || "",
-      apiKey: input("apiKey")?.value || "",
+      apiKey: typedKey(),
       model: selectedModelId || input("model")?.value || "",
       promptFamily: input("promptFamily")?.value || "",
       temperature: input("temperature") ? Number(input("temperature").value) : undefined,
@@ -4969,10 +4969,17 @@
     return (input("apiBase")?.value || "") !== credsShown.base || (input("apiKey")?.value || "") !== credsShown.key;
   }
 
+  /** The key to send: the stored one is shown, and the core has it with its address. */
+  function typedKey() {
+    const key = input("apiKey")?.value || "";
+    return key === credsShown.key ? "" : key;
+  }
+
   /** @param {any} p @param {{ force?: boolean }} [opts] */
   function populateProviderCreds(p, opts) {
     if (!p) return;
     const force = Boolean(opts?.force);
+    if (!force && credsTyped()) return;
     if (input("apiBase")) {
       const base = p.api_base || "";
       if (force || p.custom || !input("apiBase").value) {
@@ -4999,9 +5006,6 @@
     // One in use at an address of its own needs no key, and still has an address.
     const show = p.custom || p.needs_key || p.named || p.category === "Local" || p.active || p.configured;
     cred.classList.toggle("hidden", !show);
-    if (input("apiBase") && (!input("apiBase").value || p.custom)) {
-      input("apiBase").value = p.api_base || "";
-    }
     populateProviderCreds(p);
     const keyHint = el("keyHint");
     if (keyHint) {
@@ -5254,7 +5258,7 @@
       type: "refreshModels",
       provider: selectedProviderKey || "",
       apiBase: input("apiBase")?.value || "",
-      apiKey: input("apiKey")?.value || "",
+      apiKey: typedKey(),
     });
   });
 

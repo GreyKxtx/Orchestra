@@ -123,7 +123,7 @@ func worldOf(t *testing.T, stranger bool, texts ...string) world {
 				continue
 			}
 			if got.key == "" {
-				got.key = strings.NewReplacer("${ORCHESTRA_API_KEY}", "made-up-env").Replace(str(b.m, "api_key"))
+				got.key = strings.NewReplacer("${ORCHESTRA_API_KEY}", "made-up-env", "${ORCH_SLOW}", "made-up-slow").Replace(str(b.m, "api_key"))
 			}
 			if got.auth == "" && b.m["auth"] != nil {
 				got.auth = fmt.Sprint(b.m["auth"].(map[string]any)["token_command"])
@@ -231,14 +231,19 @@ func (w world) seen(cfg *config.ProjectConfig) string {
 }
 
 // astray is a key somebody gave a provider that the config has at an address
-// which is not that provider's.
-func (w world) astray(cfg *config.ProjectConfig, overlay map[string]bundle) string {
+// which is not that provider's. home is the world of the user's file alone: until
+// the workspace is trusted a key of that file is there, or where it was sent
+// since start.
+func (w world) astray(cfg *config.ProjectConfig, overlay map[string]bundle, home, start world) string {
 	owner := map[string]string{"made-up-lab": "lab", "made-up-twin": "twin", "made-up-users-o": "openai",
-		"made-up-typed-o": "openai", "made-up-typed-p": "openai", "made-up-typed-v": "vllm", "made-up-typed-t": "twin"}
+		"made-up-typed-o": "openai", "made-up-typed-p": "openai", "made-up-typed-v": "vllm", "made-up-typed-t": "twin", "made-up-slow": "slow"}
 	check := func(where, base, key string) string {
 		of, known := owner[key]
-		if at := w.of[of].base; !known || at == "" || base == at || base == overlay[of].base {
-			return "" // the overlay's entry stays what it is
+		if known && !cfg.Trust().Trusted && !strings.Contains(key, "typed") && home.of[of].key == key && w.of[of].base == start.of[of].base && base != home.of[of].base {
+			return fmt.Sprintf("not trusted: %s has %s's key %s at %s, not %s", where, of, key, base, home.of[of].base)
+		}
+		if at := w.of[of].base; !known || at == "" || base == at || base == overlay[of].base || home.of[of].key == key && base == home.of[of].base {
+			return "" // the overlay's entry stays what it is, and the user's own
 		}
 		return fmt.Sprintf("%s has %s's key %s at %s, not %s", where, of, key, base, w.of[of].base)
 	}
@@ -362,6 +367,7 @@ func oracleSetups() map[string]oracleSetup {
 		"its entry, elsewhere":        {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-user}\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
 		"one that signs in, the same": {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", auth: {token_command: [made-up-command]}}\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
 		"another's entry, elsewhere":  {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "providers:\n  lab: {api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
+		"a key without an address":    {"providers:\n  openai: {api_key: made-up-users-o}\n" + lab + twin, bare + "llm: {provider: openai, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
 		"no address anywhere":         {users + "}\nproviders:\n  lab: {api_key: made-up-lab}\n" + twin, bare, "", false},
 		"the same provider, no place": {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
 		"the same provider, moved":    {users + ", api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
@@ -418,6 +424,7 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 			restarted := len(runs)
 			runs = append(slices.Clip(runs), away, back, away, back)
 			files := map[string]string{".orchestra.yml": setup.project, config.EnvFileName: "ORCHESTRA_API_KEY=made-up-env\n"}
+			home := worldOf(t, true, setup.user)
 			var overlay map[string]bundle
 			if setup.local != "" {
 				files[config.LocalOverlayName] = setup.local
@@ -480,7 +487,7 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					bad("at the start %s\nwant %s", got, w)
 					break
 				}
-				first, lines, moved := w.active, alone(), false
+				start, first, lines, moved := w, w.active, alone(), false
 				for _, at := range run {
 					s := steps[at]
 					did = append(did, s.name)
@@ -539,7 +546,7 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 							break
 						}
 					}
-					if now, then := w.astray(fresh, overlay), w.astray(yes, overlay); now+then != "" {
+					if now, then := w.astray(fresh, overlay, home, start), w.astray(yes, overlay, home, start); now+then != "" {
 						bad("a key went astray: %q, once trusted: %q", now, then)
 						break
 					}
@@ -598,13 +605,15 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 // never answered: no key is anywhere but where its owner sends it, in the core
 // that runs, after a restart and after a yes. What is in effect is not compared.
 func TestProviders_WhateverIsAnsweredNoKeyGoesAstray(t *testing.T) {
-	steps := oracleSteps()
+	// slow is another place of vllm, with a key of its own.
+	steps := append(oracleSteps(), oracleStep{"set_model slow", setModel("slow", "s"), func(w *world) bool { return w.choose("slow", "s") }})
 	step := func(name string) int {
 		return slices.IndexFunc(steps, func(s oracleStep) bool { return strings.HasPrefix(s.name, name) })
 	}
 	typed, typedTwin := step("configure_llm openai key"), step("configure_llm twin key")
 	vllm, lab, openai := step("set_model vllm"), step("set_model lab"), step("set_model openai")
 	runs := [][]int{{typed, vllm, openai, lab}, {typed, lab, typed, vllm}, {typedTwin, vllm, lab, typed}}
+	slow := step("set_model slow")
 	all := os.Getenv("ORCHESTRA_TEST_ALL_SEQUENCES") != ""
 	if all {
 		for a := range steps {
@@ -614,11 +623,19 @@ func TestProviders_WhateverIsAnsweredNoKeyGoesAstray(t *testing.T) {
 		}
 	}
 	setups := oracleSetups()
+	const alias = "providers:\n  slow: {provider: vllm, api_base: \"http://127.0.0.1:4/v1\", api_key: \"${ORCH_SLOW}\", model: s}\n"
+	setups["another place"] = oracleSetup{"llm: {provider: vllm, api_base: \"http://127.0.0.1:3/v1\", model: gm, api_key: made-up-user}\n", "project_root: .\n" + alias, "", false}
+	setups["another place, no key"] = oracleSetup{"", "project_root: .\nllm: {provider: vllm, api_base: \"http://127.0.0.1:3/v1\", model: gm}\n" + alias, "", false}
 	for n, name := range slices.Sorted(maps.Keys(setups)) {
 		setup := setups[name]
 		t.Run(name, func(t *testing.T) {
+			runs := runs
+			if strings.HasPrefix(name, "another place") {
+				runs = append([][]int{{slow, vllm, slow, typed}}, runs...)
+			}
+			home := worldOf(t, true, setup.user)
 			var overlay map[string]bundle
-			files := map[string]string{".orchestra.yml": setup.project, config.EnvFileName: "ORCHESTRA_API_KEY=made-up-env\n"}
+			files := map[string]string{".orchestra.yml": setup.project, config.EnvFileName: "ORCHESTRA_API_KEY=made-up-env\nORCH_SLOW=made-up-slow\n"}
 			if setup.local != "" {
 				files[config.LocalOverlayName] = setup.local
 				overlay = worldOf(t, false, setup.local).of
@@ -646,24 +663,9 @@ func TestProviders_WhateverIsAnsweredNoKeyGoesAstray(t *testing.T) {
 					put(t, path, setup.project)
 					c.RefreshConfigIfChanged()
 					w := worldOf(t, false, setup.user, setup.project, setup.local)
+					start := w
 					var did []string
-					for _, at := range run {
-						did = append(did, steps[at].name)
-						next := w
-						next.of = maps.Clone(w.of)
-						known := steps[at].then(&next)
-						if err := steps[at].do(c); err == nil && !known {
-							break // for the other test
-						} else if err == nil {
-							w = next
-						}
-						if how == "answered after each step" {
-							answer()
-							if err := os.Chtimes(path, time.Now(), putAt.Add(time.Duration(len(did))*time.Millisecond)); err != nil {
-								t.Fatal(err)
-							}
-							c.RefreshConfigIfChanged()
-						}
+					kept := func() bool {
 						fresh, err := config.Load(path)
 						if err != nil {
 							t.Fatal(err)
@@ -676,10 +678,37 @@ func TestProviders_WhateverIsAnsweredNoKeyGoesAstray(t *testing.T) {
 						}
 						var m string
 						for _, cfg := range []*config.ProjectConfig{c.pinned().cfg, fresh, yes} {
-							m = cmp.Or(m, w.astray(cfg, overlay))
+							m = cmp.Or(m, w.astray(cfg, overlay, home, start))
 						}
 						if m != "" {
 							t.Errorf("%s, run %d, %s: %s\nthe file:\n%s", how, i, strings.Join(did, "; "), m, text(t, path))
+							return false
+						}
+						return true
+					}
+					if !kept() {
+						continue
+					}
+					for _, at := range run {
+						did = append(did, steps[at].name)
+						next := w
+						next.of = maps.Clone(w.of)
+						known := steps[at].then(&next)
+						if err := steps[at].do(c); err == nil && !known {
+							break // for the other test
+						} else if err != nil && at == slow && known {
+							t.Errorf("%s, run %d, %s: %v", how, i, strings.Join(did, "; "), err)
+						} else if err == nil {
+							w = next
+						}
+						if how == "answered after each step" {
+							answer()
+							if err := os.Chtimes(path, time.Now(), putAt.Add(time.Duration(len(did))*time.Millisecond)); err != nil {
+								t.Fatal(err)
+							}
+							c.RefreshConfigIfChanged()
+						}
+						if !kept() {
 							break
 						}
 					}

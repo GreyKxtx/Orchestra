@@ -133,14 +133,14 @@ func TestHandleSettingsDialog_SavePersistsToDisk(t *testing.T) {
 
 func TestHandleSettingsDialog_CancelDropsPendingKey(t *testing.T) {
 	a := testChromeApp(t)
-	a.pendingAPIKey = "sk-tmp"
+	a.typed = typedKey{key: "sk-tmp"}
 	a.pushDialog(view.NewSettingsDialog(view.ProviderEntry{Key: "vllm"}, view.ModelEntry{ID: "m"}))
 
 	_, cmd := a.handleSettingsDialog(view.SettingsDialogMsg{Cancel: true})
 	if cmd != nil {
 		t.Fatal("cancel must not persist anything")
 	}
-	if a.pendingAPIKey != "" {
+	if a.typed.key != "" {
 		t.Fatal("pending API key must be dropped on cancel")
 	}
 	if len(a.dialogStack) != 0 {

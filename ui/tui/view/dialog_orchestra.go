@@ -40,7 +40,8 @@ type OrchestraDialogResult struct {
 type OrchestraNamedProvider struct {
 	Key        string
 	APIBase    string
-	APIKey     string
+	APIKey     string // typed in this dialog
+	KeySet     bool   // it has a key for APIBase, typed or stored
 	Model      string
 	NeedsKey   bool
 	Label      string // human name from catalog when known
@@ -51,7 +52,7 @@ type OrchestraNamedProvider struct {
 type OrchestraDialogCtx struct {
 	MainProvider string
 	MainAPIBase  string
-	MainAPIKey   string
+	MainKeySet   bool
 	MainModel    string
 	MainNeedsKey bool
 	FastProvider string // llm.router.fast_provider; empty → fast option hidden
@@ -267,10 +268,15 @@ func (d *OrchestraDialog) ApplyProviderChoice(idx int, key string, entry Provide
 	if base == "" {
 		base = prev.APIBase
 	}
+	same := NormalizeEndpoint(base) == NormalizeEndpoint(prev.APIBase)
+	if !same && strings.TrimSpace(apiKey) == "" {
+		keyVal = "" // it was typed for another address
+	}
 	d.ctx.Named[key] = OrchestraNamedProvider{
 		Key:        key,
 		APIBase:    base,
 		APIKey:     keyVal,
+		KeySet:     keyVal != "" || prev.KeySet && same,
 		Model:      model,
 		NeedsKey:   entry.NeedsKey,
 		Label:      label,
@@ -309,7 +315,7 @@ func (d *OrchestraDialog) roleStatus(r OrchestraRoleDraft) (ok bool, detail stri
 		if strings.TrimSpace(d.ctx.MainAPIBase) == "" {
 			return false, "main: нет API URL"
 		}
-		if d.ctx.MainNeedsKey && strings.TrimSpace(d.ctx.MainAPIKey) == "" {
+		if d.ctx.MainNeedsKey && !d.ctx.MainKeySet {
 			return false, "main: нужен API key"
 		}
 		if model == "" && strings.TrimSpace(d.ctx.MainModel) == "" {
@@ -334,7 +340,7 @@ func (d *OrchestraDialog) roleStatus(r OrchestraRoleDraft) (ok bool, detail stri
 	if strings.TrimSpace(n.APIBase) == "" {
 		return false, "нет API URL"
 	}
-	if n.NeedsKey && strings.TrimSpace(n.APIKey) == "" {
+	if n.NeedsKey && !n.KeySet {
 		return false, "нужен API key"
 	}
 	if model == "" && strings.TrimSpace(n.Model) == "" && strings.TrimSpace(d.ctx.MainModel) == "" {

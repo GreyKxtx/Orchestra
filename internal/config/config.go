@@ -733,6 +733,12 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Soft inherit: many TUI flows write key only under llm: while providers:
 	// hold api_base/model for orchestra roles on the same endpoint.
 	inherits := sameAsMain || !noBase && NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
+	// What llm has from an entry that stands for the provider at another place
+	// is for that place.
+	if inherits && noKey && !noBase && !sameEndpoint(cfg.APIBase, c.LLM.APIBase) &&
+		!strings.EqualFold(c.ActiveEntry(), c.EntryName(c.LLM.Provider)) {
+		inherits = false
+	}
 	inheritsBase := sameAsMain
 	if c.ownEndpoint["providers."+name] {
 		// Only as a pair: llm's key with llm's address.

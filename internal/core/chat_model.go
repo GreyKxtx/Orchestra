@@ -453,7 +453,7 @@ func mayBeAsked(cfg *config.ProjectConfig, name string, inUse bool) error {
 	if !cfg.ChatMayAsk(name, l.APIBase, inUse) {
 		return needsTrust(name, "this project's file gives it an address that your own settings do not, and nobody has trusted that")
 	}
-	if strings.TrimSpace(l.APIKey) != "" || l.Auth != nil {
+	if config.HasKey(l) || l.Auth != nil {
 		return nil
 	}
 	if trust := cfg.Trust(); trust.Enforced && !trust.Trusted {

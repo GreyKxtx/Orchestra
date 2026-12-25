@@ -11,6 +11,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/orchestra/orchestra/llm"
 )
 
 // modelInfo is one model returned by the LM Studio /v1/models endpoint.
@@ -21,19 +23,19 @@ type modelInfo struct {
 }
 
 // fetchModels calls GET <apiBase>/v1/models and returns the list.
-func fetchModels(apiBase, apiKey string) ([]modelInfo, error) {
-	url := strings.TrimRight(apiBase, "/") + "/v1/models"
+func fetchModels(l llm.LLMConfig) ([]modelInfo, error) {
+	url := strings.TrimRight(l.APIBase, "/") + "/v1/models"
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err
 	}
-	if apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+apiKey)
+	if l.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+l.APIKey)
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach LM Studio at %s: %w", apiBase, err)
+		return nil, fmt.Errorf("cannot reach LM Studio at %s: %w", l.APIBase, err)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)

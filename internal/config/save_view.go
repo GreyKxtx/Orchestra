@@ -264,7 +264,7 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 		for _, p := range then {
 			is, _ := getPath(trustedValues, p)
 			now, _ := getPath(want, p)
-			if credential(p) && !isZero(is) && !among(left, p) && (!isZero(now) || !lent(view, p) && !waits(p, is)) {
+			if credential(p) && !isZero(is) && !among(left, p) && (!isZero(now) || !lent(view, p) && !waits(p, trustedValues)) {
 				left = append(left, p)
 			}
 		}
@@ -350,41 +350,63 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 }
 
 // waiting tells of a credential that is not in effect whether that is for want
-// of trust: whether the project as it is, once trusted, gives its provider this
-// very one.
-func (c *ProjectConfig) waiting() func(at []string, credential any) bool {
+// of trust: whether the project as it is, once trusted, sends this very one to
+// the address it has in values, as the same provider or an entry that stands
+// for it.
+func (c *ProjectConfig) waiting() func(at []string, values map[string]any) bool {
 	if c.trust.Trusted {
-		return func([]string, any) bool { return false }
+		return func([]string, map[string]any) bool { return false }
 	}
 	trusted := *c
 	trusted.trust = WorkspaceTrust{Trusted: true}
 	file := c.fileBlocks()
-	asked := map[string][]map[string]any{} // by provider: what it is given
-	return func(at []string, credential any) bool {
-		name, field := strings.TrimSpace(c.LLM.Provider), at[1:]
+	type sent struct {
+		names []string
+		base  string
+		block map[string]any
+	}
+	place := func(name string, block map[string]any) sent {
+		called := cmp.Or(textOf(block, "provider"), name)
+		return sent{[]string{name, called}, scopedBase(textOf(block, "api_base"), called), block}
+	}
+	var all []sent
+	asked := false
+	ask := func() {
+		asked = true
+		got, err := trusted.resolve(file, c.layers.local)
+		if err != nil {
+			return
+		}
+		values, err := got.blockValues()
+		if err != nil {
+			return
+		}
+		llm := blockMap(values, []string{"llm"})
+		all = append(all, place(textOf(llm, "provider"), llm))
+		for name := range got.Providers {
+			all = append(all, place(name, blockMap(values, []string{"providers", name})))
+			if chosen, _, err := trusted.chosen(file, name); err == nil { // what llm would have
+				if values, err := chosen.blockValues(); err == nil {
+					all = append(all, place(name, blockMap(values, []string{"llm"})))
+				}
+			}
+		}
+	}
+	return func(at []string, values map[string]any) bool {
+		if !asked {
+			ask()
+		}
+		block, field, name := blockMap(values, at[:1]), at[1:], ""
 		if at[0] == "providers" {
-			name, field = at[1], at[2:]
+			block, field, name = blockMap(values, at[:2]), at[2:], at[1]
 		}
-		blocks, known := asked[name]
-		if !known {
-			if got, err := trusted.resolve(file, c.layers.local); err == nil {
-				if values, err := got.blockValues(); err == nil {
-					blocks = append(blocks, blockMap(values, []string{"providers", nameIn(got.Providers, name)}))
-					if strings.EqualFold(name, strings.TrimSpace(got.LLM.Provider)) {
-						blocks = append(blocks, blockMap(values, []string{"llm"}))
-					}
-				}
-			}
-			if got, _, err := trusted.chosen(file, name); err == nil && name != "" {
-				if values, err := got.blockValues(); err == nil {
-					blocks = append(blocks, blockMap(values, []string{"llm"}))
-				}
-			}
-			asked[name] = blocks
-		}
-		return slices.ContainsFunc(blocks, func(block map[string]any) bool {
-			held, _ := getPath(block, field)
-			return sameYAML(held, credential)
+		to := place(name, block)
+		credential, _ := getPath(block, field)
+		return slices.ContainsFunc(all, func(s sent) bool {
+			held, _ := getPath(s.block, field)
+			return s.base == to.base && sameYAML(held, credential) && slices.ContainsFunc(s.names, func(a string) bool {
+				return a != "" && slices.ContainsFunc(to.names, func(b string) bool { return strings.EqualFold(a, b) })
+			})
 		})
 	}
 }
