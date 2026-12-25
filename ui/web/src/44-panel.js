@@ -242,7 +242,7 @@
       back.setAttribute("aria-label", words);
       const said = asked && cover.on() ? words : "";
       if (news.textContent !== said) news.textContent = said;
-      name(showPanel, i18n("panel.show") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
+      name(showPanel, shortcuts.tip(i18n("panel.show"), "panel") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
       showPanel.dataset.news = String(behind.size > 0);
       const shown = tabNode(want.id)?.parentNode;
       if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -710,8 +710,9 @@
       strip.setAttribute("aria-label", i18n("panel.tabs_aria"));
       line.setAttribute("aria-label", i18n("panel.width"));
       name(add, i18n("panel.add"));
-      name(fold, i18n("panel.fold"));
-      name(showMenu, i18n("rail.show"));
+      name(fold, shortcuts.tip(i18n("panel.fold"), "panel"));
+      name(showMenu, shortcuts.tip(i18n("rail.show"), "menu"));
+      if (railFold) name(railFold, shortcuts.tip(i18n("rail.fold"), "menu"));
       back.children[1].textContent = i18n("chrome.view_chat");
       back.lastElementChild.textContent = i18n("rail.asks");
       views.translate();
@@ -743,10 +744,8 @@
       remember();
     }
 
-    const hotkey = createPanelKeys({
+    createPanelKeys({
       ready: () => Boolean(drawn && project && !app.hidden),
-      toggle: () => toggle(),
-      terminal: toggleTerminal,
       holdsEscape: () => Boolean(current() && views.tell(current(), "holdsEscape")),
       stepBack,
     });
@@ -793,7 +792,9 @@
       layout,
       menuMoves,
       setWidth,
-      hotkey,
+      toggleTerminal,
+      /** A shortcut is another one now: the buttons name it. */
+      renamed: translate,
       /** Sliding or being dragged: what lies over the page keeps away. */
       moving: views.moving,
       /** The panel or the menu lies over the chat. */

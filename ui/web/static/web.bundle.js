@@ -309,8 +309,8 @@
       "panel.add": "Open a view",
       "panel.close_tab": "Close tab: {name}",
       "panel.width": "Panel width",
-      "panel.fold": "Hide the panel (Ctrl + J)",
-      "panel.show": "Show the panel (Ctrl + J)",
+      "panel.fold": "Hide the panel",
+      "panel.show": "Show the panel",
       "panel.max": "Widen over the chat",
       "panel.unmax": "Back to the usual width",
       "panel.failed": "This view could not open.",
@@ -834,7 +834,6 @@
       "menu.waiting": "Waiting for you",
       "menu.pinned": "Pinned",
       "menu.projects": "Projects",
-      "menu.found": "Found",
       "menu.st_waiting": "waiting",
       "menu.st_running": "running",
       "menu.st_interrupted": "interrupted",
@@ -874,11 +873,8 @@
       "menu.link_not_copied": "Could not copy the link",
       "menu.link_no_project": "The project of that link is not in your list",
       "menu.link_no_chat": "The chat of that link is not there",
-      "menu.search_aria": "Search the chats, or paste a chat link",
       "menu.search": "Search",
       "menu.head_rename": "{name}. Rename (F2)",
-      "menu.searching": "Searching…",
-      "menu.search_failed": "Could not search the text of every chat.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "waiting: {n}",
       "menu.held_elsewhere": "in another window",
@@ -896,9 +892,8 @@
       "account.all_settings": "All settings",
       "rail.close_settings": "Close settings",
       "rail.width": "Menu width",
-      "rail.show": "Show the menu (Ctrl + B)",
-      "rail.fold": "Fold the menu (Ctrl + B)",
-      "rail.search_chats": "Search chats",
+      "rail.show": "Show the menu",
+      "rail.fold": "Fold the menu",
       "rail.add_workspace": "Add a workspace folder",
       "files.title": "Files",
       "files.open": "Open file",
@@ -915,7 +910,6 @@
       "files.wait": "Loading…",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
-      "rail.no_match": "No chat mentions “{q}”",
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.close_project": "Close project",
@@ -979,7 +973,6 @@
       "web.attempt_n": "attempt {n}",
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
-      "web.waiting_for_answer": "{name} is waiting for your answer",
       "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
@@ -1009,7 +1002,6 @@
       "web.trust_revoked": "Trust revoked: the workspace's machine-level settings are no longer in effect.",
       "web.switch_tabs": "Switch chats from the tabs in the title bar.",
       "web.use_model_pill": "Use the model pill in the composer to change model.",
-      "web.search_usage": "/search text — find text across this workspace's chats.",
       "web.no_workflows": "No workflows in this workspace. They live in .orchestra/workflows.",
       "web.workflows_head": "Workflows:",
       "web.no_description": "(no description)",
@@ -1672,6 +1664,54 @@
       "st.trust.grant": "Trust this folder",
       "st.trust.revoke": "Revoke trust",
       "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
+
+      // One search over everything, the keys, and what a chat out of sight says.
+      "sr.everything": "Search everything",
+      "sr.find_file": "Find a file",
+      "sr.project_state": "State of the project",
+      "sr.side_menu": "Side menu",
+      "sr.pick_model": "Choose a model",
+      "sr.other_theme": "Switch between light and dark",
+      "sr.found": "What was found",
+      "sr.ask": "Chat, file, function or action",
+      "sr.ask.chats": "Chat name or words from it",
+      "sr.ask.files": "File name or path",
+      "sr.ask.funcs": "Part of a function's name",
+      "sr.ask.actions": "What to do",
+      "sr.group.chats": "Chats",
+      "sr.group.files": "Files",
+      "sr.group.funcs": "Functions",
+      "sr.group.actions": "Actions",
+      "sr.all_again": "Search everywhere",
+      "sr.only_in": "only in “{name}”",
+      "sr.closed_names": "in closed projects, names only",
+      "sr.text_busy": "Searching the text of the chats…",
+      "sr.text_failed": "The text of the chats could not be searched: {names}.",
+      "sr.files_busy": "Reading the list of files…",
+      "sr.files_failed": "The list of files could not be read: {reason}",
+      "sr.files_capped": "Only the first 25,000 files were searched.",
+      "sr.no_map": "There is no map of the code yet. Open the Map and it will be made.",
+      "sr.more": "More",
+      "sr.first": "Showing the first {n}. Type more to narrow it down.",
+      "sr.nothing": "Nothing found for “{q}”",
+      "sr.nothing_yet": "Nothing here yet",
+      "sr.shown": "In the list: {n}.",
+      "keys.none": "No shortcut was pressed.",
+      "keys.clash": "{keys} is taken: “{name}”. Pick another.",
+      "keys.editing": "{keys} is needed for editing text and moving around.",
+      "keys.system": "{keys} belongs to the system.",
+      "keys.browser": "{keys} belongs to the browser and does not reach the page.",
+      "keys.bare": "Add {ctrl} or {alt}: a plain key is for typing.",
+      "nt.permission": "Needs your permission",
+      "nt.question": "Has a question for you",
+      "nt.plan": "The plan waits for your decision",
+      "nt.edits": "Edits wait for your decision",
+      "nt.done": "The turn is over",
+      "nt.failed": "The turn was cut short",
+      "nt.many_ask": "Chats that want you: {n}",
+      "nt.many": "Chats that are done: {n}",
+      "nt.many_failed": "Chats that were cut short: {n}",
+      "nt.close": "Dismiss",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -1954,8 +1994,8 @@
       "panel.add": "Открыть вкладку",
       "panel.close_tab": "Закрыть вкладку: {name}",
       "panel.width": "Ширина панели справа",
-      "panel.fold": "Скрыть панель (Ctrl + J)",
-      "panel.show": "Показать панель (Ctrl + J)",
+      "panel.fold": "Скрыть панель",
+      "panel.show": "Показать панель",
       "panel.max": "Развернуть поверх чата",
       "panel.unmax": "Вернуть обычную ширину",
       "panel.failed": "Не удалось открыть вкладку.",
@@ -2504,7 +2544,6 @@
       "menu.waiting": "Ждут вас",
       "menu.pinned": "Закреплённые",
       "menu.projects": "Проекты",
-      "menu.found": "Найдено",
       "menu.st_waiting": "ждёт",
       "menu.st_running": "идёт",
       "menu.st_interrupted": "прервался",
@@ -2544,11 +2583,8 @@
       "menu.link_not_copied": "Не удалось скопировать ссылку",
       "menu.link_no_project": "Проекта из ссылки нет в вашем списке",
       "menu.link_no_chat": "Чата из ссылки здесь нет",
-      "menu.search_aria": "Поиск по чатам или вставьте ссылку на чат",
       "menu.search": "Поиск",
       "menu.head_rename": "{name}. Переименовать (F2)",
-      "menu.searching": "Ищу…",
-      "menu.search_failed": "Не во всех чатах удалось поискать по тексту.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "ждут: {n}",
       "menu.held_elsewhere": "в другом окне",
@@ -2566,9 +2602,8 @@
       "account.all_settings": "Все настройки",
       "rail.close_settings": "Закрыть настройки",
       "rail.width": "Ширина меню",
-      "rail.show": "Показать меню (Ctrl + B)",
-      "rail.fold": "Свернуть меню (Ctrl + B)",
-      "rail.search_chats": "Поиск по чатам",
+      "rail.show": "Показать меню",
+      "rail.fold": "Свернуть меню",
       "rail.add_workspace": "Добавить папку проекта",
       "files.title": "Файлы",
       "files.open": "Открыть файл",
@@ -2585,7 +2620,6 @@
       "files.wait": "Загрузка…",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
-      "rail.no_match": "Ни в одном чате нет «{q}»",
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.close_project": "Закрыть проект",
@@ -2648,7 +2682,6 @@
       "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
-      "web.waiting_for_answer": "{name} ждёт вашего ответа",
       "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
@@ -2679,7 +2712,6 @@
       "web.trust_revoked": "Доверие снято: настройки рабочей области, влияющие на машину, больше не применяются.",
       "web.switch_tabs": "Переключайте чаты вкладками в заголовке окна.",
       "web.use_model_pill": "Смените модель кнопкой модели в composer.",
-      "web.search_usage": "/search текст — искать текст по чатам этого проекта.",
       "web.no_workflows": "В этом проекте нет workflow. Они лежат в .orchestra/workflows.",
       "web.workflows_head": "Workflow:",
       "web.no_description": "(без описания)",
@@ -3363,6 +3395,54 @@
       "st.trust.grant": "Доверять этой папке",
       "st.trust.revoke": "Отозвать доверие",
       "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
+
+      // Один поиск по всему, сочетания и что говорит чат, которого не видно.
+      "sr.everything": "Поиск по всему",
+      "sr.find_file": "Найти файл",
+      "sr.project_state": "Состояние проекта",
+      "sr.side_menu": "Меню слева",
+      "sr.pick_model": "Выбрать модель",
+      "sr.other_theme": "Сменить тему",
+      "sr.found": "Что нашлось",
+      "sr.ask": "Чат, файл, функция или действие",
+      "sr.ask.chats": "Название чата или слова из него",
+      "sr.ask.files": "Имя файла или путь",
+      "sr.ask.funcs": "Часть имени функции",
+      "sr.ask.actions": "Что сделать",
+      "sr.group.chats": "Чаты",
+      "sr.group.files": "Файлы",
+      "sr.group.funcs": "Функции",
+      "sr.group.actions": "Действия",
+      "sr.all_again": "Искать везде",
+      "sr.only_in": "только в «{name}»",
+      "sr.closed_names": "в закрытых проектах — только по названию",
+      "sr.text_busy": "Ищу в тексте чатов…",
+      "sr.text_failed": "Не удалось поискать в тексте чатов: {names}.",
+      "sr.files_busy": "Читаю список файлов…",
+      "sr.files_failed": "Не удалось прочитать список файлов: {reason}",
+      "sr.files_capped": "Поиск идёт только по первым 25 000 файлов.",
+      "sr.no_map": "Карты кода ещё нет. Откройте «Карту», и она построится.",
+      "sr.more": "Ещё",
+      "sr.first": "Показаны первые {n}. Уточните запрос.",
+      "sr.nothing": "Ничего не найдено по «{q}»",
+      "sr.nothing_yet": "Здесь пока пусто",
+      "sr.shown": "В списке: {n}.",
+      "keys.none": "Сочетание не нажато.",
+      "keys.clash": "{keys} уже занято: «{name}». Выберите другое.",
+      "keys.editing": "{keys} нужно для правки текста и перемещения.",
+      "keys.system": "{keys} занято системой.",
+      "keys.browser": "{keys} занято браузером и до страницы не доходит.",
+      "keys.bare": "Добавьте {ctrl} или {alt}: без них клавиша нужна для набора текста.",
+      "nt.permission": "Нужно ваше разрешение",
+      "nt.question": "Есть вопрос к вам",
+      "nt.plan": "План ждёт вашего решения",
+      "nt.edits": "Правки ждут вашего решения",
+      "nt.done": "Ход закончен",
+      "nt.failed": "Ход прервался",
+      "nt.many_ask": "Чаты ждут вас: {n}",
+      "nt.many": "Ход закончен в чатах: {n}",
+      "nt.many_failed": "Ход прервался в чатах: {n}",
+      "nt.close": "Закрыть",
     },
   };
 
@@ -4479,7 +4559,7 @@
       });
     }
 
-    return { MODAL, el, popup, closeIn, toast, grip, list, draw, popupRects: () => browserPopupRects() };
+    return { MODAL, el, float, popup, closeIn, closeAll: () => closeFrom(0), toast, grip, list, draw, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
@@ -16955,6 +17035,8 @@
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
+      // One that was stopped, or goes on with the next message, tells nobody.
+      if (st.stopRequested !== true && !(queuedNext && st.sessionId === sessionId)) notices.ended(projectId, sessionId, failed);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
         // renderer runs a live estimate per step and replaces it with this
@@ -17397,11 +17479,6 @@
    */
   let askSeq = 0;
 
-  /** @param {string} projectId */
-  function isDisplayedAskFor(projectId) {
-    return Boolean(displayedAsk && displayedAsk.projectId === projectId);
-  }
-
   /** @param {any} st a project's state @param {any} ask */
   function belongsOnScreen(st, ask) {
     return !ask.sessionId || ask.sessionId === st.sessionId;
@@ -17522,6 +17599,7 @@
         return;
     }
     st.asks.push(ask);
+    notices.asked(projectId, ask);
     st.status = "asking";
     showAsk(projectId);
     renderProjects();
@@ -17583,61 +17661,6 @@
   let known = [];
   /** Each project's sessions, as last listed. @type {Map<string, Array<any>>} */
   const sessionsByProject = new Map();
-  /**
-   * The search over saved chats. query "" means "not searching", so the menu
-   * draws its tree; hits is what the open cores found in the chats' text, null
-   * while they are asked.
-   * failed: a core could not be asked, so the hits are not all there may be.
-   * @type {{query: string, hits: Array<any>|null, failed: boolean}}
-   */
-  const sessionSearch = { query: "", hits: null, failed: false };
-
-  /**
-   * Full-text search across the saved chats of every open project
-   * (session.search). A closed project is matched by its chats' names alone:
-   * its files are not read for text, and no core is opened to look.
-   * @param {string} query
-   */
-  async function showSessionSearch(query) {
-    const q = String(query || "").trim();
-    sessionSearch.query = q;
-    sessionSearch.hits = null;
-    sessionSearch.failed = false;
-    renderProjects();
-    if (!q) return;
-    const asked = known
-      .filter((p) => p.state === "ready" && !p.missing)
-      // Its core is asked over a socket of its own if it has none, which
-      // opens no chat there.
-      .map((p) =>
-        // One another window holds is not dialled for: that would be fighting
-        // for it. Its text is among what could not be searched.
-        (heldElsewhere.has(p.id) ? Promise.reject() : openCore(p.id))
-          .then((conn) => conn.send("session.search", { query: q, insensitive: true, limit: 50 }))
-          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: p.id })))
-          .catch(() => null)
-      );
-    const answers = await Promise.all(asked);
-    const found = answers.filter(Boolean).flat();
-    // A slow search that lands after the person typed on is not an answer.
-    if (sessionSearch.query !== q) {
-      return;
-    }
-    // One row per chat: a chat matching six times is one chat to open, and the
-    // first hit carries the snippet worth showing.
-    const seen = new Set();
-    sessionSearch.failed = answers.includes(null);
-    sessionSearch.hits = found.filter((h) => {
-      const key = chatKey(h.project_id, String((h && h.session_id) || ""));
-      if (!h.session_id || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-    renderProjects();
-  }
-
   /**
    * How each project's list was got: from its core or, for a closed one, from
    * its files (closed). partial: the server ran out of time before the end.
@@ -18057,9 +18080,6 @@
       },
       onServerRequest: (id, msg) => {
         handleServerRequest(id, msg);
-        if (projectState(id).status === "asking") {
-          notifyAsking(id);
-        }
       },
     };
     const conn = createConn(projectId, handlers, background);
@@ -18753,37 +18773,6 @@
   // and its open name field. The folded menu is the strip of projects instead.
   // What is done to a row is in 42-projects-chrome.js.
 
-  // ---- the rail ----------------------------------------------------------
-
-  /**
-   * Tell the person a chat they are not looking at needs an answer.
-   *
-   * Only the desktop shell can raise a Windows notification, and only because
-   * capabilities/core-page.json grants this page exactly that call; in a plain
-   * browser there is nothing to call and the rail's badge is the whole signal.
-   * One whose prompt is on screen never notifies.
-   * @param {string} projectId
-   */
-  function notifyAsking(projectId) {
-    if (isDisplayedAskFor(projectId)) {
-      return;
-    }
-    const entry = known.find((p) => p.id === projectId);
-    const name = (entry && (entry.name || entry.path)) || projectId;
-    const t = window.__TAURI__;
-    if (!t || !t.notification || !t.notification.sendNotification) {
-      return;
-    }
-    try {
-      t.notification.sendNotification({
-        title: "Orchestra",
-        body: i18n("web.waiting_for_answer", { name }),
-      });
-    } catch (e) {
-      // A notification that cannot be raised is not worth an error in the chat.
-    }
-  }
-
   // ---- repainting without throwing the rail away ---------------------------
 
   /**
@@ -19174,49 +19163,8 @@
     }
   }
 
-  /** The search's answer: chats whose name matches, then those whose text does. */
-  function searchEntries(rows) {
-    const out = [{ key: "cap:found", kind: "cap", text: i18n("menu.found") }];
-    const needle = sessionSearch.query.toLocaleLowerCase();
-    const seen = new Set();
-    const chats = [];
-    for (const row of rows) {
-      wantList(row.id);
-      for (const chat of menuChats(row.id)) {
-        chats.push(chat);
-        if (chat.title.toLocaleLowerCase().includes(needle)) {
-          seen.add(chat.key);
-          out.push({ key: "c:" + chat.key, kind: "chat", chat, project: row.name });
-        }
-      }
-    }
-    for (const hit of sessionSearch.hits || []) {
-      const id = String(hit.session_id);
-      const key = chatKey(hit.project_id, id);
-      if (seen.has(key) || deletions.has(key)) continue;
-      seen.add(key);
-      // A hit carries no marks: the list has them.
-      const listed = chats.find((c) => c.key === key);
-      const chat = listed || menuChat(hit.project_id, { id, title: hit.title, updated_at: hit.updated_at }, true);
-      const row = rows.find((r) => r.id === hit.project_id);
-      out.push({ key: "c:" + key, kind: "chat", chat, project: row?.name || "", snippet: String(hit.snippet || "").trim() });
-    }
-    const found = out.length > 1;
-    // "Nothing matches" is said only when everything has been looked at.
-    const busy = sessionSearch.hits === null || rows.some((r) => listStates.get(r.id)?.busy);
-    const short = rows.some((r) => listStates.get(r.id)?.error || listStates.get(r.id)?.partial);
-    if (busy) out.push({ key: "searching", kind: "note", text: i18n("menu.searching") });
-    else if (sessionSearch.failed) out.push({ key: "unsearched", kind: "note", text: i18n("menu.search_failed") });
-    for (const row of rows) listNotes(out, row.id, 1, row.name);
-    if (!found && !busy && !short && !sessionSearch.failed) {
-      out.push({ key: "no-hits", kind: "note", text: i18n("rail.no_match", { q: sessionSearch.query }) });
-    }
-    return out;
-  }
-
   /** @param {any[]} rows the projects, as renderProjects has them */
   function menuEntries(rows) {
-    if (sessionSearch.query) return searchEntries(rows);
     const out = [];
     const all = new Map(rows.map((r) => [r.id, menuChats(r.id)]));
     const names = new Map(rows.map((r) => [r.id, r.name]));
@@ -19474,7 +19422,7 @@
     // A repaint happens at every turn of status; three hundred rows that did
     // not change are left alone.
     const when = whenLabel(chat.at);
-    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, entry.snippet, note, editing, currentUiLang()]);
+    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, note, editing, currentUiLang()]);
     if (node.orchSig === sig) return;
     node.orchSig = sig;
     node.dataset.status = chat.status;
@@ -19490,7 +19438,7 @@
     }
     title.hidden = editing;
     title.textContent = chat.title;
-    node.title = chat.title + (entry.project ? " — " + entry.project : "") + (entry.snippet ? "\n" + entry.snippet : "");
+    node.title = chat.title + (entry.project ? " — " + entry.project : "");
     state.textContent = chat.archived
       ? i18n("menu.in_archive")
       : STATUS_WORD[chat.status]
@@ -19501,7 +19449,7 @@
     more.dataset.off = String(!chat.listed);
     labelButton(more, i18n("menu.chat_actions"));
     const line = parts.note;
-    line.textContent = note?.text || entry.snippet || "";
+    line.textContent = note?.text || "";
     line.hidden = !line.textContent;
     node.dataset.busy = String(Boolean(note?.busy));
   }
@@ -19591,6 +19539,8 @@
       drawnProject = currentProjectId;
     }
     syncViews();
+    search.changed();
+    notices.changed();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);
@@ -19613,10 +19563,6 @@
     const list = document.getElementById("project-rail-list");
     if (!list) {
       return;
-    }
-    const search = document.getElementById("mn-search");
-    if (search && document.activeElement !== search && search.value !== sessionSearch.query) {
-      search.value = sessionSearch.query;
     }
     const before = treeItems(list);
     const held = before.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));
@@ -19893,11 +19839,9 @@
       }
       // A menu that is over the chat is raised; one the person folded stays so.
       if (railAlone()) showRail(true);
-      // The search field does not scroll away and has room under it; a folded
+      // The search row does not scroll away and has room under it; a folded
       // menu has only its mark.
-      const field = document.getElementById("mn-search");
-      const row = field?.hidden ? "mn-seek" : "mn-search";
-      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : row);
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : "mn-seek");
       if (anchor && openRecent(anchor, true)) ev.preventDefault();
     });
     document.addEventListener("keyup", (ev) => {
@@ -20102,51 +20046,6 @@
     const b = ev.target?.closest?.(".mn-undo-act");
     if (b) undoDelete(b.dataset.key);
   });
-
-  const searchEl = document.getElementById("mn-search");
-  const seekEl = document.getElementById("mn-seek");
-
-  /** Search is a row of the menu until it is used, then the field. @param {boolean} on */
-  function showSearchField(on) {
-    if (!searchEl || !seekEl) return;
-    searchEl.hidden = !on;
-    seekEl.hidden = on;
-  }
-
-  seekEl?.addEventListener?.("click", () => {
-    showSearchField(true);
-    searchEl.focus();
-  });
-  searchEl?.addEventListener?.("blur", () => {
-    if (!searchEl.value.trim()) showSearchField(false);
-  });
-  if (searchEl && searchEl.addEventListener) {
-    let debounce = 0;
-    const clear = () => {
-      clearTimeout(debounce);
-      searchEl.value = "";
-      void showSessionSearch("");
-    };
-    searchEl.addEventListener("input", () => {
-      clearTimeout(debounce);
-      const text = String(searchEl.value || "");
-      const link = parseChatLink(text);
-      if (link) {
-        clear();
-        void openChatLink(link.projectId, link.sessionId);
-        return;
-      }
-      // Each search reads every saved chat, so let the typing settle first.
-      debounce = setTimeout(() => void showSessionSearch(text), 200);
-    });
-    searchEl.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault?.();
-      ev.stopPropagation?.();
-      if (searchEl.value) clear();
-      showSearchField(false);
-    });
-  }
 
   // The folded menu: the strip of projects. (The whole <nav>, so the add button
   // under the tiles is heard too.)
@@ -21023,6 +20922,248 @@
       await openChatLink(startupId, startupChat);
     }
   })();
+  // ---- what can be done from anywhere, and the keys that do it --------------------
+  //
+  // One table: the search offers its rows, the keys run them, the settings page
+  // shows and changes them. A row:
+  //   id, name    name is a key of the catalogue
+  //   run, when   when: whether it can be done now; what cannot is not offered
+  //   keys        its shortcut until the person picks another, or none
+  //   terminal    the key is the window's even while the terminal has the focus
+  //   listed      false: the search does not offer what it is itself
+  //
+  // A shortcut is written "Ctrl+Shift+K". Ctrl in it is the key commands are given
+  // with, so on a Mac it is Cmd, and the Mac's own Ctrl is "Control". A letter goes
+  // by its place where the layout has no Latin one, so К on a Russian keyboard is R.
+  //
+  // This file stands before the panel's in the bundle: the panel names the keys
+  // on its buttons as it is built.
+  //
+  //   shortcuts.list()           [{id, name, keys, own}], for the settings page
+  //   shortcuts.set(id, keys)    "" when it is kept, or a sentence why it is not
+  //   shortcuts.reset(id)        the usual one again; without an id, all of them
+  //   shortcuts.read(event)      what is being pressed, written as above
+  //   shortcuts.say(id)          the shortcut as the person reads it, or ""
+
+  /** @param {{mac: boolean, shell: boolean}} at shell: the desktop window, where no browser takes keys first */
+  function createShortcuts(at) {
+    /** A project is on screen. */
+    const here = () => Boolean(currentProjectId) && document.getElementById("app")?.hidden !== true;
+    const view = (id, name) => ({ id, name, run: () => panel.open(id), when: here });
+
+    const table = [
+      { id: "new", name: "chrome.new_chat", keys: at.shell ? "Ctrl+N" : "Ctrl+Shift+O", run: newChatHere, when: here },
+      { id: "find", name: "sr.everything", keys: "Ctrl+K", run: () => search.open(), when: () => true, listed: false },
+      { id: "file", name: "sr.find_file", keys: "Ctrl+P", run: () => search.open({ only: "files" }), when: here },
+      view("changes", "panel.changes"),
+      view("map", "panel.map"),
+      { id: "state", name: "sr.project_state", run: () => panel.open("map", { check: true }), when: here },
+      view("files", "files.title"),
+      { ...view("browser", "browser.title"), when: () => here() && browserPanelAvailable() },
+      // The three that fold and unfold the window are its own in the terminal
+      // too: they are wanted most while a program runs there. What it costs is
+      // that a shell's Ctrl+B and Ctrl+J do not reach it (tmux's prefix, a second
+      // Enter). Ctrl+K and Ctrl+P stay the shell's: it cuts a line with the one
+      // and goes back in its history with the other.
+      { id: "terminal", name: "panel.terminal", keys: at.mac ? "Control+`" : "Ctrl+`", run: () => panel.toggleTerminal(), when: here, terminal: true },
+      { id: "menu", name: "sr.side_menu", keys: "Ctrl+B", run: () => showRail(!railShown()), when: here, terminal: true },
+      { id: "panel", name: "panel.aria", keys: "Ctrl+J", run: () => panel.toggle(), when: here, terminal: true },
+      { id: "model", name: "sr.pick_model", keys: "Alt+M", run: pickModel, when: here },
+      { id: "add", name: "rail.add_workspace", run: () => void addProject(), when: () => true },
+      { id: "theme", name: "sr.other_theme", run: otherTheme, when: () => true },
+      { id: "settings", name: "chrome.settings", keys: "Ctrl+,", run: () => showRailSettings(true, "general"), when: () => true },
+    ];
+
+    function newChatHere() {
+      panel.showChat();
+      void newSessionIn(currentProjectId);
+      document.getElementById("input")?.focus();
+    }
+
+    function pickModel() {
+      panel.showChat();
+      document.getElementById("model-pill")?.click();
+    }
+
+    function otherTheme() {
+      const now = savedTheme();
+      const dark = now === "system" ? !window.matchMedia?.("(prefers-color-scheme: light)")?.matches : now === "dark";
+      const next = dark ? "light" : "dark";
+      chooseTheme(next);
+      postToSettings({ type: "theme", theme: next });
+    }
+
+    // ---- reading a key ---------------------------------------------------------------
+
+    /** Keys named by their place: what they print differs from layout to layout. */
+    const PLACES = {
+      Backquote: "`", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[",
+      BracketRight: "]", Backslash: "\\", Minus: "-", Equal: "=", Space: "Space",
+    };
+    const MODIFIERS = ["Control", "Meta", "Alt", "AltGraph", "Shift", "CapsLock", "Dead", "Process", "Unidentified"];
+
+    /** @param {any} e */
+    function keyOf(e) {
+      const code = String(e.code || "");
+      const key = String(e.key || "");
+      if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+      if (/^Key[A-Z]$/.test(code)) return code[3];
+      if (/^Digit\d$/.test(code)) return code[5];
+      if (PLACES[code]) return PLACES[code];
+      if (MODIFIERS.includes(key)) return "";
+      // The plus joins the parts of a shortcut.
+      return key === "+" ? "Plus" : key;
+    }
+
+    /** What is pressed, or "" for a modifier alone and for AltGr, which types. @param {any} e */
+    function read(e) {
+      const key = keyOf(e);
+      if (!key || e.isComposing || e.getModifierState?.("AltGraph")) return "";
+      const main = e.metaKey || (!at.mac && e.ctrlKey);
+      return [main && "Ctrl", at.mac && e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean).join("+");
+    }
+
+    // ---- what the person has chosen ------------------------------------------------------
+
+    /** Only what differs from the table. @returns {Record<string, string>} */
+    function chosen() {
+      try {
+        const kept = JSON.parse(prefs.get("keys", "{}"));
+        return kept && typeof kept === "object" && !Array.isArray(kept) ? kept : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    /** One chosen in the desktop window may be the browser's here: then the usual one. */
+    function keysOf(row, kept = chosen()) {
+      const own = kept[row.id];
+      return typeof own === "string" && own && !refusal(own) ? own : row.keys || "";
+    }
+
+    /** What moves in a text, chooses or closes, with any modifier. */
+    const TAKEN = /(^|\+)(Escape|Enter|Tab|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+|ContextMenu)$/;
+    const EDITING = ["A", "C", "V", "X", "Y", "Z", "Shift+V", "Shift+Z"].map((k) => "Ctrl+" + k);
+    const SYSTEM = ["Alt+F4", "F5", "Ctrl+F5", "Ctrl+R", "Ctrl+Shift+R", ...(at.mac ? ["Ctrl+Q", "Ctrl+W", "Ctrl+H", "Ctrl+M", "Ctrl+`"] : [])];
+    const BROWSERS = ["Ctrl+N", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+N", "Ctrl+Shift+T", "Ctrl+Shift+W", "Ctrl+-", "Ctrl+=", "Ctrl+Shift+=", "Ctrl+Plus", "Ctrl+0", "F11", "F12", "Ctrl+Shift+I"];
+
+    /** Why no action may have it, or "". @param {string} keys */
+    function refusal(keys) {
+      const f = /^(Shift\+)?F\d+$/.test(keys);
+      if (TAKEN.test(keys) || EDITING.includes(keys)) return i18n("keys.editing", { keys: spell(keys) });
+      if (!f && !/(^|\+)(Ctrl|Control|Alt)\+/.test(keys)) return i18n("keys.bare", { ctrl: at.mac ? "⌘" : "Ctrl", alt: at.mac ? "⌥" : "Alt" });
+      if (SYSTEM.includes(keys)) return i18n("keys.system", { keys: spell(keys) });
+      if (!at.shell && BROWSERS.includes(keys)) return i18n("keys.browser", { keys: spell(keys) });
+      return "";
+    }
+
+    /** @param {string} id @param {string} keys @returns {string} */
+    function set(id, keys) {
+      const row = table.find((r) => r.id === id);
+      if (!row || !keys) return i18n("keys.none");
+      const why = refusal(keys);
+      if (why) return why;
+      const kept = chosen();
+      const other = table.find((r) => r !== row && keysOf(r, kept) === keys);
+      if (other) return i18n("keys.clash", { keys: spell(keys), name: i18n(other.name) });
+      if (keys === row.keys) delete kept[id];
+      else kept[id] = keys;
+      keep(kept);
+      return "";
+    }
+
+    /** @param {string} [id] @returns {string} as set: the usual one may be another's by now */
+    function reset(id) {
+      if (id) return set(id, table.find((r) => r.id === id)?.keys || "");
+      keep({});
+      return "";
+    }
+
+    function keep(kept) {
+      prefs.set("keys", JSON.stringify(kept));
+      // The buttons name their keys.
+      panel.renamed();
+      search.renamed();
+    }
+
+    // ---- saying a key --------------------------------------------------------------------------
+
+    /** @param {string} keys */
+    function spell(keys) {
+      if (!at.mac) return keys.split("+").join(" ");
+      const sign = { Ctrl: "⌘", Control: "⌃", Alt: "⌥", Shift: "⇧" };
+      return keys.split("+").map((k) => sign[k] || k).join("");
+    }
+
+    /** @param {string} id */
+    function say(id) {
+      const row = table.find((r) => r.id === id);
+      return row ? spell(keysOf(row)) : "";
+    }
+
+    /** What a button does, with its key. @param {string} words @param {string} id */
+    function tip(words, id) {
+      const keys = say(id);
+      return keys ? `${words} (${keys})` : words;
+    }
+
+    // ---- pressing one ------------------------------------------------------------------------------
+
+    /** The row whose shortcut this is. @param {any} e */
+    function rowOf(e) {
+      const keys = read(e);
+      if (!keys) return null;
+      const kept = chosen();
+      return table.find((r) => keysOf(r, kept) === keys) || null;
+    }
+
+    /** Without the key commands are given with, it may be a letter. */
+    const commands = (e) => Boolean(e.ctrlKey || e.metaKey);
+
+    /** Whether the terminal leaves this key to the window. @param {any} e */
+    function overTerminal(e) {
+      const row = commands(e) ? rowOf(e) : null;
+      return Boolean(row?.terminal && row.when());
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.target?.closest?.(".desk-console")) {
+        if (!overTerminal(e)) return;
+      } else if (!commands(e) && isTextField(e.target)) return;
+      const row = rowOf(e);
+      if (!row || !row.when()) return;
+      // What was left open in a part that is covered since is seen by nobody.
+      if ([...document.querySelectorAll(UI.MODAL)].some((n) => !n.closest("[inert]"))) return;
+      e.preventDefault();
+      if (!e.repeat) row.run();
+    });
+
+    return {
+      list: () => {
+        const kept = chosen();
+        return table.filter((r) => r.keys).map((r) => ({ id: r.id, name: i18n(r.name), keys: spell(keysOf(r, kept)), own: keysOf(r, kept) !== r.keys }));
+      },
+      /** What can be done now, for the search. */
+      actions: () => table.filter((r) => r.listed !== false && r.when()),
+      set,
+      reset,
+      read,
+      say,
+      tip,
+      overTerminal,
+      /** Which action a key means. @param {any} e */
+      of: (e) => rowOf(e)?.id || "",
+    };
+  }
+
+  const shortcuts = createShortcuts({
+    mac: /Mac|iPhone|iPad/.test(window.navigator?.platform || window.navigator?.userAgent || ""),
+    shell: Boolean(window.__TAURI__),
+  });
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchKeys = shortcuts;
   // ---- how the panel and the menu move ------------------------------------------
   //
   // The columns take their new widths at once and what is on screen glides from
@@ -21321,7 +21462,9 @@
 
     return { tell, leave, enter, move, translate, up: () => up, moving: () => moving };
   }
-  // ---- the keys of the window's frame ---------------------------------------------
+  // ---- Escape, one step at a time ---------------------------------------------------
+  //
+  // The shortcuts, those of the window's frame included, are in 83-keys.js.
 
   /**
    * What is open for a moment. An entry has to say that the thing is open and not
@@ -21335,30 +21478,13 @@
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
   /**
-   * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,
-   *   holdsEscape: () => boolean, stepBack: () => boolean}} o
+   * @param {{ready: () => boolean, holdsEscape: () => boolean, stepBack: () => boolean}} o
    *   holdsEscape: the view in front has a use for the key; stepBack: one step
    *   back towards the chat, and whether there was one
-   * @returns {(e: any) => (() => void) | null} what a key does to the frame
    */
   function createPanelKeys(o) {
     // What was left open in a part that is covered since is seen by nobody.
     const shows = (what) => [...document.querySelectorAll(what)].some((n) => !n.closest("[inert]"));
-
-    /**
-     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
-     * terminal too: folding a side is wanted most while a program runs there.
-     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
-     * (tmux's prefix, a second Enter).
-     * @param {any} e
-     */
-    function hotkey(e) {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
-      if (e.code === "KeyB") return () => showRail(!railShown());
-      if (e.code === "KeyJ") return o.toggle;
-      if (e.code === "Backquote" && e.ctrlKey) return o.terminal;
-      return null;
-    }
 
     /**
      * Whether an Escape is for something further in than the frame: what is
@@ -21375,16 +21501,8 @@
     document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && inner(e.target)), true);
     document.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.isComposing || !o.ready()) return;
-      const run = hotkey(e);
-      if (run) {
-        if (shows(UI.MODAL)) return;
-        e.preventDefault();
-        if (!e.repeat) run();
-      } else if (e.key === "Escape" && !taken && o.stepBack()) {
-        e.preventDefault();
-      }
+      if (e.key === "Escape" && !taken && o.stepBack()) e.preventDefault();
     });
-    return hotkey;
   }
   // ---- the frame of the window: the menu, the chat, the panel with its tabs ----
   //
@@ -21630,7 +21748,7 @@
       back.setAttribute("aria-label", words);
       const said = asked && cover.on() ? words : "";
       if (news.textContent !== said) news.textContent = said;
-      name(showPanel, i18n("panel.show") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
+      name(showPanel, shortcuts.tip(i18n("panel.show"), "panel") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
       showPanel.dataset.news = String(behind.size > 0);
       const shown = tabNode(want.id)?.parentNode;
       if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -22098,8 +22216,9 @@
       strip.setAttribute("aria-label", i18n("panel.tabs_aria"));
       line.setAttribute("aria-label", i18n("panel.width"));
       name(add, i18n("panel.add"));
-      name(fold, i18n("panel.fold"));
-      name(showMenu, i18n("rail.show"));
+      name(fold, shortcuts.tip(i18n("panel.fold"), "panel"));
+      name(showMenu, shortcuts.tip(i18n("rail.show"), "menu"));
+      if (railFold) name(railFold, shortcuts.tip(i18n("rail.fold"), "menu"));
       back.children[1].textContent = i18n("chrome.view_chat");
       back.lastElementChild.textContent = i18n("rail.asks");
       views.translate();
@@ -22131,10 +22250,8 @@
       remember();
     }
 
-    const hotkey = createPanelKeys({
+    createPanelKeys({
       ready: () => Boolean(drawn && project && !app.hidden),
-      toggle: () => toggle(),
-      terminal: toggleTerminal,
       holdsEscape: () => Boolean(current() && views.tell(current(), "holdsEscape")),
       stepBack,
     });
@@ -22181,7 +22298,9 @@
       layout,
       menuMoves,
       setWidth,
-      hotkey,
+      toggleTerminal,
+      /** A shortcut is another one now: the buttons name it. */
+      renamed: translate,
       /** Sliding or being dragged: what lies over the page keeps away. */
       moving: views.moving,
       /** The panel or the menu lies over the chat. */
@@ -23557,7 +23676,7 @@
         });
         return;
       case "/search":
-        await searchSessions(arg || "");
+        search.open({ text: arg || "" });
         return;
       case "/workflows":
         await listWorkflows();
@@ -23629,47 +23748,21 @@
     noteHalt(conn.projectId, run.sessionId, null);
     postCommandRun(conn.projectId);
     renderProjects();
+    let failed = false;
     try {
-      return (await call.done) || {};
+      const r = (await call.done) || {};
+      failed = Boolean(r.failure_reason);
+      return r;
     } catch (err) {
+      failed = true;
       throw run.stopped && saysCancelled(reasonOf(err)) ? new Error(i18n("turn.stopped")) : err;
     } finally {
       if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
       postCommandRun(conn.projectId);
       renderProjects();
+      if (!run.stopped) notices.ended(conn.projectId, run.sessionId, failed);
     }
-  }
-
-  /* ---- searching saved chats --------------------------------------------- */
-
-  /**
-   * Full-text search across this workspace's saved sessions. The core has
-   * shipped session.search since protocol v14 and no interface ever called
-   * it, so a conversation you remembered having could only be found by
-   * opening chats one at a time.
-   *
-   * Results land in the sidebar, where the chats already live and a row is
-   * already clickable — a list of titles in a chat note would name them
-   * without being able to open them.
-   * @param {string} query
-   */
-  async function searchSessions(query) {
-    const q = String(query || "").trim();
-    if (!q) {
-      showSessionSearch("");
-      toRenderer({ type: "systemNote", text: i18n("web.search_usage") });
-      return;
-    }
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
-      return;
-    }
-    // The results are drawn in the menu, which may be folded or off screen.
-    showRail(true);
-    showSearchField(true);
-    await showSessionSearch(q);
   }
 
   /* ---- workflows --------------------------------------------------------- */
@@ -30788,7 +30881,7 @@
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
    *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
-   *   under?: any, check?: any}} MapState
+   *   under?: any, check?: any, goal?: any}} MapState
    */
   /** @type {Map<string, MapState>} */
   const mapStates = new Map();
@@ -31100,6 +31193,7 @@
     drawMap();
     mapUnder.draw();
     mapUnder.reread();
+    reachGoal();
   }
 
   const mapEmpty = (st) => !st.data || !st.data.nodes.length;
@@ -31156,6 +31250,16 @@
     mapUnder.enter(at, lines);
     drawMap();
     mapUnder.draw();
+  }
+
+  /** Go where the map was opened for, once there is a map. */
+  function reachGoal() {
+    const st = mapState();
+    if (!st.goal || !st.data) return;
+    const { path, to } = st.goal;
+    st.goal = null;
+    goToPlace(path, to);
+    mapUnder.pick("inside");
   }
 
   // ---- drawing ---------------------------------------------------------------------------
@@ -31310,9 +31414,15 @@
       ensureGraphView();
       host.append(graphPane);
     },
-    /** @param {{check?: boolean}} [args] check: the project's state beside the map */
+    /**
+     * @param {{check?: boolean, path?: string, to?: {fqn?: string, line?: number}}} [args]
+     *   check: the project's state beside the map; path, to: a place and what to open in it
+     */
     onShow(args) {
-      if (args?.check) {
+      if (args?.path) {
+        mapState().goal = args;
+        reachGoal();
+      } else if (args?.check) {
         goToPlace("");
         mapUnder.pick("state");
       }
@@ -31573,8 +31683,8 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      // The window's own keys go on to the page (44-panel.js says which and why).
-      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
+      // The window's own keys go on to the page (83-keys.js says which and why).
+      term.attachCustomKeyEventHandler(e => !shortcuts.overTerminal(e));
     }
 
     function useTerminal() {
@@ -31879,10 +31989,9 @@
       icon: "folder",
       titleKey: "files.title",
       mount: (host) => host.append(view),
-      /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
+      /** @param {{file?: string, line?: number}} [args] a file to read */
       onShow(args) {
         if (args?.file) preview(args.file, args.line);
-        else if (args?.find) browse();
         else redraw();
       },
     });
@@ -32112,14 +32221,865 @@
       }
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-console")) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
-        if (document.getElementById("app").hidden) return;
-        e.preventDefault();
-        panel.open("files", { find: true });
-      }
-    });
     return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
   })();
+  // ---- one search over everything ---------------------------------------------------
+  //
+  // Chats, files, functions and actions in one window, over whatever is open.
+  // Ctrl+K and the menu's "Search" show all of it, Ctrl+P the files alone.
+  //
+  //   search.open({only, text})   only: "chats" | "files" | "funcs" | "actions"
+  //   search.changed()            the projects or their chats may be others now
+  //
+  // Each group is told as soon as it is known and says in its own place that it
+  // is still looking, or could not. What this page has (the names of chats, the
+  // list of files, the actions) is filtered at once; a core is asked when the
+  // typing rests. An answer to an older text is dropped.
+  //
+  // The focus stays in the field: the list is worked with the arrows and named to
+  // a screen reader through aria-activedescendant. It is a dialog of its own and
+  // not UI.popup, which has to stand at an anchor.
+  //
+  // Everything found is another's words: it goes in as text.
+
+  function createSearch() {
+    /** So many of each while all are shown, and of one alone. */
+    const SHORT = 6;
+    const LONG = 100;
+    const WAIT = 150;
+    /** What a core is asked for at most; that many may not be all. */
+    const LIMIT = 50;
+    const FILES = 25000;
+    const GROUPS = ["chats", "files", "funcs", "actions"];
+
+    let only = "";
+    /** The key of the row Enter would take: rows that come later do not move it. */
+    let picked = "";
+    /** The one last brought into view: a repaint leaves the list where the wheel took it. */
+    let brought = "";
+    /** Goes up with every text and when the window closes. */
+    let asked = 0;
+    let waiting = 0;
+    /** What the cores were asked for with this text: null before the first. */
+    let sought = { text: /** @type {string | null} */ (null), chats: false, funcs: false };
+    /** What was found in the chats' text, by project: rows, null while looked for, false when it failed. */
+    let inText = new Map();
+    let files = noFiles();
+    let funcs = noFuncs();
+    /** The files that fit, best first: a repaint does not go through them all again. */
+    let fitting = { list: files.list, q: "", found: /** @type {{path: string, rank: number}[]} */ ([]) };
+    /** The project the window was opened in: another one shows other files. */
+    let project = "";
+    /** @type {{key: string, id: string, run: () => void}[]} */
+    let options = [];
+    const ids = new Map();
+
+    function noFiles() {
+      return { state: "", list: /** @type {string[]} */ ([]), error: "" };
+    }
+    function noFuncs() {
+      return { state: "", rows: /** @type {any[]} */ ([]), error: "" };
+    }
+
+    // ---- the window ------------------------------------------------------------------
+
+    /** @type {any} */ let dialog = null;
+    /** @type {any} */ let field, scope, list, foot, live;
+
+    function build() {
+      dialog = UI.el("dialog", "sr");
+      const card = UI.el("div", "sr-card");
+      const top = UI.el("div", "sr-top");
+      scope = UI.el("button", "sr-scope");
+      scope.type = "button";
+      scope.addEventListener("click", () => show(""));
+      field = UI.el("input", "sr-field");
+      field.type = "text";
+      field.autocomplete = "off";
+      field.spellcheck = false;
+      for (const [k, v] of [["role", "combobox"], ["aria-expanded", "true"], ["aria-controls", "sr-list"], ["aria-autocomplete", "list"]]) {
+        field.setAttribute(k, v);
+      }
+      list = UI.el("div", "sr-list");
+      list.id = "sr-list";
+      list.setAttribute("role", "listbox");
+      // A browser stops with Tab at what scrolls; this is worked from the field.
+      list.tabIndex = -1;
+      foot = UI.el("p", "sr-none");
+      live = UI.el("div", "sr-live");
+      live.setAttribute("role", "status");
+      top.append(scope, field);
+      card.append(top, list, foot, live);
+      dialog.append(card);
+      document.body.append(dialog);
+
+      field.addEventListener("input", typed);
+      dialog.addEventListener("keydown", pressed);
+      // A press on a row leaves the focus in the field.
+      list.addEventListener("pointerdown", (ev) => ev.preventDefault());
+      list.addEventListener("mousedown", (ev) => ev.preventDefault());
+      dialog.addEventListener("click", (ev) => ev.target === dialog && close());
+      // Closed by the browser itself. It says so late: the window may be open again.
+      dialog.addEventListener("close", () => dialog.open || closed());
+    }
+
+    /** @param {{only?: string, text?: string}} [what] */
+    function open(what = {}) {
+      if (!dialog) build();
+      if (!dialog.open) {
+        dialog.setAttribute("aria-label", i18n("sr.everything"));
+        list.setAttribute("aria-label", i18n("sr.found"));
+        inText = new Map();
+        files = noFiles();
+        funcs = noFuncs();
+        project = currentProjectId;
+        sought.text = null;
+        field.value = "";
+        // A menu left open under the window would take the first Escape.
+        UI.closeAll();
+        dialog.showModal();
+        browserModalChanged();
+      }
+      if (what.text !== undefined) field.value = what.text;
+      only = what.only || "";
+      field.focus();
+      typed();
+    }
+
+    function close() {
+      if (dialog?.open) dialog.close();
+      closed();
+    }
+
+    function closed() {
+      asked++;
+      clearTimeout(waiting);
+      browserModalChanged();
+      notices.reachable();
+    }
+
+    /** One group alone, or all of them again, with what was found already. @param {string} group @param {string} [at] the row to stand on */
+    function show(group, at = "") {
+      only = group;
+      picked = at;
+      brought = "";
+      field.focus();
+      ask(false);
+    }
+
+    /** @param {any} ev */
+    function pressed(ev) {
+      // The page under the window has uses of its own for plain keys: Enter
+      // accepts edits there.
+      ev.stopPropagation();
+      if (ev.isComposing) return;
+      const action = ev.ctrlKey || ev.metaKey ? shortcuts.of(ev) : "";
+      if (action) {
+        // The browser's own use of the key is not meant either.
+        ev.preventDefault();
+        if (action === "find") show("");
+        if (action === "file" && project) show("files");
+        return;
+      }
+      const at = options.findIndex((o) => o.key === picked);
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        close();
+      } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (!options.length) return;
+        const n = options.length;
+        picked = options[(at + (ev.key === "ArrowDown" ? 1 : -1) + n) % n].key;
+        mark();
+      } else if (ev.key === "Enter" && ev.target === field) {
+        ev.preventDefault();
+        if (!ev.repeat) options[at]?.run();
+      } else if (ev.key === "Tab") {
+        // Round inside the window: past its last button there is the browser.
+        ev.preventDefault();
+        (ev.target === field && !scope.hidden ? scope : field).focus();
+      } else if (ev.key === "Backspace" && only && ev.target === field && !field.value) {
+        ev.preventDefault();
+        show("");
+      }
+    }
+
+    // ---- asking ----------------------------------------------------------------------------
+
+    const text = () => String(field.value || "").trim();
+
+    function typed() {
+      const link = parseChatLink(field.value);
+      if (link) {
+        close();
+        void openChatLink(link.projectId, link.sessionId);
+        return;
+      }
+      const anew = text() !== sought.text;
+      if (anew) picked = brought = "";
+      ask(anew);
+    }
+
+    /** Whether this group is on show. @param {string} group */
+    const wants = (group) => !only || only === group;
+
+    /** @param {boolean} anew another text or project; else only what was never asked is asked */
+    function ask(anew) {
+      const q = text();
+      if (anew) {
+        asked++;
+        clearTimeout(waiting);
+        sought = { text: q, chats: false, funcs: false };
+        inText = new Map();
+      }
+      const mine = asked;
+      const now = () => mine === asked && Boolean(dialog?.open);
+      if (wants("chats")) for (const p of known) wantList(p.id);
+      if (project && wants("files") && (q || only) && !files.state) void readFiles();
+      const chats = Boolean(q) && wants("chats") && !sought.chats;
+      const code = Boolean(q && project) && wants("funcs") && !sought.funcs;
+      if (chats) {
+        sought.chats = true;
+        inText = new Map(known.filter((p) => p.state === "ready" && !p.missing).map((p) => [p.id, null]));
+      }
+      if (code) {
+        sought.funcs = true;
+        // Those that still fit stay meanwhile, so the list does not jump.
+        funcs = { state: "asked", rows: funcs.rows.filter((s) => fits(s.name, wordsOf(q))), error: "" };
+      } else if (anew) funcs = noFuncs();
+      draw();
+      if (!chats && !code) return;
+      waiting = setTimeout(() => {
+        if (!now()) return;
+        if (chats) for (const id of inText.keys()) void askText(id, q, now);
+        if (code) void askFuncs(q, now);
+      }, WAIT);
+    }
+
+    /**
+     * What the chats of one open project say. Its core is asked over a socket of
+     * its own if it has none, which opens no chat there. One that another window
+     * holds is not dialled for: that would be fighting for it.
+     */
+    async function askText(id, q, now) {
+      /** @type {any} */ let rows = false;
+      try {
+        if (!heldElsewhere.has(id)) {
+          const r = await (await openCore(id)).send("session.search", { query: q, insensitive: true, limit: LIMIT });
+          rows = Array.isArray(r?.hits) ? r.hits : [];
+        }
+      } catch (err) {
+        // Said in the group's place: the names were looked through all the same.
+      }
+      if (!now()) return;
+      inText.set(id, rows);
+      draw();
+    }
+
+    async function askFuncs(q, now) {
+      let next = noFuncs();
+      try {
+        const r = (await liveConn(project).send("index.search", { query: q, limit: LIMIT })) || {};
+        next = { state: r.available === false ? "none" : "done", rows: Array.isArray(r.symbols) ? r.symbols : [], error: "" };
+      } catch (err) {
+        next = { state: "failed", rows: [], error: reasonOf(err) };
+      }
+      if (!now()) return;
+      funcs = next;
+      draw();
+    }
+
+    /** Once for each time the window is open, whatever is typed meanwhile. */
+    async function readFiles() {
+      const mine = (files = { state: "asked", list: [], error: "" });
+      try {
+        const r = (await liveConn(project).send("tool.call", { name: "glob", input: { pattern: "**/*", limit: FILES } })) || {};
+        mine.list = (Array.isArray(r.files) ? r.files : []).map((f) => String(f?.path || "").replace(/\\/g, "/")).filter(Boolean);
+        mine.state = "done";
+      } catch (err) {
+        mine.state = "failed";
+        mine.error = reasonOf(err);
+      }
+      if (mine === files && dialog?.open) draw();
+    }
+
+    // ---- what fits ------------------------------------------------------------------------------
+
+    const low = (s) => String(s || "").toLocaleLowerCase();
+    const wordsOf = (q) => low(q).split(/\s+/);
+    /** Every word of the question is somewhere in it. */
+    const fits = (what, words) => {
+      const whole = low(what);
+      return words.every((word) => whole.includes(word));
+    };
+
+    /** @returns {{rows: any[], n?: number, more?: boolean, note?: string, busy?: boolean, bad?: boolean, hint?: string}} */
+    function chatsFound(q) {
+      const words = wordsOf(q);
+      const seen = new Set();
+      const all = [];
+      const names = new Map(known.map((p) => [p.id, p.name || p.path]));
+      const row = (chat, snippet = "") => {
+        seen.add(chat.key);
+        all.push({ chat, snippet });
+      };
+      const chats = new Map();
+      for (const p of known) for (const chat of menuChats(p.id)) chats.set(chat.key, chat);
+      for (const chat of chats.values()) {
+        if (q ? fits(chat.title, words) : !chat.archived && (chat.listed || chat.status !== "idle")) row(chat);
+      }
+      const rank = (r) => (r.chat.status === "waiting" ? 1 : 0);
+      all.sort((a, b) => rank(b) - rank(a) || (b.chat.at || 0) - (a.chat.at || 0));
+      let capped = false;
+      for (const [id, hits] of inText) {
+        if (!hits) continue;
+        capped ||= hits.length >= LIMIT;
+        for (const h of hits) {
+          const key = chatKey(id, String(h?.session_id || ""));
+          // One row for a chat, however often it says it; one that is being
+          // deleted is not offered.
+          if (!h?.session_id || seen.has(key) || deletions.has(key)) continue;
+          const chat = chats.get(key) || menuChat(id, { id: String(h.session_id), title: h.title, updated_at: h.updated_at }, true);
+          row(chat, String(h.snippet || "").replace(/\s+/g, " ").trim());
+        }
+      }
+      const notes = [];
+      const failed = [...inText].filter(([, hits]) => hits === false).map(([id]) => names.get(id));
+      if (failed.length) notes.push(i18n("sr.text_failed", { names: failed.join(", ") }));
+      const lists = known.filter((p) => !p.missing).map((p) => ({ name: names.get(p.id), at: listStates.get(p.id) }));
+      for (const { name, at } of lists) {
+        if (at?.error) notes.push(i18n("menu.note_of", { name, note: i18n("menu.list_failed", { reason: at.error }) }));
+        else if (at?.partial) notes.push(i18n("menu.note_of", { name, note: i18n("menu.partial") }));
+      }
+      const busy = [...inText.values()].includes(null) || lists.some(({ at }) => at?.busy);
+      return {
+        rows: all.map(({ chat, snippet }) => ({
+          key: "c:" + chat.key,
+          icon: "chat",
+          text: chat.title,
+          side: [chat.projectId !== currentProjectId && names.get(chat.projectId), snippet || (!STATUS_WORD[chat.status] && !chat.archived && whenLabel(chat.at))].filter(Boolean).join(" · "),
+          state: chat.archived ? "" : STATUS_WORD[chat.status] && chat.status,
+          word: chat.archived ? i18n("menu.in_archive") : STATUS_WORD[chat.status] ? i18n(STATUS_WORD[chat.status]) : "",
+          run: () => openFoundChat(chat),
+        })),
+        capped,
+        bad: notes.length > 0,
+        busy,
+        note: [...notes, busy && i18n(q ? "sr.text_busy" : "menu.loading")].filter(Boolean).join(" "),
+        // A closed project's chats are known by their names alone.
+        hint: q && known.some((p) => p.state === "closed" && !p.missing) ? i18n("sr.closed_names") : "",
+      };
+    }
+
+    function openFoundChat(chat) {
+      // Whatever lies over the chat goes: it was asked for.
+      panel.showChat();
+      void openSessionRow(chat.projectId, chat.id);
+    }
+
+    const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+    /** @param {string} q */
+    function fittingFiles(q) {
+      if (fitting.list === files.list && fitting.q === q) return fitting.found;
+      const words = wordsOf(q);
+      const last = words[words.length - 1];
+      const rank = (path) => {
+        const n = low(fileName(path));
+        return !last || n === last || n.replace(/\.[^.]*$/, "") === last ? 0 : n.startsWith(last) ? 1 : n.includes(last) ? 2 : 3;
+      };
+      const found = files.list
+        .filter((path) => !q || fits(path, words))
+        .map((path) => ({ path, rank: rank(path) }))
+        .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || (a.path < b.path ? -1 : 1));
+      fitting = { list: files.list, q, found };
+      return found;
+    }
+
+    function filesFound(q) {
+      const found = q || only ? fittingFiles(q) : [];
+      const busy = files.state === "asked";
+      return {
+        rows: found.slice(0, LONG).map(({ path }) => ({
+          key: "f:" + path,
+          icon: "read",
+          text: fileName(path),
+          side: path.slice(0, -fileName(path).length - 1),
+          title: path,
+          run: () => workspaceFiles.preview(path),
+        })),
+        n: found.length,
+        busy,
+        bad: files.state === "failed",
+        note: busy ? i18n("sr.files_busy") : files.state === "failed" ? i18n("sr.files_failed", { reason: files.error }) : files.list.length >= FILES ? i18n("sr.files_capped") : "",
+        hint: inProject(),
+      };
+    }
+
+    function funcsFound() {
+      const busy = funcs.state === "asked";
+      return {
+        rows: funcs.rows.map((s) => ({
+          key: "s:" + s.path + "\n" + s.fqn + "\n" + s.line,
+          icon: "symbols",
+          text: String(s.name || ""),
+          word: mapKind(s.kind),
+          side: s.path + ":" + s.line,
+          run: () => panel.open("map", { path: s.path, to: { fqn: s.fqn, line: s.line } }),
+        })),
+        capped: funcs.rows.length >= LIMIT,
+        busy,
+        bad: funcs.state === "failed" || funcs.state === "none",
+        note: busy ? i18n("mu.finding") : funcs.state === "failed" ? i18n("mu.find_failed", { detail: funcs.error }) : funcs.state === "none" ? i18n("sr.no_map") : "",
+        hint: inProject(),
+      };
+    }
+
+    /** The files and the functions are of the project on screen, where there are more. */
+    const inProject = () => (known.length > 1 ? i18n("sr.only_in", { name: known.find((p) => p.id === project)?.name || project }) : "");
+
+    function actionsFound(q) {
+      // By either language's words: a person may know the other one's.
+      const words = wordsOf(q);
+      const said = (key) => Object.values(I18N_CATALOGUE).some((language) => fits(language[key], words));
+      return {
+        rows: shortcuts.actions().filter((a) => !q || said(a.name)).map((a) => ({
+          key: "a:" + a.id,
+          icon: "bolt",
+          text: i18n(a.name),
+          keys: shortcuts.say(a.id),
+          run: a.run,
+        })),
+      };
+    }
+
+    // ---- drawing -----------------------------------------------------------------------------------
+
+    function draw() {
+      const q = text();
+      const found = { chats: chatsFound, files: filesFound, funcs: funcsFound, actions: actionsFound };
+      const idle = !q && !only;
+      const groups = GROUPS.filter((g) => wants(g) && !(idle && (g === "files" || g === "funcs")))
+        .filter((g) => project || (g !== "files" && g !== "funcs"))
+        .map((id) => ({ id, ...found[id](q) }))
+        .filter((g) => g.rows.length || g.note);
+      options = [];
+      field.placeholder = i18n(only ? "sr.ask." + only : "sr.ask");
+      field.setAttribute("aria-label", field.placeholder);
+      scope.hidden = !only;
+      if (only) {
+        scope.textContent = i18n("sr.group." + only);
+        scope.title = i18n("sr.all_again");
+        scope.setAttribute("aria-label", scope.textContent + ". " + scope.title);
+      }
+      UI.draw(list, groups.map((g) => groupSpec(g, idle)));
+      const quiet = !groups.some((g) => g.rows.length || g.busy || g.bad);
+      foot.hidden = !quiet;
+      foot.textContent = quiet ? (q ? i18n("sr.nothing", { q }) : i18n("sr.nothing_yet")) : "";
+      say(groups, quiet);
+      if (!options.some((o) => o.key === picked)) picked = options[0]?.key || "";
+      mark();
+    }
+
+    /** One group: its name, its rows, the way to the rest, and what it has to say. */
+    function groupSpec(g, idle) {
+      const most = only ? LONG : SHORT;
+      const rows = g.rows.slice(0, most);
+      const n = g.n ?? g.rows.length;
+      const kids = rows.map((r) => ({
+        key: r.key,
+        cls: "sr-row",
+        attrs: { role: "option", id: idOf(r.key), title: r.title || null, "data-state": r.state || null },
+        on: () => run(r.run),
+        kids: [
+          { key: "icon", tag: "span", cls: "sr-icon", icon: r.icon },
+          { key: "text", tag: "span", cls: "sr-text", text: r.text },
+          r.word && { key: "word", tag: "span", cls: "sr-word", text: r.word },
+          r.side && { key: "side", tag: "span", cls: "sr-side", text: r.side },
+          r.keys && { key: "keys", tag: "kbd", cls: "sr-key", text: r.keys },
+        ],
+      }));
+      options.push(...rows.map((r) => ({ key: r.key, id: idOf(r.key), run: () => run(r.run) })));
+      if (!only && n > most) {
+        const key = "more:" + g.id;
+        const on = () => show(g.id, g.rows[most]?.key);
+        // Where a core stopped at its limit nobody knows how many there are.
+        const words = g.capped ? i18n("sr.more") : i18n("menu.more", { n: n - most });
+        kids.push({
+          key,
+          cls: "sr-row sr-more",
+          attrs: { role: "option", id: idOf(key), "aria-label": i18n("sr.group." + g.id) + ". " + words },
+          on,
+          kids: [{ key: "icon", tag: "span", cls: "sr-icon", icon: "chevron-down" }, { key: "text", tag: "span", cls: "sr-text", text: words }],
+        });
+        options.push({ key, id: idOf(key), run: on });
+      }
+      const cut = only && (g.capped || n > most) ? i18n("sr.first", { n: rows.length }) : "";
+      const note = [g.note, cut].filter(Boolean).join(" ");
+      const cap = idle && g.id === "chats" ? i18n("menu.recent") : i18n("sr.group." + g.id);
+      return {
+        key: g.id,
+        cls: "sr-group",
+        attrs: { role: "group", "aria-label": cap + (g.hint ? ", " + g.hint : "") },
+        kids: [
+          { key: "cap", cls: "sr-cap", attrs: { "aria-hidden": "true" }, kids: [{ tag: "span", text: cap }, g.hint && { tag: "span", cls: "sr-hint", text: g.hint }] },
+          ...kids,
+          // For the eye; the live region says the same aloud.
+          note && { key: "note", cls: "sr-note", attrs: { "aria-hidden": "true", "data-bad": g.bad ? "true" : null }, text: note },
+        ],
+      };
+    }
+
+    /** @param {string} key */
+    function idOf(key) {
+      if (!ids.has(key)) ids.set(key, "sr-o" + ids.size);
+      return ids.get(key);
+    }
+
+    /** Aloud: how many there are, once all have answered, and what went wrong. */
+    function say(groups, quiet) {
+      if (groups.some((g) => g.busy)) return;
+      const n = groups.reduce((sum, g) => sum + Math.min(g.rows.length, only ? LONG : SHORT), 0);
+      const words = [quiet ? foot.textContent : i18n("sr.shown", { n }), ...groups.map((g) => g.note)].filter(Boolean).join(" ");
+      if (live.textContent !== words) live.textContent = words;
+    }
+
+    /** Show which row Enter would take. */
+    function mark() {
+      const at = options.find((o) => o.key === picked);
+      for (const node of list.querySelectorAll('[role="option"]')) {
+        const on = node.id === at?.id;
+        node.setAttribute("aria-selected", String(on));
+        if (on && brought !== picked) node.scrollIntoView({ block: "nearest" });
+      }
+      // The first row brings the name of its group along.
+      if (at && at === options[0] && brought !== picked) list.scrollTop = 0;
+      brought = picked;
+      if (at) field.setAttribute("aria-activedescendant", at.id);
+      else field.removeAttribute("aria-activedescendant");
+    }
+
+    /** The window goes first and gives the focus back, so what comes may take it. */
+    function run(what) {
+      close();
+      what();
+    }
+
+    /** The menu was drawn anew. */
+    function changed() {
+      if (!dialog?.open) return;
+      // Another project came on screen under the window: nothing of the last stays.
+      if (project !== currentProjectId) {
+        project = currentProjectId;
+        files = noFiles();
+        funcs = noFuncs();
+        ask(true);
+      } else draw();
+    }
+
+    /** The menu's row names the key. */
+    function renamed() {
+      const key = document.getElementById("mn-seek-key");
+      if (key) key.textContent = shortcuts.say("find");
+    }
+
+    document.getElementById("mn-seek")?.addEventListener?.("click", () => open());
+    renamed();
+    return { open, close, changed, renamed, isOpen: () => Boolean(dialog?.open) };
+  }
+
+  const search = createSearch();
+  // ---- saying that a chat wants the person ---------------------------------------------
+  //
+  // A chat asks something, its edits wait, or its turn is over, and nobody looks
+  // at it: the window is not in front, or another chat is on screen. The chat on
+  // screen in a window in front never tells.
+  //
+  //   notices.asked(projectId, ask)              a permission, a question, a plan
+  //   notices.ended(projectId, sessionId, bad)   a turn is over
+  //   notices.changed()                          what was told may be settled by now
+  //   notices.reachable()                        the search no longer lies over the cards
+  //
+  // In the window it is a card. Out of it the system says it as well, and the card
+  // stays until the person is back: the desktop's notice cannot be pressed (its
+  // plugin does not hear of it), so the card is what leads to the chat. In a
+  // browser both lead there.
+  //
+  // Only the chat's name and what is wanted: a command, a file or an answer may be
+  // read by whoever stands beside the screen.
+  //
+  // Settings, both on unless "0": notify.ask, notify.done.
+
+  // The search takes every press of the window while it is open: a card that comes
+  // meanwhile stands there once it is closed.
+
+  function createNotices() {
+    /** What comes within this time is one notice. An ask that is answered at once is none. */
+    const BURST = 400;
+    const STAYS = 10000;
+    const MOST = 3;
+
+    /**
+     * kind: permission, question, plan, edits, failed, done.
+     * @typedef {{projectId: string, sessionId: string, kind: string, ask: any}} Notice
+     */
+    /** @type {Notice[]} */
+    let queue = [];
+    let waiting = 0;
+    /** What came while the search was open. @type {Notice[]} */
+    let held = [];
+    /** @type {{events: Notice[], node: any, close: () => void, wait: () => void}[]} */
+    let cards = [];
+
+    // There from the start: a screen reader announces what appears in a live region.
+    const box = UI.el("div", "nt-notes");
+    box.setAttribute("role", "status");
+    document.body?.appendChild(box);
+
+    // ---- what has happened --------------------------------------------------------------------
+
+    /** @param {string} projectId @param {any} ask */
+    function asked(projectId, ask) {
+      const plan = ask.kind === "question" && ask.rendererMessage?.kind === "plan";
+      // One that names no chat is put to the one its project shows.
+      add({ projectId, sessionId: ask.sessionId || projectState(projectId).sessionId, kind: plan ? "plan" : ask.kind, ask });
+    }
+
+    /** @param {string} projectId @param {string} sessionId @param {boolean} bad */
+    function ended(projectId, sessionId, bad) {
+      const edits = projectState(projectId).pending.get(sessionId)?.ops?.length && prefs.get("notify.ask", "1") !== "0";
+      add({ projectId, sessionId, kind: bad ? "failed" : edits ? "edits" : "done", ask: null });
+    }
+
+    /** Nothing is wanted of the person. @param {Notice} e */
+    const isOver = (e) => e.kind === "done" || e.kind === "failed";
+
+    /** @param {Notice} event */
+    function add(event) {
+      if (prefs.get(isOver(event) ? "notify.done" : "notify.ask", "1") === "0") return;
+      queue.push(event);
+      if (!waiting) waiting = setTimeout(() => void tell(), BURST);
+    }
+
+    /** Whether there is still something to tell of. @param {Notice} e */
+    function stands(e) {
+      const st = peekProjectState(e.projectId);
+      if (!st || deletions.has(chatKey(e.projectId, e.sessionId))) return false;
+      if (e.ask) return st.asks.includes(e.ask);
+      return e.kind !== "edits" || st.pending.has(e.sessionId);
+    }
+
+    /** The chat is what the window shows. @param {Notice} e */
+    const shown = (e) =>
+      e.projectId === currentProjectId &&
+      e.sessionId === peekProjectState(e.projectId)?.sessionId &&
+      document.getElementById("rail-settings-modal")?.hidden !== false;
+
+    /** Whether the person has this window in front. */
+    async function inFront() {
+      if (document.hidden) return false;
+      if (typeof document.hasFocus !== "function" || document.hasFocus()) return true;
+      // The page in the browser view is a window of its own to this one: the
+      // focus may be there, and only that page knows.
+      if (!browserPanelAvailable() || !browserViewActive()) return false;
+      const answer = await Promise.race([
+        browserCdp("Runtime.evaluate", { expression: "document.hasFocus()", returnByValue: true }, true),
+        new Promise((r) => setTimeout(r, 500)),
+      ]);
+      return answer?.result?.value === true;
+    }
+
+    async function tell() {
+      const came = queue;
+      queue = [];
+      waiting = 0;
+      if (!came.some(stands)) return;
+      const front = await inFront();
+      const events = pick(came, front);
+      if (!events.length) return;
+      if (search.isOpen()) held.push(...events);
+      else addCard(events, say(events));
+      if (!front) void outside(events, say(events));
+    }
+
+    /** What is still to be told, the most urgent first. @param {Notice[]} came @param {boolean} front */
+    function pick(came, front) {
+      /** One for a chat: what it asks is more than that its turn is over. */
+      const byChat = new Map();
+      for (const e of came) {
+        if (!stands(e) || (front && shown(e))) continue;
+        const key = chatKey(e.projectId, e.sessionId);
+        const had = byChat.get(key);
+        if (!had || URGENT.indexOf(e.kind) < URGENT.indexOf(had.kind)) byChat.set(key, e);
+      }
+      return [...byChat.values()].sort((a, b) => URGENT.indexOf(a.kind) - URGENT.indexOf(b.kind));
+    }
+
+    function reachable() {
+      const events = pick(held, looks());
+      held = [];
+      if (events.length) addCard(events, say(events));
+    }
+
+    const URGENT = ["permission", "question", "plan", "edits", "failed", "done"];
+
+    // ---- the words ---------------------------------------------------------------------------------
+
+    /** @param {Notice} e */
+    function nameOf(e) {
+      const chat = (sessionsByProject.get(e.projectId) || []).find((s) => s.id === e.sessionId);
+      const title = String(chat?.title || "").trim() || i18n("chrome.new_chat");
+      const project = e.projectId === currentProjectId ? "" : known.find((p) => p.id === e.projectId)?.name;
+      return project ? title + " · " + project : title;
+    }
+
+    /** @param {Notice[]} events @returns {{what: string, who: string, state: string}} */
+    function say(events) {
+      const first = events[0].kind;
+      const state = first === "failed" ? "bad" : first === "done" ? "done" : "asks";
+      const failed = events.filter((e) => e.kind === "failed").length;
+      const done = events.filter((e) => e.kind === "done").length;
+      const counts = [["nt.many_ask", events.length - failed - done], ["nt.many_failed", failed], ["nt.many", done]];
+      const what = events.length === 1 ? i18n("nt." + first) : counts.filter(([, n]) => n).map(([key, n]) => i18n(String(key), { n })).join(" · ");
+      return { what, who: events.map(nameOf).join(", "), state };
+    }
+
+    /** To the chat, the most urgent of several. @param {Notice[]} events */
+    function go(events) {
+      const e = events.find(stands) || events[0];
+      // Pressed out of the window: the search would lie over the chat.
+      held = held.filter((h) => !events.includes(h));
+      search.close();
+      if (document.getElementById("rail-settings-modal")?.hidden === false) showRailSettings(false);
+      panel.showChat();
+      void openSessionRow(e.projectId, e.sessionId);
+    }
+
+    // ---- in the window --------------------------------------------------------------------------------
+
+    /** @param {Notice[]} events @param {{what: string, who: string, state: string}} words */
+    function addCard(events, words) {
+      const same = (e) => events.some((n) => n.projectId === e.projectId && n.sessionId === e.sessionId);
+      for (const old of cards.slice()) if (old.events.every(same)) old.close();
+      while (cards.length >= MOST) {
+        const finished = cards.find((c) => c.events.every(isOver));
+        // One that waits for the person stays, whatever else has ended since.
+        if (!finished && events.every(isOver)) return;
+        (finished || cards[0]).close();
+      }
+
+      const node = UI.el("div", "nt-card");
+      const open = UI.el("button", "nt-go");
+      open.type = "button";
+      const what = UI.el("span", "nt-what", words.what);
+      what.dataset.state = words.state;
+      open.append(what, UI.el("b", "nt-who", words.who));
+      const x = UI.el("button", "nt-close");
+      x.type = "button";
+      labelButton(x, i18n("nt.close"));
+      x.innerHTML = orchIconMarkup("close", { size: "sm" });
+      node.append(open, x);
+
+      let timer = 0;
+      const holding = new Set();
+      const card = {
+        events,
+        node,
+        close() {
+          clearTimeout(timer);
+          if (!cards.includes(card)) return;
+          cards = cards.filter((c) => c !== card);
+          // The keys go on in the chat and not nowhere.
+          const held = node.contains?.(document.activeElement);
+          node.remove();
+          if (held) document.getElementById("input")?.focus();
+          sink();
+        },
+        /** It goes by itself, once somebody has had the time to see it. */
+        wait() {
+          clearTimeout(timer);
+          if (holding.size) return;
+          timer = setTimeout(async () => (!search.isOpen() && (await inFront()) ? card.close() : card.wait()), STAYS);
+        },
+      };
+      for (const [by, on, off] of [["pointer", "pointerenter", "pointerleave"], ["focus", "focusin", "focusout"]]) {
+        node.addEventListener(on, () => (holding.add(by), card.wait()));
+        node.addEventListener(off, () => (holding.delete(by), card.wait()));
+      }
+      open.addEventListener("click", () => {
+        card.close();
+        go(events);
+      });
+      x.addEventListener("click", () => card.close());
+      cards.push(card);
+      box.append(node);
+      const sink = UI.float(node);
+      card.wait();
+    }
+
+    const looks = () => !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+
+    /** The person came to the chat, or somebody answered. */
+    function changed() {
+      const front = looks();
+      for (const card of cards.slice()) {
+        if (card.events.every((e) => !stands(e) || (front && shown(e)))) card.close();
+      }
+    }
+    window.addEventListener?.("focus", () => {
+      changed();
+      // Whoever comes back has the whole time to read what is left.
+      for (const card of cards) card.wait();
+    });
+
+    // ---- out of the window --------------------------------------------------------------------------------
+
+    /** @param {Notice[]} events @param {{what: string, who: string}} words */
+    async function outside(events, words) {
+      const plugin = window.__TAURI__?.notification?.sendNotification;
+      try {
+        // Its page may send and may not ask: the desktop has no question to put.
+        if (plugin) return void plugin({ title: words.what, body: words.who });
+        if (window.__TAURI__ || typeof window.Notification !== "function") return;
+        if (window.Notification.permission === "default") askLater();
+        if (window.Notification.permission !== "granted") return;
+        const note = new window.Notification(words.what, { body: words.who });
+        note.onclick = () => {
+          window.focus();
+          note.close();
+          for (const card of cards.slice()) if (card.events === events) card.close();
+          go(events);
+        };
+      } catch (e) {
+        // A notice that cannot be raised is not worth an error in the chat.
+      }
+    }
+
+    let willAsk = false;
+
+    /**
+     * The browser's question, once, at the first press after the first need: some
+     * browsers refuse one that no press led to. Who said no is not asked again.
+     * Who said yes is, at another address: the permission is the address's, and
+     * the port is a new one at every start.
+     */
+    function askLater() {
+      if (willAsk || prefs.get("notify.system", "") === "no") return;
+      willAsk = true;
+      const ask = async () => {
+        if (!willAsk) return;
+        willAsk = false;
+        // Written first: a question left open is a question asked.
+        const before = prefs.get("notify.system", "");
+        prefs.set("notify.system", "no");
+        const said = await Promise.resolve(window.Notification.requestPermission()).catch(() => "default");
+        if (said === "granted" || before === "yes") prefs.set("notify.system", said === "denied" ? "no" : "yes");
+      };
+      document.addEventListener("click", () => void ask(), { once: true, capture: true });
+    }
+
+    return { asked, ended, changed, reachable };
+  }
+
+  const notices = createNotices();
 })();

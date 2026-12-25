@@ -1,0 +1,361 @@
+/* The search over everything, and what a chat out of sight says. */
+
+/* The window is the whole page and see-through: what the browser view is drawn
+   over steps aside, and a press beside the card closes it. */
+.sr {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 12vh var(--sp-4) 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  overflow: hidden;
+}
+
+.sr::backdrop {
+  background: none;
+}
+
+.sr-card {
+  width: min(560px, 100%);
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-dialog);
+}
+
+.sr-top {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+/* The one group that is shown; a press shows them all again. */
+.sr-scope {
+  flex: none;
+  height: 24px;
+  margin-left: var(--sp-3);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.sr-scope[hidden],
+.sr-none[hidden] {
+  display: none;
+}
+
+.sr-scope::after {
+  content: "×";
+  margin-left: var(--sp-1-5);
+  color: var(--muted-foreground);
+}
+
+.sr-field {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--sp-4);
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--fs-base);
+}
+
+.sr-field::placeholder {
+  color: var(--muted-foreground);
+}
+
+.sr-list {
+  max-height: min(420px, 60vh);
+  overflow: auto;
+  padding: 0 var(--sp-1-5) var(--sp-1-5);
+  scrollbar-width: thin;
+}
+
+.sr-list:empty {
+  display: none;
+}
+
+.sr-cap {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 28px;
+  margin-top: var(--sp-1);
+  padding: 0 var(--sp-2);
+  color: var(--muted-foreground);
+  font-size: var(--fs-micro);
+}
+
+.sr-cap span {
+  flex: none;
+}
+
+.sr-cap .sr-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.sr-row[aria-selected="true"] {
+  background: var(--accent);
+}
+
+/* The colour alone is too little for who has asked for more of it. */
+@media (forced-colors: active) {
+  .sr-row[aria-selected="true"] {
+    outline: 1px solid;
+  }
+}
+
+.sr-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--muted-foreground);
+}
+
+.sr-text {
+  flex: 1 1 auto;
+  min-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-side {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-word {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+}
+
+/* Colour is only ever a state's, with its word beside it. */
+.sr-row[data-state="waiting"] .sr-word,
+.nt-what[data-state="asks"] {
+  color: var(--warning);
+}
+
+.sr-row[data-state="running"] .sr-word,
+.nt-what[data-state="done"] {
+  color: var(--success);
+}
+
+.sr-row[data-state="interrupted"] .sr-word,
+.sr-note[data-bad],
+.nt-what[data-state="bad"] {
+  color: var(--destructive);
+}
+
+.sr-row[data-state="waiting"] .sr-word,
+.sr-row[data-state="running"] .sr-word,
+.sr-row[data-state="interrupted"] .sr-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+.sr-row[data-state="waiting"] .sr-word::before,
+.sr-row[data-state="running"] .sr-word::before,
+.sr-row[data-state="interrupted"] .sr-word::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sr-more .sr-text {
+  color: var(--muted-foreground);
+}
+
+.sr-key {
+  flex: none;
+  color: var(--muted-foreground);
+  font-family: var(--mono);
+  font-size: var(--fs-micro);
+  font-weight: 400;
+}
+
+.sr-note,
+.sr-none {
+  margin: 0;
+  padding: var(--sp-1-5) var(--sp-2);
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.sr-none {
+  padding: var(--sp-4);
+}
+
+.sr-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The menu's search row names its key. */
+.mn-seek-word {
+  flex: 1;
+}
+
+/* ---- a chat out of sight -------------------------------------------------- */
+/* Under the head. In the lower corner it would lie over the button that sends,
+   except where the panel stands there. */
+.nt-notes {
+  position: fixed;
+  right: 16px;
+  top: 64px;
+  z-index: 225;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  width: 320px;
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+}
+
+html[data-fit="wide"] body:has(.sh-work[data-panel="true"]) .nt-notes {
+  top: auto;
+  bottom: 16px;
+}
+
+.nt-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-popover);
+  pointer-events: auto;
+}
+
+.nt-go,
+.nt-close {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nt-go {
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-body);
+  text-align: left;
+}
+
+.nt-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--muted-foreground);
+}
+
+.nt-go:hover,
+.nt-close:hover {
+  background: var(--accent);
+}
+
+.nt-go:focus-visible,
+.nt-close:focus-visible,
+.sr-scope:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.nt-what {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  font-size: var(--fs-sm);
+}
+
+.nt-what::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.nt-who {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sr[open] .sr-card {
+    animation: sr-in 180ms ease-out;
+  }
+
+  .nt-card {
+    animation: nt-in 240ms ease-out;
+  }
+}
+
+@keyframes sr-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+}
+
+@keyframes nt-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}

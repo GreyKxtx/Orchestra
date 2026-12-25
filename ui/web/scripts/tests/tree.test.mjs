@@ -5,148 +5,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadBundle, byClass, dispatch, tick, settled, handshakeFor, handshakeBackground, startsOf, answerOn } from "./harness.mjs";
-
-/** The page's clock, moved by hand. */
-function clock() {
-  let now = 0;
-  let next = 1;
-  const timers = new Map();
-  return {
-    window: {
-      setTimeout: (fn, ms = 0) => {
-        const id = next++;
-        timers.set(id, { fn, at: now + ms });
-        return id;
-      },
-      clearTimeout: (id) => timers.delete(id),
-    },
-    async advance(ms) {
-      now += ms;
-      for (const [id, t] of [...timers]) {
-        if (t.at <= now && timers.delete(id)) t.fn();
-      }
-      await settled();
-    },
-  };
-}
-
-// One "now": rows of one age must tie, or their order turns on the millisecond.
-const loaded = Date.now();
-const at = (days) => new Date(loaded - days * 86400000).toISOString();
-const row = (id, title, extra) => ({
-  id,
-  title,
-  updated_at: at(1),
-  msg_count: 1,
-  status: "idle",
-  pinned: false,
-  archived: false,
-  has_pending: false,
-  ...extra,
-});
-
-/**
- * Project A open and on screen, B closed. `server.closed` is what the files of
- * B say; `server.open` turns it into a ready project on the next list.
- */
-async function page({ chats, closed, search = "?project=A", state, ready = false, mine } = {}) {
-  const time = clock();
-  const b = loadBundle({ search, dom: true, window: time.window, uiState: state });
-  const server = {
-    opened: ready,
-    // What the server says of A's chats over HTTP.
-    mine: mine || { sessions: chats || [row("s-A", "On screen"), row("s-old", "Older one")], partial: false },
-    views: [],
-    closed: closed || { sessions: [row("b-1", "Fix the parser")], partial: false },
-    refuse: null,
-    posts: [],
-  };
-  b.setFetchResponder((url, init) => {
-    if (url === "/api/projects" && init.method === "POST") {
-      server.posts.push(JSON.parse(init.body));
-      if (server.refuse) return server.refuse;
-      server.opened = true;
-      return {};
-    }
-    if (url === "/api/projects/A/sessions") return server.mine;
-    if (url === "/api/projects/B/sessions") return server.closed;
-    if (url.endsWith("/view")) {
-      server.views.push([url.split("/")[3], JSON.parse(init.body)]);
-      if (server.viewFails > 0) {
-        server.viewFails--;
-        return { __httpStatus: 500 };
-      }
-      return {};
-    }
-    if (url.startsWith("/api/ui-state")) return {};
-    return {
-      projects: [
-        { id: "A", path: "/a", name: "alpha", state: "ready" },
-        { id: "B", path: "/b", name: "beta", state: server.opened ? "ready" : "closed" },
-      ],
-    };
-  });
-  await tick();
-  // A page opened by a link to another project may have left A before its
-  // handshake ends: then A is only initialized.
-  b.openFor("A");
-  answerOn(b, "A", "core.health", { workspace_root: "/A", project_id: "A", protocol_version: 25 });
-  await tick();
-  answerOn(b, "A", "initialize", {});
-  await tick();
-  if (startsOf(b, "A").length) {
-    answerOn(b, "A", "session.start", { session_id: startsOf(b, "A")[0].params.session_id || "s-A", restored: false });
-    await tick();
-  }
-  if (b.sent.some((m) => m.method === "session.list")) {
-    answerOn(b, "A", "session.list", { sessions: chats || [row("s-A", "On screen"), row("s-old", "Older one")] });
-  }
-  await settled();
-  const tree = b.elementById("project-rail-list");
-  const t = {
-    b,
-    time,
-    server,
-    tree,
-    rows: () => byClass(tree, "mn-row mn-chat"),
-    ids: () => t.rows().map((n) => n.dataset.sessionId),
-    chat: (id) => t.rows().find((n) => n.dataset.sessionId === id),
-    project: (id) => byClass(tree, "mn-row mn-project").find((n) => n.dataset.projectId === id),
-    /** Captions and chats in the order they stand. */
-    outline: () =>
-      [...tree.children]
-        .map((n) =>
-          n.className === "mn-cap"
-            ? "# " + n.firstChild.textContent
-            : n.className === "mn-row mn-chat"
-              ? n.dataset.sessionId
-              : null
-        )
-        .filter(Boolean),
-    sentAll: (method) => b.sent.filter((m) => m.method === method),
-    menu: () => b.body.querySelector(".mn-menu"),
-    items: () => [...b.body.querySelectorAll(".mn-item")],
-    /** Open a row's menu and press the item of that name. */
-    async pick(node, label) {
-      node.querySelector(".mn-more").click();
-      const item = t.items().find((n) => n.textContent.startsWith(label));
-      assert.ok(item, `no item "${label}" in: ${t.items().map((n) => n.textContent).join(" | ")}`);
-      item.click();
-      await settled();
-    },
-    undoLines: () => byClass(b.elementById("mn-undo"), "mn-undo-line"),
-  };
-  return t;
-}
-
-const reply = async (t, method, result) => {
-  const req = t.sentAll(method).pop();
-  assert.ok(req, "no " + method + " was sent");
-  t.b.deliverTo(new URL(req.url).searchParams.get("project"), { jsonrpc: "2.0", id: req.id, result });
-  await settled();
-  return req;
-};
+import { byClass, dispatch, settled, handshakeFor, handshakeBackground, startsOf, answerOn } from "./harness.mjs";
+import { at, page, reply, row } from "./tree-kit.mjs";
 
 test("a closed project shows its chats without opening it", async () => {
   const t = await page();
@@ -331,35 +191,12 @@ test("switching project inside the seconds leaves the chat in place", async () =
   assert.equal(t.sentAll("session.close").length, 0);
 });
 
-test("archive hides the chat, search still finds it", async () => {
+test("archive hides the chat", async () => {
   const t = await page();
   await t.pick(t.chat("s-old"), "Archive");
   const req = await reply(t, "session.set_meta", { meta: row("s-old", "Older one", { archived: true }) });
   assert.deepEqual({ ...req.params }, { session_id: "s-old", archived: true });
   assert.equal(t.chat("s-old"), undefined, "an archived chat is still listed");
-
-  const field = t.b.elementById("mn-search");
-  field.value = "older";
-  field.dispatchEvent({ type: "input" });
-  await t.time.advance(200);
-  await reply(t, "session.search", { hits: [{ session_id: "s-old", title: "Older one", snippet: "the older words" }] });
-  assert.ok(t.chat("s-old"), "search does not find it");
-  assert.equal(t.chat("s-old").querySelector(".mn-state").textContent, "archived");
-  assert.equal(t.ids().filter((id) => id === "s-old").length, 1);
-
-  await t.pick(t.chat("s-old"), "Take out of the archive");
-  assert.equal(t.sentAll("session.set_meta").pop().params.archived, false);
-});
-
-test("a repaint does not touch what is typed in the search field", async () => {
-  const t = await page();
-  const field = t.b.elementById("mn-search");
-  field.focus();
-  field.value = "circuit brea";
-  t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-old" } });
-  await settled();
-  assert.equal(field.value, "circuit brea");
-  assert.equal(t.b.activeElement(), field);
 });
 
 test("an action on a chat of a closed project opens the project first, without switching to it", async () => {
@@ -454,13 +291,6 @@ test("a copied chat link names the project and the chat and no token", async () 
   t.b.globalFn("navigator").clipboard.writeText = async (s) => (copied = s);
   await t.pick(t.chat("s-old"), "Copy link");
   assert.equal(copied, "http://127.0.0.1:9/?project=A&chat=s-old");
-
-  const field = t.b.elementById("mn-search");
-  field.value = "http://127.0.0.1:1/?project=A&chat=s-old";
-  field.dispatchEvent({ type: "input" });
-  await settled();
-  await reply(t, "session.list", { sessions: [row("s-A", "On screen"), row("s-old", "Older one")] });
-  assert.equal(t.sentAll("session.start").pop().params.session_id, "s-old");
 });
 
 test("a page opened by a chat link goes to that chat of a closed project", async () => {
@@ -482,9 +312,7 @@ test("a link to a chat of the project shown first is opened before any other", a
 test("a link to a chat that is being deleted takes it back", async () => {
   const t = await page();
   await t.pick(t.chat("s-old"), "Delete");
-  const field = t.b.elementById("mn-search");
-  field.value = "http://127.0.0.1:1/?project=A&chat=s-old";
-  field.dispatchEvent({ type: "input" });
+  dispatch(t.b, { type: "slashCommand", cmd: "/search", arg: "http://127.0.0.1:1/?project=A&chat=s-old" });
   await settled();
   assert.ok(t.chat("s-old"), "the linked chat is still going");
   await t.time.advance(9000);
@@ -635,61 +463,9 @@ test("the account menu draws no name and changes the theme the settings' way", a
   assert.equal(t.b.globalFn("document").documentElement.getAttribute("data-scale"), "125");
 });
 
-// ---- search and the one list say what they do not know yet ----------------
+// ---- the one list says what it does not know yet --------------------------
 
 const notes = (t) => byClass(t.tree, "mn-note").map((n) => n.textContent);
-const typeIn = async (t, text) => {
-  const field = t.b.elementById("mn-search");
-  field.value = text;
-  field.dispatchEvent({ type: "input" });
-  await t.time.advance(200);
-};
-
-test("a search says it is searching until every answer is in, and nothing before", async () => {
-  const t = await page();
-  await typeIn(t, "zebra");
-  assert.ok(notes(t).some((n) => /Searching/.test(n)), notes(t).join(" | "));
-  assert.ok(!notes(t).some((n) => /No .*match|nothing/i.test(n)), notes(t).join(" | "));
-  await reply(t, "session.search", { hits: [] });
-  assert.ok(!notes(t).some((n) => /Searching/.test(n)), notes(t).join(" | "));
-  assert.ok(notes(t).some((n) => /zebra/.test(n)), "no answer at all: " + notes(t).join(" | "));
-});
-
-test("a search that failed does not say there is nothing", async () => {
-  const t = await page();
-  await typeIn(t, "zebra");
-  const req = t.sentAll("session.search").pop();
-  t.b.deliverTo("A", { jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "boom" } });
-  await settled();
-  assert.ok(notes(t).some((n) => /Could not search/.test(n)), notes(t).join(" | "));
-  assert.ok(!notes(t).some((n) => /zebra/.test(n)), notes(t).join(" | "));
-});
-
-test("a search tells of a list it could not read, by the project's name", async () => {
-  const t = await page({ closed: { __httpStatus: 500, error: "disk on fire" } });
-  await typeIn(t, "zebra");
-  await reply(t, "session.search", { hits: [] });
-  assert.ok(notes(t).some((n) => /^beta: .*disk on fire/.test(n)), notes(t).join(" | "));
-  assert.ok(!notes(t).some((n) => /zebra/.test(n)), notes(t).join(" | "));
-});
-
-test("the text of an open project with no socket is searched over one of its own", async () => {
-  const t = await page({ ready: true });
-  await settled();
-  await typeIn(t, "zebra");
-  await handshakeBackground(t.b, "B");
-  assert.equal(t.sentAll("session.search").filter((m) => m.url.includes("project=B")).length, 1);
-});
-
-test("searching does not unfold the project on screen for good", async () => {
-  const t = await page();
-  t.project("A").dispatchEvent({ type: "keydown", key: "ArrowLeft" });
-  await settled();
-  await typeIn(t, "older");
-  await reply(t, "session.search", { hits: [] });
-  await typeIn(t, "");
-  assert.equal(t.project("A").getAttribute("aria-expanded"), "false");
-});
 
 test("the one list names the project it could not read and does not call itself empty", async () => {
   const t = await page({ chats: [], closed: { __httpStatus: 500, error: "disk on fire" }, state: { menuGroup: "flat" } });
@@ -720,7 +496,7 @@ test("Ctrl+Tab picks the chat before this one when Ctrl is let go", async () => 
 test("Ctrl+Tab does not die while the menu cannot be seen", async () => {
   const t = await page();
   const seen = (on) => {
-    for (const id of ["mn-search", "rail-brand", "mn-seek"]) t.b.elementById(id).checkVisibility = () => on;
+    for (const id of ["rail-brand", "mn-seek"]) t.b.elementById(id).checkVisibility = () => on;
   };
   seen(false);
   ctrlTab(t);
@@ -802,33 +578,7 @@ test("a project that does not open in time is said to be slow", async () => {
   assert.match(t.chat("b-1").querySelector(".mn-row-note").textContent, /too long/);
 });
 
-test("a link to a chat that is gone says so and opens nothing", async () => {
-  const t = await page();
-  const before = t.sentAll("session.start").length;
-  await typeIn(t, "http://127.0.0.1:1/?project=A&chat=nope");
-  await settled();
-  assert.match(t.b.body.textContent, /chat of that link is not there/);
-  assert.equal(t.sentAll("session.start").length, before);
-});
-
-// ---- the search row, "waiting: n" and the chat's name over the chat --------
-
-test("search is a row until it is used", async () => {
-  const t = await page();
-  const seek = t.b.elementById("mn-seek");
-  const field = t.b.elementById("mn-search");
-  seek.click();
-  assert.equal(field.hidden, false);
-  assert.equal(seek.hidden, true);
-  assert.equal(t.b.activeElement(), field);
-  field.dispatchEvent({ type: "keydown", key: "Escape" });
-  assert.equal(field.hidden, true);
-  assert.equal(seek.hidden, false);
-  seek.click();
-  field.value = "older";
-  field.dispatchEvent({ type: "blur" });
-  assert.equal(field.hidden, false, "a search with words in it was put away");
-});
+// ---- "waiting: n" and the chat's name over the chat --------
 
 test("the Projects heading counts who waits and can show them alone", async () => {
   const t = await page({ chats: [row("s-A", "On screen"), row("s-w", "Asked", { status: "waiting" })] });
@@ -876,18 +626,6 @@ test("a chat with no name yet is headed by its project's", async () => {
 });
 
 // ---- a project another window holds, and one with no socket ----------------
-
-test("a search leaves a project another window holds alone", async () => {
-  const t = await page({ ready: true, closed: busyB });
-  await settled();
-  await handshakeBackground(t.b, "B");
-  socketsOf(t, "B")[0].emit("close", { code: 4001 });
-  await typeIn(t, "zebra");
-  await t.time.advance(60000);
-  assert.equal(socketsOf(t, "B").length, 1, "the search fought for the socket");
-  await reply(t, "session.search", { hits: [] });
-  assert.ok(notes(t).some((n) => /Could not search/.test(n)), notes(t).join(" | "));
-});
 
 test("a chat of an open project with no socket is opened without a false error", async () => {
   const t = await page({ ready: true });
@@ -965,27 +703,6 @@ test("a new chat after the socket was taken does not reopen the old one", async 
   assert.equal(starts.length, 2, "one chat for the new socket");
   assert.equal(starts[1].params.session_id, undefined);
   assert.deepEqual(errorsSince(t, before), []);
-});
-
-test("/search opens the menu and its search, folded or laid over the chat", async () => {
-  for (const at of ["folded", "narrow"]) {
-    const t = await page(at === "folded" ? { state: { railCollapsed: "1" } } : {});
-    const rail = t.b.globalFn("document").getElementById("project-rail");
-    if (at === "narrow") {
-      t.b.resizeWindow(760);
-      await settled();
-    }
-    dispatch(t.b, { type: "slashCommand", cmd: "/search", arg: "zebra" });
-    await settled();
-    await settled();
-    if (at === "folded") {
-      assert.notEqual(rail.dataset.collapsed, "true", "the menu stayed folded");
-    } else {
-      assert.equal(rail.dataset.over, "true", "the menu was not brought out");
-    }
-    assert.equal(t.b.elementById("mn-search").hidden, false, at);
-    assert.equal(t.b.elementById("mn-search").value, "zebra", at);
-  }
 });
 
 // ---- answers that come late, and failures that are not the end ---------------

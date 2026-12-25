@@ -60,6 +60,8 @@ const order = [
   [webDir, "41-projects-rail.js"],
   [webDir, "42-projects-chrome.js"],
   [webDir, "43-start-screen.js"],
+  // Before the panel, which names the keys on its buttons as it is built.
+  [webDir, "83-keys.js"],
   [webDir, "44-panel-motion.js"],
   [webDir, "44-panel-cover.js"],
   [webDir, "44-panel-views.js"],
@@ -88,6 +90,8 @@ const order = [
   [webDir, "78-workspace.js"],
   [webDir, "79-git.js"],
   [webDir, "80-workspace-files.js"],
+  [webDir, "81-search.js"],
+  [webDir, "82-notify.js"],
   [sharedDir, "99-footer.txt"],
 ];
 
