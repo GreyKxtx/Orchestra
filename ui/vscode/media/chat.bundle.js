@@ -13101,34 +13101,20 @@
     inputEl.style.height = Math.min(140, Math.max(44, inputEl.scrollHeight)) + "px";
   }
 
-  function positionAccessMenu() {
-    if (!accessMenu || !accessBtn || !composerWrap) {
+  /** Stand an open menu at its button, and inside the panel however narrow it is.
+   *  @param {HTMLElement | null} menu @param {HTMLElement | null} btn */
+  function placeMenu(menu, btn) {
+    if (!menu || !btn || !composerWrap) {
       return;
     }
+    const edge = 12;
     const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = accessBtn.getBoundingClientRect();
-    accessMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    accessMenu.style.right = "auto";
-  }
-
-  function positionEffortMenu() {
-    if (!effortMenu || !effortBtn || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = effortBtn.getBoundingClientRect();
-    effortMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    effortMenu.style.right = "auto";
-  }
-
-  function positionModelMenu() {
-    if (!modelMenu || !modelPill || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = modelPill.getBoundingClientRect();
-    modelMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    modelMenu.style.right = "auto";
+    menu.style.right = "auto";
+    // Measured at the left edge: further right it is squeezed by what is left there.
+    menu.style.left = edge + "px";
+    const room = wrapRect.width - edge - menu.getBoundingClientRect().width;
+    const at = btn.getBoundingClientRect().left - wrapRect.left;
+    menu.style.left = Math.max(edge, Math.min(at, room)) + "px";
   }
 
   function renderProviderModels(catalog) {
@@ -13415,8 +13401,8 @@
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionAccessMenu();
       accessMenu?.classList.add("open");
+      placeMenu(accessMenu, accessBtn);
       accessBtn.classList.add("open");
     }
   });
@@ -13453,8 +13439,8 @@
     const open = !effortMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionEffortMenu();
       effortMenu?.classList.add("open");
+      placeMenu(effortMenu, effortBtn);
       effortBtn.classList.add("open");
     }
   });
@@ -13631,8 +13617,8 @@
     if (modelMenuSearch) modelMenuSearch.style.display = "";
     modelMenuFilter = "";
     if (modelMenuSearch) modelMenuSearch.value = "";
-    positionModelMenu();
     modelMenu?.classList.add("open");
+    placeMenu(modelMenu, modelPill);
     modelPill?.classList.add("open");
     host.postMessage({ type: "listProviderModels" });
     setTimeout(() => modelMenuSearch?.focus(), 30);
@@ -13645,8 +13631,8 @@
     closeMenus();
     if (open && modeId === "orchestra") {
       renderOrchestraRolesMenu();
-      positionModelMenu();
       modelMenu?.classList.add("open");
+      placeMenu(modelMenu, modelPill);
       modelPill.classList.add("open");
       host.postMessage({ type: "listOrchestraRoles" });
       return;
@@ -13910,6 +13896,7 @@
       }
       case "providerModels":
         renderProviderModels(msg);
+        if (modelMenu?.classList.contains("open")) placeMenu(modelMenu, modelPill);
         break;
       case "orchestraRoles": {
         orchestraRolesInfo = {
@@ -13922,6 +13909,7 @@
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
             renderOrchestraRolesMenu();
+            placeMenu(modelMenu, modelPill);
           }
         }
         break;

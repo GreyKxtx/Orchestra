@@ -37,6 +37,8 @@ const settled = (): Promise<void> => new Promise((r) => setImmediate(r));
 export class ChatHost {
   readonly calls: CoreCall[] = [];
   readonly shown: HostToWebview[] = [];
+  /** The lines of the output channel. */
+  readonly logged: string[] = [];
   /** What session.get answers, by session. session.message is left to the test. */
   readonly views: Record<string, FakeView> = {};
   readonly panel: ChatPanel;
@@ -44,7 +46,7 @@ export class ChatHost {
   private readonly held = new Set<string>();
 
   constructor(sessionId: string, protocol = 29) {
-    const output = { append() {}, appendLine() {} } as unknown as vscode.OutputChannel;
+    const output = { append() {}, appendLine: (line: string) => void this.logged.push(line) } as unknown as vscode.OutputChannel;
     this.session = new CoreSession(output, "/ext");
     const client = {
       isClosed: false,

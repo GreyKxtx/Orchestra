@@ -417,8 +417,8 @@ body {
 }
 
 .menu.model-pop {
-  min-width: 240px;
-  max-width: 360px;
+  min-width: min(240px, calc(100% - 24px));
+  max-width: min(360px, calc(100% - 24px));
   bottom: calc(100% + 2px);
 }
 
@@ -1705,6 +1705,11 @@ body {
 
 .menu.open {
   display: block;
+}
+
+.menu.access,
+.menu.effort {
+  max-width: calc(100% - 24px);
 }
 
 .menu.effort {

@@ -77,6 +77,9 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "Trust the project and continue",
     "refuse.back": "Put the message back",
     "refuse.not_now": "Not now",
+    "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
+    "refuse.trust_failed": "The core did not take the trust. Its reason is in the Orchestra output channel.",
+    "notice.chat_deleted": "The chat was deleted, so the message was not sent. Its words are in the field.",
     "refuse.moved":
       "This project has changed the address of {name}. If you trust the new address, choose the model again and send a message.",
     "refuse.no_model":
@@ -145,6 +148,9 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "Доверять проекту и продолжить",
     "refuse.back": "Вернуть в поле",
     "refuse.not_now": "Не сейчас",
+    "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
+    "refuse.trust_failed": "Ядро не приняло доверие. Причина, как её назвало ядро, — в канале вывода Orchestra.",
+    "notice.chat_deleted": "Чат удалён, поэтому сообщение не отправлено. Его текст в поле.",
     "refuse.moved":
       "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз и отправьте сообщение.",
     "refuse.no_model":

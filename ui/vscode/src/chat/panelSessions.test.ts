@@ -1,5 +1,7 @@
 import "../testing/vscodeShim";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import * as vscode from "vscode";
 import { ChatHost } from "../testing/chatHost";
@@ -838,4 +840,90 @@ test("a chat that could not be read is still the one on screen, names no model, 
   await new Promise((r) => setTimeout(r, 2200));
   await h.settle();
   assert.deepEqual([h.only("header").pop()?.sessionId, h.only("header").pop()?.model], ["b", "opus"]);
+});
+
+test("a trust the core refuses is told in the reader's words, wherever it was given", async () => {
+  const refuse = async (h: ChatHost, message: string) => {
+    h.last("workspace.trust").reject(message);
+    await h.settle();
+  };
+  const told = (h: ChatHost) => h.only("error", "systemNote").map((m) => (m.type === "error" ? m.message : m.text)).join("\n");
+  answerDialog((items) => items[1]);
+  const h = new ChatHost("a");
+  h.hold("workspace.trust");
+  await h.click({ type: "send", text: "sort it" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  await refuse(h, "a turn is running; change workspace trust after it ends");
+  assert.match(told(h), /not trusted yet: a turn is running/);
+  assert.doesNotMatch(told(h), /change workspace trust|rpc error/);
+  assert.equal(h.only("restoreDraft").pop()?.text, "sort it");
+  h.shown.length = 0;
+  await h.click({ type: "slashCommand", sessionId: "a", cmd: "/trust" });
+  await refuse(h, "disk is full");
+  assert.match(told(h), /did not take the trust/);
+  assert.doesNotMatch(told(h), /disk is full/);
+  assert.ok(h.logged.some((l) => /disk is full/.test(l)), "the core's reason is nowhere");
+});
+
+const deleting = async (h: ChatHost) => {
+  vscode.window.showWarningMessage = (async () => "Delete") as unknown as typeof vscode.window.showWarningMessage;
+  h.hold("session.close");
+  await h.click({ type: "deleteSession", sessionId: "a" });
+  return h.last("session.close");
+};
+
+test("a message sent in a chat that is being deleted comes back into the field of the one that opens, once", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  const close = await deleting(h);
+  await h.click({ type: "send", sessionId: "a", text: "sort it" });
+  assert.equal(h.only("restoreDraft").length, 0, "it would go when the other chat is drawn");
+  delete h.views.a;
+  close.resolve({});
+  await h.settle();
+  assert.equal(h.calls.some((c) => c.method === "session.message"), false, "it was sent to a chat that is gone");
+  assert.deepEqual(h.only("restoreDraft").map((m) => m.text), ["sort it"]);
+  const order = h.only("header", "restoreDraft").map((m) => (m.type === "header" ? m.sessionId : "words"));
+  assert.ok(order.lastIndexOf("words") > order.indexOf("b"), order.join());
+  assert.match(h.only("systemNote").map((m) => m.text).join(), /chat was deleted/);
+  await h.click({ type: "openSession", sessionId: "b" });
+  assert.equal(h.only("restoreDraft").length, 1);
+});
+
+test("a chat that could not be deleted gets the message back itself", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  const close = await deleting(h);
+  await h.click({ type: "send", sessionId: "a", text: "sort it" });
+  close.reject("busy");
+  await h.settle();
+  assert.deepEqual(h.only("restoreDraft").map((m) => m.text), ["sort it"]);
+  assert.equal(h.only("header").some((m) => m.sessionId === "b"), false);
+  assert.equal((await h.send("again")).params.session_id, "a");
+});
+
+test("what waits in a chat goes with it, also while another chat works", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  await h.click({ type: "openSession", sessionId: "b" });
+  const other = await h.send("build it");
+  await h.click({ type: "openSession", sessionId: "a" });
+  await h.click({ type: "send", sessionId: "a", text: "later" });
+  (await deleting(h)).resolve({});
+  await h.settle();
+  other.resolve({});
+  await h.settle();
+  assert.deepEqual(h.calls.filter((c) => c.method === "session.message").map((c) => c.params.session_id), ["b"]);
+});
+
+test("the setting of a new chat's level says in both languages what full access still asks about", () => {
+  const read = (name: string) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", name), "utf8"));
+  const setting = read("package.json").contributes.configuration.properties["orchestra.newChatAccess"];
+  const full = String(setting.enumDescriptions[2]).replace(/%/g, "");
+  assert.match(read("package.nls.json")[full], /still asks before sending something out/);
+  assert.match(read("package.nls.ru.json")[full], /спросит перед отправкой наружу/);
+  for (const text of [...setting.enumDescriptions, setting.description]) {
+    for (const file of ["package.nls.json", "package.nls.ru.json"]) assert.ok(read(file)[text.replace(/%/g, "")], file + ": " + text);
+  }
 });

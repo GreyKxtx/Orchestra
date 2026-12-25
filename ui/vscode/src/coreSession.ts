@@ -413,8 +413,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
         const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
         void vscode.window.showInformationMessage(t("trust.granted") + warnings);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        void vscode.window.showErrorMessage(`Orchestra workspace.trust: ${msg}`);
+        void vscode.window.showErrorMessage(this.trustRefused(err));
       }
     })();
   }
@@ -938,6 +937,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       parentId: String(r.parent_id || ""),
       uiMessages: typeof r.ui_messages === "number" ? r.ui_messages : 0,
     };
+  }
+
+  /** Why the core did not take the trust, in the reader's words; its own are in the output channel. */
+  trustRefused(err: unknown): string {
+    const message = err instanceof Error ? err.message : String(err);
+    this.log(`workspace.trust: ${message}`);
+    return t(/a turn is running/.test(message) ? "refuse.trust_busy" : "refuse.trust_failed");
   }
 
   /** What is too much of the core's own to show in the chat. */

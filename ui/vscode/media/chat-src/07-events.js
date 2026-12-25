@@ -147,6 +147,7 @@
       }
       case "providerModels":
         renderProviderModels(msg);
+        if (modelMenu?.classList.contains("open")) placeMenu(modelMenu, modelPill);
         break;
       case "orchestraRoles": {
         orchestraRolesInfo = {
@@ -159,6 +160,7 @@
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
             renderOrchestraRolesMenu();
+            placeMenu(modelMenu, modelPill);
           }
         }
         break;

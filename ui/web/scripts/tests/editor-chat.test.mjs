@@ -41,3 +41,32 @@ test("a new chat starts at the level its host says, whatever was chosen in anoth
   b.post(header("a", { newAccess: "ask" }));
   assert.equal(type(b, "four").access, "auto");
 });
+
+// A panel is 300px wide or less: a menu opened at a button on the right went past
+// the edge, and the page could be moved sideways.
+test("a menu opened in a narrow panel stays inside it", () => {
+  const b = page();
+  b.post(header("a", { newAccess: "ask" }));
+  const rect = (left, width) => () => ({ left, width, right: left + width, top: 0, bottom: 0, height: 0 });
+  b.elementById("composer-wrap").getBoundingClientRect = rect(0, 297);
+  for (const [button, id, width] of [["model-pill", "model-menu", 260], ["access-btn", "access-menu", 250], ["effort-btn", "effort-menu", 200]]) {
+    const menu = b.elementById(id);
+    let now = width;
+    // A menu that is not shown has no width.
+    menu.getBoundingClientRect = () => rect(0, menu.classList.contains("open") ? now : 0)();
+    b.elementById(button).getBoundingClientRect = rect(141, 96);
+    b.elementById(button).click();
+    assert.equal(menu.classList.contains("open"), true, id);
+    assert.equal(menu.style.left, 297 - 12 - width + "px", id);
+    if (id !== "model-menu") continue;
+    // The list comes later and is wider than what stood there before it.
+    now = 270;
+    b.post({ type: "providerModels", providers: [{ key: "team", name: "team", models: [{ id: "a-long-name-of-a-model" }] }] });
+    assert.equal(menu.style.left, "15px");
+  }
+  // With room to spare it stands at its button.
+  b.elementById("composer-wrap").getBoundingClientRect = rect(0, 900);
+  b.elementById("access-btn").click();
+  b.elementById("access-btn").click();
+  assert.equal(b.elementById("access-menu").style.left, "141px");
+});

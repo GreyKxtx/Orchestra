@@ -140,12 +140,12 @@
           "scope": "application",
           "enum": ["ask", "auto", "full"],
           "enumDescriptions": [
-            "Ask: commands and edits wait for you",
-            "Almost everything itself: asks about what is risky",
-            "Full access: commands and edits without asking"
+            "%newChatAccess.ask%",
+            "%newChatAccess.auto%",
+            "%newChatAccess.full%"
           ],
           "default": "ask",
-          "description": "Access level a new chat starts with. In a project you have not trusted a new chat always starts at Ask."
+          "description": "%newChatAccess.description%"
         }
       }
     }

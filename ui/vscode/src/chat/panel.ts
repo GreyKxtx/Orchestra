@@ -133,6 +133,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly replaced = new Map<string, string>();
   /** The open chat's own model and the project's, as last read. */
   private known?: { sessionId: string; own?: ModelChoice; model: string; provider: string; title: string };
+  /**
+   * The chats that are deleted: null, or while the core has not answered yet,
+   * what was typed in them since. The page speaks for such a chat until another
+   * one is drawn.
+   */
+  private readonly deleted = new Map<string, PendingSend[] | null>();
   private readTimer: NodeJS.Timeout | undefined;
   private readWait = 2000;
   /** The browser switches as they were last heard of; undefined before that. They are the panel's, not a chat's. */
@@ -1080,24 +1086,38 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           if (choice !== "Delete") {
             return;
           }
-          // A turn that goes on would write its answer into a deleted chat.
-          await this.stopTurn(sid);
-          const active = this.session.getSessionId();
-          await this.session.closeSession(sid);
-          this.pendingOps.delete(sid);
-          this.untold.delete(sid);
-          if (this.hiddenTabIds.delete(sid)) {
-            await this.persistHiddenTabs();
+          if (this.deleted.has(sid)) {
+            return; // asked for twice
           }
-          if (sid === active) {
-            const remaining = this.sortSessionsByRecent(await this.session.listSessions()).filter(
-              (s) => !this.hiddenTabIds.has(s.id)
-            );
-            await this.switchSession(
-              remaining.length > 0 ? { sessionId: remaining[0].id } : { forceNew: true }
-            );
-          } else {
-            await this.refreshSessionTabs();
+          const typed: PendingSend[] = [];
+          this.deleted.set(sid, typed);
+          let gone = false;
+          try {
+            // A turn that goes on would write its answer into a deleted chat.
+            await this.stopTurn(sid);
+            this.clearSendQueue(sid);
+            const active = this.session.getSessionId();
+            await this.session.closeSession(sid);
+            gone = true;
+            this.pendingOps.delete(sid);
+            this.untold.delete(sid);
+            if (this.hiddenTabIds.delete(sid)) {
+              await this.persistHiddenTabs();
+            }
+            if (sid === active) {
+              const remaining = this.sortSessionsByRecent(await this.session.listSessions()).filter(
+                (s) => !this.hiddenTabIds.has(s.id)
+              );
+              await this.switchSession(
+                remaining.length > 0 ? { sessionId: remaining[0].id } : { forceNew: true }
+              );
+            } else {
+              await this.refreshSessionTabs();
+            }
+          } finally {
+            if (gone) this.deleted.set(sid, null);
+            else this.deleted.delete(sid);
+            typed.forEach((item) => this.giveBack(item));
           }
           // The history menu is open while deleting — push the updated list.
           const refreshed = this.sortSessionsByRecent(await this.session.listSessions());
@@ -1567,7 +1587,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       await this.session.trustWorkspace(false);
       return true;
     } catch (err) {
-      this.tell(sessionId, { type: "error", message: err instanceof Error ? err.message : String(err) });
+      this.tell(sessionId, { type: "error", message: this.session.trustRefused(err) });
       return false;
     }
   }
@@ -1583,8 +1603,21 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       const level = lowerLevel(item.access, this.levels.get(item.sessionId) ?? item.access);
       await this.handleSendRequest({ ...item, access: level, ...(turnId ? { text: "", files: undefined, resume: turnId } : {}) });
     } else if (!turnId) {
-      this.tell(item.sessionId, { type: "restoreDraft", text: item.text, files: item.files });
+      this.giveBack(item);
     }
+  }
+
+  /** What was not sent goes back into the field: of its chat, or if that is deleted, of the one that is open instead. */
+  private giveBack(item: PendingSend): void {
+    const typed = this.deleted.get(item.sessionId);
+    if (typed) {
+      typed.push(item); // which of the two is not known yet
+      return;
+    }
+    const gone = typed === null;
+    const sid = gone ? this.openChat() : item.sessionId;
+    if (gone) this.tell(sid, { type: "systemNote", text: t("notice.chat_deleted") });
+    this.tell(sid, { type: "restoreDraft", text: item.text, files: item.files });
   }
 
   private noteAccess(msg: BrowserAccess & { sessionId?: string; access?: AccessLevel }): void {
@@ -1639,6 +1672,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     const userText = item.text.trim();
     const hasFiles = Boolean(item.files && item.files.length > 0);
     if (!userText && !hasFiles && !item.resume) {
+      return;
+    }
+    if (this.deleted.has(item.sessionId)) {
+      if (!item.resume) this.giveBack(item);
       return;
     }
     if (this.sendInFlight) {
@@ -1728,7 +1765,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       // Nothing was sent: the message goes back to where it was typed.
       this.turnSessionId = "";
       const message = err instanceof Error ? err.message : String(err);
-      this.tell(item.sessionId, { type: "restoreDraft", text: item.text, files: item.files });
+      this.giveBack(item);
       this.tell(item.sessionId, { type: "error", message });
       return false;
     }
@@ -1822,7 +1859,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         } else {
           this.session.log(message);
           this.tell(sid, { type: "error", message: refusalText(refusal) });
-          this.tell(sid, { type: "restoreDraft", text: item.text, files: item.files });
+          this.giveBack(item);
         }
       } else if (turn.turnId && (ok || err instanceof RpcError)) {
         // The core has written why into the chat; this is the same line, live.
@@ -2162,8 +2199,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
           this.post({ type: "systemNote", text: t(revoke ? "trust.revoked" : "trust.granted") + warnings });
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          this.post({ type: "systemNote", text: `workspace.trust: ${msg}` });
+          this.post({ type: "systemNote", text: this.session.trustRefused(err) });
         }
         break;
       }
