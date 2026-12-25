@@ -1,0 +1,162 @@
+package parse
+
+import (
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+const (
+	// MaxDiagnostics is the most diagnostics one output gives: a list of that
+	// length may not be the whole of it.
+	MaxDiagnostics = 1000
+	maxMessage     = 2 << 10
+	// maxDiagLine is what is looked at of one line of a compiler.
+	maxDiagLine = 8 << 10
+)
+
+// Diagnostic is one thing a compiler or a checker said. File is from the
+// project's root, with slashes; it is empty, and Line and Col are 0, when
+// what is said is of no file of the project.
+type Diagnostic struct {
+	File      string
+	Line, Col int
+	Package   string // the import path, for Go
+	Message   string
+}
+
+// Go reads the output of go build and go vet. root is the folder the command
+// ran in: the go command names files from there.
+func Go(out, root string) []Diagnostic {
+	d := goDiagnostics{diagnostics: diagnostics{of: newGoProject(root)}}
+	eachLine(out, d.line)
+	return d.list
+}
+
+// eachLine gives fn the lines of out as they are to be read.
+func eachLine(out string, fn func(string)) {
+	for line := range strings.Lines(out) {
+		fn(plainLine(line))
+	}
+}
+
+func plainLine(line string) string {
+	return strings.TrimRight(clean(head(line, maxDiagLine)), " \t\n")
+}
+
+// diagnostics gathers what is said, each thing once.
+type diagnostics struct {
+	of   project
+	list []Diagnostic
+	seen map[said]bool
+	open bool // the next indented line goes on with the last of the list
+}
+
+type said struct {
+	path, line, col, message string
+}
+
+func (d *diagnostics) add(file, line, col, pkg, message string) {
+	d.open = false
+	key := said{file, line, col, head(message, maxPath)}
+	if d.seen[key] || len(d.list) >= MaxDiagnostics {
+		return
+	}
+	if d.seen == nil {
+		d.seen = map[said]bool{}
+	}
+	d.seen[key] = true
+	got := Diagnostic{Package: pkg, Message: head(message, maxMessage)}
+	if got.File = d.of.rel(file); got.File != "" {
+		got.Line, _ = strconv.Atoi(line)
+		got.Col, _ = strconv.Atoi(col)
+	}
+	d.list = append(d.list, got)
+	d.open = true
+}
+
+func (d *diagnostics) goOn(line string) {
+	if !d.open {
+		return
+	}
+	last := &d.list[len(d.list)-1]
+	if len(last.Message)+1+len(line) > maxMessage {
+		d.open = false
+		return
+	}
+	last.Message += "\n" + line
+}
+
+// goDiagnostics reads the go command's words line by line.
+type goDiagnostics struct {
+	diagnostics
+	pkg string
+}
+
+var (
+	// The name before the path is the tool's: vet: on one system, vet.exe:
+	// on another.
+	goAt    = regexp.MustCompile(`^(?:(?:vet|vet\.exe|go): )?(.+?\.(?:go|s|S|c|h|cc|cpp|cxx|hpp|m|swig)|.*?go\.(?:mod|work|sum)):(\d{1,9})(?::(\d{1,9}))?: (.*)$`)
+	goCycle = regexp.MustCompile(`^package (\S+)$`)
+)
+
+func (d *goDiagnostics) line(s string) {
+	if s == "" {
+		d.open = false
+		return
+	}
+	if s[0] == ' ' || s[0] == '\t' {
+		d.goOn(s)
+		return
+	}
+	d.open = false
+	if pkg, ok := strings.CutPrefix(s, "# "); ok {
+		d.pkg = packageName(pkg)
+		return
+	}
+	if m := goAt.FindStringSubmatch(s); m != nil {
+		if m[4] != "too many errors" {
+			d.add(m[1], m[2], m[3], d.packageOf(m[1]), m[4])
+		}
+		return
+	}
+	if m := goCycle.FindStringSubmatch(s); m != nil {
+		d.add("", "", "", m[1], s)
+		return
+	}
+	if word, ok := strings.CutPrefix(s, "go: "); ok && !strings.HasPrefix(word, "errors parsing ") {
+		switch first, _, _ := strings.Cut(word, " "); first {
+		case "downloading", "finding", "extracting", "added", "upgraded", "downgraded", "removed", "warning:":
+		default:
+			d.add("", "", "", "", word)
+		}
+	}
+}
+
+// packageOf is the package a file's diagnostic is of: the one of the heading,
+// unless the file lies in another folder of the module. go vet writes several
+// packages at once, and their lines mix.
+func (d *goDiagnostics) packageOf(file string) string {
+	if d.of.module == "" || !strings.HasSuffix(file, ".go") {
+		return d.pkg
+	}
+	rel := d.of.rel(file)
+	if rel == "" {
+		return d.pkg
+	}
+	dir := path.Dir(rel)
+	if of, ok := d.of.dir(d.pkg); ok && of == dir {
+		return d.pkg
+	}
+	return path.Join(d.of.module, dir)
+}
+
+// packageName is the import path in "p", "p [p.test]" and "[p]".
+func packageName(s string) string {
+	if inner, ok := strings.CutPrefix(s, "["); ok {
+		return head(strings.TrimSuffix(inner, "]"), maxPath)
+	}
+	s, _, _ = strings.Cut(s, " [")
+	return head(s, maxPath)
+}

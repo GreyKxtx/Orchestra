@@ -1,0 +1,10 @@
+# example.com/shop/bad
+bad\bad.go:6:9: too many arguments in call to F
+	have (string, number)
+	want (int)
+bad\bad.go:7:7: too many arguments in call to F
+	have (number, number)
+	want (int)
+bad\bad.go:8:1: missing return
+# example.com/shop/lib
+lib\lib.go:3:41: undefined: missing

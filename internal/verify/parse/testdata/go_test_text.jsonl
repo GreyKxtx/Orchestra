@@ -1,0 +1,20 @@
+# example.com/shop/lib
+lib\lib.go:3:41: undefined: missing
+{"Time":"2026-01-02T03:04:05Z","Action":"start","Package":"example.com/shop/lib"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/lib","Output":"FAIL\texample.com/shop/lib [build failed]\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"fail","Package":"example.com/shop/lib","Elapsed":0}
+{"Time":"2026-01-02T03:04:05Z","Action":"start","Package":"example.com/shop/api"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/api","Output":"FAIL\texample.com/shop/api [build failed]\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"fail","Package":"example.com/shop/api","Elapsed":0.001}
+# example.com/shop/bad [example.com/shop/bad.test]
+bad\bad.go:6:9: too many arguments in call to F
+	have (string, number)
+	want (int)
+bad\bad.go:7:7: too many arguments in call to F
+	have (number, number)
+	want (int)
+bad\bad.go:8:1: missing return
+bad\bad_test.go:5:28: undefined: nope
+{"Time":"2026-01-02T03:04:05Z","Action":"start","Package":"example.com/shop/bad"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bad","Output":"FAIL\texample.com/shop/bad [build failed]\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"fail","Package":"example.com/shop/bad","Elapsed":0}

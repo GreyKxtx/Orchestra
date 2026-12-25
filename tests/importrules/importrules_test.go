@@ -272,6 +272,11 @@ func TestVerifyIsALeaf(t *testing.T) {
 			}
 		}
 	}
+	for _, dep := range listDeps(t, root, "./internal/verify/parse") {
+		if importHasPrefix([]string{dep}, modulePath) && dep != modulePath+"/internal/verify/parse" {
+			t.Errorf("internal/verify/parse links %s", dep)
+		}
+	}
 	for _, e := range listPackages(t, root, "./internal/verify/...") {
 		for _, dep := range listDeps(t, root, e.ImportPath) {
 			if dep == modulePath+"/internal/tools" {

@@ -1,0 +1,8 @@
+# example.com/shop/lib
+vet.exe: lib\lib.go:3:41: undefined: missing
+vet\v.go:5:24: fmt.Printf format %d has arg "x" of wrong type string
+# example.com/shop/bad
+# [example.com/shop/bad]
+vet.exe: bad\bad.go:6:9: too many arguments in call to F
+	have (string, number)
+	want (int)
