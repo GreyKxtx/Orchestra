@@ -382,6 +382,29 @@ func TestPrune_KeepsWhatAnotherChatNames(t *testing.T) {
 	}
 }
 
+// A line that cannot be read may name any body.
+func TestPrune_DamagedJournalKeepsTheBodies(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a.txt", "old")
+	p.write("one", "t1", "a.txt", "new")
+	p.write("two", "t1", "a.txt", "newer")
+	if err := os.WriteFile(p.logPath("two"), []byte("not a line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.reopen(Limits{})
+	if err := p.Prune(map[string]bool{"two": true}); err == nil {
+		t.Error("nothing was said")
+	}
+	for _, text := range []string{"old", "new"} {
+		if _, err := os.Stat(p.blobPath(hashOf(text))); err != nil {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	if _, err := os.Stat(p.logPath("one")); !os.IsNotExist(err) {
+		t.Errorf("the other chat's journal is still there: %v", err)
+	}
+}
+
 func TestLog_TornTailIsDropped(t *testing.T) {
 	p := newProject(t, Limits{})
 	p.put("a.txt", "A")

@@ -101,6 +101,10 @@ type Store struct {
 	sessions map[string]*chatLog
 	total    int64 // bytes of all bodies
 	running  int   // Record calls inside do
+
+	// beforeReplace is called before each file Restore and Undo write; an
+	// error stops them there. For tests.
+	beforeReplace func(path string) error
 }
 
 // errNoJournal: nothing was ever recorded in this project.
@@ -457,6 +461,9 @@ type entry struct {
 	Origin   *Origin     `json:"origin,omitempty"`
 	What     string      `json:"what,omitempty"`
 	Text     string      `json:"text,omitempty"`
+	Rewind   *rewind     `json:"rewind,omitempty"`
+	RewindID string      `json:"rewind_id,omitempty"`
+	Paths    []string    `json:"paths,omitempty"`
 }
 
 type record struct {
@@ -487,6 +494,7 @@ type chatLog struct {
 	starts    map[string]start
 	notes     map[string]Origin
 	outside   []outside
+	rewinds   []*rewind
 }
 
 func newChatLog(name string) *chatLog {
@@ -587,6 +595,8 @@ func (sess *chatLog) apply(e entry) {
 		}
 	case kindOutside:
 		sess.outside = append(sess.outside, outside{e.Turn, e.What, e.Text})
+	case kindRewind, kindRewound, kindUndone, kindClosed:
+		sess.applyRewind(e)
 	}
 }
 

@@ -18,7 +18,8 @@ func (s *Store) DropSession(session string) error {
 }
 
 // Prune drops the journals of the chats keep does not name, and then every
-// body that no journal left names.
+// body that no journal left names. A journal that cannot be read may name any
+// of them, so then the bodies stay.
 func (s *Store) Prune(keep map[string]bool) error {
 	defer s.enter(false)()
 	names := map[string]bool{}
@@ -40,21 +41,21 @@ func (s *Store) Prune(keep map[string]bool) error {
 	for _, sess := range s.sessions {
 		sess.bodies(used)
 	}
+	var failed error
 	for _, name := range dirs {
 		if !names[name] {
-			if err := s.dropDir(name); err != nil {
-				return err
-			}
+			failed = errors.Join(failed, s.dropDir(name))
 			continue
 		}
 		sess := newChatLog(name)
-		if err := s.refresh(sess); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, s.refresh(sess))
 		if sess.damagedAt > 0 {
-			return fmt.Errorf("the journal %s has a damaged line: no body is deleted, it may name one", name)
+			failed = errors.Join(failed, fmt.Errorf("the journal %s has a damaged line", name))
 		}
 		sess.bodies(used)
+	}
+	if failed != nil {
+		return failed
 	}
 	return s.dropBodies(used)
 }
@@ -116,5 +117,14 @@ func (sess *chatLog) bodies(used map[string]bool) {
 	}
 	for _, st := range sess.starts {
 		used[st.pending] = true
+	}
+	for _, rw := range sess.rewinds {
+		if !rw.live() {
+			continue
+		}
+		used[rw.Conversation] = true
+		for _, it := range rw.Items {
+			used[it.Now.Hash], used[it.Then.Hash] = true, true
+		}
 	}
 }
