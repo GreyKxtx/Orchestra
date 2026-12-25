@@ -79,10 +79,10 @@ func TestBuildMissing_Go(t *testing.T) {
 		more       map[string]string
 		want       []string
 	}{
-		{"a module go.mod has not", "example.org/gone/list", nil, []string{"missing_module a/a.go example.org/gone/list"}},
-		{"a module by nearly the name", "example.org/hadnt", nil, []string{"missing_module a/a.go example.org/hadnt"}},
-		{"another major version", "example.org/single/v3", nil, []string{"missing_module a/a.go example.org/single/v3"}},
-		{"a package of its own that is not there", "example.com/shop/gone", nil, []string{"missing_file a/a.go example.com/shop/gone"}},
+		{"a module go.mod has not", "example.org/gone/list", nil, []string{"?missing_module go.mod example.org/gone/list"}},
+		{"a module by nearly the name", "example.org/hadnt", nil, []string{"?missing_module go.mod example.org/hadnt"}},
+		{"another major version", "example.org/single/v3", nil, []string{"?missing_module go.mod example.org/single/v3"}},
+		{"a package of its own that is not there", "example.com/shop/gone", nil, []string{"?missing_file a/a.go gone"}},
 		{"a folder without Go", "example.com/shop/docs", map[string]string{"docs/a.md": "# A\n"}, []string{"missing_file a/a.go example.com/shop/docs"}},
 
 		{"a package of a module it has", "example.org/had/list", nil, nil},
@@ -94,10 +94,10 @@ func TestBuildMissing_Go(t *testing.T) {
 		{"its own", "example.com/shop/there", nil, nil},
 		{"one that was built", "example.com/shop/internal/build", map[string]string{"internal/build/b.go": "package build\n"}, nil},
 		{"one in vendor", "example.org/kept", map[string]string{"vendor/example.org/kept/k.go": "package kept\n"}, nil},
-		{"one a program will write", "example.com/shop/gen/pb", map[string]string{".gitignore": "gen/\n"}, []string{"?missing_file a/a.go example.com/shop/gen/pb"}},
+		{"one a program will write", "example.com/shop/gen/pb", map[string]string{".gitignore": "gen/\n"}, []string{"?missing_file a/a.go gen/pb"}},
 		{"a module inside with its own go.mod", "example.com/shop/tool", map[string]string{"tool/go.mod": "module example.com/shop/tool\n", "tool/t.go": "package tool\n"}, nil},
-		{"a go.mod without a version", "example.org/gone", map[string]string{"go.mod": "module example.com/shop\n"}, []string{"?missing_module a/a.go example.org/gone"}},
-		{"before go 1.17", "example.org/gone", map[string]string{"go.mod": "module example.com/shop\n\ngo 1.16\n"}, []string{"?missing_module a/a.go example.org/gone"}},
+		{"a go.mod without a version", "example.org/gone", map[string]string{"go.mod": "module example.com/shop\n"}, []string{"?missing_module go.mod example.org/gone"}},
+		{"before go 1.17", "example.org/gone", map[string]string{"go.mod": "module example.com/shop\n\ngo 1.16\n"}, []string{"?missing_module go.mod example.org/gone"}},
 		{"a workspace that has it", "example.org/theirs", map[string]string{"go.work": "go 1.24\n\nuse (\n\t.\n\t./other // the other\n)\n", "other/go.mod": "module example.com/other\n\nrequire example.org/theirs v1.0.0\n"}, nil},
 		{"a workspace Git does not have", "example.org/theirs", map[string]string{".gitignore": "go.work\n", "go.work": "use (\n\t.\n\t./other\n)\n", "other/go.mod": "module example.com/other\n\nrequire example.org/theirs v1.0.0\n"}, nil},
 		{"a workspace that replaces it", "example.org/theirs", map[string]string{"go.work": "use .\nreplace example.org/theirs => ./theirs\n", "theirs/t.go": "package theirs\n"}, nil},
@@ -116,7 +116,7 @@ func TestBuildMissing_FilesOfABuild(t *testing.T) {
 	const body = "package a\n\nimport _ \"example.org/gone\"\n"
 	for name, want := range map[string]bool{
 		"a/a_test.go": true, "a/a_windows.go": true, "tests/a.go": true, "a/a.pb.go": true,
-		"testdata/a.go": false, "_old/a.go": false, ".hidden/a.go": false,
+		"testdata/a.go": false, "_old/a.go": false, ".hidden/a.go": false, "a/_gen.go": false, "a/.gen.go": false,
 	} {
 		o := outcomeOf(t, registered(t, "build.missing"), map[string]string{"go.mod": missingGoMod, name: body})
 		if got := len(o.Findings) == 1; got != want {
@@ -147,24 +147,24 @@ func TestBuildMissing_Scripts(t *testing.T) {
 	}{
 		{"a file", "import './gone'", nil, []string{"missing_file a/a.ts ./gone"}},
 		{"a file above", "export * from '../gone.js'", nil, []string{"missing_file a/a.ts ../gone.js"}},
-		{"a package", "import x from 'gone/list'", nil, []string{"missing_module a/a.ts gone"}},
-		{"a package twice", "import x from 'gone'\nimport y from 'gone/y'", nil, []string{"missing_module a/a.ts gone"}},
-		{"a package with a scope", "const x = require('@gone/x')", nil, []string{"missing_module a/a.ts @gone/x"}},
+		{"a package", "import x from 'gone/list'", nil, []string{"?missing_module package.json gone"}},
+		{"a package twice", "import x from 'gone'\nimport y from 'gone/y'", nil, []string{"?missing_module package.json gone"}},
+		{"a package with a scope", "const x = require('@gone/x')", nil, []string{"?missing_module package.json @gone/x"}},
 
-		{"a package of a scope it has another of", "import '@had/other'", nil, []string{"missing_module a/a.ts @had/other"}},
-		{"a package another's name begins with", "import 'ha'", nil, []string{"missing_module a/a.ts ha"}},
+		{"a package of a scope it has another of", "import '@had/other'", nil, []string{"?missing_module package.json @had/other"}},
+		{"a package another's name begins with", "import 'ha'", nil, []string{"?missing_module package.json ha"}},
 		{"one it has, beside another name that begins so", "import '@had/scoped'", map[string]string{"tsconfig.json": `{"compilerOptions": {"paths": {"@had/*": ["./src/*"]}}}`}, nil},
 		{"one it has, where others of the scope are its own", "import '@had/ui'\nimport '@had/scoped'", map[string]string{"packages/ui/package.json": `{"name": "@had/ui"}`, "packages/ui/index.ts": "export {}\n"}, nil},
-		{"a name by settings that are elsewhere", "import '@far/x'", map[string]string{"tsconfig.json": `{"extends": "./config/base.json"}`, "config/base.json": `{"compilerOptions": {"baseUrl": "..", "paths": {"@far/*": ["src/*"]}}}`}, []string{"?missing_module package.json @far/"}},
+		{"a name by settings that are elsewhere", "import '@far/x'", map[string]string{"tsconfig.json": `{"extends": "./config/base.json"}`, "config/base.json": `{"compilerOptions": {"baseUrl": "..", "paths": {"@far/*": ["src/*"]}}}`}, nil},
 		{"those it has", "import 'had'\nimport 'had/list'\nimport '@had/scoped/x'\nimport 'peer'\nimport type { T } from 'typed'\nimport '@an/other'", nil, nil},
 		{"those of Node", "import 'fs'\nimport 'node:test'\nimport 'fs/promises'\nimport 'path/posix'", nil, nil},
 		{"itself", "import 'shop'", nil, nil},
 		{"another of the workspace", "import '@shop/ui/dist/x'", map[string]string{"ui/package.json": `{"name": "@shop/ui"}`}, nil},
 		{"one further up", "import 'up'", map[string]string{"a/package.json": `{"dependencies": {}}`, "package.json": `{"dependencies": {"up": "1"}}`}, nil},
-		{"one of another part", "import 'up'", map[string]string{"b/package.json": `{"dependencies": {"up": "1"}}`}, []string{"missing_module a/a.ts up"}},
+		{"one of another part", "import 'up'", map[string]string{"b/package.json": `{"dependencies": {"up": "1"}}`}, []string{"?missing_module package.json up"}},
 		{"what a loader reads", "import 'virtual:pwa'\nimport 'https://x.example/a.js'\nimport 'raw-loader!./x'", nil, nil},
 		{"tried", "let x\ntry { x = require('gone') } catch { x = null }", nil, nil},
-		{"tried and not only", "try { require('gone') } catch { }\nrequire('gone')", nil, []string{"missing_module a/a.ts gone"}},
+		{"tried and not only", "try { require('gone') } catch { }\nrequire('gone')", nil, []string{"?missing_module package.json gone"}},
 		{"caught", "import('gone').catch(() => null)", nil, nil},
 		{"declared", "import 'gone'", map[string]string{"types.d.ts": "declare module 'gone' {\n  export const x: number\n}\n"}, nil},
 		{"one a bundler has by another name", "import 'gone'", map[string]string{"vite.config.ts": "export default { resolve: { alias: { gone: './a/x' } } }\n"}, []string{"?missing_module package.json gone"}},
@@ -176,20 +176,20 @@ func TestBuildMissing_Scripts(t *testing.T) {
 		{"one there is only a test of", "import x from './x'", map[string]string{"a/x.test.ts": "export {}\n"}, []string{"missing_file a/a.ts ./x"}},
 		{"a component", "import x from './x.vue'\nimport y from './y'", map[string]string{"a/x.vue": "<a/>\n", "a/y.svelte": "<a/>\n"}, nil},
 		{"one for a system", "import x from './x'", map[string]string{"a/x.ios.tsx": "export {}\n", "a/x.android.tsx": "export {}\n"}, nil},
-		{"what a build makes", "import x from '../dist/x'", nil, []string{"?missing_file a/a.ts ../dist/x"}},
+		{"what a build makes", "import x from '../dist/x'", nil, []string{"?missing_file a/a.ts dist/"}},
 		{"what was built", "import x from '../dist/x'", map[string]string{"dist/x.js": "x\n"}, nil},
-		{"what Git leaves out", "import x from './client'", map[string]string{".gitignore": "client\n"}, []string{"?missing_file a/a.ts ./client"}},
-		{"a source, where Git leaves out what is made of it", "import x from './client'\nimport y from './y.js'", map[string]string{".gitignore": "*.js\n"}, []string{"missing_file a/a.ts ./client", "missing_file a/a.ts ./y.js"}},
-		{"a file called as folders of builds are", "import type { T } from './types'\nimport './lib/x'", nil, []string{"missing_file a/a.ts ./types", "missing_file a/a.ts ./lib/x"}},
+		{"what Git leaves out", "import x from './client'", map[string]string{".gitignore": "client\n"}, []string{"?missing_file a/a.ts a/client"}},
+		{"a source, where Git leaves out what is made of it", "import x from './client'\nimport y from './y.js'", map[string]string{".gitignore": "*.js\n"}, []string{"missing_file a/a.ts ./client", "?missing_file a/a.ts a/y.js"}},
+		{"a file called as folders of builds are", "import type { T } from './types'\nimport './lib/x'", nil, []string{"missing_file a/a.ts ./types", "?missing_file a/a.ts a/lib/"}},
 		{"what a framework writes", "import type { T } from './$types'", nil, nil},
 		{"out of the project", "import x from '../../x'", nil, nil},
 
 		{"another name for a folder, and no settings", "import x from '@/x'\nimport y from '@/y'", nil, []string{"?missing_file package.json @/"}},
-		{"another name for a folder", "import { b } from '@/b'\nimport x from '@/x'", map[string]string{"tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`, "src/b.ts": "export const b = 1\n"}, []string{"missing_file a/a.ts @/x"}},
-		{"another name, of a part it refers to", "import x from '@app/x'", map[string]string{"tsconfig.json": `{"references": [{"path": "./tsconfig.app.json"}]}`, "tsconfig.app.json": `{"compilerOptions": {"paths": {"@app/*": ["./src/*"]}}}`}, []string{"missing_file a/a.ts @app/x"}},
+		{"another name for a folder", "import { b } from '@/b'\nimport x from '@/x'", map[string]string{"tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`, "src/b.ts": "export const b = 1\n"}, []string{"?missing_file a/a.ts src/x"}},
+		{"another name, of a part it refers to", "import x from '@app/x'", map[string]string{"tsconfig.json": `{"references": [{"path": "./tsconfig.app.json"}]}`, "tsconfig.app.json": `{"compilerOptions": {"paths": {"@app/*": ["./src/*"]}}}`}, []string{"?missing_file a/a.ts src/"}},
 		{"one that is there", "import x from '@/x'", map[string]string{"tsconfig.app.json": "{\n  // names\n  \"compilerOptions\": {\"baseUrl\": \"src\", \"paths\": {\"@/*\": [\"./*\"],},}\n}", "src/x.vue": "<a/>\n"}, nil},
-		{"another name, with the stroke in what it stands for", "import x from '@/a/x'\nimport y from '@/a/y'\nimport '@/a/../..'", map[string]string{"tsconfig.json": `{"compilerOptions": {"paths": {"@*": ["./*"]}}}`, "a/x.vue": "<a/>\n"}, []string{"missing_file a/a.ts @/a/y"}},
-		{"another name, by a setting not made out", "import x from '@app/x'", map[string]string{"vite.config.ts": "export default { alias: { '@app': dir('src') } }\n"}, []string{"?missing_module package.json @app/"}},
+		{"another name, with the stroke in what it stands for", "import x from '@/a/x'\nimport y from '@/a/y'\nimport '@/a/../..'", map[string]string{"tsconfig.json": `{"compilerOptions": {"paths": {"@*": ["./*"]}}}`, "a/x.vue": "<a/>\n"}, []string{"?missing_file a/a.ts a/y"}},
+		{"another name, by a setting not made out", "import x from '@app/x'", map[string]string{"vite.config.ts": "export default { alias: { '@app': dir('src') } }\n"}, []string{"?missing_module package.json @app/x"}},
 	} {
 		files := map[string]string{"package.json": missingShop, "a/a.ts": c.src + "\n"}
 		maps.Copy(files, c.more)
@@ -200,7 +200,7 @@ func TestBuildMissing_Scripts(t *testing.T) {
 	if o := outcomeOf(t, registered(t, "build.missing"), map[string]string{"a.ts": "import 'gone'\n"}); len(o.Findings) != 0 {
 		t.Errorf("without a package.json: %+v", o)
 	}
-	if got := missingSaid(outcomeOf(t, registered(t, "build.missing"), missingWith(map[string]string{"package.json": missingShop, "a.test.ts": "import 'gone'\n"}))); !slices.Equal(got, []string{"missing_module a.test.ts gone"}) {
+	if got := missingSaid(outcomeOf(t, registered(t, "build.missing"), missingWith(map[string]string{"package.json": missingShop, "a.test.ts": "import 'gone'\n"}))); !slices.Equal(got, []string{"?missing_module package.json gone"}) {
 		t.Errorf("a test: %q", got)
 	}
 }
@@ -208,7 +208,7 @@ func TestBuildMissing_Scripts(t *testing.T) {
 // Where the graph links little, a miss is more likely the graph's own.
 func TestBuildMissing_WhereTheGraphSeesLittle(t *testing.T) {
 	o := outcomeOf(t, registered(t, "build.missing"), map[string]string{"package.json": missingShop, "a.ts": "import './b'\nimport './gone'\nimport 'nowhere'\n", "b.ts": "export {}\n"})
-	if got := missingSaid(o); !slices.Equal(got, []string{"?missing_file a.ts ./gone", "missing_module a.ts nowhere"}) || o.Partial == "" {
+	if got := missingSaid(o); !slices.Equal(got, []string{"?missing_file a.ts gone", "?missing_module package.json nowhere"}) || o.Partial == "" {
 		t.Errorf("%q, partial %q", got, o.Partial)
 	}
 }
@@ -220,7 +220,7 @@ func TestBuildMissing_CountsWhatItFindsItself(t *testing.T) {
 		files[fmt.Sprintf("src/a%d.ts", i)] = "import '@/x'\n"
 	}
 	o := outcomeOf(t, registered(t, "build.missing"), files)
-	if got := missingSaid(o); !slices.Equal(got, []string{"missing_file src/gone.ts @/nowhere"}) || o.Partial != "" {
+	if got := missingSaid(o); !slices.Equal(got, []string{"?missing_file src/gone.ts src/nowhere"}) || o.Partial != "" {
 		t.Errorf("%q, partial %q", got, o.Partial)
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/arch"
@@ -18,9 +17,7 @@ var (
 	missingConfigRe  = regexp.MustCompile(`^(package\.json|deno\.jsonc?|import_map\.json|[jt]sconfig([.-][\w.-]+)?\.json|\.babelrc(\.\w+)?|(babel|vite|vitest|webpack|rollup|rspack|rsbuild|esbuild|jest|metro|next|nuxt|astro|svelte|tsup|craco|config-overrides|app|electron[.-]vite|quasar|vue|farm|snowpack|parcel)[\w.-]*\.(js|ts|mjs|cjs|mts|cts|json))$`)
 
 	missingOfNode = map[string]bool{}
-	// Names a framework gives to what is its own.
-	missingOfTools = map[string]bool{"bun": true, "@theme": true, "@theme-original": true, "@theme-init": true, "@site": true, "@generated": true}
-	missingExts    = []string{".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
+	missingExts   = []string{".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}
 )
 
 func init() {
@@ -46,33 +43,19 @@ type missingScripts struct {
 	chains    map[string]missingChain     // by folder
 	own       map[string]bool             // the packages of the project
 	ambient   map[string]bool
-	patterns  []string           // of the ambient ones, those with a star
-	mentioned map[[2]string]bool // by settings' folder and name
-	texts     map[string]string
-	names     map[string][]missingName // by tsconfig
-	bases     map[[2]string][]string   // where names like "@/" lead by the imports that are found, by settings' folder
-	waiting   map[[2]string]*missingAlias
-	inOrder   [][2]string
+	patterns  []string // of the ambient ones, those with a star
+	outside   bool     // a package.json lies above the project
 }
 
 // missingChain are the settings above a folder.
 type missingChain struct {
 	manifests []string // nearest first
-	configs   []string // the others
-	settled   string   // the folder of the nearest
 	other     bool     // Deno, which has its own way with names
 }
 
-// missingAlias is a name that may stand for a folder, by settings not found or
-// not understood: one matter, however many files use it.
-type missingAlias struct {
-	hit   rules.Hit
-	first arch.Place
-	files map[string]bool
-}
-
 func missingScriptsOf(m *missing) *missingScripts {
-	s := &missingScripts{missing: m, manifests: map[string]*missingManifest{}, chains: map[string]missingChain{}, texts: map[string]string{}, names: map[string][]missingName{}, ambient: map[string]bool{}, mentioned: map[[2]string]bool{}, waiting: map[[2]string]*missingAlias{}}
+	s := &missingScripts{missing: m, manifests: map[string]*missingManifest{}, chains: map[string]missingChain{}, ambient: map[string]bool{},
+		outside: missingOutside(m.p.Root, true, "package.json", "package.yaml", "pnpm-workspace.yaml")}
 	for _, f := range m.facts {
 		for _, name := range f.ambient {
 			if strings.Contains(name, "*") && !s.ambient[name] {
@@ -105,15 +88,13 @@ func (s *missingScripts) chain(dir string) missingChain {
 		}
 		for d, files := range byDir {
 			slices.Sort(files)
-			c := missingChain{settled: d}
+			c := missingChain{}
 			for _, f := range files {
 				switch base := path.Base(f); {
 				case base == "package.json":
 					c.manifests = append(c.manifests, f)
 				case strings.HasPrefix(base, "deno.") || base == "import_map.json":
 					c.other = true
-				default:
-					c.configs = append(c.configs, f)
 				}
 			}
 			s.chains["\x00"+d] = c // of the folder alone
@@ -121,17 +102,11 @@ func (s *missingScripts) chain(dir string) missingChain {
 	}
 	c := s.chains["\x00"+dir]
 	if file := path.Join(dir, "package.json"); len(c.manifests) == 0 && s.tree.hasFile(file) {
-		c.manifests, c.settled = []string{file}, dir // one the list of files has no room for
+		c.manifests = []string{file} // one the list of files has no room for
 	}
 	if dir != "." {
 		up := s.chain(path.Dir(dir))
-		c = missingChain{
-			manifests: slices.Concat(c.manifests, up.manifests), configs: slices.Concat(c.configs, up.configs),
-			settled: c.settled, other: c.other || up.other,
-		}
-		if c.settled == "" {
-			c.settled = up.settled
-		}
+		c = missingChain{manifests: slices.Concat(c.manifests, up.manifests), other: c.other || up.other}
 	}
 	s.chains[dir] = c
 	return c
@@ -175,191 +150,9 @@ func (s *missingScripts) manifest(file string) *missingManifest {
 	return m
 }
 
-// text is a settings file as it is written, "" when nobody can look at it.
-func (s *missingScripts) text(file string) string {
-	text, had := s.texts[file]
-	if !had {
-		src, _ := s.p.Read(file)
-		text = string(src)
-		s.texts[file] = text
-	}
-	return text
-}
-
-// mentions reports a name in quotes, or as a key, in one of the settings.
-func (s *missingScripts) mentions(c missingChain, name, scope string) bool {
-	key := [2]string{c.settled, name}
-	if found, had := s.mentioned[key]; had {
-		return found
-	}
-	found, words := false, []string{" " + name + ":"}
-	for _, quote := range []string{`"`, `'`, `"^`} {
-		for _, end := range []string{`"`, `'`, "/", "$", "("} { // and not another that begins so
-			words = append(words, quote+name+end)
-		}
-	}
-	if scope != "" { // for all that begins so
-		for _, quote := range []string{`"`, `'`, `"^`} {
-			for _, end := range []string{`"`, `'`, "/*", "/(", `/"`, `/'`} {
-				words = append(words, quote+scope+end)
-			}
-		}
-	}
-	for _, file := range c.configs { // all are read: one that cannot be may have it
-		text := s.text(file)
-		found = found || slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, w) })
-	}
-	for _, file := range c.manifests { // jest has its settings there
-		text := s.text(file)
-		found = found || slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, w) })
-	}
-	s.mentioned[key] = found
-	return found
-}
-
 func missingPrefix(raw string) (prefix, rest string) {
 	i := strings.IndexByte(raw, '/')
 	return raw[:i+1], raw[i+1:]
-}
-
-// missingName is an entry of "paths" in a tsconfig.json.
-type missingName struct{ before, after, to string }
-
-var (
-	missingPathsRe = regexp.MustCompile(`"([^"*\s][^"*]*)(\*?)([^"*]*)"\s*:\s*\[([^\]]*)\]`)
-	missingBaseRe  = regexp.MustCompile(`"baseUrl"\s*:\s*"([^"]*)"`)
-	missingOneRe   = regexp.MustCompile(`"([^"]*)"`)
-)
-
-// named is where a name leads by the settings of TypeScript above a file. The
-// graph reads the nearest tsconfig.json alone; a template of many projects has
-// the names in a tsconfig.app.json that one refers to.
-func (s *missingScripts) named(c missingChain, raw string) (targets []string) {
-	for _, file := range c.configs {
-		if base := path.Base(file); !strings.HasPrefix(base, "tsconfig") && !strings.HasPrefix(base, "jsconfig") {
-			continue
-		}
-		names, had := s.names[file]
-		if !had {
-			names = missingNamesIn(file, s.text(file))
-			s.names[file] = names
-		}
-		for _, n := range names {
-			if len(raw) >= len(n.before)+len(n.after) && strings.HasPrefix(raw, n.before) && strings.HasSuffix(raw, n.after) {
-				targets = append(targets, path.Join(".", strings.Replace(n.to, "*", raw[len(n.before):len(raw)-len(n.after)], 1)))
-			}
-		}
-	}
-	return targets
-}
-
-func missingNamesIn(file, text string) (names []missingName) {
-	_, paths, ok := strings.Cut(text, `"paths"`)
-	if !ok {
-		return nil
-	}
-	from := path.Dir(file)
-	if m := missingBaseRe.FindStringSubmatch(text); m != nil {
-		from = path.Join(from, m[1])
-	}
-	for _, m := range missingPathsRe.FindAllStringSubmatch(paths, 200) {
-		if m[2] == "" {
-			continue // one name for one thing, and lists of other settings
-		}
-		for _, to := range missingOneRe.FindAllStringSubmatch(m[4], 20) {
-			names = append(names, missingName{m[1], m[3], path.Join(from, to[1])})
-		}
-	}
-	return names
-}
-
-// lead says where the names of a folder that begin so lead, as the imports show
-// that are found.
-func (s *missingScripts) lead(settled, prefix string) []string {
-	if s.bases == nil {
-		s.bases = map[[2]string][]string{}
-		for _, l := range s.p.Imports {
-			if l.State != ckg.ImportLinked || l.Language == "go" || strings.HasPrefix(l.Raw, ".") {
-				continue
-			}
-			prefix, rest := missingPrefix(l.Raw)
-			if prefix == "" || rest == "" {
-				continue
-			}
-			to := l.Target
-			for _, cut := range []string{path.Ext(rest), ""} {
-				bare := strings.TrimSuffix(rest, cut)
-				for _, t := range []string{strings.TrimSuffix(to, path.Ext(to)), path.Dir(to)} {
-					base, ok := strings.CutSuffix("/"+t, "/"+bare)
-					key := [2]string{s.chain(path.Dir(l.File)).settled, prefix}
-					base = path.Clean("." + base)
-					if ok && len(s.bases[key]) < 20 && !slices.Contains(s.bases[key], base) {
-						s.bases[key] = append(s.bases[key], base)
-					}
-				}
-			}
-		}
-	}
-	return s.bases[[2]string{settled, prefix}]
-}
-
-// there reports a file under the name an import has for it.
-func (s *missingScripts) there(target string) bool {
-	if s.tree.has(target) {
-		return true
-	}
-	ext := path.Ext(target)
-	return slices.Contains(missingExts, ext) && s.tree.has(strings.TrimSuffix(target, ext))
-}
-
-// look judges an import that leads to no file of the graph. there: it is found
-// after all.
-func (s *missingScripts) look(l ckg.ImportLink) (there bool) {
-	raw, _, _ := strings.Cut(l.Raw, "?")
-	if raw == "" || strings.ContainsAny(raw, "!:*{}<>$ ") || strings.HasPrefix(raw, "/") || strings.HasPrefix(path.Base(raw), "+") {
-		return false // a loader's, an address, a pattern, or what a framework makes up
-	}
-	dir := path.Dir(l.File)
-	c := s.chain(dir)
-	if c.other {
-		return false
-	}
-	if raw == "." || raw == ".." || strings.HasPrefix(raw, "./") || strings.HasPrefix(raw, "../") {
-		return s.file(l, c, []string{path.Join(dir, raw)})
-	}
-	if len(c.manifests) == 0 {
-		return false
-	}
-	// A package that is named or its own comes before other meanings of names
-	// that begin so.
-	if name, _ := missingPackage(raw); s.own[name] || s.declared(c, name) {
-		return false
-	}
-	if targets := s.named(c, raw); len(targets) > 0 {
-		return s.file(l, c, targets)
-	}
-	prefix, rest := missingPrefix(raw)
-	if prefix != "" {
-		if bases := s.lead(c.settled, prefix); len(bases) > 0 {
-			var targets []string
-			for _, b := range bases {
-				targets = append(targets, path.Join(b, rest))
-			}
-			return s.file(l, c, targets)
-		}
-	}
-	if strings.HasPrefix(raw, "@/") || strings.HasPrefix(raw, "~") || strings.HasPrefix(raw, "#") {
-		if m := s.manifest(c.manifests[0]); strings.HasPrefix(raw, "#") && (m == nil || m.hasOther) {
-			return false
-		}
-		if prefix == "" {
-			prefix = raw
-		}
-		s.wait(l, c, rules.Hit{Kind: missingTarget, Subject: prefix, Note: "no settings that are read here say what it stands for"})
-		return false
-	}
-	s.pack(l, c, raw)
-	return false
 }
 
 // declared reports a package one of the manifests names, or the types of it.
@@ -379,45 +172,123 @@ func missingPackage(raw string) (name, scope string) {
 	return parts[0], ""
 }
 
-// file judges an import of a file that may be at any of the targets.
-func (s *missingScripts) file(l ckg.ImportLink, c missingChain, targets []string) (there bool) {
-	made := false
-	for _, t := range targets {
-		if t == ".." || strings.HasPrefix(t, "../") || path.IsAbs(t) {
-			return false
+// look judges an import that leads to no file of the graph. there: it is found
+// after all.
+func (s *missingScripts) look(l ckg.ImportLink) (there bool) {
+	raw, _, _ := strings.Cut(l.Raw, "?")
+	if raw == "" || strings.ContainsAny(raw, "!:*{}<>$ ") || strings.HasPrefix(raw, "/") || strings.HasPrefix(path.Base(raw), "+") {
+		return false // a loader's, an address, a pattern, or what a framework makes up
+	}
+	dir := path.Dir(l.File)
+	c := s.chain(dir)
+	if c.other {
+		return false
+	}
+	if raw == "." || raw == ".." || strings.HasPrefix(raw, "./") || strings.HasPrefix(raw, "../") {
+		return s.file(l, []string{path.Join(dir, raw)}, true)
+	}
+	if len(c.manifests) == 0 {
+		return false
+	}
+	// A package that is named or its own comes before other meanings of names
+	// that begin so.
+	name, _ := missingPackage(raw)
+	if s.own[name] || s.declared(c, name) {
+		return false
+	}
+	if n := len(l.Meant); n > 0 {
+		// Of a name that is no more than a path below baseUrl nobody knows
+		// whether it is a package.
+		if first := l.Meant[0]; first != raw && !strings.HasSuffix(first, "/"+raw) {
+			return s.file(l, l.Meant, false)
 		}
-		if s.there(t) {
+		if at, _ := s.tree.script(l.Meant[0]); at == missingThere {
 			return true
 		}
-		made = made || s.tree.isMade(t, path.Ext(l.File))
 	}
-	h := rules.Hit{Kind: missingTarget, Line: l.Line, Subject: l.Raw, Note: "there is no such file: " + targets[0], ByHand: made}
-	if made {
-		h.Note += "; a program may make it"
-	}
-	var rests []arch.Place
-	for _, f := range c.configs {
-		if strings.Contains(path.Base(f), "tsconfig") && strings.Contains(s.text(f), `"rootDirs"`) {
-			h.ByHand = true
-			h.Note += "; " + f + " lays folders over each other"
-			rests = append(rests, arch.Place{File: f})
-			break
+	if strings.HasPrefix(raw, "@/") || strings.HasPrefix(raw, "~") || strings.HasPrefix(raw, "#") {
+		if m := s.manifest(c.manifests[0]); strings.HasPrefix(raw, "#") && (m == nil || m.hasOther) {
+			return false
 		}
+		prefix, _ := missingPrefix(raw)
+		if prefix == "" {
+			prefix = raw
+		}
+		s.wait(l, arch.Place{File: c.manifests[0]}, rules.Hit{Kind: missingTarget, Subject: prefix, Note: "no settings that are read here say what it stands for"})
+		return false
 	}
-	s.found(l, h, rests...)
+	s.pack(l, c, raw)
 	return false
 }
 
-// pack judges an import of somebody's package.
+// file judges an import of a file that may be at any of the targets. beside: it
+// says itself where, and no setting does.
+func (s *missingScripts) file(l ckg.ImportLink, targets []string, beside bool) (there bool) {
+	what, at, near := targets[0], missingNothing, ""
+	for i, t := range targets {
+		if t == ".." || strings.HasPrefix(t, "../") || path.IsAbs(t) {
+			return false
+		}
+		switch now, nearly := s.tree.script(t); {
+		case now == missingThere:
+			return true
+		case now == missingUntold:
+			s.parts["folders that lead elsewhere, or cannot be read, are not looked into"] = true
+			return false
+		case i == 0:
+			at, near = now, nearly
+		}
+	}
+	h := rules.Hit{Kind: missingTarget, Line: l.Line, Subject: l.Raw, Note: "there is no such file: " + what}
+	for _, t := range targets {
+		if took := s.tree.took(t); took != "" && !s.tree.isIgnored(t) {
+			h.Note = "this change took away " + took
+			s.sure = append(s.sure, missingSure{l, h, nil, what, true})
+			return false
+		}
+	}
+	why := ""
+	switch {
+	case at == missingFolderless:
+		// One line for all that is to be in it.
+		folder := s.tree.top(path.Dir(what))
+		if why = s.doubt(l, what); near != "" {
+			why = "there is " + near + ", which only some systems take for it"
+		}
+		s.ask(l, folder+"/", why, "there is no such folder")
+		return false
+	case near == what:
+		why = "there is a folder of the name, without an index"
+	case near != "":
+		why = "there is " + near + ", which only some systems take for it"
+	default:
+		why = s.doubt(l, what)
+	}
+	if !beside && why == "" {
+		why = "a setting says that " + l.Raw + " leads there"
+	}
+	if why != "" {
+		s.ask(l, what, why, "there is no such file")
+		return false
+	}
+	s.sure = append(s.sure, missingSure{l, h, nil, what, false})
+	return false
+}
+
+// pack puts a package nobody names before a person.
 func (s *missingScripts) pack(l ckg.ImportLink, c missingChain, raw string) {
 	name, scope := missingPackage(raw)
-	if !missingPackageRe.MatchString(name) || missingOfNode[name] || missingOfTools[name] || missingOfTools[scope] {
+	if !missingPackageRe.MatchString(name) || missingOfNode[name] {
 		return
 	}
 	if s.ambient[raw] || slices.ContainsFunc(s.patterns, func(p string) bool {
 		before, after, _ := strings.Cut(p, "*")
 		return strings.HasPrefix(raw, before) && strings.HasSuffix(raw, after)
 	}) {
+		return
+	}
+	if s.outside {
+		s.parts["a package.json lies above the opened folder, so packages that are not named here are not told"] = true
 		return
 	}
 	var rests []arch.Place
@@ -432,56 +303,18 @@ func (s *missingScripts) pack(l ckg.ImportLink, c missingChain, raw string) {
 	if unknown && len(rests) == 0 { // of others above it is kept back
 		return
 	}
-	h := rules.Hit{Kind: missingModule, Line: l.Line, Subject: name, Note: "no package.json above names it"}
-	// What the graph takes for the project's own it has from settings, too.
-	if s.mentions(c, name, scope) || l.State == ckg.ImportUnresolved {
-		if scope != "" {
-			h.Subject = scope + "/"
-		}
-		h.Note = "no package.json above names it, but other settings do: it may stand for something else"
-		s.wait(l, c, h)
-		return
-	}
+	h := rules.Hit{Kind: missingModule, Subject: name, Note: "no package.json above names it"}
 	first, _, _ := strings.Cut(raw, "/")
-	for _, file := range c.manifests {
-		dir := path.Dir(file)
-		if s.tree.has(path.Join(dir, "node_modules", name)) {
-			h.Note = "it is installed, but no package.json above names it: another package brings it"
-			s.wait(l, c, h)
-			return
-		}
-		for _, under := range []string{"", "src", "app"} {
-			if s.tree.folders[path.Join(dir, under, first)] {
-				h.Note = "no package.json above names it, but there is a folder called so"
-				s.wait(l, c, h)
-				return
-			}
-		}
+	switch dir := path.Dir(c.manifests[0]); {
+	case s.named.words[name] || scope != "" && s.named.words[scope]:
+		h.Note += "; other settings do: it may stand for something else"
+	case slices.ContainsFunc(c.manifests, func(file string) bool {
+		at, _ := s.tree.script(path.Join(path.Dir(file), "node_modules", name))
+		return at == missingThere || at == missingUntold // pnpm links them
+	}):
+		h.Note += "; it is installed: another package brings it"
+	case slices.ContainsFunc([]string{"", "src", "app"}, func(under string) bool { return s.tree.dir(path.Join(dir, under, first)).state == missingListed }):
+		h.Note += "; there is a folder called so"
 	}
-	s.found(l, h, rests...)
-}
-
-// wait puts aside what is one matter for all files that import it.
-func (s *missingScripts) wait(l ckg.ImportLink, c missingChain, h rules.Hit) {
-	key := [2]string{c.manifests[0], h.Kind + " " + h.Subject}
-	a := s.waiting[key]
-	if a == nil {
-		h.Line, h.ByHand = 0, true
-		a = &missingAlias{hit: h, first: arch.Place{File: l.File, Line: l.Line}, files: map[string]bool{}}
-		s.waiting[key] = a
-		s.inOrder = append(s.inOrder, key)
-	}
-	a.files[l.File] = true
-}
-
-// aliases makes the findings that were put aside, of the package.json nearest
-// to them.
-func (s *missingScripts) aliases() {
-	for _, key := range s.inOrder {
-		a := s.waiting[key]
-		if n := len(a.files); n > 1 {
-			a.hit.Note += "; imported in " + strconv.Itoa(n) + " files"
-		}
-		s.found(ckg.ImportLink{File: key[0]}, a.hit, a.first)
-	}
+	s.wait(l, arch.Place{File: c.manifests[0]}, h, rests...)
 }

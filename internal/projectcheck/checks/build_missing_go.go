@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
@@ -86,12 +87,13 @@ type missingMod struct {
 
 type missingGo struct {
 	*missing
-	mods    map[string]*missingMod // by path; nil: there, and nobody can look at it
-	outside bool                   // a go.work leads out of the project
+	mods      map[string]*missingMod // by path; nil: there, and nobody can look at it
+	outside   bool                   // a go.work lies above the project
+	generates bool                   // some file has a go:generate
 }
 
 func missingGoOf(m *missing) *missingGo {
-	return &missingGo{missing: m, mods: map[string]*missingMod{}}
+	return &missingGo{missing: m, mods: map[string]*missingMod{}, outside: missingOutside(m.p.Root, false, "go.work")}
 }
 
 // above is the nearest file of this name at or above a folder. unknown: it is
@@ -126,6 +128,7 @@ func missingReadMod(file, src string) *missingMod {
 	block := ""
 	for line := range strings.Lines(src) {
 		line, _, _ = strings.Cut(line, "//")
+		line = strings.Replace(line, "(", " (", 1) // require( is as good
 		words := strings.Fields(line)
 		for i, w := range words {
 			if s, err := strconv.Unquote(w); err == nil {
@@ -189,8 +192,8 @@ func (g *missingGo) look(l ckg.ImportLink) (there bool) {
 		for _, dir := range work.uses {
 			file := path.Join(dir, "go.mod")
 			if dir == ".." || strings.HasPrefix(dir, "../") {
-				g.outside = true // whatever it requires is there for all
-				return false
+				g.parts["go.work names modules outside of the project"] = true
+				return false // whatever it requires is there for all
 			}
 			if file == own.file || !g.tree.hasFile(file) {
 				continue
@@ -204,44 +207,77 @@ func (g *missingGo) look(l ckg.ImportLink) (there bool) {
 		}
 	}
 	// The module with the longest name that is the beginning of the import.
-	name, dir, at := "", "", false
+	name, dir, at, ours := "", "", false, false
 	for of := l.Raw; of != "." && of != "/" && name == ""; of = path.Dir(of) {
+		g.tree.step(1)
 		for _, mod := range mods {
 			switch local, replaced := mod.local[of]; {
 			case mod.module == of && of != "":
-				name, dir, at = of, mod.dir, true
+				name, dir, at, ours = of, mod.dir, true, mod == own
 			case replaced && !strings.HasPrefix(local, ".."):
-				name, dir, at = of, local, true
+				name, dir, at, ours = of, local, true, false
 			case mod.names[of] && name == "":
 				name = of
 			}
 		}
 	}
 	for _, mod := range []*missingMod{own, work} {
-		if mod != nil && g.tree.hasGo(path.Join(mod.dir, "vendor", l.Raw)) {
+		if mod != nil && g.tree.dir(path.Join(mod.dir, "vendor", l.Raw)).hasGo {
 			return false
 		}
 	}
-	h := rules.Hit{Line: l.Line, Subject: l.Raw}
 	switch {
 	case name != "" && !at:
 		return false // somebody else's, and required
 	case name == "":
-		h.Kind, h.Note = missingModule, "no module "+own.file+" requires has it"
-		h.ByHand = own.early
+		if g.outside {
+			g.parts["a go.work lies above the opened folder, so modules go.mod does not name are not told"] = true
+			return false
+		}
+		// Of a module the first three parts are the name most often.
+		parts := strings.SplitN(l.Raw, "/", 4)
+		h := rules.Hit{Kind: missingModule, Subject: strings.Join(parts[:min(3, len(parts))], "/"), Note: "no module " + own.file + " requires has it"}
 		if own.early {
 			h.Note += "; before go 1.17 it need not name what comes by way of others"
 		}
-	default:
-		dir = path.Join(dir, strings.TrimPrefix(strings.TrimPrefix(l.Raw, name), "/"))
-		if g.tree.hasGo(dir) {
-			return true
-		}
-		h.Kind, h.Note = missingTarget, "there is no Go package in "+dir
-		if g.tree.isMade(dir, ".go") {
-			h.ByHand, h.Note = true, h.Note+"; a program may make it"
+		g.wait(l, arch.Place{File: own.file}, h, rests...)
+		return false
+	}
+	dir = path.Join(dir, strings.TrimPrefix(strings.TrimPrefix(l.Raw, name), "/"))
+	d := g.tree.dir(dir)
+	if d.hasGo {
+		return true
+	}
+	if d.state == missingShut {
+		g.parts["folders that lead elsewhere, or cannot be read, are not looked into"] = true
+		return false
+	}
+	h := rules.Hit{Kind: missingTarget, Line: l.Line, Subject: l.Raw, Note: "there is no Go package in " + dir}
+	for of := range g.tree.gone {
+		if path.Dir(of) == dir && strings.HasSuffix(of, ".go") && !g.tree.isIgnored(dir) {
+			h.Note = "this change took away the Go files of " + dir
+			g.sure = append(g.sure, missingSure{l, h, rests, dir, true})
+			return false
 		}
 	}
-	g.found(l, h, rests...)
+	why := g.doubt(l, dir)
+	switch {
+	case why != "":
+	case !ours:
+		why = "it is by another module of the project"
+	case work != nil || g.outside:
+		why = "a go.work above may lead elsewhere"
+	case g.generates:
+		why = "a go:generate runs in this project"
+	case d.state == missingNowhere:
+		why = "the folder is not there at all"
+	case d.hasMore:
+		why = "there is something else, which Go may be made of"
+	}
+	if why != "" {
+		g.ask(l, dir, why, "there is no Go package here")
+		return false
+	}
+	g.sure = append(g.sure, missingSure{l, h, rests, dir, false})
 	return false
 }
