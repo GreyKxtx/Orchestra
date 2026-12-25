@@ -409,7 +409,7 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 	unlock := acquireFileLock(path)
 	existing, err := readSavable(path)
 	var old oldSearchKey
-	cfg.searchNote = ""
+	cfg.searchNotes = nil
 	if err == nil {
 		cfg.takeStoredSearchKey()
 		var data []byte
@@ -431,10 +431,13 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 			return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
 		}
 	}
-	if err := save(path, cfg, noNewLiteralKey); err != nil {
+	cfg.searchUsers = old.users
+	err = save(path, cfg, noNewLiteralKey)
+	cfg.searchUsers = envRef{}
+	if err != nil {
 		return err
 	}
-	cfg.searchNote = old.note
+	cfg.searchNotes = old.notes
 	return nil
 }
 

@@ -69,6 +69,7 @@ func (c *ProjectConfig) NotSaved(failed bool) {
 func (c *ProjectConfig) saved(path string, whole bool) error {
 	c.standIn() // as a restart would
 	c.leaveOutUnnamed()
+	c.takeUsersSearch()
 	c.takeKeysForAddress()
 	c.borrow()
 	form, err := c.form(path)

@@ -665,7 +665,7 @@ func TestSearchKey_AChangeOfTheServiceKeepsTheOldKey(t *testing.T) {
 				t.Fatal(checked, err)
 			}
 			notes := strings.Join(cfg.SaveNotes(), " ")
-			if (notes != "") != tc.note || tc.note && !strings.Contains(notes, "MADE_UP_SEARCH") || strings.Contains(notes, "made-up") {
+			if strings.Contains(notes, "MADE_UP_SEARCH") != tc.note || strings.Contains(notes, "made-up") {
 				t.Errorf("notes: %q", notes)
 			}
 			if stored := strings.TrimPrefix(envFile(t, path), env); tc.note && stored != "" && stored != braveVar+"="+otherKey+"\n" {
@@ -766,16 +766,16 @@ func TestSearchKey_AFileThatStandsOverTheSaveRefusesIt(t *testing.T) {
 		to                     change
 		says                   string // the line and the file, "" for a save that is taken
 	}{
-		"the overlay names the other service":   {"", tavily + key(madeUpKey), brave, change{"brave", otherKey}, "web.search.provider " + LocalOverlayName},
+		"the overlay names the other service":   {"", tavily + key(madeUpKey), brave, change{"brave", otherKey}, "web.search.provider " + LocalOverlayName + " put api_key beside take"},
 		"the same with its variable":            {"", tavily + key(tavilyRef), brave, change{"brave", otherKey}, "web.search.provider " + LocalOverlayName},
-		"the overlay names it, the project not": {"", "    max_results: 3\n", brave, change{"brave", otherKey}, "web.search.provider " + LocalOverlayName},
-		"the overlay's key without a service":   {"", tavily + key(foreign), key(madeUpKey), change{"brave", ""}, "web.search.api_key " + LocalOverlayName},
-		"the overlay's empty key":               {"", tavily + key(foreign), key("\"\""), change{"brave", ""}, "web.search.api_key " + LocalOverlayName},
+		"the overlay names it, the project not": {"", "    max_results: 3\n", brave, change{"brave", otherKey}, "web.search.provider " + LocalOverlayName + " put api_key beside take"},
+		"the overlay names neither":             {"", tavily, "    provider: other\n", change{"brave", otherKey}, "web.search.provider " + LocalOverlayName + " take"},
+		"the overlay's key without a service":   {"", tavily + key(foreign), key(madeUpKey), change{"brave", ""}, "web.search.api_key " + LocalOverlayName + " `provider: brave` beside"},
+		"the overlay's empty key":               {"", tavily + key(foreign), key("\"\""), change{"brave", ""}, "web.search.api_key " + LocalOverlayName + " take"},
 		"an empty one over a typed key":         {"", tavily, key("\"\""), change{"tavily", otherKey}, "web.search.api_key " + LocalOverlayName},
 		"the overlay has the service and key":   {"", tavily, tavily + key(madeUpKey), change{"brave", otherKey}, LocalOverlayName},
 		"the user's key comes back":             {tavily + key(madeUpKey), "", "", change{"tavily", ""}, "web.search.api_key " + usersFile},
-		"the user's under the project's":        {tavily + key(madeUpKey), tavily + key(otherKey), "", change{"tavily", ""}, "web.search.api_key " + usersFile},
-		"the user's, named in the overlay":      {key(madeUpKey), tavily + key(otherKey), tavily, change{"tavily", ""}, "web.search.api_key " + usersFile},
+		"the project's empty, the user's comes": {tavily + key(madeUpKey), "    max_results: 3\n", "", change{"tavily", ""}, "web.search.api_key " + usersFile},
 		"the user's service comes back":         {tavily, brave, "", change{"", ""}, "web.search.provider " + usersFile},
 
 		"the overlay says the same":               {"", tavily, tavily, change{"tavily", otherKey}, ""},
@@ -877,5 +877,141 @@ func TestSearchKey_LeftOutByASaveIsSaidAtOnce(t *testing.T) {
 	}
 	if now, then := cfg.Warnings(), mustLoad(t, path).Warnings(); len(now) != 1 || !reflect.DeepEqual(now, then) {
 		t.Errorf("now %q, after a restart %q", now, then)
+	}
+}
+
+// The project's own key can be taken out: the user's for the same service is in
+// effect then, at once and after a restart, and the save says so.
+func TestSearchKey_ClearedInTheProjectGivesTheUsers(t *testing.T) {
+	const tavily = "web:\n  search:\n    provider: tavily\n"
+	key := func(k string) string { return "    api_key: " + k + "\n" }
+	for name, tc := range map[string]struct{ global, project, local, want string }{
+		"spelled out":            {tavily + key(madeUpKey), tavily + key(tavilyRef), "", madeUpKey},
+		"over a spelled-out one": {tavily + key(madeUpKey), tavily + key(otherKey), "", madeUpKey},
+		"over one of digits":     {tavily + key(madeUpKey), tavily + key("12345678"), "", madeUpKey},
+		"named in the overlay":   {"web:\n  search:\n" + key(madeUpKey), tavily + key(otherKey), tavily, madeUpKey},
+		"the service's variable": {"web:\n  search:\n" + key(tavilyRef), tavily + key(otherKey), "", "made-up-stored"},
+		"a variable of theirs":   {tavily + key("${MADE_UP_MINE}"), tavily + key(otherKey), "", "made-up-mine"},
+		"not for this service":   {"web:\n  search:\n    provider: brave\n" + key(madeUpKey), tavily + key(otherKey), "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := enforceTrust(t)
+			writeGlobal(t, home, tc.global)
+			path := searchProject(t, keysHead+tc.project)
+			writeSibling(t, path, LocalOverlayName, tc.local)
+			writeSibling(t, path, EnvFileName, tavilyVar+"=made-up-stored\nMADE_UP_MINE=made-up-mine\n")
+			cfg := mustLoad(t, path)
+			env := envFile(t, path)
+			cfg.Web.Search.APIKey = ""
+			if err := CheckSave(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := SaveKeysOut(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustLoad(t, path).Web.Search.APIKey; got != tc.want || cfg.Web.Search.APIKey != tc.want {
+				t.Errorf("a restart gives %q, the running config has %q", got, cfg.Web.Search.APIKey)
+			}
+			notes := strings.Join(cfg.SaveNotes(), "\n")
+			if strings.Contains(notes, usersFile) != (tc.want != "") || strings.Contains(notes, "made-up") {
+				t.Errorf("notes: %q", notes)
+			}
+			file := readFile(t, path)
+			if strings.Contains(file, "api_key") || envFile(t, path) != env {
+				t.Errorf("the project's file:\n%s", file)
+			}
+			// The user's key is no change of the next save.
+			cfg.Web.Search.MaxResults = 7
+			if err := SaveKeysOut(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if file = readFile(t, path); strings.Contains(file, "api_key") || envFile(t, path) != env || len(cfg.SaveNotes()) != 0 {
+				t.Errorf("after the next save, notes %q:\n%s", cfg.SaveNotes(), file)
+			}
+		})
+	}
+}
+
+// A key given for a service the program does not know is for no other either.
+func TestSearchKey_OfAnUnknownServiceGoesToNoOther(t *testing.T) {
+	const theirs = "web:\n  search:\n    provider: tavly\n    api_key: "
+	for name, tc := range map[string]struct{ global, project, local string }{
+		"the user's":             {global: theirs + madeUpKey + "\n"},
+		"the project's":          {project: theirs + madeUpKey + "\n"},
+		"the project's variable": {project: theirs + "${MADE_UP_SEARCH}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := enforceTrust(t)
+			writeGlobal(t, home, tc.global)
+			path := searchProject(t, keysHead+tc.project)
+			writeSibling(t, path, EnvFileName, "MADE_UP_SEARCH="+madeUpKey+"\n")
+			if _, err := TrustWorkspace(path); err != nil {
+				t.Fatal(err)
+			}
+			base := mustLoad(t, path)
+			next, err := base.Edit(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if next.Web.Search.APIKey != madeUpKey {
+				t.Fatal("precondition: the key is there")
+			}
+			before, env := readFile(t, path), envFile(t, path)
+			next.Web.Search.Provider = "brave"
+			for name, err := range map[string]error{"NewFault": NewFault(base, next), "CheckSave": CheckSave(path, next), "Save": SaveKeysOut(path, next)} {
+				if err == nil || !strings.Contains(err.Error(), "tavly") || strings.Contains(err.Error(), madeUpKey) {
+					t.Errorf("%s: %v", name, err)
+				}
+			}
+			if readFile(t, path) != before || envFile(t, path) != env {
+				t.Error("a refused save changed a file")
+			}
+			// Without the key the service can be chosen.
+			next.Web.Search.APIKey = ""
+			if err := SaveKeysOut(path, next); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustLoad(t, path).Web.Search; got.Provider != "brave" || got.APIKey != "" || next.Web.Search.APIKey != "" {
+				t.Errorf("%s has a key", got.Provider)
+			}
+		})
+	}
+}
+
+// A key that was spelled out in the project's file does not go without a word.
+func TestSearchKey_ASpelledOutKeyThatLeavesTheFileIsNamed(t *testing.T) {
+	type change struct{ provider, key string }
+	for name, tc := range map[string]struct {
+		provider string
+		to       change
+		stored   string // where the note says it is, "" for nowhere
+	}{
+		"of an unknown service":       {"other", change{"brave", otherKey}, ""},
+		"of an unknown one, no key":   {"other", change{"brave", ""}, ""},
+		"of a service, another now":   {"tavily", change{"brave", otherKey}, tavilyVar},
+		"cleared":                     {"tavily", change{"tavily", ""}, ""},
+		"another one for the service": {"tavily", change{"tavily", otherKey}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			enforceTrust(t)
+			path := searchProject(t, searchHead+"    provider: "+tc.provider+"\n    api_key: "+madeUpKey+"\n")
+			cfg := mustLoad(t, path)
+			cfg.Web.Search.Provider, cfg.Web.Search.APIKey = tc.to.provider, tc.to.key
+			if err := SaveKeysOut(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			notes := cfg.SaveNotes()
+			if len(notes) != 1 || !strings.Contains(notes[0], "web.search.api_key") || !strings.Contains(notes[0], ".orchestra.yml") ||
+				!strings.Contains(notes[0], tc.stored) || (tc.stored == "") != strings.Contains(notes[0], "it was not kept") || strings.Contains(notes[0], "made-up") {
+				t.Errorf("notes: %q", notes)
+			}
+			if strings.Contains(envFile(t, path), madeUpKey) != (tc.stored != "") || strings.Contains(readFile(t, path), madeUpKey) {
+				t.Errorf("the note is not true; the project's file:\n%s", readFile(t, path))
+			}
+			cfg.Web.Search.MaxResults = 7
+			if err := SaveKeysOut(path, cfg); err != nil || len(cfg.SaveNotes()) != 0 {
+				t.Errorf("the next save: %v, notes %q", err, cfg.SaveNotes())
+			}
+		})
 	}
 }

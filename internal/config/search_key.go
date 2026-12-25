@@ -231,13 +231,20 @@ func (c *ProjectConfig) searchWarning() string {
 	return ""
 }
 
-// oldSearchKey is what a save that changes the service does with the key the
-// project's file had for the service before.
-type oldSearchKey struct{ name, value, note string }
+// oldSearchKey is what a save does with the key the project's file has for
+// search and will have no more: the variable it is stored under, if any, what
+// there is to tell of it, and the reference in the user's config that is in
+// effect instead.
+type oldSearchKey struct {
+	name, value string
+	notes       []string
+	users       envRef
+}
 
-// keepOldSearchKey says where the key goes that existing, the project's file,
-// has for a service that data, the file after the save, has no more: to that
-// service's variable, so that going back finds it. Nothing is written here.
+// keepOldSearchKey says what becomes of the search key that existing, the
+// project's file, has and data, the file after the save, has not. After a
+// change of the service it goes to its service's variable, so that going back
+// finds it. Nothing is written here.
 //
 // Only a key that is spelled out there. What a reference reads may be any
 // secret of the person's, of the repository's choice, and a copy under the
@@ -255,30 +262,75 @@ func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err
 	if err != nil {
 		return old, err
 	}
+	local, err := readLocalOverlay(path)
+	if err != nil {
+		return old, err
+	}
 	u := configLayers{global: global, project: was}.searchUse()
-	name := SearchVariable(u.given)
-	if u.layer != "project" || u.text == "" || name == "" || u.text == "${"+name+"}" || ofAnotherSearch(u.text, u.given) != "" ||
-		!searchChanged(u.given, searchProvider(global, now)) {
+	if u.layer != "project" || u.text == "" {
 		return old, nil
 	}
-	if strings.Contains(u.text, "${") {
-		return oldSearchKey{note: fmt.Sprintf("%s was read from %s for %s. That reference is out of %s now, and its value was not stored: to go back to %s, set it again.",
-			searchKeyField, referencedNames(u.text), u.given, filepath.Base(path), u.given)}, nil
+	left := configLayers{project: now}.searchUse().text
+	switched := searchChanged(u.given, searchProvider(global, now))
+	reference := strings.Contains(u.text, "${")
+	name, kept := SearchVariable(u.given), ""
+	file, dir := filepath.Base(path), filepath.Dir(path)
+	switch {
+	case reference && switched && u.text != "${"+name+"}" && ofAnotherSearch(u.text, u.given) == "" && left != u.text:
+		old.notes = append(old.notes, fmt.Sprintf("%s was read from %s%s. That reference is out of %s now, and its value was not stored: to go back, set it again.",
+			searchKeyField, referencedNames(u.text), forService(u.given), file))
+	case !reference && switched && name != "":
+		stored, value := readEnvFile(filepath.Join(dir, EnvFileName)), u.text
+		held, set := os.LookupEnv(name)
+		if held = strings.TrimSpace(held); !set {
+			held = strings.TrimSpace(stored[name])
+		}
+		// The value alone in the environment is not in the file, so it is stored.
+		if held != "" && held != value || set && held == "" || stored[name] != "" && strings.TrimSpace(stored[name]) != value {
+			return old, fmt.Errorf("config not saved: %s has a key of %s that would be lost, and %s holds another one already: keep the right one of the two under that name and take the other out first",
+				file, u.given, name)
+		}
+		if kept = name; stored[name] == "" {
+			old.name, old.value = name, value
+		}
 	}
-	file, value := readEnvFile(filepath.Join(filepath.Dir(path), EnvFileName)), strings.TrimSpace(u.text)
-	held, set := os.LookupEnv(name)
-	if held = strings.TrimSpace(held); !set {
-		held = strings.TrimSpace(file[name])
+	if !reference && left != u.text {
+		where := "it was not kept anywhere else"
+		if kept != "" {
+			where = "it is " + kept + " in " + EnvFileName
+		}
+		old.notes = append(old.notes, fmt.Sprintf("The key%s that %s spelled out in %s is out of that file now: %s.", forService(u.given), searchKeyField, file, where))
 	}
-	// The value alone in the environment is not in the file, so it is stored.
-	if held != "" && held != value || set && held == "" || file[name] != "" && strings.TrimSpace(file[name]) != value {
-		return old, fmt.Errorf("config not saved: %s has a key of %s that would be lost, and %s holds another one already: keep the right one of the two under that name and take the other out first",
-			filepath.Base(path), u.given, name)
+	// What the user's config has shows now.
+	if after := (configLayers{global: global, project: now, local: local}).searchUse(); after.file == usersFile && after.provider != "" && !after.neverSent() {
+		lookup := envLookup(dir)
+		value := envRefPattern.ReplaceAllStringFunc(after.text, func(m string) string { return lookup(EnvRefName(m)) })
+		if strings.TrimSpace(value) != "" {
+			old.notes = append(old.notes, fmt.Sprintf("The %s of %s is used now.", searchKeyField, usersFile))
+			if value != after.text {
+				old.users = envRef{literal: after.text, resolved: value}
+			}
+		}
 	}
-	if file[name] != "" {
-		return old, nil
+	return old, nil
+}
+
+func forService(given string) string {
+	if given = strings.TrimSpace(given); given == "" {
+		return ""
 	}
-	return oldSearchKey{name: name, value: value}, nil
+	return " for " + given
+}
+
+// takeUsersSearch puts the user's search key in effect after the project's own
+// was taken out, as a restart would. One that is spelled out is found by
+// takeKeysForAddress.
+func (c *ProjectConfig) takeUsersSearch() {
+	if ref := c.searchUsers; ref.literal != "" && strings.TrimSpace(c.Web.Search.APIKey) == "" {
+		f := c.searchKey()
+		c.noteEnvRef(f, ref.literal, ref.resolved)
+		*f.value = ref.resolved
+	}
 }
 
 // referencedNames are the variables a text reads.
@@ -300,40 +352,49 @@ func searchOverruled(was, next WebSearchConfig, disk, local, global map[string]a
 	if !service && was.APIKey == next.APIKey {
 		return nil
 	}
-	refuse := func(name, file, how string) error {
-		return fmt.Errorf("config not saved: %s.%s is set in %s, which %s: change it there", searchBlock, name, file, how)
+	refuse := func(name, step string) error {
+		return fmt.Errorf("config not saved: %s.%s is set in %s, which wins over the project's file: %s", searchBlock, name, LocalOverlayName, step)
 	}
-	over := blockMap(local, searchPath)
-	if _, there := over["provider"]; there && (searchChanged(searchProvider(local), next.Provider) || searchChanged(searchProvider(disk), next.Provider)) {
-		return refuse("provider", LocalOverlayName, "wins over the project's file")
+	const orOut = "or take that line out and save again"
+	over, to := blockMap(local, searchPath), strings.TrimSpace(next.Provider)
+	_, names := over["provider"]
+	_, holds := over["api_key"]
+	switch {
+	case names && searchChanged(searchProvider(local), to):
+		return refuse("provider", "change it there, "+orOut)
+	case holds && configLayers{local: local}.searchUse().text == "":
+		return refuse("api_key", "it is empty there, so give the key there, "+orOut)
+	case holds && !names && service && to != "":
+		return refuse("api_key", fmt.Sprintf("if it is the key of %s, add `provider: %s` beside it there, %s", to, to, orOut))
+	case holds:
+		return refuse("api_key", "change it there, "+orOut)
+	case names && searchChanged(searchProvider(disk), to):
+		return refuse("provider", "put api_key for it beside it there, "+orOut)
 	}
-	if _, there := over["api_key"]; there {
-		return refuse("api_key", LocalOverlayName, "wins over the project's file")
+	under := func(name string) error {
+		return fmt.Errorf("config not saved: %s.%s is set in %s, which is used where the project's file has none: change it there", searchBlock, name, usersFile)
 	}
-	if service && strings.TrimSpace(next.Provider) == "" && searchProvider(global) != "" {
-		return refuse("provider", usersFile, "is used where the project's file has none")
+	if service && to == "" && searchProvider(global) != "" {
+		return under("provider")
 	}
-	// The overlay may name the service of that key; one of its own was refused above.
+	// A key of the project's own can be taken out. The overlay may name the
+	// service of the user's; one of its own was refused above.
 	if u := (configLayers{global: global, local: local}).searchUse(); !service && strings.TrimSpace(next.APIKey) == "" && u.text != "" &&
+		(configLayers{project: disk}).searchUse().text == "" &&
 		(u.text == "${"+SearchVariable(next.Provider)+"}" || !searchChanged(u.given, next.Provider)) {
-		return refuse("api_key", usersFile, "is used where the project's file has none")
+		return under("api_key")
 	}
 	return nil
 }
 
 // SaveNotes is what the last save has to tell the person beside its success.
-func (c *ProjectConfig) SaveNotes() []string {
-	if c.searchNote == "" {
-		return nil
-	}
-	return []string{c.searchNote}
-}
+func (c *ProjectConfig) SaveNotes() []string { return slices.Clone(c.searchNotes) }
 
 // anotherSearch reports whether a key given for one service would go to
-// another. One given for a service that is not known may go to whichever is
-// chosen in the settings.
+// another, one the program does not know included. A key given for none may go
+// to whichever is chosen in the settings.
 func anotherSearch(given, now string) bool {
-	return SearchAddress(given) != "" && searchChanged(given, now)
+	return strings.TrimSpace(given) != "" && searchChanged(given, now)
 }
 
 // movedSearchKey refuses a change of the service that leaves the key of the one

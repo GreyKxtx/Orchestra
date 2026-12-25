@@ -623,8 +623,12 @@ type ProjectConfig struct {
 	// key was read from (keepSearchKey).
 	searchLeftOut string
 	// searchUnnamedIn is the person's own file with a search key for no
-	// service they named; searchNote what the last save says of the old one.
-	searchUnnamedIn, searchNote string
+	// service they named; searchNotes what the last save says of the old one.
+	searchUnnamedIn string
+	searchNotes     []string
+	// searchUsers is the reference in the user's config that the save under way
+	// puts in effect (takeUsersSearch).
+	searchUsers envRef
 	// searchHeldFor is the service a search key in the file searchHeldIn was
 	// given for, which need not be the one in use.
 	searchHeldFor, searchHeldIn string
