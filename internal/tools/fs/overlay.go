@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/patch/ops"
 	"github.com/orchestra/orchestra/patch/patches"
@@ -190,7 +189,7 @@ func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign
 	}
 	relSlash = o.Spelling(relSlash)
 	if o.ASTGate {
-		if err := ckg.ValidateSyntax(relSlash, []byte(content)); err != nil {
+		if err := syntaxFault(relSlash, content); err != nil {
 			return err
 		}
 	}

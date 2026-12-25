@@ -13,6 +13,7 @@ import (
 	"github.com/smacker/go-tree-sitter/html"
 	"github.com/smacker/go-tree-sitter/javascript"
 
+	"github.com/orchestra/orchestra/internal/treeparse"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
@@ -77,12 +78,10 @@ type cssCompound struct {
 
 // cssRules reads a stylesheet's rules. lineOffset moves them onto the lines
 // of the file that holds the stylesheet (an inline <style>).
-func cssRules(ctx context.Context, rel string, src []byte, lineOffset int) []cssRule {
-	parser := sitter.NewParser()
-	parser.SetLanguage(css.GetLanguage())
-	tree, err := parser.ParseCtx(ctx, nil, src)
+func cssRules(ctx context.Context, rel string, src []byte, lineOffset int) ([]cssRule, error) {
+	tree, err := treeparse.Parse(ctx, css.GetLanguage(), src)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer tree.Close()
 	var out []cssRule
@@ -120,7 +119,7 @@ func cssRules(ctx context.Context, rel string, src []byte, lineOffset int) []css
 		}
 	}
 	walk(tree.RootNode())
-	return out
+	return out, nil
 }
 
 var (
@@ -163,6 +162,10 @@ func selectorTargets(list string) []cssCompound {
 // parseCSSSource parses a stylesheet: the file, and a symbol per rule.
 func parseCSSSource(ctx context.Context, rootDir, filePath string, src []byte) ([]Node, []Edge, string, error) {
 	rel := webRelPath(rootDir, filePath)
+	rules, err := cssRules(ctx, rel, src, 0)
+	if err != nil {
+		return nil, nil, "", err
+	}
 	nodes := []Node{{
 		FQN:       rel,
 		ShortName: strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)),
@@ -170,7 +173,7 @@ func parseCSSSource(ctx context.Context, rootDir, filePath string, src []byte) (
 		LineStart: 1,
 		LineEnd:   1,
 	}}
-	for _, r := range cssRules(ctx, rel, src, 0) {
+	for _, r := range rules {
 		nodes = append(nodes, Node{FQN: r.fqn, ShortName: r.selector, Kind: "style", LineStart: r.lineStart, LineEnd: r.lineEnd})
 	}
 	return nodes, nil, "", nil
@@ -333,9 +336,7 @@ var domLookups = map[string]string{
 
 // parseHTMLSource parses a page.
 func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) ([]Node, []Edge, string, error) {
-	parser := sitter.NewParser()
-	parser.SetLanguage(html.GetLanguage())
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := treeparse.Parse(ctx, html.GetLanguage(), src)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -363,7 +364,10 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 	// stylesheets as they are on disk.
 	var rules []cssRule
 	for _, body := range page.styles {
-		inline := cssRules(ctx, rel, []byte(body.Content(src)), int(body.StartPoint().Row))
+		inline, err := cssRules(ctx, rel, []byte(body.Content(src)), int(body.StartPoint().Row))
+		if err != nil {
+			return nil, nil, "", err
+		}
 		for _, r := range inline {
 			nodes = append(nodes, Node{FQN: r.fqn, ShortName: r.selector, Kind: "style", LineStart: r.lineStart, LineEnd: r.lineEnd})
 		}
@@ -382,7 +386,9 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 			continue
 		}
 		if data, err := os.ReadFile(real); err == nil {
-			rules = append(rules, cssRules(ctx, r, data, 0)...)
+			// A sheet that is not parsed is a gap of its own file, not of the page.
+			linked, _ := cssRules(ctx, r, data, 0)
+			rules = append(rules, linked...)
 		}
 	}
 
@@ -439,7 +445,10 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 
 	// The inline scripts, as JavaScript on the page's lines.
 	for _, body := range page.scripts {
-		jsNodes, jsEdges := parsePageScript(ctx, rootDir, filePath, rel, []byte(body.Content(src)), int(body.StartPoint().Row), elemNode)
+		jsNodes, jsEdges, err := parsePageScript(ctx, rootDir, filePath, rel, []byte(body.Content(src)), int(body.StartPoint().Row), elemNode)
+		if err != nil {
+			return nil, nil, "", err
+		}
 		nodes = append(nodes, jsNodes...)
 		edges = append(edges, jsEdges...)
 	}
@@ -448,13 +457,11 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 
 // parsePageScript parses one inline script. Its symbols are the page's
 // ("index.html::draw"); calls and DOM lookups become relations.
-func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []byte, lineOffset int, elems map[string]int) ([]Node, []Edge) {
+func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []byte, lineOffset int, elems map[string]int) ([]Node, []Edge, error) {
 	lang := javascript.GetLanguage()
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := treeparse.Parse(ctx, lang, src)
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
 	defer tree.Close()
 	root := tree.RootNode()
@@ -463,7 +470,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 	fc := &fileCtx{ext: ".js", rootDir: rootDir, filePath: filePath, src: src, lang: lang}
 	all, edges, _, err := parseGenericFile(ctx, fc, root)
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
 	var nodes []Node
 	for _, n := range all {
@@ -568,7 +575,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 			edges[i].SourceFQN = rel
 		}
 	}
-	return nodes, edges
+	return nodes, edges, nil
 }
 
 func walkTree(n *sitter.Node, visit func(*sitter.Node)) {

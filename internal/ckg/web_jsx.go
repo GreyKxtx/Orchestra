@@ -65,7 +65,9 @@ func jsxStyleLinks(ctx context.Context, fc *fileCtx, root *sitter.Node, fileFQN 
 			return
 		}
 		if data, err := os.ReadFile(real); err == nil {
-			rules = append(rules, cssRules(ctx, r, data, 0)...)
+			// A sheet that is not parsed is a gap of its own file, not of this one.
+			linked, _ := cssRules(ctx, r, data, 0)
+			rules = append(rules, linked...)
 		}
 	})
 	if len(sheets) == 0 {

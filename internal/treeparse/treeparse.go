@@ -35,7 +35,7 @@ const (
 	MaxNesting = 500
 	// MaxDepth is how deep a tree may be. A sum of a thousand terms is a
 	// thousand levels, so this is far above MaxNesting.
-	MaxDepth = 10_000
+	MaxDepth = 5_000
 
 	// timeLimit is what one text gets. The parser looks at the clock between
 	// its steps; half a megabyte of ordinary code takes a second or two.

@@ -8,12 +8,15 @@ import (
 
 	sitter "github.com/smacker/go-tree-sitter"
 
+	"github.com/orchestra/orchestra/internal/treeparse"
 	"github.com/orchestra/orchestra/protocol"
 )
 
 // ValidateSyntax parses content with tree-sitter and rejects files that contain
 // ERROR or MISSING nodes. Returns nil when the extension has no CKG grammar
-// (gate skipped) or when content is syntactically OK.
+// (gate skipped) or when content is syntactically OK. An error that is not a
+// protocol.Error says that the content was not parsed (treeparse.Refused):
+// whether it is correct is not known then.
 func ValidateSyntax(relPath string, content []byte) error {
 	ext := strings.ToLower(filepath.Ext(relPath))
 	lang := SitterLanguageFor(ext)
@@ -21,13 +24,9 @@ func ValidateSyntax(relPath string, content []byte) error {
 		return nil
 	}
 
-	parser := sitter.NewParser()
-	defer parser.Close()
-	parser.SetLanguage(lang)
-
-	tree, err := parser.ParseCtx(context.Background(), nil, content)
-	if err != nil || tree == nil {
-		return nil
+	tree, err := treeparse.Parse(context.Background(), lang, content)
+	if err != nil {
+		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
 	}
 	defer tree.Close()
 

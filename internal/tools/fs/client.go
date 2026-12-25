@@ -8,6 +8,7 @@ import (
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/patch/applier"
 	"github.com/orchestra/orchestra/patch/ops"
+	"github.com/orchestra/orchestra/protocol"
 )
 
 // Hooks wires optional Runner integrations (LSP, CKG, memory) without
@@ -90,14 +91,24 @@ func (c *Client) currentText(relSlash string) (string, bool) {
 // silent where something could — a model rewrote a Go file without its
 // package clause and the workspace stopped compiling.
 //
-// ValidateSyntax is conservative by construction: no grammar for the
-// extension, empty content or an unparseable tree all return nil, so only a
-// real ERROR/MISSING node refuses the write.
+// It is conservative by construction: no grammar for the extension, empty
+// content or a text the parser is not given all pass, so only a real
+// ERROR/MISSING node refuses the write.
 func (c *Client) gateSyntax(relSlash, content string) error {
 	if c == nil || c.Overlay == nil || !c.Overlay.ASTGate {
 		return nil
 	}
-	return ckg.ValidateSyntax(relSlash, []byte(content))
+	return syntaxFault(relSlash, content)
+}
+
+// syntaxFault is the syntax error of a content, nil when it has none or when
+// that is not known: a text that could not be parsed is no reason to refuse it.
+func syntaxFault(relSlash, content string) error {
+	err := ckg.ValidateSyntax(relSlash, []byte(content))
+	if _, found := protocol.AsError(err); found {
+		return err
+	}
+	return nil
 }
 
 // gateEditResult runs the ops through the applier without writing anything and
@@ -113,7 +124,7 @@ func (c *Client) gateEditResult(opsList []ops.AnyOp) error {
 		return nil
 	}
 	for _, d := range preview.Diffs {
-		if err := ckg.ValidateSyntax(d.Path, []byte(d.After)); err != nil {
+		if err := syntaxFault(d.Path, d.After); err != nil {
 			return err
 		}
 	}

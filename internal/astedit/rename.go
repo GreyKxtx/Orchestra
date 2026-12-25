@@ -14,6 +14,7 @@ import (
 	sitter "github.com/smacker/go-tree-sitter"
 
 	"github.com/orchestra/orchestra/internal/ckg"
+	"github.com/orchestra/orchestra/internal/treeparse"
 )
 
 // RenameResult summarises one rename pass over a single file's contents.
@@ -37,31 +38,31 @@ type RenameResult struct {
 // match any node whose type ends in "identifier".
 //
 // We also skip nodes inside containers like "string", "comment", or
-// "raw_string_literal" — these are detected by walking up the parent chain.
+// "raw_string_literal" — see inLiteral.
 func isIdentifierNode(n *sitter.Node) bool {
 	t := n.Type()
 	return strings.HasSuffix(t, "identifier") || t == "shorthand_property_identifier"
 }
 
-// isInsideStringOrComment reports whether n is descended from a string/comment
-// node. Tree-sitter encodes string interpolations specially (they contain
+// inLiteral reports whether what is directly in n is text of a string or a
+// comment; outer is the same of n itself. The walk hands it down: going up
+// from every identifier instead takes the depth's square, for each.
+// Tree-sitter encodes string interpolations specially (they contain
 // expression nodes whose identifiers SHOULD be renameable), so we only skip
 // when the immediate textual container is itself a literal.
-func isInsideStringOrComment(n *sitter.Node) bool {
-	for p := n.Parent(); p != nil; p = p.Parent() {
-		t := p.Type()
-		switch {
-		case strings.Contains(t, "string_literal"),
-			strings.Contains(t, "raw_string"),
-			strings.HasSuffix(t, "comment"),
-			t == "string", t == "comment", t == "line_comment", t == "block_comment":
-			return true
-		case strings.Contains(t, "interpolation") || strings.Contains(t, "interpolated"):
-			// Interpolated expressions inside strings ARE renameable.
-			return false
-		}
+func inLiteral(n *sitter.Node, outer bool) bool {
+	t := n.Type()
+	switch {
+	case strings.Contains(t, "string_literal"),
+		strings.Contains(t, "raw_string"),
+		strings.HasSuffix(t, "comment"),
+		t == "string", t == "comment", t == "line_comment", t == "block_comment":
+		return true
+	case strings.Contains(t, "interpolation") || strings.Contains(t, "interpolated"):
+		// Interpolated expressions inside strings ARE renameable.
+		return false
 	}
-	return false
+	return outer
 }
 
 // RenameInFile parses path's content with tree-sitter and rewrites every
@@ -91,9 +92,7 @@ func RenameInFile(ctx context.Context, path string, src []byte, oldName, newName
 		return nil, fmt.Errorf("astedit: no tree-sitter grammar for %s", ext)
 	}
 
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := treeparse.Parse(ctx, lang, src)
 	if err != nil {
 		return nil, fmt.Errorf("astedit: parse %s: %w", path, err)
 	}
@@ -108,15 +107,15 @@ func RenameInFile(ctx context.Context, path string, src []byte, oldName, newName
 	var sites []int
 	var skipped []int
 
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
+	var walk func(n *sitter.Node, literal bool)
+	walk = func(n *sitter.Node, literal bool) {
 		if n == nil {
 			return
 		}
 		// Recurse first so nested identifiers are seen.
-		count := int(n.NamedChildCount())
+		count, inner := int(n.NamedChildCount()), inLiteral(n, literal)
 		for i := 0; i < count; i++ {
-			walk(n.NamedChild(i))
+			walk(n.NamedChild(i), inner)
 		}
 		if !isIdentifierNode(n) {
 			return
@@ -124,14 +123,14 @@ func RenameInFile(ctx context.Context, path string, src []byte, oldName, newName
 		if string(src[n.StartByte():n.EndByte()]) != oldName {
 			return
 		}
-		if isInsideStringOrComment(n) {
+		if literal {
 			skipped = append(skipped, int(n.StartPoint().Row)+1)
 			return
 		}
 		hits = append(hits, hit{n.StartByte(), n.EndByte()})
 		sites = append(sites, int(n.StartPoint().Row)+1)
 	}
-	walk(root)
+	walk(root, false)
 
 	if len(hits) == 0 {
 		return &RenameResult{NewContent: src, Skipped: dedupInts(skipped)}, nil

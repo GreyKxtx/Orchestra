@@ -23,6 +23,8 @@ import (
 	"github.com/smacker/go-tree-sitter/swift"
 	"github.com/smacker/go-tree-sitter/typescript/tsx"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
+
+	"github.com/orchestra/orchestra/internal/treeparse"
 )
 
 // LanguageFromExt maps file extension to the language name stored in the DB.
@@ -171,9 +173,7 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 		return f, nil
 	}
 
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := treeparse.Parse(ctx, lang, src)
 	if err != nil {
 		return f, err
 	}

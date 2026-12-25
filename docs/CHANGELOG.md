@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Changed — reading source files (2026-12)
+
+- **Parsing has a bound on depth and time.** A file nested too deep, or one that takes longer than ten seconds, is left out like one that cannot be read: the code graph goes on with the others, and an edit of it is not refused for that.
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.

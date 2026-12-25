@@ -51,7 +51,9 @@ func (o *Orchestrator) parseSource(ctx context.Context, rel string, src []byte, 
 	case ".rs":
 		module = o.crateName
 	}
-	f, err := parseSource(ctx, module, root, filepath.Join(o.root, filepath.FromSlash(rel)), src)
+	f, err := o.store.parseOnce(ext, src, func() (parsedFile, error) {
+		return parseSource(ctx, module, root, filepath.Join(o.root, filepath.FromSlash(rel)), src)
+	})
 	f.rel, f.lang, f.module = rel, LanguageFromExt(ext), module
 	return f, err
 }

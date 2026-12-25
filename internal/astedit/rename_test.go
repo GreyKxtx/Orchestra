@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/orchestra/orchestra/internal/treeparse"
 )
 
 func TestRenameInFile_Go_BasicIdentifier(t *testing.T) {
@@ -104,5 +106,26 @@ x = "foo in a string"
 	}
 	if strings.Contains(string(res.NewContent), "# bar in a comment") {
 		t.Errorf("comment rewritten: %s", res.NewContent)
+	}
+}
+
+// A file that is not parsed is an error, never "no such name in it".
+func TestRenameInFile_TooDeepIsAnError(t *testing.T) {
+	src := strings.Repeat("{a:", 5_000) + "1" + strings.Repeat("}", 5_000)
+	res, err := RenameInFile(context.Background(), "x.ts", []byte(src), "a", "b")
+	if !treeparse.Refused(err) || res != nil {
+		t.Fatalf("got %v, %v", res, err)
+	}
+}
+
+// Every name of a deep tree is found, and in the time of one walk.
+func TestRenameInFile_ADeepTreeIsWalkedOnce(t *testing.T) {
+	src := strings.Repeat("a+", 4_000) + "`a ${a}` // a\n"
+	res, err := RenameInFile(context.Background(), "x.js", []byte(src), "a", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Repeat("b+", 4_000) + "`a ${b}` // a\n"; string(res.NewContent) != want {
+		t.Fatalf("%d names, ends in %q", res.Count, res.NewContent[len(res.NewContent)-20:])
 	}
 }

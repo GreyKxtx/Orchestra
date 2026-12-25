@@ -62,7 +62,7 @@ func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 		})
 	case ".py":
 		fc.each(root, pyImportQuery, func(c map[string]*sitter.Node) {
-			lazy, typeOnly := pythonSetting(fc, c["s"])
+			lazy, typeOnly := pythonSetting(fc, root, c["s"])
 			for _, n := range childrenByField(c["s"], "name") {
 				if n.Type() == "aliased_import" {
 					n = n.ChildByFieldName("name")
@@ -73,7 +73,7 @@ func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 			}
 		})
 		fc.each(root, pyImportFromQuery, func(c map[string]*sitter.Node) {
-			lazy, typeOnly := pythonSetting(fc, c["s"])
+			lazy, typeOnly := pythonSetting(fc, root, c["s"])
 			i := Import{Raw: strings.Join(strings.Fields(c["m"].Content(fc.src)), ""), Lazy: lazy, TypeOnly: typeOnly}
 			names := childrenByField(c["s"], "name")
 			if len(names) == 0 { // import *
@@ -100,7 +100,7 @@ func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 			add(c["s"], Import{Raw: str(c["path"]), Lazy: true})
 		})
 		fc.each(root, jsRequireCallsQuery, func(c map[string]*sitter.Node) {
-			add(c["s"], Import{Raw: str(c["path"]), Lazy: inFunction(c["s"])})
+			add(c["s"], Import{Raw: str(c["path"]), Lazy: inFunction(ancestors(root, c["s"]))})
 		})
 	}
 	sort.SliceStable(found, func(a, b int) bool {
@@ -157,9 +157,25 @@ func typesOnly(stmt *sitter.Node) bool {
 	return walk(stmt) || named > 0 && named == types
 }
 
-// inFunction reports code that does not run when its file is loaded.
-func inFunction(n *sitter.Node) bool {
-	for p := n.Parent(); p != nil; p = p.Parent() {
+// ancestors are the nodes n is in, from root down. Node.Parent looks for its
+// answer from the root each time, so going up by it takes the depth's square.
+func ancestors(root, n *sitter.Node) []*sitter.Node {
+	c := sitter.NewTreeCursor(root)
+	defer c.Close()
+	var out []*sitter.Node
+	for at := root; !at.Equal(n); at = c.CurrentNode() {
+		out = append(out, at)
+		if c.GoToFirstChildForByte(n.StartByte()) < 0 {
+			break
+		}
+	}
+	return out
+}
+
+// inFunction reports code that does not run when its file is loaded, by what
+// it is in.
+func inFunction(outer []*sitter.Node) bool {
+	for _, p := range outer {
 		switch p.Type() {
 		case "function_declaration", "function_expression", "function", "arrow_function", "method_definition",
 			"generator_function", "generator_function_declaration", "function_definition", "lambda":
@@ -169,16 +185,17 @@ func inFunction(n *sitter.Node) bool {
 	return false
 }
 
-func pythonSetting(fc *fileCtx, stmt *sitter.Node) (lazy, typeOnly bool) {
-	for child, p := stmt, stmt.Parent(); p != nil; child, p = p, p.Parent() {
+func pythonSetting(fc *fileCtx, root, stmt *sitter.Node) (lazy, typeOnly bool) {
+	outer := ancestors(root, stmt)
+	for i, p := range outer {
 		if p.Type() != "if_statement" {
 			continue
 		}
 		cond, then := p.ChildByFieldName("condition"), p.ChildByFieldName("consequence")
-		if cond != nil && then != nil && then.Equal(child) {
+		if cond != nil && then != nil && i+1 < len(outer) && then.Equal(outer[i+1]) {
 			c := cond.Content(fc.src)
 			typeOnly = typeOnly || c == "TYPE_CHECKING" || strings.HasSuffix(c, ".TYPE_CHECKING")
 		}
 	}
-	return inFunction(stmt), typeOnly
+	return inFunction(outer), typeOnly
 }
