@@ -37,3 +37,12 @@ func TestByExtension_YAML(t *testing.T) {
 		t.Fatalf("got %+v ok=%v", e, ok)
 	}
 }
+
+// How a script is loaded, which .mjs and .cts tell, does not change its server.
+func TestByExtension_ModuleFiles(t *testing.T) {
+	for _, ext := range []string{".mjs", ".cjs", ".mts", ".cts"} {
+		if e, ok := registry.ByExtension(ext); !ok || e.Language != "typescript" {
+			t.Errorf("%s: got %+v ok=%v", ext, e, ok)
+		}
+	}
+}

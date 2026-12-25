@@ -132,7 +132,7 @@ var catalog = []Entry{
 	{
 		ID:          "typescript-language-server",
 		Language:    "typescript",
-		Extensions:  []string{".ts", ".tsx", ".js", ".jsx"},
+		Extensions:  []string{".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"},
 		BinaryName:  "typescript-language-server",
 		DefaultArgs: []string{"--stdio"},
 		Version:     "4.3.3",

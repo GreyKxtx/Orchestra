@@ -589,9 +589,7 @@ func (o *Orchestrator) usesIn(ctx context.Context, file string, src []byte, name
 	if o.afterParse != nil {
 		o.afterParse(file)
 	}
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ext, src)
 	if err != nil {
 		return nil, err
 	}

@@ -347,7 +347,7 @@ func pathStem(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
 // which is .js for a .ts file as often as not.
 func webModule(p string) string {
 	switch path.Ext(p) {
-	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx":
+	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx":
 		return pathStem(p)
 	}
 	return p

@@ -92,12 +92,14 @@ func (c *Client) currentText(relSlash string) (string, bool) {
 //
 // ValidateSyntax is conservative by construction: no grammar for the
 // extension, empty content or an unparseable tree all return nil, so only a
-// real ERROR/MISSING node refuses the write.
+// real ERROR/MISSING node refuses the write, and only one that the file did not
+// have before: a file somebody else broke can still be edited.
 func (c *Client) gateSyntax(relSlash, content string) error {
 	if c == nil || c.Overlay == nil || !c.Overlay.ASTGate {
 		return nil
 	}
-	return ckg.ValidateSyntax(relSlash, []byte(content))
+	before, _ := c.currentText(relSlash)
+	return ckg.ValidateEdit(relSlash, []byte(before), []byte(content))
 }
 
 // gateEditResult runs the ops through the applier without writing anything and
@@ -113,7 +115,7 @@ func (c *Client) gateEditResult(opsList []ops.AnyOp) error {
 		return nil
 	}
 	for _, d := range preview.Diffs {
-		if err := ckg.ValidateSyntax(d.Path, []byte(d.After)); err != nil {
+		if err := ckg.ValidateEdit(d.Path, []byte(d.Before), []byte(d.After)); err != nil {
 			return err
 		}
 	}

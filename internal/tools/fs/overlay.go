@@ -190,7 +190,8 @@ func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign
 	}
 	relSlash = o.Spelling(relSlash)
 	if o.ASTGate {
-		if err := ckg.ValidateSyntax(relSlash, []byte(content)); err != nil {
+		before, _ := o.currentContent(c, relSlash)
+		if err := ckg.ValidateEdit(relSlash, []byte(before), []byte(content)); err != nil {
 			return err
 		}
 	}

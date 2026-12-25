@@ -200,7 +200,8 @@ func TestRun_ABrokenBaselineIsLeftAlone(t *testing.T) {
 }
 
 // A cycle that goes by a require in a template or an import = is a cycle, and
-// an import whose target nobody can say is counted as one not linked.
+// an import whose target nobody can say is said beside the state and does not
+// change it.
 func TestRun_EveryFormOfAnImportCounts(t *testing.T) {
 	p := newProject(t, map[string]string{
 		"a.ts": "import b = require(\"./b\")\n", "b.ts": "const a = require(/* back */ `./a`)\n",
@@ -213,7 +214,24 @@ func TestRun_EveryFormOfAnImportCounts(t *testing.T) {
 	if c := r.Coverage["typescript"]; c.Linked != 2 {
 		t.Errorf("typescript: %+v", c)
 	}
-	if c := r.Coverage["javascript"]; c.Unresolved != 1 || c.External != 0 {
+	if c := r.Coverage["javascript"]; c.Unresolved != 0 || c.External != 0 {
 		t.Errorf("javascript: %+v", c)
+	}
+
+	p = newProject(t, map[string]string{
+		"a.ts": "import './b'\n", "b.ts": "export {}\n", "build.mjs": "await import(process.argv[2])\nimport(more)\n", "x.test.js": "require(name)\n",
+	})
+	c := p.run().of(t, arch.CriterionArch)
+	if want := "of 2 imports only running the code tells the target, as in build.mjs:1: import(process.argv[2])"; c.State != StateGood || c.Why != want {
+		t.Errorf("%+v", c)
+	}
+	p.write("c.ts", "\nimport x from './b' foo bar\n")
+	c = p.run().of(t, arch.CriterionArch)
+	if c.State != StateGood || !strings.Contains(c.Why, "1 import statement could not be read, as in c.ts:2: import x from './b' foo bar") {
+		t.Errorf("%+v", c)
+	}
+	p.write("a.ts", "import './gone'\n")
+	if c = p.run().of(t, arch.CriterionArch); c.State != StateUnchecked || !strings.HasPrefix(c.Why, "typescript: only 0%") {
+		t.Errorf("%+v", c)
 	}
 }
