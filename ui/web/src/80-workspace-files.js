@@ -152,14 +152,11 @@
       icon: "folder",
       titleKey: "files.title",
       mount: (host) => host.append(view),
-      /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
+      /** @param {{file?: string, line?: number}} [args] a file to read */
       onShow(args, how) {
         visible = true;
         if (args?.file) preview(args.file, args.line, !how?.agent);
-        else {
-          redraw();
-          if (args?.find) find();
-        }
+        else redraw();
       },
       onHide() {
         visible = false;
@@ -474,13 +471,5 @@
       document.getElementById("input").focus();
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-console")) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
-        if (document.getElementById("app").hidden) return;
-        e.preventDefault();
-        panel.open("files", { find: true });
-      }
-    });
     return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
   })();
