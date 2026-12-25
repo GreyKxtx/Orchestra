@@ -158,6 +158,7 @@ func (o *Overlay) remove(relSlash string) {
 // removeLocked takes the file out of this overlay, and records the deletion
 // when something below still has the file. The caller has set the layer's base.
 func (o *Overlay) removeLocked(key string, r removal) {
+	o.noteLocked(key, r.path, noFile, nil)
 	delete(o.staged, key)
 	below := r.onDisk
 	if !below && o.parent != nil {

@@ -55,6 +55,9 @@ type Overlay struct {
 	// deleted (removed.go).
 	removed     map[string]removal
 	removedDirs []string
+
+	// files is what the turn changed, on a turn's overlay (turn_files.go).
+	files turnFiles
 }
 
 type stagedFile struct {
@@ -230,6 +233,7 @@ func (o *Overlay) putStaged(c *Client, relSlash, content, hash string, foreign b
 
 func (o *Overlay) stageFileLocked(relSlash, content, hash string, foreign bool, from *string) {
 	key := o.key(relSlash)
+	o.noteStagedLocked(key, relSlash, content, hash, from)
 	delete(o.removed, key)
 	if sf, ok := o.staged[key]; ok {
 		sf.content = content
@@ -615,6 +619,7 @@ func (o *Overlay) ClearStaged() {
 func (o *Overlay) clearLocked() {
 	o.staged = make(map[string]*stagedFile)
 	o.removed, o.removedDirs = nil, nil
+	o.allDroppedLocked()
 }
 
 // HasStagedChanges reports whether any files are staged.
@@ -741,6 +746,9 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 			isNew:    f.IsNew,
 			carried:  f.Carried,
 			waited:   f.Carried || f.Waited,
+		}
+		if sf := o.staged[o.key(f.Path)]; !f.Carried {
+			o.noteResumedLocked(f, textState(sf.content, sf.hash), false)
 		}
 	}
 }

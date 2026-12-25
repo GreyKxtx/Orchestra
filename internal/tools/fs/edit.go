@@ -104,12 +104,14 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 	// without it the tool cannot tell the model what its edit actually did.
 	beforeContent, _ := os.ReadFile(absPath)
 
+	noted := c.writingDisk(ctx)
 	_, err = applier.ApplyAnyOps(c.Root, opsList, applier.ApplyOptions{
 		DryRun:       false,
 		Backup:       req.Backup,
 		BackupSuffix: ".orchestra.bak",
-		Check:        c.applyCheck(ctx),
+		Check:        noted.check(c.applyCheck(ctx)),
 	})
+	noted.wrote(err)
 	if err != nil {
 		return nil, err
 	}

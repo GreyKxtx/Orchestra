@@ -29,19 +29,27 @@ func (c *Client) applyOps(ctx context.Context, req FSApplyOpsRequest, staged boo
 		}
 	}
 	checkPlace, checkText := c.checkPlaces(staged), c.applyCheck(ctx)
+	noted := &diskWrites{}
+	if !staged {
+		noted = c.writingDisk(ctx)
+	}
 	res, err := applier.ApplyAnyOps(c.Root, req.Ops, applier.ApplyOptions{
 		DryRun:       req.DryRun,
 		Backup:       req.Backup,
 		BackupSuffix: ".orchestra.bak",
-		Check: func(path, before, after string) error {
+		Check: noted.check(func(path, before, after string) error {
 			if err := checkPlace(path); err != nil {
 				return err
 			}
 			return checkText(path, before, after)
-		},
+		}),
 	})
+	noted.wrote(err)
 	if err != nil {
 		return nil, err
+	}
+	if staged && !req.DryRun {
+		c.landed(ctx, req.Ops)
 	}
 	return &FSApplyOpsResponse{
 		Diffs:        res.Diffs,

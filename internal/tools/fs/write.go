@@ -161,12 +161,14 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		}
 	}
 
+	noted := c.writingDisk(ctx)
 	_, err = applier.ApplyAnyOps(c.Root, opsList, applier.ApplyOptions{
 		DryRun:       false,
 		Backup:       req.Backup,
 		BackupSuffix: ".orchestra.bak",
-		Check:        c.applyCheck(ctx),
+		Check:        noted.check(c.applyCheck(ctx)),
 	})
+	noted.wrote(err)
 	if err != nil {
 		return nil, err
 	}
