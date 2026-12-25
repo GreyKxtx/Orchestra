@@ -240,7 +240,6 @@ func limit(c *gin.Context)                                 {}
 		"http POST /gin/items | a.go:21 | ex.com/m.api.add",
 		"http PUT,PATCH /old | a.go:25 | ex.com/m.api.old",
 		"http api.lost | a.go:33 | ex.com/m.api.lost", // nobody was seen to register it, and it has the form
-		"http limit | a.go:36 | ex.com/m.limit",
 	})
 	var names []string
 	for _, p := range inv.how[byName(t, inv, "DELETE /v1/users/{id}").ID].through {

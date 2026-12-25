@@ -34,6 +34,15 @@ type goCode struct {
 	changed  map[string][]piece // package variables that are assigned to, and where
 	models   []goModel
 
+	// See routers.go. A router is told by a key.
+	mounts     []goMount
+	passes     []goMount
+	served     []goHandler
+	params     map[string][]string // the keys of what a function is given
+	returned   map[string]string   // the router a function gives back, "" for one of several
+	returnedBy map[string]bool     // these routers
+	isRouter   map[string]bool     // what routes were registered on
+
 	types      map[string]bool
 	has        map[string]bool            // T.field, and whether it may hold a function
 	fieldNames map[string]bool            // the same by the name alone
@@ -47,6 +56,7 @@ type goCode struct {
 func newGoCode() *goCode {
 	return &goCode{values: map[string]goValue{}, results: map[string][]string{}, fields: map[string]string{}, embeds: map[string][]string{},
 		web: map[string]bool{}, input: map[string]bool{}, uses: map[string][]goHandler{}, handlers: map[string]bool{}, changed: map[string][]piece{},
+		params: map[string][]string{}, returned: map[string]string{}, returnedBy: map[string]bool{}, isRouter: map[string]bool{},
 		types: map[string]bool{}, has: map[string]bool{}, fieldNames: map[string]bool{}, interfaces: map[string][]string{}, embedded: map[string]bool{},
 		concrete: map[string]bool{}, under: map[string]string{}, imports: map[string]map[string]bool{}}
 }
@@ -92,6 +102,7 @@ type goHandler struct {
 	args    []goHandler // of a call; ref or lit is what is called
 	call    bool
 	written string
+	key     string // of the router it may be
 }
 
 type goEntry struct {
@@ -100,11 +111,12 @@ type goEntry struct {
 	at           piece
 	fn           string // the function it is written in
 	handler      goHandler
-	behind       []goHandler
-	routers      []string // in uses
+	goUnder           // but for the prefix, which is in the name
+	serves       bool // everything a server gets, unless it is a router
 	// sure: it is a registration by its form. Else it is one when the handler
 	// turns out to take a request, or to be a function at all with maybe.
 	sure, maybe bool
+	unordered   bool // which of its functions is the handler goes by the version
 	table       bool // of a list: only the functions of the project count
 	first       bool // the name is the first word
 }
@@ -327,6 +339,19 @@ func (g *goFile) declare(d ast.Decl) {
 				}
 			}
 			code.results[g.fn] = types
+		}
+		var keys []string
+		for _, p := range d.Type.Params.List {
+			for _, n := range p.Names {
+				keys = append(keys, g.router(n))
+			}
+			if len(p.Names) == 0 {
+				keys = append(keys, "")
+			}
+		}
+		code.params[g.fn] = keys[:min(len(keys), maxDepth)]
+		if d.Body != nil && d.Type.Results != nil {
+			g.returns(d.Body)
 		}
 		web, input := g.takes(d.Type)
 		code.web[g.fn], code.input[g.fn] = web, input
@@ -730,19 +755,19 @@ func (g *goFile) handler(e ast.Expr, depth int) goHandler {
 		}
 		return h
 	case *ast.Ident:
-		h.written = e.Name
+		h.written, h.key = e.Name, g.router(e)
 		if e.Obj != nil && !g.isPackageLevel(e) {
 			if v, _ := g.local(e); v != nil {
 				of := g.handler(v, depth+1)
 				if of.lit != nil && !of.call {
 					of.lit.name = e.Name
 				}
-				of.written = e.Name
+				of.written, of.key = e.Name, h.key
 				return of
 			}
 		}
 	case *ast.SelectorExpr:
-		h.written = e.Sel.Name
+		h.written, h.key = e.Sel.Name, g.router(e)
 		if x, ok := e.X.(*ast.Ident); ok {
 			h.written = x.Name + "." + e.Sel.Name
 		}
@@ -776,14 +801,18 @@ func (g *goFile) router(e ast.Expr) string {
 	return ""
 }
 
-// under are the prefix, the middleware and the routers a route of e is
-// behind, and what is known of the types of these.
-func (g *goFile) under(e ast.Expr) (prefix written, behind []goHandler, routers, types []string) {
+// under is what a route of e is under, as far as the function says.
+func (g *goFile) under(e ast.Expr) (u goUnder) {
 	for range maxDepth {
 		tick()
-		types = append(types, g.ref(e, 0).String())
+		r := g.ref(e, 0)
+		u.types = append(u.types, r.String())
 		if key := g.router(e); key != "" {
-			routers = append(routers, key)
+			u.routers = append(u.routers, key)
+			u.root, u.made, u.given = key, r, false
+			if id, ok := e.(*ast.Ident); ok && id.Obj != nil {
+				_, u.given = id.Obj.Decl.(*ast.Field)
+			}
 		}
 		var call *ast.CallExpr
 		switch x := e.(type) {
@@ -813,7 +842,7 @@ func (g *goFile) under(e ast.Expr) (prefix written, behind []goHandler, routers,
 		case "Group", "Route", "PathPrefix":
 			if len(args) > 0 {
 				if _, lit := args[0].(*ast.FuncLit); !lit {
-					prefix = g.text(args[0], 0).plus(prefix)
+					u.prefix = g.text(args[0], 0).plus(u.prefix)
 					args = args[1:]
 				}
 			}
@@ -821,7 +850,7 @@ func (g *goFile) under(e ast.Expr) (prefix written, behind []goHandler, routers,
 		case "With":
 			for _, a := range args[:min(len(args), maxDepth)] {
 				if _, lit := a.(*ast.FuncLit); !lit || sel.Sel.Name != "Route" && sel.Sel.Name != "Group" {
-					behind = append(behind, g.handler(a, 0))
+					u.behind = append(u.behind, g.handler(a, 0))
 				}
 			}
 		case "Subrouter":
@@ -835,6 +864,8 @@ func (g *goFile) under(e ast.Expr) (prefix written, behind []goHandler, routers,
 
 var (
 	reRouterLib    = regexp.MustCompile(`(go-chi/chi|gin-gonic/gin|labstack/echo|gofiber/fiber|gorilla/mux|/httprouter|/bunrouter|^net/http\.(NewServeMux|ServeMux))`)
+	reEcho         = regexp.MustCompile(`labstack/echo`)
+	reFiber3       = regexp.MustCompile(`gofiber/fiber/v3`)
 	reRouterName   = regexp.MustCompile(`(?i)(router|mux)\w*(\||$)`)
 	reGoVerb       = regexp.MustCompile(`^(Get|Post|Put|Patch|Delete|Head|Options|Connect|Trace|Any|All|GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)$`)
 	reVerb         = regexp.MustCompile(`^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)$`)
@@ -919,9 +950,6 @@ func (g *goFile) prepare(n ast.Node) {
 	case *ast.KeyValueExpr:
 		if k, ok := n.Key.(*ast.Ident); ok {
 			g.name(n.Value, k.Name)
-			if k.Name == "Handler" {
-				g.wrapped(n.Value)
-			}
 			if k.Name == "Stdin" {
 				g.stdin[n.Value] = true
 			}
@@ -958,10 +986,6 @@ func (g *goFile) prepare(n ast.Node) {
 				}
 				inner = s.X
 			}
-		case strings.HasPrefix(name, "ListenAndServe") || name == "Serve" || name == "ServeTLS":
-			for _, a := range n.Args[:min(len(n.Args), 4)] {
-				g.wrapped(a)
-			}
 		}
 	}
 }
@@ -992,34 +1016,21 @@ func (g *goFile) name(v ast.Expr, name string) {
 	}
 }
 
-// wrapped notes what a server puts around a whole router: auth(log(mux)).
-func (g *goFile) wrapped(e ast.Expr) {
-	var around []goHandler
-	for range maxDepth / 2 {
-		call, ok := e.(*ast.CallExpr)
-		if !ok || len(call.Args) == 0 {
-			break
-		}
-		around = append(around, g.handler(call.Fun, 0))
-		for _, a := range call.Args {
-			switch a.(type) {
-			case *ast.Ident, *ast.SelectorExpr, *ast.CallExpr:
-				e = a
-			}
-		}
-		if e == call {
-			return
-		}
-	}
-	if key := g.router(e); key != "" && len(around) > 0 {
-		g.goCode.uses[key] = append(g.goCode.uses[key], around...)
-	}
-}
-
 func (g *goFile) visit(n ast.Node) {
 	switch n := n.(type) {
 	case *ast.CallExpr:
+		g.tie(n)
 		g.call(n)
+	case *ast.KeyValueExpr:
+		if k, ok := n.Key.(*ast.Ident); ok && k.Name == "Handler" {
+			g.serves(n.Value, n)
+		}
+	case *ast.AssignStmt:
+		for i, l := range n.Lhs[:min(len(n.Lhs), len(n.Rhs))] {
+			if sel, ok := l.(*ast.SelectorExpr); ok && sel.Sel.Name == "Handler" {
+				g.serves(n.Rhs[i], n)
+			}
+		}
 	case *ast.CompositeLit:
 		if t, ok := n.Type.(*ast.MapType); ok {
 			g.table(n, t)
@@ -1087,15 +1098,23 @@ func (g *goFile) route(n *ast.CallExpr, sel *ast.SelectorExpr, name string) {
 	} else if m := goVerbs(args[:1]); m != "" && len(args) >= 3 {
 		method, args = m, args[1:]
 	}
-	prefix, behind, routers, types := g.under(sel.X)
-	e := goEntry{kind: "http", method: method, name: prefix.plus(g.text(args[0], 0)), at: g.piece(n, ""), behind: behind, routers: routers,
-		sure: slices.ContainsFunc(types, reRouterLib.MatchString), maybe: !verb || slices.ContainsFunc(types, reRouterName.MatchString)}
+	u := g.under(sel.X)
+	e := goEntry{kind: "http", method: method, name: u.prefix.plus(g.text(args[0], 0)), at: g.piece(n, ""), goUnder: u,
+		sure: slices.ContainsFunc(u.types, reRouterLib.MatchString), maybe: !verb || slices.ContainsFunc(u.types, reRouterName.MatchString)}
 	e.sure = e.sure || name == "HandleFunc" || name == "Handle" && g.router(sel.X) == "net/http"
-	// The handler is the last; echo has what stands before it behind it.
-	last := len(args) - 1
-	e.handler = g.handler(args[last], 0)
-	for _, a := range args[1:min(last, maxDepth)] {
-		e.behind = append(e.behind, g.handler(a, 0))
+	// The handler is the last; echo has it first, and behind it what stands
+	// before it.
+	at := len(args) - 1
+	if at > 1 && slices.ContainsFunc(u.types, reEcho.MatchString) {
+		at = 1
+	}
+	e.unordered = at > 1 && slices.ContainsFunc(u.types, reFiber3.MatchString)
+	e.handler = g.handler(args[at], 0)
+	e.behind = slices.Clip(e.behind)
+	for i, a := range args[1:min(len(args), maxDepth)] {
+		if i+1 != at {
+			e.behind = append(e.behind, g.handler(a, 0))
+		}
 	}
 	g.pend(e)
 }
@@ -1470,7 +1489,7 @@ func (c *collector) function(fn string) settled {
 
 // foreign says whether a name is of another module or of the standard library.
 func (c *collector) foreign(r goRef) bool {
-	return r.base != "" && !r.typed && len(r.ops) == 0 && c.outside(packageOf(r.base))
+	return r.base != "" && (!r.typed || r.base[0] == '*') && c.outside(packageOf(strings.TrimPrefix(r.base, "*")))
 }
 
 const maxBehind = 16 // of what stands before a handler
@@ -1478,15 +1497,35 @@ const maxBehind = 16 // of what stands before a handler
 func (c *collector) finishGo() error {
 	code := c.goCode
 	registered := map[string]bool{}
+	ties := c.routers()
 	for _, e := range code.pending {
 		tick()
 		if err := c.ctx.Err(); err != nil {
 			return err
 		}
+		if e.kind == "http" {
+			if _, _, _, router := c.routerOf(e.handler, 0); router {
+				continue // its routes are the entries
+			}
+		}
 		s, ok := c.settle(e.handler)
+		if e.serves && !(ok && s.web) {
+			continue
+		}
 		// A path that starts with / is no proof: a client has one too.
 		said, known := textOf(e.name, code.constant)
-		name, path := said.open, strings.Contains(said.raw, "/")
+		path := strings.Contains(said.raw, "/")
+		before, behind, beforeKnown := written{}, e.behind, true
+		if e.kind == "http" && !e.serves {
+			under := e.goUnder
+			under.prefix = e.name
+			before, behind, beforeKnown = c.before(under, ties)
+			said, known = textOf(before, code.constant)
+		}
+		if name := joinedPath.Replace(said.open); e.kind == "http" {
+			said.open = reVerbInside.ReplaceAllString(name, "$2 $1$3")
+		}
+		name := said.open
 		if !e.sure && !(ok && (e.maybe || s.web || e.table && s.input)) && !(e.maybe && path) || e.table && !ok {
 			continue
 		}
@@ -1530,9 +1569,11 @@ func (c *collector) finishGo() error {
 			whole.name = s.body[0].name
 			o.handler = []piece{whole}
 		}
-		behind := e.behind
-		for _, r := range e.routers {
-			behind = append(slices.Clip(behind), code.uses[r][:min(len(code.uses[r]), maxBehind+1)]...)
+		if !beforeKnown {
+			o.missing = append(o.missing, unknownBefore)
+		}
+		if e.unordered {
+			o.missing = append(o.missing, "which function of the route is the handler")
 		}
 		for i, b := range behind {
 			tick()
@@ -1541,6 +1582,9 @@ func (c *collector) finishGo() error {
 				break
 			}
 			m, ok := c.settle(b)
+			if ok && len(m.body) > 0 && !m.body[0].part {
+				registered[m.fn] = true // it is before the entry, and none itself
+			}
 			o.through = append(append(o.through, m.body...), m.through...)
 			o.outside = append(o.outside, m.outside...)
 			switch {

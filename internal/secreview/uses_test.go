@@ -241,3 +241,152 @@ func serve(w http.ResponseWriter, r *http.Request) {}
 		t.Errorf("outside %v, unsure %v", p.Outside, p.Unsure)
 	}
 }
+
+// What stands before a router is before its routes, wherever the two are tied
+// together. Where that is not found, it is said.
+func TestPack_WhatStandsBeforeARouter(t *testing.T) {
+	const head = `package m
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/go-chi/chi/v5"
+)
+
+func requireUser(h http.Handler) http.Handler { return h }
+func logged(h http.Handler) http.Handler { return h }
+func auth() gin.HandlerFunc { return nil }
+func list(w http.ResponseWriter, r *http.Request) {}
+func items(c *gin.Context) {}
+
+`
+	const unknown = "what stands before the router is not known"
+	for name, c := range map[string]struct {
+		text, entry string
+		before      []string
+		unsure      []string
+	}{
+		"chi, mounted": {"func Main() {\n\tr := chi.NewRouter()\n\tr.Use(requireUser)\n\tr.Mount(\"/admin\", adminRoutes())\n\thttp.ListenAndServe(\":1\", logged(r))\n}\n\nfunc adminRoutes() http.Handler {\n\tr := chi.NewRouter()\n\tr.Get(\"/users\", list)\n\treturn r\n}\n",
+			"GET /admin/users", []string{"requireUser", "logged"}, nil},
+		"gin, given to a function": {"func Main() {\n\tr := gin.Default()\n\tapi := r.Group(\"/api\", auth())\n\tusers(api)\n}\n\nfunc users(g *gin.RouterGroup) {\n\tg.GET(\"/items\", items)\n}\n",
+			"GET /api/items", []string{"auth"}, nil},
+		"made ready by a function": {"func Main() {\n\tr := chi.NewRouter()\n\tready(r)\n\tr.Get(\"/x\", list)\n}\n\nfunc ready(r chi.Router) { r.Use(requireUser) }\n",
+			"GET /x", []string{"requireUser"}, nil},
+		"one that a function made": {"func Main() {\n\tr := made()\n\tr.Get(\"/x\", list)\n}\n\nfunc made() *chi.Mux {\n\tr := chi.NewRouter()\n\tr.Use(requireUser)\n\treturn r\n}\n",
+			"GET /x", []string{"requireUser"}, nil},
+		"the library's own, one in another": {"func Main() {\n\tapi := http.NewServeMux()\n\tapi.HandleFunc(\"/x\", list)\n\tmux := http.NewServeMux()\n\tmux.Handle(\"/api/\", http.StripPrefix(\"/api\", requireUser(api)))\n\tsrv := &http.Server{Handler: logged(mux)}\n\tsrv.ListenAndServe()\n}\n",
+			"/api/x", []string{"requireUser", "logged"}, nil},
+		"nobody is seen to give one": {"func users(g *gin.RouterGroup) {\n\tg.GET(\"/items\", items)\n}\n", "GET /items", nil, []string{unknown}},
+		"several give one": {"func Main() {\n\tr := gin.Default()\n\tusers(r.Group(\"/a\", auth()))\n\tusers(r.Group(\"/b\"))\n}\n\nfunc users(g *gin.RouterGroup) {\n\tg.GET(\"/items\", items)\n}\n",
+			"GET /items", nil, []string{unknown}},
+		"returned to nobody": {"func routes() http.Handler {\n\tr := chi.NewRouter()\n\tr.Get(\"/x\", list)\n\treturn r\n}\n", "GET /x", nil, []string{unknown}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := factsOf(t, map[string]string{"go.mod": "module ex.com/m\n", "a.go": head + c.text})
+			inv := take(t, f)
+			byName(t, inv, c.entry)
+			p := packOf(t, f, c.entry, 8000)
+			for _, want := range c.before {
+				if !slices.ContainsFunc(p.Parts, func(part Part) bool { return part.Name == want }) {
+					t.Errorf("%s is not in %v", want, partNames(p))
+				}
+			}
+			var unsure []string
+			for _, u := range p.Unsure {
+				if u == unknown {
+					unsure = append(unsure, u)
+				}
+			}
+			if !slices.Equal(unsure, c.unsure) {
+				t.Errorf("unsure %v", p.Unsure)
+			}
+			for _, e := range inv.Entries { // the other handler is registered nowhere
+				if e.Name != c.entry && e.Name != "list" && e.Name != "items" {
+					t.Errorf("%v", entryLines(inv))
+				}
+			}
+		})
+	}
+}
+
+func TestPack_WhatStandsBeforeAScriptsRouter(t *testing.T) {
+	const unknown = "what stands before the router is not known"
+	for name, c := range map[string]struct {
+		files  map[string]string
+		entry  string
+		before string
+		unsure bool
+	}{
+		"a check for a part of the paths": {map[string]string{"a.js": "const app = express()\napp.use('/admin', requireAdmin)\napp.get('/admin/x', h)\napp.get('/y', h)\nfunction h(req, res) {}\nfunction requireAdmin(req, res, next) {}\n"}, "GET /admin/x", "requireAdmin", false},
+		"not for the others":              {map[string]string{"a.js": "const app = express()\napp.use('/admin', requireAdmin)\napp.get('/admin/x', h)\napp.get('/y', h)\nfunction h(req, res) {}\nfunction requireAdmin(req, res, next) {}\n"}, "GET /y", "", false},
+		"an app of another file":          {map[string]string{"app.js": "export const app = express()\napp.use(signedIn)\nfunction signedIn(req, res, next) {}\n", "b.js": "import { app } from './app'\napp.get('/x', (req, res) => {})\n"}, "GET /x", "signedIn", false},
+		"required where it is mounted":    {map[string]string{"a.js": "const app = express()\napp.use(signedIn)\napp.use('/r', require('./r'))\nfunction signedIn(req, res, next) {}\n", "r.js": "const router = express.Router()\nrouter.get('/x', (req, res) => {})\nmodule.exports = router\n"}, "GET /r/x", "signedIn", false},
+		"given to a function":             {map[string]string{"a.js": "export function routes(app) {\n  app.get('/x', (req, res) => {})\n}\n"}, "GET /x", "", true},
+		"mounted nowhere":                 {map[string]string{"a.js": "const router = express.Router()\nrouter.get('/x', (req, res) => {})\nmodule.exports = router\n"}, "GET /x", "", true},
+		"a prefix of its own":             {map[string]string{"a.js": "const router = new Router({ prefix: '/users' })\nrouter.get('/x', (ctx) => {})\n"}, "GET /users/x", "", true},
+		"hono":                            {map[string]string{"a.ts": "const app = new Hono().basePath('/api')\nconst sub = new Hono()\nsub.get('/x', (c) => {})\napp.route('/sub', sub)\n"}, "GET /api/sub/x", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := packOf(t, factsOf(t, c.files), c.entry, 8000)
+			has := slices.ContainsFunc(p.Parts, func(part Part) bool { return part.Name == "requireAdmin" || part.Name == "signedIn" })
+			if has != (c.before != "") || slices.Contains(p.Unsure, unknown) != c.unsure {
+				t.Errorf("parts %v, unsure %v", partNames(p), p.Unsure)
+			}
+		})
+	}
+}
+
+// Echo has the handler first and what stands before it behind it.
+func TestTake_HandlerBeforeItsChecks(t *testing.T) {
+	inv := take(t, factsOf(t, map[string]string{"go.mod": "module ex.com/m\n", "a.go": `package m
+
+import "github.com/labstack/echo/v4"
+
+func routes() {
+	e := echo.New()
+	e.GET("/admin", adminPage, requireAdmin)
+	e.Group("/v").Add("POST", "/x", adminPage)
+}
+
+func adminPage(c echo.Context) error { return nil }
+
+func requireAdmin(next echo.HandlerFunc) echo.HandlerFunc { return next }
+`, "b.go": `package m
+
+import "github.com/gofiber/fiber/v3"
+
+func other() {
+	app := fiber.New()
+	app.Get("/f", one, two)
+}
+
+func one(c fiber.Ctx) error { return nil }
+
+func two(c fiber.Ctx) error { return nil }
+`}))
+	wantLines(t, entryLines(inv), []string{
+		"http GET /admin | a.go:7 | ex.com/m.adminPage",
+		"http POST /v/x | a.go:8 | ex.com/m.adminPage",
+		"http GET /f | b.go:7 | ex.com/m.two",
+	})
+	if o := inv.how[byName(t, inv, "GET /admin").ID]; len(o.through) != 2 || o.through[1].name != "requireAdmin" || len(o.missing) > 0 {
+		t.Errorf("%+v", o)
+	}
+	if o := inv.how[byName(t, inv, "GET /f").ID]; len(o.missing) != 1 { // its order changed with its versions
+		t.Errorf("%+v", o)
+	}
+}
+
+func TestTake_RequiredNamesAreFollowed(t *testing.T) {
+	inv := take(t, factsOf(t, map[string]string{
+		"controllers/users.js": "function list(req, res) {}\nfunction one(req, res) {}\nmodule.exports = { list, one }\n",
+		"routes/users.js":      "const express = require('express')\nconst { list, one: show, gone } = require('../controllers/users')\nconst router = express.Router()\nrouter.get('/', list)\nrouter.get('/:id', show)\nrouter.get('/gone', gone)\nrouter.get('/never', never)\n",
+	}))
+	wantLines(t, entryLines(inv), []string{
+		"http GET / | routes/users.js:4 | controllers/users.js::list",
+		"http GET /:id | routes/users.js:5 | controllers/users.js::one",
+		"http GET /gone | routes/users.js:6 | ",
+		"http GET /never | routes/users.js:7 | ",
+	})
+}
