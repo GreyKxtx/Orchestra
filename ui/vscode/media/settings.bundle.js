@@ -995,6 +995,11 @@
       "mu.short.without_docs": "without a description: {n}",
       "mu.clean": "nothing wrong found",
       "mu.weakest": "weakest: {a} and {b}",
+      "mu.weakest_one": "weakest: {a}",
+      "mu.of_them": ", {hints} among them",
+      "mu.found_n": "Found: {n}",
+      "mu.no_core": "no connection to the core",
+      "mu.lines_at": "lines {from}–{to}",
       "mu.ask.works": "Does it work",
       "mu.ask.change": "Is it easy to change",
       "mu.ask.order": "Is there order around it",
@@ -2527,8 +2532,13 @@
       "mu.partial": "проверено частично",
       "mu.short.without_tests": "без тестов: {n}",
       "mu.short.without_docs": "без описания: {n}",
-      "mu.clean": "замечаний нет",
+      "mu.clean": "проблем нет",
       "mu.weakest": "слабее всего {a} и {b}",
+      "mu.weakest_one": "слабее всего {a}",
+      "mu.of_them": ", из них {hints}",
+      "mu.found_n": "Нашлось: {n}",
+      "mu.no_core": "нет связи с ядром",
+      "mu.lines_at": "строки {from}–{to}",
       "mu.ask.works": "Работает ли",
       "mu.ask.change": "Легко ли менять",
       "mu.ask.order": "Порядок вокруг",
@@ -2554,7 +2564,7 @@
       "mu.why.without_tests": "Пакетов без тестов: {n} из {of}.",
       "mu.why.without_docs": "Пакетов без описания: {n} из {of}. Чтобы понять, зачем они, приходится читать код.",
       "mu.why.unnamed": "Проверка пока не называет их, поэтому на карте они не отмечены.",
-      "mu.why.nothing": "В том, что проверено, замечаний нет.",
+      "mu.why.nothing": "В том, что проверено, проблем нет.",
       "mu.raise.arch": "Оценка вырастет, если разорвать круги и вернуть связи к порядку слоёв.",
       "mu.raise.clean": "Оценка вырастет, если упростить эти функции или разбить их на части.",
       "mu.raise.tests": "Оценка вырастет, если написать тесты для этих пакетов.",
@@ -3150,9 +3160,8 @@
       s = fallback && Object.prototype.hasOwnProperty.call(fallback, key) ? fallback[key] : key;
     }
     if (vars) {
-      for (const name of Object.keys(vars)) {
-        s = s.split("{" + name + "}").join(String(vars[name]));
-      }
+      // In one pass: a value that looks like a variable stays what it is.
+      s = s.replace(/\{(\w+)\}/g, (all, name) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : all));
     }
     return s;
   }

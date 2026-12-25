@@ -116,6 +116,7 @@
       go: goToPlace,
       drawMap,
       redraw: () => {
+        if (!mapState().data) return;
         markMap();
         mapUnder.draw();
       },
@@ -257,6 +258,7 @@
       return c && c.isOpen() ? c : null;
     };
     if (!conn()) return drawMap();
+    void mapCheck.last();
     st.running = true;
     // A refresh that is over at once is not worth a word.
     const long = setTimeout(() => {

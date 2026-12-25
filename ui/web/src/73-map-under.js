@@ -162,8 +162,10 @@
         const seq = ++u.findSeq;
         let symbols = [];
         let error = "";
+        const conn = o.conn(projectId);
+        if (!conn) error = i18n("mu.no_core");
         try {
-          symbols = (await o.conn(projectId)?.send("index.search", { query: typed, limit: 50 }))?.symbols || [];
+          symbols = (await conn?.send("index.search", { query: typed, limit: 50 }))?.symbols || [];
         } catch (err) {
           error = reasonOf(err);
         }
@@ -211,6 +213,12 @@
     // ---- the keyboard: rows with the arrows, tabs too --------------------------------------------
 
     tabs.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown") {
+        const first = panels[shownTab()].querySelector("[data-row]");
+        if (!first) return;
+        ev.preventDefault();
+        return first.focus();
+      }
       const i = TABS.indexOf(shownTab());
       const to = { ArrowRight: i + 1, ArrowLeft: i + TABS.length - 1, Home: 0, End: TABS.length - 1 }[ev.key];
       if (to === undefined || ev.ctrlKey || ev.altKey || ev.metaKey) return;
@@ -260,7 +268,27 @@
     /** The place and the project whose lists are on the screen. */
     let drawn = null;
 
+    /**
+     * A step inside redraws the very row that was pressed. Whoever stood in here
+     * goes on standing in here: on the first row of another list, on the next
+     * one of the same, on the tab while there are none.
+     */
     function draw() {
+      const at = document.activeElement;
+      const held = drawn && at && root.contains(at) ? at : null;
+      const rowsOf = () => Array.from(drawn?.panel.querySelectorAll("[data-row]") || []);
+      const was = drawn?.key;
+      const near = held?.closest(".mu-problem")?.querySelector("[data-row]") || held;
+      const i = Math.max(0, rowsOf().indexOf(near));
+      show();
+      const now = document.activeElement;
+      if (!held || (now && root.contains(now) && !now.closest("[hidden]"))) return;
+      const rows = rowsOf();
+      const to = rows[Math.min(drawn.key === was ? i : 0, rows.length - 1)] || tabs.querySelector('[aria-selected="true"]');
+      to?.focus({ preventScroll: true });
+    }
+
+    function show() {
       const st = o.state();
       if (!st.data) return;
       const u = of(st);
@@ -305,7 +333,9 @@
 
     const icon = (name) => ({ tag: "span", cls: "mu-i", key: "i", icon: name });
     const note = (key, text) => ({ tag: "p", cls: "mu-note", key, text });
-    const title = (key, text, more) => ({ tag: "h3", cls: "mu-title", key, attrs: { role: more === undefined ? null : "status" }, kids: [{ tag: "span", text }, more !== undefined && { tag: "small", text: String(more) }] });
+    const title = (key, text, more) => ({ tag: "h3", cls: "mu-title", key, kids: [{ tag: "span", text }, more !== undefined && { tag: "small", text: String(more) }] });
+    /** What a search has come to, for one who does not see the list. */
+    const told = (text, seen) => ({ tag: "p", cls: seen ? "mu-note" : "mu-told", key: "told", attrs: { role: "status" }, text });
     const openIn = (path, line) => ({ tag: "button", cls: "mu-btn", key: "open", text: i18n("mu.open_file"), on: () => workspaceFiles.preview(path, line) });
 
     // ---- folders ----------------------------------------------------------------------------------------
@@ -381,7 +411,7 @@
       const name = s.name || i18n("map.unnamed");
       const row = {
         tag: "button", cls: "mu-row mu-sym", key: "s " + s.fqn, on: () => toggle(s.fqn),
-        attrs: { "aria-expanded": String(open), "data-row": true, title: (s.fqn || name) + " · " + i18n("graph.row.out_in", { out: s.calls_out || 0, in: s.calls_in || 0 }) },
+        attrs: { "aria-expanded": String(open), "data-row": true, title: (s.fqn || name) + " · " + (s.line_start ? i18n("mu.lines_at", { from: s.line_start, to: s.line_end }) + " · " : "") + i18n("graph.row.out_in", { out: s.calls_out || 0, in: s.calls_in || 0 }) },
         kids: [
           { tag: "span", cls: "mu-chev", icon: "chevron-right" },
           { tag: "code", cls: "mu-cut", text: name },
@@ -482,10 +512,9 @@
         out.push(title("symbols", i18n("mu.found_symbols"), symbols.length < 50 ? symbols.length : i18n("mu.first_n", { n: symbols.length })));
         for (const s of symbols) out.push(hit("s " + s.path + " " + s.fqn, "symbols", s.name, s.path + (s.line ? ":" + s.line : ""), () => choose(s.path, { fqn: s.fqn, line: s.line }), true));
       }
-      if (error) out.push(note("error", i18n("mu.find_failed", { detail: error })));
-      else if (busy && !symbols.length) out.push(note("busy", i18n("mu.finding")));
-      else if (!out.length) out.push(note("none", i18n("mu.found_none")));
-      return out;
+      if (error) return [...out, told(i18n("mu.find_failed", { detail: error }), true)];
+      if (busy && !symbols.length) return [...out, told(i18n("mu.finding"), true)];
+      return [...out, out.length ? told(i18n("mu.found_n", { n: places.length + symbols.length }), false) : told(i18n("mu.found_none"), true)];
     }
 
     return {
@@ -494,13 +523,11 @@
       enter(path, to) {
         const st = o.state();
         const u = of(st);
-        const same = st.outline?.key === path;
-        if (to) {
-          u.tab = "inside";
-          u.want = to;
-        }
-        if (!same || to) Object.assign(u, { open: "", line: 0 });
-        if (!o.isFile(st) || (same && !to)) return;
+        if (st.outline?.key === path && !to) return;
+        // What was wanted in the place before is not wanted here.
+        Object.assign(u, { open: "", line: 0, want: to || null, show: false });
+        if (to) u.tab = "inside";
+        if (!o.isFile(st)) return;
         void outline();
       },
       /** A symbol of the open file, pressed on the map. @param {string} fqn */
