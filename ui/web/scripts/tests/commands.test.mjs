@@ -79,43 +79,6 @@ test("a workspace command is invoked with the names the core reads", async () =>
   assert.equal(req.params.arguments, "HEAD~1");
 });
 
-test("/search asks the core to search saved chats", async () => {
-  const b = await handshake(loadBundle());
-  b.sent.length = 0;
-  dispatch(b, { type: "slashCommand", cmd: "/search", arg: "circuit breaker" });
-  await tick();
-  const req = b.sent.find((m) => m.method === "session.search");
-  assert.ok(req, "session.search must be called; sent: " + b.sent.map((m) => m.method).join(", "));
-  assert.equal(req.params.query, "circuit breaker");
-  assert.equal(req.params.insensitive, true, "typing lowercase must still find a capitalised line");
-});
-
-test("a search that finds the same chat twice offers it once", async () => {
-  const b = await handshake(loadBundle());
-  b.sent.length = 0;
-  dispatch(b, { type: "slashCommand", cmd: "/search", arg: "breaker" });
-  await tick();
-  const req = b.sent.find((m) => m.method === "session.search");
-  assert.ok(req);
-  b.deliver({
-    jsonrpc: "2.0",
-    id: req.id,
-    result: {
-      hits: [
-        { session_id: "s-9", title: "Guards", index: 2, role: "user", snippet: "the breaker trips" },
-        { session_id: "s-9", title: "Guards", index: 7, role: "assistant", snippet: "breaker again" },
-        { session_id: "s-8", title: "Other", index: 1, role: "user", snippet: "breaker elsewhere" },
-      ],
-    },
-  });
-  await tick();
-  // The sidebar lists chats to open, so six matches in one chat are one row.
-  assert.ok(
-    b.inbound.find((m) => m.type === "projectList"),
-    "the sidebar must be repainted with the results"
-  );
-});
-
 test("/workflows lists what the workspace has instead of staying CLI-only", async () => {
   const b = await handshake(loadBundle());
   b.sent.length = 0;

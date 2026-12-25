@@ -351,6 +351,7 @@
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
+    if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
@@ -1142,6 +1143,8 @@
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
+      // One that was stopped, or goes on with the next message, tells nobody.
+      if (st.stopRequested !== true && !(queuedNext && st.sessionId === sessionId)) notices.ended(projectId, sessionId, failed);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
         // renderer runs a live estimate per step and replaces it with this
@@ -1187,6 +1190,7 @@
       noteResumable(st, started);
       st.ready = true;
       if (projectId === currentProjectId) {
+        if (!sessionId) browserSettings.startChat();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }

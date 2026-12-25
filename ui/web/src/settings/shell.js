@@ -7,6 +7,8 @@
     state: null,
     /** @type {any} */
     catalog: null,
+    /** What the page around says of the built-in browser (pages-browser.js). @type {any} */
+    browser: null,
     /** What the parent knows: the project, the turn, the trust, what this core lacks. @type {any} */
     host: { project: true, missing: [], trust: null, turnRunning: false },
     workspace: { name: "", path: "" },
@@ -37,7 +39,7 @@
   /**
    * Send what the core has to do, and say in `status` how it went.
    * @param {Record<string, unknown>} message
-   * @param {{status?: any, button?: any, done?: () => void, failed?: () => void, quiet?: boolean, refused?: string}=} o
+   * @param {{status?: any, button?: any, done?: () => void, failed?: (error: string) => void, quiet?: boolean, refused?: string}=} o
    *   refused: the words for a failure, when "not saved" is not what happened.
    */
   function stSend(message, o = {}) {
@@ -61,7 +63,7 @@
     } else {
       if (o.status) stSay(o.status, i18n(o.refused || "st.not_saved", { detail: msg.error || "" }), "error");
       else stToast(String(msg.error || ""), "error");
-      if (o.failed) o.failed();
+      if (o.failed) o.failed(msg.error || "");
     }
   }
 
@@ -428,6 +430,11 @@
         return;
       case "host":
         st.host = { ...st.host, ...msg.host };
+        stRender();
+        return;
+      case "browserState":
+        st.browser = msg.browser;
+        for (const f of st.fields.values()) if (f.settled && f.key.startsWith("browser:")) f.sent = f.settled = undefined;
         stRender();
         return;
       case "settled":

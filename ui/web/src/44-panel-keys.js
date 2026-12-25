@@ -1,4 +1,6 @@
-  // ---- the keys of the window's frame ---------------------------------------------
+  // ---- Escape, one step at a time ---------------------------------------------------
+  //
+  // The shortcuts, those of the window's frame included, are in 83-keys.js.
 
   /**
    * What is open for a moment. An entry has to say that the thing is open and not
@@ -12,30 +14,13 @@
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
   /**
-   * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,
-   *   holdsEscape: () => boolean, stepBack: () => boolean}} o
+   * @param {{ready: () => boolean, holdsEscape: () => boolean, stepBack: () => boolean}} o
    *   holdsEscape: the view in front has a use for the key; stepBack: one step
    *   back towards the chat, and whether there was one
-   * @returns {(e: any) => (() => void) | null} what a key does to the frame
    */
   function createPanelKeys(o) {
     // What was left open in a part that is covered since is seen by nobody.
     const shows = (what) => [...document.querySelectorAll(what)].some((n) => !n.closest("[inert]"));
-
-    /**
-     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
-     * terminal too: folding a side is wanted most while a program runs there.
-     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
-     * (tmux's prefix, a second Enter).
-     * @param {any} e
-     */
-    function hotkey(e) {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
-      if (e.code === "KeyB") return () => showRail(!railShown());
-      if (e.code === "KeyJ") return o.toggle;
-      if (e.code === "Backquote" && e.ctrlKey) return o.terminal;
-      return null;
-    }
 
     /**
      * Whether an Escape is for something further in than the frame: what is
@@ -52,14 +37,6 @@
     document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && inner(e.target)), true);
     document.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.isComposing || !o.ready()) return;
-      const run = hotkey(e);
-      if (run) {
-        if (shows(UI.MODAL)) return;
-        e.preventDefault();
-        if (!e.repeat) run();
-      } else if (e.key === "Escape" && !taken && o.stepBack()) {
-        e.preventDefault();
-      }
+      if (e.key === "Escape" && !taken && o.stepBack()) e.preventDefault();
     });
-    return hotkey;
   }

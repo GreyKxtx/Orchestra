@@ -45,6 +45,8 @@ fn main() {
             "browser_external",
             "browser_installed",
             "browser_devtools",
+            "browser_configure",
+            "browser_clear",
         ]),
     ))
     .expect("failed to run tauri-build");
