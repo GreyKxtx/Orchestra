@@ -9,6 +9,8 @@ import (
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/orchestra/orchestra/internal/config"
 )
 
 // Closing the servers is a part of closing the core: one that does not answer
@@ -83,3 +85,54 @@ func (c *closesWithOthers) Close() error {
 	}
 	return nil
 }
+
+// A server that is being started again while the servers are closed is closed
+// too, and none is started after that.
+func TestManager_LeavesNoServerThatWasStartingAgain(t *testing.T) {
+	srv := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "far", Version: "1"}, nil)
+	h := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return srv }, nil)
+	asked, answer, left := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
+	var requests atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			close(asked)
+			<-answer
+		}
+		h.ServeHTTP(w, r)
+		if r.Method == http.MethodDelete {
+			left <- struct{}{}
+		}
+	}))
+	t.Cleanup(ts.Close)
+	t.Cleanup(ts.CloseClientConnections) // Close waits for one that is left open
+	m := &Manager{
+		clients: []ServerClient{deadServer{}},
+		entries: []*serverSlot{{cfg: config.MCPServerConfig{Name: "far", URL: ts.URL}}},
+	}
+	restarted := make(chan error, 1)
+	go func() {
+		_, err := m.maybeRestart(context.Background(), "far")
+		restarted <- err
+	}()
+	<-asked
+	m.Close()
+	close(answer)
+	if err := <-restarted; err == nil {
+		t.Error("it was started again after the close")
+	}
+	select {
+	case <-left:
+	case <-time.After(3 * time.Second):
+		t.Error("the server that was starting is left open")
+	}
+	before := requests.Load()
+	if _, err := m.maybeRestart(context.Background(), "far"); err == nil || requests.Load() != before {
+		t.Errorf("a closed manager started a server: %v", err)
+	}
+}
+
+type deadServer struct{ ServerClient }
+
+func (deadServer) ServerName() string     { return "far" }
+func (deadServer) AllToolNames() []string { return nil }
+func (deadServer) Close() error           { return nil }
