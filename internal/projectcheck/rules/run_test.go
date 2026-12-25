@@ -51,7 +51,7 @@ func registryOf(checks ...Check) registry {
 
 func resultsOf(t *testing.T, r registry, p *Project) map[string]Result {
 	t.Helper()
-	list, err := r.run(context.Background(), p, time.Minute)
+	list, err := r.run(context.Background(), p, usual)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestRun_FillsInTheCatalogue(t *testing.T) {
 	p, _ := projectOf(map[string]string{"a.go": "package a\n"})
 	r := registryOf(Check{Sub: "tests.empty", Rev: 3, File: everyFile})
 	r.register(Check{Sub: "tests.disabled", Rev: 1, File: everyFile}) // off
-	list, err := r.run(context.Background(), p, time.Minute)
+	list, err := r.run(context.Background(), p, usual)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestRun_ACheckThatTakesTooLongIsFailed(t *testing.T) {
 		}},
 		Check{Sub: "tests.empty", File: func(*File) []Hit { calls++; time.Sleep(20 * time.Millisecond); return nil }},
 	)
-	list, err := r.run(context.Background(), p, time.Millisecond)
+	list, err := r.run(context.Background(), p, limits{check: time.Millisecond, file: time.Millisecond, parse: time.Second, parseAll: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestRun_CancelledIsAnErrorAndNoReport(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		c := check(cancel)
 		c.Rev = 1
-		if list, err := registryOf(c).run(ctx, p, time.Minute); !errors.Is(err, context.Canceled) || list != nil {
+		if list, err := registryOf(c).run(ctx, p, usual); !errors.Is(err, context.Canceled) || list != nil {
 			t.Errorf("%s: %d results, error %v", name, len(list), err)
 		}
 		cancel()
@@ -335,7 +335,7 @@ func TestRun_SameProjectSameOrder(t *testing.T) {
 	var first []Result
 	for range 5 {
 		p, _ := projectOf(files) // a map: the files come in another order each time
-		got, err := r.run(context.Background(), p, time.Minute)
+		got, err := r.run(context.Background(), p, usual)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -466,7 +466,7 @@ func TestFileFindings_AreThoseOfTheRun(t *testing.T) {
 	)
 	p, _ := projectOf(files)
 	whole := resultsOf(t, r, p)["tests.empty"].Outcome.Findings
-	one, ran := r.fileFindings("a.go", "go", []byte(files["a.go"]))
+	one, ran := r.fileFindings(context.Background(), "a.go", "go", []byte(files["a.go"]), usual)
 	if len(one) != 2 || !reflect.DeepEqual(one, whole) {
 		t.Errorf("of the file %+v, of the run %+v", one, whole)
 	}
@@ -474,17 +474,17 @@ func TestFileFindings_AreThoseOfTheRun(t *testing.T) {
 		t.Errorf("ran: %v", ran)
 	}
 	// A file half written says nothing of what it had.
-	if one, ran = r.fileFindings("a.go", "go", []byte("package a\nfunc f( {")); len(one)+len(ran) != 0 {
+	if one, ran = r.fileFindings(context.Background(), "a.go", "go", []byte("package a\nfunc f( {"), usual); len(one)+len(ran) != 0 {
 		t.Errorf("a broken file: %+v, %v", one, ran)
 	}
 	r = registryOf(Check{Sub: "tests.disabled", Langs: Scripts, File: func(f *File) []Hit { _, _ = f.Tree(); return nil }})
-	if _, ran = r.fileFindings("a.ts", "typescript", []byte("it('a', () => {})\n")); len(ran) != 1 {
+	if _, ran = r.fileFindings(context.Background(), "a.ts", "typescript", []byte("it('a', () => {})\n"), usual); len(ran) != 1 {
 		t.Errorf("a whole script: ran %v", ran)
 	}
-	if _, ran = r.fileFindings("a.ts", "typescript", []byte("it('a', () => {\n")); len(ran) != 0 {
+	if _, ran = r.fileFindings(context.Background(), "a.ts", "typescript", []byte("it('a', () => {\n"), usual); len(ran) != 0 {
 		t.Errorf("a broken script: ran %v", ran)
 	}
-	if one, ran = r.fileFindings("a.pb.go", "go", []byte(files["a.go"])); len(one)+len(ran) != 0 {
+	if one, ran = r.fileFindings(context.Background(), "a.pb.go", "go", []byte(files["a.go"]), usual); len(one)+len(ran) != 0 {
 		t.Errorf("a generated file: %+v, %v", one, ran)
 	}
 }

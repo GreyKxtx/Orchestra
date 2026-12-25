@@ -28,8 +28,14 @@ type File struct {
 	Lines           int
 	Test, Generated bool
 
-	goFile  *goFile
-	parser  *sitter.Parser
+	goFile *goFile
+	// The time the check looking at it now has: see Checkpoint. None of it for
+	// a file made by hand.
+	ctx   context.Context
+	until time.Time
+	// parseMost is the longest the file may take to parse, 0 for no limit.
+	parseMost time.Duration
+
 	tree    *sitter.Tree
 	treeErr error
 	parsing time.Duration // spent on it so far, by whichever check asked first
@@ -57,11 +63,12 @@ var errNotParsed = errors.New("the file cannot be parsed")
 // Go is the syntax tree of a Go file, with its comments and without resolved
 // names. A file with a syntax error has none: half of one would pass for a
 // file with nothing to find. Return no hits then; the run says it was not
-// looked at.
+// looked at. Go through it with Inspect.
 func (f *File) Go() (*token.FileSet, *ast.File, error) {
 	if f.Language != "go" {
 		return nil, nil, fmt.Errorf("%s is not a Go file", f.Path)
 	}
+	f.Checkpoint()
 	if f.goFile == nil {
 		defer f.timed(time.Now())
 		g := &goFile{set: token.NewFileSet()}
@@ -77,20 +84,18 @@ func (f *File) Go() (*token.FileSet, *ast.File, error) {
 
 // Tree is the root of the file's tree-sitter tree, for the languages the
 // graph has a grammar of. Where the source is broken the tree has nodes of
-// type ERROR. The nodes die with the file: using one later is a crash no
-// recover catches.
+// type ERROR; what is found or not found in such a file is not taken for a
+// change. Go through it with Walk. The nodes die with the file: using one
+// later is a crash no recover catches.
 func (f *File) Tree() (*sitter.Node, error) {
+	f.Checkpoint()
 	if f.tree == nil && f.treeErr == nil {
 		lang := ckg.SitterLanguageFor(strings.ToLower(path.Ext(f.Path)))
 		if lang == nil {
 			return nil, fmt.Errorf("there is no grammar for %s", f.Path)
 		}
-		defer f.timed(time.Now())
-		f.parser = sitter.NewParser()
-		f.parser.SetLanguage(lang)
-		if f.tree, f.treeErr = f.parser.ParseCtx(context.Background(), nil, f.Src); f.treeErr != nil || f.tree == nil {
-			f.tree, f.treeErr = nil, errNotParsed
-		}
+		f.parseTree(lang)
+		f.Checkpoint()
 	}
 	if f.treeErr != nil {
 		f.broken = true
@@ -101,22 +106,49 @@ func (f *File) Tree() (*sitter.Node, error) {
 	return root, nil
 }
 
-func (f *File) timed(start time.Time) { f.parsing += time.Since(start) }
+func (f *File) parseTree(lang *sitter.Language) {
+	defer f.timed(time.Now())
+	ctx := f.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if f.parseMost > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, f.parseMost)
+		defer cancel()
+	}
+	if f.tree, f.treeErr = parse(ctx, lang, f.Src); f.treeErr != nil || f.tree == nil {
+		f.tree, f.treeErr = nil, errNotParsed
+	}
+}
+
+// timed counts the time of parsing apart: it is every check's, and not taken
+// from the one that asked first.
+func (f *File) timed(start time.Time) {
+	d := time.Since(start)
+	f.parsing += d
+	if !f.until.IsZero() {
+		f.until = f.until.Add(d)
+	}
+}
 
 // close frees what the garbage collector does not see the size of.
 func (f *File) close() {
 	if f.tree != nil {
 		f.tree.Close()
 	}
-	if f.parser != nil {
-		f.parser.Close()
-	}
-	f.parser, f.tree, f.treeErr = nil, nil, errors.New("the file is closed")
+	f.tree, f.treeErr = nil, errors.New("the file is closed")
 }
 
 // isBinary reports what no editor shows as text.
 func isBinary(src []byte) bool {
 	return bytes.IndexByte(src[:min(len(src), 8000)], 0) >= 0
+}
+
+// isWideText reports text in UTF-16, by its mark: every other byte of it is 0,
+// but it is no picture.
+func isWideText(src []byte) bool {
+	return bytes.HasPrefix(src, []byte("\xff\xfe")) || bytes.HasPrefix(src, []byte("\xfe\xff"))
 }
 
 // IsTestFile reports a file that is there for the tests alone.

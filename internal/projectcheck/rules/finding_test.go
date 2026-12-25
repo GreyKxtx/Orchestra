@@ -38,6 +38,33 @@ func TestFindingOf_StaysWhenLinesMove(t *testing.T) {
 	}
 }
 
+// The ids package arch gives these today, literally: under them people's
+// decisions are kept.
+func TestFindingOf_TheKindsThatWereKeepTheirIDs(t *testing.T) {
+	for _, c := range []struct {
+		sub string
+		n   int
+		hit Hit
+		id  string
+	}{
+		{"clean.heavy", 1, Hit{Kind: arch.KindHeavy, Subject: "f"}, "heavy_func:fdde6bd1a076"},
+		{"clean.heavy", 1, Hit{Kind: arch.KindHeavy, Subject: "f", Symbol: "f"}, "heavy_func:fdde6bd1a076"},
+		{"clean.heavy", 2, Hit{Kind: arch.KindHeavy, Subject: "f"}, "heavy_func:f62b767c6881"},
+		{"arch.hubs", 1, Hit{Kind: arch.KindHub, Subject: "core"}, "hub:7ed103b22046"},
+		{"arch.layers", 1, Hit{Kind: arch.KindLayer, Subject: "low → high"}, "layer_break:aae53095c0ce"},
+		{"arch.cycles", 1, Hit{Kind: arch.KindCycle, Subject: "a → b → c"}, "cycle:7480420917b6"},
+	} {
+		if got := FindingOf(c.sub, "a/a.go", c.n, c.hit).ID; got != c.id {
+			t.Errorf("%s, %q: %s, want %s", c.sub, c.hit.Subject, got, c.id)
+		}
+	}
+	// The symbol is no part of the first id, so it must not hide the second.
+	two := FindingsOf("clean.heavy", "a/a.go", []Hit{{Kind: arch.KindHeavy, Subject: "f", Symbol: "x"}, {Kind: arch.KindHeavy, Subject: "f", Symbol: "y"}})
+	if two[1].ID != "heavy_func:f62b767c6881" {
+		t.Errorf("the second of a name: %s", two[1].ID)
+	}
+}
+
 func TestFindingOf_SaysHowSureItIs(t *testing.T) {
 	yes, no := true, false
 	for _, c := range []struct {
@@ -50,7 +77,7 @@ func TestFindingOf_SaysHowSureItIs(t *testing.T) {
 		{"a fact by the hit", "security.secrets", Hit{Fact: &yes, Grave: true}, "security", "fact", "problem"},
 		{"a suspicion by the hit", "build.missing", Hit{Fact: &no}, "build", "suspicion", "hint"},
 		{"for a person to look at", "contracts.missing", Hit{ByHand: true}, "contracts", "fact", "hint"},
-		{"under the name it had", "clean.heavy", Hit{}, "logic", "fact", "problem"},
+		{"under the name and the level it had", "clean.heavy", Hit{Kind: arch.KindHeavy}, "logic", "fact", "hint"},
 	} {
 		f := FindingOf(c.sub, "a.go", 1, c.hit)
 		if f.Sub != c.sub || f.Criterion != c.criterion || f.Certainty != c.certainty || f.Level != c.level || f.Grave != c.hit.Grave || f.ByHand != c.hit.ByHand {

@@ -15,9 +15,14 @@ const maxNote = 200
 // FindingOf makes a hit a finding of a line of the catalogue. n says which
 // one of its like in the file it is, from 1: FindingsOf counts them. Its id
 // holds no line number and no note, so it stays when the code moves.
+//
+// The kinds of package arch keep the ids and the level they have there, or
+// what people accepted would come back: Subject is the name of a heavy
+// function, and of the others the units, " → " between them (the two of a
+// layer break, all the members of a cycle in order).
 func FindingOf(sub, path string, n int, h Hit) arch.Finding {
 	s := subs[sub]
-	about := []string{path, h.Symbol, h.Subject}
+	about := aboutOf(path, h)
 	if n > 1 {
 		about = append(about, strconv.Itoa(n))
 	}
@@ -32,11 +37,22 @@ func FindingOf(sub, path string, n int, h Hit) arch.Finding {
 	}
 	if fact {
 		f.Certainty = arch.CertaintyFact
-		if !h.ByHand {
+		if !h.ByHand && h.Kind != arch.KindHeavy {
 			f.Level = arch.LevelProblem
 		}
 	}
 	return f
+}
+
+// aboutOf is what makes a hit the one it is.
+func aboutOf(path string, h Hit) []string {
+	switch h.Kind {
+	case arch.KindHeavy:
+		return []string{path, h.Subject}
+	case arch.KindCycle, arch.KindLayer, arch.KindHub:
+		return strings.Split(h.Subject, " → ")
+	}
+	return []string{path, h.Symbol, h.Subject}
 }
 
 // FindingsOf makes the hits of one file findings, in the order of its lines,
@@ -45,9 +61,9 @@ func FindingsOf(sub, path string, hits []Hit) []arch.Finding {
 	hits = slices.Clone(hits)
 	slices.SortStableFunc(hits, func(a, b Hit) int { return cmp.Compare(a.Line, b.Line) })
 	out := make([]arch.Finding, 0, len(hits))
-	alike := map[[3]string]int{}
+	alike := map[string]int{}
 	for _, h := range hits {
-		k := [3]string{h.Kind, h.Symbol, h.Subject}
+		k := h.Kind + "\x00" + strings.Join(aboutOf(path, h), "\x00")
 		alike[k]++
 		out = append(out, FindingOf(sub, path, alike[k], h))
 	}

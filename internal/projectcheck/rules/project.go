@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -37,17 +38,33 @@ func (f FileInfo) own() bool {
 	return f.Language != "" && f.Language != "html" && f.Language != "css" && !f.Test && !f.Generated
 }
 
+// language is what the file is written in by its name, for code the graph did
+// not take in: it leaves out what is too large.
+func (f FileInfo) language() string {
+	if f.Language != "" {
+		return f.Language
+	}
+	if l := ckg.LanguageFromExt(path.Ext(f.Path)); l != "unknown" {
+		return l
+	}
+	return ""
+}
+
 // covers says why a check of these languages cannot look at the project, or
 // else which part of it such a check does not see. Both are "" for a check of
-// any file.
-func (p *Project) covers(langs []string) (unsupported, partial string) {
+// any file. hidden: there is code in them, but none of it can be looked at.
+func (p *Project) covers(langs []string) (unsupported, partial string, hidden bool) {
 	if len(langs) == 0 {
-		return "", ""
+		return "", "", false
 	}
 	own, beside := map[string]int{}, false
 	total, seen := 0, 0
 	for _, f := range p.Files {
 		known := slices.Contains(langs, f.Language)
+		if !f.Test && !f.Generated && slices.Contains(langs, f.language()) && (f.Unreadable || f.Language == "") {
+			hidden = true
+			continue
+		}
 		if !f.own() {
 			beside = beside || known
 			continue
@@ -60,11 +77,13 @@ func (p *Project) covers(langs []string) (unsupported, partial string) {
 	}
 	// A fixture in a language is no part of the project, unless the project
 	// is nothing but such files.
-	if seen == 0 && (total > 0 || !beside) {
-		return "the project has no code in " + strings.Join(langs, ", "), ""
+	if seen > 0 || total == 0 && beside {
+		hidden = false
+	} else if !hidden {
+		return "the project has no code in " + strings.Join(langs, ", "), "", false
 	}
 	if 10*(total-seen) <= total {
-		return "", ""
+		return "", "", hidden
 	}
 	var others []string
 	for l := range own {
@@ -73,5 +92,5 @@ func (p *Project) covers(langs []string) (unsupported, partial string) {
 		}
 	}
 	slices.Sort(others)
-	return "", "not looked at: " + strings.Join(others, ", ")
+	return "", "not looked at: " + strings.Join(others, ", "), hidden
 }
