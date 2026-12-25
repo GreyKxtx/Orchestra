@@ -241,8 +241,6 @@ func prefixesIn(before string) (prefixes []string) {
 }
 
 var (
-	// As wide as a line of a key, or more; which it is, isKeyWide says.
-	reWide = regexp.MustCompile(`(?:[A-Za-z0-9+]|\\*/){64,}`)
 	// What stands before a checksum in base64.
 	reSumName = regexp.MustCompile(`(?i)(?:sha-?[0-9]+|integrity|digest|checksum|hash|etag)[^A-Za-z0-9]*$`)
 	// How pictures, fonts and documents begin in base64, and the word before.
@@ -254,6 +252,36 @@ var (
 // maxOther is how far behind its first line the lines of a certificate are
 // still taken for its own.
 const maxOther = 16 << 10
+
+// wideRuns are the places of base64 as wide as a line of a key, or more; which
+// it is, isKeyWide says. A slash can have backslashes before it. Every text that
+// is logged is read here, so this is no expression.
+func wideRuns(s string) (runs [][]int) {
+	from, size := 0, 0
+	for i := 0; i <= len(s); i++ {
+		to := i // behind the backslashes
+		for to < len(s) && s[to] == '\\' {
+			to++
+		}
+		if to < len(s) && (s[to] == '/' || to == i && isBase64(s[i])) {
+			if size == 0 {
+				from = i
+			}
+			size++
+			i = to
+			continue
+		}
+		if size >= 64 {
+			runs = append(runs, []int{from, i})
+		}
+		size, i = 0, max(i, to-1)
+	}
+	return runs
+}
+
+func isBase64(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '+' || c == '/'
+}
 
 // isKeyWide says whether a line is as wide as those of a key: 64 characters in
 // PEM, 70 in the files of OpenSSH.
@@ -269,7 +297,7 @@ func isKeyWide(line string) bool {
 // a letter or a digit; a list or an indented text can be any data. A certificate
 // that is named so, a checksum and a picture that begins there are none.
 func tailLines(found []place, s string) []place {
-	wide := reWide.FindAllStringIndex(s, -1)
+	wide := wideRuns(s)
 	for _, w := range wide {
 		if w[0] > 0 && s[w[0]-1] == '\\' && strings.IndexByte("rnt", s[w[0]]) >= 0 {
 			w[0]++ // the letter of an escape
