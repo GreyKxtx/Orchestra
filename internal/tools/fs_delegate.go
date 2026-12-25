@@ -352,6 +352,12 @@ func (r *Runner) HasStagedChanges() bool {
 	return r.turn.HasStagedChanges()
 }
 
+// HookOver is called before a post_tool hook runs for the tool that wrote path,
+// and the returned function after it (fs.Client.HookOver).
+func (r *Runner) HookOver(ctx context.Context, path string) (ran func()) {
+	return r.fsClient().HookOver(ctx, path)
+}
+
 func (r *Runner) CommitStagedPath(ctx context.Context, path string, backup bool) (*FSApplyOpsResponse, error) {
 	return r.fsClient().CommitStagedPath(ctx, path, backup)
 }

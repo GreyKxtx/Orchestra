@@ -293,10 +293,16 @@ func (a *Agent) repeatRefusal(cb *guard.CircuitBreaker, history *[]llm.Message, 
 // or edit, images for the multimodal model, and the repeat bookkeeping.
 func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.CircuitBreaker, history *[]llm.Message, tc ToolCall, name, toolCallID string, steps int, out []byte, dur int64, hookRewrite string) {
 	if a.opts.HooksRunner != nil {
+		ran := func() {}
+		switch name {
+		case "write", "edit", "ast_rename":
+			ran = a.tools.HookOver(callCtx, guard.ExtractWriteOrEditPath(tc.Input))
+		}
 		_ = agentformat.SafeRunErr("PostTool hook "+name, func() error {
 			a.opts.HooksRunner.RunPostTool(callCtx, name, out)
 			return nil
 		})
+		ran()
 	}
 	a.logf("tool_call name=%s status=ok duration_ms=%d output_bytes=%d", name, dur, len(out))
 	if a.opts.AgentLogger != nil {

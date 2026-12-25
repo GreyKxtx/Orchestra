@@ -511,6 +511,52 @@ func TestTurnChanges_ADiscardedEditOfARenamedFile(t *testing.T) {
 	b.want(`b.txt: "waits\n" > -`, `c.txt: - > "disk b\n"`)
 }
 
+// What a hook makes of the file the tool has just written is the turn's own;
+// what it does to another file is not, nor what somebody wrote before it.
+func TestTurnChanges_AHookOverTheWrittenFile(t *testing.T) {
+	disk := map[string]string{"a.txt": "disk\n", "b.txt": "b\n"}
+	hook := func(b *turnBench, path string, does func()) {
+		ran := b.r.HookOver(b.ctx, path)
+		does()
+		ran()
+	}
+	for name, opts := range map[string]TurnOptions{"applies": applies, "straight": straight} {
+		t.Run(name, func(t *testing.T) {
+			b := newTurnBench(t, opts, disk)
+			b.write("a.txt", "turn\n")
+			hook(b, "a.txt", func() { b.onDisk("a.txt", "formatted\n") })
+			b.want(`a.txt: "disk\n" > "formatted\n"`)
+			b.write("a.txt", "again\n")
+			hook(b, "a.txt", func() { b.onDisk("a.txt", "formatted again\n") })
+			b.want(`a.txt: "disk\n" > "formatted again\n"`)
+
+			// Another file of the turn.
+			b.write("b.txt", "turn b\n")
+			hook(b, "b.txt", func() { b.onDisk("a.txt", "by the way\n") })
+			b.write("a.txt", "last\n")
+			b.want("a.txt: ? > ?", `b.txt: "b\n" > "turn b\n"`)
+
+			// Somebody was there before the hook.
+			b = newTurnBench(t, opts, disk)
+			b.write("a.txt", "turn\n")
+			b.onDisk("a.txt", "a person\n")
+			hook(b, "a.txt", func() { b.onDisk("a.txt", "a person, formatted\n") })
+			b.write("a.txt", "again\n")
+			b.want("a.txt: ? > ?")
+		})
+	}
+
+	// An edit is staged over the version the hook changes: it stays what the turn
+	// left, and what lies below it is the hook's version once it is discarded.
+	b := newTurnBench(t, applies, disk)
+	b.write("a.txt", "turn\n")
+	b.writeIn(b.ctx, "a.txt", "waits\n")
+	hook(b, "a.txt", func() { b.onDisk("a.txt", "formatted\n") })
+	b.want(`a.txt: "disk\n" > "waits\n"`)
+	b.turn.DropStaged([]string{"a.txt"})
+	b.want(`a.txt: "disk\n" > "formatted\n"`)
+}
+
 // What a preview's command wrote in the shadow is the turn's edit, against the
 // version the command found. What stays in the shadow is none.
 func TestTurnChanges_ACommandsEditsFromTheShadow(t *testing.T) {
