@@ -275,7 +275,7 @@ func (o *Overlay) removeDirs(dirs []string) {
 }
 
 // moveStaged renames in the overlay alone: every file is staged under its new
-// name and deleted under the old one.
+// name and deleted under the old one, once CheckResult let all of them through.
 func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) error {
 	t, err := c.treeAt(absSrc, relSrc)
 	if err != nil {
@@ -290,19 +290,27 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 			map[string]any{"path": relSrc})
 	}
 	depth := strings.Count(relSrc, "/") + 1
+	type move struct{ from, to, content string }
+	moves := make([]move, 0, len(t.files))
 	for _, rel := range t.files {
 		content, ok := c.Overlay.currentContent(c, rel)
 		if !ok {
 			return protocol.NewError(protocol.ExecFailed, "rename failed: "+rel+" cannot be read", map[string]any{"path": rel})
 		}
 		to := path.Join(append([]string{relDst}, strings.Split(rel, "/")[depth:]...)...)
-		c.Overlay.stageMoved(rel, to, content)
-		c.Overlay.remove(rel)
+		if err := c.Overlay.checkResult(ctx, c, to, content); err != nil {
+			return err
+		}
+		moves = append(moves, move{rel, to, content})
+	}
+	for _, m := range moves {
+		c.Overlay.stageMoved(m.from, m.to, m.content)
+		c.Overlay.remove(m.from)
 		if c.Hooks.OnDidClose != nil {
-			c.Hooks.OnDidClose(ctx, rel)
+			c.Hooks.OnDidClose(ctx, m.from)
 		}
 		if c.Hooks.OnStageSync != nil {
-			c.Hooks.OnStageSync(to, content)
+			c.Hooks.OnStageSync(m.to, m.content)
 		}
 	}
 	c.Overlay.removeDirs(t.dirs)

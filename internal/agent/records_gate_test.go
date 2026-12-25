@@ -3,10 +3,12 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -186,17 +188,157 @@ func TestRecordsGate_APreparedFile(t *testing.T) {
 }
 
 // A value staged in this turn counts: the rename is judged by what the agent
-// sees, not by the disk.
+// sees, not by the disk, under whatever name the tool finds the source.
 func TestRecordsGate_ARenameIsJudgedByTheStagedText(t *testing.T) {
+	for _, dryRun := range []bool{true, false} {
+		for _, from := range []string{"new.yml", "./new.yml", "new.yml.", "new.yml ", "sub/../new.yml.", "here/new.yml", "here/new.yml."} {
+			b := newGateBench(t, dryRun)
+			if err := os.Remove(filepath.Join(b.root, ".orchestra.yml")); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.call("write", map[string]any{"path": "new.yml", "content": "backlog: {dir: elsewhere}\n"}); err != nil {
+				t.Fatal(err)
+			}
+			// Where a trailing dot is part of a name there is no such file.
+			err := b.call("fs.rename", map[string]any{"path": from, "new_path": ".orchestra.yml"})
+			_, staged := b.tr.StagedFileContent(context.Background())[".orchestra.yml"]
+			_, statErr := os.Stat(filepath.Join(b.root, ".orchestra.yml"))
+			if err == nil || staged || statErr == nil {
+				t.Errorf("dry run %v, %q became the settings: %v", dryRun, from, err)
+			}
+		}
+	}
+}
+
+// The place of a record may itself be a link in the project. Then the record is
+// also what the link leads to, whenever the link was made, and also when what
+// it leads to is not there yet.
+func TestRecordsGate_ALinkedPlace(t *testing.T) {
+	type try struct {
+		tool  string
+		args  map[string]any
+		route string
+	}
+	const stateRoute = "update_working_state"
+	hash := func(s string) string { return fsutil.ComputeSHA256([]byte(s)) }
+	records := tasksRecords("work").With(nil, []plan.OwnedValue{{File: "conf/own.yml", Key: []string{"backlog"}, Route: valueRoute}})
+	for _, c := range []struct {
+		name     string
+		files    map[string]string
+		link, to string
+		tries    []try
+		patch    patches.Patch
+	}{
+		{"a folder of tasks", map[string]string{"real/ORC-1.md": "one\n", "real/code.go": "package real\n", "prep/ORC-2.md": "x\n"}, "work", "real", []try{
+			{"write", map[string]any{"path": "real/ORC-1.md", "content": "x\n", "file_hash": hash("one\n")}, taskRoute},
+			{"write", map[string]any{"path": "Real/ORC-9.md", "content": "x\n"}, taskRoute},
+			{"edit", map[string]any{"path": "real/ORC-1.md", "search": "one", "replace": "two"}, taskRoute},
+			{"fs.delete", map[string]any{"path": "real/ORC-1.md"}, taskRoute},
+			{"fs.delete", map[string]any{"path": "real", "recursive": true}, taskRoute},
+			{"fs.rename", map[string]any{"path": "real", "new_path": "moved"}, taskRoute},
+			{"fs.rename", map[string]any{"path": "prep/ORC-2.md", "new_path": "real/ORC-2.md"}, taskRoute},
+		}, patches.Patch{Type: patches.TypeFileSearchReplace, Path: "real/ORC-1.md", Search: "one", Replace: "two"}},
+		{"a folder that is not there yet", map[string]string{"prep/ORC-2.md": "x\n"}, "work", "real", []try{
+			{"write", map[string]any{"path": "real/ORC-1.md", "content": "x\n"}, taskRoute},
+			{"fs.rename", map[string]any{"path": "prep", "new_path": "real"}, taskRoute},
+		}, patches.Patch{Type: patches.TypeFileWriteAtomic, Path: "real/ORC-1.md", Content: "x\n"}},
+		{"settings with a value", map[string]string{"cfg/own.yml": ownSetting, "prep/own.yml": "backlog: {dir: other}\n"}, "conf", "cfg", []try{
+			{"write", map[string]any{"path": "cfg/own.yml", "content": "backlog: {dir: other}\n", "file_hash": hash(ownSetting)}, valueRoute},
+			{"edit", map[string]any{"path": "cfg/own.yml", "search": "dir: tasks", "replace": "dir: other"}, valueRoute},
+			{"fs.delete", map[string]any{"path": "cfg/own.yml"}, valueRoute},
+			{"fs.delete", map[string]any{"path": "cfg", "recursive": true}, valueRoute},
+			{"fs.rename", map[string]any{"path": "cfg", "new_path": "old"}, valueRoute},
+		}, patches.Patch{Type: patches.TypeFileSearchReplace, Path: "cfg/own.yml", Search: "dir: tasks", Replace: "dir: other"}},
+		{"settings that are not there yet", map[string]string{"prep/own.yml": "backlog: {dir: other}\n"}, "conf", "cfg", []try{
+			{"fs.rename", map[string]any{"path": "prep", "new_path": "cfg"}, valueRoute},
+			{"fs.rename", map[string]any{"path": "prep/own.yml", "new_path": "cfg/own.yml"}, valueRoute},
+		}, patches.Patch{Type: patches.TypeFileWriteAtomic, Path: "cfg/own.yml", Content: "backlog: {dir: other}\n"}},
+		{"all of .orchestra", map[string]string{"state/state.md": "phase: discovery\n", "prep/a.md": "x\n"}, ".orchestra", "state", []try{
+			{"write", map[string]any{"path": "state/state.md", "content": "x\n", "file_hash": hash("phase: discovery\n")}, stateRoute},
+			{"ast_rename", map[string]any{"path": "state/state.md", "old_name": "a", "new_name": "b"}, stateRoute},
+			{"fs.delete", map[string]any{"path": "state", "recursive": true}, stateRoute},
+			{"fs.rename", map[string]any{"path": "prep", "new_path": "state/depts"}, stateRoute},
+		}, patches.Patch{Type: patches.TypeFileSearchReplace, Path: "state/state.md", Search: "discovery", Replace: "delivery"}},
+	} {
+		for _, dryRun := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, dry run %v", c.name, dryRun), func(t *testing.T) {
+				root := t.TempDir()
+				for rel, text := range c.files {
+					seedFile(t, root, rel, text)
+				}
+				place := func() {
+					to := filepath.Join(root, c.to)
+					// A junction is made to a folder that is there.
+					made := os.Mkdir(to, 0o755) == nil
+					linkDir(t, to, filepath.Join(root, c.link))
+					if made {
+						if err := os.Remove(to); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if c.link == ".orchestra" {
+					place()
+				}
+				tr, err := tools.NewRunner(root, tools.RunnerOptions{DryRun: dryRun})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = tr.Close() })
+				tr.SetRecords(records)
+				if c.link != ".orchestra" {
+					place()
+				}
+				b := &gateBench{a: &Agent{opts: Options{Mode: ModeBuild}, tools: tr}, tr: tr, root: root}
+				held := func(what, route string, err error) {
+					t.Helper()
+					if err == nil || !strings.Contains(err.Error(), route) {
+						t.Errorf("%s: want a refusal, got %v", what, err)
+					}
+					for rel, want := range c.files {
+						if got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))); err != nil || string(got) != want {
+							t.Fatalf("%s: %s is %q (%v)", what, rel, got, err)
+						}
+					}
+					if staged := tr.StagedFileContent(context.Background()); len(staged) != 0 {
+						t.Fatalf("%s: staged %v", what, staged)
+					}
+				}
+				for _, w := range c.tries {
+					held(fmt.Sprintf("%s %v", w.tool, w.args["path"]), w.route, b.call(w.tool, w.args))
+				}
+				if dryRun {
+					held("patch", c.tries[0].route, b.patch(c.patch))
+				}
+				if err := b.call("write", map[string]any{"path": c.to + "/README.md", "content": "ours\n"}); err != nil {
+					t.Errorf("a file that is no record: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// The settings file itself may be a link.
+func TestRecordsGate_ALinkedFile(t *testing.T) {
 	b := newGateBench(t, true)
-	if err := os.Remove(filepath.Join(b.root, ".orchestra.yml")); err != nil {
+	own := filepath.Join(b.root, ".orchestra.yml")
+	seedFile(t, b.root, "cfg.yml", ownSetting)
+	if err := os.Remove(own); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.call("write", map[string]any{"path": "new.yml", "content": "backlog: {dir: elsewhere}\n"}); err != nil {
+	if err := os.Symlink(filepath.Join(b.root, "cfg.yml"), own); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks need a privilege here: %v", err)
+		}
 		t.Fatal(err)
 	}
-	if err := b.call("fs.rename", map[string]any{"path": "new.yml", "new_path": ".orchestra.yml"}); err == nil || !strings.Contains(err.Error(), valueRoute) {
-		t.Errorf("the staged file became the settings: %v", err)
+	for tool, args := range map[string]map[string]any{
+		"edit":      {"path": "cfg.yml", "search": "dir: tasks", "replace": "dir: other"},
+		"fs.delete": {"path": "cfg.yml"},
+	} {
+		if err := b.call(tool, args); err == nil || !strings.Contains(err.Error(), valueRoute) {
+			t.Errorf("%s: %v", tool, err)
+		}
 	}
 }
 

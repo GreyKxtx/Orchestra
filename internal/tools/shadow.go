@@ -43,10 +43,9 @@ type shadowWorkspace struct {
 	root     string
 	src      string
 	excludes map[string]bool
-	// records are the project's protected records as they are now, and owned
-	// says of a path whether it is one. Set by shadowFor.
-	records func() plan.Records
-	owned   func(rel string) bool
+	// records are the project's protected records where they are now
+	// (Runner.PlacedRecords). Set by shadowFor.
+	records func() (plan.Records, error)
 
 	mu sync.Mutex
 	// shadow is what the shadow holds for each path, as this side wrote it;
@@ -108,8 +107,7 @@ var shadowAlwaysSkipped = map[string]bool{".git": true, ".orchestra": true}
 func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, error) {
 	s := &shadowWorkspace{
 		src:      src,
-		records:  plan.BuiltinRecords,
-		owned:    func(rel string) bool { _, ok := plan.BuiltinRecords().Owns(rel); return ok },
+		records:  func() (plan.Records, error) { return plan.BuiltinRecords(), nil },
 		excludes: make(map[string]bool, len(excludeDirs)),
 		shadow:   make(map[string]fileStamp),
 		disk:     make(map[string]fileStamp),
@@ -548,7 +546,8 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var skipped, deleted, output, protected, refused, reasons []string
-	records := s.records()
+	records, placeErr := s.records()
+	owned := func(rel string) bool { _, ok := records.Owns(rel); return ok }
 	// Directories that are entered for the records in them and nothing else.
 	forRecords := map[string]bool{}
 	seen := make(map[string]bool, len(s.shadow))
@@ -590,7 +589,11 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 		if prev, ok := s.shadow[rel]; ok && prev.size == info.Size() && prev.modTime.Equal(info.ModTime()) && s.untouched(path, prev) {
 			return nil
 		}
-		if s.owned(rel) {
+		if placeErr != nil {
+			refused = append(refused, rel)
+			return nil
+		}
+		if leadsTo(s.src, rel, owned) {
 			if prev, ok := s.shadow[rel]; ok {
 				if data, err := os.ReadFile(path); err == nil && fsutil.ComputeSHA256(data) == prev.hash {
 					s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: prev.hash}
@@ -622,7 +625,17 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 			s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
 			return nil
 		}
-		if info.Size() > shadowMaxStagedBytes || looksBinary(data) {
+		large := info.Size() > shadowMaxStagedBytes || looksBinary(data)
+		if large && leadsTo(s.src, rel, records.HoldsValue) {
+			// The settings are judged before their size: a refused text does not
+			// stay for the next command.
+			if err := overlay.CheckFromCommand(ctx, client, rel, string(data)); err != nil {
+				refused = append(refused, rel)
+				reasons = append(reasons, refusalText(rel, err.Err))
+				return nil
+			}
+		}
+		if large {
 			skipped = append(skipped, rel)
 			s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
 			return nil
@@ -648,6 +661,9 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 		staged = append(staged, rel)
 		return nil
 	})
+	if placeErr != nil && len(refused) > 0 {
+		reasons = append(reasons, someOf(refused)+": "+placeErr.Error())
+	}
 	for _, rel := range append(append([]string(nil), protected...), refused...) {
 		s.remove(rel)
 	}
@@ -751,7 +767,7 @@ func (r *Runner) shadowFor(overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
 	if r.shadows == nil {
 		r.shadows = make(map[*toolsfs.Overlay]*shadowWorkspace)
 	}
-	sh.records, sh.owned = r.Records, r.ownedRecord
+	sh.records = r.PlacedRecords
 	r.shadows[overlay] = sh
 	return sh, nil
 }

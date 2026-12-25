@@ -38,6 +38,28 @@ func (r *Runner) Records() plan.Records {
 	return plan.BuiltinRecords()
 }
 
+// PlacedRecords is Records with every place that is a link in the project also
+// under the name it leads to, as the links are at this moment. An error means a
+// place could not be told: then nothing says the file about to change is not a
+// record, and the caller refuses.
+func (r *Runner) PlacedRecords() (plan.Records, error) {
+	if r == nil {
+		return plan.BuiltinRecords(), nil
+	}
+	return r.placed(r.Records())
+}
+
+func (r *Runner) placed(rec plan.Records) (plan.Records, error) {
+	places, err := toolpath.Places(r.workspaceRoot)
+	if err == nil {
+		rec, err = rec.Placed(places)
+	}
+	if err != nil {
+		return plan.Records{}, fmt.Errorf("the place of the program's own records is unknown, so no file is changed: %w", err)
+	}
+	return rec, nil
+}
+
 // AddResultCheck adds a check of the text files are left with. Only while the
 // runner is being set up, before its first call: the checks run in the order
 // they were added, after the one of the records, until the first error.
@@ -62,12 +84,17 @@ func (r *Runner) checkResult(ctx context.Context, relSlash, before, after string
 // checkOwnedValues refuses a text that changes a value only its own tool
 // changes, under whatever name the file is written.
 func (r *Runner) checkOwnedValues(_ context.Context, relSlash, before, after string) error {
+	// Asked about every file of a large rename: only the places it needs.
+	records, err := r.placed(r.Records().Values())
+	if err != nil {
+		return protocol.NewError(protocol.InvalidParams, err.Error(), map[string]any{"path": relSlash, "reason": "protected value"})
+	}
 	names := []string{relSlash}
 	if real, err := toolpath.RealRel(r.workspaceRoot, relSlash); err == nil && real != relSlash {
 		names = append(names, real)
 	}
 	for _, name := range names {
-		v, changed, err := r.Records().ChangedValue(name, before, after)
+		v, changed, err := records.ChangedValue(name, before, after)
 		var msg string
 		switch {
 		case err != nil:
@@ -82,17 +109,12 @@ func (r *Runner) checkOwnedValues(_ context.Context, relSlash, before, after str
 	return nil
 }
 
-// ownedRecord is the record rel is, by its name or by the file the name leads
-// to in the project.
-func (r *Runner) ownedRecord(rel string) bool {
-	rec := r.Records()
-	if _, ok := rec.Owns(rel); ok {
+// leadsTo reports a path that is one of those by its name, or by the file the
+// name leads to in the project at root.
+func leadsTo(root, rel string, those func(string) bool) bool {
+	if those(rel) {
 		return true
 	}
-	real, err := toolpath.RealRel(r.workspaceRoot, rel)
-	if err != nil {
-		return false
-	}
-	_, ok := rec.Owns(real)
-	return ok
+	real, err := toolpath.RealRel(root, rel)
+	return err == nil && those(real)
 }

@@ -2,6 +2,7 @@ package plan
 
 import (
 	"fmt"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -41,19 +42,44 @@ type Records struct {
 	vals []ownedValue
 }
 
-// ownedRecord and ownedValue keep the path in the form it is compared in.
+// ownedRecord and ownedValue keep where they are: the listed place first, and,
+// after Placed, the one it leads to when that is another.
 type ownedRecord struct {
 	Record
-	path string
+	places []place
 }
 
 type ownedValue struct {
 	OwnedValue
-	file string
+	places []place
+}
+
+// place is a path relative to the project root as it is spelled, and in the
+// form it is compared in; the root itself is ".".
+type place struct{ spelled, path string }
+
+func placeAt(p string) place {
+	p = path.Clean(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"))
+	return place{spelled: p, path: fsutil.CanonicalPath(p)}
+}
+
+// below is what of p lies under the place; false for the place itself and for
+// everything beside it.
+func (l place) below(p string) (string, bool) {
+	if l.path == "." {
+		return p, p != "."
+	}
+	return strings.CutPrefix(p, l.path+"/")
+}
+
+// isIn reports the place at p or under it.
+func (l place) isIn(p string) bool {
+	return p == "." || p == l.path || strings.HasPrefix(l.path, p+"/")
 }
 
 const (
 	runLogRoute = "the program writes it as it runs, to show and to resume that work"
+	programOnly = "the program writes it itself, and there is no tool for it"
 	backlogTool = "the backlog tool changes a task and keeps its number and history"
 )
 
@@ -73,6 +99,9 @@ var builtinRecords = Records{}.With([]Record{
 	{Path: ".orchestra/arch_baseline.json", Route: "project_check keeps in it what was known before, and the user accepts a finding; if it cannot be read, ask the user to mend or delete it"},
 	{Path: ".orchestra/sessions", Dir: true, Route: runLogRoute},
 	{Path: ".orchestra/runs", Dir: true, Route: runLogRoute},
+	{Path: ".orchestra/proofs", Dir: true, Route: programOnly},
+	{Path: ".orchestra/model_outcomes.jsonl", Route: programOnly},
+	{Path: ".orchestra/model_outcomes.jsonl.lock", Route: programOnly},
 }, nil)
 
 // BuiltinRecords are the records every project has.
@@ -86,10 +115,10 @@ func (r Records) With(recs []Record, vals []OwnedValue) Records {
 		vals: append(make([]ownedValue, 0, len(r.vals)+len(vals)), r.vals...),
 	}
 	for _, rec := range recs {
-		add := ownedRecord{Record: rec, path: fsutil.CanonicalPath(rec.Path)}
+		add := ownedRecord{Record: rec, places: []place{placeAt(rec.Path)}}
 		at := len(out.recs)
 		for i, have := range out.recs {
-			if have.path == add.path {
+			if have.places[0].path == add.places[0].path {
 				at = i
 			}
 		}
@@ -101,10 +130,10 @@ func (r Records) With(recs []Record, vals []OwnedValue) Records {
 	}
 	for _, v := range vals {
 		v.Key = append([]string(nil), v.Key...)
-		add := ownedValue{OwnedValue: v, file: fsutil.CanonicalPath(v.File)}
+		add := ownedValue{OwnedValue: v, places: []place{placeAt(v.File)}}
 		at := len(out.vals)
 		for i, have := range out.vals {
-			if have.file == add.file && reflect.DeepEqual(have.Key, add.Key) {
+			if have.places[0].path == add.places[0].path && reflect.DeepEqual(have.Key, add.Key) {
 				at = i
 			}
 		}
@@ -117,9 +146,47 @@ func (r Records) With(recs []Record, vals []OwnedValue) Records {
 	return out
 }
 
+// Placed is r as the project's links place it now: a record whose listed place is
+// a link, or lies behind one, is also what the link leads to. resolve says where
+// a path relative to the root leads; inside is false for one that leads out of
+// the project, where nothing is written by a tool. Links come and go, so the
+// answer is for one question and is not kept.
+func (r Records) Placed(resolve func(path string) (leads string, inside bool, err error)) (Records, error) {
+	out := Records{recs: slices.Clone(r.recs), vals: slices.Clone(r.vals)}
+	also := func(places *[]place) error {
+		listed := (*places)[0]
+		leads, inside, err := resolve(listed.spelled)
+		if err != nil {
+			return err
+		}
+		*places = []place{listed}
+		if to := placeAt(leads); inside && to.path != listed.path {
+			*places = append(*places, to)
+		}
+		return nil
+	}
+	for i := range out.recs {
+		if err := also(&out.recs[i].places); err != nil {
+			return Records{}, err
+		}
+	}
+	for i := range out.vals {
+		if err := also(&out.vals[i].places); err != nil {
+			return Records{}, err
+		}
+	}
+	return out, nil
+}
+
+// Values is r without the records: the values in files alone.
+func (r Records) Values() Records { return Records{vals: r.vals} }
+
 // Owns reports a path that is a record, or that lies in one.
 func (r Records) Owns(path string) (Record, bool) {
 	p := fsutil.CanonicalPath(path)
+	if p == "" {
+		return Record{}, false
+	}
 	for _, rec := range r.recs {
 		if rec.owns(p) {
 			return rec.Record, true
@@ -129,15 +196,19 @@ func (r Records) Owns(path string) (Record, bool) {
 }
 
 func (rec ownedRecord) owns(p string) bool {
-	if p == rec.path {
-		return rec.Match == nil
+	for _, at := range rec.places {
+		if p == at.path && rec.Match == nil {
+			return true
+		}
+		below, ok := at.below(p)
+		if !ok || !rec.Dir {
+			continue
+		}
+		if name, _, _ := strings.Cut(below, "/"); rec.Match == nil || rec.Match(name) {
+			return true
+		}
 	}
-	below, ok := strings.CutPrefix(p, rec.path+"/")
-	if !ok || !rec.Dir {
-		return false
-	}
-	name, _, _ := strings.Cut(below, "/")
-	return rec.Match == nil || rec.Match(name)
+	return false
 }
 
 // HoldsOwned reports a path that is a record or a directory records lie in,
@@ -152,26 +223,47 @@ func (r Records) HoldsOwned(path string) (Record, bool) {
 		return Record{}, false
 	}
 	for _, rec := range r.recs {
-		if p == "." || p == rec.path || strings.HasPrefix(rec.path, p+"/") {
-			return rec.Record, true
+		for _, at := range rec.places {
+			if at.isIn(p) {
+				return rec.Record, true
+			}
 		}
 	}
 	return Record{}, false
 }
 
-// ValueFiles are the files with an owned value that are path or lie under it.
-func (r Records) ValueFiles(path string) []string {
+// ValuePlace is where a file with an owned value lies in a directory: File as it
+// is listed, and Below, its path from the directory, "" for the file itself.
+type ValuePlace struct{ File, Below string }
+
+// ValuesUnder are the files with an owned value that are path or lie under it.
+func (r Records) ValuesUnder(path string) []ValuePlace {
 	p := fsutil.CanonicalPath(path)
-	var out []string
+	if p == "" {
+		return nil
+	}
+	depth := 0
+	if p != "." {
+		depth = strings.Count(p, "/") + 1
+	}
+	var out []ValuePlace
 	for _, v := range r.vals {
-		if p != "." && v.file != p && !strings.HasPrefix(v.file, p+"/") {
-			continue
-		}
-		if !slices.Contains(out, v.File) {
-			out = append(out, v.File)
+		for _, at := range v.places {
+			if !at.isIn(p) {
+				continue
+			}
+			found := ValuePlace{File: v.File, Below: strings.Join(strings.Split(at.spelled, "/")[depth:], "/")}
+			if !slices.Contains(out, found) {
+				out = append(out, found)
+			}
 		}
 	}
 	return out
+}
+
+// HoldsValue reports a file with an owned value.
+func (r Records) HoldsValue(path string) bool {
+	return slices.ContainsFunc(r.ValuesUnder(path), func(v ValuePlace) bool { return v.Below == "" })
 }
 
 // ChangedValue reports the owned value of the file at path that before and
@@ -186,7 +278,7 @@ func (r Records) ChangedValue(path, before, after string) (OwnedValue, bool, err
 	var was, is map[string]any
 	parsed := false
 	for _, v := range r.vals {
-		if v.file != p {
+		if !slices.ContainsFunc(v.places, func(at place) bool { return at.path == p }) {
 			continue
 		}
 		if !parsed {

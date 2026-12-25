@@ -192,3 +192,40 @@ func TestShadow_OwnedValueInConfig(t *testing.T) {
 		t.Errorf("the next command reads %q, want the turn's edit", got)
 	}
 }
+
+// The place of a record may be a link in the project: the copy has no links,
+// and the command writes to the folder behind it.
+func TestShadow_ARecordBehindALinkedPlaceIsNotStaged(t *testing.T) {
+	r, root := newShadowRunner(t)
+	protectTasks(r)
+	writeUnder(t, root, map[string]string{"real/ORC-1.md": "one\n", "real/code.go": "package real\n"})
+	linkTo(t, filepath.Join(root, "real"), filepath.Join(root, "tasks"))
+	sh := syncedShadow(t, r)
+	writeUnder(t, sh.Root(), map[string]string{"real/ORC-1.md": "forged\n", "real/code.go": "package other\n"})
+	staged, note := collected(r, sh)
+	if strings.Join(staged, " ") != "real/code.go" || !strings.Contains(note, "changed only by its own tool: real/ORC-1.md") {
+		t.Errorf("staged %v: %q", staged, note)
+	}
+}
+
+// What a command makes of the settings is judged before its size and its bytes.
+func TestShadow_OwnedValueInALargeOrBinaryConfig(t *testing.T) {
+	const own = "backlog:\n  dir: tasks\n"
+	for name, text := range map[string]string{
+		"large":  "backlog:\n  dir: other\n# " + strings.Repeat("x", shadowMaxStagedBytes) + "\n",
+		"binary": "backlog:\n  dir: other\n\x00",
+	} {
+		r, root := newShadowRunner(t)
+		protectTasks(r)
+		writeUnder(t, root, map[string]string{".orchestra.yml": own})
+		sh := syncedShadow(t, r)
+		writeUnder(t, sh.Root(), map[string]string{".orchestra.yml": text})
+		staged, note := collected(r, sh)
+		if len(staged) != 0 || !strings.Contains(note, "not staged: .orchestra.yml") || !strings.Contains(note, "backlog") || strings.Contains(note, "over 1 MiB") {
+			t.Errorf("%s: staged %v: %q", name, staged, note)
+		}
+		if got := shadowFile(t, syncedShadow(t, r), ".orchestra.yml"); got != own {
+			t.Errorf("%s: the next command reads %d bytes that are not the project's", name, len(got))
+		}
+	}
+}

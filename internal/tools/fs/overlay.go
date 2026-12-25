@@ -204,18 +204,28 @@ func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign
 		return nil
 	}
 	relSlash = o.Spelling(relSlash)
-	if o.ASTGate {
-		if err := ckg.ValidateSyntax(relSlash, []byte(content)); err != nil {
-			return err
-		}
+	if err := o.checkSyntax(relSlash, content); err != nil {
+		return err
 	}
+	o.putStaged(c, relSlash, content, hash, foreign, from)
+	return nil
+}
+
+func (o *Overlay) checkSyntax(relSlash, content string) error {
+	if !o.ASTGate {
+		return nil
+	}
+	return ckg.ValidateSyntax(relSlash, []byte(content))
+}
+
+// putStaged stages content that was checked.
+func (o *Overlay) putStaged(c *Client, relSlash, content, hash string, foreign bool, from *string) {
 	o.mu.Lock()
 	o.stageFileLocked(relSlash, content, hash, foreign, from)
 	o.mu.Unlock()
 	if c != nil && c.Hooks.OnStageSync != nil {
 		c.Hooks.OnStageSync(relSlash, content)
 	}
-	return nil
 }
 
 func (o *Overlay) stageFileLocked(relSlash, content, hash string, foreign bool, from *string) {
@@ -476,11 +486,21 @@ func (o *Overlay) StagedFileContent() map[string]string {
 	return out
 }
 
-// ApplyPatchesToStaged applies external patches to the overlay.
+// patchedFile is a file as the patches so far leave it, not staged yet.
+type patchedFile struct {
+	path, content, hash string
+	foreign             bool
+}
+
+// ApplyPatchesToStaged applies external patches to the overlay: all of them, or
+// none when one cannot be applied or is refused. A patch sees what the ones
+// before it left.
 func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList []patches.Patch) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
+	done := map[string]*patchedFile{}
+	var order []*patchedFile
 	for _, p := range patchList {
 		if strings.TrimSpace(p.Path) == "" {
 			return protocol.NewError(protocol.InvalidLLMOutput, "patch path is empty", nil)
@@ -490,9 +510,15 @@ func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList
 			return err
 		}
 
+		relSlash = o.Spelling(relSlash)
 		var currentContent []byte
-		exists := false
-		if content, _, ok := o.stagedContent(relSlash); ok {
+		exists, foreign := false, o.foreignStaged(relSlash)
+		currentHash := func() string { return o.currentHash(relSlash) }
+		earlier := done[o.key(relSlash)]
+		if earlier != nil {
+			relSlash, currentContent, exists, foreign = earlier.path, []byte(earlier.content), true, earlier.foreign
+			currentHash = func() string { return earlier.hash }
+		} else if content, _, ok := o.stagedContent(relSlash); ok {
 			currentContent = []byte(content)
 			exists = true
 		} else {
@@ -505,7 +531,7 @@ func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList
 		}
 
 		if p.FileHash != "" {
-			current := o.currentHash(relSlash)
+			current := currentHash()
 			if current != "" && current != p.FileHash {
 				return protocol.NewError(protocol.StaleContent, relSlash+" changed since the version this patch's file_hash names — read it again and patch the new version", map[string]any{
 					"path":     relSlash,
@@ -526,11 +552,11 @@ func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList
 				return protocol.NewError(protocol.InvalidLLMOutput, reason, map[string]any{"path": relSlash})
 			}
 			if p.Conditions != nil {
-				if p.Conditions.MustNotExist && (o.fileExistsOnDisk(relSlash) || o.foreignStaged(relSlash)) {
+				if p.Conditions.MustNotExist && (o.fileExistsOnDisk(relSlash) || foreign) {
 					return protocol.NewError(protocol.AlreadyExists, relSlash+" already exists — to replace it pass the file_hash read returns instead of must_not_exist, or change part of it with file.search_replace", map[string]any{"path": relSlash})
 				}
 				if p.Conditions.FileHash != "" {
-					current := o.currentHash(relSlash)
+					current := currentHash()
 					if current != "" && current != p.Conditions.FileHash {
 						return protocol.NewError(protocol.StaleContent, relSlash+" changed since the version this write's file_hash names — read it again and pass the new file_hash", map[string]any{
 							"path":     relSlash,
@@ -550,11 +576,28 @@ func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList
 			return err
 		}
 
-		newHash := fsutil.ComputeSHA256(newContent)
-		foreign := p.Type != patches.TypeFileWriteAtomic && o.foreignStaged(relSlash)
-		if err := o.stageVersion(ctx, c, relSlash, string(newContent), newHash, foreign); err != nil {
+		content := string(newContent)
+		if earlier != nil {
+			err = c.checkResult(ctx, relSlash, earlier.content, content)
+		} else {
+			err = o.checkResult(ctx, c, relSlash, content)
+		}
+		if err == nil {
+			err = o.checkSyntax(relSlash, content)
+		}
+		if err != nil {
 			return err
 		}
+		if earlier == nil {
+			earlier = &patchedFile{path: relSlash}
+			done[o.key(relSlash)] = earlier
+			order = append(order, earlier)
+		}
+		earlier.content, earlier.hash = content, fsutil.ComputeSHA256(newContent)
+		earlier.foreign = foreign && p.Type != patches.TypeFileWriteAtomic
+	}
+	for _, f := range order {
+		o.putStaged(c, f.path, f.content, f.hash, f.foreign, nil)
 	}
 	return nil
 }
@@ -715,10 +758,18 @@ func (o *Overlay) StageFromCommand(ctx context.Context, c *Client, relSlash, con
 	if _, _, err := resolveForWrite(o.root, relSlash); err != nil {
 		return err
 	}
+	if err := o.CheckFromCommand(ctx, c, relSlash, content); err != nil {
+		return err
+	}
+	return o.stageChange(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash), &read)
+}
+
+// CheckFromCommand is the client's CheckResult about a file a command wrote.
+func (o *Overlay) CheckFromCommand(ctx context.Context, c *Client, relSlash, content string) *RefusedResult {
 	if err := o.checkResult(ctx, c, relSlash, content); err != nil {
 		return &RefusedResult{Err: err}
 	}
-	return o.stageChange(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash), &read)
+	return nil
 }
 
 // RefusedResult is what CheckResult said of a file a command wrote.

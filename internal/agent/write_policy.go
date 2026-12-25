@@ -2,10 +2,15 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/orchestra/orchestra/internal/agent/guard"
 
@@ -119,11 +124,14 @@ func (a *Agent) leadScopeRefusal(spec roles.Spec) error {
 // and edit do to such a value is seen in the text they leave
 // (tools.ResultCheck).
 func (a *Agent) runtimeOwnedCallRefusal(name string, input json.RawMessage) error {
-	records := a.tools.Records()
 	switch name {
 	case "write", "edit", "ast_rename":
-		return a.runtimeOwnedRefusal(guard.ExtractWriteOrEditPath(input), records.Owns)
+		return a.runtimeOwnedWriteRefusal(guard.ExtractWriteOrEditPath(input))
 	case "fs.delete", "fs.rename":
+		records, err := a.tools.PlacedRecords()
+		if err != nil {
+			return err
+		}
 		var req struct {
 			Path    string `json:"path"`
 			NewPath string `json:"new_path"`
@@ -141,17 +149,18 @@ func (a *Agent) runtimeOwnedCallRefusal(name string, input json.RawMessage) erro
 	return nil
 }
 
+// runtimeOwnedWriteRefusal refuses a change to the text of a record.
+func (a *Agent) runtimeOwnedWriteRefusal(path string) error {
+	records, err := a.tools.PlacedRecords()
+	if err != nil {
+		return err
+	}
+	return a.runtimeOwnedRefusal(path, records.Owns)
+}
+
 // ownedValueMoveRefusal refuses to delete or rename a file with a protected
 // value in it, and to rename one that has such a value onto the file's name.
 func (a *Agent) ownedValueMoveRefusal(records plan.Records, src, dst string) error {
-	view := a.tools.View(a.staging())
-	text := func(rel string) string {
-		b, err := view.ReadFile(rel)
-		if err != nil {
-			return "" // not there, or a directory
-		}
-		return string(b)
-	}
 	refuse := func(file, before, after string) error {
 		v, changed, err := records.ChangedValue(file, before, after)
 		if err != nil {
@@ -163,9 +172,15 @@ func (a *Agent) ownedValueMoveRefusal(records plan.Records, src, dst string) err
 		return nil
 	}
 	for _, name := range a.namesOf(src) {
-		for _, file := range records.ValueFiles(name) {
-			if err := refuse(file, text(file), ""); err != nil {
-				return err
+		for _, v := range records.ValuesUnder(name) {
+			for _, file := range []string{path.Join(name, v.Below), v.File} {
+				text, err := a.textInView(file)
+				if err == nil {
+					err = refuse(v.File, text, "")
+				}
+				if err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -174,13 +189,12 @@ func (a *Agent) ownedValueMoveRefusal(records plan.Records, src, dst string) err
 		return nil // outside the project: the runner refuses it
 	}
 	for _, name := range a.namesOf(dst) {
-		depth := 0
-		if p := fsutil.CanonicalPath(name); p != "." {
-			depth = strings.Count(p, "/") + 1
-		}
-		for _, file := range records.ValueFiles(name) {
-			below := strings.Split(file, "/")[depth:]
-			if err := refuse(file, "", text(path.Join(append([]string{from}, below...)...))); err != nil {
+		for _, v := range records.ValuesUnder(name) {
+			text, err := a.textInView(path.Join(from, v.Below))
+			if err == nil {
+				err = refuse(v.File, "", text)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -188,34 +202,53 @@ func (a *Agent) ownedValueMoveRefusal(records plan.Records, src, dst string) err
 	return nil
 }
 
-// projectRel is a call's path relative to the project; false for none and for
-// one outside.
-func (a *Agent) projectRel(p string) (string, bool) {
-	rel := strings.TrimSpace(p)
-	if rel == "" {
-		return "", false
+// textInView is the file as the agent sees it, "" where there is none. A file
+// that cannot be read is an error: what is in it is unknown.
+func (a *Agent) textInView(rel string) (string, error) {
+	b, err := a.tools.View(a.staging()).ReadFile(rel)
+	if err == nil {
+		return string(b), nil
 	}
-	if filepath.IsAbs(rel) {
-		r, err := filepath.Rel(a.tools.WorkspaceRoot(), rel)
-		if err != nil {
-			return "", false
-		}
-		rel = r
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return "", nil
 	}
-	return filepath.ToSlash(rel), true
+	if info, statErr := os.Stat(filepath.Join(a.tools.WorkspaceRoot(), filepath.FromSlash(rel))); statErr == nil && info.IsDir() {
+		return "", nil
+	}
+	return "", fmt.Errorf("%s may hold a protected setting and cannot be read: %w", rel, err)
 }
 
-// namesOf is a call's path in the project, and the path of what it leads to
-// when that is another.
+// projectRel is a call's path relative to the project, spelled as the file tools
+// spell it; false for none and for one they refuse.
+func (a *Agent) projectRel(p string) (string, bool) {
+	if a.tools == nil || strings.TrimSpace(p) == "" {
+		return "", false
+	}
+	_, rel, err := toolpath.ResolveWorkspacePath(a.tools.WorkspaceRoot(), p)
+	return rel, err == nil
+}
+
+// namesOf is a call's path in the project by every name it may be known under:
+// as it is written, as the file tools spell it, and as the path of what it leads
+// to.
 func (a *Agent) namesOf(p string) []string {
-	rel, ok := a.projectRel(p)
-	if !ok {
+	written := strings.TrimSpace(p)
+	if written == "" {
 		return nil
 	}
-	names := []string{rel}
-	if real, ok := a.realPath(rel); ok && real != rel {
-		names = append(names, real)
+	if filepath.IsAbs(written) && a.tools != nil {
+		if r, err := filepath.Rel(a.tools.WorkspaceRoot(), written); err == nil {
+			written = r
+		}
 	}
+	names := []string{filepath.ToSlash(written)}
+	add := func(name string, ok bool) {
+		if ok && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	add(a.projectRel(p))
+	add(a.realPath(p))
 	return names
 }
 
@@ -228,14 +261,11 @@ func (a *Agent) namesOf(p string) []string {
 // writes is a user approval it gave itself (dept playbooks check it), and an
 // EPOCH.yaml it writes is a contract nobody froze.
 func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) (plan.Record, bool)) error {
-	rel, ok := a.projectRel(path)
-	if !ok {
-		return nil // outside the project: the runner refuses it
+	names := a.namesOf(path)
+	if slices.ContainsFunc(names, fsutil.IsGitPath) {
+		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(names[0]))
 	}
-	if a.leadsTo(rel, fsutil.IsGitPath) {
-		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(rel))
-	}
-	for _, name := range a.namesOf(rel) {
+	for _, name := range names {
 		if rec, ok := owned(name); ok {
 			return fmt.Errorf("%s is the runtime's record, not a file to write: %s", plan.NormalizeRelPath(name), rec.Route)
 		}

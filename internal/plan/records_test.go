@@ -1,6 +1,7 @@
 package plan_test
 
 import (
+	"errors"
 	"path"
 	"regexp"
 	"sync"
@@ -73,12 +74,14 @@ func TestBuiltinRecords_WhatTheProgramWrites(t *testing.T) {
 		".orchestra/tasks/ORC-1.md", ".orchestra/backlog.json", ".orchestra/backlog.lock",
 		".orchestra/check.json", ".orchestra/arch_baseline.json",
 		".orchestra/sessions/a.json", ".orchestra/sessions/a.events.jsonl", ".orchestra/runs/r.checkpoint.json",
+		".orchestra/proofs", ".orchestra/proofs/ORC-1/a.json",
+		".orchestra/model_outcomes.jsonl", ".orchestra/model_outcomes.jsonl.lock",
 	} {
 		if _, ok := r.Owns(p); !ok {
 			t.Errorf("%s is the program's", p)
 		}
 	}
-	for _, p := range []string{"tasks/a.md", "check.json", "runs/a", ".orchestra/memory/sessions/a.md", ".orchestra/plan.md"} {
+	for _, p := range []string{"tasks/a.md", "check.json", "runs/a", ".orchestra/memory/sessions/a.md", ".orchestra/plan.md", "proofs/a.json", ".orchestra/model_outcomes.md"} {
 		if _, ok := r.Owns(p); ok {
 			t.Errorf("%s is no record", p)
 		}
@@ -147,6 +150,66 @@ func TestRecords_WithDoesNotChangeTheOriginal(t *testing.T) {
 	wg.Wait()
 	if _, ok := plan.BuiltinRecords().Owns("tasks/ORC-1.md"); ok {
 		t.Error("a project's record is in the builtin list")
+	}
+}
+
+// A listed place that is a link is protected where it leads too.
+func TestRecords_Placed(t *testing.T) {
+	base := plan.BuiltinRecords().With(tasksIn("tasks"), []plan.OwnedValue{{File: ".orchestra.yml", Key: []string{"backlog"}, Route: "the settings"}})
+	leads := map[string]string{"tasks": "Work/Real", ".orchestra.yml": "cfg/Own.yml", ".orchestra/state.md": ""}
+	r, err := base.Placed(func(p string) (string, bool, error) {
+		to, ok := leads[p]
+		if !ok {
+			return p, true, nil
+		}
+		return to, to != "", nil // "" is a link out of the project
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"tasks/ORC-1.md", "work/real/orc-1.md", ".orchestra/state.md"} {
+		if _, ok := r.Owns(p); !ok {
+			t.Errorf("%s is a record", p)
+		}
+	}
+	for _, p := range []string{"tasks", "work", "work/real", "cfg", "."} {
+		_, held := r.HoldsOwned(p)
+		if want := p != "cfg"; held != want {
+			t.Errorf("%s holds records: %v", p, held)
+		}
+	}
+	if _, ok := r.Owns("work/real/code.go"); ok {
+		t.Error("a file beside the tasks is a record")
+	}
+	if got := r.ValuesUnder("CFG"); len(got) != 1 || got[0] != (plan.ValuePlace{File: ".orchestra.yml", Below: "Own.yml"}) {
+		t.Errorf("under cfg: %+v", got)
+	}
+	if !r.HoldsValue("cfg/own.yml") || !r.HoldsValue(".orchestra.yml") || r.HoldsValue("cfg") || r.HoldsValue(".") {
+		t.Error("the files with the value are the listed one and the one it leads to")
+	}
+	if _, changed, _ := r.ChangedValue("cfg/own.yml", "", "backlog: 1"); !changed {
+		t.Error("the value behind the link may be changed")
+	}
+	if _, ok := base.Owns("work/real/orc-1.md"); ok {
+		t.Error("the list it was made from has changed")
+	}
+	if _, err := base.Placed(func(string) (string, bool, error) { return "", false, errors.New("no answer") }); err == nil {
+		t.Error("a place that cannot be told is passed over")
+	}
+	root, err := base.Placed(func(p string) (string, bool, error) {
+		if p == "tasks" {
+			return ".", true, nil
+		}
+		return p, true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := root.Owns("ORC-1.md"); !ok {
+		t.Error("the tasks lie in the root")
+	}
+	if _, ok := root.Owns("main.go"); ok {
+		t.Error("the whole root is a record")
 	}
 }
 

@@ -153,3 +153,65 @@ func TestResultChecks_Order(t *testing.T) {
 		}()
 	}
 }
+
+// A rename in the overlay asks about every file under its new name before the
+// first is moved, whoever calls it.
+func TestCheckResult_AStagedRenameIsAskedFirst(t *testing.T) {
+	ctx := context.Background()
+	r := newDryRunRunner(t)
+	for _, name := range []string{"prep/a.txt", "prep/b.txt"} {
+		if _, err := r.FSWrite(ctx, tools.FSWriteRequest{Path: name, Content: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	no := errors.New("not there")
+	r.AddResultCheck("test", func(_ context.Context, rel, before, after string) error {
+		if rel == "to/b.txt" {
+			if before != "" || after != "prep/b.txt" {
+				t.Errorf("%q to %q", before, after)
+			}
+			return no
+		}
+		return nil
+	})
+	if _, err := r.FSRename(ctx, tools.FSRenameRequest{Path: "prep", NewPath: "to"}); !errors.Is(err, no) {
+		t.Errorf("the rename: %v", err)
+	}
+	if got := r.StagedFileContent(ctx); len(got) != 2 || got["prep/a.txt"] == "" || got["prep/b.txt"] == "" {
+		t.Errorf("a refused rename left %v", got)
+	}
+}
+
+// The patches of one answer are staged together or not at all, and one may
+// build on what another before it left.
+func TestApplyPatchesToStaged_AllOrNone(t *testing.T) {
+	ctx := context.Background()
+	r := newDryRunRunner(t)
+	if err := os.WriteFile(filepath.Join(r.WorkspaceRoot(), "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	no := errors.New("no")
+	r.AddResultCheck("test", func(_ context.Context, rel, _, _ string) error {
+		if rel == "b.txt" {
+			return no
+		}
+		return nil
+	})
+	change := func(from, to string) patches.Patch {
+		return patches.Patch{Type: patches.TypeFileSearchReplace, Path: "a.txt", Search: from, Replace: to}
+	}
+	create := patches.Patch{Type: patches.TypeFileWriteAtomic, Path: "b.txt", Content: "x\n", Conditions: &patches.WriteAtomicConditions{MustNotExist: true}}
+	if err := r.ApplyPatchesToStaged(ctx, []patches.Patch{change("one", "two"), create}); !errors.Is(err, no) {
+		t.Errorf("the refusal: %v", err)
+	}
+	if r.HasStagedChanges() {
+		t.Errorf("staged %v", r.StagedFileContent(ctx))
+		r.ClearStaged()
+	}
+	if err := r.ApplyPatchesToStaged(ctx, []patches.Patch{change("one", "two"), change("two", "three")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.StagedFileContent(ctx)["a.txt"]; got != "three\n" {
+		t.Errorf("a.txt is %q", got)
+	}
+}
