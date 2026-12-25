@@ -302,3 +302,61 @@ func TestTheUsersCeilingsStay(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A folder with a repository in it is a real one in the copy, beside links to
+// the project's own folders: what a turn stages there, what a command changes
+// or deletes among the copied files, and the end of the copy leave the
+// project's files as they are.
+func TestAnOpenedFolderLeavesTheProjectsFilesAlone(t *testing.T) {
+	root := t.TempDir()
+	repoAt(t, root, map[string]string{"main.go": "package main\n"})
+	files := map[string]string{"x.go": "package x\n", "gone.go": "package x\n", "src/deep.go": "package src\n", "src/old.go": "package src\n"}
+	repoAt(t, filepath.Join(root, "vendor", "lib"), files)
+	check := func(when string) {
+		t.Helper()
+		for rel, want := range files {
+			if got, err := os.ReadFile(filepath.Join(root, "vendor", "lib", filepath.FromSlash(rel))); err != nil || string(got) != want {
+				t.Errorf("%s: vendor/lib/%s holds %q (%v)", when, rel, got, err)
+			}
+		}
+		for _, name := range []string{"new.go", "added.go"} {
+			if _, err := os.Stat(filepath.Join(root, "vendor", "lib", "src", name)); err == nil {
+				t.Errorf("%s: the staged %s is in the project", when, name)
+			}
+		}
+	}
+	r, err := tools.NewRunner(root, tools.RunnerOptions{BlockExecInDryRun: true, ShadowExec: true, ExcludeDirs: []string{"vendor"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	turn := r.NewTurn(tools.TurnOptions{DryRun: true})
+	ctx := tools.WithTurn(context.Background(), turn)
+	stage := func(rel, text string) {
+		t.Helper()
+		input, _ := json.Marshal(map[string]string{"path": rel, "content": text})
+		if _, err := r.Call(ctx, "write", input); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+	stage("vendor/lib/src/new.go", "package src // staged before the copy was made\n")
+	inCopy(t, r, ctx, "git --version")
+	check("staged before the first command")
+	stage("vendor/lib/src/added.go", "package src // staged later\n")
+	out := inCopy(t, r, ctx, "echo changed> vendor/lib/x.go")
+	out += inCopy(t, r, ctx, "rm vendor/lib/gone.go || del vendor\\lib\\gone.go")
+	check("a command changed and deleted copied files")
+	copied, inShadow, err := r.VerificationRoot(ctx)
+	if err != nil || !inShadow {
+		t.Fatal(inShadow, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(copied, "vendor", "lib", "x.go")); err != nil || !strings.Contains(string(got), "changed") {
+		t.Errorf("the command's change is not in the copy: %q %v; %s", got, err, out)
+	}
+	staged := r.StagedFileContent(ctx)
+	if len(staged) != 2 || staged["vendor/lib/src/new.go"] == "" || staged["vendor/lib/src/added.go"] == "" {
+		t.Errorf("staged: %q; %s", staged, out)
+	}
+	turn.Close()
+	check("the copy is gone")
+}
