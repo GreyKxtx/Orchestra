@@ -242,3 +242,43 @@ func TestOpen_FileThatWasHeldDoesNotComeBack(t *testing.T) {
 		}
 	}
 }
+
+// A person's text that another program holds waits until it can go back: it is
+// not given up while the path holds nothing newer, and its chat is not dropped.
+func TestDropSession_WaitsForAHeldText(t *testing.T) {
+	p, pl := late(t, "replaced")
+	other, err := Open(p.root, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var held *os.File
+	looks := 0
+	func() {
+		defer func() { _ = recover() }()
+		p.at = func(at, _ string) {
+			if at == atChecked {
+				if looks++; looks == 2 {
+					p.put("a", "a person's")
+				}
+			}
+			if at == atDisplaced {
+				held = openHeld(t, p.asideFiles()[0])
+				panic("the core stopped")
+			}
+		}
+		p.restore(pl, "talk")
+	}()
+	p.Store = other
+	if err := p.DropSession("chat"); err == nil {
+		t.Error("dropped while a text of it waits")
+	}
+	if all, err := p.SavedTexts("chat"); err != nil || len(all) != 0 {
+		t.Errorf("given up: %+v, %v", all, err)
+	}
+	_ = held.Close()
+	if err := p.DropSession("chat"); err != nil {
+		t.Error(err)
+	}
+	p.want("a", "a person's")
+	p.clean("a")
+}

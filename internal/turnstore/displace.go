@@ -155,7 +155,7 @@ func (s *Store) replace(sess *chatLog, rw *rewind, n int, undo bool) Item {
 	case errors.Is(err, errLost):
 		it.Reason = reasonLost
 	}
-	return sess.withSaved(it, rw.ID)
+	return s.withSaved(sess, it, rw.ID)
 }
 
 // takeAway deletes the file.
@@ -330,18 +330,38 @@ func (r *replacing) giveBack(displaced string) error {
 		// Saved between the look and the swap: that one is the latest.
 		displaced, there, ours = next, mine, false
 	}
-	return r.keepText(displaced)
+	return r.keepOrWait(displaced, there)
+}
+
+// keepOrWait is keepText for a file that may still go back. One that cannot be
+// moved at all, as when another program holds it, waits in asideDir while the
+// path holds the version there: it is judged again at the next settling, and is
+// not written down as kept.
+func (r *replacing) keepOrWait(file string, there State) error {
+	if r.toSaved(file) {
+		return r.noteKept()
+	}
+	if now, still := r.s.readStill(r.abs); still && same(now, there) {
+		return errKept
+	}
+	return r.noteKept()
 }
 
 // keepText keeps a file that cannot go back, under its own name in a folder of
 // its own. It is somebody's text: the store never deletes it.
 func (r *replacing) keepText(file string) error {
+	r.toSaved(file)
+	return r.noteKept()
+}
+
+// toSaved moves a file into savedDir if it can, and sets where it is now.
+func (r *replacing) toSaved(file string) (moved bool) {
 	s := r.s
 	at := file
 	folder := strings.ToLower(rand.Text())
 	if dir, err := s.ownFolder(savedDir, folder); err == nil {
 		if to := filepath.Join(dir, filepath.Base(r.abs)); os.Rename(file, to) == nil {
-			at = to
+			at, moved = to, true
 		} else {
 			_ = os.Remove(dir)
 		}
@@ -350,8 +370,13 @@ func (r *replacing) keepText(file string) error {
 		at = filepath.ToSlash(rel)
 	}
 	r.saved = at
-	if !r.sess.keptAt(at) {
-		_ = s.log(r.sess, entry{Kind: kindSaved, RewindID: r.rewind, Path: r.path, Text: at, At: time.Now().UTC()}, true)
+	return moved
+}
+
+// noteKept writes down where the text is.
+func (r *replacing) noteKept() error {
+	if !r.sess.keptAt(r.saved) {
+		_ = r.s.log(r.sess, entry{Kind: kindSaved, RewindID: r.rewind, Path: r.path, Text: r.saved, At: time.Now().UTC()}, true)
 	}
 	return errKept
 }
@@ -378,14 +403,20 @@ func (s *Store) SavedTexts(session string) ([]SavedText, error) {
 	for _, one := range sess.saved {
 		// One that waited in asideDir and got its place in savedDir later was
 		// written down twice, and is only at the second.
-		if !filepath.IsLocal(filepath.FromSlash(one.At)) {
-			continue
-		}
-		if fi, err := os.Lstat(filepath.Join(s.real, filepath.FromSlash(one.At))); err == nil && !fi.IsDir() {
+		if s.isThere(one) {
 			out = append(out, one.SavedText)
 		}
 	}
 	return out, err
+}
+
+func (s *Store) isThere(one savedText) bool {
+	at := filepath.FromSlash(one.At)
+	if !filepath.IsLocal(at) {
+		return false
+	}
+	fi, err := os.Lstat(filepath.Join(s.real, at))
+	return err == nil && !fi.IsDir()
 }
 
 // keptAt: the file at this place is a text that was kept.
@@ -394,13 +425,13 @@ func (sess *chatLog) keptAt(at string) bool {
 }
 
 // withSaved adds to a file that was left alone where a text of it is kept, if
-// this rewind had to keep one: the last of them.
-func (sess *chatLog) withSaved(it Item, rewind string) Item {
+// this rewind had to keep one: the last of them that is still there.
+func (s *Store) withSaved(sess *chatLog, it Item, rewind string) Item {
 	if it.Verdict == VerdictRestore || it.Verdict == VerdictSame {
 		return it
 	}
 	for _, one := range slices.Backward(sess.saved) {
-		if one.rewind == rewind && pathKey(one.Path) == pathKey(it.Path) {
+		if one.rewind == rewind && pathKey(one.Path) == pathKey(it.Path) && s.isThere(one) {
 			it.Verdict, it.Reason, it.Saved = VerdictChanged, reasonKept, one.At
 			break
 		}
@@ -470,7 +501,7 @@ func (s *Store) settleAside(sess *chatLog) (waiting map[string]bool) {
 // settle judges what is left of one replacement. over: the rewind, or its undo,
 // was finished after it. Then the project has gone on, and nothing is put into
 // it, but for a file that a swap cut in half took away. waits: a file is still
-// there, and is not one that is kept there.
+// there, a text that is kept there included: only the log names it.
 func (r *replacing) settle(over bool) (waits bool) {
 	fresh, old := r.aside(partNew), r.aside(partOld)
 	there := func(file string) bool {
@@ -508,11 +539,11 @@ func (r *replacing) settle(over bool) (waits bool) {
 		case r.needless(now):
 			_ = os.Remove(file)
 		default:
-			_ = r.keepText(file)
+			_ = r.keepOrWait(file, r.to)
 		}
 	}
 	for _, file := range []string{old, fresh} {
-		waits = waits || there(file) && !kept(file)
+		waits = waits || there(file)
 	}
 	return waits
 }

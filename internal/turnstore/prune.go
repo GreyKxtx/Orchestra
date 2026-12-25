@@ -20,7 +20,7 @@ func (s *Store) forget(name string) error {
 		sess = newChatLog(name)
 	}
 	if s.refresh(sess) == nil && len(s.settleAside(sess)) > 0 {
-		return fmt.Errorf("the journal %s is still needed: a file of a rewind is in use", name)
+		return fmt.Errorf("the journal %s is still needed: a file of a rewind waits in the store", name)
 	}
 	delete(s.sessions, name)
 	return s.dropDir(name)

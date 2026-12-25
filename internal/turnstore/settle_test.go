@@ -378,3 +378,63 @@ func TestSavedTexts_NamesEveryOne(t *testing.T) {
 		t.Errorf("%+v, %v", all, err)
 	}
 }
+
+// A text kept in aside/ is named only by the chat's log, so the log stays.
+func TestDropSession_WaitsForATextKeptAside(t *testing.T) {
+	p, pl := late(t, "replaced")
+	p.put(".orchestra/turns/saved", "a file in the folder's place")
+	looks := 0
+	p.at = func(at, _ string) {
+		if at == atChecked {
+			if looks++; looks == 2 {
+				p.put("a", "first")
+			}
+		}
+		if at == atDisplaced {
+			p.put("a", "second")
+		}
+	}
+	if res := p.restore(pl, "talk"); verdicts(res.Skipped) != "a changed kept" {
+		t.Fatalf("%+v", res)
+	}
+	p.at = nil
+	if err := p.DropSession("chat"); err == nil {
+		t.Error("dropped while a text of it lies in aside/")
+	}
+	if all, err := p.SavedTexts("chat"); err != nil || len(all) != 1 {
+		t.Errorf("%+v, %v", all, err)
+	}
+	p.remove(".orchestra/turns/saved")
+	if err := p.DropSession("chat"); err != nil {
+		t.Error(err)
+	}
+	if saved := p.savedTexts(); fmt.Sprint(saved) != "[first]" {
+		t.Errorf("saved: %q", saved)
+	}
+	p.want("a", "second")
+}
+
+func TestPlan_NamesAKeptTextOnlyWhileItIsThere(t *testing.T) {
+	p, pl := late(t, "replaced")
+	looks := 0
+	p.at = func(at, _ string) {
+		if at == atChecked {
+			if looks++; looks == 2 {
+				p.put("a", "first")
+			}
+		}
+		if at == atDisplaced {
+			p.put("a", "second")
+		}
+	}
+	p.restore(pl, "talk")
+	p.at = nil
+	it := p.plan("chat", "t1").Items[0]
+	if it.Reason != reasonKept || it.Saved == "" {
+		t.Fatalf("%+v", it)
+	}
+	p.remove(it.Saved)
+	if it = p.plan("chat", "t1").Items[0]; it.Verdict != VerdictChanged || it.Reason == reasonKept || it.Saved != "" {
+		t.Errorf("%+v", it)
+	}
+}

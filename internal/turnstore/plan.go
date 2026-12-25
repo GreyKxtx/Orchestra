@@ -128,7 +128,7 @@ func (s *Store) plan(ctx context.Context, sess *chatLog, id string, cut []string
 			}
 			it := s.item(chain, gone, p.Incomplete)
 			if rw := sess.top(); rw != nil {
-				it = sess.withSaved(it, rw.ID)
+				it = s.withSaved(sess, it, rw.ID)
 			}
 			p.Items = append(p.Items, it)
 			for _, r := range chain {
