@@ -1,0 +1,23 @@
+[
+ {"name": "teams", "whole": true, "at": {"file": "alter.sql", "line": 18}, "key": ["id"],
+  "columns": [
+   {"name": "id", "type": "serial", "not_null": true, "at": {"file": "alter.sql", "line": 1}},
+   {"name": "name", "type": "text", "at": {"file": "alter.sql", "line": 1}},
+   {"name": "kind", "type": "bigint", "not_null": true, "at": {"file": "alter.sql", "line": 16}},
+   {"name": "city", "type": "text", "not_null": true, "at": {"file": "alter.sql", "line": 9}}
+  ],
+  "indexes": [{"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "alter.sql", "line": 1}}]},
+ {"name": "member", "whole": true, "at": {"file": "alter.sql", "line": 2}, "key": ["team_id", "nick"],
+  "columns": [
+   {"name": "team_id", "type": "int", "not_null": true, "at": {"file": "alter.sql", "line": 3}},
+   {"name": "nick", "type": "text", "not_null": true, "at": {"file": "alter.sql", "line": 4}}
+  ],
+  "links": [{"columns": ["team_id"], "table": "teams", "to": ["id"], "at": {"file": "alter.sql", "line": 20}}],
+  "indexes": [
+   {"columns": ["team_id", "nick"], "unique": true, "implicit": true, "at": {"file": "alter.sql", "line": 5}},
+   {"name": "by_nick", "columns": ["nick"], "at": {"file": "alter.sql", "line": 7}},
+   {"columns": ["nick"], "unique": true, "implicit": true, "at": {"file": "alter.sql", "line": 24}}
+  ]},
+ {"name": "brief_part", "whole": true, "at": {"file": "alter.sql", "line": 29},
+  "columns": [{"name": "brief_id", "type": "uuid", "at": {"file": "alter.sql", "line": 29}}]}
+]

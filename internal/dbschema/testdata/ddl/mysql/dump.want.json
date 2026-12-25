@@ -1,0 +1,31 @@
+[
+ {"name": "users", "whole": true, "at": {"file": "dump.sql", "line": 4}, "key": ["id"],
+  "columns": [
+   {"name": "id", "type": "int(10) unsigned", "not_null": true, "at": {"file": "dump.sql", "line": 5}},
+   {"name": "name", "type": "varchar(50)", "not_null": true, "default": "'it\\'s'", "at": {"file": "dump.sql", "line": 6}},
+   {"name": "kind", "type": "enum('a','b,c')", "default": "NULL", "at": {"file": "dump.sql", "line": 7}},
+   {"name": "changed", "type": "timestamp", "not_null": true, "default": "CURRENT_TIMESTAMP", "at": {"file": "dump.sql", "line": 8}},
+   {"name": "bio", "type": "text", "at": {"file": "dump.sql", "line": 9}},
+   {"name": "key", "type": "varchar(20)", "default": "NULL", "at": {"file": "dump.sql", "line": 10}}
+  ],
+  "indexes": [
+   {"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "dump.sql", "line": 11}},
+   {"name": "uq_name", "columns": ["name"], "unique": true, "at": {"file": "dump.sql", "line": 12}},
+   {"name": "by_kind", "columns": ["kind", "changed"], "at": {"file": "dump.sql", "line": 13}},
+   {"name": "by_bio", "columns": ["bio"], "at": {"file": "dump.sql", "line": 14}},
+   {"name": "words", "columns": ["bio"], "at": {"file": "dump.sql", "line": 15}}
+  ]},
+ {"name": "posts", "whole": true, "at": {"file": "dump.sql", "line": 20}, "key": ["id"],
+  "columns": [
+   {"name": "id", "type": "bigint", "not_null": true, "at": {"file": "dump.sql", "line": 21}},
+   {"name": "user_id", "type": "int(10) unsigned", "not_null": true, "at": {"file": "dump.sql", "line": 22}},
+   {"name": "key", "type": "varchar(20)", "at": {"file": "dump.sql", "line": 23}}
+  ],
+  "links": [{"columns": ["user_id"], "table": "users", "to": ["id"], "on_delete": "CASCADE", "on_update": "CASCADE", "at": {"file": "dump.sql", "line": 26}}],
+  "indexes": [
+   {"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "dump.sql", "line": 24}},
+   {"name": "user_id", "columns": ["user_id"], "at": {"file": "dump.sql", "line": 25}}
+  ]},
+ {"name": "last", "whole": true, "at": {"file": "dump.sql", "line": 31},
+  "columns": [{"name": "id", "type": "int", "at": {"file": "dump.sql", "line": 31}}]}
+]

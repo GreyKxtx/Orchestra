@@ -1,0 +1,19 @@
+[
+ {"name": "base", "whole": true, "at": {"file": "partial.sql", "line": 1}, "key": ["id"],
+  "columns": [
+   {"name": "id", "type": "int", "not_null": true, "at": {"file": "partial.sql", "line": 1}},
+   {"name": "at", "type": "date", "at": {"file": "partial.sql", "line": 1}}
+  ],
+  "indexes": [{"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "partial.sql", "line": 1}}]},
+ {"name": "copy", "whole": false, "why": "copied", "columns": [], "at": {"file": "partial.sql", "line": 2}},
+ {"name": "twin", "whole": false, "why": "copied", "at": {"file": "partial.sql", "line": 3},
+  "columns": [{"name": "more", "type": "text", "at": {"file": "partial.sql", "line": 3}}]},
+ {"name": "kid", "whole": false, "why": "copied", "at": {"file": "partial.sql", "line": 4},
+  "columns": [{"name": "extra", "type": "int", "at": {"file": "partial.sql", "line": 4}}]},
+ {"name": "events", "whole": true, "at": {"file": "partial.sql", "line": 5},
+  "columns": [
+   {"name": "id", "type": "int", "at": {"file": "partial.sql", "line": 5}},
+   {"name": "at", "type": "date", "at": {"file": "partial.sql", "line": 5}}
+  ]},
+ {"name": "events_2024", "whole": false, "why": "copied", "columns": [], "at": {"file": "partial.sql", "line": 6}}
+]

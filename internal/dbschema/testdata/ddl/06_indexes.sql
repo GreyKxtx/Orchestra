@@ -1,0 +1,10 @@
+CREATE TABLE t (a TEXT, b TEXT, c INTEGER, deleted_at TEXT);
+CREATE INDEX t_a ON t(a);
+CREATE UNIQUE INDEX IF NOT EXISTS t_ab ON t (a COLLATE NOCASE, b DESC);
+CREATE INDEX t_live ON t(c) WHERE deleted_at IS NULL;
+CREATE INDEX t_lower ON t(lower(a), b);
+CREATE INDEX t_sum ON t(c + 1);
+CREATE INDEX t_paren ON t((b));
+CREATE INDEX gone ON t(b, c);
+DROP INDEX gone;
+CREATE INDEX IF NOT EXISTS t_a ON t(b);

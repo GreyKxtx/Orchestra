@@ -1,0 +1,26 @@
+[
+ {"name": "aa", "whole": true, "at": {"file": "alter.sql", "line": 19}, "key": ["id"],
+  "columns": [
+   {"name": "first_one", "type": "int", "at": {"file": "alter.sql", "line": 4}},
+   {"name": "id", "type": "int", "not_null": true, "at": {"file": "alter.sql", "line": 1}},
+   {"name": "zed", "type": "varchar(10)", "at": {"file": "alter.sql", "line": 7}},
+   {"name": "after_x", "type": "int", "not_null": true, "at": {"file": "alter.sql", "line": 5}},
+   {"name": "y", "type": "bigint", "not_null": true, "default": "5", "at": {"file": "alter.sql", "line": 6}},
+   {"name": "email", "type": "varchar(9)", "at": {"file": "alter.sql", "line": 1}},
+   {"name": "p", "type": "int", "at": {"file": "alter.sql", "line": 10}}
+  ],
+  "indexes": [
+   {"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "alter.sql", "line": 1}},
+   {"name": "yx", "columns": ["y"], "at": {"file": "alter.sql", "line": 8}},
+   {"name": "y", "columns": ["y"], "unique": true, "at": {"file": "alter.sql", "line": 9}}
+  ]},
+ {"name": "bb", "whole": true, "at": {"file": "alter.sql", "line": 19}, "key": ["a_id", "id"],
+  "columns": [
+   {"name": "id", "type": "int", "not_null": true, "at": {"file": "alter.sql", "line": 2}},
+   {"name": "a_id", "type": "int", "not_null": true, "at": {"file": "alter.sql", "line": 2}}
+  ],
+  "indexes": [
+   {"columns": ["a_id", "id"], "unique": true, "implicit": true, "at": {"file": "alter.sql", "line": 15}},
+   {"name": "by_a", "columns": ["a_id"], "at": {"file": "alter.sql", "line": 16}}
+  ]}
+]
