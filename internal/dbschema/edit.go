@@ -303,7 +303,7 @@ func (f *historyFacts) look(dialect string, stmt []token, at func(start, end int
 		f.settings = cmp.Or(f.settings, &place)
 	case first.is("CREATE") && has("TABLE") && has("STRICT"):
 		f.strict = true
-	case first.is("ALTER") && has("RENAME", "CHANGE"):
+	case first.is("RENAME"), first.is("ALTER") && has("RENAME", "CHANGE"):
 		f.renames = true
 	}
 	if first.is("CREATE") && slices.ContainsFunc(stmt[:min(len(stmt), 12)], func(t token) bool {
@@ -791,12 +791,34 @@ func (e *editor) createIndex(n int, table, name string, x *Index) (string, bool)
 	}
 	out := "CREATE " + method + "INDEX " + name + " ON " + table + using + " (" + strings.Join(fields, ", ") + ")" + include
 	if x.Partial {
-		if x.Where == "" {
+		if x.Where == "" || (e.facts.renames || e.renamed[n]) && !e.plainCondition(t, x.Where) {
 			return "", false
 		}
 		out += " WHERE " + x.Where
 	}
 	return out + ";", plainText(out)
+}
+
+// inCondition is the words a condition may have beside the names of fields.
+var inCondition = wordSet("IS NOT NULL AND OR IN LIKE BETWEEN TRUE FALSE")
+
+// plainCondition reports whether the condition of an index can be written down
+// after a renaming. The model puts the new name into it as it is, without the
+// quotes it may need, and then the name may be another word, or two.
+func (e *editor) plainCondition(t *Table, sql string) bool {
+	toks, ok := lexFor(e.dialect, sql)
+	if !ok {
+		return false
+	}
+	for _, tok := range toks {
+		if !isName(tok) || tok.in(inCondition) {
+			continue
+		}
+		if e.column(t, nameOf(e.dialect, tok)) < 0 || tok.kind == word && isReserved(reserved, e.dialect, tok.text) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(t.Columns, func(c Column) bool { return inCondition[strings.ToUpper(unquote(c.Name))] })
 }
 
 // plainText reports whether a piece of the author's SQL stands in one line.

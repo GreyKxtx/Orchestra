@@ -338,7 +338,11 @@ func readType(dialect string, strict bool, sql string) (fieldType, bool) {
 	if !ok || out.list && dialect != Postgres || out.unsigned && known.class != classInt && known.class != classExact && known.class != classFloat {
 		return fieldType{}, false
 	}
-	// "character varying(9)", "timestamp(3) with time zone", "int(11) unsigned"
+	// "character varying(9)", "timestamp(3) with time zone", "int(11) unsigned":
+	// the brackets stand behind the name of the type and before what is said of it.
+	if m[2] != "" && len(before) > 1 && !strings.EqualFold(strings.Join(before, " "), "character varying") {
+		return fieldType{}, false
+	}
 	if len(after) > 0 && !(out.unsigned && len(after) == 1) && !strings.EqualFold(before[0], "timestamp") && !strings.EqualFold(before[0], "time") {
 		return fieldType{}, false
 	}

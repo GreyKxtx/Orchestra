@@ -33,6 +33,12 @@ func formOf(dialect, statement string) string {
 			continue
 		case i == 6 && toks[3].is("ADD"):
 			out = append(out, "T")
+			// Its brackets stand after the first word, or after CHARACTER VARYING.
+			for k := i + 1; k < len(toks) && toks[k].kind != text && !toks[k].is("DEFAULT"); k++ {
+				if toks[k].text == "(" && k != i+1 && !(k == i+2 && toks[i].is("CHARACTER") && toks[i+1].is("VARYING")) {
+					return "brackets inside a type"
+				}
+			}
 			continue
 		case i > 6 && toks[3].is("ADD") && t.text != ";":
 			continue
@@ -51,6 +57,8 @@ func FuzzPropose(f *testing.F) {
 	f.Add("add_column", "a", "d", "varchar(9)", "'\\'; DROP TABLE a; --'", "", false)
 	f.Add("add_column", "a", "d", "int unsigned", "-1", "", false)
 	f.Add("add_column", "a", "d", "timestamp(3) with time zone", "'2024-01-02 03:04:05+00'", "", true)
+	f.Add("add_column", "a", "d", "timestamp with time zone(3)", "", "", false)
+	f.Add("add_column", "a", "d", "int unsigned(11)", "", "", false)
 	f.Add("add_column", "A", "D", "text[]", "'{}'", "", true)
 	f.Add("rename_column", "a", "b", "", "", "d`; DROP TABLE a; -- ", false)
 	f.Add("rename_column", "a", "b", "", "", "D", false)

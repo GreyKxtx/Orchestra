@@ -187,7 +187,9 @@ func TestPropose_MigrationMatchesSQLite(t *testing.T) {
 					// By their names alone these are only likely to be the way
 					// back, so an index that is made in one speaks for one.
 					for i := range read.Tables {
-						read.Tables[i].Whole, read.Tables[i].Why, read.Tables[i].WhyAt = true, "", nil
+						if tab := &read.Tables[i]; tab.Why == WhyUnplaced && tab.WhyAt != nil && tab.WhyAt.File == p.Files[1].Path {
+							tab.Whole, tab.Why, tab.WhyAt = true, "", nil
+						}
 					}
 				}
 				if got := shapeOf(t, read.Tables); got != want {
@@ -380,6 +382,10 @@ func TestPropose_Refusals(t *testing.T) {
 		{"a CHECK of another table", one(mysql + "CREATE TABLE a (b integer);\nCREATE TABLE q (b integer, CHECK (b > 0));"), rename, ""},
 		{"a field MySQL makes out of it", one(mysql + "CREATE TABLE a (b integer, c integer GENERATED ALWAYS AS (b * 2) STORED);"), rename, RefuseInUse},
 		{"a field with another name then", one(mysql + "CREATE TABLE a (e integer, CHECK (e > 0));\nALTER TABLE a RENAME COLUMN e TO b;"), rename, RefuseInUse},
+		{"a table with another name then", one(mysql + "CREATE TABLE e (b integer, CHECK (b > 0));\nRENAME TABLE e TO a;"), rename, RefuseInUse},
+		{"a condition with a name that needs quotes", files{"m/1_x.up.sql": lite + "CREATE TABLE a (b integer);\nCREATE INDEX a_b ON a (b) WHERE b > 1;\nALTER TABLE a RENAME COLUMN b TO \"order\";"}, drop, RefuseNoWayBack},
+		{"a condition with a name of two words", files{"m/1_x.up.sql": lite + "CREATE TABLE a (b integer);\nCREATE INDEX a_b ON a (b) WHERE b > 1;\nALTER TABLE a RENAME COLUMN b TO \"two words\";\nALTER TABLE a RENAME COLUMN \"two words\" TO d;"}, drop, RefuseNoWayBack},
+		{"a condition with another name", files{"m/1_x.up.sql": lite + "CREATE TABLE a (b integer);\nCREATE INDEX a_b ON a (b) WHERE b > 1 AND b IS NOT NULL;\nALTER TABLE a RENAME COLUMN b TO d;"}, drop, ""},
 		{"a part of MySQL's", one(mysql + "CREATE TABLE a (b integer) PARTITION BY HASH (b);"), rename, RefuseInUse},
 		{"an index of an expression", one(mysql + "CREATE TABLE a (b integer, INDEX x ((b + 1)));"), rename, RefuseInUse},
 		{"a CHECK of PostgreSQL", one(pg + "CREATE TABLE a (b integer, CHECK (b > 0));"), rename, ""},
@@ -433,7 +439,7 @@ func TestPropose_TypeIsOneType(t *testing.T) {
 		f := files{"m/1_x.sql": first + "\nCREATE TABLE users (id integer);"}
 		for _, typ := range []string{"TEXT); DROP TABLE users; --", "TEXT DEFAULT 1", "TEXT, x TEXT", "integer PRIMARY KEY", "integer REFERENCES users", "text NOT NULL", "text -- x",
 			"text /* x */", "text\n", "text\x00", "\"text\"", "text;", "integer GENERATED ALWAYS AS (1)", "varchar(1)(2)", "varchar(-1)", "varchar(0)", "varchar(99999999999999999999)",
-			"numeric(2,3)", "int[][]", "text COLLATE x", "ｔext", "enum('a')", "public.t", "(text)", "int unsigned unsigned", "with time zone"} {
+			"numeric(2,3)", "int[][]", "text COLLATE x", "ｔext", "enum('a')", "public.t", "(text)", "int unsigned unsigned", "timestamp with time zone(3)", "time without time zone(3)", "timestamp with(3) time zone", "int unsigned(11)", "decimal unsigned(10,2)", "character(9) varying", "double(3) precision", "with time zone"} {
 			if _, err := propose(t, f, Edit{Kind: EditAddColumn, Table: "users", Column: "a", Type: typ}); codeOf(err) != RefuseBadType {
 				t.Errorf("%s: %q: %v", dialect, typ, err)
 			}
@@ -561,7 +567,6 @@ func TestPropose_ByHand(t *testing.T) {
 // What the files give when they are read again is looked at: here the proposal
 // is made to be another than was asked for.
 func TestPropose_LooksAtWhatItMade(t *testing.T) {
-	f := editFolders["migrate"].files
 	for name, spoil := range map[string]func(e *editor, step *newStep){
 		"nothing": func(e *editor, step *newStep) {},
 		"another type": func(e *editor, step *newStep) {
@@ -575,7 +580,12 @@ func TestPropose_LooksAtWhatItMade(t *testing.T) {
 		"another folder":     func(e *editor, step *newStep) { step.files[0].Path = "n/000003_x.up.sql" },
 		"what is not read":   func(e *editor, step *newStep) { step.files[0].After += "ALTER TABLE users FROB;" },
 		"a name that is not": func(e *editor, step *newStep) { step.files[0].Path = "m/x.sql" },
+		"no step":            func(e *editor, step *newStep) { step.files[0].Path = "m/R__x.sql" }, // Flyway counts none
 	} {
+		f := editFolders["migrate"].files
+		if name == "no step" {
+			f = editFolders["flyway with a way back"].files
+		}
 		p, dbs, err := NewReader().pass(context.Background(), f.input())
 		if err != nil {
 			t.Fatal(err)
