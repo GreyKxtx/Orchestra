@@ -30,6 +30,12 @@ type MCPCaller interface {
 	Call(ctx context.Context, prefixedName string, input json.RawMessage) (json.RawMessage, error)
 }
 
+// mcpReadOnly is the optional half of MCPCaller: whether a tool's server says it
+// changes nothing. Without it every tool of a server may change files.
+type mcpReadOnly interface {
+	ReadOnly(prefixedName string) bool
+}
+
 // Runner executes vNext tools inside a workspace (no network tools).
 type Runner struct {
 	workspaceRoot string

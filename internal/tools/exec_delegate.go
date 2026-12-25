@@ -22,6 +22,7 @@ func (r *Runner) ExecRun(ctx context.Context, req ExecRunRequest) (*ExecRunRespo
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		return r.execInShadow(ctx, t, req)
 	}
+	r.TurnAt(ctx).commandOnDisk()
 	return exec.Run(ctx, r.workspaceRoot, r.execTimeout, r.execOutputLimit, req)
 }
 
@@ -120,6 +121,8 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 			return nil, err
 		}
 		root = sh.Root()
+	} else {
+		t.commandOnDisk()
 	}
 	absDir := root
 	if w := strings.TrimSpace(req.Workdir); w != "" {
