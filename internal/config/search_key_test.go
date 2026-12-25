@@ -775,6 +775,7 @@ func TestSearchKey_AFileThatStandsOverTheSaveRefusesIt(t *testing.T) {
 		"the overlay has the service and key":   {"", tavily, tavily + key(madeUpKey), change{"brave", otherKey}, LocalOverlayName},
 		"the user's key comes back":             {tavily + key(madeUpKey), "", "", change{"tavily", ""}, "web.search.api_key " + usersFile},
 		"the user's under the project's":        {tavily + key(madeUpKey), tavily + key(otherKey), "", change{"tavily", ""}, "web.search.api_key " + usersFile},
+		"the user's, named in the overlay":      {key(madeUpKey), tavily + key(otherKey), tavily, change{"tavily", ""}, "web.search.api_key " + usersFile},
 		"the user's service comes back":         {tavily, brave, "", change{"", ""}, "web.search.provider " + usersFile},
 
 		"the overlay says the same":               {"", tavily, tavily, change{"tavily", otherKey}, ""},

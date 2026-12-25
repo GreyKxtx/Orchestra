@@ -313,7 +313,8 @@ func searchOverruled(was, next WebSearchConfig, disk, local, global map[string]a
 	if service && strings.TrimSpace(next.Provider) == "" && searchProvider(global) != "" {
 		return refuse("provider", usersFile, "is used where the project's file has none")
 	}
-	if u := (configLayers{global: global}).searchUse(); !service && strings.TrimSpace(next.APIKey) == "" && u.text != "" &&
+	// The overlay may name the service of that key; one of its own was refused above.
+	if u := (configLayers{global: global, local: local}).searchUse(); !service && strings.TrimSpace(next.APIKey) == "" && u.text != "" &&
 		(u.text == "${"+SearchVariable(next.Provider)+"}" || !searchChanged(u.given, next.Provider)) {
 		return refuse("api_key", usersFile, "is used where the project's file has none")
 	}
