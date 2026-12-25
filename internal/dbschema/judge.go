@@ -13,7 +13,8 @@ type Finding struct {
 	Fact bool   // it is so; otherwise it is a suspicion
 	// DB is the ID of the database. Column holds all the fields the finding is
 	// about, "a, b" when there are several. Other is the index or the table it
-	// is about; for no_rollback, the migration.
+	// is about; for no_rollback, the migration; for unknown_column without a
+	// table, all the tables of the query, for it cannot be told whose it was to be.
 	DB, Table, Column, Index, Other string
 	N                               int // how many functions or places; 0 where there is nothing to count
 	At                              []Place
@@ -42,6 +43,7 @@ const (
 const (
 	WhyNoQueries  = "no_queries"  // none was found that can be read
 	WhyBuiltQuery = "built_query" // the text of some is put together while the code runs
+	WhyUnjudged   = "not_judged"  // some name a field of which it cannot be told whether it is there
 )
 
 // enabled is the kinds that are reported. One that is wrong more often than
@@ -417,6 +419,9 @@ func (j *judge) indexes(p *Part) {
 				slices.ContainsFunc(names, func(name string) bool { return t.columns[name] == nil }) {
 				continue
 			}
+			if j.db.Whole && j.isDead(l) {
+				continue // it is said already, and an index does not mend it
+			}
 			j.report(Finding{Kind: KindLinkNoIndex, Table: t.Name, Column: strings.Join(l.Columns, ", "), Other: l.Table, At: []Place{l.At}})
 			for _, name := range l.Columns {
 				named[field(t.Name, name)] = slices.Contains(enabled, KindLinkNoIndex)
@@ -431,8 +436,18 @@ func (j *judge) indexes(p *Part) {
 	}
 	filters := map[string]*filter{}
 	for _, q := range j.db.Queries {
+		// The tables whose rows this query finds by an index as it is. What else
+		// it asks of the rows found, as deleted_at IS NULL, needs none.
+		found := map[string]bool{}
 		for _, u := range q.Uses {
-			if u.How != "filter" || u.Column == "" || u.Column == "*" {
+			if u.How == HowLookup {
+				if t := j.tables[j.fold(u.Table)]; t != nil && t.first[j.fold(u.Column)] {
+					found[j.fold(u.Table)] = true
+				}
+			}
+		}
+		for _, u := range q.Uses {
+			if u.How != "filter" && u.How != HowLookup || u.Column == "" || u.Column == "*" || found[j.fold(u.Table)] {
 				continue
 			}
 			key := field(u.Table, u.Column)
@@ -539,6 +554,9 @@ func (j *judge) queries(p *Part) {
 	if len(j.db.Queries) == 0 {
 		p.because(WhyNoQueries)
 	}
+	if slices.ContainsFunc(j.db.ByHand, func(h Hand) bool { return h.Reason == HandUnjudged || h.Reason == HandUnsure }) {
+		p.because(WhyUnjudged)
+	}
 	for _, q := range j.db.Queries {
 		if !q.Whole {
 			p.because(WhyBuiltQuery)
@@ -546,15 +564,32 @@ func (j *judge) queries(p *Part) {
 		}
 		p.Checked = true
 		for _, u := range q.Missing {
-			table := u.Table
+			table, others := u.Table, ""
+			if table == "" {
+				others = tablesOf(q)
+			}
 			if t := j.tables[j.fold(table)]; t != nil {
 				if table = t.Name; !t.Whole {
 					continue
 				}
 			}
-			j.report(Finding{Kind: KindUnknownColumn, Table: table, Column: u.Column, N: 1, At: []Place{u.At}})
+			j.report(Finding{Kind: KindUnknownColumn, Table: table, Column: u.Column, Other: others, N: 1, At: []Place{u.At}})
 		}
 	}
+}
+
+// tablesOf is the names of the tables a query uses.
+func tablesOf(q Query) string {
+	seen := map[string]bool{}
+	var names []string
+	for _, u := range q.Uses {
+		if !seen[u.Table] {
+			seen[u.Table] = true
+			names = append(names, u.Table)
+		}
+	}
+	slices.Sort(names)
+	return strings.Join(names, ", ")
 }
 
 func (j *judge) rollback(p *Part) {

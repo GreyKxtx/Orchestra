@@ -58,6 +58,11 @@ func asked(t testing.TB, sql, dialect string, tables []Table) (uses, missing, ha
 		missing = append(missing, name(x.Table, x.Column, x.At))
 	}
 	for _, x := range h {
+		if x.Reason == HandUnjudged {
+			name("", sql[x.At.Start:x.At.End], x.At)
+			hand = append(hand, x.Reason)
+			continue
+		}
 		hand = append(hand, x.Reason+" "+name(x.Table, x.Column, x.At))
 	}
 	return uses, missing, hand
@@ -70,13 +75,13 @@ func TestQuery_Uses(t *testing.T) {
 		{"a join", SQLite, "SELECT u.email, p.title FROM users AS u LEFT JOIN posts p ON p.user_id = u.id AND likes > 1 WHERE u.age > 5",
 			"read users.email, read posts.title, read users, read posts, join posts.user_id, join users.id, join posts.likes, filter users.age", ""},
 		{"the names of the tables", SQLite, "select main.users.email from main.users, Posts where Users.ID = POSTS.user_id",
-			"read users.email, read users, read posts, filter users.id, filter posts.user_id", ""},
+			"read users.email, read users, read posts, lookup users.id, lookup posts.user_id", ""},
 		{"UPDATE", SQLite, "UPDATE users SET name = lower(email), age = age + 1 WHERE id = ? RETURNING key",
-			"write users, write users.name, read users.email, write users.age, read users.age, filter users.id, read users.key", ""},
+			"write users, write users.name, read users.email, write users.age, read users.age, lookup users.id, read users.key", ""},
 		{"UPDATE OR", SQLite, "UPDATE OR IGNORE users SET (name, age) = (SELECT title, likes FROM posts) WHERE email = 'x'",
-			"write users, write users.name, write users.age, read posts.title, read posts.likes, read posts, filter users.email", ""},
+			"write users, write users.name, write users.age, read posts.title, read posts.likes, read posts, lookup users.email", ""},
 		{"UPDATE FROM", Postgres, "UPDATE posts p SET title = u.name FROM users u WHERE u.id = p.user_id",
-			"write posts, write posts.title, read users.name, read users, filter users.id, filter posts.user_id", ""},
+			"write posts, write posts.title, read users.name, read users, lookup users.id, lookup posts.user_id", ""},
 		{"an upsert", SQLite, "INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET email = excluded.email, name = users.name WHERE age > 1 RETURNING *",
 			"write users, write users.id, write users.email, filter users.email, write users.email, read users.email, write users.name, read users.name, filter users.age, read users.*", ""},
 		{"INSERT of a query", SQLite, "INSERT OR IGNORE INTO tags SELECT id, title FROM posts WHERE likes > 0",
@@ -86,16 +91,16 @@ func TestQuery_Uses(t *testing.T) {
 		{"INSERT SET", MySQL, "INSERT INTO users SET email = 'x', age = 3", "write users, write users.email, write users.age", ""},
 		{"UPDATE of two", MySQL, "UPDATE users u JOIN posts p ON p.user_id = u.id SET u.age = 1, title = 'x'",
 			"write users, read posts, join posts.user_id, join users.id, write users.age, write posts.title", ""},
-		{"DELETE", SQLite, "DELETE FROM posts WHERE user_id = ? RETURNING title", "write posts, filter posts.user_id, read posts.title", ""},
+		{"DELETE", SQLite, "DELETE FROM posts WHERE user_id = ? RETURNING title", "write posts, lookup posts.user_id, read posts.title", ""},
 		{"DELETE USING", Postgres, "DELETE FROM posts p USING users u WHERE u.id = p.user_id AND age IS DISTINCT FROM likes",
-			"write posts, read users, filter users.id, filter posts.user_id, filter users.age, filter posts.likes", ""},
+			"write posts, read users, lookup users.id, lookup posts.user_id, filter users.age, filter posts.likes", ""},
 		{"DELETE of MySQL", MySQL, "DELETE p FROM posts p JOIN users u ON u.id = p.user_id WHERE u.age = 1",
-			"write posts, read users, join users.id, join posts.user_id, filter users.age", ""},
+			"write posts, read users, join users.id, join posts.user_id, lookup users.age", ""},
 		{"USING", SQLite, "SELECT title FROM posts JOIN users USING (id)", "read posts.title, read posts, read users, join posts.id, join users.id", ""},
 		{"NATURAL", SQLite, "SELECT title FROM posts NATURAL LEFT JOIN users", "read posts.title, read posts, read users, join users.*", ""},
 		{"stars", SQLite, "SELECT *, count(*), 2 * age, u.* FROM users u", "read users.*, read users.age, read users.*, read users", ""},
 		{"a query inside", SQLite, "SELECT email FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE user_id = users.id AND likes > age)",
-			"read users.email, read users, read posts, filter posts.user_id, filter users.id, filter posts.likes, filter users.age", ""},
+			"read users.email, read users, read posts, lookup posts.user_id, lookup users.id, filter posts.likes, filter users.age", ""},
 		{"brackets around tables", SQLite, "SELECT title, email FROM (posts JOIN users ON user_id = age)",
 			"read posts.title, read users.email, read posts, read users, join posts.user_id, join users.age", ""},
 		{"groups", SQLite, "SELECT age, count(DISTINCT email) FROM users GROUP BY age HAVING max(key) > 1",
@@ -104,20 +109,20 @@ func TestQuery_Uses(t *testing.T) {
 		{"a window", Postgres, "SELECT sum(likes) OVER (PARTITION BY user_id ORDER BY title ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) s, rank() OVER w FROM posts WINDOW w AS (ORDER BY body)",
 			"read posts.likes, read posts.user_id, read posts.title, read posts, read posts.body", ""},
 		{"PostgreSQL", Postgres, "SELECT DISTINCT ON (age) name, CAST(age AS text), id::numeric(10,2)::text x, email COLLATE \"de_DE\", extract(year FROM body), body AT TIME ZONE 'UTC' FROM users JOIN posts ON true WHERE title = $1 FOR UPDATE OF users",
-			"read users.age, read users.name, read users.age, read users.email, read posts.body, read posts.body, read users, read posts, filter posts.title", "ambiguous users.id, ambiguous posts.id"},
-		{"names in quotes", SQLite, "SELECT \"email\", [name], `age` FROM \"users\" WHERE \"users\".\"key\" = 1", "read users.email, read users.name, read users.age, read users, filter users.key", ""},
+			"read users.age, read users.name, read users.age, read users.email, read posts.body, read posts.body, read users, read posts, lookup posts.title", "ambiguous users.id, ambiguous posts.id"},
+		{"names in quotes", SQLite, "SELECT \"email\", [name], `age` FROM \"users\" WHERE \"users\".\"key\" = 1", "read users.email, read users.name, read users.age, read users, lookup users.key", ""},
 		{"several have it", SQLite, "SELECT id FROM users, posts", "read users, read posts", "ambiguous users.id, ambiguous posts.id"},
 		{"another has it too", SQLite, "SELECT id, name FROM users WHERE age IN (SELECT user_id FROM posts)",
-			"read users.id, read users.name, read users, filter users.age, read posts.user_id, read posts", ""},
+			"read users.id, read users.name, read users, lookup users.age, read posts.user_id, read posts", ""},
 		{"only a query inside has it", SQLite, "SELECT likes FROM users WHERE id IN (SELECT user_id FROM posts)",
-			"read users, filter users.id, read posts.user_id, read posts", "ambiguous posts.likes"},
+			"read users, lookup users.id, read posts.user_id, read posts", "ambiguous posts.likes"},
 		{"WITH", SQLite, "WITH x AS (SELECT email FROM users WHERE age > 1) SELECT email FROM x", "read users.email, read users, filter users.age", "ambiguous users.email"},
 		{"the same name for the result", SQLite, "SELECT lower(email) AS email FROM users ORDER BY email", "read users.email, read users", "ambiguous users.email"},
-		{"text of MySQL", MySQL, `SELECT id FROM users WHERE name = "email"`, "read users.id, read users, filter users.name", "ambiguous users.email"},
-		{"a part unknown", SQLite, "SELECT email FROM users WHERE " + hole + " AND age = 1", "read users.email, read users, filter users.age", ""},
-		{"a table unknown", SQLite, "SELECT u.email, title FROM users u JOIN t_" + hole + " x ON x.a = u.id JOIN posts ON 1", "read users.email, read posts.title, read users, join users.id, read posts", ""},
-		{"MERGE", Postgres, "MERGE INTO users USING posts ON true WHEN MATCHED THEN DELETE", "", "mention users, mention posts"},
-		{"an open bracket", SQLite, "SELECT email FROM users WHERE id IN (", "", "mention users"},
+		{"text of MySQL", MySQL, `SELECT id FROM users WHERE name = "email"`, "read users.id, read users, lookup users.name", "ambiguous users.email"},
+		{"a part unknown", SQLite, "SELECT email FROM users WHERE " + hole + " AND age = 1", "read users.email, read users, lookup users.age", "not_judged"},
+		{"a table unknown", SQLite, "SELECT u.email, title FROM users u JOIN t_" + hole + " x ON x.a = u.id JOIN posts ON 1", "read users.email, read posts.title, read users, join users.id, read posts", "not_judged"},
+		{"MERGE", Postgres, "MERGE INTO users USING posts ON true WHEN MATCHED THEN DELETE", "", "mention users, mention posts, not_judged"},
+		{"an open bracket", SQLite, "SELECT email FROM users WHERE id IN (", "", "mention users, not_judged"},
 		{"several statements", SQLite, "SELECT email FROM users; SELECT title FROM posts", "read users.email, read users, read posts.title, read posts", ""},
 		{"EXPLAIN", SQLite, "EXPLAIN QUERY PLAN SELECT email FROM users", "read users.email, read users", ""},
 		{"no query", SQLite, "CREATE TABLE users (email text)", "", ""},
@@ -166,13 +171,13 @@ func TestQuery_TheNearestScopeDecides(t *testing.T) {
 		{"siblings in FROM", "", "SELECT 1 FROM users, (SELECT id FROM posts) x, (SELECT id) y", "posts", both},
 		{"siblings in FROM see what is outside", "", "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM posts, (SELECT id) y)", "users", ""},
 		{"LATERAL", Postgres, "SELECT 1 FROM users, LATERAL (SELECT id) y", "users", ""},
-		{"LATERAL sees only what stands before it", Postgres, "SELECT 1 FROM tags, LATERAL (SELECT 1) z, users, LATERAL (SELECT id) y, posts", "users", ""},
+		{"LATERAL sees only what stands before it", Postgres, "SELECT 1 FROM tags, LATERAL (SELECT 1) z, users, LATERAL (SELECT id) y, posts", "users", "not_judged"},
 		{"LATERAL before the table", Postgres, "SELECT 1 FROM LATERAL (SELECT id) y, users", "", "ambiguous users.id"},
 		{"LATERAL past an unknown table", Postgres, "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM accounts, LATERAL (SELECT id) y)", "", "ambiguous users.id"},
 		{"LATERAL in a join", Postgres, "SELECT 1 FROM posts JOIN LATERAL (SELECT 1 FROM users WHERE id = 1) y ON true", "users", ""},
 		{"the arguments of a function", Postgres, "SELECT 1 FROM users, f(id) y, posts", "users", ""},
 		{"a result named inside", SQLite, "SELECT 1 FROM users WHERE EXISTS (SELECT 1 AS id WHERE id = 1)", "", "ambiguous users.id"},
-		{"what every row has", SQLite, "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE rowid = 1)", "", ""},
+		{"what every row has", SQLite, "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE rowid = 1)", "", "not_judged"},
 		{"a name for a result and nothing else", "", "SELECT 1 AS likes FROM users WHERE id IN (SELECT user_id FROM posts) ORDER BY likes", "users", ""},
 		{"INSERT of a query", MySQL, "INSERT INTO users (age) SELECT user_id FROM posts ON DUPLICATE KEY UPDATE id = VALUES(id) + id", "users users", both},
 		{"what comes back", SQLite, "UPDATE users SET age = likes FROM posts RETURNING id", "users", ""},
@@ -210,6 +215,7 @@ func TestQuery_BindsAsSQLiteDoes(t *testing.T) {
 			got := strings.ReplaceAll(rows(t, db, "SELECT sql FROM sqlite_master WHERE name = 'v'")[0][0].(string), "\"", "")
 			toks, _ := lexFor(SQLite, q)
 			uses, _, hand := readQuery(toks, queryTables(t), SQLite)
+			hand = slices.DeleteFunc(hand, func(h Hand) bool { return h.Reason == HandUnjudged })
 			want := q
 			for _, u := range slices.Backward(slices.SortedFunc(slices.Values(uses), func(a, b Use) int { return a.At.Start - b.At.Start })) {
 				if u.Table == table && u.Column == "id" {
@@ -238,6 +244,18 @@ func TestQuery_MissingColumn(t *testing.T) {
 		{SQLite, "SELECT x.nope FROM users u", "users.nope"},
 		{SQLite, "SELECT email FROM users ORDER BY emial", "users.emial"},
 		{SQLite, "DELETE FROM users WHERE emial = 1 RETURNING nmae", "users.emial, users.nmae"},
+		// The row that could not be inserted has the fields of the table, and so
+		// has the table that is written to, whatever is read beside it.
+		{SQLite, "INSERT INTO users (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET age = excluded.nope", "users.nope"},
+		{SQLite, "INSERT INTO users (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET age = (SELECT max(likes) FROM posts WHERE id = excluded.likes)", "users.likes"},
+		{SQLite, "WITH x AS (SELECT 1 AS n) INSERT INTO users (nope) SELECT n FROM x", "users.nope"},
+		{SQLite, "UPDATE users SET nope = 1 FROM (SELECT 1) x", "users.nope"},
+		// With the table before it, a name is no word of the language and no text.
+		{SQLite, "SELECT u.date, u.value, u.\"z\" FROM users u", "users.date, users.value, users.z"},
+		{SQLite, "SELECT emial AS emial FROM users", "users.emial"},
+		{MySQL, "SELECT age AS n FROM users JOIN posts ON n = 1", ".n"},
+		// PostgreSQL knows no names of results in HAVING.
+		{Postgres, "SELECT count(*) FROM users HAVING count > 1", "users.count"},
 		{Postgres, `SELECT "Email" FROM users`, `users."Email"`},
 		{MySQL, "UPDATE users u SET u.emial = 1", "users.emial"},
 	} {
@@ -261,7 +279,6 @@ func TestQuery_SilentWhereItCannotKnow(t *testing.T) {
 		{"other names for the fields", Postgres, "SELECT a FROM users AS u (a, b)"},
 		{"what every row has", SQLite, "SELECT rowid, oid, _rowid_ FROM users"},
 		{"what every row has in PostgreSQL", Postgres, "SELECT ctid, xmin, u.tableoid FROM users u"},
-		{"excluded", SQLite, "INSERT INTO users (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET age = excluded.nope"},
 		{"new and old", SQLite, "SELECT new.nope, old.nope FROM users"},
 		{"the new row of MySQL", MySQL, "INSERT INTO users (id) VALUES (1) AS n ON DUPLICATE KEY UPDATE age = n.nope"},
 		{"sqlite_master", SQLite, "SELECT name, sql, nope FROM sqlite_master"},
@@ -324,6 +341,175 @@ func sqliteMisses(t *testing.T, db *sql.DB, query string) bool {
 		t.Fatalf("SQLite says of %q: %v", query, err)
 	}
 	return true
+}
+
+// The name a result has without AS is the query's own: it is never missing,
+// and where a table has a field of that name too, a person has to tell.
+func TestQuery_ResultsHaveNamesOfTheirOwn(t *testing.T) {
+	orders := []Table{{Name: "orders", Whole: true, Columns: []Column{{Name: "id"}, {Name: "status"}, {Name: "created"}}}}
+	names := []string{"count", "sum", "max", "lower", "date_trunc", "case", "exists", "array", "coalesce", "date", "total", "id2", "btrim", "f", "int4", "current_date"}
+	with := []Table{{Name: "orders", Whole: true, Columns: slices.Clone(orders[0].Columns)}}
+	for _, n := range names {
+		with[0].Columns = append(with[0].Columns, Column{Name: n})
+	}
+	for _, c := range []struct{ dialects, item, name string }{
+		{"postgres ", "count(*)", "count"},
+		{"postgres ", "sum(id)", "sum"},
+		{"postgres ", "max(id) + 0 * max(id)", "max"},
+		{"postgres ", "lower(status)", "lower"},
+		{"postgres ", "date_trunc('day', created)", "date_trunc"},
+		{"postgres ", "pg_catalog.count(*)", "count"},
+		{"postgres ", "CASE WHEN id = 1 THEN 1 ELSE 2 END", `"case"`},
+		{"postgres ", "EXISTS (SELECT 1)", `"exists"`},
+		{"postgres ", "ARRAY(SELECT 1)", `"array"`},
+		{"postgres ", "coalesce(status, 'x')", `"coalesce"`},
+		{"postgres ", "'2020-01-01'::date", "date"},
+		{"postgres ", "CAST('2020-01-01' AS date)", "date"},
+		{"postgres ", "'1'::int", "int4"},
+		{"postgres ", "trim(status)", "btrim"},
+		{"postgres ", "(created).f", "f"},
+		{"postgres ", "current_date", `"current_date"`},
+		{"postgres ", "(SELECT max(id) FROM orders)", "max"},
+		{"postgres ", "(SELECT id AS id2 FROM orders)", "id2"},
+		{"sqlite mysql ", "count(*) 'total'", "total"},
+		{"sqlite mysql ", "status 'total'", "total"},
+		{"sqlite mysql ", "count(*) AS 'total'", "total"},
+		{"sqlite mysql ", "count(*) \"total\"", "total"},
+	} {
+		for _, dialect := range strings.Split(c.dialects, " ") {
+			sql := "SELECT status, " + c.item + " FROM orders GROUP BY status ORDER BY " + c.name + " DESC"
+			if _, missing, _ := asked(t, sql, dialect, orders); len(missing) > 0 {
+				t.Errorf("%s: %s: missing %q", dialect, sql, missing)
+			}
+			if c.dialects == "sqlite mysql " && dialect == "" {
+				continue
+			}
+			toks, _ := lexFor(dialect, sql)
+			uses, _, hand := readQuery(toks, with, dialect)
+			at := strings.LastIndex(sql, c.name)
+			if slices.ContainsFunc(uses, func(u Use) bool { return u.At.Start == at }) {
+				t.Errorf("%s: %s: ORDER BY is said to mean the field for certain", dialect, sql)
+			}
+			if !slices.ContainsFunc(hand, func(h Hand) bool { return h.At.Start == at && h.Reason == HandAmbiguous }) {
+				t.Errorf("%s: %s: nobody is asked about ORDER BY: %+v", dialect, sql, hand)
+			}
+		}
+	}
+	// A query inside does not take the names of the one around it.
+	uses, _, hand := asked(t, "SELECT (SELECT status FROM orders ORDER BY status LIMIT 1), lower(status) FROM orders ORDER BY id", Postgres, with)
+	if len(uses) != 6 || len(hand) > 0 {
+		t.Errorf("uses %q, by hand %q", uses, hand)
+	}
+}
+
+// Words of the language in places that are not known one by one: none of them
+// is a missing field.
+func TestQuery_WordsOfTheLanguageAreNotMissing(t *testing.T) {
+	for _, c := range []struct {
+		dialect, sql string
+		hand         string // the field that is missing too, and is asked about
+	}{
+		{Postgres, "SELECT xmlforest(name AS a, age AS b) FROM users", ""},
+		{Postgres, "SELECT normalize(name, NFC), name IS NFC NORMALIZED, name IS NOT NORMALIZED FROM users", ""},
+		{Postgres, "SELECT name IS JSON OBJECT WITH UNIQUE KEYS, nope FROM users", "nope"},
+		{Postgres, "SELECT json_value(name, '$.a' RETURNING int ERROR ON EMPTY ERROR ON ERROR), nope FROM users", "nope"},
+		{Postgres, "SELECT json_query(name, '$.a' WITH CONDITIONAL WRAPPER), nope FROM users", "nope"},
+		{Postgres, "SELECT SYSTEM_USER, user, current_schema FROM users", ""},
+		{Postgres, `SELECT U&'\0041', u&'d!0061' UESCAPE '!' FROM users`, ""},
+		{Postgres, "SELECT id FROM users WHERE EXISTS (TABLE posts)", ""},
+		{Postgres, "SELECT my_type 'x', auth.my_type 'y' FROM users", ""},
+		{Postgres, "UPDATE users SET age = 1 RETURNING WITH (OLD AS o, NEW AS n) o.age, n.age", ""},
+		{Postgres, "SELECT a::interval b, id FROM (SELECT 1) x", ""},
+		{Postgres, "SELECT name::interval span FROM users ORDER BY span", ""},
+		{MySQL, "SELECT CHAR(77 USING utf8mb4) FROM users", ""},
+		{MySQL, "SELECT id FROM users USE INDEX FOR ORDER BY (y) IGNORE KEY (z) WHERE age = 1", ""},
+		{MySQL, "SELECT id FROM users WHERE age = 1 INTO OUTFILE 'x' FIELDS TERMINATED BY ','", ""},
+		{MySQL, "SELECT id FROM users INTO OUTFILE 'x'", ""},
+		{MySQL, "SELECT GROUP_CONCAT(DISTINCT name ORDER BY age SEPARATOR ', '), left(name, 2) FROM users WHERE name SOUNDS LIKE 'x' AND MATCH(name) AGAINST ('x' WITH QUERY EXPANSION)", ""},
+		{MySQL, "SELECT id, INTERVAL 1 DAY + name, name + INTERVAL age MONTH later FROM users", ""},
+		{"", "SELECT nope FROM users WHERE age SOMEHOW LIKE 'x'", "nope"},
+		{"", "SELECT value, nope FROM users", "nope"},
+	} {
+		_, missing, hand := asked(t, c.sql, c.dialect, queryTables(t))
+		if len(missing) > 0 {
+			t.Errorf("%s: missing %q", c.sql, missing)
+		}
+		if c.hand == "" {
+			if slices.ContainsFunc(hand, func(h string) bool { return strings.HasPrefix(h, HandUnsure) && !strings.Contains(h, "UESCAPE") }) {
+				t.Errorf("%s: by hand %q", c.sql, hand)
+			}
+		} else if !slices.Contains(hand, HandUnsure+" users."+c.hand) && !slices.Contains(hand, HandUnsure+" ."+c.hand) {
+			t.Errorf("%s: nobody is asked about %s: %q", c.sql, c.hand, hand)
+		}
+	}
+	// What is known for certain takes nothing from the rest.
+	for _, c := range [][2]string{
+		{Postgres, "SELECT nope, count(*) FILTER (WHERE age > 1) OVER (PARTITION BY name ORDER BY age), percentile_cont(0.5) WITHIN GROUP (ORDER BY age) p, trim(BOTH 'x' FROM name) FROM users GROUP BY GROUPING SETS ((age), (name)) LIMIT 5 OFFSET 2"},
+		{Postgres, "SELECT xmlforest(name AS a), date '2020-01-01' + interval '1 day' x, name AT TIME ZONE 'UTC' y, nope::timestamp with time zone z FROM users LEFT JOIN tags ON true FOR UPDATE SKIP LOCKED"},
+		{MySQL, "SELECT SQL_NO_CACHE nope, DATE_ADD(name, INTERVAL age DAY), CONVERT(name USING utf8mb4) FROM users USE INDEX (a) WHERE BINARY name = 'x'"},
+		{SQLite, "SELECT nope, total(age) t, CAST(age AS REAL) r, name COLLATE NOCASE FROM users WHERE name NOT GLOB 'a' ESCAPE 'b' AND name REGEXP 'x' OR name MATCH 'x' LIMIT 1"},
+	} {
+		if _, missing, hand := asked(t, c[1], c[0], queryTables(t)); len(missing) != 1 || len(hand) > 0 {
+			t.Errorf("%s: missing %q, by hand %q", c[1], missing, hand)
+		}
+	}
+}
+
+// A statement that is not judged to the end says so.
+func TestQuery_WhatIsNotJudgedIsSaid(t *testing.T) {
+	for _, c := range []struct{ dialect, sql, want string }{
+		{SQLite, "WITH x AS (SELECT stauts FROM users) SELECT stauts FROM x", HandUnjudged},
+		{SQLite, "SELECT x.nope FROM (SELECT id FROM users) x", HandUnjudged},
+		{SQLite, "SELECT j.value FROM users, json_each(users.name) j", HandUnjudged},
+		{SQLite, "SELECT nope FROM accounts", HandUnjudged},
+		{"", "SELECT frobnicate(age WITHOUT nope) FROM users", HandUnjudged},
+		{SQLite, "SELECT new.nope FROM users", HandUnjudged},
+		{SQLite, "SELECT x.* FROM users", HandUnjudged},
+		{SQLite, "SELECT id FROM users LIMIT nope", HandUnjudged},
+		{SQLite, "SELECT id FROM users UNION SELECT id FROM posts ORDER BY nope", HandUnjudged},
+		{SQLite, "SELECT id FROM users a JOIN users b", HandAmbiguous + " users.id"},
+		{SQLite, "SELECT date, value FROM users", HandUnsure + " users.date, " + HandUnsure + " users.value"},
+		{Postgres, "MERGE INTO users USING posts ON nope = 1 WHEN MATCHED THEN DELETE", "mention users, mention posts, " + HandUnjudged},
+		{Postgres, "SELECT XMLELEMENT(name x, nope) FROM users", HandUnjudged},
+		{SQLite, "SELECT nope FROM users WHERE " + hole, HandUnjudged},
+		{SQLite, "SELECT id FROM users u " + hole, ""},
+		{SQLite, "SELECT users.id FROM users " + hole, ""},
+		{SQLite, "SELECT x.n, id FROM users a JOIN users b USING (id) ORDER BY n", HandUnjudged},
+		{SQLite, "SELECT id, rowid FROM users WHERE age = 1", ""},
+		{SQLite, "SELECT id AS n FROM users UNION SELECT id FROM posts ORDER BY n", ""},
+	} {
+		_, missing, hand := asked(t, c.sql, c.dialect, queryTables(t))
+		if c.sql == "SELECT x.n, id FROM users a JOIN users b USING (id) ORDER BY n" {
+			if len(missing) != 2 || len(hand) != 0 {
+				t.Errorf("%s: missing %q, by hand %q", c.sql, missing, hand)
+			}
+			continue
+		}
+		if got := strings.Join(hand, ", "); got != c.want || len(missing) > 0 {
+			t.Errorf("%s: by hand %q, want %q; missing %q", c.sql, got, c.want, missing)
+		}
+	}
+}
+
+// Rows are looked up by a field when "=" or IN stands beside it, and no OR
+// lets other rows through.
+func TestQuery_Lookups(t *testing.T) {
+	for where, want := range map[string]string{
+		"id = ? AND name IS NULL AND age > 1":            "lookup id, filter name, filter age",
+		"? = id AND age IN (1, 2)":                       "lookup id, lookup age",
+		"id = 1 OR age = 2":                              "filter id, filter age",
+		"(id = 1 OR age = 2) AND name = 'x'":             "filter id, filter age, lookup name",
+		"NOT (id = 1) AND age NOT IN (1)":                "filter id, filter age",
+		"id + 1 = 2 AND lower(name) = 'x' AND age <> 1":  "filter id, filter name, filter age",
+		"age = 1 AND (name = 'x' AND (id = 2))":          "lookup age, lookup name, lookup id",
+		"coalesce(id = 1, name) AND age BETWEEN 1 AND 2": "filter id, filter name, filter age",
+	} {
+		uses, _, _ := asked(t, "SELECT 1 FROM users WHERE "+where, SQLite, queryTables(t))
+		got := strings.ReplaceAll(strings.Join(uses[1:], ", "), "users.", "")
+		if got != want {
+			t.Errorf("%s: %s, want %s", where, got, want)
+		}
+	}
 }
 
 func TestQuery_AgreesWithSQLite(t *testing.T) {
@@ -420,7 +606,7 @@ func TestQuery_NamesOfPostgres(t *testing.T) {
 	s := readDDL(t, "a.sql", `CREATE TABLE auth.users ("userId" int, email text); CREATE TABLE "Plan" (id int, "Name" text);`, Postgres)
 	for sql, want := range map[string]string{
 		`SELECT u."userId", EMAIL FROM auth.users u`:    `read auth.users."userId", read auth.users.email, read auth.users`,
-		`SELECT "Name" FROM public."Plan" WHERE ID = 1`: `read "Plan"."Name", read "Plan", filter "Plan".id`,
+		`SELECT "Name" FROM public."Plan" WHERE ID = 1`: `read "Plan"."Name", read "Plan", lookup "Plan".id`,
 		`SELECT users.email FROM Auth.Users`:            `read auth.users.email, read auth.users`,
 	} {
 		uses, missing, _ := asked(t, sql, Postgres, s.tables)
@@ -478,8 +664,64 @@ func TestQuery_CostIsBounded(t *testing.T) {
 			}
 		})
 	}
-	if uses, _, hand := asked(t, joined.String(), SQLite, wide); len(uses) != 0 || len(hand) != 3001 || !strings.HasPrefix(hand[0], HandMention) {
+	if uses, _, hand := asked(t, joined.String(), SQLite, wide); len(uses) != 0 || len(hand) != 3002 || !strings.HasPrefix(hand[0], HandMention) {
 		t.Errorf("a query of 3000 tables: %d uses, %d by hand", len(uses), len(hand))
+	}
+}
+
+// growsEvenly runs something on an input and on one four times as large. What
+// is linear takes four times as long, what is quadratic sixteen.
+func growsEvenly(t *testing.T, name string, run func(n int), n int) {
+	t.Helper()
+	best := func(n int) time.Duration {
+		least := time.Hour
+		for range 3 {
+			start := time.Now()
+			run(n)
+			least = min(least, time.Since(start))
+		}
+		return least
+	}
+	small, large := best(n), best(4*n)
+	t.Logf("%s: %v, and four times as much in %v", name, small, large)
+	if large > 9*small+100*time.Millisecond {
+		t.Errorf("%s: %v, and four times as much in %v", name, small, large)
+	}
+}
+
+func TestQuery_CostGrowsEvenly(t *testing.T) {
+	tables := queryTables(t)
+	for _, c := range []struct {
+		name, dialect string
+		sql           func(n int) string
+	}{
+		{"sources and RETURNING", SQLite, func(n int) string {
+			var b strings.Builder
+			b.WriteString("UPDATE users SET age = 1 FROM posts p")
+			for i := range n {
+				fmt.Fprintf(&b, ", posts p%d", i)
+			}
+			return b.String() + strings.Repeat(" RETURNING id", n)
+		}},
+		{"sources and ON DUPLICATE KEY", MySQL, func(n int) string {
+			var b strings.Builder
+			b.WriteString("UPDATE users u0")
+			for i := range n {
+				fmt.Fprintf(&b, ", posts p%d", i)
+			}
+			return b.String() + " SET age = 1" + strings.Repeat(" ON DUPLICATE KEY UPDATE age = 1", n)
+		}},
+		{"sources and stars", SQLite, func(n int) string {
+			return "SELECT " + strings.Repeat("*, ", n) + "1 FROM users" + strings.Repeat(", posts", n)
+		}},
+		{"OR and brackets", SQLite, func(n int) string {
+			return "SELECT id FROM users WHERE " + strings.Repeat("(id = 1 OR age = 2) OR id = 3 OR ", n) + "1"
+		}},
+	} {
+		growsEvenly(t, c.name, func(n int) {
+			toks, _ := lexFor(c.dialect, c.sql(n))
+			readQuery(toks, tables, c.dialect)
+		}, 5000)
 	}
 }
 
@@ -488,6 +730,7 @@ func FuzzQuery(f *testing.F) {
 		"SELECT u.id, \"x\", count(*) AS n FROM users u LEFT JOIN posts USING (id) WHERE a IN (SELECT 1) GROUP BY n",
 		"INSERT INTO users (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET name = excluded.name WHERE 1 RETURNING *",
 		"WITH a(b) AS (SELECT 1 UNION SELECT 2) UPDATE users SET (id, x) = (1, 2), y = z::text[] FROM (posts JOIN a) ORDER BY 1",
+		"SELECT 1 UNION SELECT 2 ORDER BY a.*, (SELECT b) FROM a JOIN b USING (c)", "TABLE a", "SELECT x::a.b c 'd' LIMIT e OFFSET f",
 		"DELETE p FROM posts p; INSERT INTO tags SELECT * FROM f(1) AS g(a); UPDATE a.b.c SET d.e = CAST(x AS int) " + hole,
 		") ( FROM . , * AS ON SELECT", "INSERT", "SELECT DISTINCT ON (a) b ORDER BY", "UPDATE users SET", "EXPLAIN", "SELECT (a).b.*, x.y.z.* FROM users.",
 	} {

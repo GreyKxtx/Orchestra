@@ -79,6 +79,17 @@ func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
 		db.Migrations = []Migration{{Version: "1", Name: "first", Up: Place{File: "1.up.sql", End: 9}, Down: down}}
 		return db
 	}
+	// asks is a query of the function to t, with how each field is asked of.
+	asks := func(fn string, fields ...string) Query {
+		q := filtered("x/"+fn+".go", fn)
+		at := q.At
+		q.Uses = nil
+		for _, f := range fields {
+			how, name, _ := strings.Cut(f, " ")
+			q.Uses = append(q.Uses, Use{Table: "T", Column: name, How: how, At: at})
+		}
+		return q
+	}
 	long := Index{Name: "long", Columns: []string{"a", "b"}}
 	short := Index{Name: "short", Columns: []string{"a"}}
 
@@ -144,6 +155,7 @@ func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
 				{"hash", indexed(Index{Name: "x", Columns: []string{"a"}, Method: "hash"})},
 				{"of the rows that have it", indexed(Index{Name: "x", Columns: []string{"a"}, Partial: true, Where: "(t.A is not null)"})},
 				{"the key begins with it", aDatabase(SQLite, aTable("t", "a", "b").but(linkTo("u")), aTable("u", "id"))},
+				{"a dead link", links(Postgres, linkTo("u", "gone"), aTable("u", "id"), func(t *Table) { t.Indexes = nil })},
 				{"MySQL", links(MySQL, linkTo("u", "id"), aTable("u", "id"), func(t *Table) { t.Indexes = nil })},
 				{"a table that is not whole", links(Postgres, linkTo("u", "id"), aTable("u", "id"), func(t *Table) { t.Indexes = nil }, partial)},
 			},
@@ -152,10 +164,18 @@ func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
 			fires: []example{
 				{"three functions", queried(aDatabase(SQLite, aTable("t", "id", "a")), three...)},
 				{"one name in three packages", queried(aDatabase(SQLite, aTable("t", "id", "a")), filtered("x/a.go", "f"), filtered("y/a.go", "f"), filtered("a.go", "f"))},
+				{"beside one that is only compared", queried(aDatabase(SQLite, aTable("t", "id", "a")),
+					asks("f", "filter id", "filter a"), asks("g", "filter id", "lookup a"), asks("h", "lookup a"))},
+				{"beside a lookup without an index", queried(aDatabase(SQLite, aTable("t", "id", "a", "b").but(withIndex(Index{Columns: []string{"id", "b"}}))),
+					asks("f", "lookup b", "filter a"), asks("g", "lookup b", "filter a"), asks("h", "filter a"))},
 				{"GIN", queried(aDatabase(Postgres, aTable("t", "id", "a").but(withIndex(Index{Columns: []string{"a"}, Method: "gin"}))), three...)},
 			},
 			silent: []example{
 				{"two functions", queried(aDatabase(SQLite, aTable("t", "id", "a")), filtered("x/a.go", "f"), filtered("x/a.go", "g"), filtered("x/b.go", "f"))},
+				{"beside the key", queried(aDatabase(SQLite, aTable("t", "id", "a")),
+					asks("f", "lookup id", "filter a"), asks("g", "filter a", "lookup id"), asks("h", "lookup id", "lookup a"), asks("i", "filter a"))},
+				{"beside the first field of an index", queried(aDatabase(SQLite, aTable("t", "id", "a", "b", "c").but(withIndex(Index{Columns: []string{"b", "c"}}))),
+					asks("f", "lookup b", "filter a"), asks("g", "lookup b", "filter a"), asks("h", "lookup b", "filter a"))},
 				{"no function", queried(aDatabase(SQLite, aTable("t", "id", "a")), filtered("x/a.sql", ""), filtered("y/a.sql", ""), filtered("z/a.sql", ""))},
 				{"an index", queried(repeated(long), three...)},
 				{"the key", queried(aDatabase(SQLite, aTable("t", "a")), three...)},
@@ -276,6 +296,27 @@ func TestJudge_WhatAFindingSays(t *testing.T) {
 	}
 }
 
+// A field that could be of several tables is one finding in one query, and
+// another one in a query of other tables.
+func TestJudge_UnrelatedQueriesAreNotOneFinding(t *testing.T) {
+	db := aDatabase(SQLite, aTable("t", "id"), aTable("u", "id"), aTable("v", "id"))
+	for i, tables := range [][]string{{"u", "t", "u"}, {"v", "u"}, {"t", "u"}} {
+		q := Query{Whole: true, Missing: []Use{{Column: "nope", At: Place{File: "a.go", Line: i + 1}}}}
+		for _, name := range tables {
+			q.Uses = append(q.Uses, Use{Table: name, How: "read"})
+		}
+		db.Queries = append(db.Queries, q)
+	}
+	_, found := Judge([]Database{db})
+	var got []string
+	for _, f := range found {
+		got = append(got, fmt.Sprintf("%q of %q in %d", f.Column, f.Other, f.N))
+	}
+	if want := []string{`"nope" of "t, u" in 2`, `"nope" of "u, v" in 1`}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 func TestJudge_NoDatabaseNoParts(t *testing.T) {
 	for _, dbs := range [][]Database{nil, {}} {
 		if parts, found := Judge(dbs); len(parts) != 0 || len(found) != 0 {
@@ -306,6 +347,11 @@ func TestJudge_PartialSchemaIsNotClean(t *testing.T) {
 	half := aDatabase(SQLite, aTable("t", "id"), aTable("u", "id").but(func(t *Table) { t.Whole, t.Why = false, WhyCopied }))
 	half.Queries = clean.Queries
 	silent := aDatabase(SQLite, aTable("t", "id"))
+	unjudged, unsure := clean, clean
+	unjudged.ByHand = []Hand{{Reason: HandMention}, {Reason: HandUnjudged}}
+	unsure.ByHand = []Hand{{Column: "value", Reason: HandUnsure}}
+	asked := clean
+	asked.ByHand = []Hand{{Table: "t", Reason: HandMention}}
 
 	for _, c := range []struct {
 		name    string
@@ -324,6 +370,9 @@ func TestJudge_PartialSchemaIsNotClean(t *testing.T) {
 		{"a table is partial", []Database{half}, PartQueries, true, WhyCopied},
 		{"a table is partial", []Database{half}, PartKeys, true, WhyCopied},
 		{"a query is built", []Database{built}, PartQueries, true, WhyBuiltQuery},
+		{"a part of a query is not judged", []Database{unjudged}, PartQueries, true, WhyUnjudged},
+		{"a word of a query is not known", []Database{unsure}, PartQueries, true, WhyUnjudged},
+		{"a table is mentioned elsewhere", []Database{asked}, PartQueries, true, ""},
 		{"no queries", []Database{silent}, PartQueries, false, WhyNoQueries},
 	} {
 		if p := partNamed(t, c.part, c.dbs...); p.Checked != c.checked || p.Why != c.why || !p.Applies || p.Share {
