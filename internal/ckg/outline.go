@@ -49,6 +49,8 @@ type FileOutline struct {
 	Language  string          `json:"language"`
 	Available bool            `json:"available"`
 	Symbols   []OutlineSymbol `json:"symbols"`
+	// Hash is of the content the symbols' lines are lines of (ContentHash).
+	Hash string `json:"-"`
 }
 
 // BuildFileOutline reads one file's symbols out of the graph store, with how
@@ -71,8 +73,8 @@ func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*File
 
 	var fileID int64
 	var lang string
-	row := store.q(ctx).QueryRowContext(ctx, "SELECT id, language FROM files WHERE path = ?", clean)
-	if err := row.Scan(&fileID, &lang); err != nil {
+	row := store.q(ctx).QueryRowContext(ctx, "SELECT id, language, hash FROM files WHERE path = ?", clean)
+	if err := row.Scan(&fileID, &lang, &out.Hash); err != nil {
 		// No such file in the store is an answer, not an error.
 		return out, nil
 	}

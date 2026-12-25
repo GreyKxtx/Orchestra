@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -89,8 +91,8 @@ func TestIndexGraph_EmptyListsAreLists(t *testing.T) {
 				t.Errorf("%s: no %s in %s", level, want, raw)
 			}
 		}
-		if level == "symbol" && !strings.Contains(string(raw), `"other_files":[]`) {
-			t.Errorf("symbol: other_files in %s", raw)
+		if !strings.Contains(string(raw), `"other_files":[]`) {
+			t.Errorf("%s: other_files in %s", level, raw)
 		}
 	}
 }
@@ -297,5 +299,162 @@ func TestIndexGraph_BeforeTheFirstPass(t *testing.T) {
 	}
 	if got := strings.Join(other(docs), " "); got != ".orchestra.yml README.md" {
 		t.Errorf("documents alone: other files %q", got)
+	}
+}
+
+const twoFunctions = "package p\n\nfunc First() int {\n\treturn 1\n}\n\nfunc Second() int {\n\treturn 2\n}\n"
+
+// outlineOf is index.outline of p/a.go, one symbol of it when name is given,
+// each symbol as "name|preview|stale".
+func outlineOf(t *testing.T, ctx context.Context, c *Core, fqn string) []string {
+	t.Helper()
+	res, err := c.IndexOutline(ctx, IndexOutlineParams{Path: "p/a.go", Symbol: fqn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, s := range res.Symbols {
+		if s.Kind == "package" && fqn == "" {
+			continue
+		}
+		raw, _ := json.Marshal(s)
+		out = append(out, fmt.Sprintf("%s|%s|%v", s.Name, s.Preview, strings.Contains(string(raw), `"stale":true`)))
+	}
+	return out
+}
+
+func wantOutline(t *testing.T, what string, got []string, want ...string) {
+	t.Helper()
+	if strings.Join(got, "\n--\n") != strings.Join(want, "\n--\n") {
+		t.Errorf("%s:\n got %q\nwant %q", what, got, want)
+	}
+}
+
+// The graph's line ranges are of the file as the last pass read it. What the
+// file says now is not to be cut by them.
+func TestIndexOutline_AChangedFile(t *testing.T) {
+	ctx := context.Background()
+	const first, second = "func First() int {\n\treturn 1\n}", "func Second() int {\n\treturn 2\n}"
+	const above = "func Above() {\n}"
+	moved := strings.Replace(twoFunctions, "func First", above+"\n\nfunc First", 1)
+	indexed := func() *Core { return newIndexedCore(t, map[string]string{"p/a.go": twoFunctions}) }
+
+	c := indexed()
+	writeMapFiles(t, c.workspaceRoot, map[string]string{"p/a.go": moved})
+	wantOutline(t, "one symbol of a file that moved it", outlineOf(t, ctx, c, "p.Second"), "Second|"+second+"|false")
+
+	c = indexed()
+	writeMapFiles(t, c.workspaceRoot, map[string]string{"p/a.go": moved})
+	wantOutline(t, "the previews of a file that moved them", outlineOf(t, ctx, c, ""),
+		"Above|"+above+"|false", "First|"+first+"|false", "Second|"+second+"|false")
+
+	writeMapFiles(t, c.workspaceRoot, map[string]string{"p/a.go": "package p\n"})
+	wantOutline(t, "a symbol that is gone", outlineOf(t, ctx, c, "p.Second"), "Second||true")
+
+	c = indexed()
+	if err := os.Remove(filepath.Join(c.workspaceRoot, "p", "a.go")); err != nil {
+		t.Fatal(err)
+	}
+	wantOutline(t, "a symbol of a file that is gone", outlineOf(t, ctx, c, "p.Second"), "Second||true")
+}
+
+func TestIndexOutline_AFileThatWillNotHoldStill(t *testing.T) {
+	ctx := context.Background()
+	c := newIndexedCore(t, map[string]string{"p/a.go": twoFunctions})
+	writes := 0
+	c.indexHook = func(point string) {
+		if point == "outline read" {
+			writes++
+			writeMapFiles(t, c.workspaceRoot, map[string]string{"p/a.go": twoFunctions + strings.Repeat("\n// x", writes)})
+		}
+	}
+	wantOutline(t, "one symbol", outlineOf(t, ctx, c, "p.Second"), "Second||true")
+	wantOutline(t, "the previews", outlineOf(t, ctx, c, ""), "First||true", "Second||true")
+}
+
+func TestIndexOutline_ARefreshThatFails(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := newIndexedCore(t, map[string]string{"p/a.go": twoFunctions})
+	writeMapFiles(t, c.workspaceRoot, map[string]string{"p/a.go": "// moved\n" + twoFunctions})
+	c.indexHook = func(point string) {
+		if point == "outline refresh" {
+			cancel()
+		}
+	}
+	wantOutline(t, "one symbol", outlineOf(t, ctx, c, "p.Second"), "Second||true")
+}
+
+// The walk of the project holds no lock of the tools: whoever changes what the
+// index is of, or closes, does not wait for a disk.
+func TestIndexGraph_HoldsNothingWhileItWalks(t *testing.T) {
+	for what, change := range map[string]func(c *Core){
+		"a new scope": func(c *Core) { c.tools.SetIndexRuntime([]string{"x"}, config.EmbedConfig{}) },
+		"a close":     func(c *Core) { _ = c.tools.Close() },
+	} {
+		c := newIndexedCore(t, map[string]string{"a.py": "x = 1\n", "README.md": "x"})
+		waited, walks := false, 0
+		done := make(chan struct{})
+		c.indexHook = func(point string) {
+			if point != "map walk" {
+				return
+			}
+			walks++
+			go func() { change(c); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				waited = true
+			}
+		}
+		// After a close the answer may be an error; it is not a crash.
+		_, err := c.IndexGraph(context.Background(), IndexGraphParams{})
+		<-done
+		if waited || walks != 1 {
+			t.Errorf("%s during the walk: waited %v, walks %d (%v)", what, waited, walks, err)
+		}
+	}
+}
+
+// A file that grew past what is read for counting has no number of lines, not
+// the number of its beginning.
+func TestIndexGraph_LinesOfAFileTooLargeToCount(t *testing.T) {
+	c := newIndexedCore(t, map[string]string{"a.py": "x = 1\n"})
+	big := strings.Repeat("x = 1\n", 9<<20/6)
+	writeMapFiles(t, c.workspaceRoot, map[string]string{"a.py": big})
+	g, err := c.IndexGraph(context.Background(), IndexGraphParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range g.Nodes {
+		if n.ID != "a.py" {
+			continue
+		}
+		if n.Lines != nil || n.Bytes == nil || *n.Bytes != len(big) {
+			raw, _ := json.Marshal(n)
+			t.Errorf("node = %s", raw)
+		}
+		return
+	}
+	t.Error("no node")
+}
+
+// Past the budget of an answer's preview lines a symbol has no preview, and
+// says so.
+func TestIndexOutline_NoEmptyPreviewWithoutAWord(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("package p\n")
+	for i := range 60 {
+		fmt.Fprintf(&src, "\nfunc F%02d() {\n%s}\n", i, strings.Repeat("\t_ = 1\n", 45))
+	}
+	c := newIndexedCore(t, map[string]string{"p/a.go": src.String()})
+	res, err := c.IndexOutline(context.Background(), IndexOutlineParams{Path: "p/a.go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range res.Symbols {
+		if s.Preview == "" && !s.Truncated {
+			t.Fatalf("%s: no preview and no word of it", s.Name)
+		}
 	}
 }

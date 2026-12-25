@@ -19,15 +19,22 @@ type OtherFile struct {
 // MaxOtherFiles bounds the list of other files.
 const MaxOtherFiles = 20000
 
-// OtherFiles lists up to limit files that are not among shown, a folder's
+// OtherFiles lists up to limit files that have no node in m, a folder's
 // before those below it, and says whether there were more. What the graph
 // leaves out by exclude_dirs and the ignore files is left out here too, and so
-// are the files that hold keys. No link is followed. A project nothing has
-// looked at yet has none: every file of it would be an other one.
-func (o *Orchestrator) OtherFiles(ctx context.Context, shown map[string]bool, limit int) ([]OtherFile, bool, error) {
+// are the files that hold keys. No link is followed. A project nothing had
+// looked at when m was taken has none: every file of it would be an other one.
+// The store is not touched.
+func (o *Orchestrator) OtherFiles(ctx context.Context, m *ProjectMap, limit int) ([]OtherFile, bool, error) {
+	shown := map[string]bool{}
+	for _, n := range m.Graph.Nodes {
+		if n.Group == "file" {
+			shown[n.ID] = true
+		}
+	}
 	out := []OtherFile{}
-	if known, err := o.looked(ctx); err != nil || !known {
-		return out, false, err
+	if !m.indexed {
+		return out, false, nil
 	}
 	rules := o.scanner.ignores
 	rules.reset()
@@ -67,19 +74,4 @@ func (o *Orchestrator) OtherFiles(ctx context.Context, shown map[string]bool, li
 		}
 	}
 	return out, false, nil
-}
-
-// looked reports whether the graph has files, or a pass of this process found
-// that the project has none for it.
-func (o *Orchestrator) looked(ctx context.Context) (bool, error) {
-	if o.store.LastRefresh() != (RefreshStats{}) {
-		return true, nil
-	}
-	defer o.store.readLock(ctx)()
-	if o.store.db == nil {
-		return false, errStoreClosed
-	}
-	var any bool
-	err := o.store.q(ctx).QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM files)").Scan(&any)
-	return any, err
 }

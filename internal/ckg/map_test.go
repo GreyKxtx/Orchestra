@@ -48,12 +48,12 @@ func TestFolderLinks_SeeAGoImportWithoutCalls(t *testing.T) {
 		t.Fatalf("folder links = %+v, want %+v", got, want)
 	}
 
-	g, links, err := o.FileMap(context.Background())
+	m, err := o.FileMap(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Nodes) == 0 || !slices.Equal(links, want) {
-		t.Fatalf("file map: %d nodes, links %+v", len(g.Nodes), links)
+	if len(m.Graph.Nodes) == 0 || !slices.Equal(m.Folders, want) {
+		t.Fatalf("file map: %d nodes, links %+v", len(m.Graph.Nodes), m.Folders)
 	}
 }
 
@@ -136,19 +136,15 @@ func TestOtherFiles(t *testing.T) {
 	writeProject(t, outside, map[string]string{"out.md": "o"})
 	linkOut(t, outside, filepath.Join(root, "link"))
 	// A link to a file out of the project, where links can be made.
-	_ = os.Symlink(filepath.Join(outside, "out.md"), filepath.Join(root, "linked.md"))
+	if err := os.Symlink(filepath.Join(outside, "out.md"), filepath.Join(root, "linked.md")); err != nil {
+		t.Logf("the case of a link to a file is not checked here: %v", err)
+	}
 
-	g, _, err := o.FileMap(ctx)
+	m, err := o.FileMap(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	shown := map[string]bool{}
-	for _, n := range g.Nodes {
-		if n.Group == "file" {
-			shown[n.ID] = true
-		}
-	}
-	got, truncated, err := o.OtherFiles(ctx, shown, MaxOtherFiles)
+	got, truncated, err := o.OtherFiles(ctx, m, MaxOtherFiles)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,15 +161,35 @@ func TestOtherFiles(t *testing.T) {
 		t.Errorf("README.md = %d bytes", got[1].Bytes)
 	}
 
-	cut, truncated, err := o.OtherFiles(ctx, shown, 2)
+	cut, truncated, err := o.OtherFiles(ctx, m, 2)
 	if err != nil || !truncated || len(cut) != 2 {
 		t.Fatalf("cut to 2: %d files, truncated %v, %v", len(cut), truncated, err)
 	}
-	all, truncated, err := o.OtherFiles(ctx, shown, len(want))
+	all, truncated, err := o.OtherFiles(ctx, m, len(want))
 	if err != nil || truncated || len(all) != len(want) {
 		t.Fatalf("a list that just fits: %d files, truncated %v, %v", len(all), truncated, err)
 	}
 	if MaxOtherFiles != 20000 {
 		t.Errorf("MaxOtherFiles = %d", MaxOtherFiles)
+	}
+}
+
+// Whether there is anything to call "other" is judged with the files the list
+// is judged by: a first pass that lands between the two changes neither.
+func TestOtherFiles_AFirstPassAfterTheMap(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	writeProject(t, root, map[string]string{"a.py": "x = 1\n", "README.md": "x"})
+	o := NewOrchestrator(newTestStore(t), root)
+	m, err := o.FileMap(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.UpdateGraph(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, truncated, err := o.OtherFiles(ctx, m, MaxOtherFiles)
+	if err != nil || truncated || len(got) != 0 {
+		t.Errorf("of a map taken before the first pass: %+v, %v", got, err)
 	}
 }

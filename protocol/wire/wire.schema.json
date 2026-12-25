@@ -623,7 +623,7 @@
           "type": "boolean"
         },
         "symbol": {
-          "description": "Symbol, a symbol's fqn in this file, narrows the answer to it and gives\nits whole text in preview (v29).",
+          "description": "Symbol, a symbol's fqn in this file, narrows the answer to it and gives\nits whole text in preview (v29). A symbol comes with stale: true and no\npreview when the file is not what the graph read and reading it again\ndid not help.",
           "type": "string"
         }
       },

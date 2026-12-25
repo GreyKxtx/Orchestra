@@ -15,6 +15,8 @@ import (
 type FileSize struct {
 	Lines int
 	Bytes int
+	// NoLines: the file is too large to count, and Lines says nothing.
+	NoLines bool
 }
 
 // sizedFile is a size with the stamp of the bytes it was counted from.
@@ -34,7 +36,8 @@ func CountLines(data []byte) int {
 }
 
 // maxSizedRead bounds what is read to count a file's lines. The graph takes in
-// files under maxFileBytes, so only one that grew since its pass is larger.
+// files under maxFileBytes, so only one that grew since its pass is larger;
+// its lines are not counted.
 const maxSizedRead = 8 << 20
 
 // FileSizes is the size of every file of the graph that is still on disk, by
@@ -87,12 +90,19 @@ func (o *Orchestrator) FileSizes(ctx context.Context) (map[string]FileSize, erro
 			rel := path.Join(dir, e.Name())
 			s, ok := had[rel]
 			if !ok || s.mtimeNS != info.ModTime().UnixNano() || s.len != info.Size() {
-				data, err := readUpTo(filepath.Join(real, e.Name()), maxSizedRead)
+				// One byte over says the file has more than is counted.
+				data, err := readUpTo(filepath.Join(real, e.Name()), maxSizedRead+1)
 				if err != nil {
 					continue
 				}
+				size := FileSize{Bytes: int(info.Size())}
+				if len(data) > maxSizedRead {
+					size.NoLines = true
+				} else {
+					size.Lines = CountLines(data)
+				}
 				s = sizedFile{
-					size:    FileSize{Lines: CountLines(data), Bytes: int(info.Size())},
+					size:    size,
 					mtimeNS: info.ModTime().UnixNano(),
 					len:     info.Size(),
 				}

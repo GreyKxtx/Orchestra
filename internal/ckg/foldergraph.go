@@ -25,19 +25,34 @@ func (o *Orchestrator) FolderLinks(ctx context.Context) ([]FolderLink, error) {
 	return o.folderLinks(ctx)
 }
 
+// ProjectMap is what the graph says of a project at one moment.
+type ProjectMap struct {
+	Graph   *GraphData // at file level
+	Folders []FolderLink
+	// indexed is false before the project's first pass: the graph has no files
+	// and this process has not been over the tree.
+	indexed bool
+}
+
 // FileMap is the file-level graph with the links between its folders, both of
 // one moment of the graph.
-func (o *Orchestrator) FileMap(ctx context.Context) (*GraphData, []FolderLink, error) {
+func (o *Orchestrator) FileMap(ctx context.Context) (*ProjectMap, error) {
 	defer o.store.readLock(ctx)()
 	g, err := buildFileGraph(ctx, o.store)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	links, err := o.folderLinks(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return g, links, nil
+	m := &ProjectMap{Graph: g, Folders: links, indexed: o.store.LastRefresh() != (RefreshStats{})}
+	if !m.indexed {
+		if err := o.store.q(ctx).QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM files)").Scan(&m.indexed); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
 }
 
 // folderLinks is FolderLinks under the caller's read lock.

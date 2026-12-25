@@ -77,7 +77,9 @@ type IndexOutlineParams struct {
 	// Preview off returns the symbol list without reading the file.
 	Preview *bool `json:"preview,omitempty"`
 	// Symbol, a symbol's fqn in this file, narrows the answer to it and gives
-	// its whole text in preview (v29).
+	// its whole text in preview (v29). A symbol comes with stale: true and no
+	// preview when the file is not what the graph read and reading it again
+	// did not help.
 	Symbol string `json:"symbol,omitempty"`
 }
 
