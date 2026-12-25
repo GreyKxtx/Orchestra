@@ -329,6 +329,27 @@ test("a chat that could not be read says so instead of the project's model, and 
   assert.match(feed(b), /old words/);
 });
 
+test("a chat read since is not read again, and one that is deleted takes its refused message along", async (t) => {
+  const b = await page();
+  await reply(b, await opening(b, "s-2"), null, { code: -32603, message: "disk" });
+  await openChat(b, "s-1");
+  await openChat(b, "s-2");
+  const asked = () => b.sent.filter((m) => m.method === "session.get").length;
+  const before = asked();
+  await new Promise((r) => setTimeout(r, 2200));
+  assert.equal(asked(), before);
+  await reply(b, await send(b, "keep me"), null, refusal("no key", { reason: "provider_unavailable", provider: "x" }));
+  assert.equal(b.windowState().unsent.length, 1);
+  // The seconds in which it can be taken back go by.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  dispatch(b, { type: "deleteSession", sessionId: "s-2" });
+  t.mock.timers.tick(8000);
+  t.mock.timers.reset();
+  await settled();
+  await reply(b, open(b, "session.close").pop(), {});
+  assert.deepEqual(b.windowState().unsent, []);
+});
+
 test("compacting that needs the trust offers it and is done after", async () => {
   const b = await page();
   b.elementById("input").value = "/compact names";

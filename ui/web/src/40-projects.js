@@ -816,6 +816,7 @@
       chatAccess.forget(projectId);
       chatModel.forget(projectId);
       commits.forget(projectId);
+      forgetUnsent(projectId);
     } catch (err) {
       toRenderer({
         type: "systemNote",

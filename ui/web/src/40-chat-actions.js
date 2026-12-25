@@ -197,6 +197,7 @@
     chatAccess.forget(projectId, sessionId);
     chatModel.forget(projectId, sessionId);
     commits.forget(projectId, sessionId);
+    forgetUnsent(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }

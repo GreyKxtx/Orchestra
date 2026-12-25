@@ -75,6 +75,8 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "Trust the project and send",
     "refuse.trust_and_continue":
       "Trust the project and continue",
+    "refuse.back": "Put the message back",
+    "refuse.not_now": "Not now",
     "refuse.moved":
       "This project has changed the address of {name}. If you trust the new address, choose the model again and send a message.",
     "refuse.no_model":
@@ -141,6 +143,8 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "Доверять проекту и отправить",
     "refuse.trust_and_continue":
       "Доверять проекту и продолжить",
+    "refuse.back": "Вернуть в поле",
+    "refuse.not_now": "Не сейчас",
     "refuse.moved":
       "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз и отправьте сообщение.",
     "refuse.no_model":

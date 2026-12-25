@@ -685,13 +685,15 @@ const answerDialog = (pick: (items: string[]) => string | undefined) => {
   vscode.window.showWarningMessage = (async (text: string, options: vscode.MessageOptions, ...items: string[]) => {
     assert.equal(options.modal, true, "a note that hides by itself takes the message with it");
     said.push(text);
+    // The first is what Enter presses, and Enter may be on its way from the message.
+    assert.doesNotMatch(items[0], /[Tt]rust/);
     return pick(items);
   }) as unknown as typeof vscode.window.showWarningMessage;
   return said;
 };
 
 test("a message refused for want of trust goes again once it is given, or back into the field", async () => {
-  const said = answerDialog((items) => items[0]);
+  const said = answerDialog((items) => items[1]);
   const h = new ChatHost("a");
   await h.click({ type: "send", text: "sort it", access: "full" });
   h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
@@ -713,7 +715,7 @@ test("a message refused for want of trust goes again once it is given, or back i
 });
 
 test("a message the chat has already is gone on with after the trust, not sent twice", async () => {
-  answerDialog((items) => items[0]);
+  answerDialog((items) => items[1]);
   const h = new ChatHost("a");
   const turn = await h.send("sort it");
   turn.reject("down", refused({ needs_trust: true, fallback: "spare" }, { can_resume: true }));
@@ -809,4 +811,31 @@ test("a refusal is told in the reader's words alone", async () => {
   await h.settle();
   assert.match(String(h.only("error").pop()?.message), /changed the address of openrouter/);
   assert.doesNotMatch(String(h.only("error").pop()?.message), /api_base/);
+});
+
+test("a yes is only the button that says so, and the message is back in the field on any other", async () => {
+  answerDialog((items) => items[0]);
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "sort it", access: "full" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false);
+  assert.equal(h.only("restoreDraft").pop()?.text, "sort it");
+});
+
+test("a chat that could not be read is still the one on screen, names no model, and is asked for again", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "openSession", sessionId: "a" });
+  h.views.b = { ui_messages: [], model_choice: { provider: "openrouter", model: "opus" } };
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  h.last("session.get").reject("disk");
+  await h.settle();
+  const header = h.only("header").pop();
+  assert.deepEqual([header?.sessionId, header?.model, header?.unread], ["b", "", "failed"]);
+  h.release();
+  await new Promise((r) => setTimeout(r, 2200));
+  await h.settle();
+  assert.deepEqual([h.only("header").pop()?.sessionId, h.only("header").pop()?.model], ["b", "opus"]);
 });

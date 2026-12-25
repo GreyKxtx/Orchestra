@@ -548,6 +548,7 @@
     const sessionId = st.sessionId;
     const paint = {};
     st.painting = paint;
+    clearTimeout(st.readTimer);
     postTurnAccess();
     if (!o.view) postLLMInfo(projectId);
     const pendingSeq = st.pendingSeq;
@@ -896,6 +897,12 @@
     unsent.delete(key);
     if (msg) unsent.set(key, { text: String(msg.text || ""), files: (msg.files || []).map(({ name, path, ext, kind }) => ({ name, path, ext, kind })) });
     host.setState({ ...(host.getState() || {}), unsent: [...unsent].slice(-20) });
+  }
+
+  /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+  function forgetUnsent(projectId, sessionId) {
+    const gone = chatKey(projectId, sessionId || "");
+    for (const key of [...unsent.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) keepUnsent(key);
   }
 
   /** @param {string} projectId @param {string} sessionId */

@@ -133,6 +133,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly replaced = new Map<string, string>();
   /** The open chat's own model and the project's, as last read. */
   private known?: { sessionId: string; own?: ModelChoice; model: string; provider: string; title: string };
+  private readTimer: NodeJS.Timeout | undefined;
+  private readWait = 2000;
   /** The browser switches as they were last heard of; undefined before that. They are the panel's, not a chat's. */
   private browserAccess: BrowserAccess | undefined;
   /** What the running turn was sent with; its chat is turnSessionId. */
@@ -345,6 +347,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       this.rootsUpdateTimer = undefined;
     }
     this.flushText(false);
+    clearTimeout(this.readTimer);
     if (this.externalTurnTimer) {
       clearTimeout(this.externalTurnTimer);
       this.externalTurnTimer = undefined;
@@ -680,7 +683,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           // Another chat's messages must not stand under this one's tab.
           this.post({ type: "clearMessages" });
           this.drawnSessionId = id;
+          // From here on the page speaks for this chat; what model it has is not known.
+          this.known = undefined;
+          const title = this.tabs?.tabs.find((s) => s.id === id)?.title || "New chat";
+          this.post({ type: "header", sessionId: id, title, model: "", unread: "failed" });
         }
+        if (!this.known && err instanceof RpcError) this.readAgain(paint);
       }
       throw err;
     }
@@ -688,6 +696,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       return;
     }
     this.painting = false;
+    this.readWait = 2000;
     this.drawnSessionId = id;
     const title = view.title || "New chat";
     // "" is a project whose model is not chosen yet; the chip says so.
@@ -754,6 +763,16 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.postQueueUpdate();
     this.trackExternalTurn(id, view.externalTurn, view.interrupted);
     await this.refreshSessionTabs();
+  }
+
+  /** The core is there and could not read the open chat: it is asked again, more and more seldom, until something else is drawn. */
+  private readAgain(paint: number): void {
+    clearTimeout(this.readTimer);
+    this.readTimer = setTimeout(() => {
+      if (paint === this.paintSeq) void this.refreshHeaderAndHistory().catch(() => undefined);
+    }, this.readWait);
+    this.readTimer.unref?.();
+    this.readWait = Math.min(this.readWait * 2, 30_000);
   }
 
   /** A session's messages as the page draws them, each with its place in the session. */
@@ -1538,11 +1557,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   /**
    * Trust the project if the person says so. A dialog, not a note in the corner:
    * that one hides by itself, and the message it is about would be nowhere.
+   * It can come up under an Enter meant for the field, so the first button, the
+   * one Enter presses, is the no.
    * @returns whether it is trusted now
    */
-  private async askTrust(sessionId: string, text: string, yes: string): Promise<boolean> {
+  private async askTrust(sessionId: string, text: string, yes: string, no = t("refuse.not_now")): Promise<boolean> {
     try {
-      if ((await vscode.window.showWarningMessage(text, { modal: true }, yes)) !== yes) return false;
+      if ((await vscode.window.showWarningMessage(text, { modal: true }, no, yes)) !== yes) return false;
       await this.session.trustWorkspace(false);
       return true;
     } catch (err) {
@@ -1558,7 +1579,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    */
   private async offerTrust(item: PendingSend, turnId: string, why: ProviderRefusal): Promise<void> {
     const yes = t(turnId ? "refuse.trust_and_continue" : "refuse.trust_and_send");
-    if (await this.askTrust(item.sessionId, refusalText(why), yes)) {
+    if (await this.askTrust(item.sessionId, refusalText(why), yes, turnId ? undefined : t("refuse.back"))) {
       const level = lowerLevel(item.access, this.levels.get(item.sessionId) ?? item.access);
       await this.handleSendRequest({ ...item, access: level, ...(turnId ? { text: "", files: undefined, resume: turnId } : {}) });
     } else if (!turnId) {
