@@ -617,7 +617,11 @@ func (w *webFile) written(n *sitter.Node, depth int) written {
 		return out.plus(written{parts: []writtenPart{{text: string(w.text[at:max(at, n.EndByte()-1)])}}})
 	case "binary_expression":
 		if w.word(n.ChildByFieldName("operator")) == "+" {
-			return w.written(n.ChildByFieldName("left"), depth+1).plus(w.written(n.ChildByFieldName("right"), depth+1))
+			left := w.written(n.ChildByFieldName("left"), depth+1)
+			if left.loose {
+				return left
+			}
+			return left.plus(w.written(n.ChildByFieldName("right"), depth+1))
 		}
 	case "parenthesized_expression", "as_expression":
 		if k := kids(n); len(k) > 0 {

@@ -263,7 +263,14 @@ func (c *collector) finish() error {
 		}
 		e.ID = id
 		e.Areas = []Area{AreaAccess, AreaLogic}
-		if e.Kind == "model" || len(models) > 0 && c.index.touches(slices.Concat(e.handler, e.through), models) {
+		prompt := e.Kind == "model"
+		if !prompt && len(models) > 0 {
+			var err error
+			if prompt, err = c.index.touches(c.ctx, slices.Concat(e.handler, e.through), models); err != nil {
+				return err
+			}
+		}
+		if prompt {
 			e.Areas = append(e.Areas, AreaPrompt)
 		}
 		inv.Entries = append(inv.Entries, e.Entry)

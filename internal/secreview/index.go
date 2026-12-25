@@ -29,9 +29,9 @@ type index struct {
 	in     map[string][]string // a full name's files
 	calls  map[bodyKey][]ckg.CallLink
 	byName map[string][]bodyKey // functions outside of tests by the last part of their name
-	// imports are the packages a Go file imports; there are none known for an
-	// index that no Take filled.
-	imports map[string]map[string]bool
+	// imports are the packages a Go file imports, near those that any file of
+	// its folder does. None are known to an index that no Take filled.
+	imports, near map[string]map[string]bool
 
 	mu      sync.Mutex
 	called  map[piece]*callees
@@ -94,7 +94,7 @@ func isFunc(kind string) bool { return kind == "func" || kind == "method" }
 func newIndex(f Facts) *index {
 	x := &index{
 		facts: f, files: make(map[string]*source, len(f.Files)), bodies: map[bodyKey][]ckg.SymbolSpan{}, in: map[string][]string{},
-		calls: map[bodyKey][]ckg.CallLink{}, byName: map[string][]bodyKey{}, imports: map[string]map[string]bool{}, called: map[piece]*callees{},
+		calls: map[bodyKey][]ckg.CallLink{}, byName: map[string][]bodyKey{}, imports: map[string]map[string]bool{}, near: map[string]map[string]bool{}, called: map[piece]*callees{},
 	}
 	for i := range f.Files {
 		file := &f.Files[i]
@@ -242,12 +242,12 @@ func (x *index) callsOf(p piece) *callees {
 		}
 	}
 	unknown := map[string]bool{}
-	guess := func(name string) {
+	guess := func(name string, on bool) {
 		if unknown[name] {
 			return
 		}
 		unknown[name] = true
-		of, many := x.candidates(src, name)
+		of, many := x.candidates(src, name, on)
 		if many {
 			c.unknown = append(c.unknown, name)
 		}
@@ -270,7 +270,7 @@ func (x *index) callsOf(p piece) *callees {
 	}
 	if p.owner.fqn == "" { // the graph has no calls from outside of a function
 		for _, m := range reCall.FindAllStringSubmatch(text, -1) {
-			guess(m[1])
+			guess(m[1], false)
 		}
 		return c
 	}
@@ -286,9 +286,13 @@ func (x *index) callsOf(p piece) *callees {
 				for _, b := range x.bodiesIn(l.To, l.ToFile) {
 					add(b, !l.ByName)
 				}
+				// A method found by its name is one of those it may be.
+				if l.ByName && x.isMethod(bodyKey{l.To, l.ToFile}) {
+					guess(name, true)
+				}
 			}
 		} else if name == l.To {
-			guess(name)
+			guess(name, true)
 		}
 	}
 	return c
@@ -300,8 +304,10 @@ const maxGuesses = 2
 
 // candidates are the functions a call of this name may be to, when all that is
 // known is the name: those of the file, else those near it. For Go that is
-// its package and what it imports. With more than a few it is not known.
-func (x *index) candidates(src *source, name string) (of []bodyKey, many bool) {
+// its package and what that imports. With more than a few it is not known.
+// What is called on something, as all of these are in Go, is a method, and
+// the file it is called in says nothing of it.
+func (x *index) candidates(src *source, name string, on bool) (of []bodyKey, many bool) {
 	isGo := src.Language == "go"
 	all := x.byName[name]
 	var here []bodyKey
@@ -310,11 +316,14 @@ func (x *index) candidates(src *source, name string) (of []bodyKey, many bool) {
 			here = append(here, key)
 		}
 	}
-	if len(here) > 0 && !isGo {
+	if len(here) > 0 && !isGo && !on {
 		return here[:min(len(here), maxGuesses)], len(here) > maxGuesses
 	}
-	imports, known := x.imports[src.Path]
+	imports, known := x.near[dirOf(src.Path)]
 	for _, key := range all {
+		if isGo && on && !x.isMethod(key) {
+			continue
+		}
 		to := x.files[key.file]
 		if (to.Language == "go") != isGo || !isGo && !isWeb(to.Language) {
 			continue
@@ -328,6 +337,11 @@ func (x *index) candidates(src *source, name string) (of []bodyKey, many bool) {
 		of = append(of, key)
 	}
 	return of, false
+}
+
+func (x *index) isMethod(key bodyKey) bool {
+	b := x.bodies[key]
+	return len(b) > 0 && b[0].Kind == "method"
 }
 
 func dirOf(file string) string { return file[:max(strings.LastIndexByte(file, '/'), 0)] }
@@ -379,7 +393,7 @@ func (x *index) reach(ctx context.Context, starts []piece, sureOnly bool) ([]ste
 
 // touches says whether the code behind an entry has one of these functions in
 // it. It may be by a guess: a question too many costs less than one not asked.
-func (x *index) touches(starts []piece, fns map[bodyKey]bool) bool {
-	steps, _ := x.reach(context.Background(), starts, false)
-	return slices.ContainsFunc(steps, func(s step) bool { return s.owner.fqn != "" && fns[s.owner] })
+func (x *index) touches(ctx context.Context, starts []piece, fns map[bodyKey]bool) (bool, error) {
+	steps, err := x.reach(ctx, starts, false)
+	return slices.ContainsFunc(steps, func(s step) bool { return s.owner.fqn != "" && fns[s.owner] }), err
 }

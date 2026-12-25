@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -124,12 +125,15 @@ type goFile struct {
 	stdin    map[ast.Expr]bool        // os.Stdin handed to a program that is started
 	finder   *modelFinder
 	steps    int             // left for the handler being read
+	words    int             // left for the name being read
+	database bool            // the file imports a library of one
 	reads    map[string]bool // kinds of outside reading the function has already
 }
 
 const (
-	maxDepth        = 16 // of what is followed through declarations and calls
-	maxHandlerSteps = 64 // for one handler: a name in a wrapper may stand for a wrapper with names
+	maxDepth        = 16  // of what is followed through declarations and calls
+	maxTextSteps    = 256 // for one name: a constant in it may be made of constants
+	maxHandlerSteps = 64  // for one handler: a name in a wrapper may stand for a wrapper with names
 )
 
 func (c *collector) goFile(file *File) (whole bool, err error) {
@@ -149,6 +153,7 @@ func (c *collector) goFile(file *File) (whole bool, err error) {
 			continue
 		}
 		known[p] = true
+		g.database = g.database || reGoDB.MatchString(p)
 		name := importName(p)
 		if s.Name != nil {
 			name = s.Name.Name
@@ -156,6 +161,11 @@ func (c *collector) goFile(file *File) (whole bool, err error) {
 		g.imports[name] = p
 	}
 	c.index.imports[file.Path] = known
+	dir := dirOf(file.Path)
+	if c.index.near[dir] == nil {
+		c.index.near[dir] = map[string]bool{}
+	}
+	maps.Copy(c.index.near[dir], known)
 	g.finder = newGoModelFinder(tree)
 	for _, d := range tree.Decls {
 		if d, ok := d.(*ast.GenDecl); ok {
@@ -516,7 +526,10 @@ func (g *goFile) local(e *ast.Ident) (value, typ ast.Expr) {
 
 // text reads a name that is put together from literals and constants.
 func (g *goFile) text(e ast.Expr, depth int) written {
-	if depth > 4*maxDepth {
+	if depth == 0 {
+		g.words = maxTextSteps
+	}
+	if g.words--; g.words < 0 || depth > 4*maxDepth {
 		return written{loose: true}
 	}
 	switch e := e.(type) {
@@ -530,7 +543,11 @@ func (g *goFile) text(e ast.Expr, depth int) written {
 		}
 	case *ast.BinaryExpr:
 		if e.Op == token.ADD {
-			return g.text(e.X, depth+1).plus(g.text(e.Y, depth+1))
+			left := g.text(e.X, depth+1)
+			if left.loose {
+				return left
+			}
+			return left.plus(g.text(e.Y, depth+1))
 		}
 	case *ast.Ident:
 		if e.Obj == nil || g.isPackageLevel(e) {
@@ -1044,16 +1061,32 @@ func (g *goFile) modelCalls(tree *ast.File) {
 				m.users = g.usersOf(tree, in, at)
 			}
 		} else if call, ok := at.(*ast.CallExpr); ok {
-			g.each(call, func(n ast.Node) {
-				if kv, ok := n.(*ast.KeyValueExpr); ok {
-					if k, ok := kv.Key.(*ast.Ident); ok && (k.Name == "Tools" || k.Name == "Functions") {
-						m.tools = append(m.tools, g.handler(kv.Value, 0))
-					}
-				}
-			})
+			for _, a := range call.Args[:min(len(call.Args), maxDepth)] {
+				m.tools = append(m.tools, g.toolsIn(a)...)
+			}
 		}
 		g.goCode.models = append(g.goCode.models, m)
 	}
+}
+
+// toolsIn is what an argument of a call to a model says it may call. Only the
+// argument itself is looked at: a call may stand in a call.
+func (g *goFile) toolsIn(e ast.Expr) (out []goHandler) {
+	if u, ok := e.(*ast.UnaryExpr); ok {
+		e = u.X
+	}
+	lit, ok := e.(*ast.CompositeLit)
+	if !ok {
+		return nil
+	}
+	for _, el := range lit.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			if k, ok := kv.Key.(*ast.Ident); ok && (k.Name == "Tools" || k.Name == "Functions") {
+				out = append(out, g.handler(kv.Value, 0))
+			}
+		}
+	}
+	return out
 }
 
 // enterAt enters the declaration that holds the node.

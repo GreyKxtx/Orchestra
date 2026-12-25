@@ -63,14 +63,11 @@ func (g *goFile) sink(n *ast.CallExpr) {
 	if !reGoQuery.MatchString(sel.Sel.Name) {
 		return
 	}
-	db := false
+	db := g.database
 	for _, a := range n.Args[:min(len(n.Args), 2)] { // the context may be first
 		if s, ok := literal(a); ok && reSQL.MatchString(s) {
 			db = true
 		}
-	}
-	for p := range g.index.imports[g.src.Path] {
-		db = db || reGoDB.MatchString(p)
 	}
 	if db {
 		g.addSink("db", n)
@@ -140,7 +137,7 @@ func ModelCalls(f File) []Place {
 	return slices.Compact(out)
 }
 
-var reModelWord = regexp.MustCompile(`openai|anthropic|genai|generative-ai|langchain|ollama|cohere|vertexai|genkit|eino|bedrock|groq|replicate|llamaindex|ai-sdk|mistral|huggingface|together|openrouter|from\s*["']ai["']|\(["']ai["']\)`)
+var reModelWord = regexp.MustCompile(`openai|anthropic|genai|generative-ai|langchain|ollama|cohere|vertexai|genkit|eino|bedrock|groq|replicate|llamaindex|ai-sdk|mistral|huggingface|together|openrouter|["']ai["'/]`)
 
 // mayCallModel saves the parsing of a file that has no such word.
 func mayCallModel(text string) bool {

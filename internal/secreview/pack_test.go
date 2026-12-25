@@ -214,6 +214,23 @@ func TestPack_UnknownIsNotWhole(t *testing.T) {
 	}
 }
 
+// The graph ties a call on something to the method of its name beside it. When
+// another package has one too, it may be that one.
+func TestPack_GuessedMethodIsNotTheOnlyOne(t *testing.T) {
+	files := map[string]string{"go.mod": "module ex.com/m\n",
+		"a/a.go":     "package a\n\nimport \"net/http\"\n\nfunc routes() { http.HandleFunc(\"/x\", serve) }\n\nfunc serve(w http.ResponseWriter, r *http.Request) { held.t.Only() }\n\ntype mine struct{}\n\nfunc (mine) Only() {}\n",
+		"a/held.go":  "package a\n\nimport \"ex.com/m/k\"\n\nvar held struct{ t k.T }\n", // it alone imports the other
+		"k/k.go":     "package k\n\ntype T struct{}\n\nfunc (T) Only() {}\n\nfunc Only() {}\n",
+		"far/far.go": "package far\n\ntype T struct{}\n\nfunc (T) Only() {}\n",
+	}
+	p := packOf(t, factsOf(t, files), "/x", 4000)
+	wantLines(t, partNames(p), []string{"a/a.go:7 serve", "a/a.go:5 registration", "a/a.go:11 mine.Only", "k/k.go:5 T.Only", "a/a.go:9 mine", "k/k.go:3 T"})
+	files["k/more.go"] = "package k\n\ntype U struct{}\n\nfunc (U) Only() {}\n"
+	if p = packOf(t, factsOf(t, files), "/x", 4000); !slices.Equal(p.Left, []string{"Only"}) {
+		t.Errorf("one of three: left %v", p.Left)
+	}
+}
+
 func TestPack_BodiesOfSeveralBuilds(t *testing.T) {
 	p := packOf(t, factsOf(t, map[string]string{"go.mod": "module ex.com/m\n",
 		"a.go":         "package m\n\nimport \"net/http\"\n\nfunc routes() { http.HandleFunc(\"/x\", serve) }\n\nfunc serve(w http.ResponseWriter, r *http.Request) { open() }\n",

@@ -418,7 +418,7 @@ func TestModelCalls_LibraryAndAddress(t *testing.T) {
 // by the areas: they are the same or a project is asked about what it is not
 // told of.
 func TestTake_PromptAreaAgreesWithModelCalls(t *testing.T) {
-	for _, files := range []map[string]string{goProject, modelProject, {"list.go": "package m\n\nvar known = []string{\"https://api.openai.com/v1\"}\n"}, {"a.py": "import openai\n"}} {
+	for _, files := range []map[string]string{goProject, modelProject, {"list.go": "package m\n\nvar known = []string{\"https://api.openai.com/v1\"}\n"}, {"a.py": "import openai\n"}, {"a.ts": "import { useChat } from 'ai/react'\nuseChat()\n"}, {"a.ts": "import 'ai'\n"}} {
 		f := factsOf(t, files)
 		calls := 0
 		for _, file := range f.Files {
@@ -649,8 +649,8 @@ func TestTake_TimeGoesByTheLength(t *testing.T) {
 	repeat := func(head, line, tail string) func(int) string {
 		return func(n int) string { return head + strings.Repeat(line, n) + tail }
 	}
-	nest := func(head, open, shut string) func(int) string {
-		return func(n int) string { return head + strings.Repeat(open, n) + strings.Repeat(shut, n) }
+	nest := func(head, open, shut, tail string) func(int) string {
+		return func(n int) string { return head + strings.Repeat(open, n) + strings.Repeat(shut, n) + tail }
 	}
 	for _, c := range []struct {
 		name, file string
@@ -660,19 +660,37 @@ func TestTake_TimeGoesByTheLength(t *testing.T) {
 		{"routes", "a.js", 1500, repeat("", "app.get('/x', (req, res) => { a(b) })\n", "")},
 		{"routes on one line", "a.js", 1500, repeat("", "app.get('/x', (req, res) => { a(b) });", "")},
 		{"a chain", "a.js", 1500, repeat("app.route('/x')", ".get(h)", "")},
-		{"nested handlers", "a.js", 500, nest("", "app.get('/x', (req, res) => {\n", "})\n")},
-		{"nested wrappers", "a.js", 500, nest("app.get('/x', ", "wrap(", ")")},
+		{"nested handlers", "a.js", 500, nest("", "app.get('/x', (req, res) => {\n", "})\n", "")},
+		{"nested wrappers", "a.js", 500, nest("app.get('/x', ", "wrap(", ")", "")},
 		{"cases", "a.js", 1500, repeat("onMessage(m => { switch (m.type) {\n", "case 'x':\n", "}})")},
 		{"a wide object", "a.js", 1500, repeat("const handlers = {\n", "a: () => {},\n", "}")},
 		{"joined text", "a.js", 1500, repeat("app.get(", "'/x' + ", "'')")},
 		{"go routes", "a.go", 2500, repeat("package a\nimport \"net/http\"\nfunc f() {\n", "http.HandleFunc(\"/x\", func(w http.ResponseWriter, r *http.Request) { a(b) })\n", "}")},
 		{"go uses", "a.go", 2500, repeat("package a\nimport \"github.com/go-chi/chi\"\nfunc f() { r := chi.NewRouter()\n", "r.Use(a); r.Get(\"/x\", b)\n", "}")},
+		{"go local constants", "a.go", 6, func(n int) string {
+			var b strings.Builder
+			b.WriteString("package a\nimport \"net/http\"\nfunc f() {\nconst a0 = \"\"\n")
+			for i := range n {
+				fmt.Fprintf(&b, "const a%d = a%d + a%d\n", i+1, i, i)
+			}
+			fmt.Fprintf(&b, "http.HandleFunc(a%d, h)\n}\n", n)
+			return b.String()
+		}},
+		{"go queries", "a.go", 1500, func(n int) string {
+			var b strings.Builder
+			b.WriteString("package a\n")
+			for i := range n {
+				fmt.Fprintf(&b, "import \"p/%d\"\n", i)
+			}
+			return b.String() + "func f() {\n" + strings.Repeat("db.Query(x)\n", n) + "}\n"
+		}},
+		{"go nested model calls", "a.go", 800, nest("package a\nimport \"github.com/ollama/ollama/api\"\nfunc f(c *api.Client) { ", "c.Chat(", ")", " }")},
 		{"go addresses", "a.go", 4000, repeat("package a\n", "var a = \"api.openai.com\"\n", "")},
 		{"addresses", "a.js", 1500, repeat("", "const a = 'api.openai.com'\n", "")},
 		{"go wrappers of names", "a.go", 600, repeat("package a\nimport \"net/http\"\nfunc f() { a := w(x)\nb := w(a, a, a, a, a, a, a)\nc := w(b, b, b, b, b, b, b)\nd := w(c, c, c, c, c, c)\n", "http.HandleFunc(\"/x\", w(d, d, d, d, d))\n", "}")},
 		{"wrappers of names", "a.js", 600, repeat("const app = express(), a = w(b, b, b, b, b, b), b = w(a, a, a, a, a, a)\n", "app.get('/x', a, a, a, a, b)\n", "")},
 		{"messages", "a.js", 1500, repeat("", "onMessage(m => { switch (m.type) { case 'x': a() } })\n", "")},
-		{"go nested", "a.go", 1500, nest("package a\nfunc f() ", "{ r.Route(\"/x\", func(r chi.Router) ", "})}")},
+		{"go nested", "a.go", 1500, nest("package a\nfunc f() ", "{ r.Route(\"/x\", func(r chi.Router) ", "})}", "")},
 		{"go chain", "a.go", 1500, repeat("package a\nfunc f() { r", ".Group(\"/x\").Methods(\"GET\")", " }")},
 		{"go constants", "a.go", 4000, repeat("package a\n", "const a = a + a + b\n", "")},
 		{"go wide assignment", "a.go", 4000, repeat("package a\nfunc f() { ", "a, ", "a := g()\n http.HandleFunc(\"/x\", a) }")},
