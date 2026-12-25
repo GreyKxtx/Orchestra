@@ -255,6 +255,7 @@ type Range struct {
 type BaseTree struct {
 	c        *C.TSTree
 	isClosed bool
+	onClose  func()
 }
 
 // newTree creates a new tree object from a C pointer. The function will set a finalizer for the object,
@@ -313,6 +314,9 @@ func (t *Tree) cachedNode(ptr C.TSNode) *Node {
 func (t *BaseTree) Close() {
 	if !t.isClosed {
 		C.ts_tree_delete(t.c)
+		if t.onClose != nil {
+			t.onClose()
+		}
 	}
 
 	t.isClosed = true

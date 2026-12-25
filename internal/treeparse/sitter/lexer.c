@@ -157,6 +157,7 @@ static void ts_lexer_goto(Lexer *self, Length position) {
 
 // Intended to be called only from functions that control logging.
 static void ts_lexer__do_advance(Lexer *self, bool skip) {
+  self->reads++;
   if (self->lookahead_size) {
     self->current_position.bytes += self->lookahead_size;
     if (self->data.lookahead == '\n') {
@@ -263,7 +264,6 @@ static uint32_t ts_lexer__get_column(TSLexer *_self) {
     ts_lexer__get_lookahead(self);
     while (self->current_position.bytes < goal_byte && self->chunk) {
       result++;
-      self->column_reads++;
       ts_lexer__do_advance(self, false);
       if (ts_lexer__eof(_self)) break;
     }

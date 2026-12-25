@@ -86,8 +86,8 @@ static const unsigned OP_COUNT_PER_TIMEOUT_CHECK = 100;
 // subtree taken along, by the time each takes.
 static const unsigned WORK_PER_STEP = 32;
 static const unsigned WORK_PER_ENTRY = 10;
-// How many characters read again to tell a column count for one.
-static const unsigned COLUMN_READS_PER_WORK = 4;
+// How many characters read count for one.
+static const unsigned READS_PER_WORK = 4;
 
 typedef struct {
   Subtree token;
@@ -1556,7 +1556,7 @@ static bool ts_parser__past_bounds(TSParser *self) {
   self->work =
     self->steps * WORK_PER_STEP +
     ts_stack_work(self->stack) * WORK_PER_ENTRY +
-    self->lexer.column_reads / COLUMN_READS_PER_WORK +
+    self->lexer.reads / READS_PER_WORK +
     self->recovered;
   return
     ts_stack_too_complex(self->stack) ||
@@ -2091,7 +2091,7 @@ TSTree *ts_parser_parse(
     self->too_complex = false;
     self->steps = 0;
     self->recovered = 0;
-    self->lexer.column_reads = 0;
+    self->lexer.reads = 0;
     self->work = 0;
     ts_parser__external_scanner_create(self);
     if (self->has_scanner_error) goto exit;

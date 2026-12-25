@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/lsp"
 	"github.com/orchestra/orchestra/internal/tools"
 )
 
@@ -24,15 +25,23 @@ func TestSyntaxGate_LetsThroughWhatIsNotParsed(t *testing.T) {
 			}
 			t.Cleanup(func() { r.Close() })
 			ctx := context.Background()
-			if _, err := r.FSWrite(ctx, tools.FSWriteRequest{Path: "deep.ts", Content: deep, MustNotExist: true}); err != nil {
-				t.Fatalf("write: %v", err)
+			unchecked := func(d []lsp.ToolDiagnostic) bool {
+				return len(d) == 1 && d[0].Severity == "warning" && strings.Contains(d[0].Message, "not checked")
+			}
+			for path, content := range map[string]string{"deep.ts": deep, "large.go": "package p\n" + strings.Repeat("// a line\n", 110_000)} {
+				if res, err := r.FSWrite(ctx, tools.FSWriteRequest{Path: path, Content: content, MustNotExist: true}); err != nil || !unchecked(res.Diagnostics) {
+					t.Fatalf("write %s: %+v, %v", path, res, err)
+				}
+			}
+			if res, err := r.FSWrite(ctx, tools.FSWriteRequest{Path: "ok.go", Content: "package p\n", MustNotExist: true}); err != nil || len(res.Diagnostics) != 0 {
+				t.Errorf("a text that is checked: %+v, %v", res, err)
 			}
 			read, err := r.FSRead(ctx, tools.FSReadRequest{Path: "deep.ts"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := r.FSEdit(ctx, tools.FSEditRequest{Path: "deep.ts", Search: "{a:1}", Replace: "{a:2}", FileHash: read.FileHash}); err != nil {
-				t.Fatalf("edit: %v", err)
+			if res, err := r.FSEdit(ctx, tools.FSEditRequest{Path: "deep.ts", Search: "{a:1}", Replace: "{a:2}", FileHash: read.FileHash}); err != nil || !unchecked(res.Diagnostics) {
+				t.Fatalf("edit: %+v, %v", res, err)
 			}
 			if _, err := r.FSWrite(ctx, tools.FSWriteRequest{Path: "broken.ts", Content: "function f( {\n", MustNotExist: true}); err == nil {
 				t.Error("a text that is known to be wrong passed")

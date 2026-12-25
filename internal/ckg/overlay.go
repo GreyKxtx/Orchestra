@@ -46,6 +46,8 @@ type overlayScope struct {
 	// unread are the staged files the parser refused, by path: for these the
 	// graph has the version before the edit.
 	unread map[string]error
+	// parsed are the staged files the graph has as they are staged.
+	parsed map[string]bool
 }
 
 type overlayKey struct{}
@@ -197,7 +199,7 @@ func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, r
 		_ = conn.Close()
 		unlock()
 	})
-	scope := &overlayScope{store: o.store, conn: conn, read: read, unread: map[string]error{}}
+	scope := &overlayScope{store: o.store, conn: conn, read: read, unread: map[string]error{}, parsed: map[string]bool{}}
 	octx := context.WithValue(ctx, overlayKey{}, scope)
 	if err := o.buildOverlay(octx, scope, indexable, modules); err != nil {
 		release()
@@ -206,10 +208,11 @@ func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, r
 	return octx, release, nil
 }
 
-// buildOverlay fills the temp schema on the scope's connection: the staged files parsed, their
-// paths' rows in the graph set aside, their edges resolved against the
-// graph as the views now show it. Rows get negative ids so they never
-// collide with the graph's. The files the parser refused go to scope.unread.
+// buildOverlay fills the temp schema on the scope's connection: the staged
+// files parsed, their paths' rows in the graph set aside, their edges resolved
+// against the graph as the views now show it. Rows get negative ids so they
+// never collide with the graph's. The files the parser refused go to
+// scope.unread.
 func (o *Orchestrator) buildOverlay(ctx context.Context, scope *overlayScope, files []StagedFile, modules map[string]string) error {
 	conn := scope.conn
 	if _, err := conn.ExecContext(ctx, overlayDDL); err != nil {
@@ -244,6 +247,7 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, scope *overlayScope, fi
 			return err
 		}
 		parsed = append(parsed, p)
+		scope.parsed[rel] = true
 	}
 	// Every file's nodes first, then the edges, which resolve against them.
 	var packages []string

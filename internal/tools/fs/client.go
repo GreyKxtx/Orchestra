@@ -2,6 +2,7 @@ package fs
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -131,9 +132,21 @@ func (c *Client) gateEditResult(opsList []ops.AnyOp) error {
 	return nil
 }
 
-func (c *Client) extraDiagnostics(content string) []ToolDiagnostic {
-	if c == nil || c.Hooks.ExtraDiagnostics == nil {
+// extraDiagnostics is what is said of a written content beside the language
+// server's word.
+func (c *Client) extraDiagnostics(relSlash, content string) []ToolDiagnostic {
+	if c == nil {
 		return nil
 	}
-	return c.Hooks.ExtraDiagnostics(content)
+	var out []ToolDiagnostic
+	if c.Overlay != nil && c.Overlay.ASTGate {
+		if err := ckg.SyntaxUnchecked(relSlash, []byte(content)); err != nil {
+			out = append(out, ToolDiagnostic{StartLine: 1, StartCol: 1, EndLine: 1, EndCol: 1, Severity: "warning", Source: "orchestra",
+				Message: fmt.Sprintf("the syntax of this file was not checked: %v", err)})
+		}
+	}
+	if c.Hooks.ExtraDiagnostics != nil {
+		out = append(out, c.Hooks.ExtraDiagnostics(content)...)
+	}
+	return out
 }

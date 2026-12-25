@@ -11,10 +11,6 @@ import (
 	"github.com/orchestra/orchestra/protocol"
 )
 
-// unchecked are the texts ValidateSyntax had refused: an edit goes through more
-// than one check.
-var unchecked refusals
-
 // ValidateSyntax parses content with tree-sitter and rejects files that contain
 // ERROR or MISSING nodes. Returns nil when the extension has no CKG grammar
 // (gate skipped) or when content is syntactically OK. An error that is not a
@@ -28,12 +24,12 @@ func ValidateSyntax(relPath string, content []byte) error {
 	}
 
 	key := refusalKey(ext, content)
-	if err := unchecked.get(key); err != nil {
+	if err := refused.get(key); err != nil {
 		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
 	}
 	tree, err := treeparse.Parse(context.Background(), lang, content)
+	refused.note(key, err)
 	if err != nil {
-		unchecked.note(key, err)
 		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
 	}
 	defer tree.Close()
@@ -55,6 +51,12 @@ func ValidateSyntax(relPath string, content []byte) error {
 		"line": line,
 		"node": problem.Type(),
 	})
+}
+
+// SyntaxUnchecked is why ValidateSyntax had no answer for content, nil when it
+// had one or was not asked. It does not parse.
+func SyntaxUnchecked(relPath string, content []byte) error {
+	return refused.get(refusalKey(strings.ToLower(filepath.Ext(relPath)), content))
 }
 
 // findSyntaxProblemNode returns the first node tree-sitter could not parse.

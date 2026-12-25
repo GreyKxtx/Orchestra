@@ -173,6 +173,9 @@ func TestParse_BoundsTheWork(t *testing.T) {
 		// Scala's scanner asks for the column of each token, which reads the line again.
 		{"a long line", "scala", "a ", 50_000, true},
 		{"a line of 10 KB", "scala", "a ", 5_000, false},
+		// The same characters read over and over for one token after another.
+		{"open comments", "kotlin", "/*", 150_000, true},
+		{"open comments", "swift", "/*", 150_000, true},
 	} {
 		err := answered(t, tc.name, tc.lang, []byte(strings.Repeat(tc.unit, tc.times)), 2*time.Minute)
 		if errors.Is(err, ErrTooComplex) != tc.refused || err != nil && !tc.refused {
@@ -374,5 +377,45 @@ func TestParse_WaitsForAPlace(t *testing.T) {
 	tree.Close()
 	if len(parsing) != 0 {
 		t.Errorf("%d places not given back", len(parsing))
+	}
+}
+
+// A place is held for as long as the tree is, and of the large texts there is
+// one tree at a time, whatever the number of places.
+func TestParse_ALargeTextHasItsPlaceUntilItsTreeIsClosed(t *testing.T) {
+	large := []byte("package p\n" + strings.Repeat("var _ = 1\n", largeText/10))
+	tree, err := Parse(context.Background(), languages["go"], large)
+	if err != nil {
+		t.Fatal(err)
+	}
+	try := func(src []byte) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		tree, err := Parse(ctx, languages["go"], src)
+		if err == nil {
+			tree.Close()
+		}
+		return err
+	}
+	if len(parsing) != 1 {
+		t.Errorf("%d places are held", len(parsing))
+	}
+	if err := try(large); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second large text: %v", err)
+	}
+	if err := try(large[:largeText]); err != nil {
+		t.Errorf("a text that is not large: %v", err)
+	}
+	tree.Close()
+	tree.Close() // gives one place back, not two
+	if err := try(large); err != nil {
+		t.Errorf("after the first: %v", err)
+	}
+	// One that ends without a tree gives its place back too.
+	if _, err := parse(context.Background(), languages["go"], large, time.Microsecond); !errors.Is(err, ErrTooSlow) {
+		t.Errorf("no time: %v", err)
+	}
+	if len(parsing) != 0 || len(parsingLarge) != 0 {
+		t.Errorf("places not given back: %d, %d", len(parsing), len(parsingLarge))
 	}
 }

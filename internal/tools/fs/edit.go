@@ -70,7 +70,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		if c.Hooks.Diagnose != nil {
 			diags, pending = c.Hooks.Diagnose(ctx, relSlash, string(newContent))
 		}
-		diags = append(diags, c.extraDiagnostics(string(newContent))...)
+		diags = append(diags, c.extraDiagnostics(relSlash, string(newContent))...)
 		applied, region := describeChange(relSlash, string(currentContent), string(newContent))
 		return &FSEditResponse{
 			Path:               relSlash,
@@ -130,7 +130,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 	if c.Hooks.Diagnose != nil {
 		diags, pending = c.Hooks.Diagnose(ctx, relSlash, content)
 	}
-	diags = append(diags, c.extraDiagnostics(content)...)
+	diags = append(diags, c.extraDiagnostics(relSlash, content)...)
 	applied, region := describeChange(relSlash, string(beforeContent), content)
 
 	return &FSEditResponse{

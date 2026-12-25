@@ -169,25 +169,21 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 	var sb strings.Builder
 	for _, h := range hits {
 		absPath := filepath.Join(p.root, filepath.FromSlash(h.relPath))
-		content, err := p.readFile(ctx, h.relPath, absPath)
-		if err != nil {
-			sb.WriteString(fmt.Sprintf("Error reading file %s: %v\n\n", h.relPath, err))
-			continue
+		if p.store.outdated(ctx, h.relPath) {
+			// The graph's lines are not lines of the file as it is now.
+			sb.WriteString(fmt.Sprintf("### `%s` (%s) in `%s`\nIts source is not shown: the graph has an earlier version of the file and could not read the present one.\n\n", h.fqn, h.kind, h.relPath))
+		} else {
+			content, err := p.readFile(ctx, h.relPath, absPath)
+			if err != nil {
+				sb.WriteString(fmt.Sprintf("Error reading file %s: %v\n\n", h.relPath, err))
+				continue
+			}
+			lines := strings.Split(string(content), "\n")
+			le := min(h.lineEnd, len(lines))
+			ls := min(max(h.lineStart, 1), le+1)
+			sb.WriteString(fmt.Sprintf("### `%s` (%s) in `%s` (lines %d-%d)\n", h.fqn, h.kind, h.relPath, ls, le))
+			sb.WriteString(fmt.Sprintf("```%s\n%s\n```\n\n", LanguageFromExt(filepath.Ext(h.relPath)), strings.Join(lines[ls-1:le], "\n")))
 		}
-		lines := strings.Split(string(content), "\n")
-		ls, le := h.lineStart, h.lineEnd
-		if ls < 1 {
-			ls = 1
-		}
-		if le > len(lines) {
-			le = len(lines)
-		}
-		snippet := strings.Join(lines[ls-1:le], "\n")
-
-		sb.WriteString(fmt.Sprintf("### `%s` (%s) in `%s` (lines %d-%d)\n", h.fqn, h.kind, h.relPath, ls, le))
-		ext := filepath.Ext(h.relPath)
-		sb.WriteString(fmt.Sprintf("```%s\n%s\n```\n", LanguageFromExt(ext), snippet))
-		sb.WriteString("\n")
 
 		// For structs/interfaces: list ALL methods so the model knows what's available.
 		if h.kind == "struct" || h.kind == "interface" {

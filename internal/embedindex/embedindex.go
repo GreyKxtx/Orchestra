@@ -52,7 +52,8 @@ type Result struct {
 	Total int
 	// Indexed is how many vectors were written.
 	Indexed int
-	// Skipped counts nodes whose source could not be read or was empty.
+	// Skipped counts nodes whose source could not be read or was empty, or is
+	// of a version of the file that is no longer there.
 	Skipped int
 	// Reused counts vectors taken from the content cache instead of the
 	// endpoint: symbols whose text is what it was when they were embedded.
@@ -117,6 +118,10 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		texts := make([]input, 0, len(chunk))
 		hashes := make([]string, 0, len(chunk))
 		for _, m := range chunk {
+			if opts.Store.Unread(m.Path) != nil {
+				res.Skipped++ // the symbol's lines are not lines of the file as it is
+				continue
+			}
 			text, readErr := ReadNodeSource(opts.ProjectRoot, m)
 			if readErr != nil || strings.TrimSpace(text) == "" {
 				res.Skipped++

@@ -41,6 +41,8 @@ type SemanticSearchResponse struct {
 	Hits             []SemanticSearchHit      `json:"hits"`
 	ExploreSummaries []SemanticExploreSummary `json:"explore_summaries,omitempty"`
 	NextStep         string                   `json:"next_step,omitempty"`
+	// Note names the files the hits do not know as they are now.
+	Note string `json:"note,omitempty"`
 }
 
 func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) (*SemanticSearchResponse, error) {
@@ -97,6 +99,7 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 		}
 		out.Hits = append(out.Hits, hit)
 	}
+	out.Note = unreadNote(unreadOnDisk, snap.Store.UnreadFiles(ctx))
 	if len(out.Hits) == 0 {
 		// Zero hits reads as "nothing matches your query". When the index was
 		// simply never built it means the opposite — nothing has been indexed
@@ -110,6 +113,11 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 	}
 	if c.EmbedCfg.ResolvedSemanticAutoExplore() {
 		c.enrichSemanticSearchWithExplore(ctx, out)
+	}
+	for i := range out.Hits {
+		if snap.Store.Unread(out.Hits[i].Path) != nil {
+			out.Hits[i].Snippet = "" // its lines are not lines of the file as it is
+		}
 	}
 	return out, nil
 }
@@ -129,14 +137,15 @@ func (c *Client) enrichSemanticSearchWithExplore(ctx context.Context, out *Seman
 			continue
 		}
 		seen[fqn] = true
-		exp, err := c.ExploreCodebase(ctx, ExploreCodebaseRequest{SymbolName: fqn})
-		if err != nil || exp == nil || strings.TrimSpace(exp.Content) == "" {
+		note, content, err := c.explore(ctx, ExploreCodebaseRequest{SymbolName: fqn})
+		if err != nil || strings.TrimSpace(content) == "" {
 			continue
 		}
+		out.Note = note // of the graph as this answer brought it up to date
 		out.ExploreSummaries = append(out.ExploreSummaries, SemanticExploreSummary{
 			FQN:     fqn,
 			Score:   hit.Score,
-			Summary: compactSemanticExploreSummary(exp.Content, 1200),
+			Summary: compactSemanticExploreSummary(content, 1200),
 		})
 	}
 	if len(out.ExploreSummaries) > 0 {

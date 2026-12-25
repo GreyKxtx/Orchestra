@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/treeparse"
 	"github.com/orchestra/orchestra/protocol"
@@ -97,7 +100,7 @@ func TestParseSource_ARefusedFileIsNotTriedAgain(t *testing.T) {
 		t.Fatalf("remembered: %v", store.refused.errs)
 	}
 	for k := range store.refused.errs {
-		store.refused.errs[k] = mark
+		store.refused.errs[k] = refusal{err: mark}
 	}
 	again := NewOrchestrator(store, filepath.Dir(orch.root))
 	if _, err := again.parseSource(ctx, "other.js", src, nil); err != mark {
@@ -118,7 +121,6 @@ func TestParseSource_ARefusedFileIsNotTriedAgain(t *testing.T) {
 
 func TestRefusals_KeepOnlyWhatStaysRefusedAndNotWithoutEnd(t *testing.T) {
 	var r refusals
-	r.note("slow", fmt.Errorf("x: %w", treeparse.ErrTooSlow))
 	r.note("canceled", context.Canceled)
 	r.note("none", nil)
 	if len(r.errs) != 0 {
@@ -132,6 +134,91 @@ func TestRefusals_KeepOnlyWhatStaysRefusedAndNotWithoutEnd(t *testing.T) {
 	}
 	if err := r.get(strconv.Itoa(3*maxRefusals - 1)); err != treeparse.ErrTooComplex {
 		t.Errorf("the last one: %v", err)
+	}
+}
+
+// A text refused for time is tried again, each time after twice the pause.
+func TestRefusals_OneForTimeIsTriedAgainAfterAGrowingPause(t *testing.T) {
+	now := time.Now()
+	r := refusals{now: func() time.Time { return now }}
+	slow := fmt.Errorf("x: %w", treeparse.ErrTooSlow)
+	for i, pause := range []time.Duration{firstPause, 2 * firstPause, 4 * firstPause} {
+		r.note("text", slow)
+		now = now.Add(pause - time.Second)
+		if err := r.get("text"); err != slow {
+			t.Errorf("in pause %d: %v", i, err)
+		}
+		now = now.Add(2 * time.Second)
+		if err := r.get("text"); err != nil {
+			t.Errorf("after pause %d: %v", i, err)
+		}
+	}
+	r.note("text", nil) // it was parsed
+	r.note("text", slow)
+	now = now.Add(firstPause + time.Second)
+	if err := r.get("text"); err != nil {
+		t.Errorf("the pause did not start anew: %v", err)
+	}
+}
+
+// The store knows which files it could not read, for as long as that is so.
+func TestUnreadFiles(t *testing.T) {
+	root, store, orch := newIndexedTree(t)
+	ctx := context.Background()
+	want := func(when string, paths ...string) {
+		t.Helper()
+		got := slices.Sorted(maps.Keys(store.UnreadFiles(ctx)))
+		if !slices.Equal(got, paths) {
+			t.Errorf("%s: %v", when, got)
+		}
+		for _, p := range paths {
+			if store.Unread(p) == nil {
+				t.Errorf("%s: %s was read", when, p)
+			}
+		}
+	}
+	writeGoFile(t, root, "x.ts", deepText("x.ts"))
+	writeGoFile(t, root, "y.ts", deepText("y.ts"))
+	update(t, orch)
+	want("after a walk", "x.ts", "y.ts")
+	feed := &listFeed{pending: []string{"x.ts"}}
+	store.SetChangeFeed(feed)
+	writeGoFile(t, root, "x.ts", "export function f() {}\n")
+	update(t, orch)
+	want("after a pass over one of them", "y.ts")
+	octx, release, err := orch.OverlayContext(ctx, []StagedFile{{Path: "y.ts", Content: []byte("export function g() {}\n")}}, func(string) ([]byte, bool) { return nil, false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.UnreadFiles(octx); len(got) != 0 {
+		t.Errorf("with a staged version: %v", got)
+	}
+	release()
+	if err := os.Remove(filepath.Join(root, "y.ts")); err != nil {
+		t.Fatal(err)
+	}
+	if err := orch.RefreshFile(ctx, "y.ts"); err != nil {
+		t.Fatal(err)
+	}
+	want("once it is gone")
+	orch.scanner.readFile = func(string) ([]byte, error) { return nil, errLocked }
+	writeGoFile(t, root, "x.ts", "export function f() { return 1 }\n")
+	if err := orch.RefreshFile(ctx, "x.ts"); err != nil {
+		t.Fatal(err)
+	}
+	want("locked", "x.ts")
+}
+
+func TestParseFile_ARefusedFileIsNotTriedAgain(t *testing.T) {
+	root := t.TempDir()
+	src := deepText("map.js")
+	writeGoFile(t, root, "map.js", src)
+	path := filepath.Join(root, "map.js")
+	if _, _, _, err := ParseFile(context.Background(), "", root, path); !treeparse.Settled(err) {
+		t.Fatalf("got %v", err)
+	}
+	if err := refused.get(refusalKey(".js", []byte(src))); !treeparse.Settled(err) {
+		t.Errorf("remembered: %v", err)
 	}
 }
 
@@ -261,5 +348,29 @@ func TestUpdateGraph_AStylesheetIsReadOnceForItsPages(t *testing.T) {
 	slices.SortStableFunc(paths, func(a, b string) int { return sheetsFirst(a) - sheetsFirst(b) })
 	if want := []string{"z.css", "a.CSS", "b.html", "a.jsx"}; !slices.Equal(paths, want) {
 		t.Errorf("in the order %v", paths)
+	}
+}
+
+// A page is done with before what it holds or links is parsed: a large one
+// would wait for its own place for ever otherwise.
+func TestParseSource_ALargePageWithLargeParts(t *testing.T) {
+	root, _, orch := newIndexedTree(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	sheet := strings.Repeat(".x { color: red }\n", 17_000)
+	script := strings.Repeat("function f() { return 1 }\n", 11_000)
+	writeGoFile(t, root, "s.css", sheet)
+	for name, src := range map[string]string{
+		"p.html": `<link rel="stylesheet" href="s.css"><p class="x"></p><style>` + sheet + "</style><script>" + script + "</script>",
+		"p.jsx":  "import './s.css'\nexport const P = () => <p className=\"x\"/>\n" + script,
+	} {
+		f, err := orch.parseSource(ctx, name, []byte(src), nil)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if !slices.ContainsFunc(f.edges, func(e Edge) bool { return e.Relation == "styled_by" && strings.HasPrefix(e.TargetFQN, "s.css::") }) {
+			t.Errorf("%s: no link to the stylesheet", name)
+		}
 	}
 }

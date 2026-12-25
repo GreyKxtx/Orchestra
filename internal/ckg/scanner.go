@@ -57,6 +57,10 @@ type ScanResult struct {
 	// access; a directory stands for everything under it. The graph keeps
 	// what it has of them, and the change feed is asked to name them again.
 	Unread []string
+	// why says what kept each of them from being read, and looked are the
+	// paths the pass went by, "" for the whole tree.
+	why    map[string]error
+	looked []string
 	// Modules says the pass came by a go.mod: files that did not change
 	// themselves may belong to another module than the graph has them in.
 	Modules bool
@@ -181,7 +185,7 @@ func (s *Scanner) walk(ctx context.Context, dir, rel string, known map[string]Fi
 		if rel == "" {
 			// A workspace that is not there right now (an unmounted drive) is
 			// not a workspace whose every file was deleted.
-			res.Unread = append(res.Unread, rel)
+			res.keepUnread(rel, err)
 		} else {
 			res.unread(rel, err)
 		}
@@ -277,8 +281,16 @@ func (s *Scanner) readStamped(path string) ([]byte, FileStamp, error) {
 // is an answer, not a failure to look.
 func (res *ScanResult) unread(rel string, err error) {
 	if !errors.Is(err, fs.ErrNotExist) {
-		res.Unread = append(res.Unread, rel)
+		res.keepUnread(rel, err)
 	}
+}
+
+func (res *ScanResult) keepUnread(rel string, err error) {
+	res.Unread = append(res.Unread, rel)
+	if res.why == nil {
+		res.why = map[string]error{}
+	}
+	res.why[rel] = err
 }
 
 // atOrUnder reports whether path is dir or something in it; "" is the root.
@@ -298,6 +310,7 @@ func (res *ScanResult) ack() {
 // is no longer there, or no longer one of the graph's. One that could not be
 // read is neither.
 func (res *ScanResult) finish(known map[string]FileStamp, looked []string) {
+	res.looked = looked
 	for path, stamp := range res.Stamps {
 		old, exists := known[path]
 		if !exists || old.Hash != stamp.Hash {

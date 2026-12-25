@@ -6,7 +6,8 @@
 //   - the parser gives up a text whose readings, or whose grammar's own
 //     scanner, need more than their share (the core in ./sitter counts it);
 //   - the parse ends with its context and after a fixed time;
-//   - no more than maxParallel texts are parsed at once;
+//   - no more than maxParallel trees are made or held at once, and one of a
+//     large text;
 //   - a tree deeper than MaxDepth is not handed out, so a caller may walk any
 //     tree it gets by recursion.
 package treeparse
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/smacker/go-tree-sitter/kotlin"
@@ -41,6 +43,9 @@ const (
 	// MaxSize is how long a text may be, in bytes. A tree takes up to a
 	// thousand times its text while it is made.
 	MaxSize = 1 << 20
+	// largeText is the size over which a text is parsed only when no other
+	// such text is, nor its tree held.
+	largeText = 256 << 10
 	// MaxDepth is how deep a tree may be. A sum of a thousand terms is a
 	// thousand levels.
 	MaxDepth = 5_000
@@ -68,10 +73,39 @@ func Settled(err error) bool {
 	return errors.Is(err, ErrTooLarge) || errors.Is(err, ErrTooDeep) || errors.Is(err, ErrTooComplex)
 }
 
-// maxParallel is how many texts are parsed at once, for the memory each takes.
+// maxParallel is how many trees there are at once, for the memory each takes.
 var maxParallel = min(max(runtime.GOMAXPROCS(0), 2), 4)
 
-var parsing = make(chan struct{}, maxParallel)
+var (
+	parsing      = make(chan struct{}, maxParallel)
+	parsingLarge = make(chan struct{}, 1)
+)
+
+// place waits for a place for a text of size bytes; release gives it back,
+// once. A large text takes the large ones' place first, so that several of
+// them do not keep the others waiting.
+func place(ctx context.Context, size int) (release func(), err error) {
+	places := []chan struct{}{parsing}
+	if size > largeText {
+		places = []chan struct{}{parsingLarge, parsing}
+	}
+	taken := 0
+	release = sync.OnceFunc(func() {
+		for _, p := range places[:taken] {
+			<-p
+		}
+	})
+	for _, p := range places {
+		select {
+		case p <- struct{}{}:
+			taken++
+		case <-ctx.Done():
+			release()
+			return nil, ctx.Err()
+		}
+	}
+	return release, nil
+}
 
 // scannerChecks are the grammars whose own scanner has a bound on what it
 // keeps, by their tables.
@@ -81,7 +115,8 @@ var scannerChecks = map[sitter.Language]sitter.ScannerCheck{
 }
 
 // Parse parses src. The error is ctx's own when that ended the parse, and one
-// that Refused knows when src was refused. The caller closes the tree.
+// that Refused knows when src was refused. The caller closes the tree, and does
+// so before it parses another text: the tree keeps its place until then.
 func Parse(ctx context.Context, lang *sitter.Language, src []byte) (*sitter.Tree, error) {
 	return parse(ctx, lang, src, timeLimit)
 }
@@ -97,16 +132,16 @@ func parse(ctx context.Context, lang *sitter.Language, src []byte, limit time.Du
 		return nil, fmt.Errorf("%w: %d bytes, and %d are read", ErrTooLarge, len(src), MaxSize)
 	}
 	// The wait for a place is not the text's time.
-	select {
-	case parsing <- struct{}{}:
-		defer func() { <-parsing }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	tree, err := run(ctx, lang, src, limit)
+	release, err := place(ctx, len(src))
 	if err != nil {
 		return nil, err
 	}
+	tree, err := run(ctx, lang, src, limit)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	tree.OnClose(release)
 	if deeperThan(tree.RootNode(), MaxDepth) {
 		tree.Close()
 		return nil, fmt.Errorf("%w: the tree has more than %d levels", ErrTooDeep, MaxDepth)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
+	"github.com/orchestra/orchestra/internal/treeparse"
 )
 
 type project struct {
@@ -196,5 +197,33 @@ func TestRun_ABrokenBaselineIsLeftAlone(t *testing.T) {
 	got, _ := os.ReadFile(filepath.Join(p.root, ".orchestra", baselineFile))
 	if string(got) != "{ broken" {
 		t.Fatalf("%q", got)
+	}
+}
+
+// A file the graph could not read is one the check has not seen as it is: no
+// "good" without it, and what was found in it before is not gone.
+func TestRun_AFileThatCouldNotBeReadIsNamed(t *testing.T) {
+	deep := strings.Repeat("a+", treeparse.MaxDepth+1) + "a\n"
+	p := newProject(t, map[string]string{"a.ts": `import b from "./b"`, "b.ts": "export {}", "a.test.ts": deep, "x.css": "a{}"})
+	if c := p.run().of(t, arch.CriterionArch); c.State != StateGood {
+		t.Errorf("a test file: %+v", c)
+	}
+	p.write("b.ts", deep)
+	r := p.run()
+	for _, name := range []string{arch.CriterionArch, arch.CriterionLogic} {
+		if c := r.of(t, name); c.State != StateUnchecked || !strings.HasSuffix(c.Why, "not read as it is now: b.ts") {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+	if b := BriefOf(r, "", 0); !strings.Contains(strings.Join(b.State, "\n"), "b.ts") {
+		t.Errorf("the model is not told: %v", b.State)
+	}
+	p.write("b.ts", `import a from "./a"`)
+	if c := p.run().of(t, arch.CriterionArch); c.Problems != 1 {
+		t.Fatalf("a circle: %+v", c)
+	}
+	p.write("b.ts", deep)
+	if r := p.run(); len(r.Fixed) != 0 || r.of(t, arch.CriterionArch).State != StateProblems {
+		t.Errorf("the circle is said to be gone: %+v", r.Fixed)
 	}
 }

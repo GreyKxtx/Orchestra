@@ -21,6 +21,9 @@ const (
 	ScannerCheckRuby ScannerCheck = C.TSScannerCheckRuby
 )
 
+// OnClose has f called once, when the tree is closed.
+func (t *BaseTree) OnClose(f func()) { t.onClose = f }
+
 // SetMaxWork is what a parse may take, counted and not timed; 0 is no bound.
 func (p *Parser) SetMaxWork(work uint64) { C.ts_parser_set_max_work(p.c, C.uint64_t(work)) }
 

@@ -138,6 +138,7 @@ func sitterLanguageFor(ext string) *sitter.Language {
 }
 
 // ParseFile parses a source file and returns nodes, edges, pkgName, and error.
+// A text the parser refused is not tried again (refused.go).
 //   - modulePath: Go module path or Rust crate name; empty for other languages.
 //   - rootDir: absolute workspace root.
 //   - filePath: absolute path to the source file.
@@ -146,7 +147,13 @@ func ParseFile(ctx context.Context, modulePath, rootDir, filePath string) ([]Nod
 	if err != nil {
 		return nil, nil, "", err
 	}
-	return ParseSource(ctx, modulePath, rootDir, filePath, src)
+	key := refusalKey(strings.ToLower(filepath.Ext(filePath)), src)
+	if err := refused.get(key); err != nil {
+		return nil, nil, "", err
+	}
+	nodes, edges, pkgName, err := ParseSource(ctx, modulePath, rootDir, filePath, src)
+	refused.note(key, err)
+	return nodes, edges, pkgName, err
 }
 
 // ParseSource is ParseFile for content that is not on disk — a turn's staged
@@ -191,16 +198,23 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 
 	f.imports = importsOf(fc, root)
 	if ext == ".go" {
-		f.nodes, f.edges, f.pkgName, err = parseGoFile(ctx, fc, root)
-	} else {
-		f.nodes, f.edges, f.pkgName, err = parseGenericFile(ctx, fc, root)
+		f.nodes, f.edges, f.pkgName, err = parseGoFile(fc, root)
+		return f, err
+	}
+	f.nodes, f.edges, f.pkgName, err = parseGenericFile(fc, root)
+	// A component's className and the stylesheets it imports (web_jsx.go).
+	if err == nil && isJSXHost(ext) {
+		styles := gatherJSXStyles(fc, root)
+		tree.Close() // before the stylesheets are parsed
+		nodes, edges := styles.links(ctx, filePkgFQN(fc, ""))
+		f.nodes, f.edges = append(f.nodes, nodes...), append(f.edges, edges...)
 	}
 	return f, err
 }
 
 // ---- Go-specific parsing ----
 
-func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, error) {
+func parseGoFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, error) {
 	var nodes []Node
 	var edges []Edge
 
@@ -280,7 +294,7 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 
 // ---- Generic polyglot parsing ----
 
-func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, error) {
+func parseGenericFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, error) {
 	var nodes []Node
 	var edges []Edge
 
@@ -368,13 +382,6 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 			}
 			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: target, Relation: "calls"})
 		})
-	}
-
-	// A component's className and the stylesheets it imports (web_jsx.go).
-	if isJSXHost(fc.ext) {
-		styleNodes, styleEdges := jsxStyleLinks(ctx, fc, root, pkgFQN)
-		nodes = append(nodes, styleNodes...)
-		edges = append(edges, styleEdges...)
 	}
 
 	return nodes, edges, pkgDecl, nil

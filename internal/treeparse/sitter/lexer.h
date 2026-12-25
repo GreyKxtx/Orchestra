@@ -27,7 +27,7 @@ typedef struct {
   uint32_t chunk_size;
   uint32_t lookahead_size;
   bool did_get_column;
-  uint64_t column_reads; // characters read again to tell a column
+  uint64_t reads; // characters read, again each time they are
 
   // With room to spare beside what the scanners are given.
   char debug_buffer[TREE_SITTER_SERIALIZATION_BUFFER_SIZE + 16];

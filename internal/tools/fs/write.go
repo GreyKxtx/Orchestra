@@ -119,7 +119,7 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		if c.Hooks.Diagnose != nil {
 			diags, pending = c.Hooks.Diagnose(ctx, relSlash, req.Content)
 		}
-		diags = append(diags, c.extraDiagnostics(req.Content)...)
+		diags = append(diags, c.extraDiagnostics(relSlash, req.Content)...)
 		applied, region := describeChange(relSlash, previousContent, req.Content)
 		return &FSWriteResponse{
 			Path:               relSlash,
@@ -177,7 +177,7 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 	if _, relSlash, err := resolveWorkspacePath(c.Root, path); err == nil && c.Hooks.Diagnose != nil {
 		diags, pending = c.Hooks.Diagnose(ctx, relSlash, req.Content)
 	}
-	diags = append(diags, c.extraDiagnostics(req.Content)...)
+	diags = append(diags, c.extraDiagnostics(relSlash, req.Content)...)
 
 	applied, region := describeChange(relSlash, previousContent, req.Content)
 

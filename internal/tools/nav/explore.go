@@ -20,23 +20,52 @@ type ExploreCodebaseResponse struct {
 	Content string `json:"content"`
 }
 
-// unreadNote says which files the turn has edited are not in the answer as they
-// are now; "" when there are none.
-func unreadNote(files map[string]error) string {
+// unreadShown is how many files a note names.
+const unreadShown = 10
+
+// The notes on files that are not in an answer as they are now: the turn's own
+// edits, and the files on disk.
+const (
+	unreadStaged = "Note: the edited version of these files could not be parsed. What is said of them here is from before the edit; use grep and read for them.\n"
+	unreadOnDisk = "Note: these files could not be read or parsed as they are now. What the code graph has of them, if anything, is from an earlier version; use grep and read for them.\n"
+)
+
+// unreadNote is the note with the files under it; "" when there are none.
+func unreadNote(note string, files map[string]error) string {
 	if len(files) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("Note: the edited version of these files could not be parsed. What is said of them here is from before the edit; use grep and read for them.\n")
-	for _, path := range slices.Sorted(maps.Keys(files)) {
-		fmt.Fprintf(&b, "- %s: %v\n", path, files[path])
+	b.WriteString(note)
+	for i, path := range slices.Sorted(maps.Keys(files)) {
+		if i == unreadShown {
+			fmt.Fprintf(&b, "- … and %d more\n", len(files)-i)
+			break
+		}
+		name := path
+		if name == "" {
+			name = "."
+		}
+		fmt.Fprintf(&b, "- %s: %v\n", name, files[path])
 	}
 	return b.String() + "\n"
 }
 
 func (c *Client) ExploreCodebase(ctx context.Context, req ExploreCodebaseRequest) (*ExploreCodebaseResponse, error) {
-	var out *ExploreCodebaseResponse
-	err := c.withCKG(func(snap CKGAccess) error {
+	note, content, err := c.explore(ctx, req)
+	if err != nil {
+		if note != "" {
+			return nil, fmt.Errorf("%w\n%s", err, note)
+		}
+		return nil, err
+	}
+	return &ExploreCodebaseResponse{Content: note + content}, nil
+}
+
+// explore answers from the graph, with a note on the files it has not as they
+// are now.
+func (c *Client) explore(ctx context.Context, req ExploreCodebaseRequest) (note, content string, err error) {
+	err = c.withCKG(func(snap CKGAccess) error {
 		if snap.Store == nil || snap.Provider == nil {
 			return fmt.Errorf("%w; use grep and read", snap.unavailable())
 		}
@@ -49,24 +78,17 @@ func (c *Client) ExploreCodebase(ctx context.Context, req ExploreCodebaseRequest
 			return err
 		}
 		defer release()
-		content, err := snap.Provider.ExploreSymbol(octx, req.SymbolName, ckg.ExploreOptions{
+		content, err = snap.Provider.ExploreSymbol(octx, req.SymbolName, ckg.ExploreOptions{
 			Depth:     req.Depth,
 			Direction: req.Direction,
 		})
-		note := unreadNote(ckg.UnreadStaged(octx))
+		note = unreadNote(unreadStaged, ckg.UnreadStaged(octx)) + unreadNote(unreadOnDisk, snap.Store.UnreadFiles(octx))
 		if err != nil {
-			if note != "" {
-				return fmt.Errorf("explore symbol: %w\n%s", err, note)
-			}
 			return fmt.Errorf("explore symbol: %w", err)
 		}
-		out = &ExploreCodebaseResponse{Content: note + content}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return note, content, err
 }
 
 // FetchCKGContext returns a <ckg_context> block for step-1 prompt injection:
@@ -90,7 +112,7 @@ func (c *Client) FetchCKGContext(ctx context.Context, query string) string {
 	if err != nil || len(nodes) == 0 {
 		return ""
 	}
-	return snap.Store.FormatPromptContext(ctx, nodes, 1500)
+	return snap.Store.FormatPromptContext(ctx, nodes, 1500) + strings.TrimSuffix("\n"+unreadNote(unreadOnDisk, snap.Store.UnreadFiles(ctx)), "\n")
 }
 
 // SeedCKGSymbolForTest registers a symbol line range for E2E / eval harnesses.

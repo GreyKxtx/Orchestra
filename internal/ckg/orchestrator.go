@@ -237,6 +237,7 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	}
 
 	if len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0 {
+		o.store.noteUnread(changes, nil)
 		st.Elapsed = time.Since(start)
 		o.store.setLastRefresh(st)
 		changes.ack()
@@ -280,6 +281,7 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	if err != nil {
 		return err
 	}
+	o.store.noteUnread(changes, parsed)
 	// The feed hears of the pass only now that the graph holds it: a pass
 	// that failed above leaves its changes for the next one.
 	changes.ack()

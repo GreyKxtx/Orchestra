@@ -191,11 +191,18 @@ type htmlElement struct {
 	lineEnd   int
 }
 
+// inlineText is the body of a <script> or a <style>, and the row it starts in.
+type inlineText struct {
+	src []byte
+	row int
+}
+
 // htmlPage is what a page holds, gathered in one walk.
 type htmlPage struct {
 	elements    []htmlElement
-	scripts     []*sitter.Node // inline script bodies (raw_text)
-	styles      []*sitter.Node // inline style bodies (raw_text)
+	scripts     []inlineText
+	styles      []inlineText
+	lines       int
 	scriptSrcs  []string
 	stylesheets []string
 }
@@ -238,7 +245,10 @@ func isCodeScript(typ string) bool {
 }
 
 func gatherPage(root *sitter.Node, src []byte) htmlPage {
-	var p htmlPage
+	p := htmlPage{lines: int(root.EndPoint().Row) + 1}
+	inline := func(n *sitter.Node) inlineText {
+		return inlineText{src: []byte(n.Content(src)), row: int(n.StartPoint().Row)}
+	}
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {
 		switch n.Type() {
@@ -256,7 +266,7 @@ func gatherPage(root *sitter.Node, src []byte) htmlPage {
 			}
 			if n.Type() == "style_element" {
 				if body != nil {
-					p.styles = append(p.styles, body)
+					p.styles = append(p.styles, inline(body))
 				}
 				return
 			}
@@ -265,7 +275,7 @@ func gatherPage(root *sitter.Node, src []byte) htmlPage {
 				return
 			}
 			if body != nil && isCodeScript(a["type"]) {
-				p.scripts = append(p.scripts, body)
+				p.scripts = append(p.scripts, inline(body))
 			}
 			return
 		case "start_tag", "self_closing_tag":
@@ -341,8 +351,8 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 	if err != nil {
 		return nil, nil, "", err
 	}
-	defer tree.Close()
 	page := gatherPage(tree.RootNode(), src)
+	tree.Close() // before what the page holds and links is parsed
 
 	rel := webRelPath(rootDir, filePath)
 	nodes := []Node{{
@@ -350,7 +360,7 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 		ShortName: strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)),
 		Kind:      "package",
 		LineStart: 1,
-		LineEnd:   int(tree.RootNode().EndPoint().Row) + 1,
+		LineEnd:   page.lines,
 	}}
 	var edges []Edge
 
@@ -365,7 +375,7 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 	// stylesheets as they are on disk.
 	var rules []cssRule
 	for _, body := range page.styles {
-		inline, err := cssRules(ctx, rel, []byte(body.Content(src)), int(body.StartPoint().Row))
+		inline, err := cssRules(ctx, rel, body.src, body.row)
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -444,7 +454,7 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 
 	// The inline scripts, as JavaScript on the page's lines.
 	for _, body := range page.scripts {
-		jsNodes, jsEdges, err := parsePageScript(ctx, rootDir, filePath, rel, []byte(body.Content(src)), int(body.StartPoint().Row), elemNode)
+		jsNodes, jsEdges, err := parsePageScript(ctx, rootDir, filePath, rel, body.src, body.row, elemNode)
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -467,7 +477,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 	// ext ".js" picks the JavaScript queries; filePath keeps the page's name
 	// in every FQN.
 	fc := &fileCtx{ext: ".js", rootDir: rootDir, filePath: filePath, src: src, lang: lang}
-	all, edges, _, err := parseGenericFile(ctx, fc, root)
+	all, edges, _, err := parseGenericFile(fc, root)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -563,6 +573,11 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 			}
 		})
 	}
+
+	styles := gatherJSXStyles(fc, root)
+	tree.Close() // before the stylesheets are parsed
+	styleNodes, styleEdges := styles.links(ctx, filePkgFQN(fc, ""))
+	nodes, edges = append(nodes, styleNodes...), append(edges, styleEdges...)
 
 	for i := range nodes {
 		nodes[i].LineStart += lineOffset

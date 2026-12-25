@@ -57,6 +57,9 @@ type Report struct {
 	// Unread are the languages of the project whose imports are not read, with
 	// the number of files.
 	Unread map[string]int `json:"unread,omitempty"`
+	// notRead are the project's own files that the graph could not read or
+	// parse as they are now: it judges them by an earlier version, or not at all.
+	notRead []string
 	// Categories are the marks, always all eight; a report of an older check
 	// has none of what follows. Total is the mean of the marked ones, Checked
 	// their number. None of it is for the model: see BriefOf.
@@ -91,6 +94,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		return nil, fmt.Errorf("update the code graph: %w", err)
 	}
 	r := &Report{At: time.Now().UTC(), First: !had, Coverage: arch.Coverage{}, Unread: map[string]int{}}
+	r.notRead = notRead(o.Graph.UnreadFiles(ctx))
 	g, sources, links, err := r.gather(ctx, o)
 	if err != nil {
 		return nil, err
@@ -267,6 +271,8 @@ func (r *Report) judge() []Criterion {
 		}
 		if c.Name == arch.CriterionArch {
 			c.Why = r.blind()
+		} else {
+			c.Why = r.notReadText()
 		}
 		switch {
 		case c.Problems > 0:
@@ -291,7 +297,38 @@ func (r *Report) blind() string {
 	if len(r.Coverage) == 0 {
 		parts = append(parts, "no language whose imports are read")
 	}
+	if s := r.notReadText(); s != "" {
+		parts = append(parts, s)
+	}
 	return strings.Join(parts, "; ")
+}
+
+// notRead picks, of the paths the graph could not read, those the check would
+// have judged by.
+func notRead(unread map[string]error) []string {
+	var out []string
+	for _, p := range sorted(unread) {
+		ext := path.Ext(p)
+		judged := ext == "" || ckg.LinksImports(ckg.LanguageFromExt(ext)) || ckg.MeasuresComplexity(p) // no extension: a folder
+		if judged && !isTestFile(p) && !isGenerated(p, nil) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// notReadText names them, or is "".
+func (r *Report) notReadText() string {
+	const most = 3
+	if len(r.notRead) == 0 {
+		return ""
+	}
+	shown := r.notRead[:min(most, len(r.notRead))]
+	text := "not read as it is now: " + strings.Join(shown, ", ")
+	if n := len(r.notRead) - len(shown); n > 0 {
+		text += fmt.Sprintf(" and %d more", n)
+	}
+	return text
 }
 
 func sorted[V any](m map[string]V) []string {

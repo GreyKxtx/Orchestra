@@ -38,10 +38,23 @@ var (
 	templateSubstExp = regexp.MustCompile(`\$\{[^}]*\}`)
 )
 
-// jsxStyleLinks returns the elements and relations of a component's styling.
-func jsxStyleLinks(ctx context.Context, fc *fileCtx, root *sitter.Node, fileFQN string) ([]Node, []Edge) {
-	var sheets []string
-	var rules []cssRule
+// jsxStyles is what a component says of its styling: the stylesheets it
+// imports, and the names in its className and id attributes.
+type jsxStyles struct {
+	sheets []jsxSheet
+	names  []jsxName
+}
+
+type jsxSheet struct{ rel, abs, root string }
+
+type jsxName struct {
+	key  string // ".class" or "#id"
+	line int
+}
+
+// gatherJSXStyles reads them from the component's tree.
+func gatherJSXStyles(fc *fileCtx, root *sitter.Node) jsxStyles {
+	var out jsxStyles
 	walkTree(root, func(n *sitter.Node) {
 		if n.Type() != "import_statement" {
 			return
@@ -54,42 +67,13 @@ func jsxStyleLinks(ctx context.Context, fc *fileCtx, root *sitter.Node, fileFQN 
 		if !strings.HasSuffix(strings.ToLower(spec), ".css") || !strings.HasPrefix(spec, ".") && !strings.HasPrefix(spec, "/") {
 			return // a package's stylesheet is not the workspace's
 		}
-		r, abs := localRef(fc.rootDir, fc.filePath, spec)
-		if r == "" {
-			return
-		}
-		sheets = append(sheets, r)
-		real, _, err := fsutil.ResolveInWorkspace(fc.rootDir, abs)
-		if err != nil {
-			return
-		}
-		if data, err := os.ReadFile(real); err == nil {
-			rules = append(rules, linkedRules(ctx, r, data)...)
+		if r, abs := localRef(fc.rootDir, fc.filePath, spec); r != "" {
+			out.sheets = append(out.sheets, jsxSheet{rel: r, abs: abs, root: fc.rootDir})
 		}
 	})
-	if len(sheets) == 0 {
-		return nil, nil
+	if len(out.sheets) == 0 {
+		return out
 	}
-	var edges []Edge
-	for _, s := range sheets {
-		edges = append(edges, Edge{SourceFQN: fileFQN, TargetFQN: s, Relation: "imports"})
-	}
-
-	// What the rules style, by name.
-	styledBy := map[string][]string{} // ".class" / "#id" → rule FQNs
-	for _, r := range rules {
-		for _, t := range r.targets {
-			if t.id != "" {
-				styledBy["#"+t.id] = append(styledBy["#"+t.id], r.fqn)
-			}
-			for _, c := range t.classes {
-				styledBy["."+c] = append(styledBy["."+c], r.fqn)
-			}
-		}
-	}
-
-	var nodes []Node
-	seen := map[string]bool{}
 	walkTree(root, func(n *sitter.Node) {
 		if n.Type() != "jsx_attribute" || n.NamedChildCount() < 2 {
 			return
@@ -108,21 +92,58 @@ func jsxStyleLinks(ctx context.Context, fc *fileCtx, root *sitter.Node, fileFQN 
 			if prefix == "#" && strings.ContainsAny(name, " \t") {
 				continue
 			}
-			key := prefix + name
-			targets, styled := styledBy[key]
-			if !styled {
-				continue
-			}
-			fqn := fileFQN + "::" + key
-			if !seen[fqn] {
-				seen[fqn] = true
-				nodes = append(nodes, Node{FQN: fqn, ShortName: key, Kind: "element", LineStart: line, LineEnd: line})
-				for _, rule := range targets {
-					edges = append(edges, Edge{SourceFQN: fqn, TargetFQN: rule, Relation: "styled_by"})
-				}
-			}
+			out.names = append(out.names, jsxName{key: prefix + name, line: line})
 		}
 	})
+	return out
+}
+
+// links returns the elements and relations of the component's styling. It
+// parses the stylesheets, so the component's own tree is closed by now.
+func (s jsxStyles) links(ctx context.Context, fileFQN string) ([]Node, []Edge) {
+	if len(s.sheets) == 0 {
+		return nil, nil
+	}
+	var edges []Edge
+	var rules []cssRule
+	for _, sheet := range s.sheets {
+		edges = append(edges, Edge{SourceFQN: fileFQN, TargetFQN: sheet.rel, Relation: "imports"})
+		real, _, err := fsutil.ResolveInWorkspace(sheet.root, sheet.abs)
+		if err != nil {
+			continue
+		}
+		if data, err := os.ReadFile(real); err == nil {
+			rules = append(rules, linkedRules(ctx, sheet.rel, data)...)
+		}
+	}
+
+	// What the rules style, by name.
+	styledBy := map[string][]string{} // ".class" / "#id" → rule FQNs
+	for _, r := range rules {
+		for _, t := range r.targets {
+			if t.id != "" {
+				styledBy["#"+t.id] = append(styledBy["#"+t.id], r.fqn)
+			}
+			for _, c := range t.classes {
+				styledBy["."+c] = append(styledBy["."+c], r.fqn)
+			}
+		}
+	}
+
+	var nodes []Node
+	seen := map[string]bool{}
+	for _, n := range s.names {
+		targets, styled := styledBy[n.key]
+		if !styled || seen[n.key] {
+			continue
+		}
+		seen[n.key] = true
+		fqn := fileFQN + "::" + n.key
+		nodes = append(nodes, Node{FQN: fqn, ShortName: n.key, Kind: "element", LineStart: n.line, LineEnd: n.line})
+		for _, rule := range targets {
+			edges = append(edges, Edge{SourceFQN: fqn, TargetFQN: rule, Relation: "styled_by"})
+		}
+	}
 	return nodes, dedupeEdges(edges)
 }
 

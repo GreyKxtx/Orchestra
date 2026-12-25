@@ -31,7 +31,7 @@ Two independent subsystems: **CKG** (code graph / parser) and **OTel Instrumenta
 - C# / Kotlin / Scala / PHP FQN uses dotted namespace (e.g. `com.example.ClassName.method`)
 - Ruby / Elixir FQN uses file-relative path or module name
 - Complexity scoring (`countComplexity`) is available for all supported languages
-- Parsing is bounded (`internal/treeparse`): a text of more than 1 MB, a tree deeper than 5,000 levels, a text that can be read in too many ways or keeps too many strings open, and a parse of more than ten seconds are refused. The graph keeps what it had of such a file and goes on with the others; the syntax check says nothing about it. Only a refusal for time is tried again with the same text
+- Parsing is bounded (`internal/treeparse`): a text of more than 1 MB, a tree deeper than 5,000 levels, a text that can be read in too many ways or keeps too many strings open, and a parse of more than ten seconds are refused. The graph keeps what it had of such a file and goes on with the others; an answer from the graph names it; the syntax check says that it was not checked. A refusal for time is tried again with the same text, after a pause that doubles each time
 - Every query is compiled against its grammar in a test (`TestQueries_CompileAgainstTheirGrammars`), and `TestParseSource_Languages` holds what each language's parser must find
 - A call is linked only within its language family (JS/JSX/TS/TSX/HTML, C/C++, Java/Kotlin/Scala, every other language alone), the nearest symbol first; an ambiguous name stays unlinked
 - Not indexed: `.mjs`, `.cjs`, `.mts` and `.cts` files, files over 512 KB, and what `.gitignore` or `.orchestraignore` names. JS/TS imports are kept as written and do not point at a file yet
