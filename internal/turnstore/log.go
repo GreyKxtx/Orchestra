@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"time"
 )
 
 const (
@@ -73,10 +74,11 @@ type outside struct{ turn, kind, what string }
 
 // chatLog is a chat's log, read into memory.
 type chatLog struct {
-	name   string // of its folder
-	offset int64  // read up to here
-	head   []byte // the first line
-	unread error  // why the last reading failed: offset says nothing then
+	name   string    // of its folder
+	offset int64     // read up to here
+	head   []byte    // the first line
+	seen   time.Time // when the file was last written, as this process knows it
+	unread error     // why the last reading failed: offset says nothing then
 	lost   []entry
 	marker string   // left by this process, for lost
 	gaps   []string // markers of others: a process that ended with lines unwritten
@@ -122,15 +124,20 @@ func (s *Store) refresh(sess *chatLog) (err error) {
 	if err != nil {
 		return fail(err)
 	}
-	size := int64(0)
-	f, err := os.Open(path)
-	if err == nil {
-		defer func() { _ = f.Close() }()
-		fi, err := f.Stat()
-		if err != nil {
+	sess.gaps = slices.DeleteFunc(markers, func(m string) bool { return m == sess.marker })
+	size, written := int64(0), time.Time{}
+	var f *os.File
+	if fi, err := os.Lstat(path); err == nil {
+		if sess.offset > 0 && fi.Size() == sess.offset && fi.ModTime().Equal(sess.seen) {
+			// Nobody wrote to it since. Opening it is not free: a file just
+			// written may be scanned first.
+			return nil
+		}
+		size, written = fi.Size(), fi.ModTime()
+		if f, err = os.Open(path); err != nil {
 			return fail(err)
 		}
-		size = fi.Size()
+		defer func() { _ = f.Close() }()
 	} else if !isAbsent(err) {
 		return fail(err)
 	}
@@ -144,14 +151,15 @@ func (s *Store) refresh(sess *chatLog) (err error) {
 		if size < sess.offset || !bytes.Equal(head, sess.head) {
 			// Dropped, by another core or by hand; another may be in its place.
 			lost, marker := sess.lost, sess.marker
+			gaps := sess.gaps
 			*sess = *newChatLog(sess.name)
-			sess.lost, sess.marker = lost, marker
+			sess.lost, sess.marker, sess.gaps = lost, marker, gaps
 			for _, e := range lost {
 				sess.apply(e)
 			}
 		}
 	}
-	sess.gaps = slices.DeleteFunc(markers, func(m string) bool { return m == sess.marker })
+	sess.seen = written
 	if size == sess.offset {
 		return nil
 	}
@@ -291,6 +299,10 @@ func (s *Store) write(sess *chatLog, e entry, sync bool) error {
 	}
 	sess.offset += int64(len(buf))
 	sess.lost = nil
+	sess.seen = time.Time{} // read again next time, should this not be known
+	if fi, err := os.Lstat(path); err == nil {
+		sess.seen = fi.ModTime()
+	}
 	if len(sess.gaps) > 0 {
 		sess.apply(entry{Kind: kindGap})
 	}

@@ -167,16 +167,27 @@ func (s *Store) enter(write bool) (leave func()) {
 	}
 }
 
+// ownOrMake is the store's folder; errNoJournal when it is not there and
+// nothing is to be written.
+func (s *Store) ownOrMake(write bool) (string, error) {
+	if write {
+		return s.ownFolder()
+	}
+	path, err := s.own(ownDir)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Lstat(path); isAbsent(err) {
+		return "", errNoJournal
+	}
+	return path, nil
+}
+
 func (s *Store) lockProject(write bool) (func(), error) {
-	if _, err := s.own(ownDir); err != nil {
+	if _, err := s.ownOrMake(write); err != nil {
 		return nil, err
 	}
-	if !write {
-		if _, err := os.Lstat(s.dir); isAbsent(err) {
-			return nil, errNoJournal
-		}
-	}
-	if _, err := s.ownFolder(); err != nil {
+	if err := s.checkRoot(); err != nil {
 		return nil, err
 	}
 	// With a link in the place of either, no part of the journal is used.

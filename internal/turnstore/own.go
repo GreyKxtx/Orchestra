@@ -30,36 +30,50 @@ const (
 // opens, writes or deletes for itself goes through here: no part of the path,
 // from .orchestra down, may be a link or a junction, wherever it leads, and
 // what is there already must be of its kind. A part that is not there is fine.
+//
+// Each part is looked at each time. What is above .orchestra is the project's
+// real root, which checkRoot looks at once each time the store is taken.
 func (s *Store) own(kind ownKind, parts ...string) (string, error) {
-	path := filepath.Join(append([]string{s.dir}, parts...)...)
-	there := path
-	var fi os.FileInfo
-	for {
-		var err error
-		if fi, err = os.Lstat(there); err == nil {
-			break
+	path := s.real
+	all := append([]string{".orchestra", "turns"}, parts...)
+	for i, part := range all {
+		path = filepath.Join(path, part)
+		fi, err := os.Lstat(path)
+		if isAbsent(err) {
+			return filepath.Join(append([]string{path}, all[i+1:]...)...), nil
 		}
-		if !isAbsent(err) {
+		if err != nil {
 			return "", fmt.Errorf("the journal of changes: %w", err)
 		}
-		up := filepath.Dir(there)
-		if up == there {
-			return "", fmt.Errorf("the journal of changes: %w", err)
+		// A junction, and what else stands for a file elsewhere, is irregular.
+		if fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+			return "", errLinked
 		}
-		there = up
-	}
-	// The real name of what is there tells a link anywhere above it too.
-	real, err := fsutil.RealPath(there)
-	if err != nil || !sameName(real, there) {
-		return "", errLinked
-	}
-	switch {
-	case there != path && !fi.IsDir(), there == path && kind == ownDir && !fi.IsDir():
-		return "", fmt.Errorf("the journal of changes: %s is not a folder", filepath.Base(there))
-	case there == path && kind == ownFile && !fi.Mode().IsRegular():
-		return "", fmt.Errorf("the journal of changes: %s is not a file", filepath.Base(there))
+		if last := i == len(all)-1; last && kind == ownFile {
+			if !fi.Mode().IsRegular() {
+				return "", fmt.Errorf("the journal of changes: %s is not a file", part)
+			}
+		} else if !fi.IsDir() {
+			return "", fmt.Errorf("the journal of changes: %s is not a folder", part)
+		}
 	}
 	return path, nil
+}
+
+// checkRoot refuses a project whose root leads elsewhere than when it was
+// opened, and a store that does not have its own name for any reason the look
+// at its parts does not show.
+func (s *Store) checkRoot() error {
+	want := s.dir
+	real, err := fsutil.RealPath(want)
+	if isAbsent(err) {
+		want = s.real
+		real, err = fsutil.RealPath(want)
+	}
+	if err != nil || !sameName(real, want) {
+		return errLinked
+	}
+	return nil
 }
 
 // ownFolder makes a folder of the store: it holds the text of the project's
@@ -68,6 +82,9 @@ func (s *Store) ownFolder(parts ...string) (string, error) {
 	path, err := s.own(ownDir, parts...)
 	if err != nil {
 		return "", err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return path, nil
 	}
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return "", fmt.Errorf("the journal of changes: %w", err)
