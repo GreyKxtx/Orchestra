@@ -41,7 +41,6 @@
 .sg-slim .sg-label { display: none; }
 .sg-seg[data-state="done"] .sg-bar { background: var(--muted-foreground); }
 .sg-seg:not([data-state="done"], [data-state="next"]) .sg-label { color: var(--foreground); font-weight: 500; }
-.sg-seg[data-state="now"] .sg-bar { background: var(--foreground); }
 .sg-seg[data-state="run"] .sg-bar { background: var(--success); }
 .sg-seg[data-state="ask"] .sg-bar { background: var(--warning); }
 .sg-seg[data-state="err"] .sg-bar { background: var(--destructive); }
@@ -150,4 +149,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .sg-bar { transition: background var(--t-slow); }
+}
+
+/* In the chat: what was asked and answered is read whole. */
+#messages .tool-block:is([data-tool="question"], [data-tool="plan_exit"], [data-tool="mode_switch"]) .tool-label {
+  overflow: visible;
+  white-space: normal;
 }

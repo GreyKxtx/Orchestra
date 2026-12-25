@@ -505,7 +505,7 @@
       const changed = editCount() > 0;
       const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
       const at = stage === "plan" || stage === "edits" ? stage : "work";
-      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "now" }[stage];
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
       line.classList.toggle("sg-slim", all.length < 2);
       UI.list(
         line,

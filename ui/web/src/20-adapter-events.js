@@ -297,10 +297,8 @@
     if (subagent) show(subagent);
 
     switch (ev.type) {
-      // The checklist bar above the composer. #todos-bar, #todos-chip and
-      // #todos-list are in index.src.html and the renderer draws them from a
-      // todosUpdate message — this host never produced one, so the markup sat
-      // there permanently empty while the agent kept a checklist nobody saw.
+      // The checklist: the renderer keeps it from a todosUpdate message, and the
+      // strip over the message field draws it (63-stages.js).
       case "todos_updated": {
         const message = todosMessage(ev);
         if (message) {

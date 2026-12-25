@@ -186,6 +186,8 @@
       "tool.name.question": "Question",
       "tool.name.skill_invoke": "Skill",
       "tool.name.plan_exit": "Finish plan",
+      "ask.agreed": "you agreed",
+      "ask.declined": "you declined",
       "tool.name.plan_enter": "Start plan",
       "tool.name.mode_switch": "Switch mode",
       "tool.name.runtime_query": "Runtime traces",
@@ -1614,6 +1616,8 @@
       "tool.name.question": "Вопрос",
       "tool.name.skill_invoke": "Навык",
       "tool.name.plan_exit": "Завершение плана",
+      "ask.agreed": "вы согласились",
+      "ask.declined": "вы отказались",
       "tool.name.plan_enter": "Начало плана",
       "tool.name.mode_switch": "Смена режима",
       "tool.name.runtime_query": "Трассы запуска",
@@ -5614,6 +5618,7 @@
       row.classList.contains("tool-failed") ||
       row.classList.contains("tool-skipped") ||
       row.dataset.opened === "1" ||
+      isAskTool(row.dataset.tool) ||
       (s.live && s.last === row) ||
       Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
     // What is in sight stays while the reader is up the log, or on it.
@@ -7023,6 +7028,10 @@
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
+    if (isAskTool(name)) {
+      const detail = askedAndSaid(argsRaw, content);
+      if (detail) return { name: disp, detail, title: detail };
+    }
     // A search names what it looked for; the folder it looked in ("." more
     // often than not) goes to the tooltip.
     if (kind === "search" || kind === "glob") {
@@ -7045,6 +7054,29 @@
       return { name: disp, detail: content, title: "" };
     }
     return { name: disp, detail: "", title: "" };
+  }
+
+  /** The calls that put a question to the person: their rows keep the answer. */
+  function isAskTool(name) {
+    return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
+  }
+
+  /** "question — answer" of such a call; what is not known is left out. */
+  function askedAndSaid(argsRaw, content) {
+    let result = null;
+    try {
+      result = JSON.parse(content || "");
+    } catch {
+      /* no answer yet, or a refusal in plain words */
+    }
+    if (typeof result?.status === "string") {
+      const word = { switched: "ask.agreed", continue: "ask.declined", declined: "ask.declined" }[result.status];
+      return [word ? i18n(word) : "", String(result.user_answer || "")].filter(Boolean).join(": ");
+    }
+    const questions = parseToolArgs(argsRaw).questions;
+    const answers = Array.isArray(result?.answers) ? result.answers : [];
+    const pairs = Array.isArray(questions) ? questions.map((q, i) => [q?.question, answers[i]]) : answers.map((a) => [a]);
+    return pairs.map((pair) => pair.filter(Boolean).join(" — ")).filter(Boolean).join("; ");
   }
 
   /**

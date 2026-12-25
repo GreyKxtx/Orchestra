@@ -767,10 +767,12 @@
     const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
     const last = rows[rows.length - 1];
     if (!last) return null;
-    const seen = st.halts.get(sessionId);
-    if (seen && (!seen.turnId || seen.turnId === last.turn_id)) return seen;
-    const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     const end = lastNotice(last);
+    // Another window may have gone on with the turn since, to its end.
+    const stands = (end && end.kind === "error") || last.role === "user";
+    const seen = st.halts.get(sessionId);
+    if (seen && (!seen.turnId || (seen.turnId === last.turn_id && stands))) return seen;
+    const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     if (end && end.kind === "error") {
       return { turnId: last.turn_id, raw: end.text, interrupted: false, canResume };
     }

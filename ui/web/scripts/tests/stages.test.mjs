@@ -335,6 +335,13 @@ test("an error stays with its chat, and lets the person at the edits", async () 
   assert.ok(c.button("Continue"));
   c.button("To the edits").click();
   assert.equal(c.stage(), "edits");
+
+  // Another window went on with the turn to its end.
+  await openChat(c.b, "s-2");
+  await openChat(c.b, "s-1", {
+    ui_messages: [{ role: "user", text: "do it", turn_id: "t-s-1" }, { role: "assistant", turn_id: "t-s-1", segments: [{ kind: "text", text: "Done." }] }],
+  });
+  assert.equal(c.stage(), null, "a turn that is done is still offered");
 });
 
 // ---- the edits -------------------------------------------------------------------------
@@ -408,4 +415,33 @@ test("a new stage is announced once, and not each step of it", async () => {
   }
   await settled();
   assert.equal(said.childNodes[0], at, "a step was announced");
+});
+
+test("the answer stays in the feed, beside what was asked, and is not folded away", async () => {
+  const rows = [
+    ["question", { questions: [{ question: "Where?", options: ["Here", "There"] }] }, { answers: ["There"] }, /Where\? — There/],
+    ["plan_exit", {}, { status: "continue", message: "Continue planning.", user_answer: "No, stay in Plan. tests first" }, /you declined: No, stay in Plan\. tests first/],
+    ["plan_exit", {}, { status: "switched", mode: "build", message: "The plan was approved" }, /you agreed$/],
+  ];
+  const c = await page();
+  const kept = (box, i) => {
+    const row = box.querySelectorAll(".tool-block")[i];
+    assert.match(row.querySelector(".tr-detail").textContent, rows[i][3]);
+    assert.ok(row.classList.contains("st-keep"), "the answer is folded away");
+  };
+  dispatch(c.b, { type: "openSession", sessionId: "s-2" });
+  await tick();
+  await answerLast(c.b, "session.start", { session_id: "s-2", restored: true });
+  await answerLast(c.b, "session.get", {
+    session_id: "s-2",
+    ui_messages: [
+      { role: "user", text: "go", turn_id: "t9" },
+      { role: "assistant", turn_id: "t9", segments: [
+        ...rows.map(([name, args, result], i) => ({ kind: "tools", tools: [{ id: "t" + i, name, args_raw: JSON.stringify(args), result: JSON.stringify(result), status: "done" }] })),
+        { kind: "text", text: "Done." },
+      ] },
+    ],
+  });
+  await settled();
+  rows.forEach((_, i) => kept(c.b.elementById("messages"), i));
 });
