@@ -2,13 +2,10 @@ package ckg
 
 import (
 	"context"
-	"os"
 	"regexp"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
-
-	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // React components in the graph's web picture.
@@ -60,11 +57,7 @@ func jsxStyleLinks(ctx context.Context, fc *fileCtx, root *sitter.Node, fileFQN 
 			return
 		}
 		sheets = append(sheets, r)
-		real, _, err := fsutil.ResolveInWorkspace(fc.rootDir, abs)
-		if err != nil {
-			return
-		}
-		if data, err := os.ReadFile(real); err == nil {
+		if data, err := readSheet(ctx, fc.rootDir, r, abs); err == nil {
 			rules = append(rules, cssRules(ctx, r, data, 0)...)
 		}
 	})

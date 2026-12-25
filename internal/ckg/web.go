@@ -320,6 +320,24 @@ func localRef(rootDir, pagePath, ref string) (rel, abs string) {
 	return filepath.ToSlash(r), abs
 }
 
+// readSheet reads a stylesheet a page links: as the overlay ctx carries has it,
+// or from the disk.
+func readSheet(ctx context.Context, rootDir, rel, abs string) ([]byte, error) {
+	if src, ok := overlayRead(ctx, rel); ok {
+		return src, nil
+	}
+	if overlayGone(ctx, rel) {
+		return nil, os.ErrNotExist
+	}
+	// Read only what is inside the workspace once links are resolved: a
+	// stylesheet that is a symlink out of it is named, never read.
+	real, _, err := fsutil.ResolveInWorkspace(rootDir, abs)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(real)
+}
+
 // domLookups are the DOM calls whose first argument names an element: the
 // prefix turns the argument into a selector.
 var domLookups = map[string]string{
@@ -375,13 +393,7 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 			continue
 		}
 		edges = append(edges, Edge{SourceFQN: rel, TargetFQN: r, Relation: "imports"})
-		// Read only what is inside the workspace once links are resolved: a
-		// stylesheet that is a symlink out of it is named, never read.
-		real, _, err := fsutil.ResolveInWorkspace(rootDir, abs)
-		if err != nil {
-			continue
-		}
-		if data, err := os.ReadFile(real); err == nil {
+		if data, err := readSheet(ctx, rootDir, r, abs); err == nil {
 			rules = append(rules, cssRules(ctx, r, data, 0)...)
 		}
 	}

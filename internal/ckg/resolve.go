@@ -533,8 +533,10 @@ func namedRows(rows *sql.Rows, err error) ([]namedRow, error) {
 // symbolKey is what a call's resolution sees of a node.
 type symbolKey struct{ fqn, short, kind, pkg string }
 
-func symbolsOfFile(ctx context.Context, tx *sql.Tx, path string) (map[symbolKey]bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT n.fqn, n.short_name, n.kind, n.package FROM files f JOIN nodes n ON n.file_id = f.id WHERE f.path = ?`, path)
+// symbolsOfFile reads a file's symbols from the tables of a schema: "" or
+// "main.", which are the graph's own also where an overlay has views of them.
+func symbolsOfFile(ctx context.Context, q queryer, schema, path string) (map[symbolKey]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT n.fqn, n.short_name, n.kind, n.package FROM `+schema+`files f JOIN `+schema+`nodes n ON n.file_id = f.id WHERE f.path = ?`, path)
 	if err != nil {
 		return nil, fmt.Errorf("symbols of %s: %w", path, err)
 	}
@@ -550,13 +552,23 @@ func symbolsOfFile(ctx context.Context, tx *sql.Tx, path string) (map[symbolKey]
 	return out, rows.Err()
 }
 
-// reopenCalls takes back what the calls to a name were linked to, in every
-// file, when a file's save or delete gives the name to another symbol or
-// takes it from one: a second function of a name makes a call to it
-// ambiguous, a file that moved takes its functions with it. linkCalls looks
-// at them again. before and after are the file's symbols; what is in both
+// symbolsOf are the symbols of a parsed file, as symbolsOfFile reads them once
+// it is saved.
+func symbolsOf(f parsedFile) map[symbolKey]bool {
+	out := make(map[symbolKey]bool, len(f.nodes))
+	for _, n := range f.nodes {
+		if n.Package == "" {
+			n.Package = f.pkgName
+		}
+		out[symbolKey{fqn: n.FQN, short: n.ShortName, kind: n.Kind, pkg: n.Package}] = true
+	}
+	return out
+}
+
+// renamed are the bare names a file's save or delete gives to another symbol
+// or takes from one. before and after are the file's symbols; what is in both
 // means what it did.
-func reopenCalls(ctx context.Context, tx *sql.Tx, before, after map[symbolKey]bool) error {
+func renamed(before, after map[symbolKey]bool) map[string]bool {
 	names := map[string]bool{}
 	for _, side := range [][2]map[symbolKey]bool{{before, after}, {after, before}} {
 		for k := range side[0] {
@@ -567,6 +579,16 @@ func reopenCalls(ctx context.Context, tx *sql.Tx, before, after map[symbolKey]bo
 			}
 		}
 	}
+	return names
+}
+
+// reopenCalls takes back what the calls to a name were linked to, in every
+// file, when a file's save or delete gives the name to another symbol or
+// takes it from one: a second function of a name makes a call to it
+// ambiguous, a file that moved takes its functions with it. linkCalls looks
+// at them again.
+func reopenCalls(ctx context.Context, tx *sql.Tx, before, after map[symbolKey]bool) error {
+	names := renamed(before, after)
 	if len(names) == 0 {
 		return nil
 	}

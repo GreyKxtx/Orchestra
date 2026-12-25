@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,5 +92,41 @@ func TestExplore_DoesNotSeeADeletedFile(t *testing.T) {
 	}
 	if resp, err := r.ExploreCodebase(ctx, ExploreCodebaseRequest{SymbolName: "Beta"}); err != nil || !strings.Contains(resp.Content, "func Beta") {
 		t.Errorf("what is left of the package: %v %v", resp, err)
+	}
+}
+
+// A module renamed in a go.mod that waits is not followed in the files the turn
+// left alone, and the answer says so.
+func TestExplore_SaysWhatAStagedModuleLeavesOut(t *testing.T) {
+	root := t.TempDir()
+	for name, src := range map[string]string{"go.mod": "module example.com/app\n", "a.go": "package app\n\nfunc Alpha() {}\n"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := NewRunner(root, RunnerOptions{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	r.SetAppliesAtEnd(true)
+	ctx := context.Background()
+	hash := fsutil.ComputeSHA256([]byte("module example.com/app\n"))
+	for _, c := range []struct {
+		mod string
+		say bool
+	}{{"module example.com/app\n\ngo 1.22\n", false}, {"module example.com/other\n", true}} {
+		w, err := r.FSWrite(ctx, FSWriteRequest{Path: "go.mod", Content: c.mod, FileHash: hash})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash = w.FileHash
+		resp, err := r.ExploreCodebase(ctx, ExploreCodebaseRequest{SymbolName: "Alpha"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(resp.Content, "go.mod is edited") != c.say {
+			t.Errorf("with %q:\n%s", c.mod, resp.Content)
+		}
 	}
 }

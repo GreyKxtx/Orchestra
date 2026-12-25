@@ -365,22 +365,39 @@ func (o *Orchestrator) pagesLinking(ctx context.Context, changes *ScanResult) []
 	}
 	var out []string
 	for _, sheet := range sheets {
-		rows, err := o.store.db.QueryContext(ctx, `
-			SELECT DISTINCT f.path FROM edges e
-			JOIN nodes n ON n.id = e.source_id
-			JOIN files f ON f.id = n.file_id
-			WHERE e.relation = 'imports' AND e.target_fqn = ?`, sheet)
+		pages, err := pagesWith(ctx, o.store.db, sheet)
 		if err != nil {
 			continue
 		}
-		for rows.Next() {
-			var page string
-			if rows.Scan(&page) == nil && !busy[page] {
+		for _, page := range pages {
+			if !busy[page] {
 				busy[page] = true
 				out = append(out, page)
 			}
 		}
-		rows.Close()
 	}
 	return out
+}
+
+// pagesWith returns the indexed files that link a stylesheet. The graph's own
+// tables are asked, also on an overlay's connection.
+func pagesWith(ctx context.Context, q queryer, sheet string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT f.path FROM main.edges e
+		JOIN main.nodes n ON n.id = e.source_id
+		JOIN main.files f ON f.id = n.file_id
+		WHERE e.relation = 'imports' AND e.target_fqn = ? ORDER BY f.path`, sheet)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var page string
+		if err := rows.Scan(&page); err != nil {
+			return nil, err
+		}
+		out = append(out, page)
+	}
+	return out, rows.Err()
 }

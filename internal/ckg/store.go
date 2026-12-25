@@ -760,7 +760,7 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 		return fmt.Errorf("save file nodes: begin tx: %w", err)
 	}
 	defer tx.Rollback()
-	before, err := symbolsOfFile(ctx, tx, path)
+	before, err := symbolsOfFile(ctx, tx, "", path)
 	if err != nil {
 		return err
 	}
@@ -919,11 +919,7 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 	}
 
 	// 7. The calls, here and elsewhere, this save gives another meaning.
-	after := make(map[symbolKey]bool, len(nodes))
-	for _, n := range nodes {
-		after[symbolKey{fqn: n.FQN, short: n.ShortName, kind: n.Kind, pkg: n.Package}] = true
-	}
-	if err := reopenCalls(ctx, tx, before, after); err != nil {
+	if err := reopenCalls(ctx, tx, before, symbolsOf(f)); err != nil {
 		return err
 	}
 
@@ -951,7 +947,7 @@ func (s *Store) deleteFile(ctx context.Context, path string) error {
 		return fmt.Errorf("delete %s: begin tx: %w", path, err)
 	}
 	defer tx.Rollback()
-	before, err := symbolsOfFile(ctx, tx, path)
+	before, err := symbolsOfFile(ctx, tx, "", path)
 	if err != nil {
 		return err
 	}

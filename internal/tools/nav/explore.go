@@ -3,6 +3,7 @@ package nav
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/ckg"
@@ -39,6 +40,9 @@ func (c *Client) ExploreCodebase(ctx context.Context, req ExploreCodebaseRequest
 		})
 		if err != nil {
 			return fmt.Errorf("explore symbol: %w", err)
+		}
+		if slices.Contains(ckg.OverlayGaps(octx), ckg.GapStagedModule) {
+			content += "\n\nNote: a go.mod is edited and not applied yet. Files the edits left alone are still under their old module path here, so callers and imports across the renamed module may be missing."
 		}
 		out = &ExploreCodebaseResponse{Content: content}
 		return nil
