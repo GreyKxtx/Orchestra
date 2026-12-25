@@ -27,6 +27,7 @@ func (c *ProjectConfig) Clone() *ProjectConfig {
 	out.MCP.Servers = append([]MCPServerConfig(nil), c.MCP.Servers...)
 	out.Orchestra.Tiers = append([]OrchestraTier(nil), c.Orchestra.Tiers...)
 	out.envRefs = maps.Clone(c.envRefs)
+	out.ownEndpoint, out.extraHeld = maps.Clone(c.ownEndpoint), maps.Clone(c.extraHeld)
 	return &out
 }
 

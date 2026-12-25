@@ -93,6 +93,7 @@ func runAuthSetKey(cmd *cobra.Command, args []string) error {
 	field := "llm.api_key"
 	if name == "default" || name == "llm" {
 		cfg.LLM.APIKey = key
+		cfg.KeyTyped("llm")
 	} else {
 		p, ok := cfg.Providers[name]
 		if !ok {
@@ -100,6 +101,7 @@ func runAuthSetKey(cmd *cobra.Command, args []string) error {
 		}
 		p.APIKey = key
 		cfg.Providers[name] = p
+		cfg.KeyTyped("providers." + name)
 		field = "providers." + name + ".api_key"
 	}
 	// The variable the config already names for the field, unless it is another

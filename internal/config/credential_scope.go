@@ -95,15 +95,45 @@ func (c *ProjectConfig) markedKeys(owner string) []userKey {
 // credentialFlow is one credential on its way to one address.
 type credentialFlow struct{ block, mark, base, setting string }
 
-// credentialFlows are the marked credentials the config would send, in a
-// fixed order: llm, the providers by name, embed.
-func (c *ProjectConfig) credentialFlows() []credentialFlow {
+// credentialIDs say of a key, a sign-in and an extra_body which credentials
+// they are; "" and none for what is no credential.
+type credentialIDs struct {
+	key   func(string) string
+	auth  func(*llmpkg.AuthConfig) string
+	extra func(map[string]any) []string
+}
+
+// markIDs know the credentials of marked layers.
+var markIDs = credentialIDs{
+	key: markOnly,
+	auth: func(auth *llmpkg.AuthConfig) string {
+		if auth == nil || len(auth.TokenCommand) == 0 {
+			return ""
+		}
+		return markOnly(auth.TokenCommand[0])
+	},
+	extra: func(extra map[string]any) []string { return marksIn(extra) },
+}
+
+func markOnly(text string) string {
+	if strings.HasPrefix(text, credMark) {
+		return text
+	}
+	return ""
+}
+
+// credentialFlows are the marked credentials the config would send.
+func (c *ProjectConfig) credentialFlows() []credentialFlow { return c.flows(markIDs) }
+
+// flows are the credentials the config would send, in a fixed order: llm, the
+// providers by name, embed.
+func (c *ProjectConfig) flows(ids credentialIDs) []credentialFlow {
 	token := func(l LLMConfig) func() (string, error) {
-		if l.Auth == nil || len(l.Auth.TokenCommand) == 0 {
+		id := ids.auth(l.Auth)
+		if id == "" {
 			return nil
 		}
-		mark := l.Auth.TokenCommand[0]
-		return func() (string, error) { return mark, nil }
+		return func() (string, error) { return id, nil }
 	}
 	m := *c
 	m.LLM.TokenSource = token(m.LLM)
@@ -116,16 +146,15 @@ func (c *ProjectConfig) credentialFlows() []credentialFlow {
 	var out []credentialFlow
 	add := func(block, provider, base, key string, src func() (string, error), extra map[string]any) {
 		base = scopedBase(base, provider)
-		if strings.HasPrefix(key, credMark) {
-			out = append(out, credentialFlow{block, key, base, "api_key"})
+		if id := ids.key(key); id != "" {
+			out = append(out, credentialFlow{block, id, base, "api_key"})
 		}
 		if src != nil {
-			if mark, _ := src(); strings.HasPrefix(mark, credMark) {
-				out = append(out, credentialFlow{block, mark, base, "auth"})
-			}
+			id, _ := src()
+			out = append(out, credentialFlow{block, id, base, "auth"})
 		}
-		for _, mark := range marksIn(extra) {
-			out = append(out, credentialFlow{block, mark, base, "extra_body"})
+		for _, id := range ids.extra(extra) {
+			out = append(out, credentialFlow{block, id, base, "extra_body"})
 		}
 	}
 	add("llm", m.LLM.Provider, m.LLM.APIBase, m.LLM.APIKey, m.LLM.TokenSource, m.LLM.ExtraBody)

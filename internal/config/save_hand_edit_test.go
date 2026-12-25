@@ -82,8 +82,14 @@ func TestSave_ANewAddressIsNotLeftWithAKeyWrittenForAnother(t *testing.T) {
 	path := writeMinimalConfig(t, text)
 	writeSibling(t, path, EnvFileName, "FIRST_KEY=made-up-first\nSECOND_KEY=made-up-second\n")
 	cfg := mustLoad(t, path)
-	rewrite(t, path, strings.NewReplacer("FIRST_KEY", "SECOND_KEY", "127.0.0.1:9", "other.example").Replace(text))
+	byHand := strings.NewReplacer("FIRST_KEY", "SECOND_KEY", "127.0.0.1:9", "other.example").Replace(text)
+	rewrite(t, path, byHand)
 	cfg.LLM.APIBase = "http://127.0.0.1:8/v1"
+	if err := SaveKeysOut(path, cfg); err == nil || !strings.Contains(err.Error(), "type the key for that address") {
+		t.Fatalf("err = %v", err)
+	}
+	wantFile(t, path, byHand)
+	cfg.KeyTyped("llm") // the same key, for the new address
 	if err := SaveKeysOut(path, cfg); err != nil {
 		t.Fatal(err)
 	}

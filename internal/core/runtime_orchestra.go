@@ -245,6 +245,9 @@ func patchProviders(cfg *config.ProjectConfig, changes []RuntimeConfigureOrchest
 			pc.Model = m
 		}
 		cfg.Providers[key] = pc
+		if strings.TrimSpace(patch.APIKey) != "" {
+			cfg.KeyTyped("providers." + key)
+		}
 	}
 }
 

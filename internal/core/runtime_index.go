@@ -450,6 +450,7 @@ func (c *Core) IndexConfigure(ctx context.Context, params IndexConfigureParams) 
 	}
 	if key := strings.TrimSpace(params.EmbedAPIKey); key != "" {
 		cfg.Embed.APIKey = key
+		cfg.KeyTyped("embed")
 	}
 	if model := strings.TrimSpace(params.EmbedModel); model != "" {
 		cfg.Embed.Model = model

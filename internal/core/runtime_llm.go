@@ -35,8 +35,10 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 		return nil, err
 	}
 	cfg.LLM.Model = model
-	c.rebuildClient(ctx, e, cfg.LLM)
 	mirrorActiveProvider(cfg)
+	if err := c.rebuildClient(ctx, e); err != nil {
+		return nil, err
+	}
 
 	persisted, err := e.commit(params.Persist == nil || *params.Persist)
 	if err != nil {
@@ -51,17 +53,23 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 	}, nil
 }
 
-// rebuildClient builds the client of l for the edit to publish. The whole
+// rebuildClient builds the client of the edit's llm for it to publish, once every
+// credential in it is for the address it has: the client asks the server for its
+// limits before anything is saved. The whole
 // stack, as the core first built it: a bare NewClient here dropped the request
 // log, the fallback provider and the router for the rest of the process after
 // one model switch.
-func (c *Core) rebuildClient(ctx context.Context, e *configEdit, l config.LLMConfig) {
-	if c.llmClientInjected {
-		return
+func (c *Core) rebuildClient(ctx context.Context, e *configEdit) error {
+	if err := e.cfg.KeepCredentials(); err != nil {
+		return protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
-	client := llm.BuildClient(l, e.cfg.LLMRegistry(), c.newLLMLogger())
+	if c.llmClientInjected {
+		return nil
+	}
+	client := llm.BuildClient(e.cfg.LLM, e.cfg.LLMRegistry(), c.newLLMLogger())
 	_, _, _ = llm.DiscoverLimits(ctx, client)
 	e.client = client
+	return nil
 }
 
 // adoptProvider makes the named provider the active one, with the values it has
@@ -267,9 +275,14 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 		if err := configureActive(cfg, target, active, params); err != nil {
 			return nil, err
 		}
-		c.rebuildClient(ctx, e, cfg.LLM)
+		if params.APIKey != "" {
+			cfg.KeyTyped("llm")
+		}
 		if inEntry {
 			mirrorConfigured(cfg, target)
+		}
+		if err := c.rebuildClient(ctx, e); err != nil {
+			return nil, err
 		}
 	}
 
@@ -290,6 +303,9 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 // tuneLLM puts what the request names into l.
 func tuneLLM(l *config.LLMConfig, params RuntimeConfigureLLMParams) {
 	if params.APIBase != "" {
+		if params.APIKey != "" && !config.SameAddress(l.APIBase, params.APIBase) {
+			l.Auth, l.TokenSource = nil, nil // for the address that is left
+		}
 		l.APIBase = params.APIBase
 	}
 	if params.APIKey != "" {
@@ -326,11 +342,19 @@ func configureProvider(cfg *config.ProjectConfig, target string, params RuntimeC
 		pc.Model = own
 	}
 	if strings.TrimSpace(pc.APIBase) == "" {
-		cfg.Providers[target] = pc
-		found, _ := cfg.FindProvider(target)
-		pc.APIBase = found.APIBase
+		if there {
+			found, _ := cfg.FindProvider(target) // where it goes until now
+			pc.APIBase = found.APIBase
+		} else {
+			cfg.Providers[target] = config.LLMConfig{Provider: pc.Provider}
+			found, _ := cfg.FindProvider(target)
+			pc.APIBase = found.APIBase
+		}
 	}
 	cfg.Providers[target] = pc
+	if params.APIKey != "" {
+		cfg.KeyTyped("providers." + target)
+	}
 }
 
 // configuresActive reports whether the request changes what the core talks to:

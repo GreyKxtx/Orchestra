@@ -173,17 +173,17 @@ func (w *world) choose(name, model string) bool {
 // one is there it can only stand in the entry, and the overlay's wins there.
 // Losing it without a word is not an answer, so the choice is refused.
 //
-// An address typed over the overlay's takes the key there along, by way of the
-// file for keys. A secret in extra_body has no such file, and a copy of it in
-// the project's is not an answer either.
+// A secret in extra_body that another file has gets no copy in the project's.
 func (w world) settles(next world, overlay map[string]bundle) string {
 	was, over := w.of[w.active], overlay[w.active]
 	switch {
 	case next.active == w.active:
-	case over.base != "" && was.base != over.base:
-		return "api_base"
+	case over.key != "" && was.key != over.key && over.base != "" && was.base != over.base:
+		return "api_" // whichever is looked at first
 	case over.key != "" && was.key != over.key:
 		return "api_key"
+	case over.base != "" && was.base != over.base:
+		return "api_base"
 	}
 	if to := overlay[next.active]; to.base != "" && next.of[next.active].base != to.base && to.extra["pin"] != nil {
 		return "extra_body.pin"
@@ -236,7 +236,7 @@ func (w world) seen(cfg *config.ProjectConfig) string {
 // since start.
 func (w world) astray(cfg *config.ProjectConfig, overlay map[string]bundle, home, start world) string {
 	owner := map[string]string{"made-up-lab": "lab", "made-up-twin": "twin", "made-up-users-o": "openai",
-		"made-up-typed-o": "openai", "made-up-typed-p": "openai", "made-up-typed-v": "vllm", "made-up-typed-t": "twin", "made-up-slow": "slow"}
+		"made-up-typed-o": "openai", "made-up-typed-p": "openai", "made-up-typed-v": "vllm", "made-up-typed-t": "twin", "made-up-typed-l": "lab", "made-up-slow": "slow"}
 	check := func(where, base, key string) string {
 		of, known := owner[key]
 		if known && !cfg.Trust().Trusted && !strings.Contains(key, "typed") && home.of[of].key == key && w.of[of].base == start.of[of].base && base != home.of[of].base {
@@ -274,6 +274,16 @@ type oracleStep struct {
 	then func(*world) bool
 }
 
+// texts are those of an extra_body that may be a secret.
+func texts(extra map[string]any) (out []string) {
+	for _, v := range extra {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func oracleSteps() []oracleStep {
 	choose := func(name, model string) oracleStep {
 		return oracleStep{"set_model " + name, setModel(name, model), func(w *world) bool {
@@ -294,11 +304,21 @@ func oracleSteps() []oracleStep {
 				return model == "" || w.choose(name, model)
 			}}
 	}
-	at := func(name, base, model string) oracleStep {
+	// A new address needs its key where there is one for the old address. What
+	// the user signs in by, or has in extra_body, is changed where it is written.
+	at := func(name, base, key, model string) oracleStep {
 		return oracleStep{fmt.Sprintf("configure_llm %s at %s model %q", name, base, model),
-			configureLLM(RuntimeConfigureLLMParams{Provider: name, APIBase: base, Model: model}), func(w *world) bool {
+			configureLLM(RuntimeConfigureLLMParams{Provider: name, APIBase: base, APIKey: key, Model: model}), func(w *world) bool {
 				b := w.of[name]
+				if b.base != base {
+					if key == "" && b.key != "" || b.auth != "" || len(texts(b.extra)) > 0 {
+						return false
+					}
+				}
 				b.base = base
+				if key != "" {
+					b.key = key
+				}
 				w.of[name] = b
 				return model == "" || w.choose(name, model)
 			}}
@@ -307,7 +327,7 @@ func oracleSteps() []oracleStep {
 		choose("vllm", "v1"), choose("lab", "l1"), choose("twin", "t1"), choose("openai", "o1"),
 		typed("lab", "", "l2"), typed("openai", "made-up-typed-o", "o2"), typed("openai", "made-up-typed-p", ""),
 		typed("vllm", "made-up-typed-v", ""), typed("twin", "made-up-typed-t", "t2"),
-		at("vllm", "http://127.0.0.1:8/v1", ""), at("lab", "http://127.0.0.1:6/v1", "l3"),
+		at("vllm", "http://127.0.0.1:8/v1", "", ""), at("lab", "http://127.0.0.1:6/v1", "made-up-typed-l", "l3"),
 		{"extra_body", func(c *Core) error {
 			e, err := c.editConfig(context.Background())
 			if err != nil {
@@ -502,7 +522,7 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 						if field == "extra_body.pin" {
 							of = next.active
 						}
-						if at := "providers." + of + "." + field + " is set in " + config.LocalOverlayName; err == nil || !strings.Contains(err.Error(), at) {
+						if at := "providers." + of + "." + field; err == nil || !strings.Contains(err.Error(), at) || !strings.Contains(err.Error(), " is set in "+config.LocalOverlayName) {
 							bad("want a refusal with %q, got %v", at, err)
 							break
 						}

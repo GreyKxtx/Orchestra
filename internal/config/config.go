@@ -627,6 +627,9 @@ type ProjectConfig struct {
 	// ownEndpoint names the blocks ("embed", "providers.<name>") that take no
 	// credential configured for another address (credential_scope.go).
 	ownEndpoint map[string]bool
+	// keptAt are the credentials of the config with the addresses they are for
+	// (KeepCredentials); nil when it was not loaded.
+	keptAt map[keptCredential]bool
 	// extraHeld are the blocks an untrusted workspace has isolated or sends
 	// to an address of its own: they borrow no extra_body either.
 	extraHeld map[string]bool
@@ -725,6 +728,15 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	noKey := strings.TrimSpace(cfg.APIKey) == ""
 	// Soft inherit: many TUI flows write key only under llm: while providers:
 	// hold api_base/model for orchestra roles on the same endpoint.
+	// llm's credential is for llm's address: an entry has it there, or takes the
+	// two together when it says neither.
+	if noBase && sameAsMain {
+		if c.joinsLLM(name, cfg) {
+			cfg.APIBase = c.LLM.APIBase
+		} else {
+			cfg.APIBase = llmpkg.DefaultAddress(cfg.Provider, name)
+		}
+	}
 	inherits := sameAsMain || !noBase && NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
 	// What llm has from an entry that stands for the provider at another place
 	// is for that place.
@@ -732,14 +744,9 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 		!strings.EqualFold(c.ActiveEntry(), c.EntryName(c.LLM.Provider)) {
 		inherits = false
 	}
-	inheritsBase := sameAsMain
 	if c.ownEndpoint["providers."+name] {
 		// Only as a pair: llm's key with llm's address.
-		inheritsBase = sameAsMain && noKey && cfg.Auth == nil
-		inherits = sameEndpoint(cfg.APIBase, c.LLM.APIBase) || (noBase && inheritsBase)
-		if noBase && !inheritsBase {
-			cfg.APIBase = llmpkg.DefaultAddress(cfg.Provider, name)
-		}
+		inherits = sameEndpoint(cfg.APIBase, c.LLM.APIBase)
 	}
 	if noKey && inherits {
 		cfg.APIKey = c.LLM.APIKey
@@ -750,13 +757,9 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// identity while looking like it worked.
 	// One llm itself has from the provider it names was given for one address
 	// and is not lent to another.
-	lent := c.LLM.Auth != nil && reflect.DeepEqual(c.LLM.Auth, c.entryAuth()) &&
-		!sameEndpoint(cfg.APIBase, c.LLM.APIBase) && !(noBase && inheritsBase)
+	lent := c.LLM.Auth != nil && reflect.DeepEqual(c.LLM.Auth, c.entryAuth()) && !sameEndpoint(cfg.APIBase, c.LLM.APIBase)
 	if cfg.TokenSource == nil && cfg.Auth == nil && noKey && inherits && !lent {
 		cfg.TokenSource = c.LLM.TokenSource
-	}
-	if noBase && inheritsBase && strings.TrimSpace(c.LLM.APIBase) != "" {
-		cfg.APIBase = c.LLM.APIBase
 	}
 	// Inherit tuning when the named slot left them at zero/empty — otherwise
 	// NewClient omits max_tokens and vLLM may default to ~50k completion tokens.
@@ -819,15 +822,18 @@ func (c *ProjectConfig) LLMRegistry() llmpkg.ProviderRegistry {
 	}
 	named := maps.Clone(c.Providers)
 	for name, p := range c.Providers {
-		if !c.ownEndpoint["providers."+name] || strings.TrimSpace(p.APIBase) != "" {
+		own := c.ownEndpoint["providers."+name]
+		if strings.TrimSpace(p.APIBase) != "" || p.APIKey == "" && p.Auth == nil && p.TokenSource == nil && (len(p.ExtraBody) == 0 || !own) {
 			continue
 		}
-		// The registry gives an entry without an address that of llm. One that
-		// has a credential may not have it there (keepToOwnEndpoint).
-		if p.APIKey == "" && p.Auth == nil && p.TokenSource == nil && len(p.ExtraBody) == 0 {
+		// The registry gives an entry of llm's provider without an address that
+		// of llm. One that has a credential may not have it there.
+		main := strings.TrimSpace(c.LLM.Provider)
+		if !own && (main == "" || !strings.EqualFold(name, main) && !strings.EqualFold(strings.TrimSpace(p.Provider), main)) {
 			continue
 		}
-		if p.APIBase = llmpkg.DefaultAddress(p.Provider, name); p.APIBase == "" {
+		pair, _ := c.FindProvider(name)
+		if p.APIBase = pair.APIBase; strings.TrimSpace(p.APIBase) == "" {
 			p.APIKey, p.Auth, p.TokenSource, p.ExtraBody = "", nil, nil, nil
 		}
 		named[name] = p
@@ -1192,6 +1198,9 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 
 	cfg.fileText, cfg.layers = layers.projectData, layers
 	cfg.elsewhere = elsewhereTexts(layers)
+	if err := cfg.keepLoaded(layers); err != nil {
+		return nil, err
+	}
 	if layers.asked {
 		return &cfg, nil
 	}
@@ -1222,6 +1231,9 @@ func CheckSave(path string, cfg *ProjectConfig) error {
 	}
 	// Rendering records on the config what it was asked to write.
 	cfg = cfg.Clone()
+	if err := cfg.KeepCredentials(); err != nil {
+		return fmt.Errorf("config not saved: %w", err)
+	}
 	now := readFiles(path)
 	data, _, err := planKeysOut(path, existing, now, cfg)
 	if err != nil {
@@ -1331,6 +1343,9 @@ func save(path string, cfg *ProjectConfig, keysOut bool) error {
 		return err
 	}
 
+	if err := cfg.KeepCredentials(); err != nil {
+		return fmt.Errorf("config not saved: %w", err)
+	}
 	now := readFiles(path)
 	before := now.layers
 	// The layers are vouched for only as the change was made over them: bytes

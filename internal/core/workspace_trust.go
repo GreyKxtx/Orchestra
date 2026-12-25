@@ -2,10 +2,9 @@ package core
 
 import (
 	"context"
-	"reflect"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
-	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -60,15 +59,10 @@ func (c *Core) WorkspaceTrust(ctx context.Context, p WorkspaceTrustParams) (*Wor
 		return nil, protocol.NewError(protocol.ExecFailed, "reload config: "+err.Error(), nil)
 	}
 
-	c.cfgMu.Lock()
-	oldLLM := c.cfg.LLM
-	c.cfg = fresh
-	c.cfgMu.Unlock()
-	warnings := c.ReplaceMCP(ctx, fresh.MCP)
-	if !c.llmClientInjected && !reflect.DeepEqual(oldLLM, fresh.LLM) {
-		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
+	if err := c.publishConfig(fresh, nil, true, time.Time{}); err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "reload config: "+err.Error(), nil)
 	}
-	c.publishSamplingTarget()
+	warnings := c.ReplaceMCP(ctx, fresh.MCP)
 	c.applyEmbedRuntime()
 	c.noteConfigMTime()
 	return &WorkspaceTrustResult{WorkspaceTrust: fresh.Trust(), Warnings: warnings}, nil

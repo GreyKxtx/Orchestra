@@ -108,6 +108,11 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 		}
 	}
 
+	// A caller may have changed what it loaded.
+	if err := cfg.KeepCredentials(); err != nil {
+		return nil, err
+	}
+
 	projectID, err := fsutil.ComputeProjectID(cfg.ProjectRoot)
 	if err != nil {
 		return nil, err

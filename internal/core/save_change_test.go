@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -234,7 +235,7 @@ func configure(t *testing.T, c *Core, keep bool, p RuntimeConfigureLLMParams) {
 
 // A key of another layer stays out of the shared file when the address it goes
 // to changes: it is no longer found in that layer then, and has to be kept.
-func TestSave_AKeyFollowsANewAddressOutsideTheSharedFile(t *testing.T) {
+func TestSave_AKeyForANewAddressStaysOutsideTheSharedFile(t *testing.T) {
 	const entry = "providers:\n  lab: {api_base: \"http://127.0.0.1:7/v1\", api_key: made-up-key, model: l}\n"
 	for name, layer := range map[string]struct{ global, overlay string }{
 		"local overlay": {"", entry},
@@ -245,11 +246,11 @@ func TestSave_AKeyFollowsANewAddressOutsideTheSharedFile(t *testing.T) {
 			if _, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Provider: "lab", Model: "l"}); err != nil {
 				t.Fatal(err)
 			}
-			configure(t, c, true, RuntimeConfigureLLMParams{Provider: "lab", APIBase: "http://127.0.0.1:8/v1"})
-			if got := text(t, path); strings.Contains(got, "made-up-key") || !strings.Contains(got, "127.0.0.1:8") {
+			configure(t, c, true, RuntimeConfigureLLMParams{Provider: "lab", APIBase: "http://127.0.0.1:8/v1", APIKey: "made-up-typed"})
+			if got := text(t, path); strings.Contains(got, "made-up") || !strings.Contains(got, "127.0.0.1:8") {
 				t.Fatalf("got:\n%s", got)
 			}
-			if cfg, err := config.Load(path); err != nil || cfg.LLM.APIKey != "made-up-key" {
+			if cfg, err := config.Load(path); err != nil || cfg.LLM.APIKey != "made-up-typed" {
 				t.Fatalf("the key is lost to a restart: %v", err)
 			}
 		})
@@ -427,12 +428,12 @@ func TestSave_NoRequestCopiesTheUsersFile(t *testing.T) {
 			return err
 		},
 		"new address for gate": func(c *Core) error {
-			_, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{Provider: "gate", APIBase: "http://127.0.0.1:6/v1", Model: "x"})
+			_, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{Provider: "gate", APIBase: "http://127.0.0.1:6/v1", Model: "x", APIKey: "typed-key"})
 			return err
 		},
 	}
 	requests["new address"] = func(c *Core) error {
-		_, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{APIBase: "http://127.0.0.1:8/v1"})
+		_, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{APIBase: "http://127.0.0.1:8/v1", APIKey: "typed-key"})
 		return err
 	}
 	written := map[string]int{}
@@ -441,6 +442,11 @@ func TestSave_NoRequestCopiesTheUsersFile(t *testing.T) {
 	var starts []start
 	for _, project := range []string{"project_root: .\n", sharedConfig, sharedConfig + "providers:\n  gate: {api_base: \"http://127.0.0.1:6/v1\"}\n"} {
 		starts = append(starts, start{global, project}, start{signIn, project})
+	}
+	// A text of an extra_body keeps its provider from another address.
+	bare := regexp.MustCompile(" *extra_body: .*\n")
+	for _, st := range starts[:2] {
+		starts = append(starts, start{bare.ReplaceAllString(st.global, ""), st.project})
 	}
 	for _, st := range starts {
 		project := st.project
