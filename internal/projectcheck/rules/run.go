@@ -64,7 +64,7 @@ func RunOnly(ctx context.Context, p *Project, checks ...Check) ([]Result, error)
 // FileFindings runs the checks that need no more than one file on src, as if
 // it were the file at path. ran are the lines that got through, with the
 // revisions of their checks: a check that failed, does not read the language
-// or could not parse the file says nothing of what is there. Whether a line is
+// or could not parse all of the file says nothing of what is there. Whether a line is
 // about the project at all is not asked: one file does not tell.
 func FileFindings(path, language string, src []byte) (findings []arch.Finding, ran map[string]int) {
 	return global.fileFindings(path, language, src)
@@ -100,8 +100,8 @@ type job struct {
 	got      []Got
 	spent    time.Duration
 	failed   string // why it is not called any more
-	// The files it saw, those that could not be read, and those of the
-	// project's own code that could not be parsed.
+	// The files it saw, those that could not be read, and those that could not
+	// be parsed, fixtures aside.
 	seen, unread, unparsed int
 }
 
@@ -122,7 +122,7 @@ func (j *job) wants(language string, generated bool) bool {
 // look shows the job a file.
 func (j *job) look(f *File) {
 	j.seen++
-	f.broken = false
+	f.broken, f.faulty = false, false
 	start, parsing := time.Now(), f.parsing
 	why := guarded(func() {
 		if j.file != nil {
@@ -135,8 +135,8 @@ func (j *job) look(f *File) {
 	if why != "" {
 		j.failed = f.Path + ": " + why
 	}
-	// A broken fixture is a fixture; the project's own code should parse.
-	if f.broken && !f.Test {
+	// A broken fixture is a fixture; the project's code and tests should parse.
+	if f.broken && !slices.Contains(strings.Split(f.Path, "/"), "testdata") {
 		j.unparsed++
 	}
 }
@@ -306,7 +306,7 @@ func (r registry) fileFindings(path, language string, src []byte) (findings []ar
 		if !j.wants(f.Language, f.Generated) {
 			continue
 		}
-		if j.look(f); j.failed != "" || f.broken {
+		if j.look(f); j.failed != "" || f.broken || f.faulty {
 			continue
 		}
 		findings = append(findings, j.findings...)

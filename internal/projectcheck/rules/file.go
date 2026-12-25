@@ -29,10 +29,14 @@ type File struct {
 	Test, Generated bool
 
 	goFile  *goFile
+	parser  *sitter.Parser
 	tree    *sitter.Tree
 	treeErr error
 	parsing time.Duration // spent on it so far, by whichever check asked first
-	broken  bool          // somebody asked for what cannot be parsed
+	// What the check looking at it now was given: nothing, for a file that
+	// cannot be parsed, or a tree with errors in it. The second is no proof of
+	// a broken file: a grammar may be older than the language.
+	broken, faulty bool
 }
 
 type goFile struct {
@@ -82,9 +86,9 @@ func (f *File) Tree() (*sitter.Node, error) {
 			return nil, fmt.Errorf("there is no grammar for %s", f.Path)
 		}
 		defer f.timed(time.Now())
-		p := sitter.NewParser()
-		p.SetLanguage(lang)
-		if f.tree, f.treeErr = p.ParseCtx(context.Background(), nil, f.Src); f.treeErr != nil || f.tree == nil {
+		f.parser = sitter.NewParser()
+		f.parser.SetLanguage(lang)
+		if f.tree, f.treeErr = f.parser.ParseCtx(context.Background(), nil, f.Src); f.treeErr != nil || f.tree == nil {
 			f.tree, f.treeErr = nil, errNotParsed
 		}
 	}
@@ -92,7 +96,9 @@ func (f *File) Tree() (*sitter.Node, error) {
 		f.broken = true
 		return nil, f.treeErr
 	}
-	return f.tree.RootNode(), nil
+	root := f.tree.RootNode()
+	f.faulty = f.faulty || root.HasError()
+	return root, nil
 }
 
 func (f *File) timed(start time.Time) { f.parsing += time.Since(start) }
@@ -102,7 +108,10 @@ func (f *File) close() {
 	if f.tree != nil {
 		f.tree.Close()
 	}
-	f.tree, f.treeErr = nil, errors.New("the file is closed")
+	if f.parser != nil {
+		f.parser.Close()
+	}
+	f.parser, f.tree, f.treeErr = nil, nil, errors.New("the file is closed")
 }
 
 // isBinary reports what no editor shows as text.

@@ -245,11 +245,11 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 	write("docs.lies/fires/loose.go", "package a\n")
 	write("docs.lies/silent/go/a.go", "package a\n")
 
-	// Not for longer than this test: the line will have a check of its own.
+	// The examples of the real checks are none of this test's.
+	defer func(real map[string]map[string]string) { made = real }(made)
+	made = map[string]map[string]string{}
 	example("ready.ci", "fires", "made", map[string]string{"a.txt": "TODO"})
 	example("ready.ci", "silent", "made", map[string]string{"a.txt": "done"})
-	defer delete(made, "ready.ci/fires/made")
-	defer delete(made, "ready.ci/silent/made")
 
 	good := rules.Check{Sub: "clean.stubs", Rev: 1, File: todo}
 	if o := outcomeOf(t, good, map[string]string{"a.go": "package a // TODO\n", "b.md": "TODO\n"}); o.State != rules.StateDone || len(o.Findings) != 2 {

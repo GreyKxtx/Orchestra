@@ -417,10 +417,10 @@ func TestRun_NotLookedAtIsSaid(t *testing.T) {
 		return everyFile(f)
 	}
 	r := registryOf(Check{Sub: "tests.empty", Langs: []string{"go"}, File: parse}, Check{Sub: "security.secrets", File: silentFile})
-	p, _ := projectOf(map[string]string{"a.go": "package a\n", "b.go": "package {", "testdata/broken.go": "package {"})
+	p, _ := projectOf(map[string]string{"a.go": "package a\n", "b.go": "package {", "b_test.go": "package {", "testdata/broken.go": "package {"})
 	p.Files = append(p.Files, FileInfo{Path: "gone.go", Language: "go"}, FileInfo{Path: "locked.go", Language: "go", Unreadable: true})
 	got := resultsOf(t, r, p)
-	if o := got["tests.empty"].Outcome; o.Partial != "files that could not be read: 2; files that could not be parsed: 1" || seenBy(o) != "a.go" {
+	if o := got["tests.empty"].Outcome; o.Partial != "files that could not be read: 2; files that could not be parsed: 2" || seenBy(o) != "a.go" {
 		t.Errorf("%+v", o)
 	}
 	if o := got["security.secrets"].Outcome; o.Partial != "files that could not be read: 2" {
@@ -476,6 +476,13 @@ func TestFileFindings_AreThoseOfTheRun(t *testing.T) {
 	// A file half written says nothing of what it had.
 	if one, ran = r.fileFindings("a.go", "go", []byte("package a\nfunc f( {")); len(one)+len(ran) != 0 {
 		t.Errorf("a broken file: %+v, %v", one, ran)
+	}
+	r = registryOf(Check{Sub: "tests.disabled", Langs: Scripts, File: func(f *File) []Hit { _, _ = f.Tree(); return nil }})
+	if _, ran = r.fileFindings("a.ts", "typescript", []byte("it('a', () => {})\n")); len(ran) != 1 {
+		t.Errorf("a whole script: ran %v", ran)
+	}
+	if _, ran = r.fileFindings("a.ts", "typescript", []byte("it('a', () => {\n")); len(ran) != 0 {
+		t.Errorf("a broken script: ran %v", ran)
 	}
 	if one, ran = r.fileFindings("a.pb.go", "go", []byte(files["a.go"])); len(one)+len(ran) != 0 {
 		t.Errorf("a generated file: %+v, %v", one, ran)
