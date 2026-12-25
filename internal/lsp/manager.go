@@ -226,6 +226,24 @@ func (m *Manager) SetContentProvider(p ContentProvider) {
 // With lazy_start (default true), no subprocesses are spawned until the first
 // tool call for that language. Returns per-server start errors only in eager mode.
 func NewManager(workspaceRoot string, cfg LSPConfig) (*Manager, []error) {
+	m := newManager(workspaceRoot, cfg)
+	var errs []error
+	if !m.lazyStart {
+		errs = m.startAll()
+	}
+	m.watchIdle()
+	return m, errs
+}
+
+// RegisterServers is NewManager that starts nothing, lazy_start or not: with
+// lazy_start off the caller has WarmupStart do it when it can wait.
+func RegisterServers(workspaceRoot string, cfg LSPConfig) *Manager {
+	m := newManager(workspaceRoot, cfg)
+	m.watchIdle()
+	return m
+}
+
+func newManager(workspaceRoot string, cfg LSPConfig) *Manager {
 	m := &Manager{
 		// Expanded once, here, so every URI the manager builds from this root
 		// is the spelling the server itself uses. A short 8.3 root makes the
@@ -249,13 +267,8 @@ func NewManager(workspaceRoot string, cfg LSPConfig) (*Manager, []error) {
 		m.initTimeoutMS = int(DefaultInitializeTimeout / time.Millisecond)
 	}
 	if cfg.Enabled != nil && !*cfg.Enabled {
-		return m, nil
+		return m
 	}
-
-	rootURI := PathToURI(workspaceRoot)
-	var errs []error
-
-	const lspStartTimeout = 30 * time.Second
 
 	for _, sc := range cfg.Servers {
 		if sc.Disabled || len(sc.Command) == 0 {
@@ -268,25 +281,39 @@ func NewManager(workspaceRoot string, cfg LSPConfig) (*Manager, []error) {
 		}
 		entry := &serverEntry{cfg: sc, diags: diags, exts: exts, lastActivity: time.Now()}
 
-		if !m.lazyStart {
-			startCtx, cancel := context.WithTimeout(context.Background(), lspStartTimeout)
-			c, err := m.startServer(entry, rootURI, startCtx)
-			cancel()
-			if err != nil {
-				errs = append(errs, fmt.Errorf("lsp server %q: %w", sc.Language, err))
-				continue
-			}
-			c.DiagCache = diags
-			go dispatchNotifications(c, diags)
-			entry.client = c
-		}
 		m.servers = append(m.servers, entry)
 	}
 
+	return m
+}
+
+func (m *Manager) watchIdle() {
 	if m.idleTTL > 0 && len(m.servers) > 0 {
 		go m.idleWatcher()
 	}
-	return m, errs
+}
+
+const lspStartTimeout = 30 * time.Second
+
+// startAll starts the servers of a manager nobody else has yet. One that does
+// not start is dropped.
+func (m *Manager) startAll() (errs []error) {
+	started := m.servers[:0]
+	for _, s := range m.servers {
+		startCtx, cancel := context.WithTimeout(context.Background(), lspStartTimeout)
+		c, err := m.startServer(s, PathToURI(m.workspaceRoot), startCtx)
+		cancel()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("lsp server %q: %w", s.cfg.Language, err))
+			continue
+		}
+		c.DiagCache = s.diags
+		go dispatchNotifications(c, s.diags)
+		s.client = c
+		started = append(started, s)
+	}
+	m.servers = started
+	return errs
 }
 
 func (cfg LSPConfig) lazyStartEnabled() bool {
@@ -698,7 +725,15 @@ func (m *Manager) ensureClient(ctx context.Context, s *serverEntry) error {
 	// The start outlives the call that needed the server, but a server it
 	// has to install first asks the caller's client.
 	startCtx, cancel := context.WithTimeout(
-		permission.WithRequester(context.Background(), permission.RequesterFrom(ctx)), 30*time.Second)
+		permission.WithRequester(context.Background(), permission.RequesterFrom(ctx)), lspStartTimeout)
+	// Close waits for s.mu, so it ends the start first.
+	go func() {
+		select {
+		case <-m.stopCh:
+			cancel()
+		case <-startCtx.Done():
+		}
+	}()
 	fresh, err := m.startServer(s, rootURI, startCtx)
 	cancel()
 	if err != nil {

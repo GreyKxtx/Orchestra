@@ -99,7 +99,7 @@ func (r *Runner) SetIndexRuntime(excludeDirs []string, embedCfg config.EmbedConf
 	}
 	r.ckgMu.Lock()
 	defer r.ckgMu.Unlock()
-	r.excludeDirs = append([]string(nil), excludeDirs...)
+	r.excludeDirs = excludeOrDefault(excludeDirs)
 	r.embedCfg = embedCfg
 }
 

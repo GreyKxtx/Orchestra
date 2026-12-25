@@ -39,6 +39,7 @@ type Runner struct {
 	liveSettings   atomic.Pointer[RunnerSettings]
 	partsMu        sync.RWMutex
 	partsClosed    bool
+	starting       sync.WaitGroup // servers that Reconfigure starts
 	lspManager     *lsp.Manager
 	lspAutoInstall string
 	browserClient  *browser.Client
@@ -183,10 +184,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		return nil, fmt.Errorf("abs workspaceRoot: %w", err)
 	}
 
-	exclude := append([]string(nil), opts.ExcludeDirs...)
-	if len(exclude) == 0 {
-		exclude = []string{".git", "node_modules", "dist", "build", ".orchestra"}
-	}
+	exclude := excludeOrDefault(opts.ExcludeDirs)
 
 	orchDir := filepath.Join(rootAbs, ".orchestra")
 	if err := os.MkdirAll(orchDir, 0755); err != nil {
@@ -234,6 +232,15 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 	r.turn = newTurn(r, r.fsTools.Overlay, TurnOptions{DryRun: opts.DryRun, Memory: memory.DefaultConfig()})
 	r.startSettings(opts)
 	return r, nil
+}
+
+// excludeOrDefault is a copy of the list, or the usual folders when none is
+// named.
+func excludeOrDefault(dirs []string) []string {
+	if len(dirs) == 0 {
+		return []string{".git", "node_modules", "dist", "build", ".orchestra"}
+	}
+	return append([]string(nil), dirs...)
 }
 
 // DryRun reports the default turn's staging flag.

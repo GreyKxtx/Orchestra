@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"reflect"
@@ -97,7 +98,7 @@ func (r *Runner) Settings() RunnerSettings {
 // startSettings is Reconfigure for a runner that is being made.
 func (r *Runner) startSettings(opts RunnerOptions) {
 	s := opts.settings().withDefaults()
-	r.lspManager, r.lspAutoInstall = r.newLanguageServers(s.LSP)
+	r.lspManager, r.lspAutoInstall = r.newLanguageServers(s.LSP, true)
 	if opts.AllowBrowser {
 		r.browserCommand = opts.BrowserCommand
 		r.browserClient = r.newBrowser(s.Browser)
@@ -130,7 +131,9 @@ func (r *Runner) Adopt(s RunnerSettings) (waits bool) {
 // Reconfigure puts all settings in effect. It is called while no turn runs: a
 // language server or a browser in use would be closed under it. Only
 // what differs is replaced: the old language servers and the old browser are
-// closed, and the new ones start when they are first needed.
+// closed, and the new ones start when they are first needed, or beside whatever
+// comes next (lsp.lazy_start off): a start can take half a minute, and the
+// caller keeps new turns off.
 func (r *Runner) Reconfigure(s RunnerSettings) {
 	if r == nil {
 		return
@@ -143,7 +146,7 @@ func (r *Runner) Reconfigure(s RunnerSettings) {
 	var servers *lsp.Manager
 	autoInstall := ""
 	if newServers {
-		servers, autoInstall = r.newLanguageServers(s.LSP)
+		servers, autoInstall = r.newLanguageServers(s.LSP, false)
 	}
 
 	r.partsMu.Lock()
@@ -155,6 +158,8 @@ func (r *Runner) Reconfigure(s RunnerSettings) {
 	oldServers, oldBrowser := r.lspManager, r.browserClient
 	if newServers {
 		r.lspManager, r.lspAutoInstall = servers, autoInstall
+		// Closing the manager ends a start under way.
+		r.starting.Go(func() { servers.WarmupStart(context.Background()) })
 	}
 	// A run without a browser has none, whatever the settings say of it.
 	newBrowser = newBrowser && oldBrowser != nil
@@ -174,13 +179,20 @@ func (r *Runner) Reconfigure(s RunnerSettings) {
 
 // newLanguageServers gives the manager for the configured servers and the ones
 // the workspace's languages call for, nil when there are none, and what to do
-// about one that is not installed.
-func (r *Runner) newLanguageServers(c config.LSPConfig) (*lsp.Manager, string) {
+// about one that is not installed. With wait the
+// ones that are to start at once have started.
+func (r *Runner) newLanguageServers(c config.LSPConfig, wait bool) (*lsp.Manager, string) {
 	merged := mergeLSPConfig(r.workspaceRoot, c)
 	if len(merged.Servers) == 0 {
 		return nil, merged.EffectiveAutoInstall()
 	}
-	m, errs := lsp.NewManager(r.workspaceRoot, merged)
+	var m *lsp.Manager
+	var errs []error
+	if wait {
+		m, errs = lsp.NewManager(r.workspaceRoot, merged)
+	} else {
+		m = lsp.RegisterServers(r.workspaceRoot, merged)
+	}
 	for _, err := range errs {
 		fmt.Fprintf(os.Stderr, "orchestra: lsp startup warning: %v\n", err)
 	}
@@ -240,4 +252,5 @@ func (r *Runner) closeParts() {
 		_ = old.Close()
 	}
 	servers.Close()
+	r.starting.Wait()
 }
