@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/execpolicy"
@@ -48,15 +49,15 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 // behind ctx written in, or the refusal a command gets when there can be
 // none.
 func (r *Runner) shadowReady(ctx context.Context, t *Turn, command string) (*shadowWorkspace, error) {
-	sh, err := r.shadowFor(r.overlayAt(ctx))
+	sh, err := r.readyShadow(ctx)
+	if ctx.Err() != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "the command was stopped before it ran: "+ctx.Err().Error(), map[string]any{"command": command})
+	}
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed,
 			"commands cannot run in this preview: "+err.Error()+". "+
 				"Answer without running commands, or tell the user that running it needs a turn with changes applied",
 			map[string]any{"command": command})
-	}
-	if err := sh.sync(r.overlayAt(ctx)); err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, "preview shadow: "+err.Error(), map[string]any{"command": command})
 	}
 	return sh, nil
 }
@@ -70,16 +71,16 @@ func (r *Runner) CommandEnv() []string {
 
 // ShadowCommandEnv is CommandEnv for a command that runs in a shadow: without
 // what would lead git from there to a real repository. The shadow is the one of
-// the agent behind ctx, which must have been made (VerificationRoot).
+// the agent behind ctx, as it was last brought up to date (VerificationRoot).
 func (r *Runner) ShadowCommandEnv(ctx context.Context) []string {
-	env := execpolicy.WithoutGitRepository(r.CommandEnv())
-	r.shadowMu.Lock()
-	sh := r.shadows[r.overlayAt(ctx)]
-	r.shadowMu.Unlock()
-	if sh == nil {
-		return env
+	if sh := r.shadowOf(r.overlayAt(ctx)); sh != nil {
+		sh.mu.Lock()
+		defer sh.mu.Unlock()
+		if sh.env != nil {
+			return slices.Clone(sh.env)
+		}
 	}
-	return withCeilings(env, sh.ceilings())
+	return execpolicy.WithoutGitRepository(r.CommandEnv())
 }
 
 // execBlockedInDryRun is the one "no side effects in a dry-run preview" check

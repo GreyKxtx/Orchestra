@@ -262,8 +262,8 @@ func (t *Turn) previewBlocksCommands() bool {
 
 // shadow is the shadow workspace of the turn's own overlay (see
 // Runner.shadowFor).
-func (t *Turn) shadow() (*shadowWorkspace, error) {
-	return t.r.shadowFor(t.overlay)
+func (t *Turn) shadow(ctx context.Context) (*shadowWorkspace, error) {
+	return t.r.shadowFor(ctx, t.overlay)
 }
 
 // SessionID is the session whose memory the turn writes.

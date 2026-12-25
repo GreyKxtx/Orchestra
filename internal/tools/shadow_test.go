@@ -131,7 +131,7 @@ func TestShadow_RefusalAndExcludes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root2, "node_modules", "dep", "index.js"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sh, err := r2.turn.shadow()
+	sh, err := r2.turn.shadow(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,8 +197,8 @@ func TestShadow_EachLayerHasItsOwn(t *testing.T) {
 	}
 	// Two layers never share a shadow: their commands may run at once, and
 	// one sync would undo the other's.
-	shA, _ := r.shadowFor(r.overlayAt(a))
-	shB, _ := r.shadowFor(r.overlayAt(b))
+	shA, _ := r.shadowFor(context.Background(), r.overlayAt(a))
+	shB, _ := r.shadowFor(context.Background(), r.overlayAt(b))
 	if shA == nil || shA == shB {
 		t.Fatal("the two layers share a shadow")
 	}

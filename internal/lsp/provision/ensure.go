@@ -192,7 +192,7 @@ func installGopls(ctx context.Context, destDir string) error {
 	cmd.Dir = destDir
 	// setup-go sets GOTOOLCHAIN=local; latest gopls may require a newer Go
 	// than go.mod. Allow the installer to fetch that toolchain temporarily.
-	env, err := CommandEnv(ctx, destDir, nil)
+	env, err := CommandEnv(ctx, destDir, nil, true)
 	if err != nil {
 		return fmt.Errorf("provision: %w", err)
 	}
@@ -215,7 +215,7 @@ func installNPM(ctx context.Context, destDir, binaryName string, pkgs ...string)
 	args := append([]string{"install", "--prefix", destDir}, pkgs...)
 	cmd := exec.CommandContext(ctx, "npm", args...)
 	cmd.Dir = destDir
-	env, err := CommandEnv(ctx, destDir, nil)
+	env, err := CommandEnv(ctx, destDir, nil, false)
 	if err != nil {
 		return fmt.Errorf("provision: %w", err)
 	}
@@ -266,7 +266,7 @@ func installDotnetTool(ctx context.Context, destDir, packageID string) error {
 	}
 	cmd := exec.CommandContext(ctx, "dotnet", "tool", "install", packageID, "--tool-path", destDir)
 	cmd.Dir = destDir
-	env, err := CommandEnv(ctx, destDir, nil)
+	env, err := CommandEnv(ctx, destDir, nil, false)
 	if err != nil {
 		return fmt.Errorf("provision: %w", err)
 	}

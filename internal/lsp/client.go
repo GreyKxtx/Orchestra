@@ -114,9 +114,9 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 	if err != nil {
 		return nil, fmt.Errorf("lsp: root of %q: %w", name, err)
 	}
-	serverEnv, err := provision.CommandEnv(ctx, root, env)
+	serverEnv, err := provision.CommandEnv(ctx, root, env, provision.RunsGit(name, command))
 	if err != nil {
-		return nil, fmt.Errorf("lsp: environment for %q: %w", name, err)
+		return nil, fmt.Errorf("lsp: server %q is not started: %w", name, err)
 	}
 	cmd.Env = serverEnv
 	// H13 parity (audit ledger) + S2 consolidation: start the LSP server in

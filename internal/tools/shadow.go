@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/gitignore"
 	toolsfs "github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -41,6 +42,7 @@ type shadowWorkspace struct {
 	home     *shadowHome
 	root     string
 	src      string
+	given    string // src as the runner names it, which may be a link to it
 	excludes map[string]bool
 
 	mu sync.Mutex
@@ -67,6 +69,8 @@ type shadowWorkspace struct {
 	ignored map[string]fileStamp
 	// synced is when the last sync ended: the command writes after it.
 	synced time.Time
+	// env is the environment of a command here, as of the last ready.
+	env []string
 }
 
 type fileStamp struct {
@@ -99,9 +103,17 @@ const shadowMaxStagedBytes = 1 << 20
 
 var errShadowTooLarge = errors.New("the workspace is too large to copy for a preview")
 
-func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, error) {
+func newShadowWorkspace(ctx context.Context, src string, excludeDirs []string) (*shadowWorkspace, error) {
+	given := src
+	if info, err := os.Lstat(src); err == nil && !info.IsDir() {
+		// A walk does not enter a link, not even as its root.
+		if src, err = fsutil.RealPath(src); err != nil {
+			return nil, err
+		}
+	}
 	s := &shadowWorkspace{
 		src:      src,
+		given:    given,
 		excludes: make(map[string]bool, len(excludeDirs)),
 		shadow:   make(map[string]fileStamp),
 		disk:     make(map[string]fileStamp),
@@ -117,7 +129,7 @@ func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, err
 			s.excludes[d] = true
 		}
 	}
-	if err := s.measure(); err != nil {
+	if err := s.measure(ctx); err != nil {
 		return nil, err
 	}
 	home, err := newShadowHome()
@@ -125,7 +137,7 @@ func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, err
 		return nil, err
 	}
 	s.home, s.root = home, home.root()
-	if err := s.refreshFromDisk(); err != nil {
+	if err := s.refreshFromDisk(ctx); err != nil {
 		home.remove()
 		return nil, err
 	}
@@ -153,9 +165,12 @@ func (s *shadowWorkspace) skipDir(rel, name string) bool {
 // measure refuses a workspace past the limits, before anything is copied: the
 // refusal costs a look at the tree, so it need not be remembered, and a
 // workspace that shrank is taken at the next command.
-func (s *shadowWorkspace) measure() error {
+func (s *shadowWorkspace) measure(ctx context.Context) error {
 	files, bytes := 0, int64(0)
 	return filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if walkErr != nil {
 			if path == s.src {
 				return walkErr
@@ -187,14 +202,18 @@ func (s *shadowWorkspace) measure() error {
 
 // refreshFromDisk copies into the shadow the workspace files that are not
 // there yet or changed since they were copied, and drops the ones that are
-// gone. Staged paths are left to sync.
-func (s *shadowWorkspace) refreshFromDisk() error {
+// gone. Staged paths are left to sync. It stops with ctx, and the next one goes
+// on from there.
+func (s *shadowWorkspace) refreshFromDisk(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	seen := make(map[string]bool, len(s.disk))
 	var links []string // what is in the opened directories
 	room := excludedRoom{files: shadowMaxExcludedFiles, bytes: shadowMaxExcludedBytes}
 	err := filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if walkErr != nil {
 			if path == s.src {
 				return walkErr
@@ -222,7 +241,7 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 			if !s.skipDir(rel, d.Name()) || s.inCopied(rel) {
 				return nil
 			}
-			enter, err := s.copyExcluded(rel, path, &room)
+			enter, err := s.copyExcluded(ctx, rel, path, &room)
 			if err != nil {
 				return err
 			}
@@ -274,7 +293,9 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 	if err != nil {
 		return err
 	}
-	s.linkExcluded(links...)
+	if err := s.linkExcluded(ctx, links...); err != nil {
+		return err
+	}
 	for rel := range s.disk {
 		if !seen[rel] && !s.staged[rel] {
 			s.remove(rel)
@@ -291,9 +312,12 @@ type excludedRoom struct {
 
 // take reports whether the directory at path fits, without what is linked in
 // it, and counts it if it does.
-func (r *excludedRoom) take(path string, excludes map[string]bool) bool {
+func (r *excludedRoom) take(ctx context.Context, path string, excludes map[string]bool) bool {
 	left := *r
 	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err != nil {
 			if p == path {
 				return err
@@ -328,18 +352,21 @@ func (r *excludedRoom) take(path string, excludes map[string]bool) bool {
 // of the workspace. One of dependencies is linked instead. One that is neither
 // is left out, and collect says so: a command that fails for the lack of it
 // would otherwise read as the edit's fault.
-func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) (bool, error) {
+func (s *shadowWorkspace) copyExcluded(ctx context.Context, rel, path string, room *excludedRoom) (bool, error) {
 	name := filepath.Base(path)
 	if neverInShadow(name) {
 		return false, nil
 	}
 	if shadowLinkedDirs[name] {
-		return s.linkOrOpen(rel, path)
+		return s.linkOrOpen(ctx, rel, path)
 	}
-	if room.take(path, s.excludes) {
+	if room.take(ctx, path, s.excludes) {
 		s.copied[rel] = true
 		delete(s.unseen, rel)
 		return true, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
 	delete(s.copied, rel)
 	s.cannotSee(rel)
@@ -397,10 +424,10 @@ func (s *shadowWorkspace) cannotSee(rel string) {
 }
 
 // linkExcluded links excluded directories into the shadow.
-func (s *shadowWorkspace) linkExcluded(rels ...string) {
+func (s *shadowWorkspace) linkExcluded(ctx context.Context, rels ...string) error {
 	rels = slices.DeleteFunc(rels, func(rel string) bool { return s.linked[rel] })
 	made := make([]bool, len(rels))
-	atOnce(len(rels), func(i int) {
+	stopped := atOnce(ctx, len(rels), func(i int) {
 		dst := filepath.Join(s.root, filepath.FromSlash(rels[i]))
 		made[i] = os.MkdirAll(filepath.Dir(dst), 0o755) == nil &&
 			linkDir(filepath.Join(s.src, filepath.FromSlash(rels[i])), dst) == nil
@@ -411,11 +438,15 @@ func (s *shadowWorkspace) linkExcluded(rels ...string) {
 			delete(s.unseen, rel)
 			continue
 		}
+		if stopped != nil {
+			continue
+		}
 		// A directory of that name a command made is there to be used.
 		if _, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(rel))); err != nil {
 			s.cannotSee(rel)
 		}
 	}
+	return stopped
 }
 
 var errThroughLink = errors.New("the path leads through a link out of the preview's copy")
@@ -494,8 +525,8 @@ func (s *shadowWorkspace) remove(rel string) {
 
 // sync writes the overlay's staged edits into the shadow and puts back the
 // workspace file under a path that is no longer staged.
-func (s *shadowWorkspace) sync(overlay *toolsfs.Overlay) error {
-	if err := s.refreshFromDisk(); err != nil {
+func (s *shadowWorkspace) sync(ctx context.Context, overlay *toolsfs.Overlay) error {
+	if err := s.refreshFromDisk(ctx); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -711,33 +742,89 @@ func looksBinary(data []byte) bool {
 
 // shadowFor is the shadow workspace of overlay, made on first use. An error is
 // this command's: the next one tries again, since a full disk is emptied and a
-// workspace too large to copy is cleaned.
-func (r *Runner) shadowFor(overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
+// workspace too large to copy is cleaned. It takes a while, so it holds up
+// nobody but who asks for the same one, and stops with ctx.
+func (r *Runner) shadowFor(ctx context.Context, overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
 	if r == nil {
 		return nil, errors.New("runner is nil")
 	}
-	r.shadowMu.Lock()
-	defer r.shadowMu.Unlock()
-	if sh, ok := r.shadows[overlay]; ok {
-		return sh, nil
-	}
-	sh, err := newShadowWorkspace(r.workspaceRoot, r.excludeDirs)
+	leave, err := r.shadowUse.enter(ctx, overlay)
 	if err != nil {
 		return nil, err
 	}
-	if r.shadows == nil {
-		r.shadows = make(map[*toolsfs.Overlay]*shadowWorkspace)
+	defer leave()
+	return r.makeShadow(ctx, overlay)
+}
+
+// makeShadow is shadowFor for who has entered shadowUse.
+func (r *Runner) makeShadow(ctx context.Context, overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
+	if sh := r.shadowOf(overlay); sh != nil {
+		return sh, nil
 	}
-	r.shadows[overlay] = sh
+	sh, err := newShadowWorkspace(ctx, r.workspaceRoot, r.excludeDirs)
+	if err != nil {
+		return nil, err
+	}
+	r.shadowMu.Lock()
+	closed := r.shadowsClosed
+	if !closed {
+		if r.shadows == nil {
+			r.shadows = make(map[*toolsfs.Overlay]*shadowWorkspace)
+		}
+		r.shadows[overlay] = sh
+	}
+	r.shadowMu.Unlock()
+	if closed {
+		sh.Close()
+		return nil, errors.New("the runner is closed")
+	}
+	return sh, nil
+}
+
+// shadowOf is the shadow overlay has, or nil.
+func (r *Runner) shadowOf(overlay *toolsfs.Overlay) *shadowWorkspace {
+	r.shadowMu.Lock()
+	defer r.shadowMu.Unlock()
+	return r.shadows[overlay]
+}
+
+// readyShadow is the shadow of the agent behind ctx, up to date and with the
+// environment its commands get.
+func (r *Runner) readyShadow(ctx context.Context) (*shadowWorkspace, error) {
+	overlay := r.overlayAt(ctx)
+	leave, err := r.shadowUse.enter(ctx, overlay)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	sh, err := r.makeShadow(ctx, overlay)
+	if err != nil {
+		return nil, err
+	}
+	if err := sh.sync(ctx, overlay); err != nil {
+		return nil, err
+	}
+	env, err := withCeilings(execpolicy.WithoutGitRepository(r.CommandEnv()), sh.ceilings())
+	if err != nil {
+		return nil, err
+	}
+	sh.mu.Lock()
+	sh.env = env
+	sh.mu.Unlock()
 	return sh, nil
 }
 
 // closeShadowOf removes the shadow of overlay: a turn that closed, a task
-// layer that was dropped or committed.
+// layer that was dropped or committed. One that is being made is waited for.
 func (r *Runner) closeShadowOf(overlay *toolsfs.Overlay) {
 	if r == nil {
 		return
 	}
+	leave, err := r.shadowUse.enter(context.Background(), overlay)
+	if err != nil {
+		return // never: this context does not end
+	}
+	defer leave()
 	r.shadowMu.Lock()
 	sh := r.shadows[overlay]
 	delete(r.shadows, overlay)
@@ -751,7 +838,7 @@ func (r *Runner) closeShadows() {
 	}
 	r.shadowMu.Lock()
 	all := r.shadows
-	r.shadows = nil
+	r.shadows, r.shadowsClosed = nil, true
 	r.shadowMu.Unlock()
 	for _, sh := range all {
 		sh.Close()
@@ -784,12 +871,8 @@ func (r *Runner) VerificationRoot(ctx context.Context) (root string, inShadow bo
 	if !t.DryRun() || !r.shadowExec {
 		return r.workspaceRoot, false, nil
 	}
-	overlay := r.overlayAt(ctx)
-	sh, err := r.shadowFor(overlay)
+	sh, err := r.readyShadow(ctx)
 	if err != nil {
-		return "", false, err
-	}
-	if err := sh.sync(overlay); err != nil {
 		return "", false, err
 	}
 	return sh.Root(), true, nil

@@ -91,17 +91,30 @@ func SafeEnv(ctx context.Context, dir string) ([]string, error) {
 	return SafeEnvOver(ctx, dir, os.Environ())
 }
 
-// SafeEnvOver is SafeEnv over an environment of the caller's.
+// Why the repository's filters may be unknown: see SafeEnvOver.
+var (
+	// ErrConfigUnreadable: git cannot read its config in this folder. It reads
+	// the same config before anything it does, so no git command works there.
+	ErrConfigUnreadable = errors.New("git cannot read its config here")
+	// ErrFiltersUnknown: git did not say, and may well run. One before 2.26 has
+	// no --show-scope.
+	ErrFiltersUnknown = errors.New("git does not say which settings are the project's own (that takes git 2.26 or later)")
+)
+
+// SafeEnvOver is SafeEnv over an environment of the caller's. With
+// ErrConfigUnreadable or ErrFiltersUnknown it still returns the environment,
+// with every setting but those for the filters: whether that will do is the
+// caller's to say.
 func SafeEnvOver(ctx context.Context, dir string, env []string) ([]string, error) {
 	off, err := repositoryFilters(ctx, dir)
-	if err != nil && !errors.Is(err, exec.ErrNotFound) {
-		return nil, err
+	if errors.Is(err, exec.ErrNotFound) {
+		err = nil
 	}
 	settings := append([]setting{
 		{"core.fsmonitor", "false"},
 		{"safe.bareRepository", "explicit"},
 	}, off...)
-	return append(withConfig(env, settings), noLazyFetch), nil
+	return append(withConfig(env, settings), noLazyFetch), err
 }
 
 type setting struct{ key, value string }
@@ -144,9 +157,13 @@ func repositoryFilters(ctx context.Context, dir string) ([]setting, error) {
 		if errors.As(err, &exit) && exit.ExitCode() == 1 {
 			return nil, nil // no filter, or no repository
 		}
-		// Not known is not safe: a git too old to say whose a setting is
-		// (before 2.26), a config it cannot read.
-		return nil, fmt.Errorf("git config: %w: %s", err, strings.TrimSpace(stderr.String()))
+		why := ErrFiltersUnknown
+		// 128 is git giving up, 3 its word for an invalid config.
+		if exit != nil && (exit.ExitCode() == 128 || exit.ExitCode() == 3) {
+			why = ErrConfigUnreadable
+		}
+		said, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n") // the usage follows
+		return nil, fmt.Errorf("%w: git config: %w: %s", why, err, said)
 	}
 	return undoFilters(out.String()), nil
 }

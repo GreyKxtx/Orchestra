@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -136,4 +137,66 @@ func TestGoplsRunsNothingOfTheProjects(t *testing.T) {
 	if ran() {
 		t.Error("gopls had git run the project's program")
 	}
+}
+
+// A config git cannot read stops git itself, so no server has to stay away for
+// it: not one that never runs git, and not gopls.
+func TestALanguageServerStartsWhereGitCannotReadTheConfig(t *testing.T) {
+	root, _ := watchedRepo(t)
+	if err := os.WriteFile(filepath.Join(root, ".git", "config"), []byte("[core\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if exec.Command("git", "-C", root, "status").Run() == nil {
+		t.Fatal("git works here: the test shows nothing")
+	}
+	for _, language := range []string{"python", "go"} {
+		vars, err := startedFor(t, language, root)
+		if vars == nil {
+			t.Errorf("%s: not started: %v", language, err)
+		} else if vars["GIT_CONFIG_KEY_0"] != "core.fsmonitor" || vars["GIT_CONFIG_KEY_1"] != "safe.bareRepository" {
+			t.Errorf("%s: %q %q", language, vars["GIT_CONFIG_KEY_0"], vars["GIT_CONFIG_KEY_1"])
+		}
+	}
+}
+
+// A git that does not say whose a setting is may still run, so a server that
+// runs git is not started, and the user reads why. Others are.
+func TestOnlyAServerThatRunsGitNeedsANewGit(t *testing.T) {
+	stub := t.TempDir()
+	name, script := "git", "#!/bin/sh\necho 'error: unknown option' >&2\nexit 129\n"
+	if runtime.GOOS == "windows" {
+		name, script = "git.cmd", "@echo error: unknown option 1>&2\r\n@exit /b 129\r\n"
+	}
+	if err := os.WriteFile(filepath.Join(stub, name), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", stub+string(os.PathListSeparator)+os.Getenv("PATH"))
+	root := t.TempDir()
+	if vars, err := startedFor(t, "python", root); vars == nil {
+		t.Errorf("python: not started: %v", err)
+	} else if vars["GIT_CONFIG_KEY_0"] != "core.fsmonitor" {
+		t.Errorf("python: %q", vars["GIT_CONFIG_KEY_0"])
+	}
+	if vars, err := startedFor(t, "go", root); vars != nil || err == nil || !strings.Contains(err.Error(), "git 2.26") {
+		t.Errorf("go: started %v, %v", vars != nil, err)
+	}
+}
+
+// startedFor is the environment a server for language started with, nil if it
+// was not started.
+func startedFor(t *testing.T, language, root string) (map[string]string, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "env")
+	t.Setenv("ORCHESTRA_SERVER_ENV_FILE", path)
+	_, err := lsp.Start(context.Background(), language, []string{os.Args[0], "-test.run=TestServerEnvHelper$"}, nil, lsp.PathToURI(root), nil, time.Minute)
+	raw, readErr := os.ReadFile(path)
+	if readErr != nil {
+		return nil, err
+	}
+	vars := map[string]string{}
+	for _, kv := range strings.Split(string(raw), "\x00") {
+		name, value, _ := strings.Cut(kv, "=")
+		vars[name] = value
+	}
+	return vars, err
 }

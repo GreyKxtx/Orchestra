@@ -3,6 +3,7 @@ package tools_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -300,6 +301,83 @@ func TestTheUsersCeilingsStay(t *testing.T) {
 	}
 	if len(got) < 2 || got[len(got)-1] != users {
 		t.Errorf("%q", got)
+	}
+}
+
+// Git must not run without its ceilings, so a list too long for a variable
+// refuses the command, and says why.
+func TestTooManyCeilingsRefuseTheCommand(t *testing.T) {
+	root := t.TempDir()
+	for i := range 250 {
+		if err := os.MkdirAll(filepath.Join(root, "vendor", fmt.Sprintf("%03d%s", i, strings.Repeat("n", 90)), "lib", ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "vendor", fmt.Sprintf("%03d%s", i, strings.Repeat("n", 90)), "lib", "src"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, ctx := previewOf(t, root, "vendor")
+	refused := func(when string) {
+		t.Helper()
+		for _, background := range []bool{false, true} {
+			input, err := json.Marshal(map[string]any{"command": "echo ran", "run_in_background": background})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := r.Call(ctx, "bash", input)
+			if err == nil || !strings.Contains(err.Error(), "GIT_CEILING_DIRECTORIES") || !strings.Contains(err.Error(), "characters long") {
+				t.Errorf("%s, in the background %v: %s, %v", when, background, out, err)
+			}
+		}
+		if _, _, err := r.VerificationRoot(ctx); err == nil {
+			t.Errorf("%s: a worker's checks run there", when)
+		}
+	}
+	refused("many repositories")
+
+	root = t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", strings.Repeat("u", 30000))
+	r, ctx = previewOf(t, root, "vendor")
+	refused("the user's own variable")
+	t.Setenv("GIT_CEILING_DIRECTORIES", strings.Repeat("u", 20000))
+	if out := inCopy(t, r, ctx, "echo ran"); !strings.Contains(out, "ran") {
+		t.Errorf("a list that fits: %s", out)
+	}
+}
+
+// A project may be opened by the path of a link to it, or under one: its files
+// are in the copy, and git there finds no repository all the same.
+func TestThePreviewOfAProjectBehindALink(t *testing.T) {
+	links := map[string]func(target, link string) error{"a symlink": os.Symlink}
+	if runtime.GOOS == "windows" {
+		links["a junction"] = func(target, link string) error {
+			return exec.Command("cmd", "/c", "mklink", "/J", link, target).Run()
+		}
+	}
+	for name, link := range links {
+		t.Run(name, func(t *testing.T) {
+			real := filepath.Join(t.TempDir(), "real")
+			project := filepath.Join(real, "project")
+			repoAt(t, project, map[string]string{"a.txt": "disk\n", ".gitignore": "node_modules\n.orchestra\n"})
+			writeFiles(t, project, map[string]string{"node_modules/dep/i.js": "dep\n"})
+			beside := t.TempDir()
+			if err := link(project, filepath.Join(beside, "itself")); err != nil {
+				t.Skipf("no link: %v", err)
+			}
+			if err := link(real, filepath.Join(beside, "above")); err != nil {
+				t.Fatal(err)
+			}
+			head := gitOut(t, project, "rev-parse", "HEAD")
+			for _, root := range []string{filepath.Join(beside, "itself"), filepath.Join(beside, "above", "project")} {
+				r, ctx := previewOf(t, root, "node_modules")
+				if out := inCopy(t, r, ctx, "git -C node_modules/dep commit --allow-empty -m x; cat a.txt node_modules/dep/i.js"); !strings.Contains(out, "disk") || !strings.Contains(out, "dep\\n") {
+					t.Errorf("%s: %s", root, out)
+				}
+				if gitOut(t, project, "rev-parse", "HEAD") != head {
+					t.Fatalf("%s: the project's repository changed", root)
+				}
+			}
+		})
 	}
 }
 
