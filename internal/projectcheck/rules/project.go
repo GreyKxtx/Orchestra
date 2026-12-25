@@ -22,6 +22,10 @@ type Project struct {
 	Imports []ckg.ImportLink
 	Funcs   []ckg.Function
 	Layers  []string
+	// Gone are the files the change that is looked at deleted, or gave another
+	// name, whether they are on the disk still or not. Nil when the project is
+	// looked at as it stands and not for a change.
+	Gone []string
 	// Read reads a file by its path in the project, with the edits that are
 	// not on disk yet, and never leads out of the project. Whoever makes the
 	// Project gives of a file larger than MaxFileBytes more than that many

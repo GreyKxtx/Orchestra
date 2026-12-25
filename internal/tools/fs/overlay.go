@@ -222,21 +222,19 @@ func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign
 		return nil
 	}
 	relSlash = o.Spelling(relSlash)
-	if o.ASTGate {
-		before, _ := o.currentContent(c, relSlash)
-		if err := ckg.ValidateEdit(relSlash, []byte(before), []byte(content)); err != nil {
-			return err
-		}
+	before, _ := o.currentContent(c, relSlash)
+	if err := o.checkSyntax(relSlash, before, content); err != nil {
+		return err
 	}
 	o.putStaged(c, relSlash, content, hash, foreign, from)
 	return nil
 }
 
-func (o *Overlay) checkSyntax(relSlash, content string) error {
+func (o *Overlay) checkSyntax(relSlash, before, content string) error {
 	if !o.ASTGate {
 		return nil
 	}
-	return ckg.ValidateSyntax(relSlash, []byte(content))
+	return ckg.ValidateEdit(relSlash, []byte(before), []byte(content))
 }
 
 // putStaged stages content that was checked.
@@ -609,7 +607,11 @@ func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList
 			err = o.checkResult(ctx, c, relSlash, content)
 		}
 		if err == nil {
-			err = o.checkSyntax(relSlash, content)
+			before, _ := o.currentContent(c, relSlash)
+			if earlier != nil {
+				before = earlier.content
+			}
+			err = o.checkSyntax(relSlash, before, content)
 		}
 		if err != nil {
 			return err
