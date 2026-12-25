@@ -49,8 +49,16 @@ type gated struct {
 	root string
 }
 
+// waitLong gives the gate more time than a loaded machine takes.
+func waitLong(t *testing.T) {
+	was := gateWait
+	gateWait = 2 * time.Minute
+	t.Cleanup(func() { gateWait = was })
+}
+
 func newGated(t *testing.T, files map[string]string, opts RunnerOptions, deny []arch.Boundary) gated {
 	t.Helper()
+	waitLong(t)
 	root := t.TempDir()
 	writeUnder(t, root, files)
 	opts.Architecture = arch.Rules{Deny: deny}
@@ -326,7 +334,7 @@ func TestGate_CostsNothingWithoutBoundaries(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/draft %v", c.name, opts.DryRun), func(t *testing.T) {
 				g := newGated(t, gateFiles(), opts, c.deny)
 				asked := 0
-				g.onGateGraph = func() { asked++ }
+				g.onGateGraph = func(string) { asked++ }
 				ctx := context.Background()
 				g.passes(ctx, c.rel, "import { k } from '../secret/k';\n")
 				if c.deny == nil {
@@ -367,7 +375,7 @@ func TestGate_GraphNotReadyLetsThroughAndSays(t *testing.T) {
 		t.Errorf("%+v, %v", edit, err)
 	}
 	asked := 0
-	g.onGateGraph = func() { asked++ }
+	g.onGateGraph = func(string) { asked++ }
 	moved, err := g.FSRename(ctx, FSRenameRequest{Path: "ui", NewPath: "app/ui"})
 	if err != nil || !strings.Contains(moved.Boundaries, "app/ui/old.ts") || asked != 1 {
 		t.Errorf("%+v, %v; asked %d times, want one wait for the whole folder", moved, err, asked)
@@ -383,10 +391,8 @@ func TestGate_GraphNotReadyLetsThroughAndSays(t *testing.T) {
 
 // The graph being written holds a change up for the gate's time and no longer.
 func TestGate_WaitsNoLongerThanItsTime(t *testing.T) {
-	was := gateWait
-	gateWait = 30 * time.Millisecond
-	t.Cleanup(func() { gateWait = was })
 	g := newGated(t, gateFiles(), staging, gateDeny)
+	gateWait = 30 * time.Millisecond
 	// An answer over staged files holds the graph as a refresh does.
 	_, release, err := ckg.NewOrchestrator(g.ckgStore, g.root).OverlayContext(context.Background(),
 		[]ckg.StagedFile{{Path: "shared/x.ts"}}, func(string) ([]byte, bool) { return nil, false })
@@ -397,6 +403,25 @@ func TestGate_WaitsNoLongerThanItsTime(t *testing.T) {
 	note, err := g.put(context.Background(), "ui/a.ts", crossingTS)
 	if err != nil || !strings.Contains(note, "not ready") {
 		t.Errorf("note %q, err %v", note, err)
+	}
+}
+
+// A file that takes too long is let through alone: the rest of the same command
+// is judged.
+func TestGate_OneSlowFileOfACommand(t *testing.T) {
+	g := newGated(t, gateFiles(), staging, gateDeny)
+	long := gateWait
+	g.onGateGraph = func(file string) {
+		if gateWait = long; file == "ui/a.ts" {
+			gateWait = 0
+		}
+	}
+	ctx := context.Background()
+	sh := g.shadow(ctx)
+	writeUnder(t, sh.Root(), map[string]string{"ui/a.ts": crossingTS, "ui/z.ts": crossingTS})
+	staged, note := sh.collect(g.overlayAt(ctx), g.fsTools.At(ctx))
+	if !reflect.DeepEqual(staged, []string{"ui/a.ts"}) || !strings.Contains(note, "not checked in ui/a.ts: its imports") || !strings.Contains(note, "ui/z.ts:1 would import") {
+		t.Errorf("staged %v, note %q", staged, note)
 	}
 }
 
@@ -617,7 +642,7 @@ func TestGate_PersonsAcceptIsNotJudged(t *testing.T) {
 	kept := turn.StagedSnapshot()
 	g.SetArchitecture(arch.Rules{Deny: gateDeny}, false)
 	asked := 0
-	g.onGateGraph = func() { asked++ }
+	g.onGateGraph = func(string) { asked++ }
 	turn.ClearStaged()
 	turn.RestoreStaged(kept)
 	resp, err := g.FSApplyOps(ctx, FSApplyOpsRequest{Ops: g.StagedOps(ctx)})

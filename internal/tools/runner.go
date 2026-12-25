@@ -114,7 +114,7 @@ type Runner struct {
 	// the per-turn flags live on Turn.
 	blockExecInDryRun bool
 	fsTools           *fs.Client
-	onGateGraph       func() // a test counts the boundary gate's questions to the graph
+	onGateGraph       func(file string) // a test counts the boundary gate's questions to the graph
 
 	// forceDiagnosticsForTest is appended to every write/edit diagnostic response.
 	// Only used in tests — nil in production.

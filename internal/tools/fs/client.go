@@ -206,10 +206,13 @@ func (c *Client) gateMove(o *Overlay, files []string, relSrc, relDst string) err
 		if !c.gatesChange(rel, to) {
 			continue
 		}
-		// What cannot be read is judged as empty: the place counts too.
-		content, _ := c.currentText(rel)
+		// Of what cannot be read the place is judged.
+		content, ok := c.currentText(rel)
 		if err := c.gateChange(o, rel, to, content); err != nil {
 			return err
+		}
+		if !ok && c.call != nil {
+			c.call.notes = append(c.call.notes, "boundaries not checked in "+to+": it cannot be read")
 		}
 	}
 	return nil

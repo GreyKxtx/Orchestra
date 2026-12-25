@@ -36,6 +36,10 @@ import (
 // gateWait is how long a change may wait for the graph.
 var gateWait = 2 * time.Second
 
+// gateProbe is how long the graph has to show that it was not the one to be
+// late.
+const gateProbe = time.Second
+
 // BoundaryError is a change refused for a boundary: for imports that cross one,
 // or for a place where nobody could see whether they do.
 type BoundaryError struct {
@@ -147,21 +151,32 @@ func (r *Runner) gateChange(ctx context.Context, o *fs.Overlay, was, rel, conten
 	}
 	// A call that was stopped leaves what its command wrote, and that is judged
 	// all the same.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gateWait)
-	defer cancel()
+	ctx = context.WithoutCancel(ctx)
 	if r.onGateGraph != nil {
-		r.onGateGraph()
+		r.onGateGraph(rel)
 	}
+	timed, cancel := context.WithTimeout(ctx, gateWait)
+	defer cancel()
+	slow := false
 	var found []arch.Crossing
 	var why []string
 	ok, err := r.WithGraph(func(g *ckg.Orchestrator) (err error) {
 		j := judge{r: r, g: g, deny: deny, was: was, rel: rel, others: r.othersIn(o, op, was, rel)}
-		found, why, err = j.crossings(ctx, content)
+		found, why, err = j.crossings(timed, content)
+		if err != nil && timed.Err() != nil {
+			// One text that takes long says nothing about the next file's.
+			probe, cancel := context.WithTimeout(ctx, gateProbe)
+			defer cancel()
+			_, late := g.FileImportsAmong(probe, nil, nil)
+			slow = late == nil
+		}
 		return err
 	})
 	switch {
 	case !ok && err == nil:
 		op.Unanswered = "the project has no code graph"
+	case slow:
+		return unchecked(fmt.Sprintf("its imports could not be told in %v", gateWait)), nil
 	case errors.Is(err, ckg.ErrImportsUnavailable):
 		op.Unanswered = "the code graph is not ready"
 	case err != nil:
