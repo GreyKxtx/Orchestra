@@ -1560,6 +1560,9 @@ test("a clash of shortcuts is named where it is set", () => {
   // It still listens; keys that are free end it and what was said.
   assert.equal(keysAt(w, "map").textContent, "Press the keys");
   pressIn(w, { key: "m", ctrlKey: true });
+  // They may be the action's by now: what follows before the answer is not heard.
+  pressIn(w, { key: "y", ctrlKey: true });
+  assert.equal(w.last("app").press.key, "m");
   w.settle("app");
   w.send(appState({ keys: [{ id: "question", name: "Go to the question", group: "chat", keys: "Alt Q" }, { id: "map", name: "Map", group: "project", keys: "Ctrl M", own: true }, { id: "panel", name: "Side panel", group: "window", keys: "Ctrl J" }] }));
   assert.equal(keysAt(w, "map").textContent, "Ctrl M");
@@ -1568,7 +1571,7 @@ test("a clash of shortcuts is named where it is set", () => {
 
 test("Escape and leaving the button end the wait for keys, and the window stays", () => {
   const w = appWindow("shortcuts");
-  for (const end of [() => pressIn(w, { key: "Escape", code: "Escape" }), () => w.fire(keysAt(w, "panel"), "blur"), () => keysAt(w, "panel").click()]) {
+  for (const end of [() => pressIn(w, { key: "Escape", code: "Escape" }), () => (pressIn(w, { key: "Tab", code: "Tab" }), w.fire(keysAt(w, "panel"), "blur")), () => w.fire(keysAt(w, "panel"), "blur"), () => keysAt(w, "panel").click()]) {
     keysAt(w, "panel").focus();
     keysAt(w, "panel").click();
     assert.equal(keysAt(w, "panel").getAttribute("aria-pressed"), "true");

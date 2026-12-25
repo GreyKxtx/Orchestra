@@ -1038,9 +1038,8 @@ textarea.st-input {
 
 .st-kbd,
 .st-btn-keys {
-  font-family: inherit;
+  font-family: var(--mono);
   font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
 }
 
 .st-kbd {
@@ -1138,6 +1137,11 @@ textarea.st-input {
   padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-2);
 }
 
+/* While it asks, the question has a line of its own and the name keeps its width. */
+.st-arc:has([data-yes]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .st-arc-open {
   display: flex;
   flex-direction: column;
@@ -1166,7 +1170,21 @@ textarea.st-input {
   color: var(--muted-foreground);
 }
 
+/* A button that is an icon alone. */
+.st-btn > svg:only-child {
+  display: block;
+}
+
 @media (max-width: 760px) {
+  /* Short enough to stay beside the name. */
+  .st-row:is(:has(.st-btn-keys), :has(.st-kbd)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .st-row:is(:has(.st-btn-keys), :has(.st-kbd)) > .st-row-control {
+    justify-content: flex-end;
+  }
+
   .st-arc {
     grid-template-columns: minmax(0, 1fr);
   }

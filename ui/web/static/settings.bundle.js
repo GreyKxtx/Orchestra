@@ -7335,23 +7335,28 @@
   /**
    * A button that listens for keys once it is pressed. It goes on listening
    * after keys that could not be had, so that others can be tried; Escape, a
-   * second press and leaving the button end it.
-   * @param {any} button @param {(press: any) => void} send
+   * second press and leaving the button end it. What is pressed before the last
+   * keys have been answered is not heard: they may have been taken.
+   * @param {any} button @param {(press: any, answered: () => void) => void} send
    */
   function stCatch(button, send) {
     let on = false;
+    let waits = false;
     const listen = (ev) => {
       if (!button.isConnected) return stop();
+      // The way on for the keyboard: it leaves the button, and that ends it.
+      if (ev.key === "Tab" && !ev.ctrlKey && !ev.altKey && !ev.metaKey) return;
       // A modifier alone too: Alt would open the browser's menu.
       ev.preventDefault();
       ev.stopPropagation();
-      if (ev.repeat || ev.isComposing || button.disabled) return;
+      if (ev.repeat || ev.isComposing || waits) return;
       if (ev.key === "Escape") return stop();
       if (["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(ev.key)) return;
+      waits = true;
       send({
         key: ev.key, code: ev.code, ctrlKey: ev.ctrlKey, altKey: ev.altKey, shiftKey: ev.shiftKey, metaKey: ev.metaKey,
         altGraph: Boolean(ev.getModifierState && ev.getModifierState("AltGraph")),
-      });
+      }, () => (waits = false));
     };
     const start = () => {
       on = true;
@@ -7408,15 +7413,13 @@
         const said = (why) => stSay(r.status, why, "error");
         const clear = act("close", "clearKey", "kbd.clear", "clearKey");
         const usual = act("reload", "resetKey", "kbd.reset", "resetKey");
-        let sent = 0;
-        const taking = stCatch(button, (press) => {
-          // Only the last press is answered in the row.
-          const mine = ++sent;
+        const taking = stCatch(button, (press, answered) => {
           send({ act: "press", id, press }, {
             status: r.status, quiet: true,
-            done: () => mine === sent && (said(""), taking.stop()),
-            failed: (why) => mine === sent && said(why),
+            done: () => (answered(), said(""), taking.stop()),
+            failed: (why) => (answered(), said(why)),
           });
+          stSay(r.status, i18n("st.saving"), "busy");
         });
         r.control.append(usual, clear, button);
         return () => {
