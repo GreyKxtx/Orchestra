@@ -18,10 +18,11 @@ func swapFile(prepared, path, _ string) (displaced string, err error) {
 }
 
 func moveNoReplace(from, to string) error {
-	err := noSwap(renameNoReplace(from, to))
+	err := renameNew(from, to)
 	if errors.Is(err, ErrNoSwap) {
 		// A link is not made over a file either. A stop between the two steps
-		// leaves both names, and no text is lost.
+		// leaves both names. What another program puts at from between them is
+		// deleted: see MoveFileIf.
 		if err := os.Link(from, to); err != nil {
 			if errors.Is(err, unix.EEXIST) {
 				return err
@@ -30,8 +31,12 @@ func moveNoReplace(from, to string) error {
 		}
 		return os.Remove(from)
 	}
-	if err != nil {
-		return &os.LinkError{Op: "move", Old: from, New: to, Err: err}
+	return err
+}
+
+func renameNew(from, to string) error {
+	if err := renameNoReplace(from, to); err != nil {
+		return &os.LinkError{Op: "move", Old: from, New: to, Err: noSwap(err)}
 	}
 	return nil
 }

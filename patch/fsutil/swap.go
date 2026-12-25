@@ -41,7 +41,9 @@ func NewFile(path string, data []byte, perm os.FileMode) error {
 // step, and keeps the one that was there, whatever it had become by then:
 // displaced is where it is now, prepared or aside as the system does it. check
 // is called immediately before every attempt, and its error, returned as it is,
-// ends it. All three names must be on one volume; aside must be free.
+// ends it. All three names must be on one volume. A file that stands at aside
+// is left alone, and the error is fs.ErrExist; Windows cannot be asked to refuse
+// it in the step itself, so aside should be a name nobody else would choose.
 //
 // The caller looks at what was displaced, and that closes what
 // AtomicWriteFileIf leaves open: a save between the check and the swap is in
@@ -55,6 +57,9 @@ func NewFile(path string, data []byte, perm os.FileMode) error {
 // elsewhere it has those of prepared.
 func SwapFileIf(prepared, path, aside string, check func() error) (displaced string, err error) {
 	err = tryIf(check, func() error {
+		if err := free(aside); err != nil {
+			return final{err}
+		}
 		var err error
 		displaced, err = swapFile(prepared, path, aside)
 		if err != nil && (displaced != "" || errors.Is(err, ErrNoSwap)) {
@@ -72,9 +77,51 @@ func SwapFileIf(prepared, path, aside string, check func() error) (displaced str
 // MoveFileIf gives a file another name on its volume, and never replaces what
 // has that name: then the error is fs.ErrExist. check is called immediately
 // before every attempt, as in SwapFileIf.
+//
+// from is to be a name only the caller writes to: where the system has no such
+// step it is made of two, and what another program puts at from between them is
+// deleted. To take away a file that others write to there is TakeFileIf.
 func MoveFileIf(from, to string, check func() error) error {
+	return move(from, to, check, moveNoReplace)
+}
+
+// TakeFileIf moves a file others may write to, in one step on every system:
+// what a program saved there a moment before is what is at to afterwards. to is
+// to be a name nobody else would choose. Something that stands there is left
+// alone, and the error is fs.ErrExist; but where the system has no step that
+// refuses to replace, only a look right before it sees that.
+func TakeFileIf(from, to string, check func() error) error {
+	return move(from, to, check, func(from, to string) error { return take(from, to, renameNew) })
+}
+
+// take renames with refusing, which does not replace, or plainly where the
+// system cannot do that.
+func take(from, to string, refusing func(from, to string) error) error {
+	err := refusing(from, to)
+	if !errors.Is(err, ErrNoSwap) {
+		return err
+	}
+	if err := free(to); err != nil {
+		return err
+	}
+	return noSwap(os.Rename(from, to))
+}
+
+// free: nothing has this name.
+func free(path string) error {
+	_, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		err = &fs.PathError{Op: "take the name", Path: path, Err: fs.ErrExist}
+	}
+	return err
+}
+
+func move(from, to string, check func() error, step func(from, to string) error) error {
 	err := tryIf(check, func() error {
-		err := moveNoReplace(from, to)
+		err := step(from, to)
 		if errors.Is(err, fs.ErrExist) || errors.Is(err, ErrNoSwap) {
 			return final{err}
 		}

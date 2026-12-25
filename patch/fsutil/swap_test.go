@@ -109,3 +109,41 @@ func TestNewFile_IsWrittenOnceAndWhole(t *testing.T) {
 	}
 	wantText(t, path, "one")
 }
+
+// What stands at aside is somebody's: it is not written over.
+func TestSwapFileIf_RefusesATakenName(t *testing.T) {
+	dir := t.TempDir()
+	path, prepared, aside := filepath.Join(dir, "a"), filepath.Join(dir, "new"), filepath.Join(dir, "old")
+	put(t, path, "old")
+	put(t, prepared, "new")
+	put(t, aside, "kept")
+	if at, err := SwapFileIf(prepared, path, aside, pass); !errors.Is(err, fs.ErrExist) || at != "" {
+		t.Errorf("%q, %v", at, err)
+	}
+	wantText(t, path, "old")
+	wantText(t, prepared, "new")
+	wantText(t, aside, "kept")
+}
+
+// Where the system cannot refuse to replace, a file is still taken in one step.
+func TestTake_WithoutRefusing(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "a"), filepath.Join(dir, "taken")
+	cannot := func(string, string) error {
+		put(t, from, "saved late")
+		return ErrNoSwap
+	}
+	if err := take(from, to, cannot); err != nil {
+		t.Fatal(err)
+	}
+	wantAbsent(t, from)
+	wantText(t, to, "saved late")
+	if err := take(from, to, cannot); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("err = %v", err)
+	}
+	wantText(t, to, "saved late")
+	wantText(t, from, "saved late")
+	if err := TakeFileIf(from, to, pass); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("err = %v", err)
+	}
+}

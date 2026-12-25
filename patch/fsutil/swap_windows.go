@@ -37,7 +37,7 @@ func swapFile(prepared, path, aside string) (displaced string, err error) {
 	err = &os.LinkError{Op: "swap", Old: prepared, New: path, Err: noSwap(errno)}
 	// Some failures come after the old file got its other name
 	// (ERROR_UNABLE_TO_MOVE_REPLACEMENT_2). It goes back, unless its place is
-	// taken by now.
+	// taken by now. The caller has seen that nothing stood at aside before.
 	if _, statErr := os.Lstat(aside); statErr == nil && moveNoReplace(aside, path) != nil {
 		return aside, err
 	}
@@ -64,6 +64,8 @@ func giveRights(path string, rights *windows.SECURITY_DESCRIPTOR) {
 	}
 	_ = windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, what, nil, nil, dacl, nil)
 }
+
+func renameNew(from, to string) error { return moveNoReplace(from, to) }
 
 func moveNoReplace(from, to string) error {
 	f, err := windows.UTF16PtrFromString(longPath(from))
