@@ -60,15 +60,19 @@ func BuildFileGraphData(ctx context.Context, store *Store) (*GraphData, error) {
 
 // buildFileGraph is BuildFileGraphData under the caller's read lock.
 func buildFileGraph(ctx context.Context, store *Store) (*GraphData, error) {
-	full, err := buildGraph(ctx, store)
+	full, uses, err := buildGraph(ctx, store)
 	if err != nil {
 		return nil, err
 	}
 	out := &GraphData{Nodes: []GraphNode{}, Links: []GraphLink{}}
-	fileOf := make(map[string]string) // symbol id → file path
+	goFiles, err := readGoFiles(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	filesOf := make(map[string][]string) // symbol id → the files that declare it
 	for _, l := range full.Links {
 		if l.Relation == "in_file" {
-			fileOf[l.Source] = l.Target
+			filesOf[l.Source] = append(filesOf[l.Source], l.Target)
 		}
 	}
 	for _, n := range full.Nodes {
@@ -80,18 +84,17 @@ func buildFileGraph(ctx context.Context, store *Store) (*GraphData, error) {
 	type pair struct{ from, to string }
 	weights := make(map[pair]int)
 	relation := make(map[pair]string)
-	for _, l := range full.Links {
-		if l.Relation == "in_file" {
-			continue
-		}
-		from, to := fileOf[l.Source], fileOf[l.Target]
-		if from == "" || to == "" || from == to {
-			continue
-		}
-		p := pair{from, to}
-		weights[p]++
-		if relation[p] == "" || l.Relation == "calls" {
-			relation[p] = l.Relation
+	for _, u := range uses {
+		meant, _ := goFiles.meant(u.file, filesOf[u.target])
+		for _, to := range meant {
+			if to == u.file {
+				continue
+			}
+			p := pair{u.file, to}
+			weights[p]++
+			if relation[p] == "" || u.relation == "calls" {
+				relation[p] = u.relation
+			}
 		}
 	}
 	pairs := make([]pair, 0, len(weights))
@@ -252,7 +255,8 @@ func requireUIToken(token string, next http.Handler) http.Handler {
 // writes a file at a time and links the calls last.
 func BuildGraphData(ctx context.Context, store *Store) (*GraphData, error) {
 	defer store.readLock(ctx)()
-	return buildGraph(ctx, store)
+	data, _, err := buildGraph(ctx, store)
+	return data, err
 }
 
 // hiddenFromGraph says a file of the store is not shown: fixtures and copies
@@ -261,10 +265,14 @@ func hiddenFromGraph(p string) bool {
 	return strings.HasPrefix(p, "testdata") || strings.HasPrefix(p, "vendor")
 }
 
-// buildGraph is BuildGraphData under the caller's read lock.
-func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
+// symbolUse is an edge of the graph from a symbol as one file declares it.
+type symbolUse struct{ file, target, relation string }
+
+// buildGraph is BuildGraphData under the caller's read lock, and the edges it
+// is made of. A name that several files declare is one node, in all of them.
+func buildGraph(ctx context.Context, store *Store) (*GraphData, []symbolUse, error) {
 	if store.db == nil {
-		return nil, errStoreClosed
+		return nil, nil, errStoreClosed
 	}
 	data := &GraphData{
 		Nodes: []GraphNode{},
@@ -274,7 +282,7 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 	// 1. Fetch Files
 	fileRows, err := store.q(ctx).QueryContext(ctx, "SELECT id, path, language FROM files")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer fileRows.Close()
 
@@ -285,7 +293,7 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 		var id int64
 		var filePath, lang string
 		if err := fileRows.Scan(&id, &filePath, &lang); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		fileIDtoPath[id] = filePath
 		if hiddenFromGraph(filePath) {
@@ -304,17 +312,19 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 		})
 	}
 	if err := fileRows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// 2. Fetch Nodes (v2 schema: fqn, short_name, kind)
 	nodeRows, err := store.q(ctx).QueryContext(ctx, "SELECT id, file_id, fqn, short_name, kind, line_start, line_end FROM nodes")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer nodeRows.Close()
 
 	nodeIdToGlobalId := make(map[int64]string)
+	nodeFile := make(map[int64]string)
+	nodeAt := make(map[string]int) // graph node ID → where it is in data.Nodes
 	// fqnToGlobalId maps FQN → graph node ID for edge resolution
 	fqnToGlobalId := make(map[string]string)
 
@@ -327,7 +337,7 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 		var fqn, shortName, kind string
 		var start, end int
 		if err := nodeRows.Scan(&id, &fileID, &fqn, &shortName, &kind, &start, &end); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		filePath := fileIDtoPath[fileID]
 
@@ -359,7 +369,7 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 
 		// Use FQN as the unique graph ID; short_name as the display label
 		globalID := fqn
-		nodeIdToGlobalId[id] = globalID
+		nodeIdToGlobalId[id], nodeFile[id] = globalID, filePath
 		fqnToGlobalId[fqn] = globalID
 
 		meta := map[string]any{
@@ -370,12 +380,18 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 			"line_end":   end,
 		}
 
-		data.Nodes = append(data.Nodes, GraphNode{
+		node := GraphNode{
 			ID:    globalID,
 			Group: group,
 			Name:  shortName, // JSON "name" backed by short_name
 			Meta:  meta,
-		})
+		}
+		if i, ok := nodeAt[globalID]; !ok {
+			nodeAt[globalID] = len(data.Nodes)
+			data.Nodes = append(data.Nodes, node)
+		} else if had, _ := data.Nodes[i].Meta["file"].(string); filePath < had {
+			data.Nodes[i] = node
+		}
 
 		data.Links = append(data.Links, GraphLink{
 			Source:   globalID,
@@ -385,7 +401,7 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 	}
 
 	if err := nodeRows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Update file symbol counts
@@ -403,16 +419,19 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 		FROM edges e
 	`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer edgeRows.Close()
+
+	var uses []symbolUse
+	linked := make(map[GraphLink]bool)
 
 	for edgeRows.Next() {
 		var sourceID int64
 		var targetIDPtr *int64
 		var targetFQN, relation string
 		if err := edgeRows.Scan(&sourceID, &targetIDPtr, &targetFQN, &relation); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		sourceGlobalID, ok := nodeIdToGlobalId[sourceID]
 		if !ok {
@@ -437,18 +456,24 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 			}
 		}
 
-		data.Links = append(data.Links, GraphLink{
+		uses = append(uses, symbolUse{nodeFile[sourceID], targetGlobalID, relation})
+		link := GraphLink{
 			Source:   sourceGlobalID,
 			Target:   targetGlobalID,
 			Relation: relation,
-		})
+		}
+		if linked[link] {
+			continue // another body of the name has it too
+		}
+		linked[link] = true
+		data.Links = append(data.Links, link)
 
 		callsCount[sourceGlobalID]++
 		calledByCount[targetGlobalID]++
 	}
 
 	if err := edgeRows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Add counts to node metadata
@@ -491,5 +516,5 @@ func buildGraph(ctx context.Context, store *Store) (*GraphData, error) {
 		})
 	}
 
-	return data, nil
+	return data, uses, nil
 }

@@ -54,7 +54,7 @@ func (o *Orchestrator) importLinks(ctx context.Context) ([]ImportLink, error) {
 	if o.store.db == nil {
 		return nil, errStoreClosed
 	}
-	r := &importResolver{root: o.root, files: map[string]bool{}, dirs: map[string]bool{}, goPackages: map[string]string{}, goModules: map[string]bool{},
+	r := &importResolver{root: o.root, staged: stagedIn(ctx), files: map[string]bool{}, dirs: map[string]bool{}, goPackages: map[string]string{}, goModules: map[string]bool{},
 		tsconfigs: map[string]*tsconfig{}}
 	if err := r.readFiles(ctx, o.store); err != nil {
 		return nil, err
@@ -80,7 +80,10 @@ func (o *Orchestrator) importLinks(ctx context.Context) ([]ImportLink, error) {
 }
 
 type importResolver struct {
-	root       string
+	root string
+	// staged is a settings file as the turn has it, and whether it has it in a
+	// form of its own; nil is the disk's alone.
+	staged     func(rel string) (data []byte, there, known bool)
 	files      map[string]bool   // every file of the graph
 	dirs       map[string]bool   // every directory with one below it
 	goPackages map[string]string // import path → directory
@@ -513,6 +516,11 @@ func (r *importResolver) read(rel string) ([]byte, bool) {
 	if rel == ".." || strings.HasPrefix(rel, "../") {
 		return nil, false
 	}
+	if r.staged != nil {
+		if data, there, known := r.staged(rel); known {
+			return bytes.TrimPrefix(data, utf8BOM), there && len(data) <= maxSettingsFile
+		}
+	}
 	abs := filepath.Join(r.root, filepath.FromSlash(rel))
 	st, err := os.Stat(abs)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > maxSettingsFile {
@@ -523,7 +531,20 @@ func (r *importResolver) read(rel string) ([]byte, bool) {
 		return nil, false
 	}
 	data, err := os.ReadFile(real)
-	return bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), err == nil
+	return bytes.TrimPrefix(data, utf8BOM), err == nil
+}
+
+var utf8BOM = []byte("\xef\xbb\xbf")
+
+// stagedIn answers from the overlay the context carries.
+func stagedIn(ctx context.Context) func(rel string) (data []byte, there, known bool) {
+	return func(rel string) ([]byte, bool, bool) {
+		if overlayGone(ctx, rel) {
+			return nil, false, true
+		}
+		data, ok := overlayRead(ctx, rel)
+		return data, ok, ok
+	}
 }
 
 // plainJSON takes the comments and the trailing commas out of a tsconfig.

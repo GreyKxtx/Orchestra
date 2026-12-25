@@ -10,7 +10,7 @@ type IndexStats struct {
 	Files      int `json:"files"`
 	Nodes      int `json:"nodes"`
 	Edges      int `json:"edges"`
-	Embeddings int `json:"embeddings"`
+	Embeddings int `json:"embeddings"` // of the symbols, one in each file that declares it
 	MissingEmb int `json:"missing_embeddings"`
 	// Node-kind breakdown for UI cards.
 	Funcs    int `json:"funcs"`    // kind IN (func, method)
@@ -39,18 +39,18 @@ func (s *Store) IndexStats(ctx context.Context, model string) (IndexStats, error
 	if err := s.q(ctx).QueryRowContext(ctx, `SELECT COUNT(*) FROM files`).Scan(&st.Files); err != nil {
 		return st, err
 	}
-	if err := s.q(ctx).QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes`).Scan(&st.Nodes); err != nil {
+	if err := s.q(ctx).QueryRowContext(ctx, `SELECT COUNT(DISTINCT fqn) FROM nodes`).Scan(&st.Nodes); err != nil {
 		return st, err
 	}
 	if err := s.q(ctx).QueryRowContext(ctx, `SELECT COUNT(*) FROM edges`).Scan(&st.Edges); err != nil {
 		return st, err
 	}
 	if err := s.q(ctx).QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM nodes WHERE kind IN ('func','method')`).Scan(&st.Funcs); err != nil {
+		`SELECT COUNT(DISTINCT fqn) FROM nodes WHERE kind IN ('func','method')`).Scan(&st.Funcs); err != nil {
 		return st, err
 	}
 	if err := s.q(ctx).QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM nodes WHERE kind IN ('struct','interface','type')`).Scan(&st.Types); err != nil {
+		`SELECT COUNT(DISTINCT fqn) FROM nodes WHERE kind IN ('struct','interface','type')`).Scan(&st.Types); err != nil {
 		return st, err
 	}
 	if err := s.q(ctx).QueryRowContext(ctx,
@@ -59,7 +59,7 @@ func (s *Store) IndexStats(ctx context.Context, model string) (IndexStats, error
 	}
 	// Tests: functions/methods living in test files (Go/TS/JS/Python naming) or Go Test* funcs in _test.go.
 	if err := s.q(ctx).QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM nodes n
+		SELECT COUNT(DISTINCT n.fqn) FROM nodes n
 		JOIN files f ON f.id = n.file_id
 		WHERE n.kind IN ('func','method') AND (
 			f.path LIKE '%_test.go'

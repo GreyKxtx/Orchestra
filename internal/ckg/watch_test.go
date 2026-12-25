@@ -315,9 +315,13 @@ func TestWatcher_ABusyTreeDoesNotHangTheWatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	stop := make(chan struct{})
-	defer close(stop)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	defer func() { // the last write would put the file back as the directory is removed
+		close(stop)
+		<-stopped
+	}()
 	go func() {
+		defer close(stopped)
 		for i := 0; ; i++ {
 			select {
 			case <-stop:

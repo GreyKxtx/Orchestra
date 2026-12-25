@@ -85,15 +85,16 @@ func (m *goModules) listed(dir string, entries []fs.DirEntry) {
 
 // of is the module dir belongs to and the directory that module is rooted at,
 // both paths under the workspace; "", "" outside any module. staged are module
-// paths by directory from go.mod files not on disk yet, which come first.
+// paths by directory from go.mod files not on disk yet, which come first: ""
+// where the one on disk is gone, or declares nothing any more.
 func (m *goModules) of(dir string, staged map[string]string) (path, moduleDir string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for {
-		if p := staged[dir]; p != "" {
-			return p, dir
+		p, known := staged[dir]
+		if !known {
+			p, known = m.own[dir]
 		}
-		p, known := m.own[dir]
 		if !known {
 			// One that cannot be read declares nothing we know of.
 			p, _ = ParseModulePath(filepath.Join(m.root, filepath.FromSlash(dir)))

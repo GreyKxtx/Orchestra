@@ -417,6 +417,9 @@ func callQueriesFor(ext string) []string {
 		return []string{
 			`(call_expression function: (identifier) @called_name) @call`,
 			`(call_expression function: (selector_expression operand: (_) @operand field: (field_identifier) @called_name)) @call`,
+			// G[int](1) and k.G[int](1) are read as conversions to a type.
+			`(type_conversion_expression type: (generic_type type: (type_identifier) @called_name)) @call`,
+			`(type_conversion_expression type: (generic_type type: (qualified_type package: (package_identifier) @operand name: (type_identifier) @called_name))) @call`,
 		}
 	case ".ts", ".tsx", ".js", ".jsx":
 		return []string{

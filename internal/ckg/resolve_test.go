@@ -258,25 +258,35 @@ func TestLinkCalls_AfterAPassThatDidNotGetToIt(t *testing.T) {
 // dumpGraph is the graph's symbols and relations, whatever their ids.
 func dumpGraph(t *testing.T, s *Store) string {
 	t.Helper()
+	out, err := graphAs(context.Background(), s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func graphAs(ctx context.Context, q queryer) (string, error) {
 	var b strings.Builder
-	for _, q := range []string{
+	for _, query := range []string{
 		`SELECT f.path || ' ' || n.kind || ' ' || n.fqn || ' ' || n.line_start || '-' || n.line_end FROM nodes n JOIN files f ON f.id = n.file_id WHERE n.kind <> 'package' ORDER BY 1`,
 		`SELECT n.fqn FROM nodes n WHERE n.kind = 'package' ORDER BY 1`,
-		`SELECT s.fqn || ' ' || e.relation || ' ' || e.target_fqn || ' -> ' || COALESCE(t.fqn, 'nothing') || ' ' || e.is_external || ' ' || COALESCE(e.called_as, '')
+		`SELECT s.fqn || CASE s.kind WHEN 'package' THEN '' ELSE ' in ' || (SELECT path FROM files WHERE id = s.file_id) END || ' ' || e.relation || ' ' || e.target_fqn || ' -> ' ||
+		        COALESCE(t.fqn || CASE t.kind WHEN 'package' THEN '' ELSE ' in ' || (SELECT path FROM files WHERE id = t.file_id) END, 'nothing') || ' ' || e.is_external || ' ' || COALESCE(e.called_as, '')
 		   FROM edges e JOIN nodes s ON s.id = e.source_id LEFT JOIN nodes t ON t.id = e.target_id ORDER BY 1`,
 	} {
-		rows, err := s.db.Query(q)
+		rows, err := q.QueryContext(ctx, query)
 		if err != nil {
-			t.Fatal(err)
+			return "", err
 		}
 		for rows.Next() {
 			var line string
 			if err := rows.Scan(&line); err != nil {
-				t.Fatal(err)
+				rows.Close()
+				return "", err
 			}
 			b.WriteString("  " + line + "\n")
 		}
 		rows.Close()
 	}
-	return b.String()
+	return b.String(), nil
 }

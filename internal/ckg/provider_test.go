@@ -204,3 +204,14 @@ func TestExplorePackage_ImportsSection(t *testing.T) {
 		t.Errorf("expected 'ex/utils' in api imports:\n%s", apiResult)
 	}
 }
+
+// A file that got shorter since the graph read it, or that is being written
+// this moment, has no lines where the symbol was.
+func TestExploreSymbol_AFileShorterThanTheGraphKnows(t *testing.T) {
+	root, store, _ := newIndexedTree(t)
+	writeGoFile(t, root, "a.go", "")
+	out, err := NewProvider(store, root).ExploreSymbol(context.Background(), "Alpha")
+	if err != nil || !strings.Contains(out, "a.go") {
+		t.Fatalf("%q, %v", out, err)
+	}
+}

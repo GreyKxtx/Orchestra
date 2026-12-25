@@ -182,7 +182,11 @@ func renderKids(sb *strings.Builder, sg *Subgraph, kids []treeChild, indent stri
 		if n != nil {
 			label = shortLabel(n)
 			if n.RelPath != "" && n.LineStart > 0 {
-				loc = fmt.Sprintf(" (%s:%d)", n.RelPath, n.LineStart)
+				loc = fmt.Sprintf(" (%s:%d", n.RelPath, n.LineStart)
+				for _, at := range n.Others {
+					loc += fmt.Sprintf(", %s:%d", at.RelPath, at.LineStart)
+				}
+				loc += ")"
 			}
 		}
 		if visiting[k.fqn] {

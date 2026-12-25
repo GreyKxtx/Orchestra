@@ -51,13 +51,15 @@ type FileOutline struct {
 	Symbols   []OutlineSymbol `json:"symbols"`
 	// Hash is of the content the symbols' lines are lines of (ContentHash).
 	Hash string `json:"-"`
+	// Gaps is what the outline leaves out of a turn's staged files (OverlayGaps).
+	Gaps []string `json:"-"`
 }
 
 // BuildFileOutline reads one file's symbols out of the graph store, with how
 // many relations each one takes part in. Cheap by construction: three small
 // queries keyed on the file, never the whole graph.
 func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*FileOutline, error) {
-	out := &FileOutline{Path: filePath, Symbols: []OutlineSymbol{}}
+	out := &FileOutline{Path: filePath, Symbols: []OutlineSymbol{}, Gaps: OverlayGaps(ctx)}
 	if store == nil {
 		return out, nil
 	}
@@ -144,7 +146,11 @@ func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*File
 	if err := countEdges("source_id", func(i, n int) { out.Symbols[i].CallsOut = n }); err != nil {
 		return nil, err
 	}
-	if err := countEdges("target_id", func(i, n int) { out.Symbols[i].CallsIn = n }); err != nil {
+	if err := countIncoming(ctx, store, fileID, func(id int64, n int) {
+		if i, ok := byID[id]; ok {
+			out.Symbols[i].CallsIn = n
+		}
+	}); err != nil {
 		return nil, err
 	}
 	if err := outlineLinks(ctx, store, fileID, byID, out.Symbols); err != nil {
@@ -158,6 +164,27 @@ func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*File
 		return out.Symbols[i].Name < out.Symbols[j].Name
 	})
 	return out, nil
+}
+
+// countIncoming counts the edges into a file's symbols by name: those into one
+// that several files declare point at the first one's row.
+func countIncoming(ctx context.Context, store *Store, fileID int64, set func(id int64, n int)) error {
+	r, err := store.q(ctx).QueryContext(ctx, `
+		SELECT t.id, COUNT(*) FROM nodes t CROSS JOIN edges e ON e.target_fqn = t.fqn
+		WHERE t.file_id = ? AND e.target_id IS NOT NULL GROUP BY t.id`, fileID)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	for r.Next() {
+		var id int64
+		var n int
+		if err := r.Scan(&id, &n); err != nil {
+			return err
+		}
+		set(id, n)
+	}
+	return r.Err()
 }
 
 // outlineLinks fills each symbol's web relations, both ways. A target is
@@ -191,7 +218,7 @@ func outlineLinks(ctx context.Context, store *Store, fileID int64, byID map[int6
 		SELECT e.source_id, e.relation, COALESCE(t.short_name, e.target_fqn), COALESCE(f.path, ''), COALESCE(t.line_start, 0)
 		FROM edges e
 		JOIN nodes s ON s.id = e.source_id
-		LEFT JOIN nodes t ON t.id = COALESCE(e.target_id, (SELECT id FROM nodes WHERE fqn = e.target_fqn))
+		LEFT JOIN nodes t ON t.id = COALESCE(e.target_id, (SELECT id FROM nodes WHERE fqn = e.target_fqn`+firstOfName+`))
 		LEFT JOIN files f ON f.id = t.file_id
 		WHERE s.file_id = ? AND e.relation IN (`+outlineLinkRelations+`)
 		ORDER BY f.path, t.line_start`, "out"); err != nil {
@@ -200,7 +227,7 @@ func outlineLinks(ctx context.Context, store *Store, fileID int64, byID map[int6
 	return scan(`
 		SELECT t.id, e.relation, s.short_name, f.path, s.line_start
 		FROM edges e
-		JOIN nodes t ON t.id = COALESCE(e.target_id, (SELECT id FROM nodes WHERE fqn = e.target_fqn))
+		JOIN nodes t ON t.id = COALESCE(e.target_id, (SELECT id FROM nodes WHERE fqn = e.target_fqn`+firstOfName+`))
 		JOIN nodes s ON s.id = e.source_id
 		JOIN files f ON f.id = s.file_id
 		WHERE t.file_id = ? AND e.relation IN (`+outlineLinkRelations+`)

@@ -21,6 +21,7 @@ func TestNeighborQueries_UseTheEdgeIndexes(t *testing.T) {
 		"upstream":   neighborsQuery(false, 2),
 		"downstream": neighborsQuery(true, 2),
 		"callers":    callersQuery,
+		"others":     othersQuery,
 	} {
 		args := []any{"ex.B", "ex.B", "calls", "instantiates"}
 		if name == "downstream" {

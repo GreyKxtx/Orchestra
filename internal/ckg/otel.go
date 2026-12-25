@@ -323,7 +323,7 @@ func (s *Store) IngestTrace(ctx context.Context, td TraceData) error {
 
 	for i := range td.Spans {
 		sp := &td.Spans[i]
-		nodeID, resolveStatus := resolveSpanNodeTx(ctx, tx, sp)
+		nodeID, nodeFQN, resolveStatus := resolveSpanNodeTx(ctx, tx, sp)
 
 		var nodeIDVal interface{}
 		if nodeID != 0 {
@@ -334,9 +334,9 @@ func (s *Store) IngestTrace(ctx context.Context, td TraceData) error {
 			INSERT INTO spans
 				(span_id, trace_id, parent_span_id, name, service,
 				 code_file, code_lineno, code_func,
-				 ckg_node_id, resolve_status,
+				 ckg_node_id, node_fqn, resolve_status,
 				 started_at, duration_ms, status, error_msg, attributes)
-			VALUES (?,?,?,?,?, ?,?,?, ?,?, ?,?,?,?,?)
+			VALUES (?,?,?,?,?, ?,?,?, ?,?,?, ?,?,?,?,?)
 			ON CONFLICT(trace_id, span_id) DO UPDATE SET
 				parent_span_id = excluded.parent_span_id,
 				name           = excluded.name,
@@ -345,6 +345,7 @@ func (s *Store) IngestTrace(ctx context.Context, td TraceData) error {
 				code_lineno    = excluded.code_lineno,
 				code_func      = excluded.code_func,
 				ckg_node_id    = excluded.ckg_node_id,
+				node_fqn       = excluded.node_fqn,
 				resolve_status = excluded.resolve_status,
 				started_at     = excluded.started_at,
 				duration_ms    = excluded.duration_ms,
@@ -353,7 +354,7 @@ func (s *Store) IngestTrace(ctx context.Context, td TraceData) error {
 				attributes     = excluded.attributes`,
 			sp.SpanID, td.TraceID, nullStr(sp.ParentSpanID), sp.Name, nullStr(sp.Service),
 			nullStr(sp.CodeFile), nullInt(sp.CodeLineno), nullStr(sp.CodeFunc),
-			nodeIDVal, resolveStatus,
+			nodeIDVal, nullStr(nodeFQN), resolveStatus,
 			sp.StartedAt, sp.DurationMS, sp.Status, nullStr(sp.ErrorMsg), sp.Attributes)
 		if err != nil {
 			return fmt.Errorf("ingest trace: upsert span %s: %w", sp.SpanID, err)
@@ -364,38 +365,39 @@ func (s *Store) IngestTrace(ctx context.Context, td TraceData) error {
 }
 
 // resolveSpanNodeTx looks up the innermost CKG node for a span's code location.
-// Returns (node_id, resolve_status); node_id is 0 when not resolved.
-func resolveSpanNodeTx(ctx context.Context, tx *sql.Tx, sp *SpanData) (int64, string) {
+// Returns (node_id, its fqn, resolve_status); node_id is 0 when not resolved.
+func resolveSpanNodeTx(ctx context.Context, tx *sql.Tx, sp *SpanData) (int64, string, string) {
 	if sp.CodeFile == "" {
-		return 0, ResolveStatusNoCodeAttrs
+		return 0, "", ResolveStatusNoCodeAttrs
 	}
 	if sp.CodeLineno <= 0 {
-		return 0, ResolveStatusNoNodeAtLine
+		return 0, "", ResolveStatusNoNodeAtLine
 	}
 
 	var id int64
+	var fqn string
 	err := tx.QueryRowContext(ctx, `
-		SELECT n.id
+		SELECT n.id, n.fqn
 		FROM nodes n
 		JOIN files f ON f.id = n.file_id
 		WHERE f.path = ? AND n.line_start <= ? AND n.line_end >= ?
 		ORDER BY n.line_start DESC
-		LIMIT 1`, sp.CodeFile, sp.CodeLineno, sp.CodeLineno).Scan(&id)
+		LIMIT 1`, sp.CodeFile, sp.CodeLineno, sp.CodeLineno).Scan(&id, &fqn)
 	if err == nil {
-		return id, ResolveStatusResolved
+		return id, fqn, ResolveStatusResolved
 	}
 	if err != sql.ErrNoRows {
 		// Unexpected query error — treat as unresolved.
-		return 0, ResolveStatusPathNotInCKG
+		return 0, "", ResolveStatusPathNotInCKG
 	}
 
 	// Check whether the file exists in CKG at all.
 	var dummy int
 	err2 := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE path = ? LIMIT 1`, sp.CodeFile).Scan(&dummy)
 	if err2 != nil {
-		return 0, ResolveStatusPathNotInCKG
+		return 0, "", ResolveStatusPathNotInCKG
 	}
-	return 0, ResolveStatusNoNodeAtLine
+	return 0, "", ResolveStatusNoNodeAtLine
 }
 
 // nullStr converts an empty string to nil (SQLite NULL).
