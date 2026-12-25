@@ -595,7 +595,8 @@ func TestRead_CodeChangesWhatMigrationsMade(t *testing.T) {
 func TestReader_ReadsAgainOnlyWhatChanged(t *testing.T) {
 	f := files{
 		"m/1_a.sql": usersUp, "m/2_b.sql": "CREATE TABLE posts (id INTEGER PRIMARY KEY);", "q/q.sql": "SELECT id FROM users;",
-		"s/a.go": goFileOf("const byID = ~SELECT name FROM users WHERE ~ + key"), "s/b.go": goFileOf("const key = ~id = 1~"),
+		"fix/a.sql": "CREATE INDEX i ON posts (id);",
+		"s/a.go":    goFileOf("const byID = ~SELECT name FROM users WHERE ~ + key"), "s/b.go": goFileOf("const key = ~id = 1~"),
 		"z/z.go": goFileOf("const z = ~SELECT nope FROM users~"), "x.ts": "users name",
 	}
 	r := NewReader()
@@ -614,8 +615,12 @@ func TestReader_ReadsAgainOnlyWhatChanged(t *testing.T) {
 		}
 		return dbs
 	}
-	pass(6)
+	pass(7)
+	ran := r.ran
 	pass(0)
+	if r.ran != ran {
+		t.Errorf("%d schemas were put together again", r.ran-ran)
+	}
 	f["z/z.go"] = goFileOf("const z = ~SELECT name FROM users~")
 	if dbs := pass(1); len(dbs[0].Queries) != 3 {
 		t.Errorf("%+v", dbs[0].Queries)
@@ -773,6 +778,54 @@ func TestRead_WhatIsADatabase(t *testing.T) {
 			out = append(out, s)
 		}
 		if got := strings.Join(out, "; "); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// Whatever one place says of a table and the schema does not have is lost, and
+// the table, or the schema, says so.
+func TestRead_WhatIsBesideTheSchemaIsNotLost(t *testing.T) {
+	history := "CREATE TABLE users (id INTEGER, name TEXT);\nCREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INT);\n"
+	partial := "posts(id, user_id); users(id, name)? unknown_statement"
+	for name, c := range map[string]struct {
+		f    files
+		want string
+	}{
+		"a neutral file beside two dialects": {files{
+			"s/mysql.sql": "CREATE TABLE users (id int AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB;",
+			"s/pg.sql":    "CREATE TABLE users (id bigserial PRIMARY KEY);",
+			"s/a.sql":     "ALTER TABLE users ADD COLUMN age INT;"}, "users(id, age)"},
+		"a neutral table beside two dialects": {files{
+			"s/mysql.sql": "CREATE TABLE users (id int AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB;",
+			"s/pg.sql":    "CREATE TABLE users (id bigserial PRIMARY KEY);",
+			"s/a.sql":     "CREATE TABLE posts (id INT PRIMARY KEY);"}, "posts(id); users(id)"},
+		"an index in another folder":     {files{"s/a.sql": history, "fix/a.sql": "CREATE INDEX i ON users (name);"}, partial},
+		"a key in another folder":        {files{"s/a.sql": history, "fix/a.sql": "ALTER TABLE users ADD PRIMARY KEY (id);"}, partial},
+		"a link in another folder":       {files{"s/a.sql": history, "fix/a.sql": "ALTER TABLE users ADD FOREIGN KEY (name) REFERENCES posts (id);"}, partial},
+		"an index in Go":                 {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~CREATE INDEX i ON users (name)~")}, partial},
+		"a key in Go":                    {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~ALTER TABLE users ADD PRIMARY KEY (id)~")}, partial},
+		"a link in Go":                   {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~ALTER TABLE users ADD FOREIGN KEY (name) REFERENCES posts (id)~")}, partial},
+		"an index the schema has":        {files{"m/1_a.sql": history + "CREATE INDEX i ON users (name, id);", "fix/a.sql": "CREATE INDEX j ON users (NAME);"}, "posts(id, user_id); users(id, name)"},
+		"a dump with a field more":       {files{"m/1_a.sql": history, "schema.sql": strings.Replace(history, "name TEXT", "name TEXT, age INT", 1)}, partial},
+		"a dump with an index more":      {files{"m/1_a.sql": history, "schema.sql": history + "CREATE INDEX i ON users (name);"}, partial},
+		"a dump with a table more":       {files{"m/1_a.sql": history, "schema.sql": history + "CREATE TABLE tags (id INT);"}, "posts(id, user_id); users(id, name)! unknown_table"},
+		"code with a table more":         {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~" + history + "CREATE TABLE tags (id INT)~")}, "posts(id, user_id); users(id, name)! unknown_table"},
+		"a dump with the tool's records": {files{"m/1_a.sql": history, "schema.sql": history + "CREATE TABLE schema_migrations (version INT);"}, "posts(id, user_id); users(id, name)"},
+		"a dump of less":                 {files{"m/1_a.sql": history, "schema.sql": "CREATE TABLE users (id INTEGER);"}, "posts(id, user_id); users(id, name)"},
+		"a dump cut short":               {files{"m/1_a.sql": history, "schema.sql": "CREATE TABLE users (id INTEGER, name TEXT); SELECT 'x"}, "posts(id, user_id); users(id, name)"},
+		"a dump that belongs to another": {files{"a/m/1_a.sql": history, "b/m/1_a.sql": strings.Replace(history, "name", "title", 1), "b/schema.sql": strings.Replace(history, "name", "title", 1)},
+			"posts(id, user_id); users(id, name) | posts(id, user_id); users(id, title)"},
+	} {
+		var out []string
+		for _, db := range readAll(t, c.f.input()) {
+			s := tablesIn(db)
+			if !db.Whole {
+				s += "! " + db.Why
+			}
+			out = append(out, s)
+		}
+		if got := strings.Join(out, " | "); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}

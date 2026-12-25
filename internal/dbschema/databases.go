@@ -2,6 +2,7 @@ package dbschema
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -68,7 +69,6 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 			addedBeside(dbs, *others)
 			continue
 		}
-		addedBeside(dbs, db.Tables)
 		addedBeside(dbs, from[i].schema.others.tables)
 		from[i].handOver(dbs)
 	}
@@ -76,9 +76,9 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 	for _, f := range queries {
 		if f.changes {
 			dialect := cmp.Or(f.dialect, p.dialect)
-			toks, closed := lexFor(dialect, blankMark(f.sql))
-			u := readUnordered(dialect, []ddlText{{toks: toks, closed: closed, at: placesIn(f.path, linesOf(f.sql), 0), ends: true}})
-			addedBeside(dbs, u.others.tables)
+			addedBeside(dbs, p.schema(hashOf("change", f.path, dialect, f.hash), func() Database {
+				return Database{Tables: readUnordered(dialect, []ddlText{f.text(dialect)}).others.tables}
+			}).Tables)
 		}
 	}
 
@@ -125,6 +125,7 @@ func (p *project) schema(key string, read func() Database) Database {
 	db, ok := p.old.schemas[key]
 	if !ok {
 		if db, ok = p.now.schemas[key]; !ok {
+			p.r.ran++
 			db = read()
 		}
 	}
@@ -140,7 +141,6 @@ var schemaFile = regexp.MustCompile(`(?i)schema|structure|ddl|tables`)
 // dumps is the databases that files of SQL describe, a folder for each. queries
 // is the files that describe none.
 func (p *project) dumps(files []*sqlFile) (dbs []Database, queries []*sqlFile) {
-	type group struct{ folder, dialect string }
 	made := map[string][]*sqlFile{}
 	var folders []string
 	makers := map[string]bool{}
@@ -166,29 +166,29 @@ func (p *project) dumps(files []*sqlFile) (dbs []Database, queries []*sqlFile) {
 		made[folder] = append(made[folder], f)
 	}
 	for _, folder := range folders {
-		// One schema may be written for several databases, a file for each.
-		groups := map[group][]*sqlFile{}
-		var order []group
 		votes := map[string]int{}
 		for _, f := range made[folder] {
 			votes[f.dialect]++
 		}
 		delete(votes, "")
-		for _, f := range made[folder] {
-			g := group{folder, f.dialect}
-			if len(votes) < 2 {
-				g.dialect = cmp.Or(winner(votes), p.dialect)
-			}
-			if groups[g] == nil {
-				order = append(order, g)
-			}
-			groups[g] = append(groups[g], f)
+		if len(votes) < 2 {
+			dbs = append(dbs, p.dump(folder, cmp.Or(winner(votes), p.dialect), made[folder]))
+			continue
 		}
-		for _, g := range order {
-			dbs = append(dbs, p.dump(g.folder, g.dialect, groups[g]))
+		// One schema is written for several databases, a file for each. A file
+		// that does not say for which may be a part of any.
+		for _, dialect := range slices.Sorted(maps.Keys(votes)) {
+			dbs = append(dbs, p.dump(folder, dialect, slices.DeleteFunc(slices.Clone(made[folder]), func(f *sqlFile) bool {
+				return f.dialect != "" && f.dialect != dialect
+			})))
 		}
 	}
 	return dbs, queries
+}
+
+func (f *sqlFile) text(dialect string) ddlText {
+	toks, closed := lexFor(dialect, blankMark(f.sql))
+	return ddlText{toks: toks, closed: closed, at: placesIn(f.path, linesOf(f.sql), 0), ends: true}
 }
 
 func (p *project) dump(folder, dialect string, files []*sqlFile) Database {
@@ -203,8 +203,7 @@ func (p *project) dump(folder, dialect string, files []*sqlFile) Database {
 		for _, f := range files {
 			why = cmp.Or(why, f.why)
 			db.Sources = append(db.Sources, Place{File: f.path, Line: 1, End: len(f.sql)})
-			toks, closed := lexFor(dialect, blankMark(f.sql))
-			texts = append(texts, ddlText{toks: toks, closed: closed, at: placesIn(f.path, linesOf(f.sql), 0), ends: true})
+			texts = append(texts, f.text(dialect))
 		}
 		u := readUnordered(dialect, texts)
 		if len(u.others.tables) > 0 {
@@ -220,11 +219,13 @@ func (p *project) dump(folder, dialect string, files []*sqlFile) Database {
 
 // add puts databases beside those there are, the ones with most tables first.
 // One that has the tables of another is a copy of it: a dump of what migrations
-// make, a second way to write the same.
+// make, a second way to write the same. It is not put there, but what it has
+// and the other one does not makes that one partial.
 func (p *project) add(dbs, more []Database) []Database {
 	order := slices.Clone(more)
 	slices.SortStableFunc(order, func(a, b Database) int { return cmp.Compare(len(b.Tables), len(a.Tables)) })
-	for _, db := range order {
+	copyOf := map[int]int{} // which of order is a copy of which of dbs
+	for i, db := range order {
 		tables := 0
 		for _, t := range db.Tables {
 			if !isOwnTable(t.Name) {
@@ -234,21 +235,50 @@ func (p *project) add(dbs, more []Database) []Database {
 		if tables == 0 && (db.Whole || db.From == "go") {
 			continue
 		}
-		copied := slices.ContainsFunc(dbs, func(other Database) bool {
-			names := namesOf(&other)
+		best, most, near := -1, 0, 0
+		for of := range dbs {
+			names := namesOf(&dbs[of])
 			n := 0
 			for _, t := range db.Tables {
-				if !isOwnTable(t.Name) && names[foldAs(other.Dialect, t.Name)] != nil {
+				if !isOwnTable(t.Name) && names[foldAs(dbs[of].Dialect, t.Name)] != nil {
 					n++
 				}
 			}
-			return n > 0 && 2*n >= tables
-		})
-		if !copied {
+			together := sharedFolders(db.ID, dbs[of].ID)
+			if n > 0 && 2*n >= tables && (n > most || n == most && together > near) {
+				best, most, near = of, n, together
+			}
+		}
+		if best < 0 {
 			dbs = append(dbs, db)
+		} else {
+			copyOf[i] = best
+		}
+	}
+	for i, db := range order {
+		of, ok := copyOf[i]
+		if !ok {
+			continue
+		}
+		// What cannot be read in a dump may still be read in the migrations.
+		addedTo(&dbs[of], db.Tables, db.From == "go")
+		for _, t := range db.Tables {
+			if !isOwnTable(t.Name) && !anyHas(dbs, t.Name) {
+				dbs[of].partial(WhyUnknownTable)
+			}
 		}
 	}
 	return dbs
+}
+
+// sharedFolders is how many folders two paths begin with together.
+func sharedFolders(a, b string) int {
+	x, y := strings.Split(a, "/"), strings.Split(b, "/")
+	n := 0
+	for n < min(len(x), len(y)) && x[n] == y[n] {
+		n++
+	}
+	return n
 }
 
 func namesOf(db *Database) map[string]*Table {
@@ -264,28 +294,71 @@ func anyHas(dbs []Database, table string) bool {
 }
 
 // addedBeside looks at tables the code makes or changes by itself, although
-// their database is described elsewhere: one that gets a field there has more
-// than its description says.
+// their database is described elsewhere.
 func addedBeside(dbs []Database, tables []Table) {
 	for i := range dbs {
-		names := namesOf(&dbs[i])
-		for _, t := range tables {
-			known := names[foldAs(dbs[i].Dialect, t.Name)]
-			if known == nil {
-				continue
-			}
-			has := map[string]bool{}
-			for _, c := range known.Columns {
-				has[foldAs(dbs[i].Dialect, c.Name)] = true
-			}
-			if slices.ContainsFunc(t.Columns, func(c Column) bool { return !has[foldAs(dbs[i].Dialect, c.Name)] }) {
-				known.partial(WhyUnknownStatement)
-			}
-			if !t.Whole {
-				known.partial(t.Why)
-			}
+		addedTo(&dbs[i], tables, true)
+	}
+}
+
+// addedTo makes the tables of the database partial that have more in another
+// place than its description says; doubts tells whether what is not known there
+// is a doubt here too.
+func addedTo(db *Database, tables []Table, doubts bool) {
+	names := namesOf(db)
+	for i := range tables {
+		known := names[foldAs(db.Dialect, tables[i].Name)]
+		if known == nil {
+			continue
+		}
+		if hasMore(db.Dialect, &tables[i], known) {
+			known.partial(WhyUnknownStatement)
+		}
+		if doubts && !tables[i].Whole {
+			known.partial(tables[i].Why)
 		}
 	}
+}
+
+// hasMore reports whether a table has a field, a key, a link or an index that
+// the known one has not. An index that begins with the same fields does the
+// same: servers make some by themselves, and a dump writes them out.
+func hasMore(dialect string, t, known *Table) bool {
+	fold := func(names []string) []string {
+		out := make([]string, len(names))
+		for i, name := range names {
+			out[i] = foldAs(dialect, name)
+		}
+		return out
+	}
+	has := map[string]bool{}
+	for _, c := range known.Columns {
+		has[foldAs(dialect, c.Name)] = true
+	}
+	if len(t.Key) > 0 && len(known.Key) == 0 || slices.ContainsFunc(t.Columns, func(c Column) bool { return !has[foldAs(dialect, c.Name)] }) {
+		return true
+	}
+	if slices.ContainsFunc(t.Links, func(l Link) bool {
+		return !slices.ContainsFunc(known.Links, func(k Link) bool {
+			return foldAs(dialect, k.Table) == foldAs(dialect, l.Table) && slices.Equal(fold(k.Columns), fold(l.Columns))
+		})
+	}) {
+		return true
+	}
+	method := func(x Index) string { return strings.TrimPrefix(x.Method, "btree") }
+	indexes := append(slices.Clone(known.Indexes), Index{Columns: known.Key, Unique: true})
+	return slices.ContainsFunc(t.Indexes, func(x Index) bool {
+		if x.Implicit && !x.Unique {
+			return false
+		}
+		columns := fold(x.Columns)
+		return !slices.ContainsFunc(indexes, func(k Index) bool {
+			if x.Unique && (!k.Unique || len(k.Columns) != len(columns)) || k.Partial && !x.Partial || method(k) != method(x) {
+				return false
+			}
+			return len(k.Columns) >= len(columns) && slices.Equal(fold(k.Columns[:len(columns)]), columns)
+		})
+	})
 }
 
 // handOver gives the places a person has to look at to the databases the

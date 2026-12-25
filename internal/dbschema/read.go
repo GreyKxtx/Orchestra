@@ -28,6 +28,7 @@ type Reader struct {
 	mu     sync.Mutex
 	kept   memory
 	parsed int // how many files were taken apart, for the tests
+	ran    int // how many schemas were put together, for the tests
 }
 
 // memory is what is known of files, by path, and of schemas, by what they were
