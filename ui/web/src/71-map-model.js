@@ -295,14 +295,17 @@
 
     // ---- names --------------------------------------------------------------------------
 
-    /** A name along the ray of a folder, outside the files; never past the edge. */
-    function rayName(c) {
-      const left = Math.cos(c.angle) < 0;
-      const room = Math.min(294 / Math.abs(Math.sin(c.angle) || 1e-6), 294 / Math.abs(Math.cos(c.angle) || 1e-6)) - NAMES;
-      const deg = (c.angle * 180) / Math.PI;
+    /**
+     * A name along the ray at an angle, outside the files; never past the edge.
+     * @param {number} angle @param {string} name
+     */
+    function rayName(angle, name) {
+      const left = Math.cos(angle) < 0;
+      const room = Math.min(294 / Math.abs(Math.sin(angle) || 1e-6), 294 / Math.abs(Math.cos(angle) || 1e-6)) - NAMES;
+      const deg = (angle * 180) / Math.PI;
       return {
-        x: Math.cos(c.angle) * NAMES, y: Math.sin(c.angle) * NAMES, turn: left ? deg + 180 : deg,
-        anchor: left ? "end" : "start", text: fitPath(c.id.split("/").slice(1).join("/"), clamp(Math.floor(room / 7.2), 6, 24)), along: true,
+        x: Math.cos(angle) * NAMES, y: Math.sin(angle) * NAMES, turn: left ? deg + 180 : deg,
+        anchor: left ? "end" : "start", text: fitPath(name, clamp(Math.floor(room / 7.2), 6, 24)), along: true,
       };
     }
 
@@ -338,6 +341,20 @@
         c.label = { x: c.x + at.dx, y: c.y + at.dy, turn: 0, anchor: at.anchor, text, along: false };
         c.named = Boolean(free);
       }
+    }
+
+    /**
+     * Where the name of a thing goes while it is pointed at: a circle keeps its
+     * own place, a file is named on its ray, what lies inside a place under it.
+     * @param {any} layout @param {any} thing a circle or a file of it
+     */
+    function labelOf(layout, thing) {
+      if (thing.label) return thing.label;
+      if (layout.at) {
+        return { x: 0, y: HUB + 20, turn: 0, anchor: "middle", text: fit(thing.name + (thing.kind === "folder" ? "/" : ""), 40), along: true };
+      }
+      if (thing.kind) return { x: thing.x, y: thing.y + thing.r + 14, turn: 0, anchor: "middle", text: fit(thing.name, 40), along: false };
+      return rayName(Math.atan2(thing.y, thing.x), lastOf(thing.id));
     }
 
     // ---- the whole project ----------------------------------------------------------------
@@ -385,7 +402,7 @@
       nameTops(byRing[0] ? byRing[0].slice() : []);
       const said = [];
       for (const c of circles.filter((c) => c.depth > 1).sort((a, b) => b.r - a.r || less(a.id, b.id))) {
-        c.label = rayName(c);
+        c.label = rayName(c.angle, c.id.split("/").slice(1).join("/"));
         if (!plan.wide.has(c.id)) continue;
         const crowded = said.some((a) => {
           const d = Math.abs(a - c.angle);
@@ -523,7 +540,7 @@
       }
       return {
         at, level: 0, levels: 0, rings: [], circles, links, files: [], spokes: [],
-        hub: { id: at, r: HUB, file: Boolean(file), label: fitPath(at, 30) },
+        hub: { id: at, r: HUB, file: Boolean(file), label: file ? fit(lastOf(at), 18) : fitPath(at, 18) },
         heads, more, hidden: { folders: 0, files: 0 },
         counts: { folders: tree.dirs.size - 1, files: tree.files.size },
       };
@@ -571,7 +588,7 @@
       );
     }
 
-    return { HALF, fromGraph, treeOf, placeOf, above, linksOf, mapLayout, under, hit, parentOf, lastOf, within };
+    return { HALF, fromGraph, treeOf, placeOf, above, linksOf, mapLayout, under, hit, labelOf, parentOf, lastOf, within };
   })();
 
   // For the tests, as in 04-ui-kit.js.

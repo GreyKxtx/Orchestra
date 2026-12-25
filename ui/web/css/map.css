@@ -1,176 +1,361 @@
-/* ── The map (web only; ui/web/src/70-graph.js builds it) ───────────────────
-   A tab of the panel: a radial tree of the project, and what the index holds
-   beside it, or under it where there is no room for both. */
-.graph-pane {
+/* ── The map (web only) ─────────────────────────────────────────────────────
+   A tab of the panel. The picture is ui/web/src/72-map-view.js, what stands
+   around it 70-graph.js, the project's state 69-graph-check.js.
+
+   Colours are tokens and only here, so a change of the theme redraws the map by
+   itself. Ink is quiet at rest; a colour is a state (.map-is-…), and the word
+   for it is in the thing's name and in the line under the picture. */
+.map-pane {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
 }
 
-.graph-toolbar {
+.map-bar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 16px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-  border-bottom: 1px solid var(--border-soft);
+  flex: none;
+  gap: var(--sp-2);
+  min-height: 40px;
+  padding: 0 var(--sp-3) 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
 }
 
-.graph-stats {
-  font-variant-numeric: tabular-nums;
+.map-bar .graph-tool {
+  flex: 0 1 auto;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.graph-depth {
-  display: inline-flex;
+.map-crumbs {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
-.graph-depth-value {
-  min-width: 78px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.graph-tool {
-  font: inherit;
-  font-size: 12px;
-  color: var(--fg);
-  background: var(--pill-bg);
-  border: 1px solid var(--pill-border);
-  border-radius: 8px;
-  padding: 3px 10px;
+.map-crumb {
+  flex: 0 1 auto;
+  min-width: 14px;
+  overflow: hidden;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: 400 var(--fs-sm) var(--mono);
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
-.graph-tool:hover {
+.map-crumb:first-child {
+  font-family: var(--sans);
+  font-size: var(--fs-body);
+}
+
+/* The last one says where one is, so it gives way last. */
+.map-crumb[aria-current] {
+  flex-shrink: 0.2;
+  color: var(--foreground);
+  cursor: default;
+}
+
+.map-crumb + .map-crumb::before {
+  content: "›";
+  padding: 0 var(--sp-1-5);
+  color: var(--muted-foreground);
+}
+
+.map-crumb:not([aria-current]):hover {
+  color: var(--foreground);
+}
+
+.map-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.map-icon:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.map-icon:disabled {
+  background: none;
+  color: var(--muted-foreground);
+  opacity: 0.35;
+  cursor: default;
+}
+
+.map-icon[aria-busy="true"] {
+  cursor: progress;
+}
+
+:is(.map-icon, .map-toggle, .map-levels, .map-note)[hidden] {
+  display: none;
+}
+
+:is(.map-icon, .map-toggle, .map-crumb):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* The picture over the rest, or beside it where there is room for both. */
+.map-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.map-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 140px;
+  overflow: hidden;
+}
+
+.map-low {
+  display: flex;
+  flex: 0 0 45%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+
+.map-empty .map-low {
+  display: none;
+}
+
+.map-hint {
+  flex: none;
+  height: 32px;
+  margin: 0;
+  padding: 0 var(--sp-4);
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+  line-height: 32px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-hint code {
+  color: var(--foreground);
+  font: 400 var(--fs-sm) var(--mono);
+}
+
+.graph-side {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-2) var(--sp-4) 32px;
+}
+
+@container pn-view (min-width: 900px) {
+  .map-body {
+    flex-direction: row;
+  }
+  .map-low {
+    flex: 0 0 min(440px, 42%);
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+
+.map-note {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(440px, 100%);
+  padding: 0 20px;
+  color: var(--muted-foreground);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.map-levels {
+  position: absolute;
+  bottom: var(--sp-2);
+  left: var(--sp-3);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.map-level {
+  padding: 0 var(--sp-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-toggle {
+  height: 22px;
+  margin-left: var(--sp-1);
+  padding: 0 var(--sp-1-5);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.map-refit {
+  position: absolute;
+  right: var(--sp-3);
+  bottom: var(--sp-2);
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+/* ---- the picture ---------------------------------------------------------- */
+.map-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.map-svg.map-can { cursor: pointer; }
+.map-svg.map-drag { cursor: grabbing; }
+
+.map-svg:focus { outline: 0; }
+.map-svg:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.map-rings circle { fill: none; stroke: var(--border); stroke-width: 1; }
+.map-spokes { fill: none; stroke: var(--border-hover); stroke-width: 0.8; stroke-opacity: 0.75; }
+
+.map-rays path { fill: var(--muted-foreground); fill-opacity: 0.62; }
+.map-rays .map-test { fill-opacity: 0.32; }
+.map-rays .map-other { fill-opacity: 0.2; }
+
+.map-link { fill: none; stroke: var(--border-hover); }
+.map-bow { stroke: var(--foreground); stroke-opacity: 0.55; }
+/* It uses the place and is used by it: a circle. */
+.map-both { stroke: var(--warning); }
+
+.map-hub circle { fill: var(--card); stroke: var(--border-hover); }
+.map-hub .map-file { stroke-dasharray: 3 3; }
+.map-hub-name { fill: var(--foreground); font: 500 14px var(--mono); }
+
+.map-dot { fill: var(--background); stroke: var(--muted-foreground); stroke-width: 1.2; }
+.map-root .map-dot { fill: var(--foreground); stroke: var(--foreground); }
+.map-inside.map-folder .map-dot { fill: var(--background); }
+.map-inside.map-file .map-dot,
+.map-symbol .map-dot { fill: var(--muted-foreground); stroke: none; }
+.map-inside.map-test .map-dot { fill-opacity: 0.5; }
+.map-inside.map-other .map-dot { fill-opacity: 0.35; }
+.map-symbol.map-hollow .map-dot { fill: none; stroke: var(--muted-foreground); }
+
+.map-node:focus { outline: 0; }
+/* An outline here would be a square around the circle. */
+.map-node:focus-visible .map-dot { stroke: var(--ring) !important; stroke-width: 8; paint-order: stroke; }
+
+.map-svg text { pointer-events: none; }
+.map-name,
+.map-tip {
+  fill: var(--muted-foreground);
+  stroke: var(--background);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font: 500 11px var(--sans);
+}
+.map-name.map-along,
+.map-tip.map-along { font: 400 12px var(--mono); }
+.map-tip { fill: var(--foreground); }
+.map-has-hot .map-name { fill: var(--border-hover); }
+.map-has-hot .map-hot .map-name { visibility: hidden; }
+.map-hot .map-dot { fill: var(--foreground) !important; stroke: var(--foreground); fill-opacity: 1 !important; }
+/* Close up, names along the rays would hide what one came to see. */
+.map-close .map-name.map-along { font-size: 8px; }
+
+.map-head { fill: var(--muted-foreground); font: 500 12px var(--sans); }
+.map-more rect { fill: transparent; }
+.map-more text { fill: var(--muted-foreground); font: 400 12px var(--sans); }
+.map-more:hover text { fill: var(--foreground); text-decoration: underline; }
+.map-more { outline: 0; }
+.map-more:focus-visible rect { stroke: var(--ring); stroke-width: 2; }
+
+/* What is marked. The word for each is map.mark.… */
+.map-is-read .map-dot, .map-mark.map-is-read,
+.map-is-run .map-dot, .map-mark.map-is-run { fill: var(--foreground); stroke: var(--foreground); }
+.map-is-seen .map-dot, .map-mark.map-is-seen { fill: var(--muted-foreground); }
+.map-is-edit .map-dot, .map-mark.map-is-edit { fill: var(--success); stroke: var(--success); }
+.map-is-near .map-dot, .map-mark.map-is-near { fill: var(--warning-muted); stroke: var(--warning); }
+.map-is-finding .map-dot, .map-mark.map-is-finding { fill: var(--destructive-muted); stroke: var(--destructive); stroke-width: 2; }
+.map-way.map-is-finding { stroke: var(--destructive); stroke-width: 2; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-node { transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .map-dot { transition: r 0.25s, fill 0.15s, stroke 0.15s; }
+  .map-rings circle { transition: r 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .map-new, .map-link, .map-hub > *, .map-rings circle, .map-rays path, .map-spokes { animation: map-in 0.2s ease-out backwards; }
+  @keyframes map-in { from { opacity: 0; } }
+}
+
+/* ---- buttons with words ------------------------------------------------------- */
+.graph-tool {
+  padding: 3px 10px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.graph-tool:hover,
+.graph-tool.on {
   border-color: var(--muted-foreground);
 }
 
-.graph-tool.on {
-  border-color: var(--fg);
+.graph-tool:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
-.graph-body {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.graph-stage {
-  position: relative;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.graph-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  cursor: grab;
-  touch-action: none;
-}
-
-.graph-canvas.dragging {
-  cursor: grabbing;
-}
-
-.graph-canvas.over-node {
-  cursor: pointer;
-}
-
-.graph-hint {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  max-width: 440px;
-  padding: 0 20px;
-  text-align: center;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted-foreground);
-  pointer-events: none;
-}
-
-.graph-hint[hidden] {
-  display: none;
-}
-
-.graph-card {
-  position: absolute;
-  z-index: 6;
-  min-width: 180px;
-  max-width: 320px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--menu-bg);
-  border: 1px solid var(--pill-border);
-  box-shadow: var(--menu-shadow);
-  font-size: 12px;
-  color: var(--fg);
-  pointer-events: none;
-}
-
-.graph-card[hidden] {
-  display: none;
-}
-
-.graph-card-title {
-  font-weight: 600;
-}
-
-.graph-card-path {
-  color: var(--muted-foreground);
-  font-family: var(--mono);
-  font-size: 11px;
-  word-break: break-all;
-  margin: 2px 0 6px;
-}
-
-.graph-card-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--muted-foreground);
-}
-
-.graph-card-row span:last-child {
-  color: var(--fg);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The readout beside the picture: what the index holds, then whatever is
-   selected — its neighbours and, for a file, its functions. */
-.graph-side {
-  flex: 0 0 300px;
-  width: 300px;
-  min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-left: 1px solid var(--border-soft);
-  padding: 14px 14px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-@container pn-view (max-width: 640px) {
-  .graph-body {
-    flex-direction: column;
-  }
-  .graph-side {
-    flex: 0 1 45%;
-    width: auto;
-    border-left: 0;
-    border-top: 1px solid var(--border-soft);
-  }
-}
-
+/* ---- what stands under the picture ------------------------------------------ */
 .graph-block {
   display: block;
 }
@@ -217,19 +402,6 @@
 .graph-ro-v {
   color: var(--fg);
   font-variant-numeric: tabular-nums;
-}
-
-.graph-ro.ok .graph-ro-v {
-  color: var(--ok-fg);
-}
-
-.graph-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  display: inline-block;
-  flex: 0 0 auto;
-  align-self: center;
 }
 
 .graph-link-row,
@@ -283,15 +455,13 @@
 
 .graph-sym {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
   gap: 8px;
   align-items: baseline;
 }
 
 .graph-sym-kind {
-  font-size: 9.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-micro);
   color: var(--muted-foreground);
 }
 
@@ -451,7 +621,6 @@
 }
 
 /* The project's state in numbers */
-.graph-side.checking { flex-basis:clamp(300px,50%,490px); width:auto; }
 .quality-summary { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; margin:12px 0; padding:14px 8px; background:var(--surface); border-radius:14px; text-align:center; }
 .quality-value { font-size:22px; font-weight:550; font-variant-numeric:tabular-nums; }
 .quality-label { color:var(--fg-dim); font-size:11px; }
@@ -461,10 +630,6 @@
 .graph-finding { margin-bottom:5px; border-radius:8px; padding:9px; background:var(--surface); }
 .graph-finding-acts { flex-wrap:wrap; }
 .quality-summary { font-variant-numeric:tabular-nums; }
-@container pn-view (max-width:640px) {
-  .graph-side.checking { flex:1 1 auto; }
-  .graph-body:has(.checking) .graph-stage { display:none; }
-}
 @media (prefers-reduced-motion:no-preference) {
   .graph-finding-more { animation:desk-slide .19s ease-out; }
 }
