@@ -60,7 +60,7 @@ func (l List) Hides(rel string) bool {
 // It goes by the entries alone, and where they do not settle it the answer is
 // yes.
 func (l List) MayHide(folder string, was List) bool {
-	if was.Hides(folder) {
+	if folder != "." && was.Hides(folder) {
 		return false
 	}
 	return slices.ContainsFunc(l, func(e string) bool {

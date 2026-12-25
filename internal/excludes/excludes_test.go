@@ -26,6 +26,19 @@ func TestMayHide(t *testing.T) {
 	}
 }
 
+// The graph never leaves out the root, whatever an entry says of a dot.
+func TestMayHide_TheRootIsNeverHidden(t *testing.T) {
+	for _, old := range []string{".*", "?", "."} {
+		was := New([]string{old})
+		if !New([]string{old, "*.go"}).MayHide(".", was) {
+			t.Errorf("beside %q", old)
+		}
+		if New([]string{old, "vendor"}).MayHide(".", was) {
+			t.Errorf("vendor beside %q", old)
+		}
+	}
+}
+
 // Whatever a new entry really takes out of a folder, MayHide says so before.
 func TestMayHide_MissesNothingThatHides(t *testing.T) {
 	names := []string{"a", "b", "ab", "vendor"}
