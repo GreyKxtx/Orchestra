@@ -3,6 +3,7 @@ package checks
 import (
 	"errors"
 	"fmt"
+	"go/ast"
 	"io/fs"
 	"maps"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	sitter "github.com/smacker/go-tree-sitter"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
@@ -91,7 +94,7 @@ func examplesOf(dir, sub, kind string) (map[string]map[string]string, error) {
 func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string) {
 	t.Helper()
 	sub, _ := rules.SubOf(c.Sub)
-	fired := map[string]bool{} // the languages of the examples that fire
+	fired, silent := map[string]bool{}, map[string]bool{} // by family of languages
 	for _, kind := range []string{"fires", "silent"} {
 		examples, err := examplesOf(dir, c.Sub, kind)
 		if err != nil {
@@ -108,6 +111,9 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 			if o.State != rules.StateDone {
 				say("the check did not get through: %s, %s", o.State, o.Why)
 				continue
+			}
+			if o.Partial != "" || len(o.Unseen) > 0 {
+				say("not all of it was looked at, so it proves nothing: %q, unseen %q", o.Partial, o.Unseen)
 			}
 			found := len(o.Findings) > 0 || sub.Kind == rules.KindFill && o.Have < o.Of
 			switch {
@@ -136,18 +142,36 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 					break
 				}
 			}
-			if kind == "fires" {
-				for _, f := range p.Files {
+			// A language counts as fired when something was found in it, not when
+			// a file in it lay beside. A share is found in no file.
+			places := map[string]bool{}
+			for _, f := range o.Findings {
+				for _, at := range f.Places {
+					places[at.File] = true
+				}
+			}
+			for _, f := range p.Files {
+				switch {
+				case kind == "silent":
+					silent[family(f.Language)] = true
+				case places[f.Path] || len(o.Findings) == 0:
 					fired[family(f.Language)] = true
 				}
 			}
 		}
 	}
-	missing := map[string]bool{}
+	asked := map[string]bool{}
 	for _, l := range c.Langs {
-		if f := family(l); !fired[f] && !missing[f] {
-			missing[f] = true
-			problems = append(problems, "no example that fires has a file in "+f)
+		f := family(l)
+		if asked[f] {
+			continue
+		}
+		asked[f] = true
+		if !fired[f] {
+			problems = append(problems, "no example that fires has a finding in "+f)
+		}
+		if !silent[f] {
+			problems = append(problems, "no silent example has a file in "+f)
 		}
 	}
 	return problems
@@ -229,6 +253,42 @@ func todo(f *rules.File) []rules.Hit {
 	return nil
 }
 
+// todoStrings finds the string TODO as a check of two languages should: by
+// the trees, with the walkers that stop when the run does.
+func todoStrings(f *rules.File) []rules.Hit {
+	var hits []rules.Hit
+	found := func(line int, text string) {
+		if strings.Trim(text, "\"'") == "TODO" {
+			hits = append(hits, rules.Hit{Kind: "todo", Line: line, Subject: "TODO"})
+		}
+	}
+	if f.Language == "go" {
+		set, tree, err := f.Go()
+		if err != nil {
+			return nil
+		}
+		f.Inspect(tree, func(n ast.Node) bool {
+			if s, ok := n.(*ast.BasicLit); ok {
+				found(set.Position(s.Pos()).Line, s.Value)
+			}
+			return true
+		})
+		return hits
+	}
+	root, err := f.Tree()
+	if err != nil {
+		return nil
+	}
+	f.Walk(root, func(n *sitter.Node) bool {
+		if n.Type() == "string" {
+			found(int(n.StartPoint().Row)+1, n.Content(f.Src))
+			return false
+		}
+		return true
+	})
+	return hits
+}
+
 func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) {
@@ -242,6 +302,8 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 	}
 	write("clean.stubs/fires/go/a.go", "package a\n\n// TODO\n")
 	write("clean.stubs/silent/go/a.go", "package a\n")
+	write("clean.stubs/fires/both/a.go", "package a\n\n// TODO\n")
+	write("clean.stubs/fires/both/b.ts", "// nothing of the kind\n")
 	write("docs.lies/fires/loose.go", "package a\n")
 	write("docs.lies/silent/go/a.go", "package a\n")
 
@@ -250,6 +312,13 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 	made = map[string]map[string]string{}
 	example("ready.ci", "fires", "made", map[string]string{"a.txt": "TODO"})
 	example("ready.ci", "silent", "made", map[string]string{"a.txt": "done"})
+	for _, kind := range []string{"fires", "silent"} {
+		say := map[string]string{"fires": "TODO", "silent": "done"}[kind]
+		example("clean.clones", kind, "go", map[string]string{"a.go": "package a\n\nvar x = \"" + say + "\"\n"})
+		example("clean.clones", kind, "ts", map[string]string{"a.ts": "f('" + say + "')\n"})
+		example("clean.dead", kind, "torn", map[string]string{"a.ts": "f('" + say + "')\nit('a', () => {\n"})
+		example("errors.races", kind, "mixed", map[string]string{"a.go": "package a // " + say + "\n", "b.py": "x = 1\ny = 1\n"})
+	}
 
 	good := rules.Check{Sub: "clean.stubs", Rev: 1, File: todo}
 	if o := outcomeOf(t, good, map[string]string{"a.go": "package a // TODO\n", "b.md": "TODO\n"}); o.State != rules.StateDone || len(o.Findings) != 2 {
@@ -266,28 +335,31 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 		says  []string
 	}{
 		{"a good one", good, nil},
-		{"in every language", rules.Check{Sub: "clean.stubs", Rev: 1, Langs: []string{"go"}, File: todo}, nil},
+		{"of one language, on an example of two", rules.Check{Sub: "clean.stubs", Rev: 1, Langs: []string{"go"}, File: todo}, []string{"fires/both: not all of it was looked at"}},
 		{"with made examples", rules.Check{Sub: "ready.ci", Rev: 1, Join: &rules.Join{
 			Collect: func(f *rules.File) any { return len(todo(f)) },
 			Done: func(_ *rules.Project, got []rules.Got) rules.Outcome {
 				return rules.Outcome{State: rules.StateDone, Of: 1, Have: 1 - got[0].Fact.(int)}
 			},
 		}}, nil},
-		{"without examples", rules.Check{Sub: "clean.dead", Rev: 1, File: todo}, []string{"no example in testdata/clean.dead/fires", "no example in testdata/clean.dead/silent"}},
+		{"without examples", rules.Check{Sub: "fragile.hidden", Rev: 1, File: todo}, []string{"no example in testdata/fragile.hidden/fires", "no example in testdata/fragile.hidden/silent"}},
+		{"that walks trees of two languages", rules.Check{Sub: "clean.clones", Rev: 1, Langs: append([]string{"go"}, rules.Scripts...), File: todoStrings}, nil},
+		{"on examples that do not parse", rules.Check{Sub: "clean.dead", Rev: 1, File: todoStrings}, []string{"fires/torn: not all of it was looked at", "silent/torn: not all of it was looked at"}},
+		{"on examples half in another language", rules.Check{Sub: "errors.races", Rev: 1, Langs: []string{"go"}, File: todo}, []string{"fires/mixed: not all of it was looked at", "silent/mixed: not all of it was looked at"}},
 		{"with a loose file", rules.Check{Sub: "docs.lies", Rev: 1, File: todo}, []string{"every example is a folder"}},
-		{"that never fires", rules.Check{Sub: "clean.stubs", Rev: 1, File: func(*rules.File) []rules.Hit { return nil }}, []string{"fires/go: nothing was found"}},
+		{"that never fires", rules.Check{Sub: "clean.stubs", Rev: 1, File: func(*rules.File) []rules.Hit { return nil }}, []string{"fires/both: nothing was found", "fires/go: nothing was found"}},
 		{"that always fires", rules.Check{Sub: "clean.stubs", Rev: 1, File: func(*rules.File) []rules.Hit { return []rules.Hit{{Kind: "x"}} }}, []string{"silent/go: found"}},
-		{"that panics", rules.Check{Sub: "clean.stubs", Rev: 1, File: func(*rules.File) []rules.Hit { panic("x") }}, []string{"fires/go: the check did not get through: failed", "silent/go: the check did not get through: failed"}},
-		{"with a language left out", rules.Check{Sub: "clean.stubs", Rev: 1, Langs: append([]string{"go"}, rules.Scripts...), File: todo}, []string{"no example that fires has a file in typescript or javascript"}},
+		{"that panics", rules.Check{Sub: "clean.stubs", Rev: 1, File: func(*rules.File) []rules.Hit { panic("x") }}, []string{"fires/both: the check did not get through: failed", "fires/go: the check did not get through: failed", "silent/go: the check did not get through: failed"}},
+		{"with a language left out", rules.Check{Sub: "clean.stubs", Rev: 1, Langs: append([]string{"go"}, rules.Scripts...), File: todo}, []string{"no example that fires has a finding in typescript or javascript", "no silent example has a file in typescript or javascript"}},
 		{"that keeps the file", join(func(f *rules.File) any { return struct{ in []any }{[]any{f}} }, func(got []rules.Got) []rules.Hit {
 			return todo(got[0].Fact.(struct{ in []any }).in[0].(*rules.File))
-		}), []string{"fires/go: Collect keeps a rules.File", "silent/go: Collect keeps a rules.File"}},
+		}), []string{"fires/both: Collect keeps a rules.File", "fires/go: Collect keeps a rules.File", "silent/go: Collect keeps a rules.File"}},
 		{"that keeps a tree", join(func(f *rules.File) any {
 			_, tree, _ := f.Go()
 			return map[string]any{f.Path: tree, "TODO": len(todo(f))}
 		}, func(got []rules.Got) []rules.Hit {
 			return make([]rules.Hit, got[0].Fact.(map[string]any)["TODO"].(int))
-		}), []string{"fires/go: Collect keeps a ast.File", "fires/go: a finding not made by", "silent/go: Collect keeps a ast.File"}},
+		}), []string{"fires/both: Collect keeps a ast.File", "fires/both: a finding not made by", "fires/go: Collect keeps a ast.File", "fires/go: a finding not made by", "silent/go: Collect keeps a ast.File"}},
 	} {
 		got := exampleProblems(t, c.check, dir)
 		ok := len(got) == len(c.says)
@@ -309,7 +381,7 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 			return o
 		},
 	}}
-	if got := exampleProblems(t, twice, dir); len(got) != 1 || !strings.Contains(got[0], "two findings are") {
+	if got := exampleProblems(t, twice, dir); len(got) != 2 || !strings.Contains(got[0], "two findings are") {
 		t.Errorf("two findings with one id: %q", got)
 	}
 	calls := 0
@@ -321,7 +393,7 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 		}
 		return hits
 	}}
-	if got := exampleProblems(t, fickle, dir); len(got) != 1 || !strings.Contains(got[0], "another outcome") {
+	if got := exampleProblems(t, fickle, dir); len(got) != 2 || !strings.Contains(got[0], "another outcome") {
 		t.Errorf("another answer each time: %q", got)
 	}
 }
@@ -340,30 +412,36 @@ func TestTrialProblem_OfACheckThatIsOn(t *testing.T) {
 // What the checks get in an example is what they get in the product.
 func TestProjectOf_IsAWholeProject(t *testing.T) {
 	p := projectOf(t, map[string]string{
-		"go.mod":       "module example.com/x\n",
-		"a/a.go":       "package a\n\nimport \"example.com/x/gone\"\n\nfunc F() { gone.G() }\n",
-		"a/a_test.go":  "package a\n",
-		"a/a.gen.go":   "package a\n",
-		"web/b.ts":     "export {}\n",
-		"README.md":    "# X\n",
-		".gitignore":   "left/\n",
-		"left/out.txt": "x\n",
+		"go.mod":      "module example.com/x\n",
+		"a/a.go":      "package a\n\nimport \"example.com/x/gone\"\n\nfunc F() { gone.G() }\n",
+		"a/a_test.go": "package a\n",
+		"a/a.gen.go":  "package a\n",
+		"web/b.ts":    "export {}\n",
+		"README.md":   "# X\n",
+		".gitignore":  "left/\n",
+		// The owner's order of layers.
+		".orchestra.yml": "architecture:\n  layers: [web, a]\n",
+		"left/out.txt":   "x\n",
 	})
 	got := map[string]rules.FileInfo{}
 	for _, f := range p.Files {
 		got[f.Path] = f
 	}
 	want := map[string]rules.FileInfo{
-		"go.mod":      {Path: "go.mod", Lines: 1},
-		"a/a.go":      {Path: "a/a.go", Language: "go", Module: "example.com/x", Lines: 5},
-		"a/a_test.go": {Path: "a/a_test.go", Language: "go", Module: "example.com/x", Lines: 1, Test: true},
-		"a/a.gen.go":  {Path: "a/a.gen.go", Language: "go", Module: "example.com/x", Lines: 1, Generated: true},
-		"web/b.ts":    {Path: "web/b.ts", Language: "typescript", Lines: 1},
-		"README.md":   {Path: "README.md", Lines: 1},
-		".gitignore":  {Path: ".gitignore", Lines: 1},
+		"go.mod":         {Path: "go.mod", Lines: 1},
+		"a/a.go":         {Path: "a/a.go", Language: "go", Module: "example.com/x", Lines: 5},
+		"a/a_test.go":    {Path: "a/a_test.go", Language: "go", Module: "example.com/x", Lines: 1, Test: true},
+		"a/a.gen.go":     {Path: "a/a.gen.go", Language: "go", Module: "example.com/x", Lines: 1, Generated: true},
+		"web/b.ts":       {Path: "web/b.ts", Language: "typescript", Lines: 1},
+		"README.md":      {Path: "README.md", Lines: 1},
+		".gitignore":     {Path: ".gitignore", Lines: 1},
+		".orchestra.yml": {Path: ".orchestra.yml", Lines: 2},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("files: %+v\nwant   %+v", got, want)
+	}
+	if !slices.Equal(p.Layers, []string{"web", "a"}) {
+		t.Errorf("layers %v", p.Layers)
 	}
 	if p.Lines != 6 {
 		t.Errorf("%d lines of its own, want 6", p.Lines)

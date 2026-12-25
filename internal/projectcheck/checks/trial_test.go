@@ -38,8 +38,8 @@ func TestTrial(t *testing.T) {
 	for _, c := range checks {
 		start := time.Now()
 		o := runOn(t, c, p)
-		t.Logf("%s, revision %d, %s: %s, %d findings, %d of %d, %v; not looked at: %q; why: %q",
-			c.Sub, c.Rev, time.Since(start).Round(time.Millisecond), o.State, len(o.Findings), o.Have, o.Of, o.Counts, o.Partial, o.Why)
+		t.Logf("%s, revision %d, %s: %s, %d findings, %d of %d, %v; not looked at: %q, %d files; why: %q",
+			c.Sub, c.Rev, time.Since(start).Round(time.Millisecond), o.State, len(o.Findings), o.Have, o.Of, o.Counts, o.Partial, len(o.Unseen), o.Why)
 		for _, f := range sample(o.Findings) {
 			at := arch.Place{}
 			if len(f.Places) > 0 {

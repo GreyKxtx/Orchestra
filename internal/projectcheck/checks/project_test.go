@@ -2,13 +2,17 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/orchestra/orchestra/internal/ckg"
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
@@ -116,7 +120,28 @@ func readProject(t *testing.T, root string) *rules.Project {
 	for _, f := range others {
 		p.Files = append(p.Files, fileInfo(p, f.Path, "", ""))
 	}
+	p.Layers = layersOf(t, root)
 	return p
+}
+
+// layersOf is the order of layers in the project's own settings. The rest of
+// them, and the user's, are not asked: a check knows nothing of them.
+func layersOf(t *testing.T, root string) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, ".orchestra.yml"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Architecture config.ArchitectureConfig `yaml:"architecture"`
+	}
+	if err := yaml.Unmarshal(data, &settings); err != nil {
+		t.Fatal(err)
+	}
+	return settings.Architecture.Layers
 }
 
 func fileInfo(p *rules.Project, name, language, module string) rules.FileInfo {
