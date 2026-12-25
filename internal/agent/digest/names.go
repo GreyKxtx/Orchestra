@@ -1,6 +1,10 @@
 package digest
 
-import "strings"
+import (
+	"strings"
+
+	agentformat "github.com/orchestra/orchestra/internal/agent/format"
+)
 
 // toolNameAliases maps LLM-facing aliases to canonical tool names used by the
 // agent loop and tools.Runner.Call. See docs/tools-status.md.
@@ -36,7 +40,8 @@ func NormalizeToolName(name string) string {
 	return key
 }
 
-// IsDigestedToolContent reports whether content was already replaced by a digest header.
+// IsDigestedToolContent reports whether content, marked as untrusted or not, was
+// already replaced by a digest header.
 func IsDigestedToolContent(content string) bool {
-	return strings.HasPrefix(strings.TrimSpace(content), "[digest tool:")
+	return strings.HasPrefix(strings.TrimSpace(agentformat.Unmarked(content)), "[digest tool:")
 }

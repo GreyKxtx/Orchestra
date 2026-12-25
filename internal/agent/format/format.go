@@ -95,6 +95,9 @@ func errorDataInts(pe *protocol.Error, key string) []int {
 func ResolveErrorCompact(err error) string {
 	if pe, ok := protocol.AsError(err); ok {
 		path := errorDataString(pe, "path")
+		if hint := errorDataString(pe, "hint"); hint != "" {
+			return fmt.Sprintf("RESOLVE_ERROR code=%s path=%s\n%s", pe.Code, path, hint)
+		}
 		if path != "" {
 			return fmt.Sprintf("RESOLVE_ERROR code=%s path=%s\nRe-read the file (fs.read) and update file_hash in the patch.", pe.Code, path)
 		}

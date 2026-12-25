@@ -2,8 +2,11 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 
 	"github.com/orchestra/orchestra/internal/agent/working"
+	"github.com/orchestra/orchestra/internal/defuse"
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 func (a *Agent) workingStateEnabled() bool {
@@ -36,6 +39,10 @@ func (a *Agent) syncWorkingTodos() {
 func (a *Agent) observeWorkingTool(name string, input json.RawMessage, out []byte, callErr error) {
 	if a.working == nil {
 		return
+	}
+	var foreign *toolspec.ForeignError
+	if errors.As(callErr, &foreign) {
+		callErr = errors.New(defuse.Text(callErr.Error())) // it is shown in <working_state>
 	}
 	a.working.ObserveTool(name, input, out, callErr)
 	if name == "todowrite" {
