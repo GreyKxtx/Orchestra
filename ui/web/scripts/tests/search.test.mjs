@@ -314,6 +314,23 @@ test("Escape and a press beside the card give the focus back", async () => {
   }
 });
 
+test("only a moved choice scrolls the list, not a repaint nor a late answer", async () => {
+  const { t, f } = await start({ chats: [row("s-A", "On screen"), row("s-old", "main thing")] });
+  await f.type("main");
+  let moved = 0;
+  const watch = () => {
+    for (const n of f.dialog().querySelectorAll('[role="option"]')) n.scrollIntoView = () => moved++;
+  };
+  watch();
+  t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-old" } });
+  await settled();
+  await reply(t, "tool.call", filesReply(["main.go"]));
+  assert.equal(moved, 0);
+  watch();
+  f.press("ArrowDown");
+  assert.equal(moved, 1);
+});
+
 test("Tab goes round inside the window", async () => {
   const { t, f } = await start();
   f.press("Tab");

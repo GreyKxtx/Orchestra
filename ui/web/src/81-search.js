@@ -30,6 +30,8 @@
     let only = "";
     /** The key of the row Enter would take: rows that come later do not move it. */
     let picked = "";
+    /** The one last brought into view: a repaint leaves the list where the wheel took it. */
+    let brought = "";
     /** Goes up with every text and when the window closes. */
     let asked = 0;
     let waiting = 0;
@@ -127,6 +129,7 @@
     function show(group, at = "") {
       only = group;
       picked = at;
+      brought = "";
       field.focus();
       ask();
     }
@@ -179,7 +182,7 @@
         void openChatLink(link.projectId, link.sessionId);
         return;
       }
-      picked = "";
+      picked = brought = "";
       ask();
     }
 
@@ -489,8 +492,11 @@
       for (const node of list.querySelectorAll('[role="option"]')) {
         const on = node.id === at?.id;
         node.setAttribute("aria-selected", String(on));
-        if (on) node.scrollIntoView({ block: "nearest" });
+        if (on && brought !== picked) node.scrollIntoView({ block: "nearest" });
       }
+      // The first row brings the name of its group along.
+      if (at && at === options[0] && brought !== picked) list.scrollTop = 0;
+      brought = picked;
       if (at) field.setAttribute("aria-activedescendant", at.id);
       else field.removeAttribute("aria-activedescendant");
     }
