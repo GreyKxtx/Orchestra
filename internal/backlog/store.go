@@ -513,8 +513,6 @@ func readPatiently(ctx context.Context, path string, read func() ([]byte, error)
 	return nil, fmt.Errorf("%s cannot be read: %w", filepath.Base(path), err)
 }
 
-// readHead is fsutil.ReadInWorkspace with an end: the path, its links resolved,
-// must lead inside the project.
 func (s *Store) readHead(path string) ([]byte, error) {
 	root, err := filepath.Abs(s.root)
 	if err != nil {
@@ -523,6 +521,12 @@ func (s *Store) readHead(path string) ([]byte, error) {
 	if path, err = filepath.Abs(path); err != nil {
 		return nil, err
 	}
+	return readInside(root, path, MaxFile)
+}
+
+// readInside is fsutil.ReadInWorkspace with an end, limit and one byte more:
+// the path, its links resolved, must lead inside root. Both are full paths.
+func readInside(root, path string, limit int64) ([]byte, error) {
 	abs, _, err := fsutil.ResolveInWorkspace(root, path)
 	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
 		return nil, fsutil.ErrOutsideWorkspace // without the full path, which a client would show
@@ -535,7 +539,7 @@ func (s *Store) readHead(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, MaxFile+1))
+	return io.ReadAll(io.LimitReader(f, limit+1))
 }
 
 const (

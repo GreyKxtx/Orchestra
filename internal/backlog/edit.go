@@ -367,7 +367,7 @@ func checkText(s string) error {
 			return fmt.Errorf("%w: line %d of the description looks like the mark of a Git merge conflict", ErrInvalid, i+1)
 		}
 	}
-	if _, open := fencedLines(lines); open {
+	if _, open := fencedLines(lines); open != "" {
 		return fmt.Errorf("%w: a code fence in the description is not closed", ErrInvalid)
 	}
 	return nil
