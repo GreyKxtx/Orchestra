@@ -71,6 +71,11 @@
       }
       return;
     }
+    // The turn has the access it was sent with. Typed under a lower one, the
+    // message would be carried out without the questions it was to raise.
+    if (st.turnFullAccess && msg.allowExec !== true) {
+      return;
+    }
     // session.interject carries text: a message with attachments waits for a
     // turn of its own.
     if (item.files.length || !item.text.trim()) {
@@ -173,6 +178,12 @@
       text: items.map((it) => it.text).filter(Boolean).join("\n\n"),
       files: items.flatMap((it) => it.files),
     });
+    // The lowest access of them all and of the present one: what was taken back
+    // is not given by an old message, nor by the first of several.
+    const now = accessFlags();
+    for (const flag of Object.keys(now)) {
+      next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
+    }
     // Once the turn that has just ended is drawn to its end (sendTurn).
     void Promise.resolve().then(() => {
       const st = projectState(projectId);

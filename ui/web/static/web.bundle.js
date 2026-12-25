@@ -32,21 +32,111 @@
       "mode.group.core": "Core",
       "mode.group.more": "More",
 
+      "mode.menu": "How the agent works",
+      "mp.roles_hint": "Which model does which work in Orchestra mode",
+      "access.browser.look": "Look at pages",
+      "mode.name.build": "Build",
+      "mode.name.plan": "Plan",
+      "mode.name.explore": "Explore",
+      "mode.name.ask": "Ask",
+      "mode.name.debug": "Debug",
+      "mode.name.architecture": "Architecture",
+      "mode.name.agent": "Agent",
+      "mode.name.orchestra": "Orchestra",
+      "mode.about.agent": "Decides itself how to do the task",
+      "mode.about.orchestra": "A lead hands the work out to helpers",
+      "mode.about.plan": "A plan first, code after you approve it",
+      "mode.about.ask": "Answers and changes nothing",
+      "mode.about.debug": "Looks for the cause of an error",
+      "mode.about.architecture": "Describes the design before the code",
+      "mode.about.build": "Writes code straight away",
+      "mode.about.explore": "Reads the project and changes nothing",
+      "access.ask.label": "Ask",
+      "access.auto.label": "Full access",
+      "access.menu_title": "What the agent does without you",
+      "access.confirm.title": "Turn on full access?",
+      "access.confirm.body": "The agent will run commands and save edits to disk without asking, in every chat of this window.",
+      "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
+      "access.confirm.yes": "Turn on",
+      "access.confirm.no": "Don't turn on",
+      "access.held": "This turn will finish with full access.",
+      "access.held.label": "Still full access",
+      "mp.no_address": "needs an address",
+      "mp.lost": "The project is not connected.",
+      "mp.unread": "Could not read the list of providers.",
+      "mp.pin_failed": "Could not pin the model: the settings did not answer.",
+      "ctx.part.system": "Agent instructions",
+      "ctx.part.tools": "Tool descriptions",
+      "ctx.part.project_doc": "Project instructions",
+      "ctx.part.memory": "Memory",
+      "ctx.part.rules": "Memory and rules",
+      "ctx.part.skills": "Skills",
+      "ctx.part.agents": "Agents",
+      "ctx.part.files": "Files read",
+      "ctx.part.commands": "Command and search output",
+      "ctx.part.web": "Web pages",
+      "ctx.part.summary": "Summary of earlier messages",
+      "ctx.part.messages": "Messages and answers",
+      "ctx.part.conversation": "Conversation",
+      "ctx.part.other": "Other",
+      "ctx.pct_full": "{n}% full",
+      "ctx.used_of": "{used} / {limit} tokens",
+      "ctx.up_to": "Up to {limit} tokens",
+      "ctx.menu_title": "What fills the context",
+      "ctx.of": "{used} of {limit}",
+      "ctx.free": "{n} tokens free.",
+      "ctx.no_window": "How much this model can hold is unknown.",
+      "ctx.is_estimate": "This is an estimate: the provider has not reported a count yet.",
+      "ctx.is_measured": "The total is the provider's count, the parts are estimated.",
+      "ctx.empty": "No count yet: it comes with the model's work in this chat.",
+      "ctx.compact": "Compact",
+      "ctx.compacting": "Compacting…",
+      "ctx.compact_hint": "Replaces the start of the chat with a short summary",
+      "ctx.compact_busy": "Available once the turn ends",
+      "ctx.compact_empty": "There is nothing to compact yet",
+      "mp.search": "Model or provider",
+      "mp.recent": "Recent",
+      "mp.pinned": "Pinned",
+      "mp.local": "On this computer",
+      "mp.lan": "On another computer",
+      "mp.cloud": "In the cloud",
+      "mp.off": "Not connected",
+      "mp.connect": "Connect",
+      "mp.no_key": "needs a key",
+      "mp.more": "Also available: {names}",
+      "mp.why.http": "error {code}",
+      "mp.why.offline": "does not answer",
+      "mp.why.refused": "did not give its list of models",
+      "mp.kept": "{name}: {reason}. These are the last known models.",
+      "mp.trouble": "{name}: {reason}.",
+      "mp.none_at": "{name}: no models.",
+      "mp.retry": "Check again",
+      "mp.checking": "Checking…",
+      "mp.gone": "no longer offered",
+      "mp.pin": "Pin {model}",
+      "mp.unpin": "Unpin {model}",
+      "mp.window": "Holds up to {n} tokens",
+      "mp.saved": "The choice is saved for this project.",
+      "mp.busy": "The running turn will finish on its own model.",
+      "mp.providers": "Providers",
+      "mp.roles": "Models by role",
+      "mp.main": "Main model",
+
       "access.section": "Access",
-      "access.ask.hint": "Shell with confirmation; edits go through Accept/Reject",
-      "access.auto.hint": "Shell, and file writes land on disk immediately (no Accept/Reject)",
-      "access.note": "Ask: edits are staged for Accept/Reject. Auto: edits are written straight to disk.",
+      "access.ask.hint": "Asks before a command; edits wait for your review",
+      "access.auto.hint": "Runs commands and saves edits to disk without asking",
+      "access.note": "Ask: edits wait for your review. Full access: edits are saved to disk at once.",
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "The agent may look at the page: its elements and a screenshot. With the Browser view open that is your page, with your session; otherwise one it starts for itself. Not available under Fast.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
       "access.browser.on": "{hint} · browser on",
-      "access.browser.drive.label": "…and act in it",
+      "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
-        "Click, type, fill forms and open other addresses in the Browser view. The view shows when the agent is doing it.",
-      "access.browser.eval.label": "…and run script in it",
+        "Clicks, types and opens other addresses. The Browser view shows when it does.",
+      "access.browser.eval.label": "Run script on the page",
       "access.browser.eval.hint":
-        "Run the agent's own JavaScript in the page, with your session. Stronger than everything else together — off unless you turn it on for this.",
+        "Runs code of its own on the page, with your session. This is stronger than all of the above.",
 
       "turn.working": "Working…",
       "turn.running_tools": "Running tools…",
@@ -114,23 +204,33 @@
       "studio.parallel": "2 parallel calls",
       "studio.running": "Running",
       "studio.agents": "Active agents: {n}",
-      "studio.options": "Agent settings",
-      "studio.mode": "Mode",
-      "studio.effort": "Reasoning",
-      "studio.access": "Permissions",
-      "studio.advanced": "Roles",
       "studio.apply": "Done",
       "studio.other": "More settings",
       "studio.monitor": "Terminal",
       "studio.fileSearch": "Search files",
       "studio.tabs": "Open tabs",
-      "studio.fit": "Toggle terminal size",
       "desk.git": "Git changes",
       "desk.quality": "Project quality",
-      "desk.terminal": "Terminal (Ctrl + `)",
       "desk.restart": "Restart shell",
-      "desk.hide": "Hide terminal",
-      "desk.stop": "End terminal session",
+      "panel.aria": "Side panel",
+      "panel.tabs_aria": "Views in the panel",
+      "panel.changes": "Changes",
+      "panel.map": "Map",
+      "panel.terminal": "Terminal",
+      "panel.log": "Log",
+      "panel.agents": "Agents",
+      "panel.add": "Open a view",
+      "panel.close_tab": "Close tab: {name}",
+      "panel.width": "Panel width",
+      "panel.fold": "Hide the panel (Ctrl + J)",
+      "panel.show": "Show the panel (Ctrl + J)",
+      "panel.max": "Widen over the chat",
+      "panel.unmax": "Back to the usual width",
+      "panel.failed": "This view could not open.",
+      "panel.retry": "Try again",
+      "panel.agent_opened": "the agent opened a page",
+      "desk.start": "Start the terminal",
+      "desk.start_note": "The terminal is not running.",
       "desk.ended": "Shell exited. Restart to reconnect.",
       "desk.offline": "Terminal unavailable. Start Orchestra with web --terminal.",
       "desk.closeTab": "Close tab",
@@ -143,7 +243,7 @@
       "desk.problems": "Problems",
       "desk.hints": "Suggestions",
       "desk.all": "All criteria",
-      "desk.trace": "View trajectory",
+      "desk.trace": "Open the log",
       "desk.empty": "No active findings",
       "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
@@ -292,7 +392,6 @@
       "composer.cannot_open_attachment": "Cannot open the attachment {name}.",
       "composer.attach": "Attach files",
       "browser.title": "Browser",
-      "browser.pane_aria": "Browser panel",
       "browser.back": "Back",
       "browser.forward": "Forward",
       "browser.reload": "Reload",
@@ -341,7 +440,6 @@
       "ctx.aria": "Context usage",
       "ctx.title": "Context",
       "ctx.note": "Estimate from last LLM step · conversation grows during the turn",
-      "ctx.row.conversation": "Conversation",
       "ctx.row.prompt": "Prompt context",
       "ctx.row.completion": "Completion",
       "ctx.row.reserved": "Reserved for reply",
@@ -370,7 +468,7 @@
       "perm.tool": "tool",
       "perm.install_extra": "Install the language server for this workspace, or skip.",
       "perm.taint_extra":
-        "Asked even under Auto: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
+        "Asked even with full access: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
       "perm.skip": "Skip",
       "perm.install_once": "Install once",
       "perm.install_always": "Install always",
@@ -490,8 +588,9 @@
       "brand.ask": "a chat is waiting for you",
       "rail.aria": "Projects and sessions",
       "rail.close_settings": "Close settings",
-      "rail.width": "Sidebar width",
-      "rail.show": "Show sidebar",
+      "rail.width": "Menu width",
+      "rail.show": "Show the menu (Ctrl + B)",
+      "rail.fold": "Fold the menu (Ctrl + B)",
       "rail.search_chats": "Search chats",
       "rail.search_aria": "Search this workspace's chats",
       "rail.delete_chat": "Delete this chat",
@@ -504,13 +603,10 @@
       "files.empty": "No files found",
       "files.more": "Showing the first 25,000 files",
       "files.next": "Show more",
-      "files.expand": "Expand preview",
-      "files.shrink": "Restore preview",
       "files.partial": "Preview limited to 256 KiB",
       "files.binary": "Only text files can be previewed",
       "files.attach": "Attach to chat",
       "files.reload": "Refresh",
-      "files.close": "Close files",
       "files.home": "What shall we work on?",
       "files.graph": "Explore graph",
       "files.wait": "Loading…",
@@ -611,7 +707,6 @@
       "studio.restricted": "Restricted mode",
       "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
       "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
-      "studio.back": "Back",
       "model.offline": "Offline",
       "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -628,7 +723,6 @@
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
       "web.file_discarded": "{path} discarded.",
-      "web.configured_endpoint": "Configured endpoint",
       "web.configured_endpoint_base": "Configured endpoint · {base}",
       "web.slash_help": [
         "Slash commands:",
@@ -648,8 +742,6 @@
         "@file — mention files in composer",
       ].join("\n"),
 
-      "graph.title": "Graph",
-      "graph.pane_aria": "Project graph",
       "graph.depth_less": "One level of nesting less",
       "graph.depth_more": "One level of nesting more",
       "graph.files": "Files",
@@ -1141,23 +1233,113 @@
     },
     ru: {
       "mode.group.core": "Основные",
-      "mode.group.more": "Дополнительные",
+      "mode.group.more": "Ещё",
+
+      "mode.menu": "Как работает агент",
+      "mp.roles_hint": "Какая модель что делает в режиме «Оркестр»",
+      "access.browser.look": "Смотреть страницы",
+      "mode.name.build": "Код",
+      "mode.name.plan": "План",
+      "mode.name.explore": "Изучение",
+      "mode.name.ask": "Вопрос",
+      "mode.name.debug": "Отладка",
+      "mode.name.architecture": "Архитектура",
+      "mode.name.agent": "Агент",
+      "mode.name.orchestra": "Оркестр",
+      "mode.about.agent": "Сам выбирает, как решать задачу",
+      "mode.about.orchestra": "Главный раздаёт работу помощникам",
+      "mode.about.plan": "Сначала план, код после вашего согласия",
+      "mode.about.ask": "Отвечает и ничего не меняет",
+      "mode.about.debug": "Ищет причину ошибки",
+      "mode.about.architecture": "Описывает устройство до кода",
+      "mode.about.build": "Сразу пишет код",
+      "mode.about.explore": "Изучает проект и ничего не меняет",
+      "access.ask.label": "Спрашивать",
+      "access.auto.label": "Полный доступ",
+      "access.menu_title": "Что агент делает без вас",
+      "access.confirm.title": "Включить полный доступ?",
+      "access.confirm.body": "Агент будет выполнять команды и сохранять правки на диск, не спрашивая, во всех чатах этого окна.",
+      "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
+      "access.confirm.yes": "Включить",
+      "access.confirm.no": "Не включать",
+      "access.held": "Текущий ход закончится с полным доступом.",
+      "access.held.label": "Пока полный доступ",
+      "mp.no_address": "нужен адрес",
+      "mp.lost": "Нет связи с проектом.",
+      "mp.unread": "Не удалось прочитать список провайдеров.",
+      "mp.pin_failed": "Не удалось закрепить модель: настройки не ответили.",
+      "ctx.part.system": "Инструкции агента",
+      "ctx.part.tools": "Описания инструментов",
+      "ctx.part.project_doc": "Инструкции проекта",
+      "ctx.part.memory": "Память",
+      "ctx.part.rules": "Память и правила",
+      "ctx.part.skills": "Навыки",
+      "ctx.part.agents": "Агенты",
+      "ctx.part.files": "Прочитанные файлы",
+      "ctx.part.commands": "Вывод команд и поиска",
+      "ctx.part.web": "Веб-страницы",
+      "ctx.part.summary": "Пересказ начала переписки",
+      "ctx.part.messages": "Сообщения и ответы",
+      "ctx.part.conversation": "Диалог",
+      "ctx.part.other": "Прочее",
+      "ctx.pct_full": "Занято {n}%",
+      "ctx.used_of": "{used} из {limit} токенов",
+      "ctx.up_to": "До {limit} токенов",
+      "ctx.menu_title": "Чем занят контекст",
+      "ctx.of": "{used} из {limit}",
+      "ctx.free": "Свободно токенов: {n}.",
+      "ctx.no_window": "Сколько вмещает эта модель, неизвестно.",
+      "ctx.is_estimate": "Это оценка: провайдер ещё не прислал точное число.",
+      "ctx.is_measured": "Общее число прислал провайдер, доли частей — оценка.",
+      "ctx.empty": "Подсчёта пока нет: он появится, когда модель поработает в этом чате.",
+      "ctx.compact": "Сжать",
+      "ctx.compacting": "Сжимаю…",
+      "ctx.compact_hint": "Заменит начало переписки кратким пересказом",
+      "ctx.compact_busy": "Можно будет, когда закончится ход",
+      "ctx.compact_empty": "Пока нечего сжимать",
+      "mp.search": "Модель или провайдер",
+      "mp.recent": "Недавние",
+      "mp.pinned": "Закреплённые",
+      "mp.local": "На этом компьютере",
+      "mp.lan": "На другом компьютере",
+      "mp.cloud": "В облаке",
+      "mp.off": "Не подключены",
+      "mp.connect": "Подключить",
+      "mp.no_key": "нужен ключ",
+      "mp.more": "Можно подключить ещё: {names}",
+      "mp.why.http": "ошибка {code}",
+      "mp.why.offline": "не отвечает",
+      "mp.why.refused": "не отдаёт список моделей",
+      "mp.kept": "{name}: {reason}. Показаны последние известные модели.",
+      "mp.trouble": "{name}: {reason}.",
+      "mp.none_at": "{name}: моделей нет.",
+      "mp.retry": "Проверить снова",
+      "mp.checking": "Проверяю…",
+      "mp.gone": "больше не предлагается",
+      "mp.pin": "Закрепить {model}",
+      "mp.unpin": "Открепить {model}",
+      "mp.window": "Вмещает до {n} токенов",
+      "mp.saved": "Выбор сохранится для этого проекта.",
+      "mp.busy": "Текущий ход закончит прежняя модель.",
+      "mp.providers": "Провайдеры",
+      "mp.roles": "Модели по ролям",
+      "mp.main": "Основная модель",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Подтверждать команды и правки",
-      "access.auto.hint": "Выполнять команды и сохранять правки без подтверждения",
-      "access.note": "Ask: правки в staging + Accept/Reject. Auto: правки пишутся на диск сразу.",
+      "access.ask.hint": "Спросит перед командой, правки подождут вашей проверки",
+      "access.auto.hint": "Выполняет команды и сохраняет правки на диск, не спрашивая",
+      "access.note": "«Спрашивать»: правки ждут вашей проверки. «Полный доступ»: правки сразу сохраняются на диск.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Агент может смотреть на страницу: её элементы и снимок. Когда открыта вкладка «Браузер» — это ваша страница с вашей сессией, иначе он поднимет свою. Не действует при Fast.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
-        "Нажимать, вводить текст, заполнять формы и открывать другие адреса во вкладке «Браузер». Вкладка показывает, когда это делает агент.",
+        "Нажимает, вводит текст и открывает другие адреса. Вкладка «Браузер» показывает, когда это происходит.",
       "access.browser.eval.label": "Выполнять JavaScript",
       "access.browser.eval.hint":
-        "Выполнять собственный JavaScript агента на странице, с вашей сессией. Сильнее всего остального вместе взятого — выключено, пока не включите отдельно.",
+        "Запускает на странице свой код, с вашей сессией. Это сильнее всего перечисленного выше.",
 
       "turn.working": "Работаю…",
       "turn.running_tools": "Выполняю инструменты…",
@@ -1225,23 +1407,33 @@
       "studio.parallel": "2 параллельных вызова",
       "studio.running": "В работе",
       "studio.agents": "Активных агентов: {n}",
-      "studio.options": "Настройки агента",
-      "studio.mode": "Режим",
-      "studio.effort": "Глубина рассуждения",
-      "studio.access": "Разрешения",
-      "studio.advanced": "Роли",
       "studio.apply": "Готово",
       "studio.other": "Другие настройки",
       "studio.monitor": "Терминал",
       "studio.fileSearch": "Поиск по файлам",
       "studio.tabs": "Открытые вкладки",
-      "studio.fit": "Изменить высоту терминала",
       "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
-      "desk.terminal": "Терминал (Ctrl + `)",
       "desk.restart": "Перезапустить оболочку",
-      "desk.hide": "Свернуть терминал",
-      "desk.stop": "Завершить сеанс терминала",
+      "panel.aria": "Панель справа",
+      "panel.tabs_aria": "Вкладки панели",
+      "panel.changes": "Изменения",
+      "panel.map": "Карта",
+      "panel.terminal": "Терминал",
+      "panel.log": "Журнал",
+      "panel.agents": "Помощники",
+      "panel.add": "Открыть вкладку",
+      "panel.close_tab": "Закрыть вкладку: {name}",
+      "panel.width": "Ширина панели справа",
+      "panel.fold": "Скрыть панель (Ctrl + J)",
+      "panel.show": "Показать панель (Ctrl + J)",
+      "panel.max": "Развернуть поверх чата",
+      "panel.unmax": "Вернуть обычную ширину",
+      "panel.failed": "Не удалось открыть вкладку.",
+      "panel.retry": "Попробовать снова",
+      "panel.agent_opened": "агент открыл страницу",
+      "desk.start": "Запустить терминал",
+      "desk.start_note": "Терминал не запущен.",
       "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
       "desk.offline": "Нет подключения. Запустите Orchestra с параметрами web --terminal.",
       "desk.closeTab": "Закрыть вкладку",
@@ -1254,7 +1446,7 @@
       "desk.problems": "Проблемы",
       "desk.hints": "Рекомендации",
       "desk.all": "Все критерии",
-      "desk.trace": "Показать траекторию",
+      "desk.trace": "Открыть журнал",
       "desk.empty": "Нет открытых замечаний",
       "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
@@ -1263,12 +1455,12 @@
       "chrome.view_aria": "Вид",
       "chrome.view_chat": "Чат",
       "chrome.view_trajectory": "Траектория",
-      "chrome.subagents": "Подагенты",
+      "chrome.subagents": "Помощники",
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
       "subagents.unfinished": "не закончили: {n}",
-      "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
+      "subagents.learning": "Помощник предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
       "subagents.phase": "Фаза",
@@ -1297,7 +1489,7 @@
       "subagents.fact.context": "Контекст",
       "subagents.sec.model": "Модель",
       "subagents.sec.spend": "Расход",
-      "subagents.sec.spend_all": "Расход подагентов",
+      "subagents.sec.spend_all": "Расход помощников",
       "subagents.sec.waiting": "Ждёт",
       "subagents.sec.messages": "Переписка ({n})",
       "subagents.tok.in": "вход",
@@ -1314,7 +1506,7 @@
       "subagents.sec.waits_on": "Чего ждёт",
       "subagents.sec.steps": "Шаги ({n})",
       "subagents.steps": "Шаги ({n})",
-      "subagents.fact.agents": "Подагенты",
+      "subagents.fact.agents": "Помощники",
       "subagents.more": "Показать полностью",
       "subagents.less": "Свернуть",
       "subagents.tier.parent": "модель запустившего",
@@ -1342,7 +1534,7 @@
       "role.debug.desc": "находит причину сбоя и чинит её",
       "role.general": "Общий",
       "role.general.desc": "многошаговое чтение и запись",
-      "role.agent": "Подагент",
+      "role.agent": "Помощник",
       "role.agent.desc": "задача, которую выдал оркестратор",
       "subagents.status.running": "работает",
       "subagents.status.waiting": "ждёт",
@@ -1350,10 +1542,10 @@
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
-      "subagents.count.one": "{n} подагент",
-      "subagents.count.few": "{n} подагента",
-      "subagents.count.many": "{n} подагентов",
-      "subagents.count.other": "{n} подагента",
+      "subagents.count.one": "{n} помощник",
+      "subagents.count.few": "{n} помощника",
+      "subagents.count.many": "{n} помощников",
+      "subagents.count.other": "{n} помощника",
 
       "traj.scale_aria": "Шкала времени",
       "traj.duration": "Длительность",
@@ -1405,7 +1597,6 @@
       "composer.cannot_open_attachment": "Не удалось открыть вложение {name}.",
       "composer.attach": "Прикрепить файлы",
       "browser.title": "Браузер",
-      "browser.pane_aria": "Панель браузера",
       "browser.back": "Назад",
       "browser.forward": "Вперёд",
       "browser.reload": "Обновить",
@@ -1454,7 +1645,6 @@
       "ctx.aria": "Заполнение контекста",
       "ctx.title": "Контекст",
       "ctx.note": "Оценка по последнему шагу модели · за ход диалог растёт",
-      "ctx.row.conversation": "Диалог",
       "ctx.row.prompt": "Контекст промпта",
       "ctx.row.completion": "Ответ",
       "ctx.row.reserved": "Зарезервировано под ответ",
@@ -1485,7 +1675,7 @@
       "perm.tool": "инструмент",
       "perm.install_extra": "Установить языковой сервер для этого проекта или пропустить.",
       "perm.taint_extra":
-        "Спрашиваем даже в режиме Auto: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
+        "Спрашиваем даже при полном доступе: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
       "perm.skip": "Пропустить",
       "perm.install_once": "Установить один раз",
       "perm.install_always": "Устанавливать всегда",
@@ -1602,8 +1792,9 @@
       "brand.ask": "чат ждёт вас",
       "rail.aria": "Проекты и чаты",
       "rail.close_settings": "Закрыть настройки",
-      "rail.width": "Ширина панели",
-      "rail.show": "Показать панель",
+      "rail.width": "Ширина меню",
+      "rail.show": "Показать меню (Ctrl + B)",
+      "rail.fold": "Свернуть меню (Ctrl + B)",
       "rail.search_chats": "Поиск по чатам",
       "rail.search_aria": "Поиск по чатам этого проекта",
       "rail.delete_chat": "Удалить этот чат",
@@ -1616,13 +1807,10 @@
       "files.empty": "Файлы не найдены",
       "files.more": "Показаны первые 25 000 файлов",
       "files.next": "Показать ещё",
-      "files.expand": "Развернуть просмотр",
-      "files.shrink": "Вернуть прежнюю ширину",
       "files.partial": "Показаны первые 256 КиБ",
       "files.binary": "Просмотр доступен только для текстовых файлов",
       "files.attach": "Прикрепить к чату",
       "files.reload": "Обновить",
-      "files.close": "Закрыть файлы",
       "files.home": "Над чем поработаем?",
       "files.graph": "Посмотреть граф",
       "files.wait": "Загрузка…",
@@ -1723,7 +1911,6 @@
       "studio.restricted": "Ограниченный режим",
       "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
       "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
-      "studio.back": "Назад",
       "model.offline": "Нет связи",
       "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -1740,7 +1927,6 @@
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
       "web.file_discarded": "{path} — отклонён.",
-      "web.configured_endpoint": "Настроенный адрес",
       "web.configured_endpoint_base": "Настроенный адрес · {base}",
       "web.slash_help": [
         "Команды со слешем:",
@@ -1760,8 +1946,6 @@
         "@файл — упомянуть файлы в composer",
       ].join("\n"),
 
-      "graph.title": "Граф",
-      "graph.pane_aria": "Граф проекта",
       "graph.depth_less": "На уровень вложенности меньше",
       "graph.depth_more": "На уровень вложенности больше",
       "graph.files": "Файлы",
@@ -2945,6 +3129,9 @@
       return node;
     }
 
+    /** What the page opens over everything and takes the window for itself. */
+    const MODAL = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
+
     // ---- what floats, and the browser view under it ---------------------------
 
     /**
@@ -2997,6 +3184,9 @@
           })
         : null;
 
+    /** Off the page, or on it and not drawn. */
+    const unseen = (node) => !node.isConnected || node.checkVisibility?.() === false;
+
     /** The innermost popup `node` is in, or -1. With `orAnchor`, one whose
      * anchor it is in counts too. */
     function popupOf(node, orAnchor = false) {
@@ -3009,11 +3199,11 @@
     /**
      * Under the anchor, or over it where there is no room under it. Rectangles
      * are in window pixels and the page may be zoomed (rootZoom), so what is
-     * written back is divided by the zoom. A popup whose anchor is gone has no
-     * place and closes.
+     * written back is divided by the zoom. A popup whose anchor is gone or
+     * hidden has no place and closes.
      */
     function place(p) {
-      if (!p.anchor.isConnected) return p.close();
+      if (unseen(p.anchor)) return p.close();
       const z = rootZoom();
       const width = window.innerWidth || 0;
       const height = window.innerHeight || 0;
@@ -3040,7 +3230,14 @@
      * gives the focus back to its anchor; a press outside closes it and leaves
      * the focus where the person put it. A press on the anchor is the anchor's
      * own business, so a button can close what it opened. A popup goes with its
-     * anchor: when that leaves the page, the popup closes.
+     * anchor: when that leaves the page or is hidden, the popup closes.
+     *
+     * An anchor that is not on the page to begin with closes it at once: then
+     * onClose runs before this returns, so it may not count on the value
+     * returned here.
+     *
+     * A menu whose rows come later needs a width of its own: it is placed by
+     * the size it opens with.
      *
      * The focus is not moved into the popup: it stays on the anchor, and a
      * caller whose popup is worked from the keyboard focuses what comes first
@@ -3056,6 +3253,8 @@
       }
       const p = { anchor, el: node, align: opts.align || "start", close };
       let sink = () => {};
+      // What is hidden loses its size, and nothing is added or removed then.
+      const hidden = typeof ResizeObserver === "function" ? new ResizeObserver(() => unseen(anchor) && close()) : null;
       function close(how) {
         const at = open.indexOf(p);
         if (at < 0) return;
@@ -3063,6 +3262,7 @@
         open.splice(at, 1);
         const held = node.contains(document.activeElement);
         if (!open.length) watch?.disconnect();
+        hidden?.disconnect();
         node.remove();
         sink();
         anchor.setAttribute("aria-expanded", "false");
@@ -3077,8 +3277,17 @@
       document.body.appendChild(node);
       anchor.setAttribute("aria-expanded", "true");
       place(p);
-      if (open.includes(p)) sink = float(node, close);
+      if (open.includes(p)) {
+        sink = float(node, close);
+        hidden?.observe(anchor);
+      }
       return { close: () => close() };
+    }
+
+    /** `part` of the page is put away: what was opened from it closes. */
+    function closeIn(part) {
+      const at = open.findIndex((p) => part.contains(p.anchor));
+      if (at >= 0) closeFrom(at);
     }
 
     document.addEventListener(
@@ -3161,6 +3370,87 @@
       return { close };
     }
 
+    // ---- the line between two panes ----------------------------------------------
+
+    /**
+     * Make `node` the separator that sets one pane's width: dragged, moved with
+     * the arrows, put back by a double click. Widths are the page's own pixels;
+     * a pointer is read in window pixels, which the page's zoom sets apart.
+     * `refresh` is for when the width or its limits changed some other way.
+     * @param {any} node
+     * @param {{side: 1 | -1, get: () => number, range: () => {min: number, max: number},
+     *   set: (px: number) => void, reset: () => void, hold?: (on: boolean) => void}} o
+     *   side: 1 when the pane is on the left of its line, -1 when on the right;
+     *   hold: a drag begins, and ends; a press that never moved is neither.
+     */
+    function grip(node, o) {
+      /** @type {{x: number, width: number, moved: boolean} | null} */
+      let from = null;
+      node.setAttribute("role", "separator");
+      node.setAttribute("aria-orientation", "vertical");
+      node.tabIndex = 0;
+
+      function refresh() {
+        const { min, max } = o.range();
+        node.setAttribute("aria-valuemin", String(Math.round(min)));
+        node.setAttribute("aria-valuemax", String(Math.round(max)));
+        node.setAttribute("aria-valuenow", String(Math.round(o.get())));
+      }
+      function set(px) {
+        const { min, max } = o.range();
+        o.set(Math.round(Math.max(min, Math.min(max, px))));
+        refresh();
+      }
+      function hold(on) {
+        node.dataset.dragging = String(on);
+        // The pointer owns the window meanwhile, or text is selected on the way.
+        document.body.dataset.gripDrag = String(on);
+        o.hold?.(on);
+      }
+      function end() {
+        const moved = from?.moved;
+        from = null;
+        if (moved) hold(false);
+      }
+
+      node.addEventListener("pointerdown", (ev) => {
+        if (ev.button || from) return;
+        from = { x: ev.clientX, width: o.get(), moved: false };
+        // The drag goes on over the panes, and over the browser's page.
+        try {
+          node.setPointerCapture?.(ev.pointerId);
+        } catch (e) {
+          // A pointer that is gone already.
+        }
+      });
+      node.addEventListener("pointermove", (ev) => {
+        if (!from || (!from.moved && ev.clientX === from.x)) return;
+        if (!from.moved) {
+          from.moved = true;
+          hold(true);
+        }
+        set(from.width + (o.side * (ev.clientX - from.x)) / rootZoom());
+      });
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(type, end);
+      node.addEventListener("dblclick", () => {
+        o.reset();
+        refresh();
+      });
+      node.addEventListener("keydown", (ev) => {
+        const to = {
+          ArrowLeft: () => o.get() - 16 * o.side,
+          ArrowRight: () => o.get() + 16 * o.side,
+          Home: () => o.range().min,
+          End: () => o.range().max,
+        }[ev.key];
+        if (!to || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        ev.preventDefault();
+        set(to());
+      });
+      refresh();
+      return { refresh };
+    }
+
     // ---- lists -----------------------------------------------------------------
 
     /**
@@ -3185,7 +3475,7 @@
       );
     }
 
-    return { el, popup, toast, list, popupRects: () => browserPopupRects() };
+    return { MODAL, el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
@@ -4125,8 +4415,8 @@
 
   /**
    * The usage in a step_usage or context_estimate event. What is not a number is
-   * left out rather than zeroed; a breakdown row without a key or tokens is
-   * dropped.
+   * left out rather than zeroed; a breakdown row without tokens is dropped, and
+   * one without a key counts as "other", so the parts still add up.
    * @param {unknown} data @returns {StepUsagePayload | undefined}
    */
   function parseStepUsage(data) {
@@ -4137,11 +4427,11 @@
     const breakdown = (Array.isArray(d.breakdown) ? d.breakdown : [])
       .map(fieldsOf)
       .map((/** @type {any} */ b) => ({
-        key: stringOrNone(b.key) ?? "",
+        key: stringOrNone(b.key) || "other",
         label: stringOrNone(b.label) ?? "",
         tokens: finiteOrNone(b.tokens) ?? 0,
       }))
-      .filter((/** @type {any} */ b) => b.key !== "" && b.tokens > 0);
+      .filter((/** @type {any} */ b) => b.tokens > 0);
     // The window of the model that answered: the gauge's ceiling.
     const window = finiteOrNone(d.context_tokens);
     return {
@@ -5090,55 +5380,53 @@
   };
   /* host is supplied by ui/web/src/00-web-prelude.js */
 
-  /** @typedef {{ id: string; label: string; icon: string; mode: string }} ModeOpt */
+  /** @typedef {{ id: string; icon: string; mode: string }} ModeOpt */
   /* `icon` is a NAME in media/icons.js, never a character. A Unicode glyph
      is drawn by whichever font on the machine carries it, so eight modes
      picked from eight blocks arrived at eight different weights — and ⌁
      and ◫ fall out of the UI font on Windows entirely. */
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
-  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes */
+  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes.
+   * A mode is named by "mode.name.<id>" and told by "mode.about.<id>". */
   const MODES = [
-    { id: "build", label: "Build", icon: "mode-build", mode: "build" },
-    { id: "plan", label: "Plan", icon: "mode-plan", mode: "plan" },
-    { id: "explore", label: "Explore", icon: "mode-explore", mode: "explore" },
-    { id: "ask", label: "Ask", icon: "mode-ask", mode: "ask" },
-    { id: "debug", label: "Debug", icon: "mode-debug", mode: "debug" },
-    { id: "architecture", label: "Architecture", icon: "mode-architecture", mode: "architecture" },
-    { id: "agent", label: "Agent", icon: "mode-agent", mode: "agent" },
-    { id: "orchestra", label: "Orchestra", icon: "mode-orchestra", mode: "orchestra" },
+    { id: "build", icon: "mode-build", mode: "build" },
+    { id: "plan", icon: "mode-plan", mode: "plan" },
+    { id: "explore", icon: "mode-explore", mode: "explore" },
+    { id: "ask", icon: "mode-ask", mode: "ask" },
+    { id: "debug", icon: "mode-debug", mode: "debug" },
+    { id: "architecture", icon: "mode-architecture", mode: "architecture" },
+    { id: "agent", icon: "mode-agent", mode: "agent" },
+    { id: "orchestra", icon: "mode-orchestra", mode: "orchestra" },
   ];
 
-  /** @type {{ label: string; ids: string[] }[]} */
+  /** @type {{ labelKey: string; ids: string[] }[]} */
   const MODE_GROUPS = [
-    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "build", "plan"] },
-    { labelKey: "mode.group.more", ids: ["explore", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "plan", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.more", ids: ["build", "explore"] },
   ];
 
-  /** @typedef {{ id: string; label: string; hint: string; icon: string }} AccessOpt */
+  /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
   /** @type {AccessOpt[]} */
   const ACCESS_MODES = [
     {
       id: "ask",
-      label: "Ask",
+      labelKey: "access.ask.label",
       hintKey: "access.ask.hint",
       icon: "access-ask",
     },
     {
       id: "auto",
-      label: "Auto",
+      labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
-      icon: "access-auto",
+      icon: "access-full",
     },
   ];
 
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
-  // Plain adjectives, so they translate. The mode names beside them (Agent,
-  // Orchestra, Plan) and the access levels (Ask, Auto) do not: those are this
-  // product's own vocabulary, the same words the CLI flags and the docs use.
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -5277,8 +5565,9 @@
   /** @type {any[]} */
   let paletteItems = [];
   let mentionTimer = 0;
-  /** @type {{ prompt: number; completion: number; limit: number; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
-  let ctxState = { prompt: 0, completion: 0, limit: 128000, maxResponse: 4096, estimated: false, breakdown: [] };
+  /** @type {{ prompt: number; completion: number; limit: number; limitKnown: boolean; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
+  // limitKnown: the core named the model's window; otherwise limit is a guess.
+  let ctxState = { prompt: 0, completion: 0, limit: 128000, limitKnown: true, maxResponse: 4096, estimated: false, breakdown: [] };
   let ctxPopoverOpen = false;
 
   /** @type {{ ops: any[]; diff: { path?: string; before?: string; after?: string; reviewStatus?: string }[] }} */
@@ -5325,6 +5614,8 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
+  /** The running turn was sent with full access, and keeps it to its end. */
+  let turnFullAccess = false;
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.
@@ -5576,6 +5867,7 @@
       modelLabelEl.title = currentModel || i18n("model.pick_hint");
     }
     if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    composerMenus?.redraw();
   }
 
   function currentMode() {
@@ -5597,6 +5889,21 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
   }
 
+  /** Access was lowered, and the running turn still has what it was sent with. */
+  function accessHeldByTurn() {
+    return busy && turnFullAccess && accessId !== "auto";
+  }
+
+  /** What the access menu allows now, as a message carries it. */
+  function accessFlags() {
+    return {
+      allowExec: accessId === "auto",
+      allowBrowser: browserOn,
+      allowBrowserDrive: browserDriveOn,
+      allowBrowserEval: browserEvalOn,
+    };
+  }
+
   function initAccessMenu() {
     if (!accessMenu) {
       return;
@@ -5606,6 +5913,13 @@
     head.className = "menu-section";
     head.textContent = i18n("access.section");
     accessMenu.appendChild(head);
+    const held = document.createElement("div");
+    held.id = "access-held";
+    held.className = "menu-hint access-held hidden";
+    held.innerHTML =
+      `<span>${escapeHtml(i18n("access.held"))}</span>` +
+      `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>`;
+    accessMenu.appendChild(held);
     ACCESS_MODES.forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -5614,7 +5928,7 @@
       btn.title = i18n(m.hintKey);
       btn.innerHTML =
         `<span class="mi access-icon access-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>` +
-        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(m.label)}</span>` +
+        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(i18n(m.labelKey))}</span>` +
         `<span class="access-item-hint">${escapeAttr(i18n(m.hintKey))}</span></span>`;
       accessMenu.appendChild(btn);
     });
@@ -5655,17 +5969,20 @@
 
   function syncAccessUi() {
     const m = currentAccess();
+    const held = accessHeldByTurn();
+    // The control says what is in force, not what the next turn will have.
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
     if (accessLabel) {
-      accessLabel.textContent = m.label;
+      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
     }
+    accessMenu?.querySelector(".access-held")?.classList.toggle("hidden", !held);
     const icon = document.getElementById("access-icon");
     if (icon) {
-      icon.innerHTML = orchIconMarkup(m.icon, { size: "sm" });
-      icon.className = `ico access-icon access-${m.id}`;
+      icon.innerHTML = orchIconMarkup(drawn.icon, { size: "sm" });
+      icon.className = `ico access-icon access-${drawn.id}`;
     }
     if (accessBtn) {
-      accessBtn.dataset.access = accessId;
-      accessBtn.title = i18n(m.hintKey);
+      accessBtn.dataset.access = drawn.id;
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
@@ -5682,11 +5999,11 @@
       toggle.setAttribute("aria-checked", on ? "true" : "false");
     }
     if (accessBtn) {
-      accessBtn.title = browserOn
-        ? i18n("access.browser.on", { hint: i18n(m.hintKey) })
-        : i18n(m.hintKey);
+      const hint = i18n(held ? "access.held" : m.hintKey);
+      accessBtn.title = browserOn ? i18n("access.browser.on", { hint }) : hint;
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    composerMenus?.redraw();
   }
 
   function statsHtml(stats) {
@@ -7110,7 +7427,7 @@
 
   /** @param {string} id */
   function modeName(id) {
-    return (MODES.find((m) => m.id === id) || { label: id }).label;
+    return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
   }
 
   /** @returns {HTMLElement | null} */
@@ -7354,7 +7671,7 @@
   function isDiffReviewKey(e) {
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
-    if (view && view !== "chat") return false;
+    if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
     const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
     return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }
@@ -7608,13 +7925,15 @@
   });
 
   // 1…9 picks the numbered option of the question on screen, unless the key is
-  // meant for a text field (the composer, the answer input).
+  // meant for a text field (the composer, the answer input) or for what stands
+  // beside the chat or over it.
   document.addEventListener("keydown", (ev) => {
     if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
     const t = /** @type {HTMLElement | null} */ (ev.target);
     if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
     if (!/^[1-9]$/.test(ev.key)) return;
+    if (viewHost && !viewHost.chatKey(ev.target)) return;
     const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
     if (btn) {
       ev.preventDefault();
@@ -7818,6 +8137,9 @@
       busyStatusText = i18n("turn.working");
     }
     updateBusyUi();
+    // The menus are drawn again here and not in updateBusyUi, which runs for
+    // every piece of the answer.
+    syncAccessUi();
     if (todos.length) {
       renderTodos();
     }
@@ -7863,6 +8185,7 @@
     accessBtn?.classList.remove("open");
     sessionHistoryBtn?.classList.remove("open");
     modelPill?.classList.remove("open");
+    composerMenus?.close();
     hidePalette();
   }
 
@@ -9067,14 +9390,14 @@
       { passive: false }
     );
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && saView.selected) saSelect("");
+      // With a tab of its own the tree may be out of sight, its selection kept.
+      if (e.key === "Escape" && saView.selected && (!viewHost || viewHost.shown("subagents"))) saSelect("");
     });
     // A running agent's clock ticks while the tab is open; nothing runs
     // while it is not, or once every agent has finished.
     if (!saView.ticker) {
       saView.ticker = setInterval(() => {
-        const app = document.getElementById("app");
-        if (app && app.dataset && app.dataset.view === "subagents" && subagents.some(saBusy)) renderSubagents();
+        if (viewUp("subagents") && subagents.some(saBusy)) renderSubagents();
       }, 1000);
       if (saView.ticker && typeof saView.ticker.unref === "function") saView.ticker.unref();
     }
@@ -9843,8 +10166,8 @@
     viewSubagentsBtn.classList.toggle("hidden", n === 0);
     viewSubagentsBtn.classList.toggle("has-running", running);
     if (subagentsCountEl) subagentsCountEl.textContent = n ? String(n) : "";
-    const app = document.getElementById("app");
-    if (!n && app && app.dataset && app.dataset.view === "subagents") setView("chat");
+    if (viewHost) viewHost.agents(n, running);
+    else if (!n && viewUp("subagents")) setView("chat");
   }
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
@@ -9999,43 +10322,57 @@
     system: "#8b8b8b", // grey
     tools: "#a78bfa", // purple
     project_doc: "#34d399", // green
+    memory: "#2dd4bf", // teal
     rules: "#34d399", // an older core's project_doc and memory
     skills: "#fbbf24", // orange
+    agents: "#f97316", // deep orange
+    files: "#818cf8", // indigo
+    commands: "#c4b5a0", // sand
+    web: "#22d3ee", // cyan
+    summary: "#fda4af", // light pink
     messages: "#f472b6", // pink
     conversation: "#f472b6", // an older core's whole history
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
+  /** The parts the catalogue names; any other keeps the core's own label. */
+  const CTX_PARTS = ["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web",
+    "summary", "messages", "conversation"];
+
   /**
-   * Rows for the context popover. Uses the agent's per-category breakdown when
-   * available; the messages row (an older core's conversation) absorbs the
-   * difference between the real prompt total and the other categories so the
-   * numbers always add up.
+   * What the prompt is made of, adding up to its size exactly. The core counts
+   * the parts by their bytes and the provider counts tokens, so once there is a
+   * measurement the parts are shares of it.
+   * @returns {{ key: string, label: string, tokens: number }[]}
    */
-  function contextRowsData() {
+  function contextParts() {
     const used = ctxState.prompt;
-    const bd = Array.isArray(ctxState.breakdown) ? ctxState.breakdown : [];
-    const rows = [];
-    if (bd.length > 0) {
-      let fixedSum = 0;
-      let talk = null;
-      bd.forEach((c) => {
-        if (c.key === "messages" || c.key === "conversation") {
-          talk = c;
-        } else {
-          fixedSum += c.tokens;
-          rows.push({ key: c.key, label: c.label || c.key, tokens: c.tokens });
-        }
-      });
-      let tokens = talk ? talk.tokens : 0;
-      if (used > 0) {
-        tokens = Math.max(tokens, used - fixedSum);
-      }
-      rows.push({ key: "messages", label: i18n("ctx.row.conversation"), tokens: Math.max(0, tokens) });
-    } else if (used > 0) {
-      rows.push({ key: "conversation", label: i18n("ctx.row.prompt"), tokens: used });
+    const parts = (Array.isArray(ctxState.breakdown) ? ctxState.breakdown : []).filter((c) => c.tokens > 0);
+    if (used <= 0) return [];
+    if (!parts.length) return [{ key: "whole", label: i18n("ctx.row.prompt"), tokens: used }];
+    const sum = parts.reduce((n, c) => n + c.tokens, 0);
+    let seen = 0;
+    let given = 0;
+    // One row for one name: a part nobody knows and "other" are the same to a reader.
+    /** @type {Map<string, { key: string, label: string, tokens: number }>} */
+    const rows = new Map();
+    for (const c of parts) {
+      seen += c.tokens;
+      const upTo = Math.round((seen / sum) * used);
+      const tokens = upTo - given;
+      given = upTo;
+      const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
+      const row = rows.get(c.key + label);
+      if (row) row.tokens += tokens;
+      else rows.set(c.key + label, { key: c.key, label, tokens });
     }
+    return [...rows.values()];
+  }
+
+  /** Rows for the context popover: the prompt's parts and the last answer. */
+  function contextRowsData() {
+    const rows = contextParts();
     if (ctxState.completion > 0) {
       rows.push({ key: "completion", label: i18n("ctx.row.completion"), tokens: ctxState.completion });
     }
@@ -10050,12 +10387,14 @@
       contextRingFill.style.setProperty("--ctx-pct", String(pct));
     }
     if (ctxPct) {
-      ctxPct.textContent = used > 0 ? `${pct}% full` : "—";
+      ctxPct.textContent = used > 0 && ctxState.limitKnown ? i18n("ctx.pct_full", { n: pct }) : "—";
     }
     if (ctxSummary) {
       const est = ctxState.estimated ? "~" : "";
       ctxSummary.textContent =
-        used > 0 ? `${est}${formatTok(used)} / ${formatTok(limit)} tokens` : `Up to ${formatTok(limit)} tokens`;
+        used > 0
+          ? i18n("ctx.used_of", { used: est + formatTok(used), limit: formatTok(limit) })
+          : i18n("ctx.up_to", { limit: formatTok(limit) });
     }
     const rows = contextRowsData();
     if (ctxBar) {
@@ -10086,17 +10425,23 @@
         if (item.tokens <= 0 && item.key !== "reserved") return;
         const row = document.createElement("div");
         row.className = "ctx-row";
-        row.innerHTML = `<span class="ctx-swatch"></span><span class="ctx-row-label">${item.label}</span><span class="ctx-row-val">${formatTok(item.tokens)}</span>`;
+        const cell = (cls, text) => {
+          const span = document.createElement("span");
+          span.className = cls;
+          span.textContent = text;
+          row.appendChild(span);
+          return span;
+        };
         // The colour goes on through the CSSOM, never a style attribute in the
         // markup: both hosts serve this page under a CSP without
         // 'unsafe-inline', which drops one and left every swatch unpainted.
-        const swatch = row.querySelector(".ctx-swatch");
-        if (swatch) {
-          swatch.style.background = CTX_COLORS[item.key] || "#888888";
-        }
+        cell("ctx-swatch", "").style.background = CTX_COLORS[item.key] || "#888888";
+        cell("ctx-row-label", item.label);
+        cell("ctx-row-val", formatTok(item.tokens));
         ctxRows.appendChild(row);
       });
     }
+    composerMenus?.redraw();
   }
 
   function showContextPopover(show) {
@@ -11080,9 +11425,24 @@
     return BASE_VIEWS.includes(v) ? v : "chat";
   }
 
+  /**
+   * A host with a place of its own for the views beside the chat; the web
+   * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, chatKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * chatKey: whether a key pressed on `target` may be the chat's own, which has
+   * no field of its own for it: the review list's (05a), the question's (05b)
+   */
+  let viewHost = null;
+
+  /** Whether a view is on screen. @param {string} view */
+  function viewUp(view) {
+    return viewHost ? viewHost.shown(view) : appViewEl?.dataset?.view === view;
+  }
+
   /** @param {string} view */
   function setView(view) {
     const v = BASE_VIEWS.includes(view) ? view : "chat";
+    if (viewHost) return viewHost.show(v);
     if (appViewEl) appViewEl.dataset.view = v;
     for (const name of BASE_VIEWS) {
       const b = viewButton(name);
@@ -11595,6 +11955,14 @@
   setView("chat");
   renderSubagents();
   scheduleTrajectoryRender();
+  /**
+   * Set by a host that draws the composer's menus itself (the web client): the
+   * buttons then open its menus, over the same state and the setters below.
+   * redraw is called whenever that state changed.
+   * @type {{ open(which: "model" | "mode" | "access" | "context" | "cost", why?: string): void, redraw(): void, close(): void } | null}
+   */
+  let composerMenus = null;
+
   function initModeMenu() {
     if (!modeMenu) {
       return;
@@ -11617,7 +11985,7 @@
         btn.dataset.id = m.id;
         btn.title = m.mode;
         btn.innerHTML =
-          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(m.label)}`;
+          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(i18n("mode.name." + m.id))}`;
         modeMenu.appendChild(btn);
       });
     });
@@ -11626,7 +11994,7 @@
   function syncModeUi() {
     const m = currentMode();
     if (modeLabel) {
-      modeLabel.textContent = m.label;
+      modeLabel.textContent = i18n("mode.name." + m.id);
     }
     const icon = document.getElementById("mode-icon");
     if (icon) {
@@ -11656,6 +12024,61 @@
       setModelLabel(currentModel);
       if (modelPill) modelPill.title = i18n("model.title");
     }
+    composerMenus?.redraw();
+  }
+
+  /** @param {string} id */
+  function chooseMode(id) {
+    if (!MODES.some((m) => m.id === id)) return;
+    modeId = id;
+    syncModeUi();
+    host.setState({ ...(host.getState() || {}), modeId });
+  }
+
+  /** @param {string} id */
+  function chooseAccess(id) {
+    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    accessId = id;
+    syncAccessUi();
+    // What waits to be sent goes out with no more than this.
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    // Mid-turn, the turn's edits stop waiting. With no turn running they are
+    // what was left for review before Auto was on.
+    if (busy) maybeAutoApplyPending();
+  }
+
+  /** @param {string} id */
+  function chooseEffort(id) {
+    if (!EFFORTS.some((e) => e.id === id)) return;
+    effortId = id;
+    syncEffortUi();
+  }
+
+  /**
+   * Each step of the browser needs the ones before it, and none of them
+   * survives the browser being off.
+   * @param {"browser" | "drive" | "eval"} step
+   */
+  function toggleBrowserStep(step) {
+    if (step === "browser") {
+      browserOn = !browserOn;
+      if (!browserOn) {
+        browserDriveOn = false;
+        browserEvalOn = false;
+      }
+    } else if (step === "drive") {
+      browserDriveOn = !browserDriveOn;
+      if (browserDriveOn) browserOn = true;
+      else browserEvalOn = false;
+    } else {
+      browserEvalOn = !browserEvalOn;
+      if (browserEvalOn) {
+        browserOn = true;
+        browserDriveOn = true;
+      }
+    }
+    syncAccessUi();
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -11821,6 +12244,7 @@
       toggle.setAttribute("aria-checked", fastOn ? "true" : "false");
     }
     effortMenu?.querySelector(".menu-row-fast")?.classList.toggle("fast-on", fastOn);
+    composerMenus?.redraw();
   }
 
   function ensureAssistant() {
@@ -11937,10 +12361,7 @@
       mode: currentMode().mode,
       profile: effectiveProfile(),
       apply: false,
-      allowExec: accessId === "auto",
-      allowBrowser: browserOn,
-      allowBrowserDrive: browserDriveOn,
-      allowBrowserEval: browserEvalOn,
+      ...accessFlags(),
       files: files.map((f) => ({
         name: f.name,
         path: f.path,
@@ -12092,7 +12513,7 @@
     });
   }
 
-  contextBtn?.addEventListener("mouseenter", () => showContextPopover(true));
+  contextBtn?.addEventListener("mouseenter", () => composerMenus || showContextPopover(true));
   contextBtn?.addEventListener("mouseleave", () => {
     window.setTimeout(() => {
       if (!contextPopover?.matches(":hover")) showContextPopover(false);
@@ -12102,6 +12523,7 @@
   contextPopover?.addEventListener("mouseleave", () => showContextPopover(false));
   contextBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("context");
     showContextPopover(!ctxPopoverOpen);
   });
 
@@ -12187,16 +12609,18 @@
     costPopover?.classList.toggle("hidden", !show);
     costBtn?.classList.toggle("open", show);
   }
-  costBtn?.addEventListener("mouseenter", () => showCostPopover(true));
+  costBtn?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
   costBtn?.addEventListener("mouseleave", () => {
+    if (composerMenus) return;
     window.setTimeout(() => {
       if (!costPopover?.matches(":hover")) showCostPopover(false);
     }, 120);
   });
-  costPopover?.addEventListener("mouseenter", () => showCostPopover(true));
-  costPopover?.addEventListener("mouseleave", () => showCostPopover(false));
+  costPopover?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
+  costPopover?.addEventListener("mouseleave", () => composerMenus || showCostPopover(false));
   costBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("cost");
     showCostPopover(!costPopoverOpen);
   });
 
@@ -12235,6 +12659,7 @@
 
   modeBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("mode");
     const open = !modeMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -12245,6 +12670,7 @@
 
   accessBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("access");
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -12256,30 +12682,13 @@
 
   accessMenu?.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-toggle")) {
-      browserOn = !browserOn;
-      // Nothing below survives the browser being off.
-      if (!browserOn) {
-        browserDriveOn = false;
-        browserEvalOn = false;
-      }
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-drive-toggle")) {
-      browserDriveOn = !browserDriveOn;
-      if (browserDriveOn) browserOn = true;
-      else browserEvalOn = false;
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-eval-toggle")) {
-      browserEvalOn = !browserEvalOn;
-      if (browserEvalOn) {
-        browserOn = true;
-        browserDriveOn = true;
-      }
-      syncAccessUi();
+    const target = /** @type {HTMLElement} */ (e.target);
+    if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
+    if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
+    if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
+    if (target.closest(".access-held-stop")) {
+      closeMenus();
+      host.postMessage({ type: "cancelTurn" });
       return;
     }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
@@ -12288,12 +12697,9 @@
     }
     const id = item.getAttribute("data-access");
     if (id) {
-      accessId = id;
-      syncAccessUi();
-      closeMenus();
-      // Mid-turn, the turn's edits stop waiting. With no turn running they are
-      // what was left for review before Auto was on.
-      if (busy) maybeAutoApplyPending();
+      chooseAccess(id);
+      // It stays open to say what the running turn still has.
+      if (!accessHeldByTurn()) closeMenus();
     }
   });
 
@@ -12318,9 +12724,7 @@
     if (!id) {
       return;
     }
-    modeId = id;
-    syncModeUi();
-    host.setState({ ...(host.getState() || {}), modeId });
+    chooseMode(id);
     closeMenus();
   });
 
@@ -12329,8 +12733,7 @@
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
       if (id) {
-        effortId = id;
-        syncEffortUi();
+        chooseEffort(id);
         closeMenus();
       }
       return;
@@ -12468,6 +12871,7 @@
 
   /** Open the model menu on the providers' models, titled with why. @param {string} [why] */
   function openModelPicker(why) {
+    if (composerMenus) return composerMenus.open("model", why);
     closeMenus();
     if (modelMenuTitle) {
       modelMenuTitle.hidden = !why;
@@ -12485,6 +12889,7 @@
 
   modelPill?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("model");
     const open = !modelMenu?.classList.contains("open");
     closeMenus();
     if (open && modeId === "orchestra") {
@@ -12629,6 +13034,7 @@
         // Webview was rebuilt (e.g. returning from Settings) while the agent
         // turn is still running — re-arm the busy UI before the replayed
         // projection arrives.
+        turnFullAccess = msg.fullAccess === true;
         setBusy(true);
         break;
       case "header":
@@ -12742,7 +13148,9 @@
         orchestraRolesInfo = {
           roles: Array.isArray(msg.roles) ? msg.roles : [],
           defaultTier: msg.defaultTier || "",
+          error: msg.error || "",
         };
+        composerMenus?.redraw();
         if (modeId === "orchestra") {
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
@@ -12931,6 +13339,7 @@
         renderSendQueue();
         break;
       case "turnStart":
+        turnFullAccess = msg.fullAccess === true;
         beginTurn();
         noteLeadTurn("start");
         break;
@@ -13078,6 +13487,7 @@
           // can name another one (a Lead on Claude over a local llm: model).
           if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
             ctxState.limit = u.context_tokens;
+            ctxState.limitKnown = true;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;
@@ -13120,6 +13530,7 @@
         const info = msg.info || {};
         if (typeof info.contextLimit === "number" && info.contextLimit > 0) {
           ctxState.limit = info.contextLimit;
+          ctxState.limitKnown = info.limitKnown !== false;
         }
         if (typeof info.maxResponseTokens === "number" && info.maxResponseTokens > 0) {
           ctxState.maxResponse = info.maxResponseTokens;
@@ -13200,6 +13611,7 @@
       case "turnComplete":
         noteLeadTurn("end");
         closeAnswer();
+        turnFullAccess = false;
         if (!msg.queuedNext) {
           setBusy(false);
         }
@@ -13314,7 +13726,6 @@
 
   function openAgentReplay() {
     if (document.querySelector(".studio-player")) return;
-    if (document.getElementById("app").dataset.view === "browser") setView("chat");
     const modal = document.createElement("dialog");
     modal.className = "studio-player";
     modal.setAttribute("aria-label", i18n("studio.demo"));
@@ -13330,9 +13741,11 @@
     modal.onclose = () => {
       window.removeEventListener("message", done);
       modal.remove();
+      browserModalChanged();
     };
     modal.onclick = e => { if (e.target === modal) modal.close(); };
     modal.showModal();
+    browserModalChanged();
   }
 
   function runAgentReplay() {
@@ -13511,6 +13924,8 @@
         asks: [],
         // The core's last answer about the model and its window; see pushLLMInfo.
         llm: null,
+        // The providers and their models; see modelsOf.
+        models: null,
         // Edits waiting for review, by session; see keepPending.
         pending: new Map(),
         // Counts changes to pending, so a session.get that was asked before
@@ -13582,6 +13997,7 @@
       model: String(llm.model || ""),
       provider: String(llm.provider || ""),
       contextLimit: contextLimitOf({ numCtx: Number(llm.num_ctx) || 0, contextTokens: Number(llm.context_tokens) || 0 }),
+      limitKnown: Number(llm.num_ctx) > 0 || Number(llm.context_tokens) > 0,
       maxResponseTokens: maxTokens > 0 ? maxTokens : 4096,
     };
     if (projectId === currentProjectId) {
@@ -13668,6 +14084,7 @@
       type: "contextInfo",
       info: {
         contextLimit: st.llm.contextLimit,
+        limitKnown: st.llm.limitKnown,
         maxResponseTokens: st.llm.maxResponseTokens,
         model: st.llm.model,
       },
@@ -13906,7 +14323,7 @@
     }
     const running = turnRunsIn(projectId, sessionId);
     if (running) {
-      toRenderer({ type: "turnInFlight", inFlight: true });
+      toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess === true });
     }
     if (failure) {
       if (o.onError) {
@@ -13978,6 +14395,8 @@
    * @param {string} projectId
    */
   async function activateProject(projectId) {
+    // An open menu is about the project that is leaving.
+    composerMenus?.close();
     currentProjectId = projectId;
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -14298,7 +14717,8 @@
       toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
-    toRenderer({ type: "turnInFlight", inFlight: true });
+    st.turnFullAccess = msg.allowExec === true;
+    toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess });
     st.status = "working";
     renderProjects();
 
@@ -14387,6 +14807,7 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
       // A turn stopped while it waited on the person ends with no step "done"
@@ -14919,7 +15340,9 @@
         // has open. No overlay and no waiting on the person: the permission
         // was given when the turn was sent, and the panel answers or refuses.
         const conn = connFor(projectId);
-        void browserPanelOp(String(params.op || ""), params.params || {})
+        // The project stands for its turn: it has one at a time (sendTurn ends it).
+        const turn = projectState(projectId).inFlightTurnId !== null ? projectId : undefined;
+        void browserPanelOp(String(params.op || ""), params.params || {}, turn)
           .then((result) => conn.reply(msg.id, result || {}))
           .catch((err) => conn.reply(msg.id, { error: String((err && err.message) || err) }));
         return;
@@ -16159,6 +16582,7 @@
     // host must not skip it just because the rail is missing.
     syncStartScreen();
     workspaceFiles.sync();
+    panel.sync();
 
     paintChromeProject();
 
@@ -16361,9 +16785,7 @@
     if (!list || !currentProjectId) {
       return false;
     }
-    if (railCollapsed()) {
-      chooseRail(0, false);
-    }
+    showRail(true);
     renderProjects();
     const active = list.querySelector ? list.querySelector('.rail-session[data-active="true"]') : null;
     if (active && active.scrollIntoView) {
@@ -16449,12 +16871,14 @@
           void addProject();
         } else if (add.dataset.railAction === "new-session") {
           void newSessionIn(add.dataset.projectId || "");
+          if (railAlone()) panel.showChat();
         }
         return;
       }
       const row = ev.target && ev.target.closest ? ev.target.closest(".rail-session") : null;
       if (row) {
         void openSessionRow(row.dataset.projectId || "", row.dataset.sessionId || "");
+        if (railAlone()) panel.showChat();
         return;
       }
       const chip = ev.target && ev.target.closest ? ev.target.closest(".project-chip") : null;
@@ -16465,9 +16889,7 @@
       if (projectId === currentProjectId) {
         // Already on screen. The one useful thing the click can do is bring
         // the chats back if the sidebar was folded to the strip.
-        if (railCollapsed()) {
-          chooseRail(0, false);
-        }
+        showRail(true);
         return;
       }
       void switchProject(projectId);
@@ -16574,179 +16996,104 @@
 
   // ---- the sidebar's width ------------------------------------------------
   //
-  // Dragging its edge sets the width; clicking the edge folds the pane away
-  // and back — the strip of tiles stays either way (css/menu.css draws the folded
-  // state at the strip's width). Both are remembered, because a width you
-  // have to set again on every launch is not a width you have set.
+  // Its edge is dragged and its button folds it: the strip of projects stays
+  // (css/menu.css draws the folded state at the strip's width). Both are
+  // remembered, because a width you have to set again on every launch is not a
+  // width you have set. In a window with room for one thing at a time the whole
+  // of it goes away, and comes over the chat when asked for.
 
-  /** Narrower than this and, past the 74px strip, a chat title has nowhere to go. */
-  const RAIL_MIN = 236;
-  /** Wider than this and the sidebar is competing with the transcript. */
-  const RAIL_MAX = 520;
-  /** Dragged below this, the sidebar folds rather than becoming unusable. */
-  const RAIL_FOLD_AT = 150;
+  const RAIL_MIN = 208;
+  const RAIL_MAX = 420;
+  /** --rail-w in rail.css: the width nobody has chosen. */
+  const RAIL_OWN = 282;
 
   const railColumn = document.getElementById("project-rail");
   const railResizer = document.getElementById("rail-resizer");
+  const railFold = document.getElementById("rail-fold");
+
+  /** What the chat and the panel leave of the window (44-panel.js). */
+  let railMost = RAIL_MAX;
 
   /** @param {number} px */
   function clampRailWidth(px) {
     return Math.max(RAIL_MIN, Math.min(RAIL_MAX, Math.round(px)));
   }
 
-  /** @returns {{width: number, collapsed: boolean}} */
-  function savedRail() {
+  /** The width the person has set, or the sidebar's own. */
+  function railWidth() {
     const width = parseInt(prefs.get("railWidth", ""), 10);
-    const collapsed = prefs.get("railCollapsed", "0") === "1";
-    return { width: isFinite(width) && width > 0 ? clampRailWidth(width) : 0, collapsed };
+    return isFinite(width) && width > 0 ? clampRailWidth(width) : RAIL_OWN;
   }
 
   /**
    * Draw the sidebar. Saving it is chooseRail's, for the same reason as the
    * theme's.
-   * @param {number} width 0 keeps whatever width is set — pass one only when
-   *   changing it, so folding and unfolding never lose the dragged size.
    * @param {boolean} collapsed
    */
-  function applyRail(width, collapsed) {
-    const root = document.documentElement;
-    if (width && root && root.style && root.style.setProperty) {
-      root.style.setProperty("--rail-w", width + "px");
+  function applyRail(collapsed) {
+    document.documentElement?.style?.setProperty("--rail-w", railWidth() + "px");
+    for (const el of [railColumn, railResizer]) {
+      if (el) el.dataset.collapsed = collapsed ? "true" : "false";
     }
-    if (railColumn) {
-      railColumn.dataset.collapsed = collapsed ? "true" : "false";
-    }
-    if (railResizer) {
-      railResizer.dataset.collapsed = collapsed ? "true" : "false";
-      if (railResizer.setAttribute) {
-        railResizer.setAttribute("aria-label", i18n(collapsed ? "rail.show" : "rail.width"));
-      }
-    }
-  }
-
-  /** @param {number} width @param {boolean} collapsed */
-  function chooseRail(width, collapsed) {
-    applyRail(width, collapsed);
-    if (width) {
-      prefs.set("railWidth", String(width));
-    }
-    prefs.set("railCollapsed", collapsed ? "1" : "0");
   }
 
   function railCollapsed() {
     return Boolean(railColumn && railColumn.dataset && railColumn.dataset.collapsed === "true");
   }
 
-  /** The width the sidebar has right now, dragged or default. */
-  function railWidthNow() {
-    if (railColumn && railColumn.getBoundingClientRect) {
-      const w = railColumn.getBoundingClientRect().width;
-      if (w > 1) {
-        return clampRailWidth(w);
-      }
+  /** Room for one thing at a time (panelFit). */
+  const railAlone = () => document.documentElement?.dataset?.fit === "single";
+
+  /** Whether the sidebar is there with its chats, and not only its strip. */
+  function railShown() {
+    return railAlone() ? railColumn?.dataset.over === "true" : !railCollapsed();
+  }
+
+  /** @param {boolean} on */
+  function showRail(on) {
+    if (on === railShown()) return;
+    const held = document.activeElement;
+    const unfold = document.querySelector(".sh-menu");
+    if (railAlone()) {
+      if (on) panel.toggle(false);
+      panel.menuMoves(() => (railColumn.dataset.over = String(on)));
+    } else {
+      panel.menuMoves(() => applyRail(!on));
+      prefs.set("railCollapsed", on ? "0" : "1");
     }
-    return savedRail().width || 312;
+    // The button that was pressed is the one that is gone now.
+    if (held && (held === unfold || held === railFold)) (on ? railFold : unfold)?.focus();
   }
 
-  {
-    const start = savedRail();
-    applyRail(start.width, start.collapsed);
+  /** The panel takes the window: a sidebar lying over it goes. */
+  function putMenuAway() {
+    if (railColumn) railColumn.dataset.over = "false";
   }
 
-  if (railResizer && railResizer.addEventListener && railColumn) {
-    let dragging = false;
-    let moved = false;
-    let originLeft = 0;
-    let startX = 0;
+  applyRail(prefs.get("railCollapsed", "0") === "1");
+  railFold?.addEventListener?.("click", () => showRail(false));
 
-    const endDrag = () => {
-      if (!dragging) {
-        return;
-      }
-      dragging = false;
-      railResizer.dataset.dragging = "false";
-      if (document.body && document.body.dataset) {
-        document.body.dataset.railDrag = "false";
-      }
-      // A press that never moved is a click, and a click folds. Doing this on
-      // pointerup rather than on "click" keeps the two gestures from both
-      // firing off one press.
-      if (!moved) {
-        chooseRail(0, !railCollapsed());
-      }
-    };
+  /** @param {number} px 0 for the sidebar's own width */
+  function setRailWidth(px) {
+    prefs.set("railWidth", px ? String(clampRailWidth(px)) : "");
+    applyRail(railCollapsed());
+    panel.layout();
+  }
 
-    railResizer.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== undefined && ev.button !== 0) {
-        return;
-      }
-      dragging = true;
-      moved = false;
-      const box = railColumn.getBoundingClientRect ? railColumn.getBoundingClientRect() : null;
-      originLeft = box ? box.left : 0;
-      startX = ev.clientX;
-      railResizer.dataset.dragging = "true";
-      if (document.body && document.body.dataset) {
-        document.body.dataset.railDrag = "true";
-      }
-      if (railResizer.setPointerCapture && ev.pointerId !== undefined) {
-        // Capture, or the drag dies the moment the pointer crosses into the
-        // transcript — which is where every useful drag goes.
-        try {
-          railResizer.setPointerCapture(ev.pointerId);
-        } catch (e) {
-          // Not fatal: the listeners below still fire while the button is down.
-        }
-      }
-      if (ev.preventDefault) {
-        ev.preventDefault();
-      }
-    });
+  const railEdge = railResizer?.setAttribute
+    ? UI.grip(railResizer, {
+        side: 1,
+        get: () => Math.min(railWidth(), railMost),
+        range: () => ({ min: RAIL_MIN, max: railMost }),
+        set: setRailWidth,
+        reset: () => setRailWidth(0),
+      })
+    : null;
 
-    railResizer.addEventListener("pointermove", (ev) => {
-      if (!dragging) {
-        return;
-      }
-      const want = ev.clientX - originLeft;
-      // Measured against where the press landed, not against the current
-      // width: folded, the pointer starts a whole sidebar away from the width
-      // it would set, and any jitter would then read as a drag and swallow
-      // the click that was meant to unfold it.
-      if (Math.abs(ev.clientX - startX) > 3) {
-        moved = true;
-      }
-      if (!moved) {
-        return;
-      }
-      if (want < RAIL_FOLD_AT) {
-        // Dragged shut. The width is left alone, so letting go and clicking
-        // the edge again brings back the size that was there before.
-        chooseRail(0, true);
-        return;
-      }
-      chooseRail(clampRailWidth(want), false);
-    });
-
-    railResizer.addEventListener("pointerup", endDrag);
-    railResizer.addEventListener("pointercancel", endDrag);
-
-    // The same two gestures from the keyboard, since the handle is focusable.
-    railResizer.addEventListener("keydown", (ev) => {
-      const key = ev.key;
-      if (key === "Enter" || key === " " || key === "Spacebar") {
-        chooseRail(0, !railCollapsed());
-      } else if (key === "ArrowLeft") {
-        const next = railWidthNow() - 24;
-        chooseRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
-      } else if (key === "ArrowRight") {
-        chooseRail(clampRailWidth(railWidthNow() + 24), false);
-      } else {
-        return;
-      }
-      if (ev.preventDefault) {
-        ev.preventDefault();
-      }
-    });
+  /** @param {number} most */
+  function limitRail(most) {
+    railMost = Math.min(RAIL_MAX, most);
+    railEdge?.refresh();
   }
 
   const railSettingsBtn = document.getElementById("rail-settings-btn");
@@ -16755,14 +17102,14 @@
 
   /** Tab must not walk out of the window into what it covers. */
   function behindSettings(inert) {
-    for (const id of ["project-rail", "rail-resizer", "app", "start-screen"]) {
+    for (const id of ["project-rail", "rail-resizer", "work", "start-screen"]) {
       const behind = document.getElementById(id);
       if (behind) behind.inert = inert;
     }
   }
 
-  /** @param {boolean} open @param {string=} section */
-  function showRailSettings(open, section) {
+  /** @param {boolean} open @param {string=} section @param {string=} provider a key, to open at */
+  function showRailSettings(open, section, provider) {
     if (railSettingsModal) railSettingsModal.hidden = !open;
     if (railSettingsBtn && railSettingsBtn.setAttribute) {
       railSettingsBtn.setAttribute("aria-expanded", open ? "true" : "false");
@@ -16771,7 +17118,7 @@
       // 50-settings.js owns what is inside: it loads the panel on first open
       // and answers it from there. The section is what the composer's own
       // "settings" affordances ask to land on.
-      openSettingsPanel(section || "general");
+      openSettingsPanel(section || "general", provider);
       // After the panel has noted what had the focus: inert takes it away.
       behindSettings(true);
       return;
@@ -17390,6 +17737,1204 @@
     setActiveConn(ensureConn(currentProjectId));
     renderProjects();
   })();
+  // ---- how the panel and the menu move ------------------------------------------
+  //
+  // The columns take their new widths at once and what is on screen glides from
+  // where it was. The chat is laid out again a single time: a column that changed
+  // its width in every frame would wrap a long talk anew in each.
+
+  /** Long enough to be followed, short enough not to be waited for. */
+  const PANEL_SLIDE = 180;
+
+  /** @param {{box: any, app: any}} o the panel and the chat */
+  function createPanelMotion({ box, app }) {
+    /** @type {any[]} */
+    let slides = [];
+    /** The panel itself is on its way, in or out. */
+    let sliding = false;
+    /** Tells who waits: true at the movement's own end, false when it is cut short. @type {(whole: boolean) => void} */
+    let tell = () => {};
+    /** Kept after it is told, so one who asks late does not wait for ever. */
+    let ended = Promise.resolve(true);
+
+    const calm = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+    /**
+     * @param {() => void} change what gives the columns their new widths
+     * @param {{still: boolean, talk: boolean, panel?: {on: boolean, seen: boolean}}} o
+     *   talk: the chat's text moves inside its column; panel: where the panel
+     *   goes and whether it was on screen, when it is the panel that moves
+     * @returns {boolean} whether anything is moving now
+     */
+    function glide(change, { still, talk, panel }) {
+      if (still || calm() || !box.animate) {
+        stop();
+        change();
+        return false;
+      }
+      const z = rootZoom();
+      const parts = talk ? ["messages", "composer-wrap"].map((id) => document.getElementById(id)) : [];
+      const middle = (n) => {
+        const r = n.getBoundingClientRect();
+        return r.left + r.width / 2;
+      };
+      const left = (n) => n.getBoundingClientRect().left;
+      const was = { app: left(app), parts: parts.map(middle), panel: left(box) };
+      const seen = panel && (panel.seen || sliding);
+      const log = parts[0];
+      const atEnd = log && log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+      stop();
+      change();
+      if (atEnd) log.scrollTop = log.scrollHeight;
+      const shift = was.app - left(app);
+      const run = (node, from, to) => {
+        if (!node.animate || Math.abs(from - to) < 1) return;
+        slides.push(node.animate([{ transform: `translateX(${from / z}px)` }, { transform: `translateX(${to / z}px)` }], {
+          duration: PANEL_SLIDE,
+          easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+          fill: "both",
+        }));
+      };
+      if (panel) {
+        const at = box.getBoundingClientRect();
+        run(box, seen ? was.panel - at.left : at.width || z, panel.on ? 0 : at.width || z);
+        sliding = slides.length > 0;
+        box.dataset.sliding = String(sliding);
+      }
+      run(app, shift, 0);
+      parts.forEach((n, i) => run(n, was.parts[i] - middle(n) - shift, 0));
+      if (!slides.length) return false;
+      ended = new Promise((r) => (tell = r));
+      const mine = tell;
+      slides[0].onfinish = () => mine(true);
+      // A window that is not drawn never says that the movement ended.
+      setTimeout(() => mine(true), PANEL_SLIDE + 60);
+      return true;
+    }
+
+    /** Everything is where it belongs, whether it got there by itself or not. */
+    function stop() {
+      const old = slides;
+      slides = [];
+      for (const a of old) a.cancel();
+      sliding = false;
+      box.dataset.sliding = "false";
+      tell(false);
+    }
+
+    return { glide, stop, active: () => slides.length > 0, ended: () => ended };
+  }
+  // ---- what lies over the chat, and the focus -------------------------------------
+  //
+  // The panel, or the menu in a narrow window, may cover the chat. What nobody
+  // sees takes no key: a message could be sent from there unseen. It is inert,
+  // and has its focus back when it is seen again.
+
+  /** What the chat's markup holds and lays over the whole window. */
+  const OVER_ALL = ["diff-viewer", "image-preview"];
+
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
+
+  /**
+   * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
+   *   overlay: the question the chat waits with; button: what brings the panel
+   *   back; menu: whether it is the menu that covers the chat
+   */
+  function createPanelCover({ box, app, overlay, button, menu }) {
+    let covered = false;
+    /** What had the focus in the chat. @type {any} */
+    let left = null;
+    /** The panel had the focus when it was told to go. */
+    let returning = false;
+    /** The person asked for the chat: the keys go there, wherever they were. */
+    let asked = false;
+    /** What had the focus in the chat last, however long ago. @type {any} */
+    let last = null;
+    app?.addEventListener?.("focusin", (e) => (last = e.target));
+
+    const asks = () => Boolean(overlay && !overlay.classList.contains("hidden"));
+
+    /** Remember what has the focus in the chat. */
+    function keep() {
+      if (app.contains(document.activeElement)) left = document.activeElement;
+    }
+
+    /** The panel is to be there, or to go. @param {boolean} on */
+    function wanted(on) {
+      returning = !on && (returning || box.contains(document.activeElement));
+      if (on) asked = false;
+    }
+
+    /** The chat is asked for. When it is seen again it has the focus. */
+    function back() {
+      asked = covered;
+    }
+
+    /**
+     * The columns have their places.
+     * @param {boolean} now the chat is covered @param {boolean} open the panel is there
+     * @returns {boolean} whether that is news
+     */
+    function set(now, open) {
+      const was = covered;
+      covered = now;
+      if (covered) keep();
+      for (const n of app.children) if (!OVER_ALL.includes(n.id)) n.inert = covered;
+      if (covered) {
+        if (!was && left && menu()) railFold?.focus({ preventScroll: true });
+        return !was;
+      }
+      const at = document.activeElement;
+      const lost = !at || at === document.body || Boolean(railAlone() && railColumn?.contains(at));
+      if ((was && (lost || asked)) || (returning && !open)) giveBack(was);
+      left = null;
+      asked = false;
+      if (!open) returning = false;
+      return was;
+    }
+
+    /**
+     * To the question that waits, to what had the focus before, or to the button.
+     * Who asked for the chat is put into it in any case.
+     * @param {boolean} was covered
+     */
+    function giveBack(was) {
+      const ask = was && asks()
+        ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
+        : null;
+      for (const n of [ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
+        if (!n?.isConnected) continue;
+        n.focus({ preventScroll: true });
+        // What is hidden does not take it.
+        if (document.activeElement === n) return;
+      }
+    }
+
+    return { asks, keep, wanted, back, set, on: () => covered };
+  }
+  // ---- the views in the panel: where they stand and what they are told ----------
+  //
+  // The one place that runs a view's hooks (the contract is in 44-panel.js). A
+  // hook may throw or reject; the panel goes on without it.
+
+  /**
+   * @param {{specs: Map<string, any>, body: any, retry: (goal: any) => void}} o
+   *   body: where the views stand, or null where nothing is drawn; retry: open
+   *   again what did not open
+   */
+  function createPanelViews({ specs, body, retry }) {
+    /** @type {Map<string, {node: any, mounted: boolean, tries: number, notice: any}>} */
+    const hosts = new Map();
+    /** The view that had onShow and not yet onHide. */
+    let up = "";
+    let moving = false;
+
+    /**
+     * Run a hook of a view. What goes wrong in it stays its own trouble: the
+     * panel goes on, and `broke` hears of it.
+     * @param {string} id @param {string} hook @param {any[]} [args] @param {() => void} [broke]
+     */
+    function tell(id, hook, args = [], broke) {
+      const trouble = (err) => {
+        console.error(`panel: ${id}.${hook}`, err);
+        broke?.();
+      };
+      try {
+        const said = specs.get(id)?.[hook]?.(...args);
+        return typeof said?.then === "function" ? said.then((v) => v, trouble) : said;
+      } catch (err) {
+        trouble(err);
+        return undefined;
+      }
+    }
+
+    /** The view in front goes. @returns {Promise<any> | null} what it asks to be waited for */
+    function leave() {
+      const id = up;
+      up = "";
+      const host = hosts.get(id);
+      if (host) UI.closeIn(host.node);
+      if (moving) tell(id, "onMove", [false]);
+      const held = tell(id, "onHide");
+      return typeof held?.then === "function" ? held : null;
+    }
+
+    /** @param {string} id */
+    function hostOf(id) {
+      let host = hosts.get(id);
+      if (!host) {
+        const node = UI.el("div", "pn-view");
+        node.id = "pn-view-" + id;
+        node.setAttribute("role", "tabpanel");
+        node.setAttribute("aria-labelledby", "pn-tab-" + id);
+        host = { node, mounted: false, tries: 0, notice: null };
+        hosts.set(id, host);
+        body?.append(node);
+      }
+      return host;
+    }
+
+    /** Show a view, for the first time or again. @param {{id: string, args: any, restored: boolean, agent: boolean}} goal */
+    function enter(goal) {
+      const { id } = goal;
+      const host = hostOf(id);
+      const attempt = ++host.tries;
+      host.notice?.remove();
+      host.notice = null;
+      delete host.node.dataset.broken;
+      for (const [other, h] of hosts) h.node.hidden = other !== id;
+      // A refusal that comes late may be of an attempt already made good.
+      const broke = () => attempt === host.tries && showBroken(host, goal);
+      if (!host.mounted) {
+        host.mounted = true;
+        host.node.replaceChildren();
+        tell(id, "mount", [host.node], () => {
+          host.mounted = false;
+          broke();
+        });
+        if (!host.mounted) {
+          up = "";
+          return;
+        }
+      }
+      if (up !== id) {
+        up = id;
+        if (moving) tell(id, "onMove", [true]);
+      }
+      tell(id, "onShow", [goal.args, { restored: goal.restored, agent: goal.agent }], broke);
+    }
+
+    /** The view did not open: say so in its place. */
+    function showBroken(host, goal) {
+      host.notice = UI.el("div", "pn-broken");
+      host.notice.setAttribute("role", "alert");
+      const again = UI.el("button", "pill small");
+      again.type = "button";
+      again.addEventListener("click", () => retry(goal));
+      host.notice.append(UI.el("p"), again);
+      nameBroken(host.notice);
+      host.node.dataset.broken = "true";
+      host.node.append(host.notice);
+    }
+
+    function nameBroken(notice) {
+      notice.firstElementChild.textContent = i18n("panel.failed");
+      notice.lastElementChild.textContent = i18n("panel.retry");
+    }
+
+    /** The panel begins to move, or stands. @param {boolean} on */
+    function move(on) {
+      if (moving === on) return;
+      moving = on;
+      if (up) tell(up, "onMove", [on]);
+    }
+
+    /** The language changed. */
+    function translate() {
+      for (const h of hosts.values()) if (h.notice) nameBroken(h.notice);
+    }
+
+    return { tell, leave, enter, move, translate, up: () => up, moving: () => moving };
+  }
+  // ---- the keys of the window's frame ---------------------------------------------
+
+  /**
+   * What is open for a moment. An entry has to say that the thing is open and not
+   * only that it is there: one that always fits would take every Escape. The card
+   * of an agent is not here: it stands in a view, which has holdsEscape().
+   */
+  const PASSING_OPEN = [
+    ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
+    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)",
+  ].join(", ");
+  const PASSING = PASSING_OPEN + ", [popover]:popover-open";
+
+  /**
+   * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,
+   *   holdsEscape: () => boolean, stepBack: () => boolean}} o
+   *   holdsEscape: the view in front has a use for the key; stepBack: one step
+   *   back towards the chat, and whether there was one
+   * @returns {(e: any) => (() => void) | null} what a key does to the frame
+   */
+  function createPanelKeys(o) {
+    // What was left open in a part that is covered since is seen by nobody.
+    const shows = (what) => [...document.querySelectorAll(what)].some((n) => !n.closest("[inert]"));
+
+    /**
+     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
+     * terminal too: folding a side is wanted most while a program runs there.
+     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
+     * (tmux's prefix, a second Enter).
+     * @param {any} e
+     */
+    function hotkey(e) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
+      if (e.code === "KeyB") return () => showRail(!railShown());
+      if (e.code === "KeyJ") return o.toggle;
+      if (e.code === "Backquote" && e.ctrlKey) return o.terminal;
+      return null;
+    }
+
+    /**
+     * Whether an Escape is for something further in than the frame: what is
+     * open, what is selected, a text half written, the program in the terminal.
+     * @param {any} from
+     */
+    const inner = (from) =>
+      shows(UI.MODAL) || shows(PASSING) || o.holdsEscape() || Boolean(from?.closest?.(".desk-console") || from?.value);
+
+    // Asked before anyone acts on the key: by the time it comes up to the
+    // document the search is empty and the selection dropped, and one press
+    // would do two things.
+    let taken = false;
+    document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && inner(e.target)), true);
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.isComposing || !o.ready()) return;
+      const run = hotkey(e);
+      if (run) {
+        if (shows(UI.MODAL)) return;
+        e.preventDefault();
+        if (!e.repeat) run();
+      } else if (e.key === "Escape" && !taken && o.stepBack()) {
+        e.preventDefault();
+      }
+    });
+    return hotkey;
+  }
+  // ---- the frame of the window: the menu, the chat, the panel with its tabs ----
+  //
+  // The chat stands in the middle and is always the same page. What is looked
+  // at beside it is a view in the panel on the right, one tab per view, and
+  // panel.* is the only way to show one.
+  //
+  // panel.register({ id, icon, titleKey, mount, onShow, onHide, badge, … })
+  //   A view announces itself once, while the page loads. The ids are changes,
+  //   files, map, terminal, browser, log, agents. Those marked `fixed` are
+  //   always there, the others open from the plus.
+  //
+  // What the panel calls, and when:
+  //   mount(host)   once in the life of the window, the first time the tab is
+  //                 shown. The view puts its nodes into `host` and they stay
+  //                 there: a tab that is not looked at is hidden, never drawn
+  //                 anew, so its scroll, its text and its selection are kept.
+  //                 Switching the project does not mount again. Only a mount that
+  //                 failed is run again, on an emptied host.
+  //   onShow(args, { restored, agent })
+  //                 the tab is in front, `args` being what panel.open was given.
+  //                 Again for every open() of a tab already in front. The panel
+  //                 has its final width by now and may still be sliding.
+  //                 `restored` when nobody asked for it: it was remembered, or
+  //                 its neighbour was closed. Then nothing may be started that
+  //                 costs or runs (a shell, a page) and the focus stays put.
+  //                 `agent` when the agent asked and not the person: the focus
+  //                 stays put then too.
+  //   onHide()      before the tab goes out of sight: another one comes, the
+  //                 panel folds, the project changes. It may stop its clocks. It
+  //                 may not open, close or measure the panel, take its nodes
+  //                 down or move the focus: they are still on the screen. A
+  //                 promise is waited for, briefly, before anything moves; only
+  //                 what lies over this page and not in it needs that.
+  //   onMove(on)    optional, for the same kind of view: the panel begins to
+  //                 move or to be dragged with this tab in front, and has
+  //                 stopped. Always called with false in the end, whether the
+  //                 movement finished, was cut short or never took place.
+  //   onClose()     optional: the person closed the tab. What closing ends, ends
+  //                 here; onHide alone ends nothing.
+  //   holdsEscape() optional: whether the next Escape is the view's own, for a
+  //                 selection it drops. The panel stays open on that press.
+  //   badge()       optional: { text, label, live } or null, asked after
+  //                 refresh(id) and drawn on the tab.
+  //
+  //   onBehind()    optional: the agent opened the tab and it stays behind (below).
+  //                 The person has not seen it; onShow says when they do.
+  //
+  // panel.open(id, args, { agent }) shows a tab; `agent` says that the agent asked,
+  // who may show a thing to the person and not move their focus.
+  //
+  // The agent never takes a text field from under the person's keys. While the
+  // focus is in one that opening the tab would cover or hide (the composer where
+  // the panel lies over the chat; the terminal, or a field of another tab, at any
+  // width) the tab is opened behind: what is in front stays, the focus stays, and
+  // the tab is marked as opened by the agent, as is the button of a folded panel.
+  // The mark goes when the tab is shown. With no such field in the way, the tab
+  // comes forward. What the person opens always does.
+  //
+  // A hook that throws or rejects harms its own view alone. When mount or onShow
+  // does, the tab says that it could not open and offers to try again; the rest
+  // goes to the console.
+  //
+  // What the panel or the menu covers is inert: nothing is typed or sent there
+  // unseen. An answer the chat waits for is announced in the panel's header.
+  //
+  // Beside this file: 44-panel-views.js runs the hooks, 44-panel-motion.js moves
+  // the columns, 44-panel-cover.js minds what is covered, 44-panel-keys.js the keys.
+  //
+  // When the project is switched, the view in front gets onHide, a movement
+  // under way ends at once, and the other project's tabs, its tab in front and
+  // its width come back; the view in front gets onShow with restored: true. The
+  // panel does not know what a view holds: a view that shows a project's things
+  // drops them itself, before panel.sync() (see 80-workspace-files.js).
+
+  const PANEL_MIN = 380;
+  const CHAT_MIN = 420;
+  /** The folded menu: the strip of projects (--rail-strip-w). */
+  const MENU_STRIP = 74;
+
+  /**
+   * How the three columns share `page` pixels. The chat's least width comes
+   * first, then the panel's; the menu gives way to both.
+   * @param {{page: number, menu?: number, want?: number, open?: boolean}} o
+   *   menu: the width the menu asks for; want: the panel's, 0 for its own.
+   * @returns {{fit: "wide" | "over" | "single", panel: number, panelMax: number, menuMax: number}}
+   */
+  function panelFit({ page, menu = 0, want = 0, open = false }) {
+    if (page <= 760) return { fit: "single", panel: page, panelMax: page, menuMax: page };
+    if (page <= 1100) {
+      const menuMax = Math.min(RAIL_MAX, page - CHAT_MIN);
+      const panelMax = page - Math.min(menu, menuMax);
+      return { fit: "over", panel: panelMax, panelMax, menuMax };
+    }
+    const own = Math.max(PANEL_MIN + 60, Math.min(680, page * 0.4));
+    const menuMax = Math.min(RAIL_MAX, page - CHAT_MIN - (open ? PANEL_MIN : 0));
+    const panelMax = page - Math.min(menu, menuMax) - CHAT_MIN;
+    return { fit: "wide", panel: Math.round(Math.min(panelMax, Math.max(PANEL_MIN, want || own))), panelMax, menuMax };
+  }
+
+  /** The views in the order they are offered; the fixed ones stand first. */
+  const PANEL_ORDER = ["changes", "files", "map", "terminal", "browser", "log", "agents"];
+
+  const panel = createPanel();
+
+  function createPanel() {
+    const work = document.getElementById("work");
+    const app = document.getElementById("app");
+    const header = document.getElementById("chrome-inner");
+    const root = document.documentElement;
+    const overlay = document.getElementById("overlay");
+    /** Without a page to stand in (a test of the shared code) only the state is kept. */
+    const drawn = Boolean(work?.prepend && header?.prepend);
+
+    /** @type {Map<string, any>} every view, by id, in the order they came */
+    const specs = new Map();
+    /** The tabs there are, in order. @type {string[]} */
+    let tabs = [];
+    /** Tabs that came by themselves, and those of them the person sent away. */
+    const offered = new Set();
+    const declined = new Set();
+    /** Tabs the agent opened behind what the person was typing in, not seen yet. */
+    const behind = new Set();
+    /** What is to be on screen. Replaced whole: a newer one is a newer object. */
+    let want = { on: false, id: "", args: /** @type {any} */ (undefined), restored: true, agent: false, jump: true };
+    /** What the last view asked to be waited for when it went. @type {Promise<any> | null} */
+    let leaving = null;
+    /** Whether the panel has its room on screen. */
+    let open = false;
+    let full = false;
+    let running = false;
+    /** The panel's line is held by the pointer. */
+    let dragged = false;
+    /** Ends the wait for the movement: there is something newer to do. @type {(() => void) | null} */
+    let nudge = null;
+    /** @type {any} */ let scope = null;
+    let project = "";
+    let language = "";
+    let width = 0;
+    /**
+     * What the person did before the project's own tabs had arrived, to be done
+     * to those as well; null once they have.
+     * @type {{opened: Set<string>, closed: Set<string>, picked: boolean, folded: boolean} | null}
+     */
+    let early = null;
+    /** What the wide window has, kept while a narrow one shows less. */
+    let wideOn = false;
+    let page = panelFit({ page: Infinity });
+    /** Where Ctrl+` goes back to. @type {{on: boolean, id: string} | null} */
+    let before = null;
+    /** @type {any} */ let addMenu = null;
+
+    // ---- what is on the page -------------------------------------------------
+
+    const box = UI.el("aside", "pn");
+    box.id = "side-panel";
+    const line = UI.el("div", "pn-grip sh-grip");
+    const head = UI.el("div", "pn-head");
+    const back = tool("arrow-left", "pn-back", () => showChat());
+    back.append(UI.el("span", "pn-back-word"), UI.el("span", "pn-back-ask"));
+    const strip = UI.el("div", "pn-tabs");
+    strip.setAttribute("role", "tablist");
+    const add = tool("plus", "pn-add", openAddMenu);
+    add.setAttribute("aria-haspopup", "menu");
+    const max = tool("expand", "pn-max", () => setFull(!full));
+    const fold = tool("sidebar", "pn-fold", () => toggle(false));
+    const body = UI.el("div", "pn-body");
+    // Said aloud: the question itself is in the part that is covered.
+    const news = UI.el("span", "pn-news");
+    news.setAttribute("role", "status");
+    const showMenu = tool("sidebar", "sh-menu", () => showRail(true));
+    const showPanel = tool("sidebar", "sh-panel", () => toggle(true));
+
+    if (drawn) {
+      head.append(back, strip, add, UI.el("span", "pn-gap"), news, max, fold);
+      box.append(line, head, body);
+      work.append(box);
+      header.prepend(showMenu);
+      header.append(showPanel);
+      strip.addEventListener("keydown", stripKey);
+      // The strip is one row: a wheel over it goes along it.
+      strip.addEventListener("wheel", (e) => {
+        if (!e.deltaY || strip.scrollWidth <= strip.clientWidth) return;
+        strip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }, { passive: false });
+    }
+    const edge = drawn
+      ? UI.grip(line, {
+          side: -1,
+          get: () => page.panel,
+          range: () => ({ min: PANEL_MIN, max: page.panelMax }),
+          set: setWidth,
+          reset: () => setWidth(0),
+          hold(on) {
+            dragged = on;
+            views.move(on);
+          },
+        })
+      : null;
+
+    /** @param {string} icon @param {string} cls @param {() => void} run */
+    function tool(icon, cls, run) {
+      const b = UI.el("button", "pn-tool " + cls);
+      b.type = "button";
+      b.innerHTML = orchIconMarkup(icon, { size: "md" });
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    const motion = createPanelMotion({ box, app });
+    const cover = createPanelCover({ box, app, overlay, button: showPanel, menu: () => page.fit === "single" && railShown() });
+    const views = createPanelViews({
+      specs,
+      body: drawn ? body : null,
+      retry(goal) {
+        openTab(goal.id, goal.args);
+        tabNode(goal.id)?.focus();
+      },
+    });
+
+    /** @param {any} node @param {string} text */
+    function name(node, text) {
+      node.title = text;
+      node.setAttribute("aria-label", text);
+    }
+
+    // ---- the tabs ------------------------------------------------------------
+
+    const place = (id) => (PANEL_ORDER.includes(id) ? PANEL_ORDER.indexOf(id) : PANEL_ORDER.length);
+    const ids = () => [...specs.keys()].sort((a, b) => place(a) - place(b));
+    const fixed = () => ids().filter((id) => specs.get(id).fixed);
+    const title = (id) => i18n(specs.get(id).titleKey);
+    const tabNode = (id) => [...strip.children].find((n) => n.dataset.id === id)?.firstElementChild;
+
+    function draw() {
+      if (!drawn) return;
+      UI.list(strip, tabs, (id) => id, makeTab, paintTab);
+      add.hidden = !closed().length;
+      const asked = cover.asks();
+      back.lastElementChild.hidden = !asked;
+      const words = i18n("chrome.view_chat") + (asked ? " " + i18n("rail.asks") : "");
+      back.setAttribute("aria-label", words);
+      const said = asked && cover.on() ? words : "";
+      if (news.textContent !== said) news.textContent = said;
+      name(showPanel, i18n("panel.show") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
+      showPanel.dataset.news = String(behind.size > 0);
+      const shown = tabNode(want.id)?.parentNode;
+      if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+
+    /** @param {string} id */
+    function makeTab(id) {
+      const node = UI.el("div", "pn-tab");
+      node.dataset.id = id;
+      node.setAttribute("role", "presentation");
+      const pick = UI.el("button", "pn-pick");
+      pick.type = "button";
+      pick.id = "pn-tab-" + id;
+      pick.setAttribute("role", "tab");
+      pick.setAttribute("aria-controls", "pn-view-" + id);
+      pick.innerHTML = orchIconMarkup(specs.get(id).icon, { size: "md" });
+      pick.append(UI.el("span", "pn-name"), UI.el("span", "pn-badge"));
+      pick.addEventListener("click", () => openTab(id));
+      node.append(pick);
+      if (!specs.get(id).fixed) {
+        const x = tool("close", "pn-x", () => closeTab(id));
+        // Delete on the tab does the same; a second stop per tab is one too many.
+        x.tabIndex = -1;
+        node.append(x);
+        node.addEventListener("auxclick", (e) => e.button === 1 && closeTab(id));
+      }
+      return node;
+    }
+
+    /** @param {any} node @param {string} id */
+    function paintTab(node, id) {
+      const [pick, x] = node.children;
+      const on = id === want.id;
+      const mark = views.tell(id, "badge") || null;
+      const [word, badge] = [...pick.children].slice(-2);
+      word.textContent = title(id);
+      badge.textContent = mark ? mark.text : "";
+      badge.hidden = !mark && !behind.has(id);
+      badge.dataset.live = String(Boolean(mark?.live));
+      badge.dataset.news = String(behind.has(id));
+      pick.title = [title(id), mark?.label, behind.has(id) && i18n("panel.agent_opened")].filter(Boolean).join(" · ");
+      pick.setAttribute("aria-label", pick.title);
+      pick.setAttribute("aria-selected", String(on));
+      pick.tabIndex = on ? 0 : -1;
+      if (x) name(x, i18n("panel.close_tab", { name: title(id) }));
+    }
+
+    /** @param {any} e */
+    function stripKey(e) {
+      const at = tabs.indexOf(e.target.closest?.(".pn-tab")?.dataset.id);
+      if (at < 0 || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === "Delete") {
+        closeTab(tabs[at]);
+      } else {
+        const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (to === undefined) return;
+        openTab(tabs[(to + tabs.length) % tabs.length]);
+      }
+      e.preventDefault();
+      tabNode(want.id)?.focus();
+    }
+
+    /** The views that have no tab. */
+    const closed = () => ids().filter((id) => !tabs.includes(id));
+
+    function openAddMenu() {
+      if (addMenu) return addMenu.close();
+      const menu = UI.el("div", "pn-menu");
+      menu.setAttribute("role", "menu");
+      for (const id of closed()) {
+        const row = UI.el("button", "pn-menu-row");
+        row.type = "button";
+        row.setAttribute("role", "menuitem");
+        row.innerHTML = orchIconMarkup(specs.get(id).icon, { size: "md" });
+        row.append(UI.el("span", "", title(id)));
+        row.addEventListener("click", () => {
+          addMenu?.close();
+          openTab(id);
+        });
+        menu.append(row);
+      }
+      menu.addEventListener("keydown", (e) => {
+        const rows = [...menu.children];
+        const at = rows.indexOf(document.activeElement);
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        rows[(to + rows.length) % rows.length].focus();
+      });
+      let gone = false;
+      const shown = UI.popup(add, menu, { align: "end", onClose: () => ((gone = true), (addMenu = null)) });
+      if (gone) return;
+      addMenu = shown;
+      menu.firstElementChild?.focus();
+    }
+
+    // ---- what the views and the page ask for -----------------------------------
+
+    /** @param {any} spec */
+    function register(spec) {
+      specs.set(spec.id, spec);
+      tabs = [...fixed(), ...tabs.filter((id) => !specs.get(id).fixed)];
+      if (!want.on) want.id = tabs[0] || "";
+      draw();
+    }
+
+    /**
+     * Whether the person is typing in what goes out of sight when `id` comes in
+     * front. A field of unknown standing (a popup's) counts as one that goes.
+     * @param {string} id
+     */
+    function wouldHideTyping(id) {
+      const at = document.activeElement;
+      if (!drawn || !isTextField(at) || at.closest(UI.MODAL)) return false;
+      if (box.contains(at)) return current() !== id;
+      if (app.contains(at)) return page.fit !== "wide";
+      if (railColumn?.contains(at)) return page.fit === "single";
+      return true;
+    }
+
+    /**
+     * Show a view: its tab, in front, in an open panel. What the agent opens may
+     * have to stay behind (see the top of this file).
+     * @param {string} id @param {any} [args] @param {{agent?: boolean}} [by]
+     */
+    function openTab(id, args, { agent = false } = {}) {
+      if (!specs.has(id)) return;
+      if (!tabs.includes(id)) tabs.push(id);
+      offered.delete(id);
+      declined.delete(id);
+      if (early) {
+        early.opened.add(id);
+        early.closed.delete(id);
+      }
+      if (agent && wouldHideTyping(id)) {
+        behind.add(id);
+        views.tell(id, "onBehind");
+        draw();
+        remember();
+        return;
+      }
+      before = null;
+      if (early) early.picked = early.folded = true;
+      wish({ on: true, id, args, restored: false, agent, jump: false });
+      if (!agent) takeFocus();
+      remember();
+    }
+
+    /** Close a tab for good. @param {string} id */
+    function closeTab(id) {
+      const at = tabs.indexOf(id);
+      if (at < 0 || specs.get(id).fixed) return;
+      if (offered.delete(id)) declined.add(id);
+      const held = drawn && strip.contains(document.activeElement);
+      early?.opened.delete(id);
+      early?.closed.add(id);
+      drop(id);
+      views.tell(id, "onClose");
+      if (held) tabNode(want.id)?.focus();
+      remember();
+    }
+
+    /** @param {string} id */
+    function drop(id) {
+      const at = tabs.indexOf(id);
+      tabs = tabs.filter((t) => t !== id);
+      behind.delete(id);
+      if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true, agent: false });
+      else draw();
+    }
+
+    /** A view has something to say: its tab appears and takes nothing away. @param {string} id */
+    function offer(id) {
+      if (tabs.includes(id) || declined.has(id)) return refresh(id);
+      tabs.push(id);
+      offered.add(id);
+      draw();
+    }
+
+    /** It has nothing any more. A tab the person opened stays. @param {string} id */
+    function withdraw(id) {
+      declined.delete(id);
+      if (offered.delete(id)) drop(id);
+      else refresh(id);
+    }
+
+    /** @param {string} id */
+    function refresh(id) {
+      if (tabs.includes(id)) draw();
+    }
+
+    /** Fold the panel or bring it back. @param {boolean} [on] */
+    function toggle(on = !want.on) {
+      if (on === want.on) return;
+      if (early) early.folded = true;
+      wish({ on, id: want.id, args: undefined, restored: false, agent: false, jump: false });
+      if (on) takeFocus();
+      remember();
+    }
+
+    /** The chat is wanted: whatever lies over it goes. */
+    function showChat() {
+      cover.back();
+      if (page.fit === "single" && railShown()) showRail(false);
+      if (page.fit === "wide") setFull(false);
+      else toggle(false);
+    }
+
+    /** Over the chat, the panel covers what was pressed: the keys go on in it. */
+    function takeFocus() {
+      if (!drawn || page.fit === "wide" || box.contains(document.activeElement)) return;
+      cover.keep();
+      tabNode(want.id)?.focus({ preventScroll: true });
+    }
+
+    /** The panel over the whole of the chat, until told otherwise. @param {boolean} on */
+    function setFull(on) {
+      if (full === (on && page.fit === "wide")) return;
+      full = on && page.fit === "wide";
+      layout();
+    }
+
+    // ---- from what is wanted to what is on screen ---------------------------------
+
+    /** @param {typeof want} next */
+    function wish(next) {
+      want = next;
+      if (next.on) behind.delete(next.id);
+      if (drawn) cover.wanted(next.on);
+      if (page.fit === "wide") wideOn = next.on;
+      if (next.on && page.fit === "single") putMenuAway();
+      if (!next.on) full = false;
+      addMenu?.close();
+      draw();
+      void settle();
+    }
+
+    /** One at a time, and always towards the latest wish. */
+    async function settle() {
+      nudge?.();
+      if (running) return;
+      running = true;
+      try {
+        /** @type {any} */ let done = null;
+        while (done !== want) {
+          const goal = want;
+          if (views.up() && (!goal.on || views.up() !== goal.id)) leaving = views.leave() || leaving;
+          if (leaving) {
+            const held = leaving;
+            await Promise.race([held, new Promise((r) => setTimeout(r, PANEL_SLIDE))]);
+            if (leaving === held) leaving = null;
+            if (goal !== want || leaving) continue;
+          }
+          if (goal.on !== open) slide(goal);
+          else if (goal.jump) motion.stop();
+          if (!motion.active()) rest();
+          if (goal.on && specs.has(goal.id)) views.enter(goal);
+          if (views.moving() && motion.active()) {
+            const whole = await Promise.race([motion.ended(), new Promise((r) => (nudge = () => r(false)))]);
+            nudge = null;
+            if (!whole) continue;
+            motion.stop();
+          }
+          rest();
+          done = goal;
+        }
+      } catch (err) {
+        console.error("panel:", err);
+        motion.stop();
+        rest();
+      } finally {
+        running = false;
+      }
+    }
+
+    // ---- movement ---------------------------------------------------------------------
+
+    /** Nothing moves any more, unless the line is held. */
+    function rest() {
+      if (!dragged) views.move(false);
+    }
+
+    /** Give the panel its room or take it. @param {typeof want} goal */
+    function slide(goal) {
+      const seen = open;
+      const talk = page.fit === "wide";
+      const change = () => {
+        open = goal.on;
+        layout();
+      };
+      if (motion.glide(change, { still: !drawn || goal.jump, talk, panel: { on: goal.on, seen } })) views.move(true);
+    }
+
+    // ---- the columns ---------------------------------------------------------------------
+
+    /** Measure the window and set the widths. Called whenever one of them may change. */
+    function layout() {
+      const inner = Number(window.innerWidth) || 0;
+      const was = page.fit;
+      const px = inner ? inner / rootZoom() : Infinity;
+      // With room for one thing the menu is there or it is not: its strip alone
+      // would fill the window and lead nowhere.
+      const alone = panelFit({ page: px }).fit === "single";
+      if (alone !== (was === "single")) applyRail(!alone && prefs.get("railCollapsed", "0") === "1");
+      page = panelFit({ page: px, menu: railCollapsed() ? MENU_STRIP : railWidth(), want: width, open });
+      if (!inner) page = { ...page, panel: width || PANEL_MIN + 60 };
+      if (!drawn) return;
+      if (page.fit !== "wide") full = false;
+      root.dataset.fit = page.fit;
+      // On its way out the panel keeps the width it had.
+      if (open) root.style.setProperty("--pn-w", page.panel + "px");
+      root.style.setProperty("--sh-menu-max", page.menuMax + "px");
+      work.dataset.panel = String(open);
+      box.dataset.open = String(open);
+      box.dataset.full = String(full);
+      box.inert = !open;
+      showPanel.hidden = open;
+      showMenu.hidden = railShown();
+      max.innerHTML = orchIconMarkup(full ? "collapse" : "expand", { size: "md" });
+      name(max, i18n(full ? "panel.unmax" : "panel.max"));
+      edge?.refresh();
+      limitRail(page.menuMax);
+      if (cover.set((page.fit === "single" && railShown()) || (open && (page.fit !== "wide" || full)), open)) draw();
+      if (was !== page.fit && project) refit(was);
+    }
+
+    /** The window crossed a breakpoint. @param {string} was */
+    function refit(was) {
+      if (page.fit !== "single") putMenuAway();
+      // Over the chat it was opened for a moment; beside it, it is part of the
+      // window and comes back as it was left there.
+      const on = page.fit === "wide" ? wideOn || want.on : was === "wide" ? false : want.on;
+      if (on !== want.on) wish({ ...want, on, args: undefined, restored: true, agent: false, jump: true });
+    }
+
+    /** @param {number} px 0 for the panel's own width */
+    function setWidth(px) {
+      width = px ? Math.max(PANEL_MIN, Math.round(px)) : 0;
+      layout();
+      scope?.set("panel.width", String(width));
+    }
+
+    /** The menu folds or comes back: the same movement, without the panel. @param {() => void} change */
+    function menuMoves(change) {
+      const both = () => {
+        change();
+        layout();
+      };
+      if (running) return both();
+      if (!motion.glide(both, { still: !drawn || page.fit === "single", talk: true })) return rest();
+      views.move(true);
+      void motion.ended().then((whole) => {
+        // Otherwise a newer movement has taken over, and it ends this one too.
+        if (!whole || running) return;
+        motion.stop();
+        rest();
+      });
+    }
+
+    // ---- what is remembered ------------------------------------------------------------------
+
+    function remember() {
+      // Written before the project's own have come, these would replace them.
+      if (!scope || early) return;
+      scope.set("panel.tabs", JSON.stringify(tabs.filter((id) => !specs.get(id).fixed && !offered.has(id))));
+      scope.set("panel.current", want.id);
+      // Over the chat it is open for a moment, not as a habit.
+      if (page.fit === "wide") scope.set("panel.open", want.on ? "1" : "0");
+    }
+
+    /** Show what is remembered, with what the person has done meanwhile. */
+    function restore() {
+      let saved = [];
+      try {
+        const list = JSON.parse(scope.get("panel.tabs", "[]"));
+        if (Array.isArray(list)) saved = list;
+      } catch (e) {
+        // Not a list: as if nothing were remembered.
+      }
+      const did = early || { opened: new Set(), closed: new Set(), picked: false, folded: false };
+      const kept = [...saved.filter((id) => !did.closed.has(id)), ...did.opened, ...offered];
+      tabs = [...fixed(), ...kept.filter((id, i) => specs.has(id) && !specs.get(id).fixed && kept.indexOf(id) === i)];
+      width = Number(scope.get("panel.width", "0")) || 0;
+      if (!did.folded) wideOn = scope.get("panel.open", "1") !== "0";
+      const id = did.picked ? want.id : scope.get("panel.current", "");
+      const on = did.folded ? want.on : page.fit === "wide" && wideOn;
+      const next = { on, id: tabs.includes(id) ? id : tabs[0] || "", args: undefined, restored: true, agent: false, jump: true };
+      layout();
+      if (next.on !== want.on || next.id !== want.id || (next.on && views.up() !== next.id && !did.picked)) wish(next);
+      else draw();
+    }
+
+    /** Nothing is remembered, or not known yet. */
+    const blank = () => wish({ on: false, id: fixed()[0] || "", args: undefined, restored: true, agent: false, jump: true });
+
+    /** The project or the language may have changed. */
+    function sync() {
+      if (language !== currentUiLang()) {
+        language = currentUiLang();
+        translate();
+      }
+      if (project === currentProjectId) return;
+      project = currentProjectId;
+      offered.clear();
+      declined.clear();
+      behind.clear();
+      before = null;
+      full = false;
+      if (views.up()) leaving = views.leave() || leaving;
+      early = null;
+      scope = project ? prefs.project(project) : null;
+      if (!scope) return blank();
+      early = { opened: new Set(), closed: new Set(), picked: false, folded: false };
+      // Until the server has answered, only what this window remembers is shown:
+      // the usual look would flash by and give way to the project's own.
+      if (scope.get("panel.open", "")) restore();
+      else blank();
+      const asked = scope;
+      void asked.ready.then(() => {
+        if (scope !== asked || !early) return;
+        restore();
+        const did = early;
+        early = null;
+        if (did.folded || did.opened.size || did.closed.size) remember();
+      });
+    }
+
+    function translate() {
+      if (!drawn) return;
+      box.setAttribute("aria-label", i18n("panel.aria"));
+      strip.setAttribute("aria-label", i18n("panel.tabs_aria"));
+      line.setAttribute("aria-label", i18n("panel.width"));
+      name(add, i18n("panel.add"));
+      name(fold, i18n("panel.fold"));
+      name(showMenu, i18n("rail.show"));
+      back.children[1].textContent = i18n("chrome.view_chat");
+      back.lastElementChild.textContent = i18n("rail.asks");
+      views.translate();
+      layout();
+      draw();
+    }
+
+    // ---- keys -------------------------------------------------------------------------------------
+
+    /** The terminal comes, or what was there before it. */
+    function toggleTerminal() {
+      if (current() !== "terminal") {
+        const there = { on: want.on, id: want.id };
+        openTab("terminal");
+        before = there;
+        return;
+      }
+      const id = before && tabs.includes(before.id) ? before.id : want.id;
+      if (before?.on && id !== "terminal") {
+        openTab(id);
+        return;
+      }
+      if (early) early.folded = true;
+      wish({ on: false, id, args: undefined, restored: false, agent: false, jump: false });
+      remember();
+    }
+
+    const hotkey = createPanelKeys({
+      ready: () => Boolean(drawn && project && !app.hidden),
+      toggle: () => toggle(),
+      terminal: toggleTerminal,
+      holdsEscape: () => Boolean(current() && views.tell(current(), "holdsEscape")),
+      stepBack,
+    });
+
+    if (drawn) {
+      window.addEventListener("resize", layout);
+      if (typeof MutationObserver === "function") {
+        // The page's zoom is a saved setting; no resize tells of it.
+        new MutationObserver(layout).observe(root, { attributes: true, attributeFilter: ["data-scale"] });
+        // Someone waits for an answer in the chat that the panel covers.
+        if (overlay) new MutationObserver(draw).observe(overlay, { attributes: true, attributeFilter: ["class"] });
+        // What is put into the chat while it is covered.
+        new MutationObserver(() => cover.on() && layout()).observe(app, { childList: true });
+      }
+      layout();
+      draw();
+    }
+
+    /** One step back towards the chat. @returns {boolean} whether there was one */
+    function stepBack() {
+      if (page.fit === "single" && railShown()) showRail(false);
+      else if (full) setFull(false);
+      else if (page.fit !== "wide" && want.on) toggle(false);
+      else return false;
+      return true;
+    }
+
+    /** The tab in front of an open panel, or "". */
+    function current() {
+      return want.on ? want.id : "";
+    }
+
+    return {
+      register,
+      open: openTab,
+      close: closeTab,
+      current,
+      toggle,
+      showChat,
+      offer,
+      withdraw,
+      refresh,
+      sync,
+      layout,
+      menuMoves,
+      setWidth,
+      hotkey,
+      /** Sliding or being dragged: what lies over the page keeps away. */
+      moving: views.moving,
+      /** The panel or the menu lies over the chat. */
+      covers: cover.on,
+      fit: () => page.fit,
+      menuMax: () => page.menuMax,
+      width: () => page.panel,
+      tabs: () => tabs.slice(),
+      /** Whether the panel is laid out at all, and not only kept in mind. */
+      drawn,
+    };
+  }
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchPanel = panel;
+  globalThis.__orchPanelFit = panelFit;
+  // The log of the work and the agents, beside the chat.
+  //
+  // In the VS Code panel each takes the place of the messages and data-view on
+  // #app says which is up. This page has a panel for them, so the chat stays:
+  // what the shared code asks to be shown (setView, 05f-trajectory.js) comes
+  // here through `viewHost`, and the same nodes stand in the panel's tabs.
+  const NOT_CHAT = "#side-panel, #project-rail, [popover], " + PASSING_OPEN + ", " + UI.MODAL;
+
+  function bindChatViews() {
+    if (!panel.drawn) return;
+    /** @type {Record<string, string>} the shared name of a view, and its tab */
+    const tabs = { trajectory: "log", subagents: "agents" };
+    let count = 0;
+    let running = false;
+
+    for (const [view, id, icon] of [["trajectory", "trajectory", "trajectory"], ["subagents", "subagents-bar", "task"]]) {
+      const node = document.getElementById(id);
+      panel.register({
+        id: tabs[view],
+        icon,
+        titleKey: "panel." + tabs[view],
+        mount(host) {
+          // The tab names it now; the button it was named by is hidden.
+          for (const a of ["role", "aria-labelledby"]) node.removeAttribute(a);
+          host.append(node);
+        },
+        // Drawn from its size and by a clock that stops while it is hidden.
+        onShow() {
+          if (view === "subagents") renderSubagents();
+        },
+        holdsEscape: () => view === "subagents" && Boolean(saView.selected),
+        badge: () =>
+          view === "subagents" && count
+            ? { text: String(count), label: subagentsSummary(), live: running }
+            : null,
+      });
+    }
+
+    viewHost = {
+      show(view) {
+        if (tabs[view]) panel.open(tabs[view]);
+        else panel.showChat();
+      },
+      shown: (view) => (tabs[view] ? panel.current() === tabs[view] : true),
+      // Beside the chat and over it stands what has keys of its own, and what
+      // nobody sees takes none.
+      chatKey: (target) => !panel.covers() && !document.querySelector(UI.MODAL) && !target?.closest?.(NOT_CHAT),
+      agents(n, busy) {
+        count = n;
+        running = busy;
+        if (n) panel.offer("agents");
+        else panel.withdraw("agents");
+      },
+    };
+  }
+  bindChatViews();
   // The settings panel's window, on the web.
   //
   // What the panel reads and saves in the core is SettingsHost
@@ -17503,8 +19048,11 @@
     return mapLocalCatalog(mcpCatalogFile, root);
   }
 
-  /** The page asked for before the frame was there to be told. */
-  let settingsPendingSection = "";
+  /** Where to go, asked for before the frame's page was there to be told.
+   * @type {{type: "navigate", section: string, provider?: string} | null} */
+  let settingsPending = null;
+  /** The frame's page has said it is there. */
+  let settingsHears = false;
 
   function settingsProjectEntry() {
     return known.find((p) => p.id === currentProjectId) || null;
@@ -17652,8 +19200,9 @@
         postToSettings({ type: "scale", scale: savedScale() });
         postToSettings({ type: "language", lang: savedUiLang() });
         // Where to go first: "opened" puts the focus on the page it finds open.
-        if (settingsPendingSection) postToSettings({ type: "navigate", section: settingsPendingSection });
-        settingsPendingSection = "";
+        settingsHears = true;
+        if (settingsPending) postToSettings(settingsPending);
+        settingsPending = null;
         postToSettings({ type: "opened" });
         await pushSettingsState();
         return;
@@ -17743,9 +19292,11 @@
    * itself with "ready", which pushes the state. Once loaded it keeps its page
    * and its scroll between openings.
    * @param {string} section "general" for wherever it was
+   * @param {string=} provider a key: the row to open there
    */
-  function openSettingsPanel(section) {
+  function openSettingsPanel(section, provider) {
     const wanted = section && section !== "general" ? section : "";
+    const go = wanted ? { type: /** @type {const} */ ("navigate"), section: wanted, ...(provider ? { provider } : {}) } : null;
     const modal = railSettingsModalEl();
     const focused = document.activeElement;
     if (focused && modal && !(modal.contains && modal.contains(focused))) settingsOpener = focused;
@@ -17757,15 +19308,74 @@
     }
     // The keys have to reach the frame, or Escape closes the window at once.
     if (settingsFrame.focus) settingsFrame.focus();
-    if (!settingsFrame.getAttribute("src")) {
-      settingsPendingSection = wanted;
-      settingsFrame.setAttribute("src", "settings.html");
+    const loaded = settingsFrame.getAttribute("src");
+    if (!loaded) settingsFrame.setAttribute("src", "settings.html");
+    // Nothing hears a page that is still loading: the last word waits for it.
+    if (!loaded || !settingsHears) {
+      settingsPending = go;
       return;
     }
     // Already loaded: ask it to repaint from a fresh read.
-    if (wanted) postToSettings({ type: "navigate", section: wanted });
+    if (go) postToSettings(go);
     postToSettings({ type: "opened" });
     void pushSettingsState();
+  }
+  /** Catalog keys with bundled SVG logos under media/provider-icons/. */
+  const PROVIDER_ICON_FILES = new Set([
+    "",
+    "lmstudio",
+    "ollama",
+    "vllm",
+    "openrouter",
+    "openai",
+    "anthropic",
+    "google",
+    "mistral",
+    "deepseek",
+    "xai",
+    "moonshot",
+    "groq",
+    "together",
+    "fireworks",
+    "cerebras",
+    "custom",
+  ]);
+
+  /** Logos drawn in black alone: settings.css turns them for a dark ground. */
+  const MONO_ICON_FILES = new Set([
+    "anthropic", "deepseek", "google", "lmstudio", "mistral", "ollama", "openai", "openrouter", "xai",
+  ]);
+
+  /** @param {string} key */
+  function providerIconFile(key) {
+    const k = (key || "").toLowerCase();
+    if (k === "") return "default";
+    if (PROVIDER_ICON_FILES.has(k)) return k;
+    return "";
+  }
+
+  /** @param {string} key */
+  function providerLogoHtml(key) {
+    const k = (key || "").toLowerCase();
+    const file = providerIconFile(k);
+    const base =
+      typeof window !== "undefined" && window.__ORCH_ICON_BASE
+        ? String(window.__ORCH_ICON_BASE)
+        : "";
+    if (base && file) {
+      const ver =
+        typeof window !== "undefined" && window.__ORCH_ICON_V
+          ? String(window.__ORCH_ICON_V)
+          : "";
+      const src = base.replace(/\/?$/, "/") + file + ".svg" + (ver ? "?v=" + encodeURIComponent(ver) : "");
+      const tone = MONO_ICON_FILES.has(file) ? " is-mono" : "";
+      return `<img class="prov-logo-img${tone}" src="${src}" alt="" width="22" height="22" loading="lazy" decoding="async" />`;
+    }
+    if (k) {
+      const letter = k.slice(0, 1).toUpperCase();
+      return `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="currentColor" fill-opacity="0.1"/><text x="12" y="16" text-anchor="middle" fill="currentColor" font-size="11" font-weight="600">${letter}</text></svg>`;
+    }
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5" fill="none"/><path d="M8 12h8M12 8v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
   }
   // ---- the composer's own messages ---------------------------------------
   //
@@ -17790,11 +19400,15 @@
   function handleComposerMessage(msg) {
     switch (msg.type) {
       case "listProviderModels":
-        void pushProviderModels();
+        void refreshModels(currentProjectId);
         return true;
 
       case "setModel":
         void applyModel(String(msg.model || ""), msg.provider);
+        return true;
+
+      case "accessChanged":
+        // For a host that cannot see the menu; the queue here reads it as it is.
         return true;
 
       case "listOrchestraRoles":
@@ -18062,92 +19676,275 @@
     }
   }
 
-  /* ---- the model pill --------------------------------------------------- */
+  /* ---- the models of every provider ------------------------------------- */
+  //
+  // The picker (61-model-menu.js) draws what is known here and never waits. The
+  // providers come first; each is then asked for its models on its own, so one
+  // that does not answer holds back nobody else's. What a provider said last is
+  // kept with the project's settings and shown until it answers again.
 
-  async function pushProviderModels() {
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "providerModels", providers: [], activeProvider: "", activeModel: "" });
-      return;
+  const MODELS_KEPT = "models.known";
+  /** One scope of settings holds 256 KB, the panel's own among them. */
+  const MODELS_KEPT_MAX = 100 * 1024;
+
+  /**
+   * @typedef {{ id: string, owner: string, window: number }} ModelRow
+   * @typedef {{ base: string, models: ModelRow[] }} KnownModels
+   * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
+   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<void> | null }} ModelCatalogue
+   * providers: what the core lists; trouble: why a provider gave no models, as
+   * troubleOf names it; asking: the address each open question went to; failed:
+   * the providers were not read, because the connection was lost or the core
+   * refused.
+   */
+
+  /** @param {string} projectId @returns {ModelCatalogue} */
+  function modelsOf(projectId) {
+    const st = projectState(projectId);
+    if (!st.models) {
+      st.models = {
+        providers: [], active: "", known: new Map(), trouble: new Map(), asking: new Map(),
+        reading: false, failed: "", absorbed: null,
+      };
     }
-    const r = (await composerRpc("runtime.list_providers", { probe: true }, i18n("web.do_list_providers"))) || {};
-    const providers = Array.isArray(r.providers) ? r.providers : [];
-    // The same filter the VS Code panel applies: a provider nobody has
-    // configured and that offers no models is noise in a picker.
-    const listed = providers
-      .filter(
-        (p) =>
-          p.configured ||
-          p.active ||
-          (p.ready && (Number(p.model_count) > 0 || (Array.isArray(p.models) ? p.models.length : 0) > 0))
-      )
-      .map((p) => ({
-        key: p.key,
-        name: p.name,
-        active: p.active,
-        ready: p.ready,
-        models: p.models,
-        models_error: p.models_error,
-        model_count: p.model_count,
-      }));
+    return st.models;
+  }
 
-    if (listed.length === 0) {
-      const fallback = await currentConfigModels();
-      if (fallback) {
-        listed.push(fallback);
-      }
+  /** @param {string} projectId */
+  function modelsChanged(projectId) {
+    if (projectId === currentProjectId) composerMenus?.redraw();
+  }
+
+  /** An address as it may be kept: no user, password or query. @param {any} base */
+  function plainAddress(base) {
+    try {
+      const url = new URL(String(base || ""));
+      return url.origin + url.pathname.replace(/\/+$/, "");
+    } catch (e) {
+      return "";
     }
-
-    toRenderer({
-      type: "providerModels",
-      activeProvider: String(r.active_provider || ""),
-      activeModel: String(r.active_model || ""),
-      providers: listed,
-    });
   }
 
   /**
-   * The models the configuration on disk can actually reach, as one entry.
-   *
-   * A project may set llm.api_base and llm.model and leave llm.provider empty
-   * — it works, and the agent answers — but then nothing in the catalogue is
-   * "configured", the core probes nothing, and the picker is left saying "no
-   * providers" while the chat is talking to a model. runtime.list_models asks
-   * the configured endpoint directly, which is the one question that has an
-   * answer here.
-   *
-   * The entry carries no key, so picking a model from it sends setModel with
-   * no provider — a plain change of llm.model, which is what the config is.
-   * @returns {Promise<any|null>}
+   * Why a provider gave no models, in a word. Its own text can hold addresses,
+   * response bodies and credentials, so only its kind is kept.
+   * @param {any} error
    */
-  async function currentConfigModels() {
-    const conn = composerConn();
-    if (!conn) {
-      return null;
+  function troubleOf(error) {
+    const text = String(error || "");
+    const http = /\bHTTP\s+([45]\d\d)\b/i.exec(text);
+    if (http) return http[1];
+    return /refused|connectex|dial tcp|timeout|deadline|no such host/i.test(text) ? "offline" : "refused";
+  }
+
+  /** @param {any} list @returns {ModelRow[]} */
+  function modelRows(list) {
+    const seen = new Set();
+    /** @type {ModelRow[]} */
+    const rows = [];
+    for (const m of Array.isArray(list) ? list : []) {
+      const id = String((m && m.id) || "");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      rows.push({ id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 });
     }
+    return rows;
+  }
+
+  /** Whether the project uses this provider and could reach it. @param {any} p */
+  const modelsAskable = (p) => Boolean(p.ready && (p.configured || p.active));
+
+  /** What was kept from last time, under what has been answered since. @param {string} projectId */
+  function absorbKeptModels(projectId) {
+    const cat = modelsOf(projectId);
+    if (!cat.absorbed) cat.absorbed = readKeptModels(projectId, cat);
+    return cat.absorbed;
+  }
+
+  /** @param {string} projectId @param {ModelCatalogue} cat */
+  async function readKeptModels(projectId, cat) {
+    const scope = prefs.project(projectId);
+    await scope.ready;
+    let kept;
     try {
-      const [models, llm] = await Promise.all([
-        conn.send("runtime.list_models", {}),
-        conn.send("runtime.get_llm", {}).catch(() => ({})),
-      ]);
-      const list = Array.isArray(models && models.models) ? models.models : [];
-      if (list.length === 0) {
-        return null;
+      kept = JSON.parse(scope.get(MODELS_KEPT, "{}"));
+    } catch (e) {
+      return;
+    }
+    for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
+      if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
+      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2] }));
+      cat.known.set(key, { base: String(one.base || ""), models: modelRows(models) });
+    }
+    dropMovedModels(cat);
+    modelsChanged(projectId);
+  }
+
+  /** What a provider offered at another address says nothing about this one. @param {ModelCatalogue} cat */
+  function dropMovedModels(cat) {
+    for (const p of cat.providers) {
+      const known = cat.known.get(p.key);
+      if (known && known.base !== plainAddress(p.api_base)) cat.known.delete(p.key);
+    }
+  }
+
+  /** @param {string} projectId @param {ModelCatalogue} cat */
+  function keepModels(projectId, cat) {
+    /** @type {Record<string, any>} */
+    const kept = {};
+    let room = MODELS_KEPT_MAX;
+    // The short lists first: a very long one is what is left out.
+    const known = [...cat.known].filter(([key]) => key).sort((a, b) => a[1].models.length - b[1].models.length);
+    for (const [key, one] of known) {
+      const models = one.models.map((m) => [m.id, m.owner, m.window]);
+      room -= JSON.stringify(models).length + one.base.length + key.length + 24;
+      if (room < 0) break;
+      kept[key] = { base: one.base, models };
+    }
+    prefs.project(projectId).set(MODELS_KEPT, JSON.stringify(kept));
+  }
+
+  /**
+   * Ask one provider for its models.
+   * @param {string} projectId @param {string} key
+   */
+  async function askModels(projectId, key) {
+    const cat = modelsOf(projectId);
+    const entry = cat.providers.find((p) => p.key === key);
+    const conn = connFor(projectId);
+    if (!entry) return;
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
+    const base = String(entry.api_base || "");
+    if (cat.asking.get(key) === base) return;
+    cat.asking.set(key, base);
+    modelsChanged(projectId);
+    let found;
+    let error = "";
+    let lost = false;
+    try {
+      const r = await (key ? conn.send("runtime.list_providers", { probe_key: key }) : conn.send("runtime.list_models", {}));
+      found = key ? (Array.isArray(r && r.providers) ? r.providers : []).find((p) => p.key === key) : r;
+      if (!found) return;
+      error = key ? String(found.models_error || "") : "";
+    } catch (err) {
+      error = reasonOf(err);
+      lost = err.rpcCode === undefined;
+    } finally {
+      // The address was changed meanwhile: another question is on its way.
+      if (cat.asking.get(key) === base) cat.asking.delete(key);
+      modelsChanged(projectId);
+    }
+    const now = cat.providers.find((p) => p.key === key);
+    if (!now || String(now.api_base || "") !== base) return;
+    // Our own connection went: that says nothing about the provider.
+    if (lost) return modelsUnread(projectId, "lost");
+    if (cat.failed === "lost") cat.failed = "";
+    if (error) {
+      cat.trouble.set(key, troubleOf(error));
+    } else {
+      cat.trouble.delete(key);
+      cat.known.set(key, { base: plainAddress(base), models: modelRows(found.models) });
+      // The whole store is written, so what is in it is read first.
+      if (key) void absorbKeptModels(projectId).then(() => keepModels(projectId, cat));
+    }
+    modelsChanged(projectId);
+  }
+
+  /** @param {string} projectId @param {"lost" | "unread"} why */
+  function modelsUnread(projectId, why) {
+    modelsOf(projectId).failed = why;
+    modelsChanged(projectId);
+  }
+
+  /** Read the providers again, and ask each for its models. @param {string} projectId */
+  async function refreshModels(projectId) {
+    if (!projectId) return;
+    const conn = connFor(projectId);
+    const cat = modelsOf(projectId);
+    void absorbKeptModels(projectId);
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
+    if (cat.reading) return;
+    cat.reading = true;
+    modelsChanged(projectId);
+    try {
+      const r = (await conn.send("runtime.list_providers", {})) || {};
+      const providers = Array.isArray(r.providers) ? r.providers.filter((p) => p && p.key) : [];
+      const active = providers.find((p) => p.active);
+      if (!active) {
+        const own = await configuredEndpoint(conn);
+        if (own) providers.unshift(own);
       }
-      const base = String((llm && llm.api_base) || "").replace(/^https?:\/\//, "");
-      return {
-        key: "",
-        name: base
-          ? i18n("web.configured_endpoint_base", { base })
-          : i18n("web.configured_endpoint"),
-        active: true,
-        ready: true,
-        models: list,
-        model_count: list.length,
-      };
+      cat.providers = providers;
+      cat.active = String(r.active_provider || (active && active.key) || "");
+      cat.failed = "";
+      dropMovedModels(cat);
+    } catch (err) {
+      cat.failed = err.rpcCode === undefined ? "lost" : "unread";
+    } finally {
+      cat.reading = false;
+      modelsChanged(projectId);
+    }
+    if (cat.failed) return;
+    for (const p of cat.providers) if (modelsAskable(p)) void askModels(projectId, p.key);
+  }
+
+  /**
+   * The endpoint the configuration on disk names, as one provider.
+   *
+   * A project may set llm.api_base and llm.model and leave llm.provider empty:
+   * it works, but nothing in the catalogue is then active. runtime.list_models
+   * asks that endpoint directly. The entry has no key, so picking a model from
+   * it is a plain change of llm.model, which is what the config is.
+   * @param {any} conn @returns {Promise<any|null>}
+   */
+  async function configuredEndpoint(conn) {
+    let llm;
+    try {
+      llm = (await conn.send("runtime.get_llm", {})) || {};
     } catch (err) {
       return null;
     }
+    const base = plainAddress(llm.api_base);
+    if (!base) return null;
+    return {
+      key: "",
+      name: i18n("web.configured_endpoint_base", { base: base.replace(/^https?:\/\//, "") }),
+      api_base: llm.api_base,
+      active: true,
+      ready: true,
+      configured: true,
+    };
+  }
+
+  /* ---- recent and pinned ---- */
+
+  /** @typedef {[string, string]} ModelRef provider, model */
+
+  /** The same in every project: they name a provider and a model, and one this
+   * project does not have is not drawn. @param {"recent" | "pinned"} which @returns {ModelRef[]} */
+  function modelRefs(which) {
+    try {
+      const list = JSON.parse(prefs.get("models." + which, "[]"));
+      return (Array.isArray(list) ? list : []).filter((r) => Array.isArray(r) && r[0] && r[1]).map((r) => [String(r[0]), String(r[1])]);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /**
+   * Put a model at the head of a list, or take it out.
+   * @param {"recent" | "pinned"} which @param {ModelRef} ref @param {boolean} on
+   */
+  async function setModelRef(which, ref, on) {
+    if (!ref[0]) return;
+    // A whole list is written, so the server's has to be seen first.
+    if (!(await prefs.read())) {
+      if (which === "pinned") UI.toast(i18n("mp.pin_failed"));
+      return;
+    }
+    const rest = modelRefs(which).filter((r) => r[0] !== ref[0] || r[1] !== ref[1]);
+    prefs.set("models." + which, JSON.stringify((on ? [ref, ...rest] : rest).slice(0, which === "recent" ? 8 : 40)));
+    composerMenus?.redraw();
   }
 
   /** @param {string} model @param {string} [provider] */
@@ -18155,25 +19952,55 @@
     if (!model) {
       return;
     }
+    // The answer belongs to the project the pick was made in.
+    const projectId = currentProjectId;
+    const say = chatNow();
     const params = { model, persist: true };
     if (provider) {
       params.provider = provider;
     }
-    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"));
+    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"), projectId);
     if (!r) {
       return;
     }
-    toRenderer({
+    say({
       type: "systemNote",
       text: i18n(r.persisted ? "model.changed_saved" : "model.changed", { model: r.model || model }),
     });
+    if (provider) {
+      const cat = peekProjectState(projectId)?.models;
+      if (cat) cat.active = provider;
+      void setModelRef("recent", [provider, model], true);
+    }
     // The pill reads its label off the header message and the gauge its
     // ceiling off contextInfo. Both come from the core's own answer, which
     // now names the new model and the window that goes with it — without
     // this the core had saved the change and the pill still showed the old
     // name over the old window.
-    await pushLLMInfo(currentProjectId);
-    await pushProviderModels();
+    await pushLLMInfo(projectId);
+  }
+
+  /* ---- compacting ---- */
+
+  /** The chats being compacted now. @type {Set<string>} */
+  const compacting = new Set();
+
+  /** @param {string} [query] what the summary should keep */
+  async function compactChat(query) {
+    const projectId = currentProjectId;
+    const sessionId = projectState(projectId).sessionId;
+    if (compacting.has(sessionId)) return;
+    const say = chatNow();
+    compacting.add(sessionId);
+    composerMenus?.redraw();
+    const r = await composerRpc("session.compact", { session_id: sessionId, query: query || "" }, i18n("web.do_compact"), projectId);
+    compacting.delete(sessionId);
+    if (r) {
+      say({ type: "systemNote", text: i18n("web.compacted") });
+      // What the gauge showed is the history before; the next step counts anew.
+      if (sessionOnScreen(projectId, sessionId)) resetContextUsage();
+    }
+    composerMenus?.redraw();
   }
 
   /* ---- the Orchestra pill ------------------------------------------------ */
@@ -18263,18 +20090,9 @@
       case "/clear":
         await startSession(undefined);
         return;
-      case "/compact": {
-        const say = chatNow();
-        const r = await composerRpc(
-          "session.compact",
-          { session_id: projectState(currentProjectId).sessionId, query: arg || "" },
-          i18n("web.do_compact")
-        );
-        if (r) {
-          say({ type: "systemNote", text: i18n("web.compacted") });
-        }
+      case "/compact":
+        await compactChat(arg);
         return;
-      }
       // These two used to answer with a sentence about where the control is,
       // which reads as a command that does nothing. They open it instead.
       case "/sessions": {
@@ -18697,6 +20515,509 @@
         : i18n(apply ? "web.changes_applied" : "web.changes_discarded"),
     });
   }
+  // One list with the models of every provider the project can reach: found by
+  // name, by owner or by provider, the recent and the pinned ones first. It is
+  // drawn from what 60-composer.js knows and drawn again when that changes.
+  //
+  // The core says little about a model: its id, its owner and how much it holds.
+  // Nothing else is shown, and an empty place stays empty.
+  //
+  // Names of models and providers come from outside: they are only ever text.
+  function createModelPicker() {
+    const RECENT = 3;
+    /** The project the list was opened for. */
+    let subject = "";
+    const search = UI.el("input", "mp-input");
+    search.type = "text";
+    search.autocomplete = "off";
+    search.spellcheck = false;
+    const list = UI.el("div", "mp-list");
+    list.id = "mp-list";
+    list.setAttribute("role", "listbox");
+    for (const [name, value] of [["role", "combobox"], ["aria-expanded", "true"], ["aria-controls", "mp-list"], ["aria-autocomplete", "list"]]) {
+      search.setAttribute(name, value);
+    }
+    const node = UI.el("div", "mp");
+    const why = UI.el("p", "mp-why");
+    const field = UI.el("label", "mp-search");
+    field.innerHTML = orchIconMarkup("search", { size: "md" });
+    field.append(search);
+    const foot = UI.el("div", "mp-foot");
+    node.append(why, field, list, foot);
+    // A click in here is not one on the page: that closes every menu.
+    node.addEventListener("click", (e) => e.stopPropagation());
+
+    /** @type {{ close: () => void } | null} */
+    let shown = null;
+    /** Recent and pinned as they were at opening: a row does not change its
+     * place under the pointer. @type {{ recent: ModelRef[], pinned: ModelRef[] }} */
+    let first = { recent: [], pinned: [] };
+    /** The row Enter picks. */
+    let active = "";
+    /** The rows as drawn, in order. @type {any[]} */
+    let rows = [];
+
+    const refKey = (provider, id) => provider + "\n" + id;
+
+    // ---- what to show -------------------------------------------------------
+
+    /**
+     * Where a provider runs. Its address says; the core's category is asked
+     * only when there is no address, because anyone can point a "local" server
+     * at another machine.
+     * @param {any} p @returns {"local" | "lan" | "cloud"}
+     */
+    function placeOf(p) {
+      let host = "";
+      try {
+        host = new URL(p.api_base).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+      } catch (e) {
+        return p.category === "Local" ? "local" : "cloud";
+      }
+      if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\./.test(host)) return "local";
+      const near = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host.endsWith(".local") || !/[.:]/.test(host);
+      return near ? "lan" : "cloud";
+    }
+
+    /** @param {string} trouble */
+    function reasonFor(trouble) {
+      if (/^\d+$/.test(trouble)) return i18n("mp.why.http", { code: trouble });
+      return i18n("mp.why." + trouble);
+    }
+
+    /** Everything there is to draw, as flat rows with a key each. */
+    function build() {
+      const cat = modelsOf(currentProjectId);
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const hit = (...texts) => {
+        const text = texts.join(" ").toLowerCase();
+        return words.every((w) => text.includes(w));
+      };
+      const provider = projectState(currentProjectId).llm?.provider || cat.active;
+      const isNow = (p, id) => id === currentModel && p.key === provider;
+      const usable = cat.providers.filter(modelsAskable);
+      const byKey = new Map(usable.map((p) => [p.key, p]));
+      const found = new Map(usable.map((p) => [p.key, new Map((cat.known.get(p.key)?.models || []).map((m) => [m.id, m]))]));
+      const out = [];
+      const drawn = new Set();
+      if (cat.failed) {
+        out.push({ kind: "note", key: "f:", provider: null, text: i18n("mp." + cat.failed), asking: cat.reading, wait: false });
+      }
+
+      const row = (p, m, gone) => {
+        drawn.add(refKey(p.key, m.id));
+        return {
+          kind: "model", key: "m:" + refKey(p.key, m.id), provider: p, model: m, gone,
+          trouble: cat.trouble.get(p.key) || "", now: isNow(p, m.id),
+        };
+      };
+      const section = (key, items) => {
+        if (items.length) out.push({ kind: "head", key: "h:" + key, text: i18n("mp." + key) }, ...items);
+      };
+      /** A kept reference as a row; null when there is nothing to pick. */
+      const refRow = ([key, id], keepGone) => {
+        const p = byKey.get(key);
+        if (!p) return null;
+        const m = found.get(key).get(id);
+        // Its provider has answered, and it was not there.
+        const gone = !m && cat.known.has(key) && !cat.trouble.has(key);
+        if (gone && !keepGone) return null;
+        if (!hit(id, m ? m.owner : "", p.name)) return null;
+        return row(p, m || { id, owner: "", window: 0 }, gone);
+      };
+
+      const pinned = new Set(first.pinned.map(([k, id]) => refKey(k, id)));
+      const recent = first.recent.filter(([k, id]) => !pinned.has(refKey(k, id)));
+      section("recent", recent.map((r) => refRow(r, false)).filter(Boolean).slice(0, RECENT));
+      section("pinned", first.pinned.map((r) => refRow(r, true)).filter(Boolean));
+
+      for (const place of ["local", "lan", "cloud"]) {
+        const items = [];
+        for (const p of usable) {
+          if (placeOf(p) !== place) continue;
+          const models = [...found.get(p.key).values()];
+          let any = false;
+          for (const m of models) {
+            if (!hit(m.id, m.owner, p.name)) continue;
+            any = true;
+            if (!drawn.has(refKey(p.key, m.id))) items.push(row(p, m, false));
+          }
+          const trouble = cat.trouble.get(p.key);
+          const asking = cat.asking.has(p.key);
+          if (!any && words.length && !hit(p.name)) continue;
+          if (trouble) {
+            const text = i18n(models.length ? "mp.kept" : "mp.trouble", { name: p.name, reason: reasonFor(trouble) });
+            items.push({ kind: "note", key: "t:" + p.key, provider: p, text, asking, wait: false });
+          } else if (!models.length) {
+            // Not asked yet, asked now, or it answered and has none.
+            const none = cat.known.has(p.key) && !asking;
+            // Nobody is asking: the note above the list says why.
+            if (!none && !asking && cat.failed) continue;
+            const text = none ? i18n("mp.none_at", { name: p.name }) : `${p.name}: ${i18n("mp.checking")}`;
+            items.push({ kind: "note", key: "t:" + p.key, provider: p, text, asking, wait: !none });
+          }
+        }
+        section(place, items);
+      }
+
+      const off = cat.providers.filter((p) => !modelsAskable(p));
+      const connect = (p) => ({ kind: "connect", key: "c:" + p.key, provider: p });
+      const wanted = off.filter((p) => (words.length ? hit(p.name) : p.configured || p.active));
+      const rest = words.length ? [] : off.filter((p) => !wanted.includes(p));
+      const last = wanted.map(connect);
+      if (rest.length) last.push({ kind: "more", key: "x:more", text: i18n("mp.more", { names: rest.map((p) => p.name).join(", ") }) });
+      section("off", last);
+
+      if (!out.length) {
+        const text = words.length
+          ? i18n("model.no_match", { q: search.value.trim() })
+          : cat.reading || (!cat.providers.length && !cat.failed)
+            ? i18n("mp.checking")
+            : i18n("model.no_providers");
+        out.push({ kind: "empty", key: "e", text });
+      }
+      return out;
+    }
+
+    // ---- drawing ------------------------------------------------------------
+
+    /** @param {number} n */
+    function windowText(n) {
+      if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+      return n >= 1000 ? Math.round(n / 1000) + "K" : String(n);
+    }
+
+    /** @param {string} cls @param {string} text @param {() => void} run */
+    function button(cls, text, run) {
+      const b = UI.el("button", cls, text);
+      b.type = "button";
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    function make(item) {
+      if (item.kind === "head" || item.kind === "empty") {
+        const el = UI.el("div", "mp-" + item.kind);
+        el.setAttribute("role", "presentation");
+        return el;
+      }
+      if (item.kind === "note") {
+        const el = UI.el("div", "mp-note");
+        el.setAttribute("role", "presentation");
+        const again = button("mp-link", "", () => {
+          if (item.provider) void askModels(currentProjectId, item.provider.key);
+          else void refreshModels(currentProjectId);
+        });
+        el.append(UI.el("span", "mp-note-text"), again);
+        return el;
+      }
+      const el = UI.el("div", "mp-row");
+      el.id = "mp-row-" + ++made;
+      el.setAttribute("role", "option");
+      if (item.kind !== "model") {
+        el.append(UI.el("span", "mp-logo"), UI.el("span", "mp-name"), UI.el("span", "mp-off"), UI.el("span", "mp-act", i18n("mp.connect")));
+        return el;
+      }
+      const name = UI.el("span", "mp-name");
+      name.append(UI.el("span", "mp-id"), UI.el("span", "mp-check"));
+      const pin = UI.el("button", "mp-pin");
+      pin.type = "button";
+      pin.tabIndex = -1;
+      el.append(providerLogo(item.provider, "mp-logo"), name, UI.el("span", "mp-prov"), UI.el("span", "mp-side"), pin);
+      return el;
+    }
+    let made = 0;
+
+    const say = putText;
+    /** What a provider lacks, where that is known. @param {any} p */
+    const lacks = (p) => (p.needs_key && !p.api_key_set ? i18n("mp.no_key") : p.api_base ? "" : i18n("mp.no_address"));
+
+    function update(el, item) {
+      if (item.kind === "head" || item.kind === "empty") return say(el, item.text);
+      if (item.kind === "note") {
+        say(el.children[0], item.text);
+        const again = el.children[1];
+        again.hidden = item.wait;
+        again.disabled = item.asking;
+        say(again, i18n(item.asking ? "mp.checking" : "mp.retry"));
+        return;
+      }
+      if (item.kind !== "model") {
+        say(el.children[1], item.kind === "more" ? item.text : item.provider.name);
+        say(el.children[2], item.kind === "more" ? "" : lacks(item.provider));
+        el.title = item.kind === "more" ? item.text : "";
+        say(el.children[3], i18n("mp.connect"));
+        return;
+      }
+      const { model, provider } = item;
+      const [, name, prov, side, pin] = el.children;
+      el.dataset.now = String(item.now);
+      el.dataset.trouble = String(Boolean(item.trouble));
+      el.setAttribute("aria-disabled", String(Boolean(item.gone)));
+      el.title = [model.owner, model.id].filter(Boolean).join(" · ") + (model.window ? "\n" + i18n("mp.window", { n: model.window.toLocaleString() }) : "");
+      say(name.children[0], model.id);
+      if (item.now !== Boolean(name.children[1].firstChild)) {
+        name.children[1].innerHTML = item.now ? orchIconMarkup("check", { size: "sm" }) : "";
+      }
+      say(prov, provider.name);
+      say(side, item.gone ? i18n("mp.gone") : item.trouble ? reasonFor(item.trouble) : model.window ? windowText(model.window) : "");
+      const on = pins.has(refKey(provider.key, model.id));
+      pin.hidden = !provider.key;
+      if (pin.dataset.on !== String(on)) {
+        pin.dataset.on = String(on);
+        pin.innerHTML = orchIconMarkup("pin", { size: "sm" });
+      }
+      pin.setAttribute("aria-pressed", String(on));
+      pin.title = i18n(on ? "mp.unpin" : "mp.pin", { model: model.id });
+      pin.setAttribute("aria-label", pin.title);
+    }
+    let pins = new Set();
+    let due = false;
+    const FITS = 40;
+
+    /** The row the pointer is on. @type {any} */
+    let under = null;
+    list.addEventListener("pointerover", (e) => { under = e.target.closest("[data-rail-key]"); });
+    list.addEventListener("pointerleave", () => { under = null; });
+
+    const nodeOf = (key) => Array.from(list.children).find((el) => el.dataset.railKey === key);
+    const pickable = (item) => item.kind === "connect" || item.kind === "more" || (item.kind === "model" && !item.gone);
+
+    /**
+     * Draw again, and keep the row under the pointer where it is: an answer of
+     * one provider must not put another model under a finger already pressing.
+     * @param {boolean} [hold] @param {boolean} [whole] every row now, however many
+     */
+    function render(hold = true, whole = false) {
+      if (!shown) return;
+      const held = hold && (under && under.parentNode === list ? under : nodeOf(active));
+      const stood = held ? held.offsetTop - list.scrollTop : 0;
+      pins = new Set(modelRefs("pinned").map(([k, id]) => refKey(k, id)));
+      rows = build();
+      // Hundreds of new rows: what fits is painted first, the rest after it.
+      if (!whole && rows.length > FITS && list.children.length <= FITS) {
+        rows.length = FITS;
+        setTimeout(() => render(true, true), 20);
+      }
+      UI.list(list, rows, (item) => item.key, make, update);
+      if (held && held.parentNode === list && list.clientHeight) {
+        list.style.paddingTop = list.style.paddingBottom = "";
+        const want = held.offsetTop - stood;
+        // Past either end the list is lengthened, until the next search.
+        if (want < 0) list.style.paddingTop = -want + "px";
+        else if (want > list.scrollHeight - list.clientHeight) {
+          list.style.paddingBottom = want - (list.scrollHeight - list.clientHeight) + "px";
+        }
+        list.scrollTop = Math.max(want, 0);
+      }
+      if (!rows.some((r) => r.key === active && pickable(r))) {
+        active = (rows.find((r) => r.now && !search.value) || rows.find(pickable) || { key: "" }).key;
+      }
+      mark(false);
+      drawFoot();
+    }
+
+    /** Draw once more in the next frame: every provider's answer asks for it. */
+    function again() {
+      if (!shown || due) return;
+      due = true;
+      requestAnimationFrame(() => {
+        due = false;
+        render();
+      });
+    }
+
+    /** Show which row the keyboard is on. @param {boolean} reveal */
+    function mark(reveal) {
+      const before = list.querySelector(".mp-row[data-active]");
+      const el = active ? nodeOf(active) : null;
+      if (before && before !== el) {
+        before.removeAttribute("data-active");
+        before.setAttribute("aria-selected", "false");
+        const pin = before.querySelector(".mp-pin");
+        if (pin) pin.tabIndex = -1;
+      }
+      if (!el) return search.removeAttribute("aria-activedescendant");
+      el.setAttribute("data-active", "");
+      el.setAttribute("aria-selected", "true");
+      search.setAttribute("aria-activedescendant", el.id);
+      // The pin of that row is the next stop of Tab.
+      const pin = el.querySelector(".mp-pin");
+      if (pin) pin.tabIndex = 0;
+      if (reveal) el.scrollIntoView?.({ block: "nearest" });
+    }
+
+    function drawFoot() {
+      const note = [busy ? i18n("mp.busy") : "", i18n("mp.saved")].filter(Boolean).join(" ");
+      if (!foot.firstChild) {
+        foot.append(
+          effortSwitch(),
+          UI.el("p", "mp-foot-note"),
+          button("mp-link", "", () => openProviders())
+        );
+      }
+      foot.children[0].redraw();
+      say(foot.children[1], note);
+      say(foot.children[2], i18n("mp.providers"));
+    }
+
+    // ---- what the person does ------------------------------------------------
+
+    /** @param {string} [provider] the one to open at */
+    function openProviders(provider) {
+      close();
+      showRailSettings(true, "models", provider);
+    }
+
+    /** @param {string} key */
+    function pick(key) {
+      const item = rows.find((r) => r.key === key);
+      if (!item || !pickable(item)) return;
+      // The rows are one project's; another may have come on screen since.
+      if (subject !== currentProjectId) return close();
+      if (item.kind !== "model") return openProviders(item.provider?.key);
+      close();
+      if (!item.now) void applyModel(item.model.id, item.provider.key);
+      document.getElementById("input")?.focus();
+    }
+
+    /** @param {number} by */
+    function step(by) {
+      const can = rows.filter(pickable);
+      if (!can.length) return;
+      const at = can.findIndex((r) => r.key === active);
+      const to = Math.abs(by) === 1 ? (at + by + can.length) % can.length : Math.max(0, Math.min(can.length - 1, at + by));
+      active = can[to].key;
+      mark(true);
+    }
+
+    list.addEventListener("click", (e) => {
+      const el = e.target.closest(".mp-row");
+      const item = el && rows.find((r) => r.key === el.dataset.railKey);
+      if (!item) return;
+      if (e.target.closest(".mp-pin")) {
+        const ref = /** @type {ModelRef} */ ([item.provider.key, item.model.id]);
+        void setModelRef("pinned", ref, !pins.has(refKey(...ref)));
+        return;
+      }
+      pick(item.key);
+    });
+    search.addEventListener("input", () => {
+      active = "";
+      list.style.paddingTop = list.style.paddingBottom = "";
+      list.scrollTop = 0;
+      render(false);
+    });
+    node.addEventListener("keydown", (e) => {
+      const by = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+      // The pin and the footer keep their own keys.
+      if (by && !e.altKey && !foot.contains(e.target)) {
+        e.preventDefault();
+        search.focus();
+        step(by);
+      } else if (e.key === "Enter" && e.target === search && !e.isComposing) {
+        e.preventDefault();
+        // Still held from the press that opened the list.
+        if (!e.repeat) pick(active);
+      }
+    });
+
+    function close() {
+      shown?.close();
+    }
+
+    return {
+      node,
+      isOpen: () => Boolean(shown),
+      close,
+      redraw: again,
+      /** @param {any} anchor @param {string} [reason] why it opened by itself */
+      open(anchor, reason) {
+        search.value = "";
+        search.placeholder = i18n("mp.search");
+        search.setAttribute("aria-label", search.placeholder);
+        list.setAttribute("aria-label", i18n("model.menu_title"));
+        why.hidden = !reason;
+        why.textContent = reason || "";
+        list.style.paddingTop = list.style.paddingBottom = "";
+        const cat = modelsOf(currentProjectId);
+        const provider = projectState(currentProjectId).llm?.provider || cat.active;
+        const recent = modelRefs("recent");
+        // The one in use is the most recent there is.
+        if (currentModel && provider) {
+          recent.unshift([provider, currentModel]);
+          const again = recent.findIndex(([k, id], i) => i > 0 && k === provider && id === currentModel);
+          if (again > 0) recent.splice(again, 1);
+        }
+        // The rows are kept between openings; the pointer is not on one yet.
+        under = null;
+        first = { recent, pinned: modelRefs("pinned") };
+        active = "";
+        subject = currentProjectId;
+        // The button may be hidden: then it has closed before this returns.
+        let gone = false;
+        const popup = UI.popup(anchor, node, { align: "end", onClose: () => { gone = true; shown = null; } });
+        if (gone) return;
+        shown = popup;
+        list.scrollTop = 0;
+        render(false);
+        mark(true);
+        search.focus();
+        void refreshModels(currentProjectId);
+      },
+    };
+  }
+
+  /** Set only what differs: what is drawn again stays as it is under a press.
+   * @param {any} el @param {string} text */
+  function putText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  /**
+   * A provider's logo, or its first letter where the client has none.
+   * @param {any} provider @param {string} cls
+   */
+  function providerLogo(provider, cls) {
+    const key = String((provider && provider.key) || "").toLowerCase();
+    const file = key && providerIconFile(key);
+    if (!file) {
+      const letter = UI.el("span", cls + " mp-letter", String((provider && (provider.name || provider.key)) || "?").slice(0, 1).toUpperCase());
+      letter.setAttribute("aria-hidden", "true");
+      return letter;
+    }
+    const img = UI.el("img", cls + (MONO_ICON_FILES.has(file) ? " is-mono" : ""));
+    img.alt = "";
+    img.src = "provider-icons/" + file + ".svg";
+    return img;
+  }
+
+  /** How hard the model works, as one switch: the same setting for the models'
+   * menu and the roles'. */
+  function effortSwitch() {
+    const node = UI.el("div", "mp-effort");
+    const caption = UI.el("span", "mp-effort-name");
+    const group = UI.el("div", "mp-seg");
+    group.setAttribute("role", "group");
+    node.append(caption, group);
+    for (const e of EFFORTS) {
+      const b = UI.el("button", "mp-seg-item");
+      b.type = "button";
+      b.dataset.effort = e.id;
+      b.addEventListener("click", () => chooseEffort(e.id));
+      group.append(b);
+    }
+    node.redraw = () => {
+      putText(caption, i18n("effort.head"));
+      group.setAttribute("aria-label", caption.textContent);
+      EFFORTS.forEach((e, i) => {
+        const b = group.children[i];
+        putText(b, i18n(e.labelKey));
+        b.setAttribute("aria-pressed", String(effortId === e.id));
+      });
+    };
+    return node;
+  }
   // ---- messages sent while a turn runs -------------------------------------
   //
   // Enter during a turn used to stop it: the button was Stop and a typed
@@ -18768,6 +21089,11 @@
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
       }
+      return;
+    }
+    // The turn has the access it was sent with. Typed under a lower one, the
+    // message would be carried out without the questions it was to raise.
+    if (st.turnFullAccess && msg.allowExec !== true) {
       return;
     }
     // session.interject carries text: a message with attachments waits for a
@@ -18872,6 +21198,12 @@
       text: items.map((it) => it.text).filter(Boolean).join("\n\n"),
       files: items.flatMap((it) => it.files),
     });
+    // The lowest access of them all and of the present one: what was taken back
+    // is not given by an old message, nor by the first of several.
+    const now = accessFlags();
+    for (const flag of Object.keys(now)) {
+      next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
+    }
     // Once the turn that has just ended is drawn to its end (sendTurn).
     void Promise.resolve().then(() => {
       const st = projectState(projectId);
@@ -18884,6 +21216,474 @@
     });
     return true;
   }
+  // The message field's controls: what stands where in its bottom row, and the
+  // menus they open. State and its setters belong to the shared renderer
+  // (chat-src/06-composer.js): a menu reads them when it is drawn and keeps
+  // nothing of its own, so it cannot disagree with what the next turn sends.
+  composerMenus = (() => {
+    const left = document.getElementById("toolbar-left");
+    const right = document.getElementById("toolbar-right");
+    if (!left?.append || !left.contains || !right || !modelPill || !contextBtn) return null;
+
+    // ---- the bottom row -------------------------------------------------------
+
+    // The page's markup is the editor's, where these stand differently.
+    left.append(...[attachBtn, modeBtn, accessBtn].filter(Boolean));
+    right.append(...[document.getElementById("cost-wrap"), document.getElementById("context-wrap"), modelPill, sendBtn].filter(Boolean));
+    // Effort is a switch in the models' menu, roles a view of their own.
+    for (const gone of [effortBtn, orchConfigBtn]) gone?.classList.add("cp-moved");
+    const percent = UI.el("span", "cp-pct");
+    contextBtn.append(percent);
+    const pillLogo = UI.el("span", "cp-logo");
+    modelPill.prepend(pillLogo);
+    const pillEffort = UI.el("span", "cp-effort");
+    modelPill.insertBefore(pillEffort, modelPill.querySelector(".chev"));
+    let logoOf = null;
+
+    function drawRow() {
+      const known = ctxState.prompt > 0 && ctxState.limitKnown;
+      const share = Math.min(100, Math.round((ctxState.prompt / Math.max(1, ctxState.limit)) * 100));
+      putText(percent, known ? share + "%" : "");
+      contextBtn.title = known ? i18n("ctx.pct_full", { n: share }) : i18n("ctx.title");
+      contextBtn.dataset.full = String(known && share >= 85);
+      // Read aloud also where a narrow row leaves only the icon.
+      modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
+      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(accessHeldByTurn() ? "access.held" : currentAccess().labelKey)}`);
+      contextBtn.setAttribute("aria-label", contextBtn.title);
+      const llm = peekProjectState(currentProjectId)?.llm;
+      const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
+      if (key !== logoOf) {
+        logoOf = key;
+        pillLogo.replaceChildren(...(key ? [providerLogo({ key }, "cp-logo-img")] : []));
+      }
+      const effort = EFFORTS.find((e) => e.id === effortId);
+      putText(pillEffort, effort && effort.id !== "medium" ? i18n(effort.labelKey) : "");
+      modelPill.title = [modelLabelEl?.title || "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
+    }
+
+    // ---- one popup at a time --------------------------------------------------
+
+    const picker = createModelPicker();
+    /** @type {{ which: string, close: () => void, draw: () => void } | null} */
+    let shown = null;
+
+    const button = (cls, text) => {
+      const b = UI.el("button", cls, text);
+      b.type = "button";
+      return b;
+    };
+
+    // A click in a menu is not one on the page: that closes every menu.
+    const keepClick = (e) => e.stopPropagation();
+    // Enter still held from the press that opened the menu takes no line of it.
+    const dropHeld = (e) => {
+      if (e.key === "Enter" && e.repeat) e.preventDefault();
+    };
+
+    /**
+     * @param {string} which @param {any} anchor @param {any} node @param {() => void} draw
+     * @param {{ align?: "start" | "end", onClose?: () => void }} [opts]
+     */
+    function show(which, anchor, node, draw, opts = {}) {
+      node.addEventListener("click", keepClick);
+      node.addEventListener("keydown", dropHeld);
+      draw();
+      let gone = false;
+      const popup = UI.popup(anchor, node, {
+        align: opts.align,
+        onClose: () => {
+          gone = true;
+          if (shown?.which === which) shown = null;
+          opts.onClose?.();
+        },
+      });
+      // The button may be hidden: then it has closed before this line.
+      if (!gone) shown = { which, close: popup.close, draw };
+    }
+
+    /** Arrows go over what can be pressed. @param {any} node */
+    function arrows(node) {
+      node.addEventListener("keydown", (e) => {
+        const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (!by && e.key !== "Home" && e.key !== "End") return;
+        const all = walkButtons(node);
+        if (!all.length) return;
+        e.preventDefault();
+        const at = all.indexOf(document.activeElement);
+        const to = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (at + by + all.length) % all.length;
+        all[to].focus();
+      });
+    }
+    const walkButtons = (node) => Array.from(node.querySelectorAll("button")).filter((b) => !b.disabled);
+
+    /**
+     * One line of a menu, by its key. With a role it is a button: an icon, a
+     * name, what it means, and a tick or a switch. Without one it is text of a
+     * class, with buttons in it when there are any.
+     * @typedef {{ key: string, cls?: string, text?: string, buttons?: { key: string, cls: string, text: string, run: () => void }[],
+     *   role?: string, icon?: string, about?: string, on?: boolean, run?: () => void }} Line
+     */
+
+    /** What each button does now. @type {WeakMap<any, () => void>} */
+    const does = new WeakMap();
+
+    /** @param {string} cls @param {string} key */
+    function acting(cls, key) {
+      const b = button(cls);
+      b.dataset.key = key;
+      b.addEventListener("click", () => does.get(b)?.());
+      return b;
+    }
+
+    /** @param {Line} o */
+    function makeLine(o) {
+      if (!o.role) {
+        const node = UI.el("div", o.cls);
+        if (o.buttons) node.append(UI.el("span", "cp-line-text"), ...o.buttons.map((x) => acting(x.cls, x.key)));
+        return node;
+      }
+      const b = acting("cp-item", o.key);
+      b.setAttribute("role", o.role);
+      const icon = UI.el("span", "cp-ico");
+      if (o.icon) icon.innerHTML = orchIconMarkup(o.icon, { size: "md" });
+      const text = UI.el("span", "cp-text");
+      text.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      const end = UI.el("span", o.role === "menuitemcheckbox" ? "cp-switch" : "cp-tick");
+      if (o.role === "menuitem") end.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
+      b.append(icon, text, end);
+      return b;
+    }
+
+    /** @param {any} node @param {Line} o */
+    function updateLine(node, o) {
+      if (!o.role) {
+        putText(o.buttons ? node.children[0] : node, o.text || "");
+        (o.buttons || []).forEach((x, i) => {
+          putText(node.children[i + 1], x.text);
+          does.set(node.children[i + 1], x.run);
+        });
+        return;
+      }
+      does.set(node, o.run);
+      const [, text, end] = node.children;
+      putText(text.children[0], o.text);
+      putText(text.children[1], o.about || "");
+      if (o.on === undefined) return;
+      const on = String(o.on);
+      if (node.getAttribute("aria-checked") === on) return;
+      node.setAttribute("aria-checked", on);
+      if (o.role === "menuitemradio") end.innerHTML = o.on ? orchIconMarkup("check", { size: "md" }) : "";
+    }
+
+    /**
+     * Draw a menu's lines. A line that stays is the same node: the answer
+     * streams under an open menu, and a button replaced between the press and
+     * the release gets no click.
+     * @param {any} node @param {Line[]} lines
+     */
+    function fill(node, lines) {
+      const held = node.contains(document.activeElement);
+      UI.list(node, lines, (o) => o.key, makeLine, updateLine);
+      // The line the focus was on is gone.
+      if (held && !node.contains(document.activeElement)) walkButtons(node)[0]?.focus();
+    }
+
+    /** @param {string} key @param {string} text @returns {Line} */
+    const heading = (key, text) => ({ key: "head-" + key, cls: "cp-head", text });
+    /** @param {string} key @returns {Line} */
+    const rule = (key) => ({ key: "rule-" + key, cls: "cp-rule" });
+
+    // ---- modes ------------------------------------------------------------------
+
+    function openModes() {
+      const node = UI.el("div", "cp-menu cp-modes");
+      node.setAttribute("role", "menu");
+      node.setAttribute("aria-label", i18n("mode.menu"));
+      arrows(node);
+      const extra = MODE_GROUPS[1].ids;
+      let more = extra.includes(modeId);
+      /** @param {string} id @returns {Line} */
+      const line = (id) => ({
+        key: id, icon: MODES.find((m) => m.id === id).icon, text: i18n("mode.name." + id), about: i18n("mode.about." + id), on: modeId === id, role: "menuitemradio",
+        run: () => {
+          shown?.close();
+          chooseMode(id);
+        },
+      });
+      const draw = () => {
+        const lines = [heading("modes", i18n("mode.menu")), ...MODE_GROUPS[0].ids.map(line), rule("more")];
+        if (more) lines.push(heading("more", i18n("mode.group.more")), ...extra.map(line));
+        else {
+          lines.push({
+            key: "more", icon: "dots", text: i18n("mode.group.more"), about: extra.map((id) => i18n("mode.name." + id)).join(", "), role: "menuitem",
+            run: () => {
+              more = true;
+              draw();
+              walkButtons(node).find((b) => b.dataset.key === extra[0])?.focus();
+            },
+          });
+        }
+        lines.push(rule("roles"), {
+          key: "roles", icon: "sliders", text: i18n("mp.roles"), about: i18n("mp.roles_hint"), role: "menuitem",
+          run: () => openRoles(),
+        });
+        fill(node, lines);
+      };
+      show("mode", modeBtn, node, draw);
+      walkButtons(node).find((b) => b.dataset.key === modeId)?.focus();
+    }
+
+    // ---- access -----------------------------------------------------------------
+
+    function openAccess() {
+      const node = UI.el("div", "cp-menu cp-access");
+      node.setAttribute("aria-label", i18n("access.menu_title"));
+      arrows(node);
+      let asking = false;
+      const settle = () => {
+        shown?.close();
+        accessBtn?.focus();
+      };
+      const drawQuestion = () => {
+        node.setAttribute("role", "alertdialog");
+        fill(node, [
+          { key: "title", cls: "cp-title", text: i18n("access.confirm.title") },
+          { key: "body", cls: "cp-say", text: i18n("access.confirm.body") },
+          { key: "taint", cls: "cp-say", text: i18n("access.confirm.taint") },
+          {
+            key: "answer", cls: "cp-btns",
+            buttons: [
+              { key: "no", cls: "cp-btn", text: i18n("access.confirm.no"), run: settle },
+              {
+                key: "yes", cls: "cp-btn cp-btn-warn", text: i18n("access.confirm.yes"),
+                run: () => {
+                  host.setState({ ...(host.getState() || {}), fullAccessOk: true });
+                  settle();
+                  chooseAccess("auto");
+                },
+              },
+            ],
+          },
+        ]);
+      };
+      const steps = [
+        ["browser", "access.browser", () => browserOn],
+        ["drive", "access.browser.drive", () => browserDriveOn],
+        ["eval", "access.browser.eval", () => browserEvalOn],
+      ];
+      const draw = () => {
+        if (asking) return drawQuestion();
+        node.setAttribute("role", "menu");
+        fill(node, [
+          ...(accessHeldByTurn()
+            ? [{
+                key: "held", cls: "cp-held", text: i18n("access.held"),
+                buttons: [{ key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn" }) }],
+              }]
+            : []),
+          heading("access", i18n("access.menu_title")),
+          ...ACCESS_MODES.map((m) => ({
+            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
+            run: () => {
+              // Asked once for a window: it holds for every chat in it.
+              if (m.id === "auto" && accessId !== "auto" && !host.getState()?.fullAccessOk) {
+                asking = true;
+                draw();
+                walkButtons(node)[0].focus();
+                return;
+              }
+              chooseAccess(m.id);
+              // It stays to say what the running turn still has.
+              if (!accessHeldByTurn()) settle();
+            },
+          })),
+          rule("browser"),
+          heading("browser", i18n("access.browser.label")),
+          ...steps.map(([step, key, on]) => ({
+            key: step, icon: step === "browser" ? "access-browser" : "", text: i18n(key + (step === "browser" ? ".look" : ".label")),
+            about: i18n(key + ".hint"), on: on(), role: "menuitemcheckbox", run: () => toggleBrowserStep(step),
+          })),
+        ]);
+      };
+      show("access", accessBtn, node, draw);
+      walkButtons(node).find((b) => b.dataset.key === accessId)?.focus();
+    }
+
+    // ---- roles, in Orchestra mode -----------------------------------------------
+
+    function openRoles() {
+      const node = UI.el("div", "cp-menu cp-roles");
+      node.setAttribute("role", "dialog");
+      node.setAttribute("aria-label", i18n("mp.roles"));
+      const rows = UI.el("div", "cp-role-list");
+      const effort = effortSwitch();
+      const main = button("mp-link");
+      const setup = button("mp-link");
+      main.addEventListener("click", () => {
+        shown?.close();
+        picker.open(modelPill);
+      });
+      setup.addEventListener("click", () => {
+        shown?.close();
+        host.postMessage({ type: "openOrchestraSettings" });
+      });
+      const foot = UI.el("div", "mp-foot");
+      foot.append(effort, main, setup);
+      const title = UI.el("div", "cp-head");
+      node.append(title, rows, foot);
+      const draw = () => {
+        putText(title, i18n("mp.roles"));
+        putText(main, i18n("mp.main"));
+        putText(setup, i18n("orch.configure"));
+        effort.redraw();
+        const info = orchestraRolesInfo;
+        const known = info && !info.error ? info.roles : [];
+        const lines = known.length
+          ? known.map((r) => ({
+              key: "role:" + r.key, name: orchRoleName(r) + (r.tier ? ` · ${r.tier}` : ""), models: orchRoleModels(r).join(", ") || i18n("orch.not_set"),
+            }))
+          : [{ key: "say", name: (info && info.error) || i18n(info ? "orch.not_set" : "orch.loading_map"), models: "" }];
+        UI.list(rows, lines, (o) => o.key, (o) => {
+          if (o.key === "say") return UI.el("p", "cp-say");
+          const row = UI.el("div", "cp-role");
+          row.append(UI.el("span", "cp-role-name"), UI.el("span", "cp-role-models"));
+          return row;
+        }, (row, o) => {
+          putText(row.children[0] || row, o.name);
+          if (!row.children[1]) return;
+          putText(row.children[1], o.models);
+          row.children[1].title = o.models;
+        });
+      };
+      show("roles", modelPill, node, draw, { align: "end" });
+      main.focus();
+      host.postMessage({ type: "listOrchestraRoles" });
+    }
+
+    // ---- context ------------------------------------------------------------------
+
+    /** Why compacting has to wait, or "". */
+    function noCompact() {
+      if (busy) return i18n("ctx.compact_busy");
+      if (!document.getElementById("messages")?.querySelector(".msg") && ctxState.prompt <= 0) return i18n("ctx.compact_empty");
+      return "";
+    }
+
+    function openContext() {
+      const node = UI.el("div", "cp-menu cp-context");
+      node.setAttribute("role", "dialog");
+      node.setAttribute("aria-label", i18n("ctx.menu_title"));
+      const head = UI.el("div", "cp-ctx-head");
+      const bar = UI.el("div", "cp-ctx-bar");
+      const note = UI.el("p", "cp-say");
+      const rows = UI.el("div", "cp-ctx-rows");
+      const act = button("cp-item cp-compact");
+      act.addEventListener("click", () => {
+        if (act.getAttribute("aria-disabled") !== "true") void compactChat();
+      });
+      const used = UI.el("span", "cp-num");
+      head.append(UI.el("span", "cp-title"), used);
+      const icon = UI.el("span", "cp-ico");
+      icon.innerHTML = orchIconMarkup("collapse", { size: "md" });
+      const actText = UI.el("span", "cp-text");
+      actText.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      act.append(icon, actText);
+      node.append(head, bar, note, rows, act);
+      /** Light up a part in the bar and in the list at once. */
+      const light = (key) => {
+        for (const el of [...bar.children, ...rows.children]) el.dataset.lit = String(Boolean(key) && el.dataset.part === key);
+      };
+      for (const area of [bar, rows]) {
+        area.addEventListener("pointerover", (e) => light(e.target.closest("[data-part]")?.dataset.part || ""));
+        area.addEventListener("pointerleave", () => light(""));
+      }
+      const count = (n) => Math.round(n).toLocaleString(currentUiLang());
+      const draw = () => {
+        const { prompt, limit, limitKnown, estimated } = ctxState;
+        const parts = contextParts().sort((a, b) => b.tokens - a.tokens);
+        const total = (estimated ? "~" : "") + count(prompt);
+        putText(head.children[0], i18n("ctx.menu_title"));
+        putText(used, prompt > 0 ? (limitKnown ? i18n("ctx.of", { used: total, limit: count(limit) }) : total) : "");
+        bar.hidden = prompt <= 0;
+        // Without a window the bar is the prompt alone, by its parts.
+        const whole = limitKnown ? Math.max(limit, prompt) : prompt;
+        UI.list(bar, parts, (p) => p.key + p.label, () => UI.el("span", "cp-ctx-seg"), (el, p) => {
+          el.dataset.part = p.key + p.label;
+          el.style.setProperty("--cp-share", (p.tokens / Math.max(1, whole)) * 100 + "%");
+        });
+        putText(
+          note,
+          prompt <= 0
+            ? i18n("ctx.empty")
+            : [limitKnown ? i18n("ctx.free", { n: count(Math.max(0, limit - prompt)) }) : i18n("ctx.no_window"), i18n(estimated ? "ctx.is_estimate" : "ctx.is_measured")].join(" ")
+        );
+        const top = parts.length ? parts[0].tokens : 1;
+        UI.list(rows, parts, (p) => p.key + p.label, () => {
+          const row = UI.el("div", "cp-ctx-row");
+          row.append(UI.el("span", "cp-ctx-name"), UI.el("span", "cp-ctx-line"), UI.el("span", "cp-num"));
+          return row;
+        }, (row, p) => {
+          row.dataset.part = p.key + p.label;
+          putText(row.children[0], p.label);
+          row.children[1].style.setProperty("--cp-share", (p.tokens / Math.max(1, top)) * 100 + "%");
+          putText(row.children[2], count(p.tokens));
+        });
+        const running = compacting.has(projectState(currentProjectId).sessionId);
+        const reason = running ? "" : noCompact();
+        // Kept in the tab order: why it cannot be pressed is read there.
+        act.setAttribute("aria-disabled", String(running || Boolean(reason)));
+        putText(actText.children[0], i18n(running ? "ctx.compacting" : "ctx.compact"));
+        putText(actText.children[1], reason || i18n("ctx.compact_hint"));
+      };
+      show("context", contextBtn, node, draw, { align: "end" });
+      act.focus({ preventScroll: true });
+    }
+
+    // ---- spend --------------------------------------------------------------------
+
+    function openCost() {
+      if (!costBtn || !costPopover) return;
+      // The renderer fills this node by its id, so it is lent and put back.
+      const home = costPopover.parentNode;
+      costPopover.classList.remove("hidden");
+      show("cost", costBtn, costPopover, () => {}, {
+        align: "end",
+        onClose: () => {
+          costPopover.classList.add("hidden");
+          home.append(costPopover);
+        },
+      });
+    }
+
+    // ---- the seam --------------------------------------------------------------------
+
+    const menus = {
+      /** @param {string} which @param {string} [why] */
+      open(which, why) {
+        const again = which === "model" ? picker.isOpen() || shown?.which === "roles" : shown?.which === which;
+        closeMenus();
+        if (again && !why) return;
+        if (which === "mode") openModes();
+        else if (which === "access") openAccess();
+        else if (which === "context") openContext();
+        else if (which === "cost") openCost();
+        // A turn that waits for a model needs the models, whatever the mode.
+        else if (modeId === "orchestra" && !why) openRoles();
+        else picker.open(modelPill, why);
+      },
+      redraw() {
+        drawRow();
+        picker.redraw();
+        shown?.draw();
+      },
+      close() {
+        picker.close();
+        shown?.close();
+      },
+    };
+    drawRow();
+    return menus;
+  })();
   // ---- the Browser view -----------------------------------------------------
   //
   // A fourth segment beside Chat, Trajectory and Graph: a real browser, and an
@@ -18903,16 +21703,9 @@
   // devtools protocol WebView2 already speaks — which is where the screenshot,
   // the hard reload and the two Clear items come from.
   //
-  // Desktop only. In a plain browser there is no panel, so the segment is
-  // never built rather than offering something that cannot work.
+  // Desktop only. In a plain browser there is nothing to put a page in, so the
+  // tab is never offered rather than offering something that cannot work.
 
-  const browserApp = document.getElementById("app");
-  const browserSwitchEl = document.getElementById("view-switch");
-  const browserChatBtn = document.getElementById("view-chat-btn");
-  const browserTrajectoryBtn = document.getElementById("view-trajectory-btn");
-  const browserTrajectoryPane = document.getElementById("trajectory");
-
-  /** @type {any} */ let browserBtn = null;
   /** @type {any} */ let browserPane = null;
   /** @type {any} */ let browserStage = null;
   /** @type {any} */ let browserUrlEl = null;
@@ -19207,8 +22000,12 @@
     return t && t.core && typeof t.core.invoke === "function" ? t : null;
   }
 
+  /**
+   * Whether the page may lie over its stage. Not while the panel moves: the
+   * page is a window of the system and cannot slide with it.
+   */
   function browserViewActive() {
-    return Boolean(browserApp && browserApp.dataset && browserApp.dataset.view === "browser");
+    return panel.current() === "browser" && !panel.moving();
   }
 
   /** A line in the toolbar — the transcript is hidden while this view is up. */
@@ -19302,6 +22099,52 @@
     };
   }
 
+  /** The turns under way whose agent has used the page. @type {Set<any>} */
+  const browserTurns = new Set();
+
+  /** The agent opened the page and the person has not looked at it yet. */
+  let browserUnseen = false;
+
+  /**
+   * Where the page is to be drawn: over its stage, or nowhere. While a turn works
+   * in it and it is not on screen it stands far outside the window, as large as it
+   * would be in the panel: a page that is hidden is not drawn and has no size, so
+   * no picture could be taken of it and a click would miss.
+   * @param {boolean} [showing] the stage is there for it
+   */
+  function browserPlace(showing = browserViewActive()) {
+    if (showing) return browserRect();
+    const inner = window.innerWidth || 0;
+    // A window without a width has no outside.
+    if (!browserTurns.size || !inner) return BROWSER_NOWHERE;
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(panel.width() * rootZoom() * dpr);
+    // Screens away: the window may grow before the page is placed anew. The
+    // system counts a window's place in 16 bits, so no further than that.
+    const away = 4 * Math.max(inner, window.screen?.width || 0) * dpr;
+    return {
+      x: Math.round(Math.min(away, 32000 - width)),
+      y: 0,
+      width,
+      height: Math.round((window.innerHeight || inner) * dpr),
+    };
+  }
+
+  /** What the shell is told of the page: a page nobody has seen makes no sound once its turn is over. */
+  const browserBounds = (rect) => ({ rect, muted: browserUnseen && !browserTurns.size });
+
+  /** The agent of a turn begins to work in the page: it is drawn before anything is done to it. @param {any} turn */
+  async function browserTurnUses(turn) {
+    if (browserTurns.has(turn)) return;
+    browserTurns.add(turn);
+    if (browserOpened && !browserViewActive()) await browserInvoke("browser_bounds", browserBounds(browserPlace(false)));
+  }
+
+  /** That turn has ended. @param {any} turn */
+  function browserTurnOver(turn) {
+    if (browserTurns.delete(turn)) placeBrowser();
+  }
+
   /** The dock's rectangle, in the same physical pixels as the stage's. */
   function browserDockRect() {
     if (!browserDockEl || browserDockEl.hidden || !browserDockEl.getBoundingClientRect) {
@@ -19317,6 +22160,12 @@
     };
   }
 
+  /** A dialog over the whole window came or went (UI.MODAL). */
+  function browserModalChanged() {
+    if (browserViewActive() && browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
+    else placeBrowser();
+  }
+
   /** The rectangles of every menu and list open over this view right now. */
   function browserPopupRects() {
     const out = [];
@@ -19324,7 +22173,7 @@
       if (el && !el.hidden && el.getBoundingClientRect) out.push(el.getBoundingClientRect());
     };
     add(browserSuggestEl);
-    add(document.querySelector?.(".studio-options:popover-open"));
+    for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -19417,9 +22266,7 @@
       const up = browserViewActive();
       const pageShowing = up && !browserPopupsOver(browserStage);
       const dockShowing = up && browserDockOpen && !browserPopupsOver(browserDockEl);
-      void browserInvoke("browser_bounds", {
-        rect: pageShowing ? browserRect() : BROWSER_NOWHERE,
-      });
+      void browserInvoke("browser_bounds", browserBounds(browserPlace(pageShowing)));
       if (pageShowing) browserUncover();
       void browserInvoke("browser_devtools", {
         on: dockShowing,
@@ -19430,15 +22277,18 @@
     });
   }
 
-  async function openBrowserAt(url) {
+  /** @param {any} url @param {boolean} [agent] who asked: the person's focus is not the agent's to move */
+  async function openBrowserAt(url, agent = false) {
     const address = browserAddress(url);
     if (!address) {
-      if (browserUrlEl && browserUrlEl.focus) browserUrlEl.focus();
+      if (!agent) browserUrlEl?.focus?.();
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
-    if (await browserInvoke("browser_open", { url: address, rect: browserRect() })) {
+    if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
+      // Opened while the panel was on its way: it had no place yet.
+      placeBrowser();
       browserStatus("");
       void rememberBrowserUrl(address);
     }
@@ -19701,15 +22551,16 @@
     const url = String((params && params.url) || "");
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
-    // see is the thing every switch here exists to prevent.
-    showBrowserView();
+    // see is the thing every switch here exists to prevent. It stays behind,
+    // marked, only where it would hide what the person is typing in.
+    panel.open("browser", undefined, { agent: true });
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
     browserSnapRefs.clear();
     if (again) {
       await browserCdp("Page.reload", { ignoreCache: true }, true);
     } else {
-      await openBrowserAt(url);
+      await openBrowserAt(url, true);
     }
     const loaded = await browserPanelSettled();
     const after = await browserPanelStatus();
@@ -19791,8 +22642,10 @@
   /**
    * One op from the core.
    * @param {string} op @param {any} params
+   * @param {any} [turn] the turn that asks, which browserTurnOver() will name;
+   *   without one the page is in use for this op alone
    */
-  async function browserPanelOp(op, params) {
+  async function browserPanelOp(op, params, turn) {
     // What the turn was granted comes first, before whether there is a panel:
     // a permission is a property of the turn and does not change under it,
     // while a view can be opened mid-turn — and answering "open the view"
@@ -19815,7 +22668,9 @@
       };
     }
     browserAgentBusy(BROWSER_DRIVE_OPS.has(op) || op === "eval" ? "driving" : "reading");
+    const user = turn || {};
     try {
+      await browserTurnUses(user);
       switch (op) {
         case "status":
           return await browserPanelStatus();
@@ -19844,6 +22699,7 @@
       return { error: String((err && err.message) || err) };
     } finally {
       browserAgentBusy("");
+      if (!turn) browserTurnOver(user);
     }
   }
 
@@ -20421,23 +23277,9 @@
   }
 
   function ensureBrowserView() {
-    if (browserBtn || !browserApp || !browserSwitchEl || !browserSwitchEl.appendChild) {
-      return;
-    }
-    browserBtn = document.createElement("button");
-    browserBtn.type = "button";
-    browserBtn.className = "view-segment";
-    browserBtn.setAttribute("role", "tab");
-    browserBtn.setAttribute("aria-selected", "false");
-    // A fixed string, none of it from data.
-    browserBtn.innerHTML = orchIconMarkup("access-browser", { size: "md" }) + escapeHtml(i18n("browser.title"));
-    browserBtn.addEventListener("click", () => showBrowserView());
-    browserSwitchEl.appendChild(browserBtn);
-
+    if (browserPane) return;
     browserPane = document.createElement("div");
     browserPane.className = "browser-pane";
-    browserPane.setAttribute("role", "tabpanel");
-    browserPane.setAttribute("aria-label", i18n("browser.pane_aria"));
 
     const toolbar = document.createElement("div");
     toolbar.className = "browser-toolbar";
@@ -20545,17 +23387,13 @@
     body.append(browserStage, browserSplitEl, browserDockEl);
 
     browserPane.append(toolbar, body);
-    if (browserTrajectoryPane && browserTrajectoryPane.parentNode === browserApp && browserApp.insertBefore) {
-      browserApp.insertBefore(browserPane, browserTrajectoryPane.nextSibling);
-    } else {
-      browserApp.appendChild(browserPane);
-    }
 
-    if (typeof MutationObserver === "function" && browserApp.dataset) {
-      new MutationObserver(() => syncBrowserSegment()).observe(browserApp, {
-        attributes: true,
-        attributeFilter: ["data-view"],
-      });
+    if (typeof MutationObserver === "function") {
+      const modals = new MutationObserver(browserModalChanged);
+      for (const id of ["rail-settings-modal", "diff-viewer", "image-preview"]) {
+        const el = document.getElementById(id);
+        if (el) modals.observe(el, { attributes: true, attributeFilter: ["class", "hidden"] });
+      }
     }
     if (typeof ResizeObserver === "function") {
       new ResizeObserver(() => placeBrowser()).observe(browserStage);
@@ -20578,35 +23416,45 @@
     }
   }
 
-  function showBrowserView() {
-    workspaceFiles.hide?.();
-    ensureBrowserView();
-    if (!browserApp || !browserApp.dataset) return;
-    browserApp.dataset.view = "browser";
-    syncBrowserSegment();
-  }
-
-  /** One selected segment, whichever side stamped the view. */
-  function syncBrowserSegment() {
-    const active = browserViewActive();
-    if (browserBtn && browserBtn.setAttribute) {
-      browserBtn.setAttribute("aria-selected", active ? "true" : "false");
-    }
-    if (active) {
-      for (const b of [browserChatBtn, browserTrajectoryBtn, document.getElementById("view-subagents-btn")]) {
-        if (b && b.setAttribute) b.setAttribute("aria-selected", "false");
-      }
-      placeBrowser();
-      return;
-    }
-    // Left the view: the webview goes out of sight but stays loaded, so
-    // coming back does not reload the page under it.
-    browserClosePopups();
-    if (browserOpened) {
-      browserPickArmed = false;
-      syncBrowserPickButton();
-      void browserInvoke("browser_hide", {});
-    }
+  /** The view as a tab of the panel (44-panel.js). */
+  function registerBrowserTab() {
+    panel.register({
+      id: "browser",
+      icon: "access-browser",
+      titleKey: "browser.title",
+      mount: (host) => host.append(browserPane),
+      onShow(_, { restored, agent }) {
+        browserUnseen = false;
+        placeBrowser();
+        if (!browserOpened && !restored && !agent) browserUrlEl?.focus?.({ preventScroll: true });
+      },
+      // The page goes out of sight but stays loaded, so coming back does not
+      // load it again. The panel waits: it must be gone before anything moves.
+      onHide() {
+        browserClosePopups();
+        if (!browserOpened) return undefined;
+        browserPickArmed = false;
+        syncBrowserPickButton();
+        return browserInvoke("browser_hide", {}).then(() => {
+          // The agent goes on in it.
+          if (browserTurns.size) placeBrowser();
+        });
+      },
+      onBehind() {
+        browserUnseen = true;
+        placeBrowser();
+      },
+      // Until the agent asks for it again.
+      onClose() {
+        browserTurns.clear();
+        placeBrowser();
+      },
+      // Its picture stands in for it while the panel is dragged.
+      onMove(moving) {
+        if (moving) void browserCover().then(placeBrowser);
+        else placeBrowser();
+      },
+    });
   }
 
   function syncBrowserPickButton() {
@@ -20628,10 +23476,9 @@
 
   (function initBrowserPanel() {
     const t = browserBridge();
-    if (!t || !browserApp || !browserSwitchEl) {
-      return;
-    }
+    if (!t) return;
     ensureBrowserView();
+    registerBrowserTab();
 
     // The pick arrives as text from a page we do not control: it becomes an
     // attachment the user still has to send, and is never read as a command.
@@ -20979,7 +23826,7 @@
   }
   // ---- the Graph view -------------------------------------------------------
   //
-  // A third segment beside Chat and Trajectory: the shape of the project, read
+  // A tab of the panel beside the chat: the shape of the project, read
   // from the code knowledge graph the core keeps (.orchestra/ckg.db, over
   // index.graph). The workspace sits in the middle with the files that answer
   // to no folder; every ring outwards is one more level of nesting, and a
@@ -20989,12 +23836,7 @@
   // selected, its neighbours and — for a file — its functions with the first
   // lines of each, read back with index.outline.
   //
-  // Built at runtime, like the project label in the header: everything inside
-  // #app is byte-identical with the VS Code webview's markup, and the editor
-  // has its own graph viewer. The shared switch (05f-trajectory.js) knows two
-  // views and stamps data-view on #app; this segment stamps "graph" the same
-  // way and follows the attribute back, so either side's click leaves exactly
-  // one segment selected.
+  // Built at runtime and web-only: the editor has its own graph viewer.
 
   const GRAPH_LEVEL = "file";
   /** Past this many drawn nodes the picture folds a level of nesting away. */
@@ -21005,13 +23847,6 @@
   const GRAPH_RING_MIN = 110;
   const GRAPH_RING_MAX = 460;
 
-  const graphApp = document.getElementById("app");
-  const graphSwitchEl = document.getElementById("view-switch");
-  const graphTrajectoryBtn = document.getElementById("view-trajectory-btn");
-  const graphChatBtn = document.getElementById("view-chat-btn");
-  const graphTrajectoryPane = document.getElementById("trajectory");
-
-  /** @type {any} */ let graphBtn = null;
   /** @type {any} */ let graphPane = null;
   /** @type {any} */ let graphStage = null;
   /** @type {any} */ let graphCanvas = null;
@@ -21040,11 +23875,8 @@
   let graphOpenSymbol = -1;
 
   function graphViewActive() {
-    return Boolean(graphApp && graphApp.dataset && graphApp.dataset.view === "graph");
+    return panel.current() === "map";
   }
-
-  /* The Graph segment's icon, at the size the other two segments use. */
-  const GRAPH_ICON = orchIconMarkup("graph", { size: "md" });
 
   /** One colour per language, so a ring of files says what it is made of. */
   const GRAPH_LANG_COLORS = {
@@ -21092,34 +23924,9 @@
   }
 
   function ensureGraphView() {
-    if (graphBtn || !graphApp || !graphSwitchEl || !graphSwitchEl.appendChild) {
-      return;
-    }
-    graphBtn = document.createElement("button");
-    graphBtn.type = "button";
-    graphBtn.className = "view-segment";
-    graphBtn.setAttribute("role", "tab");
-    graphBtn.setAttribute("aria-selected", "false");
-    // A fixed string, none of it from data.
-    graphBtn.innerHTML = GRAPH_ICON + escapeHtml(i18n("graph.title"));
-    graphBtn.addEventListener("click", () => showGraphView());
-    graphBtn.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft" && graphTrajectoryBtn && graphTrajectoryBtn.click) {
-        e.preventDefault();
-        graphTrajectoryBtn.click();
-        if (graphTrajectoryBtn.focus) graphTrajectoryBtn.focus();
-      }
-    });
-    if (graphTrajectoryBtn && graphTrajectoryBtn.parentNode === graphSwitchEl && graphSwitchEl.insertBefore) {
-      graphSwitchEl.insertBefore(graphBtn, graphTrajectoryBtn.nextSibling);
-    } else {
-      graphSwitchEl.appendChild(graphBtn);
-    }
-
+    if (graphPane) return;
     graphPane = document.createElement("div");
     graphPane.className = "graph-pane";
-    graphPane.setAttribute("role", "tabpanel");
-    graphPane.setAttribute("aria-label", i18n("graph.pane_aria"));
 
     const toolbar = document.createElement("div");
     toolbar.className = "graph-toolbar";
@@ -21175,23 +23982,13 @@
     body.append(graphStage, graphSideEl);
     graphPane.append(toolbar, body);
 
-    if (graphTrajectoryPane && graphTrajectoryPane.parentNode === graphApp && graphApp.insertBefore) {
-      graphApp.insertBefore(graphPane, graphTrajectoryPane.nextSibling);
-    } else {
-      graphApp.appendChild(graphPane);
-    }
     bindGraphCanvas();
     syncGraphControls();
     renderGraphSide();
 
-    if (typeof MutationObserver === "function" && graphApp.dataset) {
-      new MutationObserver(() => syncGraphSegment()).observe(graphApp, {
-        attributes: true,
-        attributeFilter: ["data-view"],
-      });
-    }
     if (typeof ResizeObserver === "function") {
-      new ResizeObserver(() => scheduleGraphDraw()).observe(graphPane);
+      // The stage, not the pane: the side beside it takes width of its own.
+      new ResizeObserver(() => scheduleGraphDraw()).observe(graphStage);
     }
   }
 
@@ -21217,31 +24014,6 @@
     return b;
   }
 
-  function showGraphView() {
-    ensureGraphView();
-    if (!graphApp || !graphApp.dataset) {
-      return;
-    }
-    graphApp.dataset.view = "graph";
-    syncGraphSegment();
-    void loadGraph(false);
-  }
-
-  /** One selected segment, whichever side stamped the view. */
-  function syncGraphSegment() {
-    const active = graphViewActive();
-    if (graphBtn && graphBtn.setAttribute) {
-      graphBtn.setAttribute("aria-selected", active ? "true" : "false");
-    }
-    if (active) {
-      for (const b of [graphChatBtn, graphTrajectoryBtn, document.getElementById("view-subagents-btn")]) {
-        if (b && b.setAttribute) b.setAttribute("aria-selected", "false");
-      }
-      void loadGraph(false);
-      scheduleGraphDraw();
-    }
-  }
-
   /** @param {number} by */
   function stepGraphDepth(by) {
     if (!graphTree) return;
@@ -21255,18 +24027,12 @@
 
   /**
    * Relabel what was built once, when the language changes. The view's chrome
-   * is created on first open and never rebuilt, so without this the segment
-   * and its tool buttons keep whichever language was in force back then.
+   * is created on first open and never rebuilt, so without this its
+   * tool buttons keep whichever language was in force back then.
    */
   function relabelGraphChrome() {
-    if (!graphBtn) {
-      return;
-    }
-    graphBtn.innerHTML = GRAPH_ICON + escapeHtml(i18n("graph.title"));
-    if (graphPane) {
-      graphPane.setAttribute("aria-label", i18n("graph.pane_aria"));
-      applyStaticI18n(graphPane);
-    }
+    if (!graphPane) return;
+    applyStaticI18n(graphPane);
     // After applyStaticI18n, which would otherwise undo the state-dependent
     // titles the two toggles carry.
     syncGraphControls();
@@ -21676,6 +24442,7 @@
       tx: keep ? keep.tx : 0,
       ty: keep ? keep.ty : 0,
       fitPending: !keep,
+      moved: keep ? keep.moved : false, // by the person: a new size leaves it there
     };
     graphHover = null;
     syncGraphControls();
@@ -21699,6 +24466,7 @@
     s.scale = Math.max(0.04, Math.min(2.5, Math.min((width - 32) / span, (height - 32) / span)));
     s.tx = width / 2;
     s.ty = height / 2;
+    s.moved = false;
   }
 
   function scheduleGraphDraw() {
@@ -21719,6 +24487,7 @@
     if (graphCanvas.width !== Math.floor(width * dpr) || graphCanvas.height !== Math.floor(height * dpr)) {
       graphCanvas.width = Math.floor(width * dpr);
       graphCanvas.height = Math.floor(height * dpr);
+      if (graphLayout && !graphLayout.moved) graphLayout.fitPending = true;
     }
     const ctx = graphCanvas.getContext("2d");
     if (!ctx) return;
@@ -21967,6 +24736,7 @@
         if (graphDrag.moved > 3) {
           graphLayout.tx += dx;
           graphLayout.ty += dy;
+          graphLayout.moved = true;
           graphCanvas.classList.add("dragging");
           showGraphCard(null);
           scheduleGraphDraw();
@@ -22009,6 +24779,7 @@
         graphLayout.ty = p.sy - p.y * next;
         graphLayout.scale = next;
         graphLayout.fitPending = false;
+        graphLayout.moved = true;
         scheduleGraphDraw();
       },
       { passive: false }
@@ -22353,7 +25124,26 @@
     });
   }
 
-  ensureGraphView();
+  // The map as a tab of the panel (44-panel.js).
+  panel.register({
+    id: "map",
+    icon: "graph",
+    titleKey: "panel.map",
+    fixed: true,
+    mount(host) {
+      ensureGraphView();
+      host.append(graphPane);
+    },
+    /** @param {{check?: boolean}} [args] check: the project's state beside the map */
+    onShow(args) {
+      if (args?.check) {
+        if (!graphCheckOpen) toggleGraphCheck();
+        else if (!graphCheckReport()) void runGraphCheck();
+      }
+      void loadGraph(false);
+      scheduleGraphDraw();
+    },
+  });
   // ---- the turn rail ----------------------------------------------------------
   //
   // One short bar per message of the person's own, down the right edge of
@@ -22422,10 +25212,13 @@
     turnRailEl.style.top = Math.round(box.top - appRect.top + 8) + "px";
     turnRailEl.style.height = Math.max(0, Math.round(box.height - 16)) + "px";
     const total = Math.max(railMessagesEl.scrollHeight || box.height, 1);
+    // Measured before the first bar is put in: a bar added between two readings
+    // has the whole of a long transcript laid out again for each of them.
+    const from = box.top - (railMessagesEl.scrollTop || 0);
+    const offsets = users.map((el) => el.getBoundingClientRect().top - from);
     turnRailEl.innerHTML = "";
-    for (const el of users) {
-      const r = el.getBoundingClientRect();
-      const offset = r.top - box.top + (railMessagesEl.scrollTop || 0);
+    for (const [i, el] of users.entries()) {
+      const offset = offsets[i];
       const tick = document.createElement("button");
       tick.type = "button";
       tick.className = "turn-tick";
@@ -22525,118 +25318,22 @@
     });
   }
   bindActivityStrip();
-  // Keep the existing controls and their command/permission handlers. The
-  // popover only arranges them and never owns a second copy of their state.
-  function composerOptions(node, action) {
-    const panel = node("div", "studio-options");
-    if (!panel.showPopover) return { close() {}, translate() {} };
-    panel.popover = "auto";
-    panel.setAttribute("role", "group");
-    const button = action("sliders", "", () => closeMenus());
-    button.classList.add("studio-options-trigger");
-    button.popoverTargetElement = panel;
-    const summary = node("span", "");
-    button.append(summary);
-    let parentControl;
-    function goBack(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeMenus();
-      parentControl?.focus();
-    }
-    const back = action("arrow-left", "", goBack, true);
-    back.classList.add("studio-back");
-    panel.append(back);
-    panel.addEventListener("keydown", e => {
-      const open = panel.querySelector(".menu.open");
-      if (e.key === "Escape" && open) goBack(e);
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const buttons = [...(open || panel).querySelectorAll("button")].filter(b => b.offsetHeight && !b.disabled);
-      if (!buttons.length) return;
-      e.preventDefault();
-      const index = buttons.indexOf(document.activeElement);
-      const next = index + (e.key === "ArrowDown" ? 1 : -1);
-      buttons[(next + buttons.length) % buttons.length].focus();
-    });
-    const rows = [];
-    for (const [id, key] of [["mode","studio.mode"],["effort","studio.effort"],["access","studio.access"],["orch-config","studio.advanced"]]) {
-      const control = document.getElementById(id + "-btn");
-      const menu = document.getElementById(id + "-menu");
-      const row = node("div","studio-control");
-      const label = node("span","studio-key");
-      control.prepend(label);
-      row.append(control);
-      if (menu) {
-        row.append(menu);
-        control.addEventListener("click", () => {
-          parentControl = control;
-          back.querySelector("span").textContent = i18n(key);
-          panel.scrollTop = 0;
-          menu.scrollTop = 0;
-          back.focus({preventScroll:true});
-        });
-        menu.addEventListener("click", () => {
-          if (!menu.classList.contains("open")) control.focus({preventScroll:true});
-        });
-      } else control.addEventListener("click", () => panel.hidePopover());
-      rows.push({label,key});
-      panel.append(row);
-    }
-    document.body.append(panel);
-    document.getElementById("toolbar-left").prepend(button);
-    // Dismiss only our submenu. A click outside may already have opened the model picker.
-    panel.onbeforetoggle = e => {
-      if (e.newState === "closed" && panel.querySelector(".menu.open")) closeMenus();
-    };
-    panel.ontoggle = e => {
-      const open = e.newState === "open";
-      button.setAttribute("aria-expanded", String(open));
-      if (browserViewActive()) placeBrowser();
-    };
-    const update = () => {
-      const values = ["mode","effort","access"].map(id => document.getElementById(id + "-label").textContent);
-      summary.textContent = values[0];
-      button.dataset.auto = String(document.getElementById("access-btn").dataset.access === "auto");
-      if (button.dataset.auto === "true") summary.textContent += " · " + values[2];
-      button.title = i18n("studio.options") + " · " + values.join(" / ");
-      button.setAttribute("aria-label",button.title);
-    };
-    new MutationObserver(update).observe(panel,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["data-access"]});
-    return {
-      translate() {
-        back.title = i18n("studio.back");
-        back.setAttribute("aria-label", back.title);
-        panel.setAttribute("aria-label",i18n("studio.options"));
-        for (const row of rows) row.label.textContent = i18n(row.key);
-        update();
-      },
-      close() { if (panel.matches(":popover-open")) panel.hidePopover(); }
-    };
-  }
   // The terminal belongs to the current browser session, never to the model.
-  function workspaceControls(node, action, chrome, changes, closePanel) {
+  function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
     const nav = node("div", "desk-nav");
     const sample = action("play", i18n("studio.demo"), openAgentReplay, true);
     document.querySelector(".start-brand")?.append(sample);
-    const shortcuts = node("div", "desk-shortcuts");
     const dock = node("section", "desk-terminal");
-    dock.hidden = true;
     const bar = node("div", "desk-bar");
     const hostEl = node("div", "desk-console");
-    dock.append(bar, hostEl);
-    document.getElementById("app").append(dock);
+    // Stands where the shell will be while there is none.
+    const start = node("div", "desk-start");
+    dock.append(bar, start, hostEl);
     rail.prepend(nav);
-    chrome.append(shortcuts);
-    const options = composerOptions(node, action);
     const shellPath = node("span", "desk-shell-path");
     const tool = node("div", "desk-shell-label");
-    const quality = action("activity", "", () => {
-      closePanel();
-      showGraphView();
-      if (!graphCheckOpen) toggleGraphCheck();
-      else if (!graphCheckReport()) void runGraphCheck();
-    });
+    const quality = action("activity", "", () => panel.open("map", { check: true }));
     quality.classList.add("desk-quality");
     const details = node("div", "trust-panel");
     details.popover = "auto";
@@ -22650,7 +25347,6 @@
     });
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
-    const git = action("git", "", changes);
     function context() {
       const project = known.find(p => p.id === currentProjectId);
       shellPath.textContent = project?.name || "";
@@ -22662,7 +25358,7 @@
       quality.title = i18n("desk.quality") + " · " + shellPath.textContent;
       quality.setAttribute("aria-label", quality.title);
     }
-    let socket, terminal, observer, terminalButton;
+    let socket, terminal, observer;
 
     function reset() {
       details.hidePopover?.();
@@ -22671,10 +25367,9 @@
       terminal?.dispose();
       socket = terminal = observer = null;
       hostEl.replaceChildren();
-      dock.hidden = true;
-      dock.classList.remove("desk-tall");
-      options.close();
-      terminalButton?.setAttribute("aria-expanded", "false");
+      delete dock.dataset.state;
+      start.hidden = false;
+      UI.closeIn(document.getElementById("composer"));
     }
 
     // The terminal paints on its own canvas, so it is handed the colours and
@@ -22690,6 +25385,7 @@
     window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", recolour);
 
     function startTerminal() {
+      start.hidden = true;
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
@@ -22714,7 +25410,8 @@
       socket = ws;
       ws.binaryType = "arraybuffer";
       const size = () => {
-        if (dock.hidden || terminal !== term) return;
+        // Out of sight it has no size to be fitted to.
+        if (panel.current() !== "terminal" || terminal !== term) return;
         fit.fit();
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
       };
@@ -22734,49 +25431,48 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      term.attachCustomKeyEventHandler(e => !(e.ctrlKey && e.code === "Backquote"));
+      // The window's own keys go on to the page (44-panel.js says which and why).
+      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
     }
 
-    function toggleTerminal() {
+    function useTerminal() {
       if (!currentProjectId) return;
-      dock.hidden = !dock.hidden;
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      if (dock.hidden) return;
       if (!terminal) startTerminal();
       terminal.focus();
     }
 
+    panel.register({
+      id: "terminal",
+      icon: "terminal",
+      titleKey: "panel.terminal",
+      mount: (host) => host.append(dock),
+      // A shell is a program on the person's computer: a tab that was only
+      // remembered shows where to start it.
+      onShow: (_, { restored }) => { if (!restored) useTerminal(); },
+      onClose: reset,
+    });
+
     function translate() {
       const btn = (icon, key, run) => action(icon, i18n(key), run, true);
-      options.translate();
       sample.title = i18n("studio.demo");
       sample.setAttribute("aria-label",sample.title);
       sample.querySelector("span").textContent = sample.title;
       const projects = node("div", "desk-caption", i18n("rail.workspaces_aria"));
       projects.append(action("plus", i18n("rail.add_workspace"), () => addProject()));
       nav.replaceChildren(
-        btn("compose", "chrome.new_chat", () => { setView("chat"); void newSessionIn(currentProjectId); }),
+        btn("compose", "chrome.new_chat", () => { panel.showChat(); void newSessionIn(currentProjectId); }),
         btn("play", "studio.demo", openAgentReplay),
         projects
       );
-      terminalButton = action("terminal", i18n("desk.terminal"), toggleTerminal);
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      git.title = i18n("desk.git");
-      git.setAttribute("aria-label", git.title);
-      shortcuts.replaceChildren(git, terminalButton);
+      start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
-      bar.replaceChildren(tool,
-        action("expand", i18n("studio.fit"), () => dock.classList.toggle("desk-tall")),
-        action("reload", i18n("desk.restart"), () => { reset(); toggleTerminal(); }),
-        action("minus", i18n("desk.hide"), toggleTerminal),
-        action("close", i18n("desk.stop"), reset));
+      bar.replaceChildren(tool, action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
       const gear = document.getElementById("rail-settings-btn");
       if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
         [document.getElementById("view-subagents-btn"),"chrome.subagents"],
-        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"],
-        [graphBtn,"graph.title"],[browserBtn,"browser.title"]]) {
+        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"]]) {
         if (!tab) continue;
         tab.title = i18n(key);
         tab.setAttribute("aria-label",tab.title);
@@ -22785,14 +25481,7 @@
       if (children && !children.querySelector("svg")) children.insertAdjacentHTML?.("afterbegin", orchIconMarkup("task", {size:"md"}));
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || document.getElementById("app").hidden) return;
-      if (e.ctrlKey && e.code === "Backquote" && !e.repeat) {
-        e.preventDefault();
-        toggleTerminal();
-      }
-    });
-    return { reset, translate, context, git, quality, trust };
+    return { reset, translate, context, quality, trust };
   }
 
   /**
@@ -22859,13 +25548,16 @@
     } catch { return raw; }
   }
 
-  async function renderWorkspaceGit(panel, conn, current, node, action, preview) {
+  async function renderWorkspaceGit(host, conn, current, node, action, preview) {
     const body = node("div", "desk-changes", i18n("files.wait"));
-    panel.append(body);
+    // Read again, the list that is there stays until the new one is.
+    const old = host.querySelector(".desk-changes");
+    if (!old) host.append(body);
     const tool = (name, input) => conn.send("tool.call", { name, input });
     try {
       const status = await tool("git.status", {all_untracked: true});
       if (!current()) return;
+      old?.replaceWith(body);
       const rows = status.output.split(/\r?\n/).filter(s => s && !s.startsWith("## "));
       const branch = node("div", "desk-branch", status.branch || "Git");
       branch.append(node("small", "", String(rows.length)));
@@ -22920,15 +25612,16 @@
         }
       }
     } catch (err) {
-      if (current()) body.textContent = reasonOf(err);
+      if (!current()) return;
+      old?.replaceWith(body);
+      body.textContent = reasonOf(err);
     }
   }
   // A read-only companion to the chat. Both requests go through the active
   // project's tool permissions, just like the composer's @ picker.
   const workspaceFiles = (() => {
-    const chrome = document.getElementById("chrome-inner");
     const composer = document.getElementById("composer-wrap");
-    if (!chrome?.append || !composer?.prepend) return { sync() {}, preview() {} };
+    if (!composer?.prepend) return { sync() {}, preview() {} };
 
     function node(tag, cls, text) {
       const el = document.createElement(tag);
@@ -22947,22 +25640,18 @@
       return b;
     }
 
-    const panel = node("aside", "wf-panel");
-    panel.hidden = true;
-    panel.id = "workspace-files";
-    document.body.append(panel);
-    const toggle = node("button", "wf-action wf-toggle");
-    toggle.type = "button";
-    toggle.setAttribute("aria-controls", panel.id);
-    toggle.addEventListener("click", () => panel.hidden || gitOpen ? browse() : close());
-    chrome.append(toggle);
+    const view = node("div", "wf-panel");
+    const review = node("div", "wf-panel");
     const welcome = node("div", "wf-welcome");
     composer.prepend(welcome);
     const tabs = new Map();
-    let gitOpen = false;
-    const desk = workspaceControls(node, action, chrome, () => gitOpen ? close() : changes(), close);
+    const desk = workspaceControls(node, action);
 
     let project, language, request = 0, files = null, folder = "", query = "", path = "";
+    /** Whether the view holds what it should; if not, it is drawn when shown. */
+    let drawn = false;
+    /** The same for the changes: what was read may not be so any more. */
+    let read = false, reading = 0;
     const search = node("input", "wf-search");
     search.type = "search";
     const list = node("div", "wf-list");
@@ -22989,66 +25678,85 @@
         if (graphCheckOpen && graphViewActive()) renderGraphSide();
         tabs.clear();
         desk.reset();
-        close();
+        clear();
       }
       if (language === currentUiLang()) return;
       language = currentUiLang();
       desk.translate();
-      panel.setAttribute("aria-label", i18n("files.title"));
-      toggle.title = i18n("files.open") + " (Ctrl+P)";
-      toggle.innerHTML = orchIconMarkup("folder", { size: "md" });
-      toggle.setAttribute("aria-label",i18n("files.title"));
       search.placeholder = i18n("files.search");
       search.setAttribute("aria-label", search.placeholder);
       const logo = node("div", "studio-mark");
       logo.innerHTML = mark("idle");
       welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
-      if (!panel.hidden) gitOpen ? changes() : path ? preview(path) : browse(folder);
+      drawn = read = false;
+      review.replaceChildren();
+      redraw();
     }
 
-    function close() {
-      gitOpen = false;
-      desk.git.setAttribute("aria-expanded", "false");
+    /** The project changed: nothing of the last one stays, answers to come included. */
+    function clear() {
       request++;
-      if (panel.contains(document.activeElement)) toggle.focus();
-      panel.hidden = true;
-      panel.classList.remove("wf-wide");
-      panel.replaceChildren();
+      reading++;
+      drawn = read = false;
+      view.replaceChildren();
+      review.replaceChildren();
       list.replaceChildren();
-      toggle.setAttribute("aria-expanded", "false");
       files = null;
       search.value = folder = path = query = "";
     }
 
+    /** A patch that is open is being read: the list waits until it is folded. */
+    const reviewing = () => Boolean(review.querySelector('[aria-expanded="true"]'));
+
+    /** Draw what is in front and no longer holds. */
+    function redraw() {
+      // A core that is still starting says "ready" when there is someone to ask.
+      if (!composerConn()?.isOpen()) return;
+      if (panel.current() === "files" && !drawn) path ? preview(path) : browse(folder, false, false);
+      if (panel.current() === "changes" && !read && !reviewing()) changes();
+    }
+
+    panel.register({
+      id: "changes",
+      icon: "diff",
+      titleKey: "panel.changes",
+      fixed: true,
+      mount: (host) => host.append(review),
+      onShow: redraw,
+    });
+    panel.register({
+      id: "files",
+      icon: "folder",
+      titleKey: "files.title",
+      mount: (host) => host.append(view),
+      /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
+      onShow(args) {
+        if (args?.file) preview(args.file, args.line);
+        else if (args?.find) browse();
+        else redraw();
+      },
+    });
+
+    // The connection came up, or the agent has just written: what was read of
+    // the changes may be old.
+    window.addEventListener("message", (e) => {
+      const type = e.data?.type;
+      if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
+      read = false;
+      redraw();
+    });
+    review.addEventListener("click", redraw);
+
     function header(title, back, reload) {
-      if (document.getElementById("app").dataset.view === "browser") setView("chat");
-      desk.git.setAttribute("aria-expanded", "false");
-      gitOpen = false;
-      panel.hidden = false;
-      toggle.setAttribute("aria-expanded", "true");
+      drawn = true;
       const bar = node("div", "wf-head");
-      if (!path) panel.classList.remove("wf-wide");
       if (back) bar.append(action("arrow-left", i18n("files.title"), back));
       const location = path ? path.split("/").slice(0,-1).join("  /  ") : "";
       const name = node("strong", "", path ? location || workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title") : title);
       name.title = title;
-      bar.append(name);
-      if (path) {
-        const expand = () => {
-          const wide = panel.classList.contains("wf-wide");
-          return action(wide ? "collapse" : "expand", i18n(wide ? "files.shrink" : "files.expand"), e => {
-            panel.classList.toggle("wf-wide");
-            const next = expand();
-            e.currentTarget.replaceWith(next);
-            next.focus();
-          });
-        };
-        bar.append(expand());
-      }
-      bar.append(action("reload", i18n("files.reload"), reload),
-        action("close", i18n("files.close"), close));
-      panel.replaceChildren(bar);
-      if (tabs.size && title !== i18n("desk.git")) {
+      bar.append(name, action("reload", i18n("files.reload"), reload));
+      view.replaceChildren(bar);
+      if (tabs.size) {
         const strip = node("div", "wf-tabs");
         strip.setAttribute("aria-label", i18n("studio.tabs"));
         strip.addEventListener("wheel", e => {
@@ -23079,7 +25787,7 @@
           strip.append(tab);
         }
         strip.append(action("plus", i18n("files.open"), () => browse()));
-        panel.append(strip);
+        view.append(strip);
         const active = strip.querySelector('[aria-pressed="true"]');
         active?.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
@@ -23089,12 +25797,14 @@
     function changes() {
       const conn = composerConn();
       if (!conn) return;
-      path = "";
-      const id = header(i18n("desk.git"), null, changes);
-      gitOpen = true;
-      desk.git.setAttribute("aria-expanded", "true");
-      toggle.setAttribute("aria-expanded", "false");
-      renderWorkspaceGit(panel, conn, () => request === id, node, action, preview);
+      read = true;
+      const id = ++reading;
+      if (!review.childElementCount) {
+        const bar = node("div", "wf-head");
+        bar.append(node("strong", "", i18n("desk.git")), action("reload", i18n("files.reload"), changes));
+        review.append(bar);
+      }
+      renderWorkspaceGit(review, conn, () => reading === id, node, action, open);
     }
 
     function renderList() {
@@ -23143,7 +25853,12 @@
       list.scrollTop = 0;
     }
 
-    async function browse(dir = "", refresh = false) {
+    /** Read a file in the Files tab. */
+    function open(file, line = 0) {
+      panel.open("files", { file, line });
+    }
+
+    async function browse(dir = "", refresh = false, focus = true) {
       const conn = composerConn();
       if (!conn) return;
       path = "";
@@ -23151,9 +25866,11 @@
       folder = dir;
       const back = dir ? () => browse(dir.split("/").slice(0, -1).join("/")) : null;
       const id = header(dir || i18n("files.title"), back, () => browse(dir, true));
-      panel.append(search, list);
-      search.focus();
-      search.select();
+      view.append(search, list);
+      if (focus) {
+        search.focus({ preventScroll: true });
+        search.select();
+      }
       if (refresh) files = null;
       if (!files) {
         list.textContent = i18n("files.wait");
@@ -23199,7 +25916,7 @@
       const id = header(path, () => browse(folder), () => preview(path));
       const status = node("p", "wf-note", i18n("files.wait"));
       status.setAttribute("role", "status");
-      panel.append(status);
+      view.append(status);
       try {
         const r = await conn.send("tool.call", { name: "read", input: { path, max_bytes: 262144 } });
         if (id !== request) return;
@@ -23219,7 +25936,7 @@
           lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
           action("attach", i18n("files.attach"), () => {
             toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
-            if (window.innerWidth < 1100) close();
+            panel.showChat();
             document.getElementById("input").focus();
           }, true));
         status.replaceWith(code, foot);
@@ -23238,16 +25955,13 @@
     }
 
     document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-terminal")) return;
+      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-console")) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
         if (document.getElementById("app").hidden) return;
         e.preventDefault();
-        browse();
-      } else if (e.key === "Escape" && !panel.hidden && (panel.contains(e.target) || e.target === toggle)) {
-        e.preventDefault();
-        close();
+        panel.open("files", { find: true });
       }
     });
-    return { sync, preview, quality: desk.quality, trust: desk.trust, hide: close };
+    return { sync, preview: open, quality: desk.quality, trust: desk.trust };
   })();
 })();

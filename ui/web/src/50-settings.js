@@ -111,8 +111,11 @@
     return mapLocalCatalog(mcpCatalogFile, root);
   }
 
-  /** The page asked for before the frame was there to be told. */
-  let settingsPendingSection = "";
+  /** Where to go, asked for before the frame's page was there to be told.
+   * @type {{type: "navigate", section: string, provider?: string} | null} */
+  let settingsPending = null;
+  /** The frame's page has said it is there. */
+  let settingsHears = false;
 
   function settingsProjectEntry() {
     return known.find((p) => p.id === currentProjectId) || null;
@@ -260,8 +263,9 @@
         postToSettings({ type: "scale", scale: savedScale() });
         postToSettings({ type: "language", lang: savedUiLang() });
         // Where to go first: "opened" puts the focus on the page it finds open.
-        if (settingsPendingSection) postToSettings({ type: "navigate", section: settingsPendingSection });
-        settingsPendingSection = "";
+        settingsHears = true;
+        if (settingsPending) postToSettings(settingsPending);
+        settingsPending = null;
         postToSettings({ type: "opened" });
         await pushSettingsState();
         return;
@@ -351,9 +355,11 @@
    * itself with "ready", which pushes the state. Once loaded it keeps its page
    * and its scroll between openings.
    * @param {string} section "general" for wherever it was
+   * @param {string=} provider a key: the row to open there
    */
-  function openSettingsPanel(section) {
+  function openSettingsPanel(section, provider) {
     const wanted = section && section !== "general" ? section : "";
+    const go = wanted ? { type: /** @type {const} */ ("navigate"), section: wanted, ...(provider ? { provider } : {}) } : null;
     const modal = railSettingsModalEl();
     const focused = document.activeElement;
     if (focused && modal && !(modal.contains && modal.contains(focused))) settingsOpener = focused;
@@ -365,13 +371,15 @@
     }
     // The keys have to reach the frame, or Escape closes the window at once.
     if (settingsFrame.focus) settingsFrame.focus();
-    if (!settingsFrame.getAttribute("src")) {
-      settingsPendingSection = wanted;
-      settingsFrame.setAttribute("src", "settings.html");
+    const loaded = settingsFrame.getAttribute("src");
+    if (!loaded) settingsFrame.setAttribute("src", "settings.html");
+    // Nothing hears a page that is still loading: the last word waits for it.
+    if (!loaded || !settingsHears) {
+      settingsPending = go;
       return;
     }
     // Already loaded: ask it to repaint from a fresh read.
-    if (wanted) postToSettings({ type: "navigate", section: wanted });
+    if (go) postToSettings(go);
     postToSettings({ type: "opened" });
     void pushSettingsState();
   }

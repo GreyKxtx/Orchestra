@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { miniDocument } from "../mini-dom.mjs";
-import { loadBundle, tick, handshakeFor, plain, attachSettingsFrame, answerLast, root, repoRoot } from "./harness.mjs";
+import { loadBundle, tick, handshake, handshakeFor, plain, attachSettingsFrame, answerLast, settled, byClass, root, repoRoot } from "./harness.mjs";
 
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8");
 
@@ -838,7 +838,7 @@ test("the page is told where to go before it is told it was opened", async () =>
 
 test("nothing behind the window takes the keyboard while it is up", async () => {
   const s = await inChat();
-  const behind = () => ["project-rail", "rail-resizer", "app", "start-screen"].map((id) => Boolean(s.b.elementById(id).inert));
+  const behind = () => ["project-rail", "rail-resizer", "work", "start-screen"].map((id) => Boolean(s.b.elementById(id).inert));
   s.b.elementById("rail-settings-modal").hidden = true;
   s.b.elementById("rail-settings-btn").click();
   assert.deepEqual(behind(), [true, true, true, true]);
@@ -1182,4 +1182,83 @@ test("a row's tag says what a page's head says", () => {
   w.open("server:gh");
   assert.equal(w.row("mcpEnv:gh").querySelector(".st-scope").textContent, "shop");
   assert.equal(headScope(w, "appearance"), "All projects");
+});
+
+// ---- from "Connect" in the message field to the open row ----------------------
+
+/** A chat whose model list offers to connect a provider, and the press on it. */
+async function pressConnect() {
+  const b = loadBundle({ dom: true });
+  await handshake(b);
+  const posted = attachSettingsFrame(b);
+  const reply = (method, result) => {
+    for (const req of b.sent.filter((m) => m.method === method && m.id !== undefined && !m.answered)) {
+      req.answered = true;
+      b.deliver({ jsonrpc: "2.0", id: req.id, result });
+    }
+  };
+  reply("runtime.get_llm", { model: "qwen", provider: "lmstudio", num_ctx: 20000 });
+  await settled();
+  const press = async () => {
+    b.elementById("model-pill").click();
+    await settled();
+    reply("runtime.list_providers", { active_provider: "lmstudio", active_model: "qwen", providers: [{ key: "lmstudio", name: "LM Studio", category: "Local", api_base: "http://127.0.0.1:1234/v1", configured: true, active: true, ready: true }, { key: "mistral", name: "Mistral", category: "Cloud", api_base: "https://api.mistral.ai/v1", configured: true, needs_key: true, api_key_set: false, ready: false }] });
+    await settled();
+    byClass(byClass(b.body, "mp ui-popup")[0], "mp-row").find((r) => r.dataset.railKey[0] === "c").click();
+    await settled();
+  };
+  const ready = async () => {
+    b.postFromFrame("settings-frame", { type: "ready" });
+    await settled();
+  };
+  /** What the frame was told about where to go and that it was opened. */
+  const told = () => posted.splice(0).filter((m) => m.type === "navigate" || m.type === "opened");
+  return { b, press, ready, told };
+}
+
+/** Give the settings page what the frame was told, then what the core says. */
+function arrive(w, told) {
+  for (const m of told) w.send(m);
+  w.send(state({ providerCatalog: { providers: [...PROVIDERS, { key: "mistral", name: "Mistral", needs_key: true, models: [] }], activeProvider: "p" } }));
+  w.send(host());
+}
+
+const LED = [{ type: "navigate", section: "models", provider: "mistral" }, { type: "opened" }];
+
+test("Connect opens the provider's row, in settings that had not loaded yet", async () => {
+  const s = await pressConnect();
+  await s.press();
+  assert.deepEqual(s.told(), [], "the page was not there to hear it");
+  await s.ready();
+  const told = s.told();
+  assert.deepEqual(told, LED, "one message, before the page is told it was opened");
+  const w = loadWindow();
+  w.send({ type: "workspace", name: "w", path: "/w" });
+  arrive(w, told);
+  atProvider(w, "mistral");
+});
+
+test("Connect opens the provider's row in settings that are there already", async () => {
+  const s = await pressConnect();
+  s.b.elementById("rail-settings-btn").click();
+  await s.ready();
+  s.b.elementById("rail-settings-btn").click();
+  s.told();
+  await s.press();
+  const told = s.told();
+  assert.deepEqual(told, LED);
+  // The page has its rows already.
+  const w = filled();
+  arrive(w, []);
+  arrive(w, told);
+  atProvider(w, "mistral");
+});
+
+test("a Connect pressed again before the settings loaded is not lost", async () => {
+  const s = await pressConnect();
+  await s.press();
+  s.b.elementById("rail-settings-btn").click();
+  await s.press();
+  await s.ready();
+  assert.deepEqual(s.told(), LED);
 });

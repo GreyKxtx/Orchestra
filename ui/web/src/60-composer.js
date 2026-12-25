@@ -21,11 +21,15 @@
   function handleComposerMessage(msg) {
     switch (msg.type) {
       case "listProviderModels":
-        void pushProviderModels();
+        void refreshModels(currentProjectId);
         return true;
 
       case "setModel":
         void applyModel(String(msg.model || ""), msg.provider);
+        return true;
+
+      case "accessChanged":
+        // For a host that cannot see the menu; the queue here reads it as it is.
         return true;
 
       case "listOrchestraRoles":
@@ -293,92 +297,275 @@
     }
   }
 
-  /* ---- the model pill --------------------------------------------------- */
+  /* ---- the models of every provider ------------------------------------- */
+  //
+  // The picker (61-model-menu.js) draws what is known here and never waits. The
+  // providers come first; each is then asked for its models on its own, so one
+  // that does not answer holds back nobody else's. What a provider said last is
+  // kept with the project's settings and shown until it answers again.
 
-  async function pushProviderModels() {
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "providerModels", providers: [], activeProvider: "", activeModel: "" });
-      return;
+  const MODELS_KEPT = "models.known";
+  /** One scope of settings holds 256 KB, the panel's own among them. */
+  const MODELS_KEPT_MAX = 100 * 1024;
+
+  /**
+   * @typedef {{ id: string, owner: string, window: number }} ModelRow
+   * @typedef {{ base: string, models: ModelRow[] }} KnownModels
+   * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
+   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<void> | null }} ModelCatalogue
+   * providers: what the core lists; trouble: why a provider gave no models, as
+   * troubleOf names it; asking: the address each open question went to; failed:
+   * the providers were not read, because the connection was lost or the core
+   * refused.
+   */
+
+  /** @param {string} projectId @returns {ModelCatalogue} */
+  function modelsOf(projectId) {
+    const st = projectState(projectId);
+    if (!st.models) {
+      st.models = {
+        providers: [], active: "", known: new Map(), trouble: new Map(), asking: new Map(),
+        reading: false, failed: "", absorbed: null,
+      };
     }
-    const r = (await composerRpc("runtime.list_providers", { probe: true }, i18n("web.do_list_providers"))) || {};
-    const providers = Array.isArray(r.providers) ? r.providers : [];
-    // The same filter the VS Code panel applies: a provider nobody has
-    // configured and that offers no models is noise in a picker.
-    const listed = providers
-      .filter(
-        (p) =>
-          p.configured ||
-          p.active ||
-          (p.ready && (Number(p.model_count) > 0 || (Array.isArray(p.models) ? p.models.length : 0) > 0))
-      )
-      .map((p) => ({
-        key: p.key,
-        name: p.name,
-        active: p.active,
-        ready: p.ready,
-        models: p.models,
-        models_error: p.models_error,
-        model_count: p.model_count,
-      }));
+    return st.models;
+  }
 
-    if (listed.length === 0) {
-      const fallback = await currentConfigModels();
-      if (fallback) {
-        listed.push(fallback);
-      }
+  /** @param {string} projectId */
+  function modelsChanged(projectId) {
+    if (projectId === currentProjectId) composerMenus?.redraw();
+  }
+
+  /** An address as it may be kept: no user, password or query. @param {any} base */
+  function plainAddress(base) {
+    try {
+      const url = new URL(String(base || ""));
+      return url.origin + url.pathname.replace(/\/+$/, "");
+    } catch (e) {
+      return "";
     }
-
-    toRenderer({
-      type: "providerModels",
-      activeProvider: String(r.active_provider || ""),
-      activeModel: String(r.active_model || ""),
-      providers: listed,
-    });
   }
 
   /**
-   * The models the configuration on disk can actually reach, as one entry.
-   *
-   * A project may set llm.api_base and llm.model and leave llm.provider empty
-   * — it works, and the agent answers — but then nothing in the catalogue is
-   * "configured", the core probes nothing, and the picker is left saying "no
-   * providers" while the chat is talking to a model. runtime.list_models asks
-   * the configured endpoint directly, which is the one question that has an
-   * answer here.
-   *
-   * The entry carries no key, so picking a model from it sends setModel with
-   * no provider — a plain change of llm.model, which is what the config is.
-   * @returns {Promise<any|null>}
+   * Why a provider gave no models, in a word. Its own text can hold addresses,
+   * response bodies and credentials, so only its kind is kept.
+   * @param {any} error
    */
-  async function currentConfigModels() {
-    const conn = composerConn();
-    if (!conn) {
-      return null;
+  function troubleOf(error) {
+    const text = String(error || "");
+    const http = /\bHTTP\s+([45]\d\d)\b/i.exec(text);
+    if (http) return http[1];
+    return /refused|connectex|dial tcp|timeout|deadline|no such host/i.test(text) ? "offline" : "refused";
+  }
+
+  /** @param {any} list @returns {ModelRow[]} */
+  function modelRows(list) {
+    const seen = new Set();
+    /** @type {ModelRow[]} */
+    const rows = [];
+    for (const m of Array.isArray(list) ? list : []) {
+      const id = String((m && m.id) || "");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      rows.push({ id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 });
     }
+    return rows;
+  }
+
+  /** Whether the project uses this provider and could reach it. @param {any} p */
+  const modelsAskable = (p) => Boolean(p.ready && (p.configured || p.active));
+
+  /** What was kept from last time, under what has been answered since. @param {string} projectId */
+  function absorbKeptModels(projectId) {
+    const cat = modelsOf(projectId);
+    if (!cat.absorbed) cat.absorbed = readKeptModels(projectId, cat);
+    return cat.absorbed;
+  }
+
+  /** @param {string} projectId @param {ModelCatalogue} cat */
+  async function readKeptModels(projectId, cat) {
+    const scope = prefs.project(projectId);
+    await scope.ready;
+    let kept;
     try {
-      const [models, llm] = await Promise.all([
-        conn.send("runtime.list_models", {}),
-        conn.send("runtime.get_llm", {}).catch(() => ({})),
-      ]);
-      const list = Array.isArray(models && models.models) ? models.models : [];
-      if (list.length === 0) {
-        return null;
+      kept = JSON.parse(scope.get(MODELS_KEPT, "{}"));
+    } catch (e) {
+      return;
+    }
+    for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
+      if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
+      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2] }));
+      cat.known.set(key, { base: String(one.base || ""), models: modelRows(models) });
+    }
+    dropMovedModels(cat);
+    modelsChanged(projectId);
+  }
+
+  /** What a provider offered at another address says nothing about this one. @param {ModelCatalogue} cat */
+  function dropMovedModels(cat) {
+    for (const p of cat.providers) {
+      const known = cat.known.get(p.key);
+      if (known && known.base !== plainAddress(p.api_base)) cat.known.delete(p.key);
+    }
+  }
+
+  /** @param {string} projectId @param {ModelCatalogue} cat */
+  function keepModels(projectId, cat) {
+    /** @type {Record<string, any>} */
+    const kept = {};
+    let room = MODELS_KEPT_MAX;
+    // The short lists first: a very long one is what is left out.
+    const known = [...cat.known].filter(([key]) => key).sort((a, b) => a[1].models.length - b[1].models.length);
+    for (const [key, one] of known) {
+      const models = one.models.map((m) => [m.id, m.owner, m.window]);
+      room -= JSON.stringify(models).length + one.base.length + key.length + 24;
+      if (room < 0) break;
+      kept[key] = { base: one.base, models };
+    }
+    prefs.project(projectId).set(MODELS_KEPT, JSON.stringify(kept));
+  }
+
+  /**
+   * Ask one provider for its models.
+   * @param {string} projectId @param {string} key
+   */
+  async function askModels(projectId, key) {
+    const cat = modelsOf(projectId);
+    const entry = cat.providers.find((p) => p.key === key);
+    const conn = connFor(projectId);
+    if (!entry) return;
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
+    const base = String(entry.api_base || "");
+    if (cat.asking.get(key) === base) return;
+    cat.asking.set(key, base);
+    modelsChanged(projectId);
+    let found;
+    let error = "";
+    let lost = false;
+    try {
+      const r = await (key ? conn.send("runtime.list_providers", { probe_key: key }) : conn.send("runtime.list_models", {}));
+      found = key ? (Array.isArray(r && r.providers) ? r.providers : []).find((p) => p.key === key) : r;
+      if (!found) return;
+      error = key ? String(found.models_error || "") : "";
+    } catch (err) {
+      error = reasonOf(err);
+      lost = err.rpcCode === undefined;
+    } finally {
+      // The address was changed meanwhile: another question is on its way.
+      if (cat.asking.get(key) === base) cat.asking.delete(key);
+      modelsChanged(projectId);
+    }
+    const now = cat.providers.find((p) => p.key === key);
+    if (!now || String(now.api_base || "") !== base) return;
+    // Our own connection went: that says nothing about the provider.
+    if (lost) return modelsUnread(projectId, "lost");
+    if (cat.failed === "lost") cat.failed = "";
+    if (error) {
+      cat.trouble.set(key, troubleOf(error));
+    } else {
+      cat.trouble.delete(key);
+      cat.known.set(key, { base: plainAddress(base), models: modelRows(found.models) });
+      // The whole store is written, so what is in it is read first.
+      if (key) void absorbKeptModels(projectId).then(() => keepModels(projectId, cat));
+    }
+    modelsChanged(projectId);
+  }
+
+  /** @param {string} projectId @param {"lost" | "unread"} why */
+  function modelsUnread(projectId, why) {
+    modelsOf(projectId).failed = why;
+    modelsChanged(projectId);
+  }
+
+  /** Read the providers again, and ask each for its models. @param {string} projectId */
+  async function refreshModels(projectId) {
+    if (!projectId) return;
+    const conn = connFor(projectId);
+    const cat = modelsOf(projectId);
+    void absorbKeptModels(projectId);
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
+    if (cat.reading) return;
+    cat.reading = true;
+    modelsChanged(projectId);
+    try {
+      const r = (await conn.send("runtime.list_providers", {})) || {};
+      const providers = Array.isArray(r.providers) ? r.providers.filter((p) => p && p.key) : [];
+      const active = providers.find((p) => p.active);
+      if (!active) {
+        const own = await configuredEndpoint(conn);
+        if (own) providers.unshift(own);
       }
-      const base = String((llm && llm.api_base) || "").replace(/^https?:\/\//, "");
-      return {
-        key: "",
-        name: base
-          ? i18n("web.configured_endpoint_base", { base })
-          : i18n("web.configured_endpoint"),
-        active: true,
-        ready: true,
-        models: list,
-        model_count: list.length,
-      };
+      cat.providers = providers;
+      cat.active = String(r.active_provider || (active && active.key) || "");
+      cat.failed = "";
+      dropMovedModels(cat);
+    } catch (err) {
+      cat.failed = err.rpcCode === undefined ? "lost" : "unread";
+    } finally {
+      cat.reading = false;
+      modelsChanged(projectId);
+    }
+    if (cat.failed) return;
+    for (const p of cat.providers) if (modelsAskable(p)) void askModels(projectId, p.key);
+  }
+
+  /**
+   * The endpoint the configuration on disk names, as one provider.
+   *
+   * A project may set llm.api_base and llm.model and leave llm.provider empty:
+   * it works, but nothing in the catalogue is then active. runtime.list_models
+   * asks that endpoint directly. The entry has no key, so picking a model from
+   * it is a plain change of llm.model, which is what the config is.
+   * @param {any} conn @returns {Promise<any|null>}
+   */
+  async function configuredEndpoint(conn) {
+    let llm;
+    try {
+      llm = (await conn.send("runtime.get_llm", {})) || {};
     } catch (err) {
       return null;
     }
+    const base = plainAddress(llm.api_base);
+    if (!base) return null;
+    return {
+      key: "",
+      name: i18n("web.configured_endpoint_base", { base: base.replace(/^https?:\/\//, "") }),
+      api_base: llm.api_base,
+      active: true,
+      ready: true,
+      configured: true,
+    };
+  }
+
+  /* ---- recent and pinned ---- */
+
+  /** @typedef {[string, string]} ModelRef provider, model */
+
+  /** The same in every project: they name a provider and a model, and one this
+   * project does not have is not drawn. @param {"recent" | "pinned"} which @returns {ModelRef[]} */
+  function modelRefs(which) {
+    try {
+      const list = JSON.parse(prefs.get("models." + which, "[]"));
+      return (Array.isArray(list) ? list : []).filter((r) => Array.isArray(r) && r[0] && r[1]).map((r) => [String(r[0]), String(r[1])]);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /**
+   * Put a model at the head of a list, or take it out.
+   * @param {"recent" | "pinned"} which @param {ModelRef} ref @param {boolean} on
+   */
+  async function setModelRef(which, ref, on) {
+    if (!ref[0]) return;
+    // A whole list is written, so the server's has to be seen first.
+    if (!(await prefs.read())) {
+      if (which === "pinned") UI.toast(i18n("mp.pin_failed"));
+      return;
+    }
+    const rest = modelRefs(which).filter((r) => r[0] !== ref[0] || r[1] !== ref[1]);
+    prefs.set("models." + which, JSON.stringify((on ? [ref, ...rest] : rest).slice(0, which === "recent" ? 8 : 40)));
+    composerMenus?.redraw();
   }
 
   /** @param {string} model @param {string} [provider] */
@@ -386,25 +573,55 @@
     if (!model) {
       return;
     }
+    // The answer belongs to the project the pick was made in.
+    const projectId = currentProjectId;
+    const say = chatNow();
     const params = { model, persist: true };
     if (provider) {
       params.provider = provider;
     }
-    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"));
+    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"), projectId);
     if (!r) {
       return;
     }
-    toRenderer({
+    say({
       type: "systemNote",
       text: i18n(r.persisted ? "model.changed_saved" : "model.changed", { model: r.model || model }),
     });
+    if (provider) {
+      const cat = peekProjectState(projectId)?.models;
+      if (cat) cat.active = provider;
+      void setModelRef("recent", [provider, model], true);
+    }
     // The pill reads its label off the header message and the gauge its
     // ceiling off contextInfo. Both come from the core's own answer, which
     // now names the new model and the window that goes with it — without
     // this the core had saved the change and the pill still showed the old
     // name over the old window.
-    await pushLLMInfo(currentProjectId);
-    await pushProviderModels();
+    await pushLLMInfo(projectId);
+  }
+
+  /* ---- compacting ---- */
+
+  /** The chats being compacted now. @type {Set<string>} */
+  const compacting = new Set();
+
+  /** @param {string} [query] what the summary should keep */
+  async function compactChat(query) {
+    const projectId = currentProjectId;
+    const sessionId = projectState(projectId).sessionId;
+    if (compacting.has(sessionId)) return;
+    const say = chatNow();
+    compacting.add(sessionId);
+    composerMenus?.redraw();
+    const r = await composerRpc("session.compact", { session_id: sessionId, query: query || "" }, i18n("web.do_compact"), projectId);
+    compacting.delete(sessionId);
+    if (r) {
+      say({ type: "systemNote", text: i18n("web.compacted") });
+      // What the gauge showed is the history before; the next step counts anew.
+      if (sessionOnScreen(projectId, sessionId)) resetContextUsage();
+    }
+    composerMenus?.redraw();
   }
 
   /* ---- the Orchestra pill ------------------------------------------------ */
@@ -494,18 +711,9 @@
       case "/clear":
         await startSession(undefined);
         return;
-      case "/compact": {
-        const say = chatNow();
-        const r = await composerRpc(
-          "session.compact",
-          { session_id: projectState(currentProjectId).sessionId, query: arg || "" },
-          i18n("web.do_compact")
-        );
-        if (r) {
-          say({ type: "systemNote", text: i18n("web.compacted") });
-        }
+      case "/compact":
+        await compactChat(arg);
         return;
-      }
       // These two used to answer with a sentence about where the control is,
       // which reads as a command that does nothing. They open it instead.
       case "/sessions": {

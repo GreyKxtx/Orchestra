@@ -266,9 +266,16 @@ fn may_navigate(url: &Url) -> bool {
 }
 
 /// Opens the panel at `url` over `rect`, or navigates it there when it is
-/// already open.
+/// already open. `focus` is whether a new panel takes the keyboard: it does
+/// when a person opens it, and not when the agent does, who would take the
+/// keys away in the middle of a word.
 #[tauri::command(async)]
-pub fn browser_open(app: AppHandle, url: String, rect: Rect) -> Result<(), String> {
+pub fn browser_open(
+    app: AppHandle,
+    url: String,
+    rect: Rect,
+    focus: Option<bool>,
+) -> Result<(), String> {
     let target = web_url(&url)?;
     if let Some(webview) = app.get_webview(LABEL) {
         webview.navigate(target).map_err(|e| e.to_string())?;
@@ -290,6 +297,7 @@ pub fn browser_open(app: AppHandle, url: String, rect: Rect) -> Result<(), Strin
         .data_directory(panel_profile(&app))
         .additional_browser_args(&panel_args())
         .initialization_script(PICKER_JS)
+        .focused(focus.unwrap_or(true))
         .on_navigation(move |url| {
             if !may_navigate(url) {
                 return false;
@@ -310,11 +318,17 @@ pub fn browser_open(app: AppHandle, url: String, rect: Rect) -> Result<(), Strin
 }
 
 /// Keeps the webview over its pane as the window resizes or the view changes.
+/// `muted` is for a page the agent has left and nobody has seen: a page that is
+/// only hidden goes on playing.
 #[tauri::command(async)]
-pub fn browser_bounds(app: AppHandle, rect: Rect) -> Result<(), String> {
+pub fn browser_bounds(app: AppHandle, rect: Rect, muted: Option<bool>) -> Result<(), String> {
     let Some(webview) = app.get_webview(LABEL) else {
         return Ok(()); // nothing open yet: the next open carries the rectangle
     };
+    if let Some(muted) = muted {
+        // Not worth losing the page's place over.
+        let _ = webview.with_webview(move |platform| set_muted(&platform, muted));
+    }
     if !rect.is_visible() {
         return webview.hide().map_err(|e| e.to_string());
     }
@@ -620,6 +634,24 @@ pub fn browser_cdp(app: AppHandle, method: String, params: String) -> Result<Str
     rx.recv_timeout(ANSWER_WITHIN)
         .map_err(|_| "the panel did not answer".to_string())?
 }
+
+/// A runtime too old for it leaves the sound as it is.
+#[cfg(windows)]
+fn set_muted(platform: &tauri::webview::PlatformWebview, muted: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+    use windows::core::Interface;
+
+    let _ = unsafe {
+        platform
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.cast::<ICoreWebView2_8>())
+            .and_then(|core| core.SetIsMuted(muted))
+    };
+}
+
+#[cfg(not(windows))]
+fn set_muted(_platform: &tauri::webview::PlatformWebview, _muted: bool) {}
 
 /// The call itself, on the thread that owns the webview. The answer is sent
 /// from WebView2's own completion callback, which the window's message loop

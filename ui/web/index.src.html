@@ -10,6 +10,7 @@
   <!-- One file per part of the client. A later one wins over an earlier one, so
        the order is part of the styles. -->
   <link rel="stylesheet" href="rail.css" />
+  <link rel="stylesheet" href="css/shell.css" />
   <link rel="stylesheet" href="css/menu.css" />
   <link rel="stylesheet" href="css/start.css" />
   <link rel="stylesheet" href="css/map.css" />
@@ -42,6 +43,9 @@
         <g><path d="M4.66 8.54L16.00 2.00L27.34 8.54L21.79 11.74L16.00 8.40L10.21 11.74z"/></g>
       </svg></span>
       <span class="rail-word">Orchestra</span>
+      <button type="button" id="rail-fold" class="pn-tool rail-fold" data-i18n-title="rail.fold" title="Fold the menu" data-i18n-aria-label="rail.fold" aria-label="Fold the menu">
+        <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg>
+      </button>
     </div>
     <div class="rail-columns">
       <div class="rail-strip">
@@ -58,12 +62,14 @@
       </div>
     </div>
   </nav>
-  <!-- The sidebar's edge, and the only handle it has: drag to resize, click
-       to fold it away and back. A flex item between the two panes rather than
+  <!-- The sidebar's edge: drag it, move it with the arrows, or double-click it
+       for the usual width. A flex item between the two panes rather than
        something floating over either, so neither has to know it is there.
        Web-only, like the sidebar itself. -->
-  <div id="rail-resizer" class="rail-resizer" role="separator" aria-orientation="vertical"
+  <div id="rail-resizer" class="rail-resizer sh-grip" role="separator" aria-orientation="vertical"
        data-i18n-aria-label="rail.width" aria-label="Sidebar width" tabindex="0"></div>
+  <!-- The chat and the panel beside it; src/44-panel.js builds the panel. -->
+  <div id="work" class="sh-work">
   <div id="app" data-mode="agent" data-view="chat">
     <header id="chrome-strip">
       <div id="top-accent" aria-hidden="true"></div>
@@ -307,6 +313,7 @@
         </div>
       </div>
     </div>
+  </div>
   </div>
   <!-- The start screen. A sibling of #app for the same reason the settings
        dialog is one: everything inside #app is byte-identical with the VS Code

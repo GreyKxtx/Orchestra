@@ -1,26 +1,15 @@
-/* What stands beside the chat: the browser, the files, the Git review and the
-   terminal. */
+/* What the panel shows: the browser, the files, the changes and the terminal.
+   The panel itself is css/shell.css. */
 
-/* ---- the Browser view (web only; ui/web/src/65-browser-panel.js builds it) ──
-   A fourth pane beside the transcript, the trajectory and the graph. The page
-   draws the chrome and leaves .browser-stage empty: what fills it is a webview
-   of its own, an OS view the shell lays over this one, so nothing here may
-   paint on top of that rectangle. */
-#app[data-view="browser"] #messages,
-#app[data-view="browser"] #trajectory,
-#app[data-view="browser"] #composer-wrap {
-  display: none;
-}
-
+/* ---- the browser (web only; ui/web/src/65-browser-panel.js builds it) ------
+   The page draws the chrome and leaves .browser-stage empty: what fills it is a
+   webview of its own, an OS view the shell lays over this one, so nothing here
+   may paint on top of that rectangle. */
 .browser-pane {
-  display: none;
+  display: flex;
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
-}
-
-#app[data-view="browser"] .browser-pane {
-  display: flex;
 }
 
 .browser-toolbar {
@@ -276,8 +265,7 @@
   background: var(--border-hover);
 }
 
-/* Errors and the picker's prompts, said where the user is looking: the
-   transcript is hidden in this view. */
+/* Errors and the picker's prompts, said where the user is looking. */
 .browser-status {
   flex: 0 1 auto;
   min-width: 0;
@@ -289,10 +277,7 @@
   color: var(--muted-foreground);
 }
 .wf-foot .wf-action { border: 1px solid var(--border); padding: 8px 12px; border-radius: 12px; }
-.wf-panel:not([hidden]) {
-  flex: none; width: clamp(340px, 34vw, 740px); display: flex; flex-direction: column;
-  color: var(--fg); background: var(--bg); border-left: 1px solid var(--border); min-height: 0;
-}
+.wf-panel { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .wf-head,.wf-foot { flex: none; display: flex; gap: 5px; align-items: center; padding: 0 12px; height: 49px; }
 .wf-head { border-bottom: 1px solid var(--border); }
 .wf-head strong { font-size: 13px; font-weight: 550; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -313,10 +298,6 @@
 .wf-code .syn-cm { color: var(--syn-cm); }
 .wf-code .syn-str { color: var(--syn-str); }
 .wf-code div::before { counter-increment: line; content: counter(line); display: inline-block; width: 4ch; margin: 0 16px 0 8px; color: var(--muted-foreground); text-align: right; user-select: none; }
-@media (max-width: 1099px) {
-  .wf-panel:not([hidden]) { position: fixed; inset: 0 0 0 auto; z-index: 80; width: min(100%,540px); box-shadow: var(--modal-shadow); }
-}
-.wf-panel.wf-wide:not([hidden]) { position: fixed; inset: 0 0 0 auto; z-index: 80; width: min(100%, max(78vw, 900px)); box-shadow: var(--modal-shadow); }
 .wf-tabs { display:flex; align-items:stretch; overflow-x:auto; flex:none; border-bottom:1px solid var(--border); padding:0 6px; scrollbar-width: thin; }
 .wf-tab { display:flex; align-items:center; flex:none; border-bottom:2px solid transparent; padding:4px 0; }
 .wf-tab:has([aria-pressed=true]) { border-color:var(--fg); }
@@ -345,8 +326,8 @@
 .desk-lines .add { background:var(--success-muted); box-shadow: inset 2px 0 var(--success); }
 .desk-lines .del { background:var(--destructive-muted); box-shadow: inset 2px 0 var(--destructive); }
 
-/* PTY dock */
-.desk-terminal:not([hidden]) { height:clamp(170px,32vh,440px); flex:none; min-width:0; display:flex; flex-direction:column; background:var(--card); color:var(--fg); }
+/* The terminal */
+.desk-terminal { flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column; background:var(--card); color:var(--fg); }
 .desk-bar { display:flex; align-items:center; padding:3px 12px; border-bottom:1px solid var(--border); }
 .desk-bar strong { font-size:12px; font-weight:500; margin-right:auto; }
 .desk-console { flex:1; min-height:0; padding:8px 0 5px 14px; overflow:hidden; }
@@ -371,13 +352,11 @@
 .desk-console .xterm-rows .xterm-bg-0.xterm-fg-257,
 .desk-console .xterm-rows .xterm-bg-0:not([class*="xterm-fg-"]) { color:var(--term-on-black); }
 @media (prefers-reduced-motion:no-preference) {
-  .wf-panel:not([hidden]), .wf-code { animation:desk-slide .19s ease-out; }
-  .desk-terminal:not([hidden]), .desk-patch:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
+  .wf-code { animation:desk-slide .19s ease-out; }
+  .desk-patch:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
   .desk-changes button svg { transition:transform .16s; }
 }
 
-/* Preview panes share the header and leave the conversation in place. */
-.wf-panel:not([hidden]) { width:clamp(390px,36vw,800px); }
 .wf-head { height:55px; gap:5px; }
 .wf-head strong { font-size:14px; }
 .wf-list button,.desk-changes > button { padding-block:10px; font-size:14px; border-radius:9px; }
@@ -391,16 +370,11 @@
 .wf-code { font-size:14px; line-height:1.68; }
 .wf-foot small { white-space:pre; }
 .wf-search { font-size:14px; padding:11px 12px; }
-@media(min-width:1150px) {
-  #app[data-view=browser] { display:grid; grid-template: auto minmax(0,1fr) auto auto / minmax(380px,1fr) minmax(430px,1.1fr); }
-  #app[data-view=browser] #chrome-strip { grid-column:1 / -1; }
-  #app[data-view=browser] #messages { display:flex; grid-column:1; grid-row:2; }
-  #app[data-view=browser] #composer-wrap { display:block; grid-column:1; grid-row:3; }
-  #app[data-view=browser] .browser-pane { grid-column:2; grid-row:2 / 4; min-width:0; border-left:1px solid var(--border); }
-  #app[data-view=browser] .desk-terminal { grid-column:1 / -1; grid-row:4; }
-}
-.desk-terminal:not([hidden]) { border-radius:14px; margin:0 12px 12px; border:1px solid var(--border); overflow:hidden; }
-.desk-terminal.desk-tall:not([hidden]) { height:55vh; }
+.desk-start { display:flex; flex-direction:column; align-items:flex-start; gap:12px; padding:20px 16px; font-size:13px; }
+.desk-start[hidden] { display:none; }
+.desk-start p { margin:0; color:var(--muted-foreground); }
+.desk-start .wf-action { border:1px solid var(--border); color:var(--fg); padding:7px 12px; }
+.desk-start:not([hidden]) + .desk-console { display:none; }
 .desk-bar { padding:5px 10px 5px 16px; }
 .desk-shell-label { margin-right:auto; display:flex; align-items:center; gap:9px; min-width:0; }
 .desk-shell-label strong { font-size:13px; font-weight:550; }
@@ -408,12 +382,8 @@
 .desk-shell-path::before { content:"/"; margin-right:10px; color:var(--fg-dim); }
 .desk-terminal[data-state=live] .desk-shell-label svg { color:var(--success); }
 .desk-console { padding-top:12px; }
-@media(max-width:1099px) {
-  .wf-panel:not([hidden]) { width:min(100%,540px); }
-}
 @media(prefers-reduced-motion:no-preference) {
   .wf-tab, .wf-list button:nth-child(-n+12) { animation:studio-open .2s both; }
   .wf-list button:nth-child(n+4):nth-child(-n+12) { animation-delay:25ms; }
   .wf-list button:nth-child(n+8):nth-child(-n+12) { animation-delay:50ms; }
-  .desk-terminal { transition:height .22s ease-out; }
 }

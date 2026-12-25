@@ -3,8 +3,9 @@
 /* All navigation lives here — the view switch included — so the header
    above the transcript can shrink to a title bar. */
 .project-rail {
-  flex: 0 0 var(--rail-w);
+  flex: 0 0 auto;
   width: var(--rail-w);
+  max-width: var(--sh-menu-max);
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -670,13 +671,8 @@
 }
 
 /* ---- the sidebar's edge ------------------------------------------------ */
-/* Drag it to set the width, click it to fold the sidebar away and back. It
-   stays put when the sidebar is folded — that strip at the window's edge is
-   the way back, and the only one, so it is never the thing that disappears.
-
-   Wider than it looks: the bar is a hairline, the grab area either side of it
-   is a comfortable target, which is why the hit box is padding and the line
-   is drawn by a child. */
+/* The line itself is .sh-grip in css/shell.css. Folded, there is no width to
+   set and no edge; the button in the header brings the chats back. */
 .rail-resizer {
   position: relative;
   flex: 0 0 9px;
@@ -684,28 +680,9 @@
   margin-left: -4px;
   margin-right: -4px;
   z-index: 3;
-  cursor: col-resize;
-  touch-action: none;
 }
 
-.rail-resizer::before {
-  content: "";
-  position: absolute;
-  inset: 0 4px;
-  background: transparent;
-  transition: background 0.12s ease;
-}
-
-.rail-resizer:hover::before,
-.rail-resizer:focus-visible::before,
-.rail-resizer[data-dragging="true"]::before {
-  background: var(--mode-accent);
-}
-
-.rail-resizer:focus-visible {
-  outline: none;
-}
-
+.rail-resizer[data-collapsed="true"],
 .rail-resizer[hidden] {
   display: none;
 }
@@ -718,12 +695,11 @@
    folded the whole column to nothing, and the owner's note was that the
    project icons and the logo have to stay. */
 .project-rail[data-collapsed="true"] {
-  flex-basis: var(--rail-strip-w);
   width: var(--rail-strip-w);
 }
 
 .project-rail[data-collapsed="true"] .rail-pane,
-.project-rail[data-collapsed="true"] .rail-word {
+.project-rail[data-collapsed="true"] :is(.rail-word, .rail-fold) {
   display: none;
 }
 
@@ -731,9 +707,6 @@
   border-right: 0;
 }
 
-.rail-resizer[data-collapsed="true"] {
-  cursor: e-resize;
-}
 .project-rail[hidden] {
   display: none;
 }
@@ -784,6 +757,7 @@
 }
 .rail-brand { padding-left:21px; height:54px; }
 .rail-brand .rail-word { font-size:17px; }
+.rail-fold { margin:0 var(--sp-2) 0 auto; }
 .desk-nav .wf-action,#project-rail .project-label,#project-rail .rail-session-title,#project-rail .rail-settings::after { font-size:14px; }
 #project-rail .project-label { min-width:0; }
 #project-rail .rail-pane-head { gap:7px; padding-bottom:6px; }
