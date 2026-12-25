@@ -101,6 +101,14 @@ func (p *project) ask(dbs []Database, queries []*sqlFile) error {
 		if f.why != "" {
 			continue // it would only have given places to look at
 		}
+		facts, ok := p.old.sql[path]
+		if !ok || facts.hash != f.hash {
+			facts = keptFacts{f.hash, sqlFacts{strays: straysInOther(path, string(f.src))}}
+		}
+		p.now.sql[path] = facts
+		for _, s := range facts.strays {
+			p.evidence.stray(s)
+		}
 		if err := give(path, f.hash, func(out *fileAnswers) { a.mentions(path, string(f.src), out) }); err != nil {
 			return err
 		}

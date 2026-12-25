@@ -78,9 +78,12 @@ func readUnordered(dialect string, texts []ddlText) *unordered {
 	u.forgetNames()
 	u.loose, u.others.loose = true, true
 	u.asides = nil
+	// What a block changes may be made elsewhere, as any other table.
+	u.keeps, u.made = true, map[string]bool{}
 	made := map[string]map[string]bool{}
 	for i := range u.tables {
-		made[u.fold(u.tables[i].Name)] = u.fields(&u.tables[i])
+		key := u.fold(u.tables[i].Name)
+		made[key], u.made[key] = u.fields(&u.tables[i]), true
 	}
 	for _, l := range u.later {
 		u.change(l)
@@ -108,6 +111,7 @@ func readUnordered(dialect string, texts []ddlText) *unordered {
 	for _, t := range u.others.tables {
 		u.left.changed = append(u.left.changed, changed{Table: t})
 	}
+	u.left.gone = append(u.left.gone, u.others.become...)
 	return u
 }
 
@@ -433,4 +437,12 @@ func valuesOnly(toks []token) []token {
 		}
 	}
 	return toks
+}
+
+// all gives every table the texts say something of, whoever makes it.
+func (u *unordered) all() (tables []*Table) {
+	for i := range u.tables {
+		tables = append(tables, &u.tables[i])
+	}
+	return append(tables, u.left.tables()...)
 }

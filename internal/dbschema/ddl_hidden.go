@@ -13,33 +13,16 @@ const maxLevel = 4
 // runs them and passes over "it is there already", is read as they are; one
 // that decides whether to run them leaves what they change unknown.
 func (s *schemaState) block(c *cursor) {
-	for !c.done() && c.peek().kind != text {
-		c.next()
-	}
-	if c.done() {
-		return
-	}
-	t := c.next()
-	before, after := quotesOf(t)
 	if s.level++; s.level > maxLevel {
 		s.partial(WhyUnknownStatement)
 		s.level--
 		return
 	}
 	defer func() { s.level-- }()
-	toks := code(s.dialect, inside(s.dialect, t, before, after))
-	decides := wordSet("DECLARE IF CASE LOOP FOR FOREACH WHILE EXECUTE RETURN")
-	// A block inside may fail alone, and its END is not the end of this one.
-	if len(toks) == 0 || !toks[0].is("BEGIN") || slices.ContainsFunc(toks[1:], func(t token) bool { return t.in(decides) || t.is("BEGIN") }) {
+	toks, runs := blockOf(s.dialect, c.rest())
+	if !runs {
 		s.hidden(toks)
 		return
-	}
-	toks = toks[1:]
-	for i, t := range toks {
-		if t.is("EXCEPTION") || t.is("END") {
-			toks = toks[:i]
-			break
-		}
 	}
 	if !s.tx.open {
 		s.begin() // a block is one of its own
@@ -49,6 +32,32 @@ func (s *schemaState) block(c *cursor) {
 	for _, stmt := range split(toks) {
 		s.apply(stmt, at)
 	}
+}
+
+// blockOf gives what stands in a DO block, and whether that is statements which
+// all are run: then it is those alone.
+func blockOf(dialect string, stmt []token) (toks []token, runs bool) {
+	i := slices.IndexFunc(stmt, func(t token) bool { return t.kind == text })
+	if i < 0 {
+		return nil, false
+	}
+	before, after := quotesOf(stmt[i])
+	toks = code(dialect, inside(dialect, stmt[i], before, after))
+	decides := wordSet("DECLARE IF CASE LOOP FOR FOREACH WHILE EXECUTE RETURN")
+	// A block inside may fail alone, and its END is not the end of this one.
+	if len(toks) == 0 || !toks[0].is("BEGIN") || slices.ContainsFunc(toks[1:], func(t token) bool { return t.in(decides) || t.is("BEGIN") }) {
+		return toks, false
+	}
+	toks = toks[1:]
+	for i, t := range toks {
+		if t.is("EXCEPTION") || t.is("END") {
+			if slices.ContainsFunc(toks[i:], func(t token) bool { return t.in(changes) }) {
+				return toks, false // it does something else when that fails
+			}
+			return toks[:i], true
+		}
+	}
+	return toks, true
 }
 
 // quotesOf is how long the quotes of a text are, before it and after it.

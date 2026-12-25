@@ -24,6 +24,9 @@ type goPackage struct {
 
 	dialect string // the one schema was read with
 	schema  *unordered
+	backs   []*Table // what those texts say that may be a way back, and are not run
+
+	strays []stray // of the texts that were read as SQL
 }
 
 // packageFile is a file as the whole package knows it.
@@ -41,6 +44,7 @@ type textUse struct {
 	changes bool // it makes or changes tables
 	back    bool // it stands in what undoes a migration, by its name
 	doubt   bool // but that name may mean something else, and nothing it undoes is there
+	sure    bool // it can mean nothing else
 }
 
 // goRead is what is kept of a file of Go until it changes.
@@ -50,6 +54,8 @@ type goRead struct {
 	consts  string // a file of Go that has only its constants
 	skipped bool   // it is made by a program
 	why     string // it could not be read
+	speaks  bool   // see mayDescribe; of one that is damaged, also what it was before
+	strays  []stray
 
 	alone     goFile // as it is read without knowing the methods of the others
 	aloneKey  string
@@ -124,8 +130,9 @@ var (
 // it has, and whether that is only a guess. It is none when the name says
 // nothing else (Down, down0012), or when the package has the way on: upUsers
 // for downUsers. Beside addUsers, addUsersDown is one as long as it only drops:
-// addCountDown may add a field to what addCount makes.
-func (t *goText) goesBack(names map[string]bool, toks []token) (back, doubt bool) {
+// addCountDown may add a field to what addCount makes. sure is for the first
+// of these: addThumbsUp and addThumbsDown may be two things.
+func (t *goText) goesBack(names map[string]bool, toks []token) (back, doubt, sure bool) {
 	doubt = true
 	for _, name := range append([]string{t.Func, t.Name}, t.names...) {
 		if !backInGo.MatchString(name) {
@@ -136,19 +143,19 @@ func (t *goText) goesBack(names map[string]bool, toks []token) (back, doubt bool
 		for _, at := range backWord.FindAllStringIndex(name, -1) {
 			before, after := name[:at[0]], name[at[1]:]
 			if at[0] >= own && !letter.MatchString(name[own:at[0]]+after) {
-				return true, false
+				return true, false, true
 			}
 			for _, on := range []string{"up", "apply", "do", "migrate"} {
 				if names[strings.ToLower(before+on+after)] {
-					return true, false
+					return true, false, false
 				}
 			}
 			if (at[0] == own || after == "") && names[strings.ToLower(strings.TrimRight(before, "_")+strings.TrimLeft(after, "_"))] && !addsAny(toks) {
-				return true, false
+				return true, false, false
 			}
 		}
 	}
-	return back, back && doubt
+	return back, back && doubt, false
 }
 
 // addsAny reports whether a text makes anything, or gives it another name.
@@ -187,6 +194,7 @@ func (p *project) readPackage(folder string, files []sourceFile, reads []*goRead
 		if key := hashOf(f.hash, constsKey); g.why == "" && g.aloneKey != key {
 			g.alone = read(i, nil)
 			g.aloneKey, g.joinedKey = key, ""
+			g.strays = straysInCode(f.path, f.src, g.alone.Texts)
 		}
 		for _, name := range g.alone.Continues {
 			own[name] = true
@@ -251,8 +259,12 @@ func (p *project) readPackage(folder string, files []sourceFile, reads []*goRead
 		for n := range f.texts {
 			toks, _ := lex(f.texts[n].SQL)
 			use := textUse{changes: changesSchema(toks)}
-			use.back, use.doubt = f.texts[n].goesBack(names, toks)
+			t := &f.texts[n]
+			use.back, use.doubt, use.sure = t.goesBack(names, toks)
 			f.sees = append(f.sees, use)
+			if !use.sure {
+				pkg.strays = append(pkg.strays, straysIn(t.SQL, toks, func(start, end int) Place { return t.place(f.path, start, end) })...)
+			}
 		}
 	}
 	return pkg
@@ -283,12 +295,14 @@ func (pkg *goPackage) dialectIn(project string) string {
 // source is the package as a description of tables, nil when it is none.
 func (pkg *goPackage) source(project string) *source {
 	places, version := pkg.sources()
-	if len(places) == 0 {
-		return nil
-	}
 	dialect := pkg.dialectIn(project)
 	if pkg.schema == nil || pkg.dialect != dialect {
 		pkg.dialect, pkg.schema = dialect, pkg.read(dialect)
+		undone := readUnordered(dialect, pkg.textsOf(dialect, func(use textUse) bool { return use.changes && !use.use() && !use.sure }))
+		pkg.backs = undone.all()
+	}
+	if len(places) == 0 {
+		return nil
 	}
 	s := &source{db: Database{ID: pkg.folder, From: "go", Dialect: dialect, Sources: places, Version: version}, left: pkg.schema.left, pkg: pkg, base: pkg.read}
 	s.db.take(pkg.schema.schemaState)
@@ -301,11 +315,18 @@ func (t textUse) use() bool { return t.changes && (!t.back || t.doubt) }
 
 // read puts together the schema its strings make.
 func (pkg *goPackage) read(dialect string) *unordered {
-	var texts []ddlText
+	u := readUnordered(dialect, pkg.textsOf(dialect, textUse.use))
+	if pkg.lost != "" {
+		u.partial(pkg.lost)
+	}
+	return u
+}
+
+func (pkg *goPackage) textsOf(dialect string, wanted func(textUse) bool) (texts []ddlText) {
 	for _, f := range pkg.files {
 		for i := range f.texts {
 			t := &f.texts[i]
-			if !f.sees[i].use() {
+			if !wanted(f.sees[i]) {
 				continue
 			}
 			toks, closed := lexFor(dialect, t.SQL)
@@ -318,11 +339,7 @@ func (pkg *goPackage) read(dialect string) *unordered {
 			texts = append(texts, text)
 		}
 	}
-	u := readUnordered(dialect, texts)
-	if pkg.lost != "" {
-		u.partial(pkg.lost)
-	}
-	return u
+	return texts
 }
 
 // sources is the files whose strings make or change tables.

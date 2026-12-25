@@ -58,6 +58,9 @@ type stepName struct {
 	name    string
 	way     way
 	sure    bool // that it is the way back: it says so after a point
+	// byFolder is for one that is sure only by the folder it lies in, which may
+	// be named after something else.
+	byFolder bool
 }
 
 var (
@@ -79,6 +82,7 @@ func readStepName(file string) (s stepName, ok bool) {
 		s.tool, s.version, s.name = ToolFlyway, m[2], m[3]
 		s.number = strings.FieldsFunc(m[2], func(r rune) bool { return r == '.' || r == '_' })
 		s.way = map[string]way{"V": wayUp, "U": wayDown, "R": wayAgain}[m[1]]
+		s.sure = s.way == wayDown
 		return s, true
 	}
 	stem := strings.TrimSuffix(base, path.Ext(base))
@@ -111,6 +115,7 @@ func readStepName(file string) (s stepName, ok bool) {
 		return s, false
 	}
 	if backFolders[strings.ToLower(path.Base(folder))] {
+		s.byFolder = !s.sure
 		s.folder, s.way, s.sure = folderOf(folder), wayDown, true
 	}
 	return s, true

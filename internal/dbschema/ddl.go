@@ -31,6 +31,7 @@ type schemaState struct {
 	whyAt    *Place           // see Table.WhyAt
 	keeps    bool             // what is done to a table that is not there is kept in missed
 	missed   []laterStatement // see left
+	become   []gone           // the new names of tables that are renamed at an unknown time
 	dropped  []gone
 	made     map[string]bool            // folded names of all the tables there ever were, while keeps
 	marks    map[string]bool            // folded names of those that are touched, when it is not nil

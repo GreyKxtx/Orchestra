@@ -18,19 +18,54 @@ type sqlFile struct {
 	why  string
 	sqlFacts
 	doubt bool // see ddlText.doubt
+	// step says that it is one of a history that changes no tables of others.
+	step   bool
+	undone [][2]int // the stretches that are known to undo what is run
 }
 
 // sqlFacts is what is asked of a file before it is known what it is.
 type sqlFacts struct {
 	makes, changes bool // see aboutTables
 	dialect        string
+	drops          bool    // it drops things and does nothing else
+	speaks         bool    // it has words of statements about tables, see mayDescribe
+	unclosed       bool    // a string or a comment in it has no end
+	strays         []stray // without the file
 }
 
 func factsOf(sql string) sqlFacts {
-	toks, _ := lex(blankMark(sql))
+	sql = blankMark(sql)
+	toks, closed := lex(sql)
 	makes, changes := aboutTables(toks)
-	return sqlFacts{makes, changes, dialectOf(sql)}
+	f := sqlFacts{makes: makes, changes: changes, dialect: dialectOf(sql), drops: onlyDrops(toks), speaks: mayDescribe([]byte(sql)), unclosed: !closed}
+	var lines []int
+	f.strays = straysIn(sql, toks, func(start, end int) Place {
+		if lines == nil {
+			lines = linesOf(sql)
+		}
+		return placesIn("", lines, 0)(start, end)
+	})
+	return f
 }
+
+// onlyDrops reports whether a text is a script that clears a database.
+func onlyDrops(toks []token) bool {
+	drops := false
+	for _, stmt := range split(toks) {
+		if stmt = code("", stmt); len(stmt) == 0 {
+			continue
+		}
+		switch first := stmt[0]; {
+		case first.is("DROP"):
+			drops = true
+		case !first.in(aroundDrops):
+			return false
+		}
+	}
+	return drops
+}
+
+var aroundDrops = wordSet("SET BEGIN START COMMIT END USE PRAGMA")
 
 // migrationFile is a file that is a step of a history, by its name or its marks.
 type migrationFile struct {
@@ -50,8 +85,9 @@ type migrationFolder struct {
 
 // migrationFolders takes the files out of all those of SQL that are steps of a
 // history, and gives them by folder; rest is what is left, and none of it is
-// the way back of anything. others is the rest of the project's files.
-func migrationFolders(files []*sqlFile, others []string) (folders []migrationFolder, rest []*sqlFile) {
+// the way back of anything; backs is what may be one, by its name alone, and is
+// not run. others is the rest of the project's files.
+func migrationFolders(files []*sqlFile, others []string) (folders []migrationFolder, rest, backs []*sqlFile) {
 	byFolder := map[string]*migrationFolder{}
 	var order []string
 	journals := map[string]bool{}
@@ -71,11 +107,13 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 		if !ok && tool == "" {
 			stem := strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
 			if backFolders[strings.ToLower(path.Base(folderOf(f.path)))] {
+				backs = append(backs, f)
 				continue
 			}
 			if back := wayBack.FindStringIndex(stem); back != nil {
 				// add_undo.sql may add something of that name.
 				if back[0] == 0 || beside[path.Join(folderOf(f.path), stem[:back[0]])] {
+					backs = append(backs, f)
 					continue
 				}
 				f.doubt = true
@@ -105,6 +143,9 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 		folder := byFolder[id]
 		up := byFolder[path.Join(id, "up")]
 		if up != nil && !slices.ContainsFunc(folder.files, func(m migrationFile) bool { return m.way != wayDown }) {
+			for i := range folder.files {
+				folder.files[i].byFolder = false
+			}
 			up.files = append(up.files, folder.files...)
 			delete(byFolder, id)
 		}
@@ -118,6 +159,11 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 		isOne := false
 		for _, m := range folder.files {
 			isOne = isOne || m.way != wayDown && (m.changes || m.why != "")
+			if m.way == wayDown && !marked[m.sqlFile] && (!m.sure || m.byFolder) {
+				backs = append(backs, m.sqlFile)
+			} else {
+				m.undone = m.down
+			}
 		}
 		if !isOne {
 			// Queries that are numbered. What undoes something is none.
@@ -161,7 +207,7 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 			folder.other = append(folder.other, file)
 		}
 	}
-	return folders, rest
+	return folders, rest, backs
 }
 
 var (

@@ -30,7 +30,7 @@ func isOwnTable(name string) bool {
 // is put on them when all are known: nothing that was seen is left out without
 // a word.
 func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
-	folders, rest := migrationFolders(p.sql, p.all)
+	folders, rest, backs := migrationFolders(p.sql, p.all)
 	var steps, inGo []*source
 	for i := range folders {
 		if p.stopped() {
@@ -67,6 +67,37 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 	for _, s := range slices.Concat(steps, dumps, made) {
 		l.place(s.left, s.owner)
 		l.anyOf(s)
+		p.evidence.others = append(p.evidence.others, s.left.tables()...)
+		if s.copy {
+			for i := range s.db.Tables {
+				p.evidence.others = append(p.evidence.others, &s.db.Tables[i])
+			}
+		}
+	}
+	for i := range folders {
+		if left := &steps[i].left; len(left.changed) == 0 && len(left.gone) == 0 && left.any == nil {
+			for _, m := range folders[i].files {
+				m.step = true
+			}
+		}
+	}
+	for _, f := range backs {
+		if f.changes && !p.stopped() {
+			dialect := cmp.Or(f.dialect, p.dialect)
+			back := p.schema(hashOf("back", f.path, dialect, f.hash), func() *source {
+				u := readUnordered(dialect, []ddlText{f.text(dialect)})
+				s := &source{left: u.left}
+				s.db.take(u.schemaState)
+				return s
+			})
+			for i := range back.db.Tables {
+				p.evidence.others = append(p.evidence.others, &back.db.Tables[i])
+			}
+			p.evidence.others = append(p.evidence.others, back.left.tables()...)
+		}
+	}
+	for _, pkg := range p.packages {
+		p.evidence.others = append(p.evidence.others, pkg.backs...)
 	}
 	for _, f := range queries {
 		if f.changes && !p.stopped() {
@@ -76,7 +107,11 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 				return &source{left: u.left}
 			})
 			change.owner = -1
+			if f.drops {
+				change.left = l.clears(change.left)
+			}
 			l.place(change.left, -1)
+			p.evidence.others = append(p.evidence.others, change.left.tables()...)
 			l.anyOf(change)
 		}
 	}

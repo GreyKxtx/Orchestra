@@ -40,7 +40,17 @@
 // A table is whole only when every change to it that was seen was run in a known
 // order. One that stands anywhere else, or in what may be the way back by its
 // name alone, makes the table partial, and WhyAt says where it is; so does what
-// a dump has beside the migrations. See elsewhere.
+// a dump has beside the migrations. See elsewhere. A script that only drops, and
+// drops every table there is, clears a database and changes nothing in it.
+//
+// The ways a change can be missed have no end, so a table that is whole is not
+// enough to say that a field, a key or an index is missing. Every text that may
+// change a schema and was not run as a part of it leaves its words: a routine, a
+// block, a procedure that is called, SQL in another language, what is taken for
+// a way back by its name alone. What is missing and has its name among them, or
+// is in another description of a table of that name, is not reported, and the
+// table is partial, with the file. A file that may hold such a text and was not
+// read silences all that is missing, in every database. See evidence.
 //
 // # Limits
 //
@@ -51,6 +61,12 @@
 //
 //   - Migrations written in another language than SQL are not read; beside those
 //     in SQL they make the schema partial.
+//   - Tables an ORM makes out of types, as gorm's AutoMigrate does, or out
+//     of a schema in a language of its own, are not seen.
+//   - Files that are neither SQL, nor Go, nor in another language of programs are
+//     not looked at: a change in a shell script or a document is not known.
+//   - The names in words are not told apart from other words: a routine that
+//     changes one table silences what is missing in another it only names.
 //   - DROP TABLE and DROP INDEX in another string or file of the source that
 //     makes the table do not drop it: as a rule they clear the way for it.
 //   - What a project's migrations no longer make is taken for lost, although it

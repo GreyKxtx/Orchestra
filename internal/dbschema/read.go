@@ -65,7 +65,7 @@ func NewReader() *Reader { return &Reader{kept: newMemory()} }
 func (r *Reader) Read(ctx context.Context, in Input) ([]Database, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	p := &project{r: r, ctx: ctx, in: in, old: r.kept, now: newMemory()}
+	p := &project{r: r, ctx: ctx, in: in, old: r.kept, now: newMemory(), evidence: &evidence{words: map[string]*Place{}, indexed: map[string]*Place{}}}
 	dbs, err := p.read()
 	if err != nil {
 		// What was read is read, whatever the rest is.
@@ -87,6 +87,7 @@ type project struct {
 	err      error // of ctx, see stopped
 	in       Input
 	old, now memory
+	evidence *evidence
 
 	sql      []*sqlFile
 	folders  []string // with files of Go, in order
@@ -126,22 +127,30 @@ type sourceFile struct {
 	hash string
 	src  []byte
 	why  string
+	// speaks is of one that was not read, see mayDescribe. Of one that nobody
+	// can open anything may be true.
+	speaks func() bool
 }
 
 func (p *project) load(file string) sourceFile {
 	f := sourceFile{path: file}
 	src, err := p.in.Read(file)
+	if err != nil {
+		f.why, f.hash, f.speaks = WhyUnreadable, WhyUnreadable, func() bool { return true }
+		return f
+	}
+	sum := sha256.Sum256(src)
+	f.hash = hex.EncodeToString(sum[:])
 	switch {
-	case err != nil, bytes.IndexByte(src, 0) >= 0: // UTF-16, or no text at all
+	case bytes.IndexByte(src, 0) >= 0: // UTF-16, or no text at all
 		f.why = WhyUnreadable
 	case len(src) > maxFile:
 		f.why = WhyTooLarge
 	default:
-		sum := sha256.Sum256(src)
-		f.src, f.hash = src, hex.EncodeToString(sum[:])
+		f.src = src
 		return f
 	}
-	f.hash = f.why
+	f.speaks = func() bool { return mayDescribe(src) }
 	return f
 }
 
@@ -167,6 +176,9 @@ func (p *project) read() ([]Database, error) {
 	}
 	if err := p.ask(dbs, queries); err != nil {
 		return nil, err
+	}
+	if p.silence(dbs); p.stopped() {
+		return nil, p.err
 	}
 	for i := range dbs {
 		slices.SortStableFunc(dbs[i].ByHand, func(a, b Hand) int {
@@ -215,7 +227,12 @@ func (p *project) readSQL() error {
 		facts, ok := p.old.sql[f.path]
 		if !ok || facts.hash != f.hash {
 			p.r.parsed++
-			facts = keptFacts{f.hash, factsOf(f.sql)}
+			had := ok && facts.speaks
+			if facts = (keptFacts{f.hash, factsOf(f.sql)}); f.why != "" {
+				facts.speaks = src.speaks()
+			}
+			// One that is being typed in still has what it had.
+			facts.speaks = facts.speaks || had && facts.unclosed
 		}
 		f.sqlFacts, p.now.sql[f.path] = facts.sqlFacts, facts
 	}
@@ -267,14 +284,21 @@ func (p *project) readFolder(folder, key string, files []sourceFile) []goPackage
 	for i, f := range files {
 		g := p.old.gos[f.path]
 		if g == nil || g.hash != f.hash {
+			had := g != nil && g.speaks
 			g = &goRead{hash: f.hash, why: f.why}
-			if f.why == "" {
-				if g.skipped = isGenerated(f.src); !g.skipped {
+			if f.why != "" {
+				g.speaks = f.speaks()
+			} else {
+				if g.skipped = isGenerated(f.src); g.skipped {
+					g.strays = straysInCode(f.path, f.src, nil)
+				} else {
 					var err error
 					if g.name, g.consts, err = constsOnly(f.path, f.src); err != nil {
 						g.why = WhyUnreadable
 					}
 				}
+				// One that is being typed in still has what it had.
+				g.speaks = mayDescribe(f.src) || had && g.why != ""
 			}
 		} else {
 			again := *g // what is kept is not changed while the pass may still be given up

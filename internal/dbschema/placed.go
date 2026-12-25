@@ -11,7 +11,8 @@ import (
 type elsewhere struct {
 	changed []changed
 	gone    []gone
-	any     *Place // where it changes a table nobody can name
+	any     *Place       // where it changes a table nobody can name
+	cleared map[int]bool // the databases that are left out of gone, see lookup.clears
 }
 
 // changed is a table with nothing in it but what was added; it is not whole
@@ -25,6 +26,7 @@ type changed struct {
 type gone struct {
 	kind    goneKind
 	name    string
+	to      string // the new name, when it is renamed
 	at      Place
 	ifThere bool
 	needed  bool // without it the statement fails: somebody has to make it
@@ -43,6 +45,14 @@ func (e *elsewhere) add(more elsewhere) {
 	e.changed = append(slices.Clip(e.changed), more.changed...)
 	e.gone = append(slices.Clip(e.gone), more.gone...)
 	e.any = cmp.Or(e.any, more.any)
+}
+
+// tables gives those that are changed.
+func (e *elsewhere) tables() (out []*Table) {
+	for i := range e.changed {
+		out = append(out, &e.changed[i].Table)
+	}
+	return out
 }
 
 // needs is the names of the tables that must have been there before.
@@ -135,6 +145,8 @@ func (s *schemaState) left() (out elsewhere) {
 	for _, t := range others.tables {
 		out.changed = append(out.changed, changed{t, !must[s.fold(t.Name)]})
 	}
+	out.gone = slices.Concat(out.gone, s.become, others.become)
+	s.become = nil
 	return out
 }
 
@@ -213,7 +225,8 @@ type lookup struct {
 	p       *project
 	dbs     []Database
 	tables  map[string]map[string][]tableAt // by dialect and folded name
-	indexes map[string][]tableAt            // made when it is asked for
+	last    map[string]map[string][]tableAt // by the last part of the name, made when it is asked for
+	indexes map[string][]tableAt            // so is this
 	schemas map[string][]tableAt
 }
 
@@ -252,7 +265,7 @@ func (l *lookup) add(db Database) int {
 		name := l.fold(db.Dialect, db.Tables[i].Name)
 		names[name] = append(names[name], tableAt{n, &db.Tables[i]})
 	}
-	l.indexes, l.schemas = nil, nil
+	l.last, l.indexes, l.schemas = nil, nil, nil
 	return n
 }
 
@@ -266,10 +279,44 @@ func (l *lookup) find(name string) (found []tableAt) {
 	return found
 }
 
+// findAny is find for a statement of which nobody knows in what schema it runs:
+// a is app.a as well, and shop.a is a, where there is no table that fits better.
+// Of two tables that both name their schemas neither is the other.
+func (l *lookup) findAny(name string) []tableAt {
+	found := l.find(name)
+	if l.last == nil {
+		l.last = map[string]map[string][]tableAt{}
+		for i := range l.dbs {
+			dialect := l.dbs[i].Dialect
+			if l.last[dialect] == nil {
+				l.last[dialect] = map[string][]tableAt{}
+			}
+			for k := range l.dbs[i].Tables {
+				_, last := cutSchema(l.dbs[i].Tables[k].Name)
+				last = foldAs(dialect, last)
+				l.last[dialect][last] = append(l.last[dialect][last], tableAt{i, &l.dbs[i].Tables[k]})
+			}
+		}
+	}
+	fits := map[int]bool{}
+	for _, at := range found {
+		fits[at.db] = true
+	}
+	schema, last := cutSchema(name)
+	for _, dialect := range []string{SQLite, Postgres, MySQL, ""} {
+		for _, at := range l.last[dialect][foldAs(dialect, last)] {
+			if of, _ := cutSchema(at.table.Name); !fits[at.db] && (of == "") != (schema == "") {
+				found = append(slices.Clip(found), at)
+			}
+		}
+	}
+	return found
+}
+
 // findDropped gives the tables a DROP may be about.
 func (l *lookup) findDropped(g gone) []tableAt {
 	if g.kind == goneTable {
-		return l.find(g.name)
+		return l.findAny(g.name)
 	}
 	plain := func(schema string) string {
 		switch schema = strings.ToLower(unquote(schema)); schema {
@@ -370,29 +417,22 @@ func (l *lookup) compare(s *source) {
 	}
 }
 
-// anyOf says of the databases a source may be about that it changes a table it
-// does not name: its own, if it describes one, or the one it is a copy of. When
-// it describes none it may be any.
+// anyOf says of all databases that a source changes a table it does not name:
+// it may be any, whatever tables the source has itself.
 func (l *lookup) anyOf(s *source) {
-	at, owner := s.left.any, s.owner
-	switch {
-	case at == nil:
+	at := s.left.any
+	if at == nil {
 		return
-	case owner >= 0 && s.copy && s.pkg == nil:
-		l.dbs[owner].partialAt(WhyDynamicDDL, at)
-		return
-	case owner >= 0 && !s.copy && len(l.dbs[owner].Tables) > 0:
-		return // it says so itself
 	}
 	told := false
 	for i := range l.dbs {
-		if (i != owner || s.copy) && len(l.dbs[i].Tables) > 0 {
+		if len(l.dbs[i].Tables) > 0 {
 			l.dbs[i].partialAt(WhyDynamicDDL, at)
 			told = true
 		}
 	}
-	if owner >= 0 && !s.copy && told { // it has nothing else to say
-		l.dbs[owner].Whole, l.dbs[owner].Why, l.dbs[owner].WhyAt = true, "", nil
+	if s.owner >= 0 && !s.copy && told && len(l.dbs[s.owner].Tables) == 0 { // it has nothing else to say
+		l.dbs[s.owner].Whole, l.dbs[s.owner].Why, l.dbs[s.owner].WhyAt = true, "", nil
 	}
 }
 
@@ -404,7 +444,7 @@ func (l *lookup) place(left elsewhere, owner int) {
 		if l.p.err != nil {
 			return
 		}
-		found := l.find(c.Name)
+		found := l.findAny(c.Name)
 		for _, at := range found {
 			if hasMore(l.dbs[at.db].Dialect, &c.Table, at.table) {
 				at.table.partialAt(WhyUnplaced, &c.At)
@@ -424,12 +464,51 @@ func (l *lookup) place(left elsewhere, owner int) {
 		}
 		found := l.findDropped(*g)
 		for _, at := range found {
+			if left.cleared[at.db] {
+				continue
+			}
 			at.table.partialAt(WhyUnplaced, &g.at)
+		}
+		if g.to != "" { // and nobody knows what comes in its place
+			for _, at := range l.findAny(g.to) {
+				at.table.partialAt(WhyUnplaced, &g.at)
+			}
 		}
 		if len(found) == 0 && g.needed && owner >= 0 && !isOwnTable(g.name) {
 			l.dbs[owner].partialAt(WhyUnknownTable, &g.at)
 		}
 	}
+}
+
+// clears takes out of what a script drops the databases it drops every table
+// of: such a one starts them anew, and changes nothing in them.
+func (l *lookup) clears(left elsewhere) elsewhere {
+	dropped := map[int]map[*Table]bool{}
+	for _, g := range left.gone {
+		for _, at := range l.findDropped(g) {
+			if dropped[at.db] == nil {
+				dropped[at.db] = map[*Table]bool{}
+			}
+			dropped[at.db][at.table] = true
+		}
+	}
+	all := func(db int) bool {
+		for i := range l.dbs[db].Tables {
+			if t := &l.dbs[db].Tables[i]; !dropped[db][t] && !isOwnTable(t.Name) {
+				return false
+			}
+		}
+		return true
+	}
+	cleared := map[int]bool{}
+	for db := range dropped {
+		cleared[db] = all(db)
+	}
+	left.gone = slices.DeleteFunc(slices.Clone(left.gone), func(g gone) bool {
+		return !slices.ContainsFunc(l.findDropped(g), func(at tableAt) bool { return !cleared[at.db] })
+	})
+	left.cleared = cleared
+	return left
 }
 
 // links looks at the ones that lead to a table only another database has: it
@@ -456,7 +535,7 @@ func (l *lookup) links() {
 func (l *lookup) handOver(pkg *goPackage) {
 	for _, h := range slices.Concat(pkg.schema.hand, pkg.schema.others.hand) {
 		if h.Table != "" {
-			for _, at := range l.find(h.Table) {
+			for _, at := range l.findAny(h.Table) {
 				l.dbs[at.db].ByHand = append(l.dbs[at.db].ByHand, h)
 			}
 			continue

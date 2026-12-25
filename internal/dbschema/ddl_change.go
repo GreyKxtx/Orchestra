@@ -267,9 +267,10 @@ func (s *schemaState) redefine(t *Table, old string, d columnDef) {
 }
 
 // mayBecome says of a table that another one may be renamed to that it may be
-// the other.
+// the other. That one may be made elsewhere, too.
 func (s *schemaState) mayBecome(c *cursor) {
 	if to, ok := s.name(c); ok {
+		s.become = append(s.become, gone{to: to.text, at: placeOf(c.toks, s.at), ifThere: true})
 		if other := s.table(to.text); other != nil {
 			at := s.at(to.start, to.end)
 			other.partialAt(WhyUnplaced, &at)
@@ -792,6 +793,7 @@ func (s *schemaState) renameStatement(c *cursor) {
 		return
 	}
 	if t := s.table(old.text); s.loose && t != nil {
+
 		at := s.at(old.start, old.end)
 		t.partialAt(WhyUnplaced, &at)
 		s.mayBecome(c)
@@ -807,6 +809,7 @@ func (s *schemaState) renameStatement(c *cursor) {
 	case s.isAside(old.text):
 	case s.keeps:
 		s.missDropped(goneTable, old.text, c, false, true)
+		s.dropped[len(s.dropped)-1].to = to.text
 	default:
 		s.partial(WhyUnknownTable)
 	}

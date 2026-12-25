@@ -823,7 +823,7 @@ func TestRead_WhatIsBesideTheSchemaIsNotLost(t *testing.T) {
 		"code with a table more":         {files{"m/1_a.sql": history, "c/c.go": goFileOf("const a = ~" + history + "CREATE TABLE tags (id INT)~")}, "posts(id, user_id); users(id, name)! unplaced"},
 		"a dump with the tool's records": {files{"m/1_a.sql": history, "schema.sql": history + "CREATE TABLE schema_migrations (version INT);"}, "posts(id, user_id); users(id, name)"},
 		"a dump of less":                 {files{"m/1_a.sql": history, "schema.sql": "CREATE TABLE users (id INTEGER);"}, "posts(id, user_id); users(id, name)"},
-		"a dump cut short":               {files{"m/1_a.sql": history, "schema.sql": "CREATE TABLE users (id INTEGER, name TEXT); SELECT 'x"}, "posts(id, user_id); users(id, name)"},
+		"a dump cut short":               {files{"m/1_a.sql": history, "schema.sql": "CREATE TABLE users (id INTEGER, name TEXT); SELECT 'x"}, "posts(id, user_id); users(id, name)? unclosed"},
 		"a dump that belongs to another": {files{"a/m/1_a.sql": history, "b/m/1_a.sql": strings.Replace(history, "name", "title", 1), "b/schema.sql": strings.Replace(history, "name", "title", 1)},
 			"posts(id, user_id); users(id, name) | posts(id, user_id); users(id, title)"},
 	} {
