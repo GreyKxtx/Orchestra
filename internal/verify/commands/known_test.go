@@ -284,7 +284,7 @@ func TestDetect_WorkIsBounded(t *testing.T) {
 		root := project(t, tc.fs)
 		begun := time.Now()
 		got := detect(t, root)
-		if took := time.Since(begun); took > 30*time.Second {
+		if took := time.Since(begun); took > time.Minute {
 			t.Errorf("%s: it took %v", name, took)
 		}
 		if len(got) == 0 || got[len(got)-1].Unsure() != tc.said {

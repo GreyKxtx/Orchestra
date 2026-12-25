@@ -19,7 +19,7 @@ const (
 	// maxLooks and maxBytes are for one call: how often a name is looked for,
 	// and how much is read of files. Past them nothing more is read, and the
 	// commands it was about are not Known.
-	maxLooks = 20_000
+	maxLooks = 10_000
 	maxBytes = 64 << 20
 	// maxWork is how many names of scripts are compared for one call.
 	maxWork = 2_000_000
