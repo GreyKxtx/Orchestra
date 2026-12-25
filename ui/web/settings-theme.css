@@ -1033,3 +1033,145 @@ textarea.st-input {
 .st-env > .st-btn {
   align-self: flex-start;
 }
+
+/* ---- the application's own pages ---------------------------------------- */
+
+.st-kbd,
+.st-btn-keys {
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.st-kbd {
+  min-width: 88px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.st-btn-keys {
+  min-width: 88px;
+}
+
+.st-btn-keys.st-unset {
+  color: var(--muted-foreground);
+}
+
+/* It listens: the ring and the words say so. */
+.st-btn-keys[aria-pressed="true"] {
+  border-color: var(--ring);
+  background: var(--accent);
+}
+
+.st-levels {
+  display: flex;
+  flex-direction: column;
+}
+
+.st-level {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 48px;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+}
+
+.st-level:hover {
+  background: var(--accent);
+}
+
+.st-level[aria-checked="true"] {
+  background: var(--secondary);
+}
+
+.st-level-hint {
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+
+.st-level-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+}
+
+.st-level[aria-checked="true"] > .st-level-mark {
+  border: 4px solid var(--primary);
+}
+
+.st-sure {
+  padding: var(--sp-3);
+  border: 1px solid var(--destructive);
+  border-radius: var(--radius-md);
+}
+
+.st-sure > p {
+  margin: 0 0 var(--sp-3);
+}
+
+.st-sure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.st-notes {
+  padding: var(--sp-2) var(--sp-4);
+}
+
+.st-notes > p {
+  margin: 0;
+  padding: var(--sp-2) 0;
+}
+
+.st-arc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-2);
+}
+
+.st-arc-open {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+}
+
+.st-arc-open:hover {
+  background: var(--accent);
+}
+
+.st-arc > .st-status {
+  padding-left: var(--sp-2);
+}
+
+.st-arc-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 760px) {
+  .st-arc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-arc > .st-row-control {
+    padding-left: var(--sp-2);
+  }
+}

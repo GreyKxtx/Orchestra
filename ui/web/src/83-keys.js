@@ -5,7 +5,9 @@
   //   id, name    name is a key of the catalogue
   //   run, when   when: whether it can be done now; what cannot is not offered
   //   keys        its shortcut until the person picks another, or none
+  //   group       where the settings page lists it: chat, project or window
   //   terminal    the key is the window's even while the terminal has the focus
+  //   typing      a key without Ctrl works in a text field as well
   //   listed      false: the search does not offer what it is itself
   //
   // A shortcut is written "Ctrl+Shift+K". Ctrl in it is the key commands are given
@@ -15,25 +17,29 @@
   // This file stands before the panel's in the bundle: the panel names the keys
   // on its buttons as it is built.
   //
-  //   shortcuts.list()           [{id, name, keys, own}], for the settings page
-  //   shortcuts.set(id, keys)    "" when it is kept, or a sentence why it is not
+  //   shortcuts.list()           [{id, name, group, keys, own}], for the settings page
+  //   shortcuts.set(id, keys)    "" once it is kept, or a sentence why it is not;
+  //                              a broken promise when it could not be written
+  //   shortcuts.clear(id)        no shortcut at all
   //   shortcuts.reset(id)        the usual one again; without an id, all of them
   //   shortcuts.read(event)      what is being pressed, written as above
   //   shortcuts.say(id)          the shortcut as the person reads it, or ""
+  //   shortcuts.spell(keys)      any keys written as above, as the person reads them
 
   /** @param {{mac: boolean, shell: boolean}} at shell: the desktop window, where no browser takes keys first */
   function createShortcuts(at) {
     /** A project is on screen. */
     const here = () => Boolean(currentProjectId) && document.getElementById("app")?.hidden !== true;
-    const view = (id, name) => ({ id, name, run: () => panel.open(id), when: here });
+    const view = (id, name) => ({ id, name, group: "project", run: () => panel.open(id), when: here });
 
     const table = [
-      { id: "new", name: "chrome.new_chat", keys: at.shell ? "Ctrl+N" : "Ctrl+Shift+O", run: newChatHere, when: here },
-      { id: "find", name: "sr.everything", keys: "Ctrl+K", run: () => search.open(), when: () => true, listed: false },
-      { id: "file", name: "sr.find_file", keys: "Ctrl+P", run: () => search.open({ only: "files" }), when: here },
+      { id: "new", name: "chrome.new_chat", group: "chat", keys: at.shell ? "Ctrl+N" : "Ctrl+Shift+O", run: newChatHere, when: here },
+      { id: "question", name: "sr.question", group: "chat", keys: "Alt+Q", run: focusAsk, when: () => Boolean(askState), terminal: true, typing: true },
+      { id: "find", name: "sr.everything", group: "window", keys: "Ctrl+K", run: () => search.open(), when: () => true, listed: false },
+      { id: "file", name: "sr.find_file", group: "project", keys: "Ctrl+P", run: () => search.open({ only: "files" }), when: here },
       view("changes", "panel.changes"),
       view("map", "panel.map"),
-      { id: "state", name: "sr.project_state", run: () => panel.open("map", { check: true }), when: here },
+      { id: "state", name: "sr.project_state", group: "project", run: () => panel.open("map", { check: true }), when: here },
       view("files", "files.title"),
       { ...view("browser", "browser.title"), when: () => here() && browserPanelAvailable() },
       // The three that fold and unfold the window are its own in the terminal
@@ -41,13 +47,13 @@
       // that a shell's Ctrl+B and Ctrl+J do not reach it (tmux's prefix, a second
       // Enter). Ctrl+K and Ctrl+P stay the shell's: it cuts a line with the one
       // and goes back in its history with the other.
-      { id: "terminal", name: "panel.terminal", keys: at.mac ? "Control+`" : "Ctrl+`", run: () => panel.toggleTerminal(), when: here, terminal: true },
-      { id: "menu", name: "sr.side_menu", keys: "Ctrl+B", run: () => showRail(!railShown()), when: here, terminal: true },
-      { id: "panel", name: "panel.aria", keys: "Ctrl+J", run: () => panel.toggle(), when: here, terminal: true },
-      { id: "model", name: "sr.pick_model", keys: "Alt+M", run: pickModel, when: here },
-      { id: "add", name: "rail.add_workspace", run: () => void addProject(), when: () => true },
-      { id: "theme", name: "sr.other_theme", run: otherTheme, when: () => true },
-      { id: "settings", name: "chrome.settings", keys: "Ctrl+,", run: () => showRailSettings(true, "general"), when: () => true },
+      { id: "terminal", name: "panel.terminal", group: "window", keys: at.mac ? "Control+`" : "Ctrl+`", run: () => panel.toggleTerminal(), when: here, terminal: true },
+      { id: "menu", name: "sr.side_menu", group: "window", keys: "Ctrl+B", run: () => showRail(!railShown()), when: here, terminal: true },
+      { id: "panel", name: "panel.aria", group: "window", keys: "Ctrl+J", run: () => panel.toggle(), when: here, terminal: true },
+      { id: "model", name: "sr.pick_model", group: "chat", keys: "Alt+M", run: pickModel, when: here },
+      { id: "add", name: "rail.add_workspace", group: "window", run: () => void addProject(), when: () => true },
+      { id: "theme", name: "sr.other_theme", group: "window", run: otherTheme, when: () => true },
+      { id: "settings", name: "chrome.settings", group: "window", keys: "Ctrl+,", run: () => showRailSettings(true, "general"), when: () => true },
     ];
 
     function newChatHere() {
@@ -101,7 +107,7 @@
 
     // ---- what the person has chosen ------------------------------------------------------
 
-    /** Only what differs from the table. @returns {Record<string, string>} */
+    /** Only what differs from the table; "" is an action whose shortcut was taken away. @returns {Record<string, string>} */
     function chosen() {
       try {
         const kept = JSON.parse(prefs.get("keys", "{}"));
@@ -114,6 +120,7 @@
     /** One chosen in the desktop window may be the browser's here: then the usual one. */
     function keysOf(row, kept = chosen()) {
       const own = kept[row.id];
+      if (own === "") return "";
       return typeof own === "string" && own && !refusal(own) ? own : row.keys || "";
     }
 
@@ -133,33 +140,57 @@
       return "";
     }
 
-    /** @param {string} id @param {string} keys @returns {string} */
-    function set(id, keys) {
+    /** One change after another: each is made to what the last one left. */
+    let changing = Promise.resolve("");
+
+    /** @param {(kept: Record<string, string>) => string} change says why not, or "" @returns {Promise<string>} */
+    function alter(change) {
+      const done = changing.then(async () => {
+        const kept = chosen();
+        const why = change(kept);
+        if (!why) await keep(kept);
+        return why;
+      });
+      changing = done.catch(() => "");
+      return done;
+    }
+
+    /** @param {string} id @param {string} keys */
+    const set = (id, keys) => alter((kept) => put(kept, id, keys));
+
+    /** @param {string} id */
+    const clear = (id) => alter((kept) => {
+      if (!table.some((r) => r.id === id)) return i18n("keys.none");
+      kept[id] = "";
+      return "";
+    });
+
+    /** @param {string} [id] As set: the usual one may be another's by now. */
+    const reset = (id) => alter((kept) => {
+      const usual = table.find((r) => r.id === id)?.keys;
+      if (id && usual) return put(kept, id, usual);
+      for (const key of id ? [id] : Object.keys(kept)) delete kept[key];
+      return "";
+    });
+
+    function put(kept, id, keys) {
       const row = table.find((r) => r.id === id);
       if (!row || !keys) return i18n("keys.none");
       const why = refusal(keys);
       if (why) return why;
-      const kept = chosen();
       const other = table.find((r) => r !== row && keysOf(r, kept) === keys);
       if (other) return i18n("keys.clash", { keys: spell(keys), name: i18n(other.name) });
       if (keys === row.keys) delete kept[id];
       else kept[id] = keys;
-      keep(kept);
       return "";
     }
 
-    /** @param {string} [id] @returns {string} as set: the usual one may be another's by now */
-    function reset(id) {
-      if (id) return set(id, table.find((r) => r.id === id)?.keys || "");
-      keep({});
-      return "";
-    }
-
-    function keep(kept) {
-      prefs.set("keys", JSON.stringify(kept));
-      // The buttons name their keys.
+    async function keep(kept) {
+      await prefs.save("keys", JSON.stringify(kept));
+      // The buttons name their keys, and so does a question.
       panel.renamed();
       search.renamed();
+      if (askState) stageView?.draw();
     }
 
     // ---- saying a key --------------------------------------------------------------------------
@@ -198,16 +229,17 @@
 
     /** Whether the terminal leaves this key to the window. @param {any} e */
     function overTerminal(e) {
-      const row = commands(e) ? rowOf(e) : null;
-      return Boolean(row?.terminal && row.when());
+      const row = rowOf(e);
+      return Boolean(row?.terminal && (row.typing || commands(e)) && row.when());
     }
 
     document.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.isComposing) return;
       if (e.target?.closest?.(".desk-console")) {
         if (!overTerminal(e)) return;
-      } else if (!commands(e) && isTextField(e.target)) return;
+      }
       const row = rowOf(e);
+      if (!commands(e) && !row?.typing && isTextField(e.target)) return;
       if (!row || !row.when()) return;
       // What was left open in a part that is covered since is seen by nobody.
       if ([...document.querySelectorAll(UI.MODAL)].some((n) => !n.closest("[inert]"))) return;
@@ -218,14 +250,16 @@
     return {
       list: () => {
         const kept = chosen();
-        return table.filter((r) => r.keys).map((r) => ({ id: r.id, name: i18n(r.name), keys: spell(keysOf(r, kept)), own: keysOf(r, kept) !== r.keys }));
+        return table.map((r) => ({ id: r.id, name: i18n(r.name), group: r.group, keys: spell(keysOf(r, kept)), own: keysOf(r, kept) !== (r.keys || "") }));
       },
       /** What can be done now, for the search. */
       actions: () => table.filter((r) => r.listed !== false && r.when()),
       set,
+      clear,
       reset,
       read,
       say,
+      spell,
       tip,
       overTerminal,
       /** Which action a key means. @param {any} e */

@@ -195,6 +195,7 @@
 
   async function pushSettingsState() {
     void browserSettings?.post();
+    appSettings.post();
     postSettingsWorkspace();
     // Without a project there is nothing to read; the page says so itself.
     if (!currentProjectId) return postSettingsHost();
@@ -254,7 +255,7 @@
         chooseScale(String(msg.scale || "auto"));
         return;
       case "setLanguage":
-        applyUiLanguageChoice(String(msg.lang || ""));
+        await appSettings.setLanguage(msg);
         return;
       case "ready":
         // The frame read what the server had when it loaded; a change still on
@@ -297,6 +298,7 @@
         return;
       default:
         if (await browserSettings.handle(msg)) return;
+        if (await appSettings.handle(msg)) return;
         await settingsHost.handle(msg);
     }
   }

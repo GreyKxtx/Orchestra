@@ -299,6 +299,63 @@
     return { ...r, field, input: control };
   }
 
+  /**
+   * One of a few values, as buttons in a row or, with `draw`, as lines of its
+   * own making. It has a value and tells of a change, so stBind takes it for a
+   * field. The arrows move along it and choose nothing.
+   * @param {[string, string][]} options value and name
+   * @param {{className?: string, item?: string, draw?: (button: any, value: string) => void,
+   *   may?: (value: string, choose: () => void) => boolean}=} o
+   *   may: false holds a choice back until `choose` is called
+   */
+  function stRadios(options, o = {}) {
+    const group = stEl("div", o.className || "st-seg");
+    group.setAttribute("role", "radiogroup");
+    let value = "";
+    const buttons = options.map(([v, name]) => {
+      const b = stEl("button", o.item || "st-seg-btn", o.draw ? "" : name);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("data-value", v);
+      if (o.draw) o.draw(b, v);
+      const choose = () => {
+        group.value = v;
+        group.dispatchEvent(new Event("change"));
+      };
+      b.addEventListener("click", () => {
+        if (v !== value && (!o.may || o.may(v, choose))) choose();
+      });
+      group.appendChild(b);
+      return b;
+    });
+    Object.defineProperty(group, "value", {
+      get: () => value,
+      set(v) {
+        value = String(v);
+        const on = buttons.find((b) => b.getAttribute("data-value") === value);
+        for (const b of buttons) {
+          b.setAttribute("aria-checked", b === on ? "true" : "false");
+          b.tabIndex = b === (on || buttons[0]) ? 0 : -1;
+        }
+      },
+    });
+    group.addEventListener("keydown", (ev) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+      const at = buttons.indexOf(document.activeElement);
+      if (!step || at < 0) return;
+      ev.preventDefault();
+      buttons[(at + step + buttons.length) % buttons.length].focus();
+    });
+    group.value = "";
+    return group;
+  }
+
+  /** The button was off while its work ran and lost the focus: it gets it back, unless the person has moved on. */
+  function stRefocus(button) {
+    const at = document.activeElement;
+    if (!at || at === document.body) button.focus();
+  }
+
   /** A row of buttons under a form, with the line that says how it went. */
   function stActions(host) {
     const row = stEl("div", "st-actions");

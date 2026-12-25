@@ -763,7 +763,7 @@
       "stage.what_runs": "What will run",
       "stage.helper_asks": "A helper asks: {name}",
       "stage.key_title": "Go to the question",
-      "stage.key_hint": "Alt+Q leads to it.",
+      "stage.key_hint": "{keys} leads to it.",
       "stage.more_wait": "{n} more waiting",
       "stage.x_of_y": "{x} of {y}",
       "stage.answer": "Answer",
@@ -1713,6 +1713,83 @@
       "nt.many": "Chats that are done: {n}",
       "nt.many_failed": "Chats that were cut short: {n}",
       "nt.close": "Dismiss",
+
+      // The settings of the application itself: general, notices, shortcuts, where a
+      // new chat starts, the archive.
+      "sr.question": "Go to the question",
+      "gen.title": "General",
+      "gen.start": "When a project opens",
+      "gen.start_hint": "Which chat is shown first. A chat opened by its link or picked in the menu is shown all the same.",
+      "gen.start.new": "New chat",
+      "gen.start.last": "Last chat",
+      "gen.field": "Message field",
+      "gen.send": "Key that sends a message",
+      "gen.send_hint": "{keys} starts a new line.",
+      "gen.not_kept": "the app could not keep the setting, the previous one still holds.",
+      "gen.refused": "this cannot be done here.",
+      "ntf.title": "Notices",
+      "ntf.when": "When to tell",
+      "ntf.when_hint": "Only of a chat you are not looking at.",
+      "ntf.ask": "Your answer is needed",
+      "ntf.ask_hint": "A permission, a question, a plan or finished edits.",
+      "ntf.done": "The turn is over",
+      "ntf.done_hint": "Finished, or cut short by an error.",
+      "ntf.out": "Outside the window",
+      "ntf.system": "System notices",
+      "ntf.system_app": "While another window is in front.",
+      "ntf.system_browser": "While another window is in front. The browser will ask for your permission.",
+      "ntf.none": "Notices cannot be shown outside the window here.",
+      "ntf.refused": "The browser refuses notices for this address. Open the site settings beside the address, allow notifications, then turn this on again.",
+      "ntf.unanswered": "the browser got no answer. Turn it on again to be asked once more.",
+      "kbd.title": "Shortcuts",
+      "kbd.hint": "Press a shortcut to change it, then press the new keys. Esc leaves it as it was.",
+      "kbd.group.chat": "Chat",
+      "kbd.group.project": "Project",
+      "kbd.group.window": "Window",
+      "kbd.send": "Send the message",
+      "kbd.line": "New line in the message",
+      "kbd.in_general": "Change in General",
+      "kbd.press": "Press the keys",
+      "kbd.unset": "Not set",
+      "kbd.change": "{name}: {keys}. Change",
+      "kbd.clear": "Remove the shortcut: {name}",
+      "kbd.reset": "Usual shortcut: {name}",
+      "kbd.reset_all": "Restore all",
+      "kbd.reset_all_hint": "The shortcuts as they were before you changed them.",
+      "kbd.reset_all_sure": "Drop your own shortcuts?",
+      "dfl.title": "Default access",
+      "dfl.level": "What the agent does without you in a new chat",
+      "dfl.menu": "As in the access menu",
+      "dfl.menu_hint": "The level last chosen under the message field.",
+      "dfl.auto": "Almost everything itself",
+      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
+      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
+      "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
+      "dfl.about": "What it applies to",
+      "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
+      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
+      "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
+      "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
+      "arc.title": "Archived chats",
+      "arc.find": "Find in the archive",
+      "arc.hint": "Put away from the menu and kept in their projects.",
+      "arc.none": "The archive is empty. A chat gets here from its menu: “Archive”.",
+      "arc.reading": "Reading the chats…",
+      "arc.failed": "The chats could not be read: {reason}",
+      "arc.missing": "the project’s folder is not there.",
+      "arc.partial": "Not all chats have been read.",
+      "arc.retry": "Try again",
+      "arc.rest": "Read the rest",
+      "arc.open": "Open to read: {title}",
+      "arc.back": "Return",
+      "arc.back_of": "Return to the project: {title}",
+      "arc.opening": "Working…",
+      "arc.returned": "“{title}” is back in “{project}”.",
+      "arc.delete_of": "Delete for good: {title}",
+      "arc.sure": "Delete for good? This cannot be undone.",
+      "arc.sure_working": "Its work will be stopped and the chat deleted for good. Delete?",
+      "arc.deleted": "“{title}” is deleted.",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -2470,7 +2547,7 @@
       "stage.what_runs": "Что будет выполнено",
       "stage.helper_asks": "Спрашивает помощник: {name}",
       "stage.key_title": "Перейти к вопросу",
-      "stage.key_hint": "Перейти к нему: Alt+Q.",
+      "stage.key_hint": "Перейти к нему: {keys}.",
       "stage.more_wait": "ещё ждут: {n}",
       "stage.x_of_y": "{x} из {y}",
       "stage.answer": "Ответить",
@@ -3445,6 +3522,81 @@
       "nt.many": "Ход закончен в чатах: {n}",
       "nt.many_failed": "Ход прервался в чатах: {n}",
       "nt.close": "Закрыть",
+
+      "sr.question": "Перейти к вопросу",
+      "gen.title": "Общие",
+      "gen.start": "При открытии проекта",
+      "gen.start_hint": "Какой чат показать первым. Чат, открытый по ссылке или выбранный в меню, откроется в любом случае.",
+      "gen.start.new": "Новый чат",
+      "gen.start.last": "Последний чат",
+      "gen.field": "Поле ввода",
+      "gen.send": "Отправка сообщения",
+      "gen.send_hint": "Новая строка — {keys}.",
+      "gen.not_kept": "приложение не смогло записать настройку, действует прежняя.",
+      "gen.refused": "здесь это невозможно.",
+      "ntf.title": "Уведомления",
+      "ntf.when": "Когда сообщать",
+      "ntf.when_hint": "Только о чате, который сейчас не у вас на экране.",
+      "ntf.ask": "Нужен ваш ответ",
+      "ntf.ask_hint": "Разрешение, вопрос, план или готовые правки.",
+      "ntf.done": "Ход закончен",
+      "ntf.done_hint": "Завершился сам или прервался из-за ошибки.",
+      "ntf.out": "Вне окна",
+      "ntf.system": "Уведомления системы",
+      "ntf.system_app": "Когда впереди другое окно.",
+      "ntf.system_browser": "Когда впереди другое окно. Браузер спросит вашего разрешения.",
+      "ntf.none": "Здесь уведомления вне окна показать нельзя.",
+      "ntf.refused": "Браузер запрещает уведомления для этого адреса. Откройте настройки сайта рядом с адресом, разрешите уведомления и включите снова.",
+      "ntf.unanswered": "браузер не получил ответа. Включите ещё раз, и он снова спросит.",
+      "kbd.title": "Сочетания клавиш",
+      "kbd.hint": "Нажмите на сочетание, чтобы его сменить, затем нажмите новые клавиши. Esc оставит прежнее.",
+      "kbd.group.chat": "Чат",
+      "kbd.group.project": "Проект",
+      "kbd.group.window": "Окно",
+      "kbd.send": "Отправить сообщение",
+      "kbd.line": "Новая строка в сообщении",
+      "kbd.in_general": "Изменить в «Общих»",
+      "kbd.press": "Нажмите клавиши",
+      "kbd.unset": "Не задано",
+      "kbd.change": "{name}: {keys}. Изменить",
+      "kbd.clear": "Убрать сочетание: {name}",
+      "kbd.reset": "Вернуть исходное: {name}",
+      "kbd.reset_all": "Вернуть все исходные",
+      "kbd.reset_all_hint": "Сочетания, какими они были до ваших изменений.",
+      "kbd.reset_all_sure": "Убрать ваши сочетания?",
+      "dfl.title": "Доступ по умолчанию",
+      "dfl.level": "Что агент делает без вас в новом чате",
+      "dfl.menu": "Как в меню доступа",
+      "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
+      "dfl.auto": "Почти всё сам",
+      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
+      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
+      "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
+      "dfl.about": "На что это действует",
+      "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
+      "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
+      "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
+      "arc.title": "Архив чатов",
+      "arc.find": "Найти в архиве",
+      "arc.hint": "Убраны из меню, но хранятся в своих проектах.",
+      "arc.none": "В архиве пусто. Чат попадает сюда из своего меню: «В архив».",
+      "arc.reading": "Читаем список чатов…",
+      "arc.failed": "Не удалось прочитать чаты: {reason}",
+      "arc.missing": "папки проекта нет на месте.",
+      "arc.partial": "Прочитаны не все чаты.",
+      "arc.retry": "Повторить",
+      "arc.rest": "Прочитать остальные",
+      "arc.open": "Открыть и прочитать: {title}",
+      "arc.back": "Вернуть",
+      "arc.back_of": "Вернуть в проект: {title}",
+      "arc.opening": "Выполняется…",
+      "arc.returned": "Чат «{title}» снова в проекте «{project}».",
+      "arc.delete_of": "Удалить навсегда: {title}",
+      "arc.sure": "Удалить навсегда? Вернуть будет нельзя.",
+      "arc.sure_working": "Работа в нём остановится, а чат исчезнет навсегда. Удалить?",
+      "arc.deleted": "Чат «{title}» удалён.",
     },
   };
 
@@ -4644,6 +4796,10 @@
       /** @type {Promise<boolean> | null} */
       let reading = null;
       let wroteWhileSending = false;
+      /** One save after another, in the order they were asked for. */
+      let saving = Promise.resolve();
+      /** Saved while an older value was on its way: that one is not sent again. */
+      const outdated = new Set();
       /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
       const accepted = [];
 
@@ -4709,6 +4865,8 @@
         wroteWhileSending = false;
         const again = await deliver(body);
         sending = null;
+        for (const k of outdated) delete again[k];
+        outdated.clear();
         if (noStore) return;
         const failed = Object.keys(again).length > 0;
         pending = Object.assign({}, again, pending);
@@ -4741,6 +4899,30 @@
           pending[key] = next;
           if (sending) wroteWhileSending = true;
           schedule();
+        },
+        /**
+         * Set, once the server has taken it. Refused or unanswered, everything
+         * is as it was and the promise is broken: for a setting whose page says
+         * how the save went. Without a server to keep it, this origin does.
+         * @param {string} key @param {string} value @returns {Promise<void>}
+         */
+        save(key, value) {
+          const next = String(value);
+          const run = async () => {
+            if (served && !noStore) {
+              const status = await patch({ [key]: next }, false).then((res) => (res.ok ? 200 : res.status), () => 0);
+              if (status === 503) noStore = true;
+              else if (status !== 200) throw Object.assign(new Error("ui-state: " + (status || "no answer")), { unkept: true });
+              delete pending[key];
+              if (sending && has(sending, key)) outdated.add(key);
+            }
+            keepLocal(prefix + key, next);
+            memory[key] = next;
+            touched.add(key);
+          };
+          const done = saving.then(run);
+          saving = done.catch(() => {});
+          return done;
         },
         /** The page is going: nothing unanswered may be left behind. */
         leave() {
@@ -4838,6 +5020,7 @@
     return {
       get: app.get,
       set: app.set,
+      save: app.save,
       read: () => app.read(),
       move: () => app.move(),
       /**
@@ -6714,6 +6897,14 @@
    */
   let commandRun = null;
 
+  /**
+   * A host that has more to say of the message field than the editor does: a
+   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * (68-app-settings.js). Null in the editor.
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, keptAccess: (id: string) => string, sendTitle: () => string}}
+   */
+  let fieldHost = null;
+
   const saved = host.getState() || {};
   let accessId =
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
@@ -6992,7 +7183,7 @@
   }
 
   function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
+    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
   }
 
   /** The running turns that may still do what the menu no longer allows. */
@@ -7144,7 +7335,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
+    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 
@@ -8015,11 +8207,11 @@
    * never join them: the turn has read text someone else wrote, and the core
    * asks because the command may be that text's idea and not the person's. Nor
    * may "risk": it is what the turn's access level leaves to the person.
-   * @param {any} request
+   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
    */
-  function autoApprovesPermission(request) {
+  function autoApprovesPermission(request, level = accessId) {
     const kind = request && request.kind;
-    return accessId === "auto" && (!kind || kind === "exec");
+    return level === "auto" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
@@ -9563,11 +9755,12 @@
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
   // beside the chat or over it. Alt+Q leads to the question from anywhere,
-  // a text field included.
+  // a text field included; a host that lets the person choose the keys has it
+  // in its own table (83-keys.js).
   document.addEventListener("keydown", (ev) => {
     if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
     if (ev.altKey) {
-      if (ev.code === "KeyQ" && !ev.shiftKey) {
+      if (!fieldHost && ev.code === "KeyQ" && !ev.shiftKey) {
         ev.preventDefault();
         focusAsk();
       }
@@ -9727,7 +9920,7 @@
       if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.title = stops ? i18n("composer.stop") : fieldHost?.sendTitle() || i18n("composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy && !stageView, label);
@@ -15977,12 +16170,16 @@
     try {
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
+      // What is not known widens nothing.
+      newChatAccess.trustKnown(projectId);
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
     state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
       ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
       : [];
+    state.trusted = st.trusted === true || st.enforced === false;
+    newChatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
@@ -16186,6 +16383,7 @@
         tools_version: WIRE.TOOLS_VERSION,
       });
       st.initialized = true;
+      st.protocol = protocolVersion;
       // The core on this connection may not be the one that lacked a method.
       settingsMissing.delete(projectId);
       st.model = health.model || "";
@@ -16233,6 +16431,26 @@
     return conn.starting;
   }
 
+  /**
+   * The chat a project opens with when nobody has asked for one: the last it
+   * was worked in, if the person has chosen so. "" for a new chat.
+   * @param {string} projectId @param {any} conn
+   */
+  async function chatToOpen(projectId, conn) {
+    const st = projectState(projectId);
+    const asked = st.wantsNew;
+    st.wantsNew = false;
+    if (asked || prefs.get("start.chat", "new") !== "last") return "";
+    try {
+      const res = (await conn.send("session.list", {})) || {};
+      const last = (res.sessions || []).filter((s) => s.id && !s.archived).sort(byRecent)[0];
+      // Another chat may have been asked for meanwhile.
+      return st.sessionId || (st.wantsNew ? "" : last?.id || "");
+    } catch (err) {
+      return st.sessionId;
+    }
+  }
+
   /** @param {string} projectId @param {any} conn */
   async function openShownSession(projectId, conn) {
     const st = projectState(projectId);
@@ -16240,12 +16458,15 @@
     // for: reopen it instead of silently starting an empty one beside it. The
     // core loads it from disk, so the history survives even a core that was
     // restarted under us.
+    if (!st.sessionId) st.sessionId = await chatToOpen(projectId, conn);
     const wanted = st.sessionId;
     const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
+    if (!wanted) newChatAccess.born(projectId, st.sessionId);
     if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
+    newChatAccess.show();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
@@ -16469,7 +16690,9 @@
     // An open menu is about the project that is leaving.
     composerMenus?.close();
     currentProjectId = projectId;
-    // Before anything is drawn or read: which turn is this chat's has changed.
+    // Before anything is drawn or read: which turn is this chat's has changed,
+    // and what the chat may do, by which a question can be answered at once.
+    newChatAccess.show();
     postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -16933,6 +17156,7 @@
     // and sends synchronously, so the id handed back and the id in the wire
     // frame are provably the same value.
     const conn = connFor(projectId);
+    const access = newChatAccess.take(projectId, sessionId);
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
     browserAgentSet(projectId, {
@@ -16966,6 +17190,9 @@
       // is the only way back for a user whose files are not in git.
       backup: true,
       allow_exec: Boolean(msg.allowExec),
+      // A chat that began with a level of its own: the core goes by it alone.
+      // One before v29 has the two words above.
+      ...(access && st.protocol >= 29 ? { access } : {}),
       // The composer's browser switch (access menu): browser.* for this turn.
       // With a browser view of our own open, those tools act on it — the page
       // the person is looking at — instead of on one the core starts.
@@ -16982,7 +17209,7 @@
     });
     st.inFlightTurnId = turn.id;
     st.turnSessionId = sessionId;
-    noteTurnAccess(projectId, msg);
+    noteTurnAccess(projectId, msg, access);
     // Whether the person still looks at the chat this turn runs in. Another
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
@@ -17083,8 +17310,10 @@
       st.sessionId = started.session_id || "";
       noteResumable(st, started);
       st.ready = true;
+      if (!sessionId) newChatAccess.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
         if (!sessionId) browserSettings.startChat();
+        newChatAccess.show();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }
@@ -17573,8 +17802,9 @@
         ask.kind = "permission";
         ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
         // Auto is the person's answer whichever chat of the project they look
-        // at; the renderer gives it only for the ask it is shown.
-        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params)) {
+        // at, unless the chat that asks began with a level of its own; the
+        // renderer gives it only for the ask it is shown.
+        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params, newChatAccess.menuOf(projectId, ask.sessionId))) {
           connFor(projectId).reply(msg.id, { approved: true, always: false });
           return;
         }
@@ -18259,6 +18489,7 @@
       // No chat open there yet: the handshake opens one, and it is to be a
       // new one, not the one remembered. A second start would make two.
       st.sessionId = "";
+      st.wantsNew = true;
       if (id !== currentProjectId) {
         await switchProject(id);
         return;
@@ -19543,6 +19774,7 @@
     syncViews();
     search.changed();
     notices.changed();
+    appSettings.changed();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);
@@ -20931,7 +21163,9 @@
   //   id, name    name is a key of the catalogue
   //   run, when   when: whether it can be done now; what cannot is not offered
   //   keys        its shortcut until the person picks another, or none
+  //   group       where the settings page lists it: chat, project or window
   //   terminal    the key is the window's even while the terminal has the focus
+  //   typing      a key without Ctrl works in a text field as well
   //   listed      false: the search does not offer what it is itself
   //
   // A shortcut is written "Ctrl+Shift+K". Ctrl in it is the key commands are given
@@ -20941,25 +21175,29 @@
   // This file stands before the panel's in the bundle: the panel names the keys
   // on its buttons as it is built.
   //
-  //   shortcuts.list()           [{id, name, keys, own}], for the settings page
-  //   shortcuts.set(id, keys)    "" when it is kept, or a sentence why it is not
+  //   shortcuts.list()           [{id, name, group, keys, own}], for the settings page
+  //   shortcuts.set(id, keys)    "" once it is kept, or a sentence why it is not;
+  //                              a broken promise when it could not be written
+  //   shortcuts.clear(id)        no shortcut at all
   //   shortcuts.reset(id)        the usual one again; without an id, all of them
   //   shortcuts.read(event)      what is being pressed, written as above
   //   shortcuts.say(id)          the shortcut as the person reads it, or ""
+  //   shortcuts.spell(keys)      any keys written as above, as the person reads them
 
   /** @param {{mac: boolean, shell: boolean}} at shell: the desktop window, where no browser takes keys first */
   function createShortcuts(at) {
     /** A project is on screen. */
     const here = () => Boolean(currentProjectId) && document.getElementById("app")?.hidden !== true;
-    const view = (id, name) => ({ id, name, run: () => panel.open(id), when: here });
+    const view = (id, name) => ({ id, name, group: "project", run: () => panel.open(id), when: here });
 
     const table = [
-      { id: "new", name: "chrome.new_chat", keys: at.shell ? "Ctrl+N" : "Ctrl+Shift+O", run: newChatHere, when: here },
-      { id: "find", name: "sr.everything", keys: "Ctrl+K", run: () => search.open(), when: () => true, listed: false },
-      { id: "file", name: "sr.find_file", keys: "Ctrl+P", run: () => search.open({ only: "files" }), when: here },
+      { id: "new", name: "chrome.new_chat", group: "chat", keys: at.shell ? "Ctrl+N" : "Ctrl+Shift+O", run: newChatHere, when: here },
+      { id: "question", name: "sr.question", group: "chat", keys: "Alt+Q", run: focusAsk, when: () => Boolean(askState), terminal: true, typing: true },
+      { id: "find", name: "sr.everything", group: "window", keys: "Ctrl+K", run: () => search.open(), when: () => true, listed: false },
+      { id: "file", name: "sr.find_file", group: "project", keys: "Ctrl+P", run: () => search.open({ only: "files" }), when: here },
       view("changes", "panel.changes"),
       view("map", "panel.map"),
-      { id: "state", name: "sr.project_state", run: () => panel.open("map", { check: true }), when: here },
+      { id: "state", name: "sr.project_state", group: "project", run: () => panel.open("map", { check: true }), when: here },
       view("files", "files.title"),
       { ...view("browser", "browser.title"), when: () => here() && browserPanelAvailable() },
       // The three that fold and unfold the window are its own in the terminal
@@ -20967,13 +21205,13 @@
       // that a shell's Ctrl+B and Ctrl+J do not reach it (tmux's prefix, a second
       // Enter). Ctrl+K and Ctrl+P stay the shell's: it cuts a line with the one
       // and goes back in its history with the other.
-      { id: "terminal", name: "panel.terminal", keys: at.mac ? "Control+`" : "Ctrl+`", run: () => panel.toggleTerminal(), when: here, terminal: true },
-      { id: "menu", name: "sr.side_menu", keys: "Ctrl+B", run: () => showRail(!railShown()), when: here, terminal: true },
-      { id: "panel", name: "panel.aria", keys: "Ctrl+J", run: () => panel.toggle(), when: here, terminal: true },
-      { id: "model", name: "sr.pick_model", keys: "Alt+M", run: pickModel, when: here },
-      { id: "add", name: "rail.add_workspace", run: () => void addProject(), when: () => true },
-      { id: "theme", name: "sr.other_theme", run: otherTheme, when: () => true },
-      { id: "settings", name: "chrome.settings", keys: "Ctrl+,", run: () => showRailSettings(true, "general"), when: () => true },
+      { id: "terminal", name: "panel.terminal", group: "window", keys: at.mac ? "Control+`" : "Ctrl+`", run: () => panel.toggleTerminal(), when: here, terminal: true },
+      { id: "menu", name: "sr.side_menu", group: "window", keys: "Ctrl+B", run: () => showRail(!railShown()), when: here, terminal: true },
+      { id: "panel", name: "panel.aria", group: "window", keys: "Ctrl+J", run: () => panel.toggle(), when: here, terminal: true },
+      { id: "model", name: "sr.pick_model", group: "chat", keys: "Alt+M", run: pickModel, when: here },
+      { id: "add", name: "rail.add_workspace", group: "window", run: () => void addProject(), when: () => true },
+      { id: "theme", name: "sr.other_theme", group: "window", run: otherTheme, when: () => true },
+      { id: "settings", name: "chrome.settings", group: "window", keys: "Ctrl+,", run: () => showRailSettings(true, "general"), when: () => true },
     ];
 
     function newChatHere() {
@@ -21027,7 +21265,7 @@
 
     // ---- what the person has chosen ------------------------------------------------------
 
-    /** Only what differs from the table. @returns {Record<string, string>} */
+    /** Only what differs from the table; "" is an action whose shortcut was taken away. @returns {Record<string, string>} */
     function chosen() {
       try {
         const kept = JSON.parse(prefs.get("keys", "{}"));
@@ -21040,6 +21278,7 @@
     /** One chosen in the desktop window may be the browser's here: then the usual one. */
     function keysOf(row, kept = chosen()) {
       const own = kept[row.id];
+      if (own === "") return "";
       return typeof own === "string" && own && !refusal(own) ? own : row.keys || "";
     }
 
@@ -21059,33 +21298,57 @@
       return "";
     }
 
-    /** @param {string} id @param {string} keys @returns {string} */
-    function set(id, keys) {
+    /** One change after another: each is made to what the last one left. */
+    let changing = Promise.resolve("");
+
+    /** @param {(kept: Record<string, string>) => string} change says why not, or "" @returns {Promise<string>} */
+    function alter(change) {
+      const done = changing.then(async () => {
+        const kept = chosen();
+        const why = change(kept);
+        if (!why) await keep(kept);
+        return why;
+      });
+      changing = done.catch(() => "");
+      return done;
+    }
+
+    /** @param {string} id @param {string} keys */
+    const set = (id, keys) => alter((kept) => put(kept, id, keys));
+
+    /** @param {string} id */
+    const clear = (id) => alter((kept) => {
+      if (!table.some((r) => r.id === id)) return i18n("keys.none");
+      kept[id] = "";
+      return "";
+    });
+
+    /** @param {string} [id] As set: the usual one may be another's by now. */
+    const reset = (id) => alter((kept) => {
+      const usual = table.find((r) => r.id === id)?.keys;
+      if (id && usual) return put(kept, id, usual);
+      for (const key of id ? [id] : Object.keys(kept)) delete kept[key];
+      return "";
+    });
+
+    function put(kept, id, keys) {
       const row = table.find((r) => r.id === id);
       if (!row || !keys) return i18n("keys.none");
       const why = refusal(keys);
       if (why) return why;
-      const kept = chosen();
       const other = table.find((r) => r !== row && keysOf(r, kept) === keys);
       if (other) return i18n("keys.clash", { keys: spell(keys), name: i18n(other.name) });
       if (keys === row.keys) delete kept[id];
       else kept[id] = keys;
-      keep(kept);
       return "";
     }
 
-    /** @param {string} [id] @returns {string} as set: the usual one may be another's by now */
-    function reset(id) {
-      if (id) return set(id, table.find((r) => r.id === id)?.keys || "");
-      keep({});
-      return "";
-    }
-
-    function keep(kept) {
-      prefs.set("keys", JSON.stringify(kept));
-      // The buttons name their keys.
+    async function keep(kept) {
+      await prefs.save("keys", JSON.stringify(kept));
+      // The buttons name their keys, and so does a question.
       panel.renamed();
       search.renamed();
+      if (askState) stageView?.draw();
     }
 
     // ---- saying a key --------------------------------------------------------------------------
@@ -21124,16 +21387,17 @@
 
     /** Whether the terminal leaves this key to the window. @param {any} e */
     function overTerminal(e) {
-      const row = commands(e) ? rowOf(e) : null;
-      return Boolean(row?.terminal && row.when());
+      const row = rowOf(e);
+      return Boolean(row?.terminal && (row.typing || commands(e)) && row.when());
     }
 
     document.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.isComposing) return;
       if (e.target?.closest?.(".desk-console")) {
         if (!overTerminal(e)) return;
-      } else if (!commands(e) && isTextField(e.target)) return;
+      }
       const row = rowOf(e);
+      if (!commands(e) && !row?.typing && isTextField(e.target)) return;
       if (!row || !row.when()) return;
       // What was left open in a part that is covered since is seen by nobody.
       if ([...document.querySelectorAll(UI.MODAL)].some((n) => !n.closest("[inert]"))) return;
@@ -21144,14 +21408,16 @@
     return {
       list: () => {
         const kept = chosen();
-        return table.filter((r) => r.keys).map((r) => ({ id: r.id, name: i18n(r.name), keys: spell(keysOf(r, kept)), own: keysOf(r, kept) !== r.keys }));
+        return table.map((r) => ({ id: r.id, name: i18n(r.name), group: r.group, keys: spell(keysOf(r, kept)), own: keysOf(r, kept) !== (r.keys || "") }));
       },
       /** What can be done now, for the search. */
       actions: () => table.filter((r) => r.listed !== false && r.when()),
       set,
+      clear,
       reset,
       read,
       say,
+      spell,
       tip,
       overTerminal,
       /** Which action a key means. @param {any} e */
@@ -22657,6 +22923,7 @@
 
   async function pushSettingsState() {
     void browserSettings?.post();
+    appSettings.post();
     postSettingsWorkspace();
     // Without a project there is nothing to read; the page says so itself.
     if (!currentProjectId) return postSettingsHost();
@@ -22716,7 +22983,7 @@
         chooseScale(String(msg.scale || "auto"));
         return;
       case "setLanguage":
-        applyUiLanguageChoice(String(msg.lang || ""));
+        await appSettings.setLanguage(msg);
         return;
       case "ready":
         // The frame read what the server had when it loaded; a change still on
@@ -22759,6 +23026,7 @@
         return;
       default:
         if (await browserSettings.handle(msg)) return;
+        if (await appSettings.handle(msg)) return;
         await settingsHost.handle(msg);
     }
   }
@@ -23945,20 +24213,22 @@
     }
     const projectId = currentProjectId;
     const st = projectState(projectId);
-    if (!st.sessionId) {
+    const from = st.sessionId;
+    if (!from) {
       return;
     }
     // ui_message_index, exclusive, pointing at a user message — the same
     // index rewind takes (SessionForkParams).
     const r = await composerRpc(
       "session.fork",
-      { session_id: st.sessionId, ui_message_index: uiIndex },
+      { session_id: from, ui_message_index: uiIndex },
       i18n("web.do_branch")
     );
     const branchId = String((r && r.session_id) || "");
     if (!branchId) {
       return;
     }
+    newChatAccess.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
@@ -24596,15 +24866,17 @@
    * A turn keeps the access and the mode of the message it was sent with. The
    * access menu changes both for what comes next, in every chat of the window,
    * so it has to know what still runs under the old ones.
-   * @param {string} projectId @param {any} msg
+   * @param {string} projectId @param {any} msg @param {string} level the chat's own, or ""
    */
-  function noteTurnAccess(projectId, msg) {
+  function noteTurnAccess(projectId, msg, level) {
     const st = projectState(projectId);
     st.turnMode = msg.mode || "";
+    st.turnLevel = level;
     st.turnAccess = { ownBrowser: browserPanelAvailable() };
     for (const flag of ACCESS_FLAGS) {
       st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
     }
+    if (level) st.turnAccess.allowExec = level === "full";
     postTurnAccess();
   }
 
@@ -24621,6 +24893,8 @@
       const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
       const turn = { projectId, sessionId: st.turnSessionId, title, here };
       for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
+      // The middle level is the chat's own until the menu gives all of them another.
+      if (st.turnLevel === "auto" && !newChatAccess.of(projectId, st.turnSessionId)) turn.allowExec = true;
       turns.push(turn);
     }
     const said = JSON.stringify(turns);
@@ -24714,7 +24988,8 @@
     postSendQueue(projectId);
     const here = turnRunsIn(projectId, item.sessionId);
     // session.interject carries text: a message with attachments waits too.
-    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    const same = st.turnLevel === newChatAccess.of(projectId, item.sessionId);
+    item.waits = !here || behind || !same || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
     if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
@@ -24922,7 +25197,8 @@
       head.append(el("p", "sg-q", title));
       const count = el("span", "sg-count");
       count.id = "sg-count";
-      const key = el("kbd", "sg-key", "Alt+Q");
+      const key = el("kbd", "sg-key", shortcuts.say("question"));
+      key.hidden = !key.textContent;
       key.title = i18n("stage.key_title");
       head.append(count, key);
       return head;
@@ -25481,7 +25757,7 @@
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
-      if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending].join("|");
+      if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
       if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
@@ -25496,13 +25772,19 @@
       return stage === "work" ? drawWork() : drawEdits();
     }
 
+    /** The key that leads to the question, if there is one. */
+    function keyHint() {
+      const keys = shortcuts.say("question");
+      return keys ? " " + i18n("stage.key_hint", { keys }) : "";
+    }
+
     /** What a screen reader is told of a new stage. Not of what goes on inside it. */
     function sayStage() {
       if (!stage) return "";
-      if (stage === "plan") return i18n("stage.plan_ready") + " " + i18n("stage.key_hint");
+      if (stage === "plan") return i18n("stage.plan_ready") + keyHint();
       if (stage === "ask") {
         const what = askState.kind === "permission" ? permissionTitle(askState.request) : askState.questions[askState.index]?.question || "";
-        return what + " " + i18n("stage.key_hint");
+        return what + keyHint();
       }
       if (stage === "error") return haltReason(halt);
       return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
@@ -28298,6 +28580,319 @@
   // Reached by the tests without a window.
   globalThis.__orchBrowserLink = browserSettings.openLink;
   globalThis.__orchBrowserAccess = () => JSON.stringify(accessFlags());
+  // The level a new chat starts with, chosen on the settings' Access page
+  // (`access.new`: ask, auto or full, as the core names them; "" for the access
+  // menu's own).
+  //
+  // The access menu has one choice for the whole window. A chat that began with a
+  // level keeps it beside that choice, and so the default touches no other chat;
+  // picking in the menu is for every chat of the window, as the menu says, and
+  // ends it. The levels live as long as the window's own state does.
+  //
+  // The menu knows two of the three levels, and its "auto" is the core's "full".
+  // For the core's "auto" the field below shows a word of its own (MIDDLE).
+
+  /** @param {string} own the access menu's choice as the window remembers it */
+  function createNewChatAccess(own) {
+    const LEVELS = ["ask", "auto", "full"];
+    const MIDDLE = "middle";
+    const MENU = { ask: "ask", auto: MIDDLE, full: "auto" };
+
+    /**
+     * By chat. `asked` is there until the folder's trust is known: a folder
+     * nobody trusted is not worked in without asking because of a default.
+     * @type {Map<string, {level: string, asked?: string}>}
+     */
+    const levels = new Map();
+    const kept = host.getState()?.bornAccess;
+    if (Array.isArray(kept)) {
+      for (const [key, level] of kept) if (LEVELS.includes(level)) levels.set(String(key), { level });
+    }
+    /** What was last put into the access menu here, to tell a pick from it. */
+    let drawn = own;
+
+    function remember() {
+      host.setState({ ...(host.getState() || {}), bornAccess: [...levels].map(([key, e]) => [key, e.level]) });
+    }
+
+    /** The level a chat began with, or "" for the menu's. */
+    const of = (projectId, sessionId) => levels.get(chatKey(projectId, sessionId))?.level || "";
+    /** The same as the access menu calls it. */
+    const menuOf = (projectId, sessionId) => MENU[of(projectId, sessionId)] || own;
+
+    function show() {
+      drawn = menuOf(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+      if (accessId === drawn) return;
+      accessId = drawn;
+      syncAccessUi();
+    }
+
+    /** A chat has been made. */
+    function born(projectId, sessionId) {
+      const asked = prefs.get("access.new", "");
+      if (!sessionId || !LEVELS.includes(asked)) return;
+      const trusted = projectState(projectId).trusted;
+      const entry = { level: trusted === true ? asked : "ask" };
+      if (trusted === undefined && asked !== "ask") entry.asked = asked;
+      levels.set(chatKey(projectId, sessionId), entry);
+      remember();
+    }
+
+    /** The folder's trust has been read, or could not be. */
+    function trustKnown(projectId) {
+      const trusted = peekProjectState(projectId)?.trusted === true;
+      for (const [key, e] of levels) {
+        if (!e.asked || !key.startsWith(chatKey(projectId, ""))) continue;
+        if (trusted) e.level = e.asked;
+        delete e.asked;
+      }
+      remember();
+      show();
+    }
+
+    /** The level of a turn about to be sent: from here on it is the chat's. */
+    function take(projectId, sessionId) {
+      delete levels.get(chatKey(projectId, sessionId))?.asked;
+      return of(projectId, sessionId);
+    }
+
+    /** A branch goes on as the chat it was taken from. */
+    function branch(projectId, from, to) {
+      const level = of(projectId, from);
+      if (level) levels.set(chatKey(projectId, to), { level });
+      remember();
+    }
+
+    /**
+     * The access menu is drawn with `id`. One this did not put there was picked
+     * by the person, for every chat of the window.
+     * @param {string} id @returns {string} what the window is to remember
+     */
+    function keptAccess(id) {
+      if (id !== drawn) {
+        own = drawn = id;
+        levels.clear();
+        remember();
+        // What runs with more than that is held, and said to be.
+        queueMicrotask(postTurnAccess);
+      }
+      return own;
+    }
+
+    /** @param {string} id */
+    const mode = (id) =>
+      id === MIDDLE ? { id, labelKey: "dfl.auto", hintKey: "dfl.auto_hint", icon: "access-auto" } : undefined;
+
+    return { of, menuOf, show, born, trustKnown, take, branch, keptAccess, mode };
+  }
+
+  const newChatAccess = createNewChatAccess(accessId);
+  fieldHost = { mode: newChatAccess.mode, keptAccess: newChatAccess.keptAccess, sendTitle: () => "" };
+  // What the settings window's pages about the application itself stand on
+  // (settings/pages-general.js, -notices, -shortcuts, -access, -archive): the
+  // choices are this window's, kept with the rest of them (05-prefs.js), and the
+  // frame only asks. Each choice holds once the server has kept it; the frame is
+  // told how that went, and then how everything stands.
+  //
+  // The key that sends is here as well: it is one of those choices and has no
+  // other home.
+
+  // ---- the key that sends --------------------------------------------------------
+
+  const sendKey = (() => {
+    const byCtrl = () => prefs.get("send.key", "enter") === "ctrl";
+    const ctrl = () => shortcuts.spell("Ctrl+Enter");
+    /** The two keys as the person reads them. */
+    const words = () =>
+      byCtrl()
+        ? { send: ctrl(), line: "Enter" }
+        : { send: "Enter", line: shortcuts.spell("Shift+Enter") };
+
+    // Before the field hears the key: what is stopped here is left to the
+    // browser, which ends the word or breaks the line.
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.target !== inputEl) return;
+      const composing = e.isComposing || e.keyCode === 229;
+      const picking = paletteMode && paletteItems.length > 0;
+      if (composing || (byCtrl() && !e.ctrlKey && !e.metaKey && !picking)) e.stopPropagation();
+    }, true);
+
+    return { words, ctrl, value: () => (byCtrl() ? "ctrl" : "enter"), title: () => `${i18n("composer.send")} (${words().send})` };
+  })();
+
+  fieldHost.sendTitle = sendKey.title;
+  updateBusyUi();
+
+  // ---- what the pages ask --------------------------------------------------------
+
+  const appSettings = (() => {
+    /** The page's names: the key each is kept under and the values it can have. */
+    const CHOICES = {
+      start: { pref: "start.chat", values: ["last", "new"] },
+      send: { pref: "send.key", values: ["enter", "ctrl"] },
+      ask: { pref: "notify.ask", values: [true, false] },
+      done: { pref: "notify.done", values: [true, false] },
+    };
+    const refused = () => new Error(i18n("gen.refused"));
+
+    /** What went wrong, in words. @param {any} err */
+    const wordsOf = (err) => (err?.unkept ? i18n("gen.not_kept") : reasonOf(err));
+
+    // ---- the archive ---------------------------------------------------------------
+
+    /** Every project with its archived chats: one that could not be read says so, and is not an empty one. */
+    function archive() {
+      return known.map((p) => {
+        const at = listStates.get(p.id);
+        return {
+          id: p.id,
+          name: p.name || p.path,
+          chats: menuChats(p.id)
+            .filter((c) => c.archived)
+            .sort((a, b) => (b.at || 0) - (a.at || 0))
+            .map((c) => ({ id: c.id, title: c.title, when: whenLabel(c.at), working: c.status === "running" || c.status === "waiting" })),
+          busy: !p.missing && (!at || Boolean(at.busy)),
+          error: p.missing ? i18n("arc.missing") : at?.error || "",
+          partial: Boolean(at?.partial),
+        };
+      });
+    }
+
+    /** What the page was last told of it. */
+    let archiveSaid = "";
+
+    /** The chat the page means, if it is in the archive. @param {any} msg */
+    function archived(msg) {
+      const at = { projectId: String(msg.project), sessionId: String(msg.chat) };
+      if (!known.some((p) => p.id === at.projectId)) throw refused();
+      if (!menuChats(at.projectId).some((c) => c.id === at.sessionId && c.archived)) throw refused();
+      return { ...at, key: chatKey(at.projectId, at.sessionId) };
+    }
+
+    /** What the chat's row would say went wrong: the page says it instead. @param {string} key */
+    function rowError(key) {
+      const text = rowNotes.get(key)?.text;
+      rowNotes.delete(key);
+      return new Error(text || i18n("gen.refused"));
+    }
+
+    // ---- the messages ---------------------------------------------------------------
+
+    /** @param {string} why */
+    const orThrow = (why) => {
+      if (why) throw new Error(why);
+    };
+
+    const ACTS = {
+      async set({ key, value }) {
+        if (key === "system") return notices.setSystem(value === true);
+        const choice = Object.hasOwn(CHOICES, key) ? CHOICES[key] : null;
+        if (!choice || !choice.values.includes(value)) throw refused();
+        await prefs.save(choice.pref, typeof value === "boolean" ? (value ? "1" : "0") : value);
+        if (key === "send") updateBusyUi();
+      },
+      async access({ level }) {
+        if (!["", "ask", "auto", "full"].includes(level)) throw refused();
+        await prefs.save("access.new", level);
+      },
+      async press({ id, press }) {
+        const event = { ...press, getModifierState: (name) => name === "AltGraph" && press?.altGraph === true };
+        orThrow(await shortcuts.set(String(id), shortcuts.read(event)));
+      },
+      clearKey: async ({ id }) => orThrow(await shortcuts.clear(String(id))),
+      async resetKey({ id }) {
+        if (!id) throw refused();
+        orThrow(await shortcuts.reset(String(id)));
+      },
+      resetKeys: async () => orThrow(await shortcuts.reset()),
+      async unarchive(msg) {
+        const { projectId, sessionId, key } = archived(msg);
+        if (!(await setChatMeta(projectId, sessionId, { archived: false }))) throw rowError(key);
+      },
+      /** The page has asked already: there are no seconds to take it back. */
+      async delete(msg) {
+        const { projectId, sessionId, key } = archived(msg);
+        await deleteSession(projectId, sessionId);
+        const going = deletions.get(key);
+        if (!going) throw rowError(key);
+        clearTimeout(going.timer);
+        await commitDelete(key);
+        if (rowNotes.has(key)) throw rowError(key);
+      },
+      async read(msg) {
+        const { projectId, sessionId } = archived(msg);
+        showRailSettings(false);
+        panel.showChat();
+        await openSessionRow(projectId, sessionId);
+      },
+      async relist({ project }) {
+        const id = String(project);
+        if (!known.some((p) => p.id === id)) throw refused();
+        await (listStates.get(id)?.partial ? loadRest(id) : loadList(id));
+      },
+    };
+
+    /** Everything these pages show. */
+    function post() {
+      for (const p of known) wantList(p.id);
+      const list = archive();
+      archiveSaid = JSON.stringify(list);
+      postToSettings({
+        type: "appState",
+        app: {
+          start: prefs.get("start.chat", "new") === "last" ? "last" : "new",
+          send: { value: sendKey.value(), ctrl: sendKey.ctrl(), ...sendKey.words() },
+          notices: {
+            ask: prefs.get("notify.ask", "1") !== "0",
+            done: prefs.get("notify.done", "1") !== "0",
+            system: notices.system(),
+          },
+          keys: shortcuts.list(),
+          access: prefs.get("access.new", ""),
+          archive: list,
+        },
+      });
+    }
+
+    /** The menu has been drawn anew: the archive may be another one. */
+    function changed() {
+      if (settingsPanelOpen() && archiveSaid && JSON.stringify(archive()) !== archiveSaid) post();
+    }
+
+    /**
+     * A message of the settings page, when it is about the application.
+     * @param {any} msg @returns {Promise<boolean>} whether it was
+     */
+    async function handle(msg) {
+      if (msg.type !== "app") return false;
+      // The settings are this window's: no turn has to end first.
+      const done = { type: "settled", rid: msg.rid, ok: true, turnRunning: false };
+      try {
+        if (!Object.hasOwn(ACTS, msg.act)) throw refused();
+        await ACTS[msg.act](msg);
+        postToSettings(done);
+      } catch (err) {
+        postToSettings({ ...done, ok: false, error: wordsOf(err) });
+      }
+      post();
+      return true;
+    }
+
+    /** The language of the window: kept first, then spoken. @param {any} msg */
+    async function setLanguage(msg) {
+      const lang = String(msg.lang || "");
+      const done = { type: "settled", rid: msg.rid, ok: true, turnRunning: false };
+      try {
+        await prefs.save("lang", lang);
+        applyUiLanguageChoice(lang, post);
+        postToSettings(done);
+      } catch (err) {
+        postToSettings({ ...done, ok: false, error: wordsOf(err) });
+      }
+    }
+
+    return { post, changed, handle, setLanguage };
+  })();
   // ---- the project map: where everything stands ----------------------------------
   //
   // Pure arithmetic over what index.graph answers: no page, no clock, no chance.
@@ -32821,7 +33416,12 @@
   // Only the chat's name and what is wanted: a command, a file or an answer may be
   // read by whoever stands beside the screen.
   //
-  // Settings, both on unless "0": notify.ask, notify.done.
+  //   notices.system()                           what the system does of it, for the settings page
+  //   notices.setSystem(on)                      asks the browser, if it has to be asked
+  //
+  // Settings, both on unless "0": notify.ask, notify.done. notify.system is "off"
+  // when the person wants none outside the window; "no" and "yes" are what the
+  // browser answered.
 
   // The search takes every press of the window while it is open: a card that comes
   // meanwhile stands there once it is closed.
@@ -32841,6 +33441,8 @@
     let waiting = 0;
     /** What came while the search was open. @type {Notice[]} */
     let held = [];
+    /** What is over and found no room beside three cards that wait. @type {Notice[]} */
+    let behind = [];
     /** @type {{events: Notice[], node: any, close: () => void, wait: () => void}[]} */
     let cards = [];
 
@@ -32932,6 +33534,15 @@
       const events = pick(held, looks());
       held = [];
       if (events.length) addCard(events, say(events));
+      showBehind();
+    }
+
+    /** There may be room again for what is over. */
+    function showBehind() {
+      if (!behind.length || cards.length >= MOST || search.isOpen()) return;
+      const events = pick(behind, looks());
+      behind = [];
+      if (events.length) addCard(events, say(events));
     }
 
     const URGENT = ["permission", "question", "plan", "edits", "failed", "done"];
@@ -32974,10 +33585,13 @@
     function addCard(events, words) {
       const same = (e) => events.some((n) => n.projectId === e.projectId && n.sessionId === e.sessionId);
       for (const old of cards.slice()) if (old.events.every(same)) old.close();
+      // The chat has something newer to say.
+      behind = behind.filter((e) => !same(e));
       while (cards.length >= MOST) {
         const finished = cards.find((c) => c.events.every(isOver));
-        // One that waits for the person stays, whatever else has ended since.
-        if (!finished && events.every(isOver)) return;
+        // One that waits for the person stays, whatever else has ended since:
+        // that is told as soon as one of them has gone.
+        if (!finished && events.every(isOver)) return void behind.push(...events);
         (finished || cards[0]).close();
       }
 
@@ -33003,10 +33617,12 @@
           if (!cards.includes(card)) return;
           cards = cards.filter((c) => c !== card);
           // The keys go on in the chat and not nowhere.
-          const held = node.contains?.(document.activeElement);
+          const hadFocus = node.contains?.(document.activeElement);
           node.remove();
-          if (held) document.getElementById("input")?.focus();
+          if (hadFocus) document.getElementById("input")?.focus();
           sink();
+          // Later: a card closed to make room for another leaves none.
+          queueMicrotask(showBehind);
         },
         /** It goes by itself, once somebody has had the time to see it. */
         wait() {
@@ -33035,6 +33651,7 @@
     /** The person came to the chat, or somebody answered. */
     function changed() {
       const front = looks();
+      behind = behind.filter((e) => stands(e) && !(front && shown(e)));
       for (const card of cards.slice()) {
         if (card.events.every((e) => !stands(e) || (front && shown(e)))) card.close();
       }
@@ -33049,6 +33666,7 @@
 
     /** @param {Notice[]} events @param {{what: string, who: string}} words */
     async function outside(events, words) {
+      if (prefs.get("notify.system", "") === "off") return;
       const plugin = window.__TAURI__?.notification?.sendNotification;
       try {
         // Its page may send and may not ask: the desktop has no question to put.
@@ -33077,7 +33695,7 @@
      * the port is a new one at every start.
      */
     function askLater() {
-      if (willAsk || prefs.get("notify.system", "") === "no") return;
+      if (willAsk || ["no", "off"].includes(prefs.get("notify.system", ""))) return;
       willAsk = true;
       const ask = async () => {
         if (!willAsk) return;
@@ -33091,7 +33709,32 @@
       document.addEventListener("click", () => void ask(), { once: true, capture: true });
     }
 
-    return { asked, ended, changed, reachable };
+    /** "app" shows notices without a question, "browser" asks the person first, "none" has none. */
+    function place() {
+      if (window.__TAURI__) return window.__TAURI__.notification?.sendNotification ? "app" : "none";
+      return typeof window.Notification === "function" ? "browser" : "none";
+    }
+
+    function system() {
+      const where = place();
+      const may = where === "browser" ? window.Notification.permission : where === "app" ? "granted" : "";
+      return { where, on: may === "granted" && prefs.get("notify.system", "") !== "off", refused: may === "denied" };
+    }
+
+    /** Called for a press of the person: the browser asks at no other time. @param {boolean} on */
+    async function setSystem(on) {
+      const where = place();
+      if (where === "none") throw new Error(i18n("ntf.none"));
+      willAsk = false;
+      if (on && where === "browser" && window.Notification.permission !== "granted") {
+        const said = await Promise.resolve(window.Notification.requestPermission()).catch(() => "default");
+        if (said === "denied") throw new Error(i18n("ntf.refused"));
+        if (said !== "granted") throw new Error(i18n("ntf.unanswered"));
+      }
+      await prefs.save("notify.system", on ? "yes" : "off");
+    }
+
+    return { asked, ended, changed, reachable, system, setSystem };
   }
 
   const notices = createNotices();

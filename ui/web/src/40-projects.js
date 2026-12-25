@@ -608,6 +608,7 @@
       // No chat open there yet: the handshake opens one, and it is to be a
       // new one, not the one remembered. A second start would make two.
       st.sessionId = "";
+      st.wantsNew = true;
       if (id !== currentProjectId) {
         await switchProject(id);
         return;

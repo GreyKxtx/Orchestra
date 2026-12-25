@@ -115,8 +115,9 @@
         ask.kind = "permission";
         ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
         // Auto is the person's answer whichever chat of the project they look
-        // at; the renderer gives it only for the ask it is shown.
-        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params)) {
+        // at, unless the chat that asks began with a level of its own; the
+        // renderer gives it only for the ask it is shown.
+        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params, newChatAccess.menuOf(projectId, ask.sessionId))) {
           connFor(projectId).reply(msg.id, { approved: true, always: false });
           return;
         }

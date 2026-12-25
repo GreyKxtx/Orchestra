@@ -362,7 +362,7 @@
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
-      if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending].join("|");
+      if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
       if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
@@ -377,13 +377,19 @@
       return stage === "work" ? drawWork() : drawEdits();
     }
 
+    /** The key that leads to the question, if there is one. */
+    function keyHint() {
+      const keys = shortcuts.say("question");
+      return keys ? " " + i18n("stage.key_hint", { keys }) : "";
+    }
+
     /** What a screen reader is told of a new stage. Not of what goes on inside it. */
     function sayStage() {
       if (!stage) return "";
-      if (stage === "plan") return i18n("stage.plan_ready") + " " + i18n("stage.key_hint");
+      if (stage === "plan") return i18n("stage.plan_ready") + keyHint();
       if (stage === "ask") {
         const what = askState.kind === "permission" ? permissionTitle(askState.request) : askState.questions[askState.index]?.question || "";
-        return what + " " + i18n("stage.key_hint");
+        return what + keyHint();
       }
       if (stage === "error") return haltReason(halt);
       return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");

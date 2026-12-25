@@ -39,25 +39,25 @@ const mac = { window: { navigator: { platform: "MacIntel", userAgent: "x", clipb
 test("a clash of shortcuts is named, not saved", async () => {
   const p = await page();
   const before = plain(p.keys.list());
-  const said = p.keys.set("map", "Ctrl+J");
+  const said = await p.keys.set("map", "Ctrl+J");
   assert.match(said, /Ctrl J is taken: “.+”/);
   assert.ok(said.includes(before.find((r) => r.id === "panel").name), said);
   assert.deepEqual(plain(p.keys.list()), before);
   // Free again once its owner has another.
-  assert.equal(p.keys.set("panel", "Ctrl+Shift+J"), "");
-  assert.equal(p.keys.set("map", "Ctrl+J"), "");
+  assert.equal(await p.keys.set("panel", "Ctrl+Shift+J"), "");
+  assert.equal(await p.keys.set("map", "Ctrl+J"), "");
   p.press("j", ctrl);
   assert.equal(p.panel.current(), "map");
   // And its owner cannot have the usual one back over the new one.
-  assert.match(p.keys.reset("panel"), /is taken/);
-  p.keys.reset();
+  assert.match(await p.keys.reset("panel"), /is taken/);
+  await p.keys.reset();
   assert.deepEqual(plain(p.keys.list()), before);
 });
 
 test("shortcuts do not fire while typing, except those with Ctrl", async () => {
   const p = await page();
   p.panel.toggle(false);
-  assert.equal(p.keys.set("map", "Alt+C"), "");
+  assert.equal(await p.keys.set("map", "Alt+C"), "");
   const field = p.field();
   assert.equal(p.press("c", { altKey: true }, field), false);
   assert.equal(p.panel.current(), "");
@@ -95,7 +95,7 @@ test("what the system, the browser or a text needs is refused in words", async (
     ["K", /Add Ctrl or Alt/],
     ["Shift+K", /Add Ctrl or Alt/],
     ["", /No shortcut/],
-  ]) assert.match(p.keys.set("map", keys), why, keys);
+  ]) assert.match(await p.keys.set("map", keys), why, keys);
   assert.deepEqual(plain(p.keys.list()), before);
 });
 
@@ -104,7 +104,7 @@ test("a key the browser keeps for itself is never the only way", async () => {
   assert.equal(web.keysOf("new"), "Ctrl Shift O");
   const shell = await page({ tauri: { core: { invoke: async () => {} }, event: { listen: async () => () => {} } } });
   assert.equal(shell.keysOf("new"), "Ctrl N");
-  assert.equal(shell.keys.set("map", "Ctrl+T"), "", "in the desktop window it is free");
+  assert.equal(await shell.keys.set("map", "Ctrl+T"), "", "in the desktop window it is free");
   // Chosen in the desktop window, it is the browser's here.
   const later = await page({ uiState: { keys: JSON.stringify({ new: "Ctrl+N" }) } });
   assert.equal(later.keysOf("new"), "Ctrl Shift O");
@@ -166,4 +166,46 @@ test("every action has a name in both languages and only what can be done is off
   p.b.elementById("app").hidden = true;
   await settled();
   assert.deepEqual(plain(p.keys.actions().map((a) => a.id)), ["add", "theme", "settings"]);
+});
+
+test("the key that leads to the question is one of the table", async () => {
+  const p = await page();
+  const input = p.b.elementById("input");
+  const ask = async (id) => {
+    p.b.deliver({ jsonrpc: "2.0", id, method: "permission/request", params: { tool: "bash", kind: "exec", command: "x" } });
+    await settled();
+    input.focus();
+  };
+  const led = () => p.doc.activeElement !== input;
+  // With no question it is a key like any other.
+  assert.equal(p.press("q", { altKey: true }, input), false);
+  await ask("q-1");
+  assert.equal(p.press("q", { altKey: true }, input), true, "not from a text field");
+  assert.ok(led());
+  assert.match(await p.keys.set("map", "Alt+Q"), /Alt Q is taken: “Go to the question”/);
+  assert.equal(await p.keys.set("question", "Ctrl+Shift+Y"), "");
+  input.focus();
+  assert.equal(p.press("q", { altKey: true }, input), false, "the old key still leads there");
+  assert.equal(p.press("y", { ctrlKey: true, shiftKey: true }, input), true);
+  assert.ok(led());
+  const named = () => p.doc.querySelector(".sg-key");
+  assert.equal(named().textContent, "Ctrl Shift Y", "the question names the old key");
+  assert.equal(await p.keys.clear("question"), "");
+  assert.equal(named().hidden, true);
+});
+
+test("a shortcut taken away stays away, and its keys are free", async () => {
+  const p = await page();
+  assert.equal(await p.keys.clear("panel"), "");
+  assert.equal(p.keysOf("panel"), "");
+  assert.equal(p.press("j", ctrl), false);
+  assert.equal(await p.keys.set("map", "Ctrl+J"), "");
+  assert.equal(await p.keys.clear("nothing"), "No shortcut was pressed.");
+  // One with no usual keys has none again.
+  assert.equal(await p.keys.reset("map"), "");
+  assert.equal(p.keysOf("map"), "");
+  assert.equal(await p.keys.reset("panel"), "");
+  assert.equal(p.keysOf("panel"), "Ctrl J");
+  // Two at once: the second is made to what the first one left.
+  assert.deepEqual(await Promise.all([p.keys.set("map", "Ctrl+M"), p.keys.set("files", "Ctrl+M")]).then((a) => a.map(Boolean)), [false, true]);
 });

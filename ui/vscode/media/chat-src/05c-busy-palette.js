@@ -143,7 +143,7 @@
       if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.title = stops ? i18n("composer.stop") : fieldHost?.sendTitle() || i18n("composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy && !stageView, label);

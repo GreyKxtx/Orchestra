@@ -1040,20 +1040,22 @@
     }
     const projectId = currentProjectId;
     const st = projectState(projectId);
-    if (!st.sessionId) {
+    const from = st.sessionId;
+    if (!from) {
       return;
     }
     // ui_message_index, exclusive, pointing at a user message — the same
     // index rewind takes (SessionForkParams).
     const r = await composerRpc(
       "session.fork",
-      { session_id: st.sessionId, ui_message_index: uiIndex },
+      { session_id: from, ui_message_index: uiIndex },
       i18n("web.do_branch")
     );
     const branchId = String((r && r.session_id) || "");
     if (!branchId) {
       return;
     }
+    newChatAccess.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",

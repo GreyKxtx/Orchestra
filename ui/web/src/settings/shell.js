@@ -9,6 +9,8 @@
     catalog: null,
     /** What the page around says of the built-in browser (pages-browser.js). @type {any} */
     browser: null,
+    /** What it says of the application's own settings (pages-general.js and its kin). @type {any} */
+    app: null,
     /** What the parent knows: the project, the turn, the trust, what this core lacks. @type {any} */
     host: { project: true, missing: [], trust: null, turnRunning: false },
     workspace: { name: "", path: "" },
@@ -114,6 +116,30 @@
   }
 
   // ---- pages --------------------------------------------------------------
+
+  /**
+   * A page about the application: built once the page around the frame has said
+   * how things stand (st.app).
+   * @param {any} page `rows` puts its rows into the page and returns what draws them anew
+   */
+  function stAppPage(page) {
+    return {
+      scope: "app",
+      ...page,
+      build(host) {
+        let update = null;
+        return () => {
+          if (!st.app) return;
+          if (!update) update = page.rows(host) || (() => {});
+          update();
+        };
+      },
+    };
+  }
+
+  /** One of the application's settings, kept as soon as it is changed. */
+  const stAppSetting = (card, key, o) =>
+    stSetting(card, { key: "app:" + key, scope: "app", save: (value) => ({ type: "app", act: "set", key, value }), ...o });
 
   /** A page this core has every method of. */
   const stShown = (page) => !(page.needs || []).some((m) => st.host.missing.includes(m));
@@ -430,6 +456,11 @@
       case "browserState":
         st.browser = msg.browser;
         for (const f of st.fields.values()) if (f.settled && f.key.startsWith("browser:")) f.sent = f.settled = undefined;
+        stRender();
+        return;
+      case "appState":
+        st.app = msg.app;
+        for (const f of st.fields.values()) if (f.settled && f.key.startsWith("app:")) f.sent = f.settled = undefined;
         stRender();
         return;
       case "settled":

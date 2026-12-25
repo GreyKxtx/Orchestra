@@ -763,7 +763,7 @@
       "stage.what_runs": "What will run",
       "stage.helper_asks": "A helper asks: {name}",
       "stage.key_title": "Go to the question",
-      "stage.key_hint": "Alt+Q leads to it.",
+      "stage.key_hint": "{keys} leads to it.",
       "stage.more_wait": "{n} more waiting",
       "stage.x_of_y": "{x} of {y}",
       "stage.answer": "Answer",
@@ -1713,6 +1713,83 @@
       "nt.many": "Chats that are done: {n}",
       "nt.many_failed": "Chats that were cut short: {n}",
       "nt.close": "Dismiss",
+
+      // The settings of the application itself: general, notices, shortcuts, where a
+      // new chat starts, the archive.
+      "sr.question": "Go to the question",
+      "gen.title": "General",
+      "gen.start": "When a project opens",
+      "gen.start_hint": "Which chat is shown first. A chat opened by its link or picked in the menu is shown all the same.",
+      "gen.start.new": "New chat",
+      "gen.start.last": "Last chat",
+      "gen.field": "Message field",
+      "gen.send": "Key that sends a message",
+      "gen.send_hint": "{keys} starts a new line.",
+      "gen.not_kept": "the app could not keep the setting, the previous one still holds.",
+      "gen.refused": "this cannot be done here.",
+      "ntf.title": "Notices",
+      "ntf.when": "When to tell",
+      "ntf.when_hint": "Only of a chat you are not looking at.",
+      "ntf.ask": "Your answer is needed",
+      "ntf.ask_hint": "A permission, a question, a plan or finished edits.",
+      "ntf.done": "The turn is over",
+      "ntf.done_hint": "Finished, or cut short by an error.",
+      "ntf.out": "Outside the window",
+      "ntf.system": "System notices",
+      "ntf.system_app": "While another window is in front.",
+      "ntf.system_browser": "While another window is in front. The browser will ask for your permission.",
+      "ntf.none": "Notices cannot be shown outside the window here.",
+      "ntf.refused": "The browser refuses notices for this address. Open the site settings beside the address, allow notifications, then turn this on again.",
+      "ntf.unanswered": "the browser got no answer. Turn it on again to be asked once more.",
+      "kbd.title": "Shortcuts",
+      "kbd.hint": "Press a shortcut to change it, then press the new keys. Esc leaves it as it was.",
+      "kbd.group.chat": "Chat",
+      "kbd.group.project": "Project",
+      "kbd.group.window": "Window",
+      "kbd.send": "Send the message",
+      "kbd.line": "New line in the message",
+      "kbd.in_general": "Change in General",
+      "kbd.press": "Press the keys",
+      "kbd.unset": "Not set",
+      "kbd.change": "{name}: {keys}. Change",
+      "kbd.clear": "Remove the shortcut: {name}",
+      "kbd.reset": "Usual shortcut: {name}",
+      "kbd.reset_all": "Restore all",
+      "kbd.reset_all_hint": "The shortcuts as they were before you changed them.",
+      "kbd.reset_all_sure": "Drop your own shortcuts?",
+      "dfl.title": "Default access",
+      "dfl.level": "What the agent does without you in a new chat",
+      "dfl.menu": "As in the access menu",
+      "dfl.menu_hint": "The level last chosen under the message field.",
+      "dfl.auto": "Almost everything itself",
+      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
+      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
+      "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
+      "dfl.about": "What it applies to",
+      "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
+      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
+      "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
+      "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
+      "arc.title": "Archived chats",
+      "arc.find": "Find in the archive",
+      "arc.hint": "Put away from the menu and kept in their projects.",
+      "arc.none": "The archive is empty. A chat gets here from its menu: “Archive”.",
+      "arc.reading": "Reading the chats…",
+      "arc.failed": "The chats could not be read: {reason}",
+      "arc.missing": "the project’s folder is not there.",
+      "arc.partial": "Not all chats have been read.",
+      "arc.retry": "Try again",
+      "arc.rest": "Read the rest",
+      "arc.open": "Open to read: {title}",
+      "arc.back": "Return",
+      "arc.back_of": "Return to the project: {title}",
+      "arc.opening": "Working…",
+      "arc.returned": "“{title}” is back in “{project}”.",
+      "arc.delete_of": "Delete for good: {title}",
+      "arc.sure": "Delete for good? This cannot be undone.",
+      "arc.sure_working": "Its work will be stopped and the chat deleted for good. Delete?",
+      "arc.deleted": "“{title}” is deleted.",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -2470,7 +2547,7 @@
       "stage.what_runs": "Что будет выполнено",
       "stage.helper_asks": "Спрашивает помощник: {name}",
       "stage.key_title": "Перейти к вопросу",
-      "stage.key_hint": "Перейти к нему: Alt+Q.",
+      "stage.key_hint": "Перейти к нему: {keys}.",
       "stage.more_wait": "ещё ждут: {n}",
       "stage.x_of_y": "{x} из {y}",
       "stage.answer": "Ответить",
@@ -3445,6 +3522,81 @@
       "nt.many": "Ход закончен в чатах: {n}",
       "nt.many_failed": "Ход прервался в чатах: {n}",
       "nt.close": "Закрыть",
+
+      "sr.question": "Перейти к вопросу",
+      "gen.title": "Общие",
+      "gen.start": "При открытии проекта",
+      "gen.start_hint": "Какой чат показать первым. Чат, открытый по ссылке или выбранный в меню, откроется в любом случае.",
+      "gen.start.new": "Новый чат",
+      "gen.start.last": "Последний чат",
+      "gen.field": "Поле ввода",
+      "gen.send": "Отправка сообщения",
+      "gen.send_hint": "Новая строка — {keys}.",
+      "gen.not_kept": "приложение не смогло записать настройку, действует прежняя.",
+      "gen.refused": "здесь это невозможно.",
+      "ntf.title": "Уведомления",
+      "ntf.when": "Когда сообщать",
+      "ntf.when_hint": "Только о чате, который сейчас не у вас на экране.",
+      "ntf.ask": "Нужен ваш ответ",
+      "ntf.ask_hint": "Разрешение, вопрос, план или готовые правки.",
+      "ntf.done": "Ход закончен",
+      "ntf.done_hint": "Завершился сам или прервался из-за ошибки.",
+      "ntf.out": "Вне окна",
+      "ntf.system": "Уведомления системы",
+      "ntf.system_app": "Когда впереди другое окно.",
+      "ntf.system_browser": "Когда впереди другое окно. Браузер спросит вашего разрешения.",
+      "ntf.none": "Здесь уведомления вне окна показать нельзя.",
+      "ntf.refused": "Браузер запрещает уведомления для этого адреса. Откройте настройки сайта рядом с адресом, разрешите уведомления и включите снова.",
+      "ntf.unanswered": "браузер не получил ответа. Включите ещё раз, и он снова спросит.",
+      "kbd.title": "Сочетания клавиш",
+      "kbd.hint": "Нажмите на сочетание, чтобы его сменить, затем нажмите новые клавиши. Esc оставит прежнее.",
+      "kbd.group.chat": "Чат",
+      "kbd.group.project": "Проект",
+      "kbd.group.window": "Окно",
+      "kbd.send": "Отправить сообщение",
+      "kbd.line": "Новая строка в сообщении",
+      "kbd.in_general": "Изменить в «Общих»",
+      "kbd.press": "Нажмите клавиши",
+      "kbd.unset": "Не задано",
+      "kbd.change": "{name}: {keys}. Изменить",
+      "kbd.clear": "Убрать сочетание: {name}",
+      "kbd.reset": "Вернуть исходное: {name}",
+      "kbd.reset_all": "Вернуть все исходные",
+      "kbd.reset_all_hint": "Сочетания, какими они были до ваших изменений.",
+      "kbd.reset_all_sure": "Убрать ваши сочетания?",
+      "dfl.title": "Доступ по умолчанию",
+      "dfl.level": "Что агент делает без вас в новом чате",
+      "dfl.menu": "Как в меню доступа",
+      "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
+      "dfl.auto": "Почти всё сам",
+      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
+      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
+      "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
+      "dfl.about": "На что это действует",
+      "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
+      "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
+      "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
+      "arc.title": "Архив чатов",
+      "arc.find": "Найти в архиве",
+      "arc.hint": "Убраны из меню, но хранятся в своих проектах.",
+      "arc.none": "В архиве пусто. Чат попадает сюда из своего меню: «В архив».",
+      "arc.reading": "Читаем список чатов…",
+      "arc.failed": "Не удалось прочитать чаты: {reason}",
+      "arc.missing": "папки проекта нет на месте.",
+      "arc.partial": "Прочитаны не все чаты.",
+      "arc.retry": "Повторить",
+      "arc.rest": "Прочитать остальные",
+      "arc.open": "Открыть и прочитать: {title}",
+      "arc.back": "Вернуть",
+      "arc.back_of": "Вернуть в проект: {title}",
+      "arc.opening": "Выполняется…",
+      "arc.returned": "Чат «{title}» снова в проекте «{project}».",
+      "arc.delete_of": "Удалить навсегда: {title}",
+      "arc.sure": "Удалить навсегда? Вернуть будет нельзя.",
+      "arc.sure_working": "Работа в нём остановится, а чат исчезнет навсегда. Удалить?",
+      "arc.deleted": "Чат «{title}» удалён.",
     },
   };
 
@@ -4092,6 +4244,14 @@
    */
   let commandRun = null;
 
+  /**
+   * A host that has more to say of the message field than the editor does: a
+   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * (68-app-settings.js). Null in the editor.
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, keptAccess: (id: string) => string, sendTitle: () => string}}
+   */
+  let fieldHost = null;
+
   const saved = host.getState() || {};
   let accessId =
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
@@ -4370,7 +4530,7 @@
   }
 
   function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
+    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
   }
 
   /** The running turns that may still do what the menu no longer allows. */
@@ -4522,7 +4682,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
+    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 
@@ -5393,11 +5554,11 @@
    * never join them: the turn has read text someone else wrote, and the core
    * asks because the command may be that text's idea and not the person's. Nor
    * may "risk": it is what the turn's access level leaves to the person.
-   * @param {any} request
+   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
    */
-  function autoApprovesPermission(request) {
+  function autoApprovesPermission(request, level = accessId) {
     const kind = request && request.kind;
-    return accessId === "auto" && (!kind || kind === "exec");
+    return level === "auto" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
@@ -6941,11 +7102,12 @@
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
   // beside the chat or over it. Alt+Q leads to the question from anywhere,
-  // a text field included.
+  // a text field included; a host that lets the person choose the keys has it
+  // in its own table (83-keys.js).
   document.addEventListener("keydown", (ev) => {
     if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
     if (ev.altKey) {
-      if (ev.code === "KeyQ" && !ev.shiftKey) {
+      if (!fieldHost && ev.code === "KeyQ" && !ev.shiftKey) {
         ev.preventDefault();
         focusAsk();
       }
@@ -7105,7 +7267,7 @@
       if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.title = stops ? i18n("composer.stop") : fieldHost?.sendTitle() || i18n("composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy && !stageView, label);

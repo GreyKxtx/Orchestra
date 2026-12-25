@@ -774,6 +774,7 @@
     syncViews();
     search.changed();
     notices.changed();
+    appSettings.changed();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);
