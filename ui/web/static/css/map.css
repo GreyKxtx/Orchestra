@@ -105,7 +105,7 @@
   cursor: progress;
 }
 
-:is(.map-icon, .map-toggle, .map-levels, .map-note)[hidden] {
+:is(.map-icon, .map-toggle, .map-levels, .map-note, .map-stale)[hidden] {
   display: none;
 }
 
@@ -143,11 +143,34 @@
   display: none;
 }
 
-.map-hint {
+.map-line {
+  display: flex;
   flex: none;
+  gap: var(--sp-3);
   height: 32px;
-  margin: 0;
   padding: 0 var(--sp-4);
+}
+
+.map-busy {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+  line-height: 32px;
+}
+
+.map-stale {
+  flex: none;
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-2);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.map-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--fs-sm);
@@ -269,8 +292,12 @@
 .map-rays .map-other { fill-opacity: 0.2; }
 
 .map-link { fill: none; stroke: var(--border-hover); }
-.map-bow { stroke: var(--foreground); stroke-opacity: 0.55; }
-/* It uses the place and is used by it: a circle. */
+.map-bow { stroke: var(--foreground); stroke-opacity: 0.7; }
+/* Every relation of the level, at rest. It says nothing and takes no presses. */
+.map-web { pointer-events: none; }
+.map-web path { fill: none; stroke: var(--muted-foreground); stroke-width: 0.6; stroke-opacity: 0.13; }
+.map-has-hot .map-web path { stroke-opacity: 0.04; }
+/* It uses the place and is used by it; map.both says it in words. */
 .map-both { stroke: var(--warning); }
 
 .map-hub circle { fill: var(--card); stroke: var(--border-hover); }
@@ -310,6 +337,7 @@
 .map-close .map-name.map-along { font-size: 8px; }
 
 .map-head { fill: var(--muted-foreground); font: 500 12px var(--sans); }
+.map-both-word { fill: var(--warning); }
 .map-more rect { fill: transparent; }
 .map-more text { fill: var(--muted-foreground); font: 400 12px var(--sans); }
 .map-more:hover text { fill: var(--foreground); text-decoration: underline; }
@@ -329,7 +357,7 @@
   .map-node { transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
   .map-dot { transition: r 0.25s, fill 0.15s, stroke 0.15s; }
   .map-rings circle { transition: r 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
-  .map-new, .map-link, .map-hub > *, .map-rings circle, .map-rays path, .map-spokes { animation: map-in 0.2s ease-out backwards; }
+  .map-new, .map-link, .map-hub > *, .map-rings circle, .map-rays path, .map-spokes, .map-web { animation: map-in 0.2s ease-out backwards; }
   @keyframes map-in { from { opacity: 0; } }
 }
 

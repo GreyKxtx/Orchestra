@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { loadBundle, tick, handshake, ready, answerLast, plain, root, settled, attachSettingsFrame } from "./harness.mjs";
+import { loadBundle, tick, handshake, ready, answerLast, plain, root, settled, attachSettingsFrame, dispatch } from "./harness.mjs";
 
 // ---- where everything stands (71-map-model.js) --------------------------------
 
@@ -117,6 +117,46 @@ test("what does not fit is counted", () => {
   const huge = model.mapLayout(filesOf(many(20000, (i) => `m${i % 40}/p${i % 700}/f${i}.go`)), []);
   assert.equal(huge.files.length + huge.hidden.files, 20000);
   assert.equal(huge.circles.length + huge.hidden.folders, huge.counts.folders);
+});
+
+test("top-level folders that do not fit are on the next pages, all of them", () => {
+  const nodes = filesOf([...many(2000, (i) => `t${i}/x.go`), ...many(400, (i) => `big/s${i}/x.go`), "main.go"]);
+  const seen = new Set();
+  let pages = 0;
+  for (let top = 0; top === 0 || top < pages; top++) {
+    const layout = model.mapLayout(nodes, [], { level: 1, page: { top } });
+    const tops = layout.circles.filter((c) => c.kind === "folder").map((c) => c.id);
+    assertApart(layout, "page " + top);
+    assert.deepEqual(plain(layout.more.map((x) => [x.side, x.n])), [["top", 2001 - tops.length]]);
+    assert.equal(layout.files.length + layout.hidden.files, layout.circles.reduce((n, c) => n + c.n, 0), "each page counts what it leaves out");
+    tops.forEach((id) => seen.add(id));
+    pages ||= Math.ceil(1701 / 300) + 1;
+  }
+  assert.equal(seen.size, 2001);
+  assert.deepEqual(plain(model.mapLayout(ownFiles(), []).more), [], "a project that fits has no pages");
+});
+
+test("a long name is cut between its folders", () => {
+  const label = (id) => model.mapLayout(filesOf(many(9, (i) => `${id}/f${i}.go`)), [], { level: 9 }).circles.find((c) => c.id === id).label.text;
+  const cut = label("ui/web/scripts/fixtures/of/tests");
+  assert.match(cut, /^…\/(\w+\/)*tests$/);
+  assert.equal(label("a/" + "x".repeat(40)).slice(-1), "…", "one that is a single word is cut in it");
+});
+
+test("the control in the corner lies over no file and no name, whatever the size of the panel", () => {
+  const nodes = ownFiles();
+  for (const [w, h] of [[575, 445], [575, 600], [380, 445], [760, 445], [450, 343], [304, 356], [1440, 700]]) {
+    for (const level of [0, 1, 3]) {
+      const layout = model.mapLayout(nodes, [], { level });
+      const corner = { w: 218, h: 38 };
+      const box = model.fitBox(layout, w, h, corner);
+      const taken = model.cornerIn(box, w, h, corner);
+      const under = layout.circles.filter((c) => c.named && c.label && model.nameIn(c.label, taken)).map((c) => c.label.text);
+      assert.deepEqual(plain(under), [], `${w}×${h}, level ${level}`);
+      assert.ok(!layout.files.some((f) => f.x < taken[2] && f.y > taken[1]), `files at ${w}×${h}`);
+    }
+  }
+  assert.deepEqual(plain(model.fitBox(model.mapLayout(nodes, []), 575, 445, null)), [-298, -298, 596, 596]);
 });
 
 test("files outside the graph, a project without folders and one with no files", () => {
@@ -283,6 +323,7 @@ async function openMap(graph = project()) {
   return {
     b, pane, svg, layout, at, press, node, key, button,
     hint: () => pane.querySelector(".map-hint").textContent,
+    stale: () => (pane.querySelector(".map-stale").hidden ? "" : pane.querySelector(".map-stale").textContent),
     note: () => (pane.querySelector(".map-note").hidden ? "" : pane.querySelector(".map-note").textContent),
     side: () => pane.querySelector(".graph-side"),
     crumbs: () => pane.querySelectorAll(".map-crumb").map((c) => c.textContent),
@@ -294,7 +335,7 @@ test("a press on a circle goes inside, and Escape and Back go up", async () => {
   const circle = m.layout().circles.find((c) => c.id === "internal/core");
   m.press(circle.x, circle.y);
   assert.deepEqual(m.crumbs(), ["w", "internal", "core"]);
-  assert.match(m.hint(), /internal\/core · 2 files, used by: 0, uses: 2/);
+  assert.match(m.hint(), /internal\/core · 2 files · used by: 0 · uses: 2/);
   assert.equal(m.svg.querySelectorAll(".map-link").length, 2, "the links of the chosen place");
   m.key("Escape", m.b.body);
   assert.deepEqual(m.crumbs(), ["w", "internal"]);
@@ -380,8 +421,8 @@ test("the map is asked for again after a turn, and the place, the level and the 
   core.focus();
   const [rebuilt, read] = [requests(m.b, "index.rebuild"), requests(m.b, "index.graph")];
   m.b.post({ type: "turnComplete", ok: true });
-  m.b.post({ type: "pendingCleared" });
-  m.b.post({ type: "pendingCleared" });
+  m.b.post({ type: "filesApplied", projectId: "p-default" });
+  m.b.post({ type: "filesApplied", projectId: "p-default" });
   await tick();
   assert.equal(requests(m.b, "index.rebuild"), rebuilt + 1, "one at a time");
   await round(m.b, project());
@@ -485,7 +526,150 @@ test("a refresh that failed keeps the map and says so", async () => {
   await refuse(m.b, "index.rebuild", "busy");
   await answerLast(m.b, "index.graph", project());
   assert.ok(m.node("internal"));
-  assert.match(m.hint(), /Could not refresh.*busy/);
+  assert.match(m.stale(), /Could not refresh.*busy/);
+});
+
+test("a refresh that failed is said inside a folder too, and while something is pointed at", async () => {
+  const m = await openMap();
+  m.node("internal").click();
+  assert.equal(m.stale(), "");
+  m.b.post({ type: "turnComplete", ok: true });
+  await tick();
+  await refuse(m.b, "index.rebuild", "busy");
+  await answerLast(m.b, "index.graph", project());
+  assert.match(m.stale(), /Could not refresh.*busy/);
+  const c = m.layout("internal").circles.find((c) => c.id === "internal/core");
+  m.at("pointermove", c.x, c.y);
+  assert.match(m.hint(), /internal\/core/);
+  assert.match(m.stale(), /busy/);
+  m.b.post({ type: "turnComplete", ok: true });
+  await tick();
+  await round(m.b, project());
+  assert.equal(m.stale(), "", "and is gone with the next good one");
+});
+
+test("a refresh that takes its time says so, and one that is over at once does not", async () => {
+  const m = await openMap();
+  const busy = () => m.pane.querySelector(".map-busy").textContent;
+  m.b.post({ type: "turnComplete", ok: true });
+  await tick();
+  assert.equal(busy(), "");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(busy(), "refreshing");
+  await round(m.b, project());
+  assert.equal(busy(), "");
+});
+
+test("accepted edits are read into the map, all of them or some; dropped ones and a failure are not", async () => {
+  const m = await openMap();
+  const settle = async (apply, paths, result) => {
+    const n = requests(m.b, "index.rebuild");
+    m.b.inbound.length = 0;
+    m.b.post({ type: "pendingOps", sessionId: "s-1", restored: true, payload: { ops: ["a.go", "b.go"].map((path) => ({ op: "file.write_atomic", path })), diff: [] } });
+    dispatch(m.b, { type: apply ? "applyPending" : "discardPending", sessionId: "s-1", paths });
+    await tick();
+    const method = apply ? "session.apply_pending" : "session.discard_pending";
+    if (result) await answerLast(m.b, method, result);
+    else await refuse(m.b, method, "stale");
+    await tick();
+    const said = m.b.inbound.filter((x) => x.type === "filesApplied").map((x) => x.projectId);
+    const asked = requests(m.b, "index.rebuild") - n;
+    if (asked) await round(m.b, project());
+    return [said, asked, requests(m.b, "index.rebuild") - n];
+  };
+  const left = [{ op: "file.write_atomic", path: "b.go" }];
+  assert.deepEqual(await settle(true, ["a.go"], { applied: true, remaining_ops: left }), [["p-default"], 1, 1], "a part");
+  assert.deepEqual(await settle(true, undefined, { applied: true }), [["p-default"], 1, 1], "all, asked for once");
+  assert.deepEqual(await settle(true, undefined, { applied: false }), [[], 0, 0], "nothing was applied");
+  assert.deepEqual(await settle(true, undefined, null), [[], 0, 0], "the core refused");
+  assert.deepEqual(await settle(false, undefined, { discarded: true }), [[], 0, 0], "dropped");
+  m.b.post({ type: "filesApplied", projectId: "another" });
+  await tick();
+  assert.equal(requests(m.b, "index.rebuild"), 3, "another project's files");
+});
+
+test("the project's root is marked for its own files only", () => {
+  const b = loadBundle({ dom: true });
+  const host = b.globalFn("document").createElement("div");
+  const view = b.globalFn("__orchMapView")(host, { tell: (t, kinds) => [t.id, ...kinds].join(), rootName: () => "root" });
+  const label = () => host.querySelectorAll(".map-node").find((n) => n.dataset.id === ".")?.getAttribute("aria-label");
+  const nodes = filesOf(["a/y.go", "llm/c.go", "main.go"]);
+  for (const o of [{}, { at: "a" }]) {
+    view.show(model.mapLayout(nodes, [{ source: "a", target: "." }], o));
+    for (const [path, said] of [["llm", "."], ["gone", "."], ["main.go", ".,finding"], [".", ".,finding"]]) {
+      view.mark([path], "finding");
+      assert.equal(label(), said, path + " at " + (o.at || "the top"));
+    }
+  }
+});
+
+test("two folders that use each other are told so in words, beside the colour", async () => {
+  const graph = project();
+  graph.folder_links.push({ source: "internal/tools", target: "internal/core", weight: 1 });
+  for (const lang of ["en", "ru"]) {
+    const m = await openMap(graph);
+    if (lang === "ru") {
+      attachSettingsFrame(m.b);
+      m.b.postFromFrame("settings-frame", { type: "setLanguage", lang });
+      await settled();
+    }
+    m.node("internal/core").click();
+    const words = lang === "ru" ? /нужны друг другу/ : /use each other/;
+    const sides = m.svg.querySelectorAll(".map-side").map((n) => [n.dataset.id, words.test(n.getAttribute("aria-label"))]);
+    assert.deepEqual(plain(sides), [["internal/tools", true], ["internal/tools", true], ["llm", false]]);
+    assert.equal(m.svg.querySelectorAll(".map-both-word").length, 2);
+    assert.match(m.svg.querySelector(".map-both-word").textContent, lang === "ru" ? /^Нужны друг другу: 1$/ : /^Use each other: 1$/);
+    const c = m.layout("internal/core").circles.find((x) => x.side === "out" && x.id === "internal/tools");
+    m.at("pointermove", c.x, c.y);
+    assert.match(m.hint(), new RegExp("^internal/tools · " + words.source), "where a narrow line does not cut it");
+    if (lang === "ru") assert.match(m.hint(), /нужно этим: 1 · использует: 1/);
+  }
+});
+
+test("all relations of the level are drawn faintly at rest, and none inside a folder", async () => {
+  const m = await openMap();
+  const drawn = () => m.svg.querySelectorAll(".map-web path").map((p) => (p.getAttribute("d") || "").split("M").length - 1).reduce((a, b) => a + b, 0);
+  assert.equal(drawn(), 2);
+  const web = m.svg.querySelector(".map-web");
+  assert.equal(web.getAttribute("aria-hidden"), "true");
+  m.node("internal").click();
+  assert.equal(drawn(), 0);
+  const links = many(90000, (i) => ({ source: "d" + Math.floor(i / 300), target: "d" + (i % 300), weight: i }));
+  const huge = model.mapLayout(filesOf(many(300, (i) => `d${i}/x.go`)), links);
+  assert.equal(huge.web.length, 3000);
+  assert.ok(huge.links.length > 3000, "a pointed circle still has all of its links");
+  assert.ok(Math.min(...huge.web.map((l) => l.w)) > 80000, "the strongest");
+});
+
+test("the links of a pointed circle are thin, those beside a place as wide as they are strong", async () => {
+  const m = await openMap();
+  const c = m.layout().circles.find((x) => x.id === "internal/core");
+  m.at("pointermove", c.x, c.y);
+  assert.deepEqual(plain(m.svg.querySelectorAll(".map-bow").map((l) => l.getAttribute("stroke-width"))), ["1", "1"]);
+  m.node("internal/core").click();
+  assert.ok(m.svg.querySelectorAll(".map-link").every((l) => Number(l.getAttribute("stroke-width")) > 1));
+});
+
+test("Escape closes the popover that is open over the map, and not the folder", async () => {
+  const m = await openMap();
+  m.node("internal").click();
+  const over = m.b.elementById("work").ownerDocument.createElement("div");
+  over.setAttribute("popover", "auto");
+  m.b.body.append(over);
+  over.popoverOpen = true;
+  m.key("Escape", m.b.body);
+  assert.equal(m.crumbs().length, 2);
+  over.popoverOpen = false;
+  m.key("Escape", m.b.body);
+  assert.equal(m.crumbs().length, 1);
+});
+
+test("a folder with nothing of the index in it is not counted as indexed", async () => {
+  const m = await openMap();
+  const row = m.side().querySelectorAll(".graph-ro").find((n) => /folders/.test(n.textContent));
+  // internal, internal/core, internal/tools, llm, and the one with a tag for a name (two levels).
+  assert.equal(row.querySelector(".graph-ro-v").textContent, String(new Set([...m.layout().circles].filter((c) => c.kind === "folder" && c.id !== "docs").map((c) => c.id)).size));
+  assert.ok(m.node("docs"), "the map has it");
 });
 
 test("a core that does not tell folder links still gives a map", async () => {

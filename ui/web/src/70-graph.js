@@ -21,11 +21,13 @@
   const MAP_NO_FILES = [];
   /** An answer that takes longer than this waits for the index. */
   const MAP_SLOW = 1200;
+  /** A refresh that takes longer than this says that it is under way. */
+  const MAP_BUSY = 250;
 
   /**
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
-   *   error: string, running: boolean, again: boolean, outline: any, outlineSeq: number, symbol: number}} MapState
+   *   error: string, running: boolean, slow: boolean, again: boolean, outline: any, outlineSeq: number, symbol: number}} MapState
    */
   /** @type {Map<string, MapState>} */
   const mapStates = new Map();
@@ -37,7 +39,7 @@
     let st = mapStates.get(projectId);
     if (!st) {
       st = {
-        data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, again: false,
+        data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false,
         outline: null, outlineSeq: 0, symbol: -1,
       };
       mapStates.set(projectId, st);
@@ -113,15 +115,20 @@
       drawMap();
     });
     levels.append(less, level, more, files);
-    mapView = createMapView(stage, { tell: tellThing, rootName: () => i18n("map.root") });
+    mapView = createMapView(stage, { tell: tellThing, rootName: () => i18n("map.root"), corner: () => levels });
     stage.append(levels, note);
     const low = UI.el("div", "map-low");
     const hint = UI.el("p", "map-hint");
+    const busy = UI.el("span", "map-busy");
+    const line = UI.el("div", "map-line");
+    line.append(hint, busy);
+    const stale = UI.el("p", "map-stale");
+    stale.setAttribute("role", "status");
     graphSideEl = UI.el("aside", "graph-side");
-    low.append(hint, graphSideEl);
+    low.append(line, stale, graphSideEl);
     body.append(stage, low);
     pane.append(bar, body);
-    mapUi = { back, crumbs, refresh, note, levels, less, level, more, files, hint, hot: null };
+    mapUi = { back, crumbs, refresh, note, levels, less, level, more, files, hint, busy, stale, hot: null };
 
     mapView.on("open", (id, thing) => {
       if (thing?.kind === "symbol") openMapSymbol(thing.symbol);
@@ -152,7 +159,7 @@
   function mapTakesEscape(target) {
     return (
       graphViewActive() && mapState().at !== "" && !target?.value && !target?.closest?.(".desk-console") &&
-      !document.querySelector(PASSING_OPEN + ", " + UI.MODAL)
+      !document.querySelector(PASSING + ", " + UI.MODAL)
     );
   }
 
@@ -197,6 +204,11 @@
     };
     if (!conn()) return drawMap();
     st.running = true;
+    // A refresh that is over at once is not worth a word.
+    const long = setTimeout(() => {
+      st.slow = true;
+      if (seen()) drawMapBar();
+    }, MAP_BUSY);
     try {
       do {
         st.again = false;
@@ -227,7 +239,8 @@
         if (failed) [st.error, st.note] = [failed, "failed"];
       } while (st.again && seen() && conn());
     } finally {
-      st.running = false;
+      clearTimeout(long);
+      st.running = st.slow = false;
       if (st.note === "indexing" || st.note === "reading") st.note = "";
       if (seen()) drawMap();
     }
@@ -263,11 +276,12 @@
   const isMapFile = (st) => Boolean(st.data && MapModel.treeOf(st.data.nodes).files.has(st.at));
 
   // "ready" is the connection coming up: a map opened before that had nothing to
-  // read. A turn and settled edits change files; a chat that is opened does not.
+  // read. A turn and accepted edits change files; dropped edits, and a chat that
+  // is opened, do not.
   onRendererMessage((ev) => {
     const type = ev.data?.type;
     if (!graphViewActive()) return;
-    if (type === "turnComplete" || type === "pendingCleared") void refreshMap();
+    if (type === "turnComplete" || (type === "filesApplied" && ev.data.projectId === currentProjectId)) void refreshMap();
     if (type !== "clearMessages" && type !== "ready") return;
     if (mapDrawn !== currentProjectId) showMap();
     else if (mapEmpty(mapState())) void refreshMap();
@@ -288,7 +302,8 @@
   /** @param {MapState} st @param {string} at */
   function enterPlace(st, at) {
     st.at = at;
-    st.page = {};
+    // The page of the whole map is where the person comes back to.
+    st.page = st.page.top ? { top: st.page.top } : {};
     st.symbol = -1;
     st.outline = null;
     st.outlineSeq++;
@@ -330,9 +345,10 @@
     });
     if (!mapShowFiles) layout = { ...layout, files: MAP_NO_FILES };
     mapUi.layout = layout;
-    mapView.show(layout);
+    // First what stands around: the drawing fits into what is left.
     graphPane.classList.toggle("map-empty", mapEmpty(st));
     drawMapBar();
+    mapView.show(layout);
     drawMapHint();
     markGraphFinding();
   }
@@ -378,6 +394,12 @@
     if (!mapEmpty(st)) note = "";
     if (mapUi.note.textContent !== note) mapUi.note.textContent = note;
     mapUi.note.hidden = !note;
+
+    // The map from before is on the screen: say so wherever one is on it.
+    const stale = st.error && !mapEmpty(st) ? i18n("map.stale", { detail: st.error }) : "";
+    if (mapUi.stale.textContent !== stale) mapUi.stale.textContent = stale;
+    mapUi.stale.hidden = !stale;
+    mapUi.busy.textContent = st.slow ? i18n("map.refreshing") : "";
   }
 
   /** A thing of the map in numbers. @param {any} thing */
@@ -385,17 +407,19 @@
     const { data } = mapState();
     if (thing.kind === "symbol") return mapKind(thing.type);
     const file = MapModel.treeOf(data.nodes).files.get(thing.id);
-    const said = [];
+    // First, for the line may be cut: it is what the colour of the link means.
+    const said = thing.both ? [i18n("map.both")] : [];
     if (file) {
       if (typeof file.lines === "number") said.push(i18n("map.lines_n", { n: file.lines }));
       else if (typeof file.bytes === "number") said.push(i18n("map.bytes_n", { n: file.bytes }));
-      if (file.other) return said.concat(i18n("map.outside")).join(", ");
+      if (file.other) return said.concat(i18n("map.outside")).join(" · ");
     } else {
       said.push(i18n("graph.files_n", { n: mapFilesIn(thing.id) }));
-      if (!data.folderLinks) return said.join(", ");
+      if (!data.folderLinks) return said.join(" · ");
     }
     const l = MapModel.linksOf(data.nodes, data.folderLinks, data.fileLinks, thing.id);
-    return said.concat(i18n("map.links_n", { in: l.in.length, out: l.out.length })).join(", ");
+    said.push(i18n("map.links_n", { in: l.in.length, out: l.out.length }));
+    return said.join(" · ");
   }
 
   const mapFilesIn = (id) => {
@@ -410,7 +434,7 @@
       thing.kind === "symbol" ? mapKind(thing.type)
       : thing.kind === "file" ? i18n("graph.row.file")
       : i18n("graph.row.folder") + ", " + i18n("graph.files_n", { n: thing.n });
-    return [mapName(thing), what, ...kinds.map((k) => i18n("map.mark." + k))].join(", ");
+    return [mapName(thing), what, ...(thing.both ? [i18n("map.both")] : []), ...kinds.map((k) => i18n("map.mark." + k))].join(", ");
   }
 
   /** The line under the picture: what is pointed at, or where one is. */
@@ -426,9 +450,9 @@
     const { counts, hidden } = layout;
     const said = [i18n("map.counts", counts)];
     if (hidden.folders || hidden.files) said.push(i18n("map.hidden", hidden));
+    if (layout.web.length < layout.links.length) said.push(i18n("map.web_part", { n: layout.web.length, of: layout.links.length }));
     if (st.data.truncated) said.push(i18n("map.truncated"));
     if (said.length === 1) said.push(i18n("map.press"));
-    if (st.note === "failed") said.unshift(i18n("map.stale", { detail: st.error }));
     hint.textContent = said.join(" · ");
     hint.title = hint.textContent;
   }
@@ -526,9 +550,13 @@
     const tree = MapModel.treeOf(data.nodes);
     const files = [...tree.files.values()].filter((f) => !f.other);
     if (!tree.files.size) return;
+    // Folders with nothing of the index in them are on the map and not here.
+    const folders = new Set();
+    for (const f of files) for (let id = MapModel.parentOf(f.id); id && !folders.has(id); id = MapModel.parentOf(id)) folders.add(id);
+    const deep = [...folders].reduce((n, id) => Math.max(n, id.split("/").length), 0);
     const index = graphSection(parent, i18n("graph.section.indexed"));
     graphReadout(index, i18n("graph.ro.files"), stats.files || files.length);
-    graphReadout(index, i18n("graph.ro.folders"), tree.dirs.size - 1);
+    graphReadout(index, i18n("graph.ro.folders"), folders.size);
     graphReadout(index, i18n("graph.ro.symbols"), stats.nodes || 0);
     graphReadout(index, i18n("graph.ro.functions"), stats.funcs || 0);
     graphReadout(index, i18n("graph.ro.types"), stats.types || 0);
@@ -540,7 +568,7 @@
       const missing = stats.missing_embeddings ? i18n("graph.ro.missing", { n: stats.missing_embeddings }) : "";
       graphReadout(index, i18n("graph.ro.embeddings"), stats.embeddings + missing);
     }
-    graphReadout(index, i18n("graph.ro.nesting"), i18n("graph.ro.levels_n", { n: tree.depth }));
+    graphReadout(index, i18n("graph.ro.nesting"), i18n("graph.ro.levels_n", { n: deep }));
 
     // The graph's own languages when it has them, the files' names otherwise.
     const kinds = new Map(Object.entries(stats.langs && typeof stats.langs === "object" ? stats.langs : {}));

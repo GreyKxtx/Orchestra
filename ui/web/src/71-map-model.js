@@ -22,6 +22,10 @@
     const START = -Math.PI / 2;
     /** More folders than this are not told apart on one picture. */
     const FOLDERS = 300;
+    /** So many relations are drawn at rest, the closest ones. */
+    const WEB = 3000;
+    /** The width of a letter of a name, near enough. */
+    const LETTER = 7.2;
     /** So many columns of files fit around. */
     const COLUMNS = 560;
     /** The circles of folders, for as many levels as most projects have. */
@@ -36,6 +40,7 @@
     const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
     const depthOf = (id) => (id ? id.split("/").length : 0);
     const lastOf = (id) => id.slice(id.lastIndexOf("/") + 1);
+    const topOf = (id) => id.split("/", 1)[0];
     const parentOf = (id) => id.slice(0, Math.max(0, id.lastIndexOf("/")));
     const within = (id, dir) => !dir || id === dir || id.startsWith(dir + "/");
     const isTest = (id) => /_test\.|\.(test|spec)\.|(^|\/)(tests?|testdata|__tests__)\//.test(id);
@@ -102,7 +107,7 @@
         d.files.sort((a, b) => less(a.id, b.id));
         depth = Math.max(depth, d.depth);
       }
-      const tree = { dirs, files, depth };
+      const tree = { dirs, files, depth, rootFiles: new Set(dirs.get("").files.map((f) => f.id)) };
       trees.set(nodes, tree);
       return tree;
     }
@@ -162,36 +167,64 @@
       return letters.length > n ? letters.slice(0, Math.max(1, n - 1)).join("") + "…" : s;
     };
 
-    /** A long path keeps its end: that is what tells it from its neighbours. */
+    /** A long path keeps its end, in whole folders: that tells it from its neighbours. */
     const fitPath = (s, n) => {
-      const letters = Array.from(s);
-      if (letters.length <= n) return s;
-      const name = lastOf(s);
-      return Array.from(name).length + 2 > n ? fit(name, n) : "…" + letters.slice(1 - n).join("");
+      if (Array.from(s).length <= n) return s;
+      const parts = s.split("/");
+      while (parts.length > 1) {
+        parts.shift();
+        const end = "…/" + parts.join("/");
+        if (Array.from(end).length <= n) return end;
+      }
+      return fit(parts[0], n);
     };
 
     // ---- the angles, once for a project -------------------------------------------------
 
-    /** @type {WeakMap<any, any>} */
+    /** @type {WeakMap<any, Map<number, any>>} by page */
     const plans = new WeakMap();
+    /** @type {WeakMap<any, any[][]>} */
+    const parts = new WeakMap();
+
+    /**
+     * The folders of each page of the whole picture. The largest come first; a
+     * folder of the first level that found no place on a page is on a later one,
+     * so all of them can be turned to. The others are reached by going inside.
+     */
+    function partsOf(nodes) {
+      const known = parts.get(nodes);
+      if (known) return known;
+      const all = [...treeOf(nodes).dirs.values()].filter((d) => d.id);
+      const out = [];
+      if (all.length <= FOLDERS) out.push(all);
+      else {
+        // A parent holds no less than its child and comes before it: no folder
+        // is left without its own, and every page has one of the first level.
+        let rest = all.sort((a, b) => b.n - a.n || a.depth - b.depth || less(a.id, b.id));
+        while (rest.length) {
+          const part = rest.slice(0, FOLDERS);
+          out.push(part);
+          const tops = new Set(part.filter((d) => d.depth === 1).map((d) => d.id));
+          rest = rest.filter((d) => !tops.has(topOf(d.id)));
+        }
+      }
+      parts.set(nodes, out);
+      return out;
+    }
 
     /**
      * Which folders are drawn, the angle of each and the place of every file. The
      * level has no say here: a level only moves folders between the circles.
      */
-    function planOf(nodes) {
-      const known = plans.get(nodes);
-      if (known) return known;
+    function planOf(nodes, turned = 0) {
+      const pages = partsOf(nodes);
+      const page = turned % pages.length;
+      const drawn = plans.get(nodes) || new Map();
+      plans.set(nodes, drawn);
+      if (drawn.has(page)) return drawn.get(page);
       const tree = treeOf(nodes);
       const root = tree.dirs.get("");
-      let dirs = [...tree.dirs.values()].filter((d) => d.id);
-      if (dirs.length > FOLDERS) {
-        // The largest stay. A parent holds no less than its child and comes
-        // before it, so no folder is left without its own.
-        dirs.sort((a, b) => b.n - a.n || a.depth - b.depth || less(a.id, b.id));
-        dirs = dirs.slice(0, FOLDERS);
-      }
-      dirs.sort((a, b) => less(a.id, b.id));
+      const dirs = pages[page].slice().sort((a, b) => less(a.id, b.id));
       const shown = new Set(dirs.map((d) => d.id));
       const holders = (root.files.length ? [root] : []).concat(dirs.filter((d) => d.files.length));
 
@@ -257,11 +290,17 @@
       const wide = new Set(holders.filter((d) => d.id && (way.slot.get(d.id).cols >= 3 || dirs.length <= 40)).map((d) => d.id));
       const angle = new Map([...way.angle].map(([id, u]) => [id, u * unit + START]));
       const depth = dirs.reduce((n, d) => Math.max(n, d.depth), 0);
+      // What a page of folders leaves out of itself; the other pages have theirs.
+      const tops = new Set(root.dirs.filter((d) => shown.has(d.id)).map((d) => d.id));
+      let folders = -dirs.length;
+      for (const id of tree.dirs.keys()) if (tops.has(topOf(id))) folders++;
+      const held = root.dirs.reduce((n, d) => n + (tops.has(d.id) ? d.n : 0), root.files.length);
       const plan = {
         dirs, shown, angle, files, wide, depth,
-        hidden: { folders: tree.dirs.size - 1 - dirs.length, files: tree.files.size - files.length },
+        otherTops: root.dirs.length - tops.size,
+        hidden: { folders, files: held - files.length },
       };
-      plans.set(nodes, plan);
+      drawn.set(page, plan);
       return plan;
     }
 
@@ -305,7 +344,7 @@
       const deg = (angle * 180) / Math.PI;
       return {
         x: Math.cos(angle) * NAMES, y: Math.sin(angle) * NAMES, turn: left ? deg + 180 : deg,
-        anchor: left ? "end" : "start", text: fitPath(name, clamp(Math.floor(room / 7.2), 6, 24)), along: true,
+        anchor: left ? "end" : "start", text: fitPath(name, clamp(Math.floor(room / LETTER), 6, 24)), along: true,
       };
     }
 
@@ -357,11 +396,57 @@
       return rayName(Math.atan2(thing.y, thing.x), lastOf(thing.id));
     }
 
+    /** Whether a name comes into a box [left, top, right, bottom]. */
+    function nameIn(label, [left, top, right, bottom]) {
+      const long = Array.from(label.text).length * LETTER;
+      const turn = (label.turn * Math.PI) / 180;
+      const from = label.anchor === "end" ? -long : label.anchor === "middle" ? -long / 2 : 0;
+      // A level name stands on its line, a turned one is centred on its ray.
+      const y0 = label.turn ? label.y : label.y - 4;
+      for (let i = 0; i <= 24; i++) {
+        const d = from + (long * i) / 24;
+        const x = label.x + Math.cos(turn) * d;
+        const y = y0 + Math.sin(turn) * d;
+        if (x > left - 7 && x < right + 7 && y > top - 7 && y < bottom + 7) return true;
+      }
+      return false;
+    }
+
+    /**
+     * What a part of the window covers of the drawing: `corner` is its size, from
+     * the lower left, in the same pixels as the window's.
+     * @param {number[]} box the viewBox @param {{w: number, h: number}} corner
+     */
+    function cornerIn(box, width, height, corner) {
+      const scale = Math.min(width / box[2], height / box[3]);
+      const left = box[0] - (width / scale - box[2]) / 2;
+      const bottom = box[1] + box[3] + (height / scale - box[3]) / 2;
+      return [left, bottom - corner.h / scale, left + corner.w / scale, bottom];
+    }
+
+    /**
+     * The viewBox that shows the whole of a layout and leaves the corner free of
+     * files and names: the drawing goes up as far as it takes.
+     * @param {{w: number, h: number} | null} corner
+     */
+    function fitBox(layout, width, height, corner) {
+      const whole = [-HALF, -HALF, HALF * 2, HALF * 2];
+      if (!corner || !width || !height || layout.at) return whole;
+      const names = layout.circles.filter((c) => c.named && c.label);
+      for (let below = 0; ; below += 8) {
+        const box = [-HALF, -HALF, HALF * 2, HALF * 2 + below];
+        const taken = cornerIn(box, width, height, corner);
+        const near = Math.hypot(Math.min(0, taken[2]), Math.max(0, taken[1]));
+        if (below >= 400 || (near > NAMES && !names.some((c) => nameIn(c.label, taken)))) return box;
+      }
+    }
+
     // ---- the whole project ----------------------------------------------------------------
 
-    function projectLayout(nodes, folderLinks, level) {
+    function projectLayout(nodes, folderLinks, opts) {
       const tree = treeOf(nodes);
-      const plan = planOf(nodes);
+      const plan = planOf(nodes, opts.page?.top);
+      const level = opts.level || 0;
       const counts = [];
       for (const d of plan.dirs) counts[d.depth - 1] = (counts[d.depth - 1] || 0) + 1;
       const k = plan.depth ? clamp(level || Math.min(5, plan.depth), 1, plan.depth) : 0;
@@ -412,6 +497,9 @@
         c.named = true;
         said.push(c.angle);
       }
+      // Pages of folders: the way to the next one stands in a corner by itself.
+      const more = plan.otherTops ? [{ side: "top", n: plan.otherTops, x: 8 - HALF, y: 18 - HALF, anchor: "start" }] : [];
+      if (more.length) for (const c of circles) if (c.named && nameIn(c.label, [-HALF, -HALF, 90 - HALF, 28 - HALF])) c.named = false;
 
       /** The circle that stands for a folder at this level. */
       const standsFor = (id) => {
@@ -433,6 +521,7 @@
         return { a, b, w };
       });
       links.sort((x, y) => less(x.a, y.a) || less(x.b, y.b));
+      const web = links.length > WEB ? links.slice().sort((x, y) => y.w - x.w).slice(0, WEB) : links;
 
       const spokes = circles
         .filter((c) => c.depth > 0)
@@ -441,8 +530,8 @@
           return { x1: p.x, y1: p.y, x2: c.x, y2: c.y };
         });
       return {
-        at: "", level: k, levels: plan.depth, rings, circles, links, files: plan.files, spokes,
-        hub: null, heads: [], more: [], hidden: plan.hidden,
+        at: "", level: k, levels: plan.depth, rings, circles, links, web, files: plan.files, spokes,
+        hub: null, heads: [], more, hidden: plan.hidden, rootFiles: tree.rootFiles,
         counts: { folders: tree.dirs.size - 1, files: tree.files.size },
       };
     }
@@ -522,7 +611,7 @@
         const anchor = s < 0 ? "end" : "start";
         const part = pageOf(list, SIDE, side, (p) => ({ x: s * 142, y: top(p.length) + p.length * STEP + 4, anchor }));
         heads.push({
-          side, n: list.length, anchor, x: s * (part.length ? 142 : 84), y: part.length ? top(part.length) - 24 : 4,
+          side, n: list.length, both: both.size, anchor, x: s * (part.length ? 142 : 84), y: part.length ? top(part.length) - 24 : 4,
         });
         part.forEach(([id, w], i) => {
           const y = top(part.length) + i * STEP;
@@ -532,14 +621,14 @@
           circles.push({
             // A place on both sides is two circles that open the same thing.
             key: side === "out" && both.has(id) ? id + "\0out" : id,
-            id, kind, name: id === "." ? "" : lastOf(id), side, x: s * 128, y, r: file ? 3.2 : folderSize(n), depth: depthOf(id), n,
+            id, kind, name: id === "." ? "" : lastOf(id), side, both: both.has(id), x: s * 128, y, r: file ? 3.2 : folderSize(n), depth: depthOf(id), n,
             named: true, label: { x: s * 142, y: y + 4, turn: 0, anchor, text: id === "." ? "" : text, along: true },
           });
           links.push(side === "in" ? { a: id, b: at, w, y, side, both: both.has(id) } : { a: at, b: id, w, y, side, both: both.has(id) });
         });
       }
       return {
-        at, level: 0, levels: 0, rings: [], circles, links, files: [], spokes: [],
+        at, level: 0, levels: 0, rings: [], circles, links, web: [], files: [], spokes: [], rootFiles: tree.rootFiles,
         hub: { id: at, r: HUB, file: Boolean(file), label: file ? fit(lastOf(at), 18) : fitPath(at, 18) },
         heads, more, hidden: { folders: 0, files: 0 },
         counts: { folders: tree.dirs.size - 1, files: tree.files.size },
@@ -548,7 +637,7 @@
 
     /**
      * @param {any[]} nodes of fromGraph() @param {any[] | null} folderLinks
-     * @param {{level?: number, at?: string, page?: {in?: number, out?: number, inside?: number},
+     * @param {{level?: number, at?: string, page?: {top?: number, in?: number, out?: number, inside?: number},
      *   fileLinks?: any[], inside?: any[]}} [opts]
      *   level: how many circles, none for what suits the project; page: which
      *   part of a list that does not fit; fileLinks, inside: for a file, the
@@ -556,7 +645,7 @@
      */
     function mapLayout(nodes, folderLinks, opts = {}) {
       const at = placeOf(nodes, opts.at || "");
-      return at ? placeLayout(nodes, folderLinks, at, opts) : projectLayout(nodes, folderLinks, opts.level || 0);
+      return at ? placeLayout(nodes, folderLinks, at, opts) : projectLayout(nodes, folderLinks, opts);
     }
 
     /**
@@ -588,7 +677,7 @@
       );
     }
 
-    return { HALF, fromGraph, treeOf, placeOf, above, linksOf, mapLayout, under, hit, labelOf, parentOf, lastOf, within };
+    return { HALF, fromGraph, treeOf, placeOf, above, linksOf, mapLayout, under, hit, labelOf, nameIn, cornerIn, fitBox, parentOf, lastOf, within };
   })();
 
   // For the tests, as in 04-ui-kit.js.

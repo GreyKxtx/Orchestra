@@ -12,7 +12,7 @@
   //                                away is marked on the one that stands for it.
   //                                opts.way joins the paths in their order.
   //   view.on("open", fn)          fn(id, circle): a place was pressed, or Enter.
-  //   view.on("more", fn)          fn(side): "in", "out" or "inside", the next part.
+  //   view.on("more", fn)          fn(side): "in", "out", "inside" or "top", the next part.
   //   view.on("hover", fn)         fn(thing | null): pointed at, or in focus.
   //
   // A press is resolved by geometry and not by the node under the pointer: names
@@ -25,13 +25,15 @@
 
   /**
    * @param {any} host
-   * @param {{tell: (thing: any, kinds: string[]) => string, rootName: () => string}} o
-   *   tell: a thing in words, for who does not see the picture
+   * @param {{tell: (thing: any, kinds: string[]) => string, rootName: () => string, corner?: () => any}} o
+   *   tell: a thing in words, for who does not see the picture; corner: what
+   *   lies over the drawing's lower left, which is kept free of names
    */
   function createMapView(host, o) {
     const NS = "http://www.w3.org/2000/svg";
     const { HALF } = MapModel;
-    const WHOLE = [-HALF, -HALF, HALF * 2, HALF * 2];
+    /** The relations at rest are so many paths: where they cross they add up. */
+    const WEBS = 8;
     const f = (x) => (Math.round(x * 100) / 100).toString();
 
     /** @param {string} tag @param {string} cls @param {any} [parent] */
@@ -49,6 +51,8 @@
     setAll(svg, { role: "group", tabindex: "-1" });
     const rings = make("g", "map-rings", svg);
     const spokes = make("path", "map-spokes", svg);
+    const web = make("g", "map-web", svg);
+    for (let i = 0; i < WEBS; i++) make("path", "", web);
     const rays = make("g", "map-rays", svg);
     const lines = make("g", "map-lines", svg);
     const hub = make("g", "map-hub", svg);
@@ -56,7 +60,7 @@
     const dots = make("g", "map-dots", svg);
     const words = make("g", "map-words", svg);
     const tip = make("text", "map-tip", svg);
-    for (const quiet of [rings, spokes, rays, lines, dots, tip]) quiet.setAttribute("aria-hidden", "true");
+    for (const quiet of [rings, spokes, web, rays, lines, dots, tip]) quiet.setAttribute("aria-hidden", "true");
 
     const refit = document.createElement("button");
     refit.type = "button";
@@ -85,13 +89,18 @@
 
     // ---- the view: how much of the drawing is on the screen -------------------------
 
-    let box = WHOLE.slice();
+    /** All of it, with the corner free. */
+    let whole = [-HALF, -HALF, HALF * 2, HALF * 2];
+    let box = whole.slice();
     let gliding = 0;
+    /** The drawing's room in window pixels. @type {{w: number, h: number, corner: {w: number, h: number} | null}} */
+    let room = { w: 0, h: 0, corner: null };
+    const atWhole = () => box.every((x, i) => Math.abs(x - whole[i]) < 2);
 
     function setBox(next) {
       box = next;
       svg.setAttribute("viewBox", box.map(f).join(" "));
-      refit.hidden = box.every((x, i) => Math.abs(x - WHOLE[i]) < 2);
+      refit.hidden = atWhole();
       svg.classList.toggle("map-close", box[2] < 330);
     }
 
@@ -101,17 +110,30 @@
     function fit(smooth) {
       cancelAnimationFrame(gliding);
       const from = box.slice();
-      if (!smooth || still() || from.every((x, i) => Math.abs(x - WHOLE[i]) < 1)) return setBox(WHOLE.slice());
+      if (!smooth || still() || atWhole()) return setBox(whole.slice());
       let began = 0;
       const go = (now) => {
         began ||= now;
         const t = Math.min(1, (now - began) / 200);
         const k = 1 - Math.pow(1 - t, 3);
-        setBox(from.map((x, i) => x + (WHOLE[i] - x) * k));
+        setBox(from.map((x, i) => x + (whole[i] - x) * k));
         if (t < 1) gliding = requestAnimationFrame(go);
       };
       gliding = requestAnimationFrame(go);
     }
+
+    /** Measure the room; a picture that was seen whole stays whole. */
+    function settle() {
+      const r = svg.getBoundingClientRect();
+      const c = o.corner?.();
+      const k = c && !c.hidden ? c.getBoundingClientRect() : null;
+      room = { w: r.width, h: r.height, corner: k && k.width ? { w: k.right - r.left, h: r.bottom - k.top } : null };
+      const stood = atWhole();
+      whole = MapModel.fitBox(layout, room.w, room.h, room.corner);
+      if (stood) setBox(whole.slice());
+      else refit.hidden = atWhole();
+    }
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => layout && settle()).observe(svg);
 
     /**
      * A pointer in the drawing's own units. Both the pointer and the rectangle are
@@ -150,18 +172,18 @@
       text.textContent = label.text; // a name off the disk: text, never markup
     }
 
-    /** The circle that stands for a path in the whole picture. */
+    /** The circle that stands for a path in the whole picture; the root's only for its own files. */
     function standing(path) {
       let at = path;
       while (at && !circleOf.has(at)) at = MapModel.parentOf(at);
-      return circleOf.get(at || ".") || null;
+      return circleOf.get(at || (layout.rootFiles.has(path) ? "." : "")) || null;
     }
 
     /** What is marked in a thing: in the whole picture one circle speaks for a path. */
     function holds(thing, path) {
       if (thing.id === path) return true;
       if (!layout.at) return standing(path) === thing;
-      return thing.kind === "folder" ? MapModel.within(path, thing.id) : thing.kind === "root" && !path.includes("/");
+      return thing.kind === "folder" ? MapModel.within(path, thing.id) : thing.kind === "root" && layout.rootFiles.has(path);
     }
     const kindsOf = (thing) => MAP_MARKS.filter((kind) => marks.get(kind)?.paths.some((p) => holds(thing, p)));
 
@@ -251,6 +273,13 @@
       for (const s of stops) if (s.thing.kind) dressNode(s.node, s.thing);
     }
 
+    /** All relations of the level, faint: how the project hangs together. */
+    function drawWeb() {
+      const parts = Array.from({ length: WEBS }, () => []);
+      layout.web.forEach((l, i) => parts[i % WEBS].push(bow(circleOf.get(l.a), circleOf.get(l.b))));
+      parts.forEach((d, i) => web.childNodes[i].setAttribute("d", d.join("")));
+    }
+
     /** The links of the place that is chosen, or of the one pointed at. */
     function drawLines() {
       const out = [];
@@ -269,18 +298,20 @@
       } else if (hot?.kind) {
         for (const l of layout.links) {
           if (l.a !== hot.id && l.b !== hot.id) continue;
-          out.push({ key: l.a + "\0" + l.b, cls: "map-link map-bow", w: l.w, d: bow(circleOf.get(l.a), circleOf.get(l.b)) });
+          out.push({ key: l.a + "\0" + l.b, cls: "map-link map-bow", w: 0, d: bow(circleOf.get(l.a), circleOf.get(l.b)) });
         }
       }
       for (const [kind, m] of marks) {
         if (!m.way || layout.at) continue;
         const way = m.paths.map(standing).filter(Boolean);
         for (let i = 1; i < way.length; i++) {
-          if (way[i] !== way[i - 1]) out.push({ key: kind + "\0" + i, cls: "map-link map-way map-is-" + kind, w: 1, d: bow(way[i - 1], way[i]) });
+          if (way[i] !== way[i - 1]) out.push({ key: kind + "\0" + i, cls: "map-link map-way map-is-" + kind, w: 0, d: bow(way[i - 1], way[i]) });
         }
       }
       UI.list(lines, out, (l) => l.key, () => make("path", ""), (node, l) => {
-        setAll(node, { class: l.cls, d: l.d, "stroke-width": f(Math.min(3.4, 0.8 + Math.sqrt(l.w) * 0.4)) });
+        // Beside a place a link is as wide as it is strong; over the whole map there
+        // are too many of them for that.
+        setAll(node, { class: l.cls, d: l.d, "stroke-width": l.w ? f(Math.min(3.4, 0.8 + Math.sqrt(l.w) * 0.4)) : "1" });
       });
     }
 
@@ -306,11 +337,13 @@
       circleOf = new Map(next.circles.map((c) => [keyOf(c), c]));
       svg.setAttribute("aria-label", next.at ? i18n("map.at", { name: next.at === "." ? o.rootName() : next.at }) : i18n("map.title"));
       svg.classList.toggle("map-place", Boolean(next.at));
+      settle();
       if (moved) fit(Boolean(before));
 
       UI.list(rings, next.rings.map((r, i) => ({ r, i })), (x) => x.i, () => make("circle", ""), (node, x) => node.setAttribute("r", f(x.r)));
       spokes.setAttribute("d", next.spokes.map((s) => `M${f(s.x1)} ${f(s.y1)}L${f(s.x2)} ${f(s.y2)}`).join(""));
       if (!before || before.files !== next.files) drawRays();
+      drawWeb();
       drawHub();
       const things = [
         ...next.circles.map((c) => ({ key: keyOf(c), thing: c })),
@@ -331,19 +364,34 @@
       keepFocus(before, held);
     }
 
-    /** Over the two columns: how many use the place, and how many it uses. */
+    /**
+     * Over the two columns: how many use the place, and how many it uses. Those
+     * that do both have a colour, and the line above says what it means.
+     */
     function drawHeads() {
-      UI.list(words, layout.heads, (h) => h.side, () => make("text", "map-head"), (node, h) => {
-        setAll(node, { x: f(h.x), y: f(h.y), "text-anchor": h.anchor });
-        node.textContent = i18n("map." + h.side + (h.n ? "" : "_none"), { n: h.n });
+      const said = layout.heads.flatMap((h) => {
+        const count = { key: h.side, h, y: h.y, cls: "map-head", text: i18n("map." + h.side + (h.n ? "" : "_none"), { n: h.n }) };
+        return h.both ? [{ key: h.side + " both", h, y: h.y - 15, cls: "map-head map-both-word", text: i18n("map.both_n", { n: h.both }) }, count] : [count];
+      });
+      UI.list(words, said, (t) => t.key, () => make("text", ""), (node, t) => {
+        setAll(node, { class: t.cls, x: f(t.h.x), y: f(t.y), "text-anchor": t.h.anchor });
+        node.textContent = t.text;
       });
     }
 
     /** The name of what is pointed at, wherever its own name would be. */
     function drawTip() {
       svg.classList.toggle("map-has-hot", Boolean(hot));
-      if (!hot) tip.textContent = "";
-      else write(tip, hot.id === "." ? { ...MapModel.labelOf(layout, { ...hot, name: o.rootName() }), text: o.rootName() } : MapModel.labelOf(layout, hot));
+      if (!hot) {
+        tip.textContent = "";
+        return;
+      }
+      let label = hot.id === "." ? { ...MapModel.labelOf(layout, { ...hot, name: o.rootName() }), text: o.rootName() } : MapModel.labelOf(layout, hot);
+      if (room.corner && room.w && room.h && MapModel.nameIn(label, MapModel.cornerIn(box, room.w, room.h, room.corner))) {
+        // On its ray it would lie under what is in the corner: then beside its dot.
+        label = { ...label, x: hot.x + hot.r + 6, y: hot.y + 4, turn: 0, anchor: "start" };
+      }
+      write(tip, label);
     }
 
     /** @param {any} thing a circle or a file, null for nothing */
@@ -504,7 +552,7 @@
       if (p && !thingAt(p)) fit(true);
     });
 
-    setBox(WHOLE.slice());
+    setBox(whole.slice());
     return {
       show,
       /** @param {string} path */
