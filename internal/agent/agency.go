@@ -362,6 +362,13 @@ func (m InboxMessage) source() string {
 	return CleanSource("a note from " + m.From + " (read " + m.Tainted + ")")
 }
 
+// noteHead is a name in a note's head: on one line, with no tag in it.
+func noteHead(s string) string { return strings.Join(strings.Fields(defuse.Text(s)), " ") }
+
+// setIn sets a note's lines in, whatever ends them, so that only the runtime
+// begins a line of the block.
+var setIn = strings.NewReplacer("\r\n", "\n  ", "\n", "\n  ", "\r", "\n  ", "\v", "\n  ", "\f", "\n  ", "\u0085", "\n  ")
+
 // FitAgentMessages renders as many notes as fit in maxBytes and returns the
 // rest, which the caller delivers later. The block says how many are still
 // to come, so a reader never takes a cut list for the whole.
@@ -381,22 +388,22 @@ func FitAgentMessages(msgs []InboxMessage, maxBytes int) (string, []InboxMessage
 		if kind == "" {
 			kind = "note"
 		}
-		head := fmt.Sprintf("[%s from %s", defuse.Text(kind), defuse.Text(m.From))
+		head := fmt.Sprintf("[%s from %s", noteHead(kind), noteHead(m.From))
 		if m.Origin == InboxOriginRuntime {
 			head = "[runtime"
 			if m.From != "" && m.From != InboxOriginRuntime {
-				head += " · about " + defuse.Text(m.From)
+				head += " · about " + noteHead(m.From)
 			}
 		} else if m.FromTaskID != "" {
-			head += " · " + defuse.Text(m.FromTaskID)
+			head += " · " + noteHead(m.FromTaskID)
 		}
 		if m.Artifact != "" {
-			head += " · artifact " + defuse.Text(m.Artifact)
+			head += " · artifact " + noteHead(m.Artifact)
 		}
 		head += "] "
-		text := defuse.Text(strings.TrimSpace(m.Message))
+		text := setIn.Replace(defuse.Text(strings.TrimSpace(m.Message)))
 		if m.Tainted != "" {
-			text = spotlight(m.source(), text)
+			text = spotlight(m.source(), "  "+text)
 		}
 		entry := head + text + "\n"
 		if maxBytes > 0 && b.Len()+len(entry) > maxBytes && i > 0 {
