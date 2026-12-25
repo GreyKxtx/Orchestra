@@ -97,20 +97,25 @@
       const section = (key, items) => {
         if (items.length) out.push({ kind: "head", key: "h:" + key, text: i18n("mp." + key) }, ...items);
       };
-      /** A kept reference as a row; null when there is nothing to pick. */
+      /** A kept reference as a row; null when there is nothing to pick. The
+       * model in use is in the list whatever its provider lists or lacks. */
       const refRow = ([key, id], keepGone) => {
-        const p = byKey.get(key);
+        const inUse = key === provider && id === currentModel;
+        const p = byKey.get(key) || (inUse ? cat.providers.find((c) => c.key === key) || { key, name: key } : null);
         if (!p) return null;
-        const m = found.get(key).get(id);
+        const m = found.get(p.key)?.get(id);
         // Its provider has answered, and it was not there.
-        const gone = !m && cat.known.has(key) && !cat.trouble.has(key);
+        const gone = !inUse && !m && cat.known.has(key) && !cat.trouble.has(key);
         if (gone && !keepGone) return null;
         if (!hit(id, m ? m.owner : "", p.name)) return null;
         return row(p, m || { id, owner: "", window: 0 }, gone);
       };
 
       const pinned = new Set(first.pinned.map(([k, id]) => refKey(k, id)));
-      const recent = first.recent.filter(([k, id]) => !pinned.has(refKey(k, id)));
+      // The one in use is the most recent there is, kept among them or not.
+      const now = currentModel ? [[provider || "", currentModel]] : [];
+      const recent = [...now, ...first.recent.filter(([k, id]) => k !== provider || id !== currentModel)]
+        .filter(([k, id]) => !pinned.has(refKey(k, id)));
       section("recent", recent.map((r) => refRow(r, false)).filter(Boolean).slice(0, RECENT));
       section("pinned", first.pinned.map((r) => refRow(r, true)).filter(Boolean));
 
@@ -427,18 +432,9 @@
         why.hidden = !reason;
         why.textContent = reason || "";
         list.style.paddingTop = list.style.paddingBottom = "";
-        const cat = modelsOf(currentProjectId);
-        const provider = projectState(currentProjectId).llm?.provider || cat.active;
-        const recent = modelRefs("recent");
-        // The one in use is the most recent there is.
-        if (currentModel && provider) {
-          recent.unshift([provider, currentModel]);
-          const again = recent.findIndex(([k, id], i) => i > 0 && k === provider && id === currentModel);
-          if (again > 0) recent.splice(again, 1);
-        }
         // The rows are kept between openings; the pointer is not on one yet.
         under = null;
-        first = { recent, pinned: modelRefs("pinned") };
+        first = { recent: modelRefs("recent"), pinned: modelRefs("pinned") };
         active = "";
         subject = currentProjectId;
         // The button may be hidden: then it has closed before this returns.
