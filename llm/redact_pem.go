@@ -259,8 +259,8 @@ func linesBehind(prefix, body string, at int) []place {
 	return key.lines[:key.kept]
 }
 
-// samePrefix is how much of s is prefix with other numbers and other spaces, -1
-// when s does not begin like that. A search marks the lines around what it
+// samePrefix is how much of s is prefix with other numbers, other ids of
+// as many hexadecimal digits and other spaces, -1 when s does not begin so. A search marks the lines around what it
 // found with - in place of :.
 func samePrefix(prefix, s string) int {
 	digit := func(c byte) bool { return '0' <= c && c <= '9' }
@@ -271,9 +271,16 @@ func samePrefix(prefix, s string) int {
 		return i
 	}
 	space := func(c byte) bool { return c == ' ' }
+	hex := func(c byte) bool { return digit(c) || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F' }
 	i, j := 0, 0
 	for {
 		i, j = skip(prefix, i, space), skip(s, j, space)
+		if i == 0 || !hex(prefix[i-1]) {
+			if to, end := skip(prefix, i, hex), skip(s, j, hex); to-i >= 4 && to-i == end-j {
+				i, j = to, end
+				continue
+			}
+		}
 		switch {
 		case i == len(prefix):
 			return j

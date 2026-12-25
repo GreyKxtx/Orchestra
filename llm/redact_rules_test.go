@@ -463,6 +463,9 @@ func TestRedactSecrets_CutKeyWithBeginningsOfLines(t *testing.T) {
 			}
 			return fmt.Sprintf("a.pem-%d-%s\n", n+1, line)
 		},
+		"hex id": func(n int, line string) string {
+			return fmt.Sprintf("{\"id\":\"%s\",\"msg\":\"%s\"}\n", made(madeHex, 16, uint32(900+n)), line)
+		},
 		"log": func(n int, line string) string {
 			return fmt.Sprintf("2026-01-02T10:11:%02d.5Z INFO read %s\n", n, line)
 		},
