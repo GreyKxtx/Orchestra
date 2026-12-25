@@ -37,7 +37,7 @@ func TestTrial(t *testing.T) {
 	t.Logf("%d files, %d lines of its own code, languages: %v", len(p.Files), p.Lines, languages)
 	for _, c := range checks {
 		start := time.Now()
-		o := runOn(t, c, p)
+		o := besideOwners(t, c, p)
 		t.Logf("%s, revision %d, %s: %s, %d findings, %d of %d, %v; not looked at: %q, %d files; why: %q",
 			c.Sub, c.Rev, time.Since(start).Round(time.Millisecond), o.State, len(o.Findings), o.Have, o.Of, o.Counts, o.Partial, len(o.Unseen), o.Why)
 		if len(o.Unseen) > 0 {

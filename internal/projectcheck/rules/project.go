@@ -218,8 +218,4 @@ func (p *Project) covers(langs []string) (unsupported, partial string, hidden bo
 // check that grow with the project, above all those that compare one side with
 // the other: over its time the check is left, and has not run. Not for a
 // goroutine of the check's own: nobody catches it there.
-func (p *Project) Checkpoint() {
-	if p.ctx != nil && p.ctx.Err() != nil || !p.until.IsZero() && time.Now().After(p.until) {
-		panic(stopped{})
-	}
-}
+func (p *Project) Checkpoint() { checkpoint(p.ctx, p.until) }

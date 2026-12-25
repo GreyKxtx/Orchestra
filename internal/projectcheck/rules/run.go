@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -70,6 +71,7 @@ func runOnly(ctx context.Context, p *Project, most limits, checks []Check) ([]Re
 		}
 		out = append(out, Result{Sub: subs[c.Sub], Outcome: o, Rev: c.Rev})
 	}
+	tellLeans(out, jobs)
 	return out, nil
 }
 
@@ -77,7 +79,8 @@ func runOnly(ctx context.Context, p *Project, most limits, checks []Check) ([]Re
 // it were the file at path. ran are the lines that got through, with the
 // revisions of their checks: a check that failed, does not read the language
 // or could not parse all of the file, or was stopped by ctx or its time, says
-// nothing of what is there. Whether a line is about the project at all is not
+// nothing of what is there. Neither does one that leaned on such a check, see
+// File.LeavesTo. Whether a line is about the project at all is not
 // asked: one file does not tell.
 func FileFindings(ctx context.Context, path, language string, src []byte) (findings []arch.Finding, ran map[string]int) {
 	findings, ran = global.fileFindings(ctx, path, language, src, usual)
@@ -106,7 +109,7 @@ type job struct {
 	file      func(*File) []Hit // of a File check
 	collect   func(*File) any   // of a Join or a condition
 
-	sub         string // of a File check: whose its findings are
+	sub         string // whose its findings are, "" of a condition
 	unsupported string // why it is not called at all
 	partial     string // which languages it does not see
 	hidden      bool   // a Project check: there is code for it, and none it can see
@@ -114,6 +117,7 @@ type job struct {
 
 	findings []arch.Finding
 	got      []Got
+	leans    map[string][]string // by the lines whose checks it leans on, see File.LeavesTo: the files
 	spent    time.Duration
 	failed   string // why it is not called any more
 	late     bool   // that is its time
@@ -199,14 +203,19 @@ func (j *job) lost() Outcome {
 }
 
 func (j *job) wants(language string, generated bool) bool {
-	return (j.file != nil || j.collect != nil) && j.unsupported == "" && j.failed == "" &&
+	return j.failed == "" && j.reads(language, generated)
+}
+
+// reads is wants, whether it has failed or not.
+func (j *job) reads(language string, generated bool) bool {
+	return (j.file != nil || j.collect != nil) && j.unsupported == "" &&
 		(j.generated || !generated) && (len(j.langs) == 0 || slices.Contains(j.langs, language))
 }
 
 // look shows the job a file. It is false when the job did not see all of it.
 func (j *job) look(f *File, most limits) bool {
 	j.seen++
-	f.broken, f.faulty = false, false
+	f.broken, f.faulty, f.by = false, false, j
 	start, parsing := time.Now(), f.parsing
 	f.until = start.Add(min(most.file, most.check-j.spent))
 	why, left := guarded(func() {
@@ -276,6 +285,7 @@ func look(ctx context.Context, p *Project, jobs []*job, most limits) error {
 		f := newFile(info, src)
 		info.Test, info.Generated = f.Test, f.Generated
 		f.ctx, f.parseMost = ctx, min(most.parse, max(most.parseAll-parsing, time.Nanosecond))
+		f.jobs = jobs
 		large, binary := len(src) > MaxFileBytes, isBinary(src)
 		for _, j := range want {
 			switch {
@@ -374,7 +384,49 @@ func (r registry) run(ctx context.Context, p *Project, most limits) ([]Result, e
 			out = append(out, res)
 		}
 	}
+	tellLeans(out, jobs)
 	return out, nil
+}
+
+// tellLeans says of the checks that leaned on one that did not get through in
+// which files they did. What the other had there nobody found, or this one
+// does now: neither is gone or new.
+func tellLeans(results []Result, jobs []*job) {
+	of, outcomes := map[string]*job{}, map[string]Outcome{}
+	for _, j := range jobs {
+		if j.sub != "" {
+			of[j.sub] = j
+		}
+	}
+	for _, r := range results {
+		outcomes[r.Sub.ID] = r.Outcome
+	}
+	for i := range results {
+		o, j := &results[i].Outcome, of[results[i].Sub.ID]
+		if o.State != StateDone || j == nil {
+			continue
+		}
+		for _, sub := range slices.Sorted(maps.Keys(j.leans)) {
+			files := j.leans[sub]
+			if outcomes[sub].State == StateDone {
+				unseen := map[string]bool{}
+				for _, u := range of[sub].unseen {
+					unseen[u.Path] = true
+				}
+				files = slices.DeleteFunc(slices.Clone(files), func(f string) bool { return !unseen[f] })
+			}
+			if len(files) == 0 {
+				continue
+			}
+			o.Unseen = append(slices.Clone(o.Unseen), files...)
+			slices.Sort(o.Unseen)
+			o.Unseen = slices.Compact(o.Unseen)
+			if o.Partial != "" {
+				o.Partial += "; "
+			}
+			o.Partial += fmt.Sprintf("%s did not get through, and what both find may be missing or listed here: %s", sub, named(files))
+		}
+	}
 }
 
 // maxNamed is the most files Partial names.
@@ -520,19 +572,28 @@ func (r registry) fileFindings(ctx context.Context, path, language string, src [
 	f := newFile(FileInfo{Path: path, Language: language}, src)
 	f.ctx, f.parseMost = ctx, most.parse
 	defer f.close()
-	for _, c := range r.on() {
+	on := r.on()
+	for _, c := range on {
+		f.jobs = append(f.jobs, &job{langs: c.Langs, generated: c.Generated, file: c.File, sub: c.Sub})
+	}
+	for i, j := range f.jobs {
 		if ctx.Err() != nil {
 			break
 		}
-		j := &job{langs: c.Langs, generated: c.Generated, file: c.File, sub: c.Sub}
-		if !j.wants(f.Language, f.Generated) {
-			continue
+		if j.wants(f.Language, f.Generated) && j.look(f, most) && j.failed == "" {
+			ran[j.sub] = on[i].Rev
 		}
-		if !j.look(f, most) || j.failed != "" {
-			continue
+	}
+	// What was left to a check that did not get through nobody has found, and
+	// what was not left to it is not new.
+	through := maps.Clone(ran)
+	for _, j := range f.jobs {
+		if slices.ContainsFunc(slices.Collect(maps.Keys(j.leans)), func(sub string) bool { return through[sub] == 0 }) {
+			delete(ran, j.sub)
 		}
-		findings = append(findings, j.findings...)
-		ran[c.Sub] = c.Rev
+		if ran[j.sub] > 0 {
+			findings = append(findings, j.findings...)
+		}
 	}
 	return findings, ran
 }

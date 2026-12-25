@@ -56,7 +56,7 @@
 // leave the check when the run is cancelled or its time is up, and Walk needs
 // no recursion. Do not write a walk with Child(i): it is slow on a wide node
 // and overflows on a deep one. A long loop of another kind calls
-// File.Checkpoint.
+// File.Checkpoint, and one of a Done Project.Checkpoint.
 //
 //	func disabledHits(f *rules.File) []rules.Hit {
 //		root, err := f.Tree()
@@ -132,6 +132,35 @@
 // before is false. Whatever it then no longer finds must be kept back or name
 // the file in its Places. So a silent example should have the thing and what
 // needs it in two files: in one, both are hidden at once.
+//
+// # A way through the code
+//
+// security.tainted_path says nothing unless the source, the way and the place
+// are all in sight, and nothing once anybody has decided by the value, by what
+// was made of it or by what it is a part of. It rather misses a fault than
+// tells of one that is none. What it misses:
+//
+//   - a poor check: strings.HasPrefix, the length, the error of url.Parse are
+//     all believed. Whether there is a value at all is no check, nor is the
+//     error of os.Stat or of decoding;
+//   - http.ServeFile given a value of the form: it looks at the path of the
+//     request alone. It is silent with http.FileServer, os.DirFS and os.Root;
+//   - values in fields of a struct the program made, in a strings.Builder or in
+//     variables of the package; clients in fields and variables of the package;
+//     middleware, and routers other than those it names;
+//   - a variable set in two branches: the last one in the text counts. A check
+//     counts in all of the function after it, in whichever branch it is, but
+//     two closures with a request each are two;
+//   - more than one call on the way, a call through an interface or a variable,
+//     and a function declared in more files than a finding can name.
+//
+// And what it may tell of wrongly, for it does not see the check: a function
+// that is given the request and says whether it will do (allowed(r)), one that
+// panics or ends the request and gives nothing back (must(a)), a check in a
+// function that wraps the handler, one that a tag of a field asks of whoever
+// decodes ("oneof=…"). http.ServeMux makes the path of a request
+// clean before a handler sees it, so r.URL.Path put after a folder may be
+// harmless there.
 //
 // # What may be said
 //

@@ -44,6 +44,43 @@ type File struct {
 	// cannot be parsed, or a tree with errors in it. The second is no proof of
 	// a broken file: a grammar may be older than the language.
 	broken, faulty bool
+
+	jobs []*job // of the run
+	by   *job   // the one looking at it now
+}
+
+// Runs reports whether the check of another line looks at this file in this
+// very run: it is on, reads one file where there is no more than one, sees
+// this language and has not failed. Only then may a check leave to it what
+// both of them find, and LeavesTo says that it did. Ask only with something
+// found: whoever asks of a check that failed is noted, for what it finds now
+// the other had before. Nobody else looks at a file made by hand.
+func (f *File) Runs(sub string) bool {
+	for _, j := range f.jobs {
+		if j.sub != sub || !j.reads(f.Language, f.Generated) {
+			continue
+		}
+		if j.failed == "" {
+			return true
+		}
+		f.LeavesTo(sub)
+	}
+	return false
+}
+
+// LeavesTo notes that the check looking at the file now passes over something
+// because the check of that line finds it. Should that one not get through,
+// the run says so of this one.
+func (f *File) LeavesTo(sub string) {
+	if f.by == nil {
+		return
+	}
+	if f.by.leans == nil {
+		f.by.leans = map[string][]string{}
+	}
+	if files := f.by.leans[sub]; len(files) == 0 || files[len(files)-1] != f.Path {
+		f.by.leans[sub] = append(files, f.Path)
+	}
 }
 
 type goFile struct {
