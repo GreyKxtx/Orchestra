@@ -394,6 +394,28 @@ test("the map is asked for again after a turn, and the place, the level and the 
   assert.equal(m.b.activeElement(), core);
 });
 
+test("a closed panel, or the chat over it, leaves the map alone and Escape to the chat", async () => {
+  // Beside the chat the map is still seen; on a narrow window the chat takes its place.
+  for (const [hide, width] of [["toggle", 1440], ["showChat", 700]]) {
+    const m = await openMap();
+    m.b.resizeWindow(width);
+    m.b.globalFn("__orchPanel").open("map");
+    await round(m.b, project());
+    m.press(...(({ x, y }) => [x, y])(m.layout().circles.find((c) => c.id !== ".")));
+    const at = m.crumbs().length;
+    assert.ok(at > 1, "inside a folder");
+    await tick();
+    m.b.globalFn("__orchPanel")[hide]();
+    await tick();
+    const n = requests(m.b, "index.rebuild");
+    m.b.post({ type: "turnComplete", ok: true });
+    m.key("Escape", m.b.body);
+    await tick();
+    assert.equal(requests(m.b, "index.rebuild"), n, hide);
+    assert.equal(m.crumbs().length, at, hide + ": the place is kept");
+  }
+});
+
 test("a folder that is gone takes the person to its nearest living parent", async () => {
   const m = await openMap();
   m.node("internal/core").click();

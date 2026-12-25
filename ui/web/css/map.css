@@ -40,7 +40,7 @@
 }
 
 .map-crumb {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-width: 14px;
   overflow: hidden;
   padding: 4px 0;
@@ -59,7 +59,7 @@
 
 /* The last one says where one is, so it gives way last. */
 .map-crumb[aria-current] {
-  flex-shrink: 0.2;
+  flex-shrink: 1;
   color: var(--foreground);
   cursor: default;
 }
