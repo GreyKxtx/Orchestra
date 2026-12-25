@@ -140,18 +140,28 @@ func ends(path string) (out []string) {
 	return out
 }
 
+func (c *comparison) newRoute(name string) {
+	verb, path := pathOf(name)
+	c.newRoutes[verb+" "+path] = true
+	for _, end := range ends(path) {
+		c.newEnds[verb+" "+end] = true
+	}
+}
+
 func (c *comparison) index() {
+	// Calls that may be a route are as good as one to say that it is still there.
+	for k := range c.now.quiet {
+		if name, ok := strings.CutPrefix(k, Route+" "); ok && !c.was[k] && !c.then.quiet[k] && c.spend(1) {
+			c.newRoute(name)
+		}
+	}
 	for _, n := range c.now.Names {
 		k := key(n.Kind, n.Name)
 		switch {
 		case !c.spend(1):
 			return
 		case n.Kind == Route && !c.was[k]:
-			verb, path := pathOf(n.Name)
-			c.newRoutes[verb+" "+path] = true
-			for _, end := range ends(path) {
-				c.newEnds[verb+" "+end] = true
-			}
+			c.newRoute(n.Name)
 		case n.Kind == JSON:
 			// The fields of types that are new, to know one under another name.
 			t, field, _ := strings.Cut(n.Name, ".")

@@ -65,6 +65,8 @@ func TestRemoved_RouteOfWhatIsNotKnown(t *testing.T) {
 		{"a client", "package a\nfunc f() { c.Get(\"/users/1\", &out) }", "package a", ""},
 		{"a cache", "package a\nfunc f() { cache.Delete(\"/tmp/a\", true) }", "package a", ""},
 		{"it is there still, on something", known, "package a\nfunc f() { s.mux.HandleFunc(\"/a\", h) }", "route /b"},
+		{"any verb, now one on something", known, "package a\nfunc f() { s.mux.HandleFunc(\"GET /a\", h); s.mux.HandleFunc(\"/b\", h) }", ""},
+		{"out of a group, on something", "package a\nimport \"github.com/gin-gonic/gin\"\nfunc f(g *gin.RouterGroup) { g.GET(\"/a\", h) }", "package a\nfunc f() { s.router.GET(\"/v1/a\", h) }", ""},
 		{"it was on something", "package a\nfunc f() { s.mux.HandleFunc(\"/a\", h) }", "package a", ""},
 	} {
 		if got := names(Removed(of("a.go", c.then), of("a.go", c.now)).Names); got != c.want {
