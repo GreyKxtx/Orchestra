@@ -50,16 +50,23 @@ type diagnostics struct {
 	of   project
 	list []Diagnostic
 	seen map[said]bool
-	open bool // the next indented line goes on with the last of the list
+	// from is the build that speaks, where that is known: the same words of
+	// another build are said again.
+	from  string
+	froms []string // of each of the list
+	open  bool     // the next indented line goes on with the last of the list
 }
 
 type said struct {
-	path, line, col, message string
+	from, path, line, col, message string
 }
 
 func (d *diagnostics) add(file, line, col, pkg, message string) {
 	d.open = false
-	key := said{file, line, col, head(message, maxPath)}
+	// What is kept is copied: a word must not hold on to the whole output.
+	file, line, col, pkg = strings.Clone(file), strings.Clone(line), strings.Clone(col), strings.Clone(pkg)
+	message = strings.Clone(head(message, maxMessage))
+	key := said{d.from, file, line, col, head(message, maxPath)}
 	if d.seen[key] || len(d.list) >= MaxDiagnostics {
 		return
 	}
@@ -67,12 +74,13 @@ func (d *diagnostics) add(file, line, col, pkg, message string) {
 		d.seen = map[said]bool{}
 	}
 	d.seen[key] = true
-	got := Diagnostic{Package: pkg, Message: head(message, maxMessage)}
+	got := Diagnostic{Package: pkg, Message: message}
 	if got.File = d.of.rel(file); got.File != "" {
 		got.Line, _ = strconv.Atoi(line)
 		got.Col, _ = strconv.Atoi(col)
 	}
 	d.list = append(d.list, got)
+	d.froms = append(d.froms, d.from)
 	d.open = true
 }
 

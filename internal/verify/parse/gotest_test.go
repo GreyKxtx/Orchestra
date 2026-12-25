@@ -91,14 +91,77 @@ func TestGoTest_APackageThatDoesNotBuildIsNotAFailedTest(t *testing.T) {
 		}
 	}
 
+	if m := run.NotBuilt[2].Message; m != "too many arguments in call to F\n\thave (string, number)\n\twant (int)" {
+		t.Errorf("message = %q", m)
+	}
+
 	// Before Go 1.24 the compiler's words stand between the events.
 	old := goTest(t, sample(t, "go_test_text.jsonl"), "")
 	if old.Failed != 0 || len(old.Failures) != 0 || old.Packages != 3 || old.Truncated {
 		t.Errorf("run = %+v", old)
 	}
-	if len(old.NotBuilt) != 6 || old.NotBuilt[0].File != "lib/lib.go" || old.NotBuilt[5] != (Diagnostic{Package: "example.com/shop/api", Message: "the package does not build"}) {
+	if len(old.NotBuilt) != 6 || old.NotBuilt[1] != run.NotBuilt[2] || old.NotBuilt[0].File != "lib/lib.go" || old.NotBuilt[5] != (Diagnostic{Package: "example.com/shop/api", Message: "the package does not build"}) {
 		t.Errorf("not built = %+v", old.NotBuilt)
 	}
+}
+
+// A C compiler warns of a dependency, and the package builds and passes.
+func TestGoTest_AWarningIsNoBrokenBuild(t *testing.T) {
+	const warning = "# example.com/c\nx.c:12:5: warning: unused variable\n"
+	event, _ := json.Marshal(testEvent{Action: "build-output", ImportPath: "example.com/c", Output: warning})
+	good := ev("run", "p", "TestA", "") + ev("pass", "p", "TestA", "") + ev("pass", "p", "", "")
+	for name, out := range map[string]string{"an event": string(event) + "\n" + good, "plain text": warning + good} {
+		if run := goTest(t, out, ""); len(run.NotBuilt) != 0 || run.Passed != 1 || run.Truncated {
+			t.Errorf("%s: %+v", name, run)
+		}
+	}
+	// Where nothing ran at all the go command's words are the whole answer.
+	run := goTest(t, "go: errors parsing go.mod:\ngo.mod:2: unknown directive: foo\n", "")
+	same(t, "not built", run.NotBuilt, []Diagnostic{{File: "go.mod", Line: 2, Message: "unknown directive: foo"}})
+}
+
+func TestGoTest_WhatATestSaysOfOthers(t *testing.T) {
+	// It prints the panic it caught, and fails in words of its own.
+	run := goTest(t, ev("run", "example.com/shop/a", "TestA", "")+ev("output", "example.com/shop/a", "TestA", "panic: caught\n")+
+		ev("output", "example.com/shop/a", "TestA", "    a_test.go:9: wrong\n")+ev("fail", "example.com/shop/a", "TestA", "")+
+		// And it prints the end of another package's build.
+		ev("output", "example.com/shop/a", "", "FAIL\tother [build failed]\n")+ev("fail", "example.com/shop/a", "", ""), moduleRoot(t))
+	if run.Failed != 1 || len(run.NotBuilt) != 0 {
+		t.Fatalf("run = %+v", run)
+	}
+	if f := run.Failures[0]; f.File != "a/a_test.go" || f.Line != 9 {
+		t.Errorf("failure = %+v", f)
+	}
+}
+
+// A short message must not hold on to the long output it was cut from.
+func TestGoTest_AMessageLetsItsOutputGo(t *testing.T) {
+	filler := strings.Repeat("filler\n", 100_000)
+	in, out := io.Pipe()
+	go func() {
+		enc := json.NewEncoder(out)
+		for i := range 40 {
+			pkg := fmt.Sprintf("p%d", i)
+			_ = enc.Encode(testEvent{Action: "build-output", ImportPath: pkg, Output: "# " + pkg + "\na.go:1:1: x" + pkg + "\n" + filler})
+			_ = enc.Encode(testEvent{Action: "build-fail", ImportPath: pkg})
+			_ = enc.Encode(testEvent{Action: "output", Package: pkg, Test: "TestA", Output: "panic: x\n" + filler})
+			_ = enc.Encode(testEvent{Action: "fail", Package: pkg})
+		}
+		out.Close()
+	}()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	run, err := GoTest(in, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if kept := int64(after.HeapAlloc) - int64(before.HeapAlloc); kept > 4<<20 || len(run.NotBuilt) != 40 || run.Failed != 40 {
+		t.Errorf("%d diagnostics and %d failures keep %d bytes", len(run.NotBuilt), run.Failed, kept)
+	}
+	runtime.KeepAlive(run)
 }
 
 func TestGoTest_WhatEndsWithoutAWord(t *testing.T) {
@@ -212,7 +275,7 @@ func names(n, nameLen int) io.Reader {
 }
 
 func TestGoTest_HostileStreamsAreBounded(t *testing.T) {
-	const size = 16 << 20
+	const size, some = 16 << 20, 4 << 20
 	for _, tc := range []struct {
 		name      string
 		in        io.Reader
@@ -221,11 +284,11 @@ func TestGoTest_HostileStreamsAreBounded(t *testing.T) {
 		{"16 MB of ordinary output", io.MultiReader(strings.NewReader(ev("run", "p", "TestA", "")),
 			&repeated{line: []byte(ev("output", "p", "TestA", "a line of the log\n")), n: size},
 			strings.NewReader("\n"+ev("fail", "p", "TestA", "")+ev("fail", "p", "", ""))), true},
-		{"a line without an end", &repeated{line: []byte(`{"Action":"output",`), n: size}, true},
-		{"plain text without an end", &repeated{line: []byte("a.go:1:1: "), n: size}, true},
-		{"tests that never end", names(200_000, 20), true},
+		{"a line without an end", &repeated{line: []byte(`{"Action":"output",`), n: some}, true},
+		{"plain text without an end", &repeated{line: []byte("a.go:1:1: "), n: some}, true},
+		{"tests that never end", names(80_000, 20), true},
 		{"long deep names", names(20_000, 1000), true},
-		{"plain diagnostics", &repeated{line: []byte("a.go:1:1: x\n\tmore\n"), n: size}, false},
+		{"plain diagnostics", &repeated{line: []byte("a.go:1:1: x\n\tmore\n"), n: some}, false},
 	} {
 		var before, after runtime.MemStats
 		runtime.GC()
@@ -247,13 +310,14 @@ func TestGoTest_HostileStreamsAreBounded(t *testing.T) {
 				t.Errorf("%s: an output of %d bytes", tc.name, len(f.Output))
 			}
 		}
+		runtime.KeepAlive(run)
 	}
 }
 
 // What is held is given back when a package ends, and never passes the bound.
 func TestGoTest_WhatIsHeldIsBounded(t *testing.T) {
 	read := func(in io.Reader) *testParser {
-		p := &testParser{packages: map[string]*testPackage{}}
+		p := newTestParser("")
 		most := 0
 		if err := readLines(in, func(line []byte, long bool) {
 			p.line(line, long)

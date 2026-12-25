@@ -54,17 +54,23 @@ type TestRun struct {
 // a file without its folder. When r fails, what was read until then is given
 // with the error.
 func GoTest(r io.Reader, root string) (TestRun, error) {
-	p := testParser{
-		of:       newGoProject(root),
-		packages: map[string]*testPackage{},
-	}
-	p.built.of = p.of
+	p := newTestParser(root)
 	err := readLines(r, p.line)
 	if err != nil {
 		p.run.Truncated = true
 		err = fmt.Errorf("read the output of the tests: %w", err)
 	}
 	return p.end(), err
+}
+
+func newTestParser(root string) *testParser {
+	p := &testParser{
+		of:       newGoProject(root),
+		packages: map[string]*testPackage{},
+		broken:   map[string]bool{},
+	}
+	p.built.of = p.of
+	return p
 }
 
 type testEvent struct {
@@ -78,7 +84,7 @@ type testParser struct {
 	begun    int
 	held     int
 	built    goDiagnostics
-	building string // the ImportPath built last spoke of
+	broken   map[string]bool // the builds that failed, by ImportPath
 	notBuilt []unbuilt
 }
 
@@ -126,22 +132,23 @@ type test struct {
 }
 
 func (p *testParser) line(line []byte, long bool) {
+	whole := line
 	line = bytes.TrimSpace(line)
-	if len(line) == 0 {
-		return
-	}
 	if long {
 		p.run.Truncated = true
 		return
 	}
-	if line[0] != '{' {
+	if len(line) == 0 || line[0] != '{' {
 		// The compiler's words, before Go 1.24, or the rest of an event that
 		// lost its beginning.
 		if bytes.HasSuffix(line, []byte(`"}`)) || bytes.Contains(line, []byte(`"Elapsed":`)) {
 			p.run.Truncated = true
 			return
 		}
-		p.built.line(plainLine(string(line)))
+		if p.built.from != "" {
+			p.built.from, p.built.pkg, p.built.open = "", "", false
+		}
+		p.built.line(plainLine(string(whole))) // with its indent: it may go on with the last
 		return
 	}
 	var e testEvent
@@ -151,16 +158,27 @@ func (p *testParser) line(line []byte, long bool) {
 	}
 	switch e.Action {
 	case "build-output":
-		if e.ImportPath != p.building {
-			p.building = e.ImportPath
+		if from := p.name(e.ImportPath); from != p.built.from {
+			p.built.from = strings.Clone(from)
 			p.built.open = false
-			p.built.pkg = packageName(clean(head(e.ImportPath, maxName)))
+			p.built.pkg = packageName(p.built.from)
 		}
 		eachLine(e.Output, p.built.line)
+	case "build-fail":
+		p.breaks(p.name(e.ImportPath))
 	case "start", "run", "pause", "cont", "output", "pass", "fail", "skip":
 		if e.Package != "" {
 			p.event(e)
 		}
+	}
+}
+
+// breaks notes a build that failed. What the others said is a warning.
+func (p *testParser) breaks(build string) {
+	if len(p.broken) < MaxDiagnostics {
+		p.broken[strings.Clone(build)] = true
+	} else if !p.broken[build] {
+		p.run.Truncated = true
 	}
 }
 
@@ -197,9 +215,8 @@ func (p *testParser) event(e testEvent) {
 	if e.Test == "" {
 		switch e.Action {
 		case "output":
-			if strings.HasPrefix(e.Output, "FAIL\t") {
-				word := strings.TrimSpace(e.Output)
-				pk.unbuilt = pk.unbuilt || strings.HasSuffix(word, " [build failed]") || strings.HasSuffix(word, " [setup failed]")
+			if rest, ok := strings.CutPrefix(strings.TrimSpace(e.Output), "FAIL\t"+name+" "); ok {
+				pk.unbuilt = pk.unbuilt || rest == "[build failed]" || rest == "[setup failed]"
 			}
 			p.write(pk, &pk.own, e.Output)
 		case "pass", "fail", "skip":
@@ -295,7 +312,7 @@ func (p *testParser) write(pk *testPackage, t *test, out string) {
 func (p *testParser) place(pk *testPackage, t *test, line string) {
 	stack := t.crash != ""
 	if !stack && (strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ")) {
-		t.crash = strings.TrimSpace(clean(head(line, 256)))
+		t.crash = strings.Clone(strings.TrimSpace(clean(head(line, 256))))
 		return
 	}
 	if t.framed || !strings.Contains(line, ".go:") {
@@ -316,8 +333,8 @@ func (p *testParser) place(pk *testPackage, t *test, line string) {
 				t.file, t.framed = file, true
 				t.line, _ = strconv.Atoi(m[2])
 			}
+			return
 		}
-		return
 	}
 	// The last one: a test logs first and gives up last.
 	if m := logLine.FindStringSubmatch(line); m != nil {
@@ -338,6 +355,9 @@ func (p *testParser) ended(pk *testPackage, e testEvent) {
 	p.held -= pk.held
 	delete(p.packages, pk.name)
 	if e.FailedBuild != "" || pk.unbuilt {
+		if e.FailedBuild != "" {
+			p.breaks(p.name(e.FailedBuild))
+		}
 		if len(p.notBuilt) < MaxDiagnostics {
 			p.notBuilt = append(p.notBuilt, unbuilt{pk.name, packageName(p.name(e.FailedBuild))})
 		} else {
@@ -471,18 +491,26 @@ func (p *testParser) end() TestRun {
 		p.count(pk, false)
 	}
 
+	// Plain text does not say whose build it is of; it is of a broken one when
+	// there is one, and when nothing ran at all.
+	p.broken[""] = len(p.notBuilt) > 0 || p.run.Packages == 0
 	told := map[string]bool{}
-	for _, d := range p.built.list {
-		told[d.Package] = true
+	once := map[Diagnostic]bool{} // a package and its test build say the same
+	for i, d := range p.built.list {
+		if p.broken[p.built.froms[i]] && !once[d] {
+			once[d] = true
+			told[d.Package] = true
+			p.run.NotBuilt = append(p.run.NotBuilt, d)
+		}
 	}
 	for _, u := range p.notBuilt {
 		if !told[u.pkg] && !told[u.because] {
 			told[u.pkg] = true
-			p.built.add("", "", "", u.pkg, "the package does not build")
+			p.run.NotBuilt = append(p.run.NotBuilt, Diagnostic{Package: u.pkg, Message: "the package does not build"})
 		}
 	}
-	p.run.NotBuilt = p.built.list
-	if len(p.run.NotBuilt) >= MaxDiagnostics {
+	if len(p.built.list) >= MaxDiagnostics || len(p.run.NotBuilt) > MaxDiagnostics {
+		p.run.NotBuilt = p.run.NotBuilt[:min(len(p.run.NotBuilt), MaxDiagnostics)]
 		p.run.Truncated = true
 	}
 	return p.run
