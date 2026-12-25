@@ -4,7 +4,10 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createRequire } from "node:module";
 import { loadBundle, dispatch, tick, handshake, sendMsg, agentEvent } from "./harness.mjs";
+
+const { subagentMessage } = createRequire(import.meta.url)("../../../vscode/src/shared/coreEvents.js");
 
 test("subagents are a tab of their own: shown once there is one, never over the chat", async () => {
   const b = loadBundle({ search: "?project=A" });
@@ -73,6 +76,8 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   child("task_5", "cancelled", { error: "cancelled: parent stopped waiting (wait timeout or turn end)" });
   child("task_6", "cancelled", { error: "context canceled" });
   child("task_7", "timeout", { error: "chat request: context canceled" });
+  child("task_8", "cancelled", { error: "context canceled\n\n## Last activity\ntool result: read a.go" });
+  child("task_9", "error", { error: "exit 1\nstderr: context canceled" });
   await tick();
   b.elementById("view-subagents-btn").click();
   const tree = b.elementById("subagents-tree");
@@ -102,7 +107,8 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   assert.match(card("task_4").className, /status-done/);
   assert.match(card("task_5").className, /status-error/, "a subagent that was given up on is not the person's stop");
   // The person's Stop, as the core says it now and as an older log has it.
-  for (const id of ["task_6", "task_7"]) assert.match(card(id).className, /status-stopped/, id);
+  for (const id of ["task_6", "task_7", "task_8"]) assert.match(card(id).className, /status-stopped/, id);
+  assert.match(card("task_9").className, /status-error/, "what it printed is not its reason");
 
   const read = (taskId) => {
     card(taskId).click();
@@ -113,8 +119,8 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   assert.match(read("task_2"), /cancelled/, "the card does not say that it was cancelled");
   assert.match(read("task_3"), /why it ended/);
   assert.match(read("task_5"), /parent stopped waiting/);
-  for (const id of ["task_6", "task_7"]) assert.doesNotMatch(read(id), /context canceled/, id);
-  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 2 stopped · 3 failed/, "the summary counts it wrong");
+  for (const id of ["task_6", "task_7", "task_8"]) assert.doesNotMatch(read(id), /context canceled/, id);
+  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 3 stopped · 4 failed/, "the summary counts it wrong");
 });
 
 // A call that no child answered for has only its result to go by. It was drawn
@@ -169,6 +175,80 @@ test("a subagent stopped before it started is its call's own, live and from the 
     const tree = said(b.elementById("subagents-tree"));
     assert.match(tree, /look around/);
     assert.doesNotMatch(tree, /task_9/, "it is named by its id");
+  }
+});
+
+const saidIn = (el) => (el.childNodes || []).map((c) => (c.innerHTML || "") + saidIn(c)).join("");
+
+// Ids of calls are the model's, and two agents may give the same one.
+test("a Lead's helper that never started stays under its Lead, not on the turn's own call", async () => {
+  const lead = { task_id: "task_1", parent_tool_call_id: "c0", subagent_type: "architecture", content: "the brief", depth: 1 };
+  const own = { task_id: "task_2", parent_tool_call_id: "c1", parent_task_id: "task_1", depth: 2 };
+  const ways = {
+    done: [["child_done", { ...own, status: "cancelled", error: "context canceled" }]],
+    queued: [["child_queued", { ...own, subagent_type: "explore", content: "find the key", waiting_for: ["task_1"], reason: "depends_on" }]],
+  };
+  for (const [way, last] of Object.entries(ways)) {
+    for (const live of [true, false]) {
+      const at = way + (live ? ", live" : ", from the log");
+      const b = await handshake(loadBundle({ dom: true }));
+      const call = (id, goal) => {
+        b.post({ type: "toolBlock", phase: "start", toolCallId: id, toolName: "task_spawn" });
+        b.post({ type: "toolBlock", phase: "update", toolCallId: id, toolName: "task_spawn", argsDelta: JSON.stringify({ goal }) });
+        b.post({ type: "toolBlock", phase: "complete", toolCallId: id, toolName: "task_spawn", content: JSON.stringify({ status: "spawned" }) });
+      };
+      call("c0", "the brief");
+      call("c1", "the turn's own");
+      const events = [["child_started", lead], ...last];
+      if (live) for (const [type, data] of events) b.post(subagentMessage({ type, ...data }));
+      else b.post({ type: "trajectory", recorded: true, events: events.map(([type, data], i) => ({ seq: i, time_ms: 1000 + i, type: "agent/event", data: { type, scope: "child", ...data } })) });
+      await tick();
+      b.elementById("view-subagents-btn").click();
+      const nodes = b.elementById("subagents-tree").querySelectorAll(".sa-node");
+      const keys = nodes.map((n) => n.getAttribute("data-key")).sort();
+      assert.deepEqual(keys, ["c1", "lead", "task_1", "task_2"], at);
+      const node = (key) => nodes.find((n) => n.getAttribute("data-key") === key);
+      assert.match(node("c1").innerHTML, /the turn&#39;s own|the turn's own/, at + ": the turn's call was taken");
+      assert.match(node("c1").className, /status-done/, at);
+      assert.match(node("task_2").className, way === "done" ? /status-stopped/ : /status-waiting/, at);
+      node("task_2").click();
+      assert.match(saidIn(b.elementById("subagents-tree")), /Started by<\/dt><dd>Dept Lead/, at + ": its Lead is not named");
+    }
+  }
+});
+
+test("a subagent that waits says for whom, in the chat and in its card", async () => {
+  for (const [lang, state, why] of [["en", "waits for: Explorer · the key", "It starts once what it builds on is ready."], ["ru", "ждёт: Поиск по коду · the key", "Начнёт, когда будет готово то, на что он опирается."]]) {
+    const b = await handshake(loadBundle({ dom: true, lang }));
+    b.post({ type: "uiLang", lang });
+    b.post({ type: "turnStart" });
+    for (const id of ["c1", "c2"]) b.post({ type: "toolBlock", phase: "start", toolCallId: id, toolName: "task_spawn", step: 1 });
+    // Both start at once: the one that waits may be heard of first.
+    const ahead = subagentMessage({ type: "child_started", task_id: "task_1", parent_tool_call_id: "c1", subagent_type: "explore", content: "the key" });
+    if (lang === "en") b.post(ahead);
+    b.post(subagentMessage({ type: "child_queued", task_id: "task_2", parent_tool_call_id: "c2", subagent_type: "explore", content: "the tests", waiting_for: ["task_1"], reason: "depends_on: waits for the tasks it builds on" }));
+    await tick();
+    const line = () => b.elementById("messages").querySelectorAll(".st-helper").find((n) => n.dataset.taskId === "task_2");
+    if (lang === "ru") {
+      assert.doesNotMatch(line().textContent, /task_1/, "one not heard of yet is named by its id");
+      b.post(ahead);
+      await tick();
+    }
+    assert.equal(line().querySelector(".st-state").textContent, state);
+    assert.equal(line().querySelector(".st-what").textContent, "the tests");
+    b.elementById("view-subagents-btn").click();
+    const tree = b.elementById("subagents-tree");
+    tree.querySelectorAll(".sa-node").find((n) => n.getAttribute("data-key") === "task_2").click();
+    const card = saidIn(tree);
+    assert.ok(card.includes(why), lang + ": " + card.slice(-900));
+    assert.doesNotMatch(card, /depends_on/);
+    assert.match(card, /sa-chip[^>]*data-go="task_1"[^]*?· the key/);
+    b.post(subagentMessage({ type: "child_done", task_id: "task_1", parent_tool_call_id: "c1", status: "done" }));
+    await tick();
+    assert.doesNotMatch(line().querySelector(".st-state").textContent, /the key/, "it waits for one that has ended");
+    b.post(subagentMessage({ type: "child_started", task_id: "task_2", parent_tool_call_id: "c2", subagent_type: "explore", content: "the tests" }));
+    await tick();
+    assert.doesNotMatch(line().querySelector(".st-state").textContent, /the key/);
   }
 });
 
@@ -293,7 +373,7 @@ test("a subagent's card names its model, its spend, what it waits for and its de
   nodeOf(/GET \/api\/feed/).click();
   assert.doesNotMatch(popOf(tree).innerHTML, /Which pagination/, "a worker under the address got its Lead's mail");
   nodeOf(/Feed formatter/).click();
-  assert.match(popOf(tree).innerHTML, /overlapping target_files/, "a queued agent's card does not say why it waits");
+  assert.match(popOf(tree).innerHTML, /They change the same files/, "a queued agent's card does not say why it waits");
   assert.match(popOf(tree).innerHTML, /data-go="w_1"/, "a queued agent's card does not link what it waits for");
 });
 

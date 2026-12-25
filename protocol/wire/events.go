@@ -131,7 +131,9 @@ type AgentEvent struct {
 	Depth       int    `json:"depth,omitempty"`
 	Agent       string `json:"agent,omitempty"`
 	ParentAgent string `json:"parent_agent,omitempty"`
-	// WaitingFor and Reason say why a child_queued task waits.
+	// WaitingFor and Reason say why a child_queued task waits: WaitingFor names
+	// the tasks ahead of it, those it depends_on or whose files it overlaps, and
+	// is empty while it waits for a slot.
 	WaitingFor []string `json:"waiting_for,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
 	// Promote suggestions a child's task_result carried (child_done).

@@ -48,7 +48,7 @@ const (
 
 	EventChildDone    EventKind = "child_done"    // subagent finished; may carry learning promote hints
 	EventChildStarted EventKind = "child_started" // subagent goroutine started
-	EventChildQueued  EventKind = "child_queued"  // waiting on overlapping target_files
+	EventChildQueued  EventKind = "child_queued"  // waiting for its depends_on, overlapping target_files or a free slot
 )
 
 // WorkflowStagePayload carries the data for workflow/stage_start / stage_done.
