@@ -91,6 +91,11 @@ can add or drop rows — see the regenerate command above.
 | modernc.org/memory | BSD-3-Clause | https://gitlab.com/cznic/memory/blob/v1.11.0/LICENSE-GO |
 | modernc.org/sqlite | BSD-3-Clause | https://gitlab.com/cznic/sqlite/blob/v1.50.0/LICENSE |
 
+The core of `github.com/smacker/go-tree-sitter` is also copied, with changes,
+into `internal/treeparse/sitter`; its MIT `LICENSE` is kept there. Three headers
+in it (`umachine.h`, `utf8.h`, `utf16.h`) are from ICU, under the Unicode License
+(https://www.unicode.org/copyright.html).
+
 All licenses above are permissive (MIT, BSD-3-Clause, Apache-2.0) — none
 impose copyleft obligations on a statically-linked binary. `modernc.org/sqlite`
 and `smacker/go-tree-sitter` are the two that matter most for the CGO-free,

@@ -34,6 +34,9 @@ linters:
       - path: internal/mcp/remote_inbound
         linters: [staticcheck]
         text: "SA1019: .*sampling feature is deprecated"
+      # The binding of a copied library, kept as it came (its README says so).
+      - path: internal/treeparse/sitter/bindings\.go
+        linters: [staticcheck]
 
 issues:
   max-issues-per-linter: 0
