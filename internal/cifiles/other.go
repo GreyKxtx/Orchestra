@@ -384,7 +384,7 @@ func (r *reader) circleSteps(out *Job, top *object, list *yaml.Node, line int, s
 		}
 		own := r.get(top.at["commands"], name)
 		switch {
-		case name == "run" || name == "deploy":
+		case name == "run" || name == "deploy" && own == nil:
 			step.Run = r.command(o.at[name])
 			if c := r.get(o.at[name], "command"); c != nil {
 				step.Run = r.command(c)

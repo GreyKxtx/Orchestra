@@ -318,10 +318,10 @@ func (s *steps) spend(n int) bool {
 }
 
 const (
-	whyWhose = "it runs what it fetched here with the rights of the project, and whose code that is cannot be told"
-	whyFiles = "it takes files that another run made, and whether it runs them with the rights of the project cannot be told"
-	whyAlone = "it uses an action of others with the rights of the project, and what that does is not told here: "
-	whyOther = "after the code of a merge request is fetched it uses an action of others with the rights of the project; whether that runs the code cannot be told: "
+	whyWhose  = "it runs what it fetched here with the rights of the project, and whose code that is cannot be told"
+	whyFiles  = "it takes files that another run made, and whether it runs them with the rights of the project cannot be told"
+	whyHanded = "it names the code of a merge request to an action of others, and whether that runs the code with the rights of the project cannot be told: "
+	whyOther  = "after the code of a merge request is fetched it uses an action of others with the rights of the project; whether that runs the code cannot be told: "
 )
 
 var (
@@ -342,7 +342,10 @@ var (
 	runsNothing  = regexp.MustCompile(`(?i)^actions/(?:checkout|setup-[\w-]+|cache(?:/restore|/save)?|(?:upload|download)-artifact)$`)
 	aScript      = regexp.MustCompile(`(?i)^actions/github-script$`)
 	// loads is a script that takes in a file by its path, or starts a program.
-	loads     = regexp.MustCompile(`\brequire\s*\(\s*(?:["'\x60]\.{0,2}/|[^\s"'\x60])|\brequire\s*\(\s*\x60\$|\bimport\s*\(|\bexec\w*\s*[.(]|\bspawn\w*\s*\(`)
+	loads = regexp.MustCompile(`\brequire\s*\(\s*(?:["'\x60]\.{0,2}/|[^\s"'\x60])|\brequire\s*\(\s*\x60\$|\bimport\s*\(` +
+		`|(?:^|[^.\w])(?:exec|execSync|execFile|execFileSync|spawn|spawnSync|fork)\s*\(|(?:\bexec|\bcp|\bchild_process(?:["'\x60]\s*\))?)\s*\.\s*(?:getExecOutput|exec\w*|spawn\w*|fork)\s*\(`)
+	// onlyGit is a call that starts git and nothing else.
+	onlyGit   = regexp.MustCompile(`(?:\w+\.)?\b(?:getExecOutput|exec\w*|spawn\w*)\s*\(\s*(?:"git\b[^"\n;&|]*"|'git\b[^'\n;&|]*'|\x60git\b[^\x60\n;&|]*\x60)[^()\n;]*\)`)
 	otherRuns = regexp.MustCompile(`(?i)download-artifact|\bgh\s+run\s+download\b`)
 )
 
@@ -539,25 +542,30 @@ func (s *steps) step(o *object, step *Step) bool {
 			s.note(step.Line, whyOther+show(uses))
 		case s.maybe > 0:
 			s.ran()
-		default:
-			s.note(step.Line, whyAlone+show(uses))
 		}
 	}
 	switch {
-	case builds.MatchString(uses):
+	case builds.MatchString(uses) && s.taken:
 		s.ran()
 	case aScript.MatchString(name):
 		script := text(with.at["script"])
-		got := s.fetched(script)
-		if s.got(step.Line, got); loads.MatchString(script) {
+		if loads.MatchString(script) && (s.taken || s.maybe > 0) {
 			s.ran()
 		}
-	case strings.Contains(strings.ToLower(name), "checkout"):
+		// What it fetches itself is run only when it does more than that.
+		if s.got(step.Line, s.fetched(script)); loads.MatchString(onlyGit.ReplaceAllString(script, " ")) {
+			s.ran()
+		}
+	default:
+		checkout := strings.Contains(strings.ToLower(name), "checkout")
 		s.left = mostCommand
 		for _, key := range with.names {
 			code := s.whose(text(with.at[key]), 0)
-			if code == foreign || key == "ref" || key == "repository" {
+			if checkout && (code == foreign || key == "ref" || key == "repository") {
 				s.got(step.Line, code)
+			}
+			if code == foreign && !runsNothing.MatchString(name) {
+				s.note(step.Line, whyHanded+show(uses))
 			}
 		}
 	}

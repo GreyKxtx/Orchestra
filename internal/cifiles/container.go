@@ -241,6 +241,8 @@ var (
 	// aHole is a variable of compose with nothing like it inside; what stands
 	// after "-" is taken when it is not set.
 	aHole = regexp.MustCompile(`\$\{\w+(?:(:?-)([^{}]*)|[^{}\w][^{}]*)?\}|\$\w+`)
+	// aHome is the folder of the project or of the person who starts it.
+	aHome = regexp.MustCompile(`\$\{(?:PWD|HOME)\}|\$(?:PWD|HOME)\b`)
 	// rulers are the places that hold the socket, or are it.
 	rulers = []string{"/", "/run", "/var/run", "/run/docker.sock", "/var/run/docker.sock"}
 )
@@ -250,7 +252,7 @@ const hole = "\x00"
 // handsIn reports that a volume brings in the socket or a folder it lies in,
 // by the defaults of its variables; maybe that it would with other values.
 func handsIn(volume string, only bool) (is, maybe bool) {
-	volume = strings.ReplaceAll(volume, "$$", "\x01")
+	volume = aHome.ReplaceAllString(strings.ReplaceAll(volume, "$$", "\x01"), ".")
 	usual, any := volume, volume
 	for range 5 { // a default may have a variable
 		usual = aHole.ReplaceAllStringFunc(usual, func(v string) string {

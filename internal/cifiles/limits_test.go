@@ -34,15 +34,28 @@ func TestRead_OnlyAFewActionsRunNothing(t *testing.T) {
 		{"after code nobody knows", "pull_request_target", some + fmt.Sprintf(script, "require('./ci/x.js')"), false, "whose"},
 		{"a script that fetches", "pull_request_target", fmt.Sprintf(script, "await exec.exec('git fetch origin pull/1/head')") + "    - run: make\n", true, ""},
 		{"a script that fetches by a list", "issue_comment", fmt.Sprintf(script, "exec.exec('git', ['fetch', 'origin', 'pull/1/head'])") + "    - run: make\n", true, ""},
-		{"alone", "pull_request_target", fmt.Sprintf(script, "x()"), false, "actions/github-script"},
+		{"alone", "pull_request_target", fmt.Sprintf(script, "x()"), false, ""},
+		{"a script that looks for a word", "pull_request_target", head + fmt.Sprintf(script, "const m = /x/.exec(body); re.exec(m)"), false, "actions/github-script"},
+		{"a script that fetches and no more", "pull_request_target", fmt.Sprintf(script, "await exec.exec('git fetch origin pull/1/head')"), false, ""},
+		{"by a list", "pull_request_target", fmt.Sprintf(script, "await exec.exec('git', ['fetch', 'origin', 'pull/1/head'])"), false, ""},
+		{"a script that fetches and builds", "pull_request_target", fmt.Sprintf(script, "await exec.exec('git fetch origin pull/1/head'); await exec.exec('make')"), true, ""},
+		{"with the program of the system", "pull_request_target", head + fmt.Sprintf(script, "require('child_process').execSync('make')"), true, ""},
+		{"and by its name", "pull_request_target", head + fmt.Sprintf(script, "const { execSync } = cp; execSync('make')"), true, ""},
 		{"an action of GitHub that is not on the list", "pull_request_target", head + "    - uses: actions/labeler@v5\n", false, "actions/labeler"},
-		{"the same alone", "pull_request_target", "    - uses: actions/labeler@v5\n", false, "actions/labeler"},
-		{"one of others alone", "pull_request_target", "    - uses: some/thing@v1\n", false, "some/thing"},
-		{"a checkout of others", "pull_request_target", "    - uses: some/checkout@v1\n", false, "some/checkout"},
+		{"the same alone", "pull_request_target", "    - uses: actions/labeler@v5\n", false, ""},
+		{"and after a comment", "issue_comment", "    - uses: actions/labeler@v5\n    - run: make\n", false, ""},
+		{"a builder alone", "pull_request_target", "    - uses: docker/build-push-action@v6\n", false, ""},
+		{"a builder of its own code", "pull_request_target", "    - uses: actions/checkout@v4\n    - uses: golangci/golangci-lint-action@v6\n", false, ""},
+		{"one that is told the code", "pull_request_target", "    - {uses: some/get@v1, with: {sha: '${{ github.event.pull_request.head.sha }}'}}\n    - run: make\n", false, "some/get"},
+		{"one that is told the number", "pull_request_target", "    - {uses: some/get@v1, with: {n: '${{ github.event.pull_request.number }}'}}\n    - run: make\n", false, ""},
+		{"a checkout of others, of a name nobody knows", "pull_request_target", "    - {uses: some/checkout@v1, with: {ref: '${{ steps.x.outputs.y }}'}}\n    - run: make\n", false, "whose"},
+		{"and nothing runs after it", "pull_request_target", "    - {uses: some/checkout@v1, with: {ref: '${{ steps.x.outputs.y }}'}}\n", false, ""},
+		{"one of others alone", "pull_request_target", "    - uses: some/thing@v1\n", false, ""},
+		{"a checkout of others", "pull_request_target", "    - uses: some/checkout@v1\n", false, ""},
 		{"with no rights to lose", "pull_request", head + "    - uses: some/thing@v1\n", false, ""},
 		{"those that run nothing", "pull_request_target", head + "    - uses: actions/setup-node@v4\n    - uses: actions/cache@v4\n    - uses: actions/cache/restore@v4\n" +
 			"    - uses: actions/cache/save@v4\n    - uses: actions/upload-artifact@v4\n    - uses: Actions/Checkout@v4\n", false, ""},
-		{"a name that only begins like them", "pull_request_target", "    - uses: actions/cache-buster@v4\n", false, "cache-buster"},
+		{"a name that only begins like them", "pull_request_target", head + "    - uses: actions/cache-buster@v4\n", false, "cache-buster"},
 	} {
 		j, p := jobOf(t, c.on, c.steps)
 		if j.ForeignCode != c.foreign || (len(p.Unread) > 0) != (c.said != "") || !says(p, c.said) {
@@ -110,7 +123,7 @@ func TestContainers_SourcesFromOutside(t *testing.T) {
 		"${S}:/x": "said", "$S:/x": "said", "${S:-/var/run}:/x": "socket", "${S:-/}:/x": "socket", "${S-/run/}:/x:ro": "socket",
 		"${A:-${B:-/var/run}}:/x": "socket", "${S:-./data}:/x": "said", "${S:?must be set}:/x": "said", "${V}": "said",
 		"${S:-/var}/run:/x": "socket", "/var/${S}:/x": "said", "/${S}:/x": "said", "${S:-/var/run/docker.sock}:/x": "socket",
-		"${HOME}/.aws:/x": "", "./data/${S}:/x": "", "data:/x": "", "data:/x/${S}": "", "/srv/$S:/x": "", "$$S:/x": "",
+		"${HOME}/.aws:/x": "", "./data/${S}:/x": "", "data:/x": "", "data:/x/${S}": "", "${PWD}:/x": "", "$PWD:/x": "", "${HOME}:/x": "", "$HOME/x:/x": "", "$PWDS:/x": "said", "/srv/$S:/x": "", "$$S:/x": "",
 	} {
 		for form, src := range map[string]string{
 			"short": "services:\n  a:\n    volumes:\n    - '" + volume + "'\n",
@@ -259,6 +272,13 @@ func TestCircle_DeployRunsACommand(t *testing.T) {
 		if !says(p, line) {
 			t.Errorf("%s is not said: %q", line, p.Unread)
 		}
+	}
+}
+
+func TestCircle_ItsOwnDeployIsFollowed(t *testing.T) {
+	p := read(".circleci/config.yml", "commands: {deploy: {steps: [{run: make a}]}}\njobs: {a: {steps: [deploy, {deploy: {to: x}}]}}\nworkflows: {w: {jobs: [a]}}\n")
+	if got := strings.Join(runs(job(t, p, "a")), "|"); got != "make a|make a" || len(p.Unread) != 0 {
+		t.Errorf("%q, %q", got, p.Unread)
 	}
 }
 

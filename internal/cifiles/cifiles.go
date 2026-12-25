@@ -60,7 +60,8 @@ type Job struct {
 	RightsUnsaid bool
 	// ForeignCode: it runs the code of a merge request, which anybody can send,
 	// with the rights and secrets of the project. Where that is likely and cannot
-	// be told, it is false and Unread has the line.
+	// be told, it is false and Unread has the line. An action of others that
+	// fetches such code by itself, with no sign of it in the file, is not seen.
 	ForeignCode bool
 	Steps       []Step // without those that are switched off for good
 }
