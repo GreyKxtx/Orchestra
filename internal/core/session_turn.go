@@ -498,7 +498,11 @@ func (t *sessionTurn) newCheckpoint() {
 	t.ck.beforeSave = func() bool { return t.c.keepPending(t.sess) }
 	if t.resumed != nil {
 		t.ck.resumeFrom(t.resumed)
+		return
 	}
+	// The conversation and the message that opens the turn: one that ends before
+	// its first step is done goes on from here, not from nothing.
+	t.ck.openWith(t.history)
 }
 
 func (t *sessionTurn) launchSpec() agentLaunchSpec {

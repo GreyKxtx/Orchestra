@@ -161,6 +161,14 @@ func newTurnCheckpoint(root, runID string, params resumableParams, turn *tools.T
 	}
 }
 
+// openWith is the history the turn begins from. The agent goes on with its own
+// copy, so a step it did not complete is not in it.
+func (k *turnCheckpoint) openWith(history []llm.Message) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.cp.History = append([]llm.Message(nil), history...)
+}
+
 // resumeFrom carries a resumed run's history and resume count forward.
 func (k *turnCheckpoint) resumeFrom(prev *checkpoint.Checkpoint) {
 	k.mu.Lock()

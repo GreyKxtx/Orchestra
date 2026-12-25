@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -261,5 +262,76 @@ func TestSessionMessage_ResumeTakesTheEditsFromWhereTheyAre(t *testing.T) {
 				t.Errorf("edits wait: %v, want %v", got.HasPending, tc.want)
 			}
 		})
+	}
+}
+
+// failingFirstStepLLM answers, except while fail is set.
+type failingFirstStepLLM struct {
+	fail bool
+	saw  []llm.Message
+}
+
+func (s *failingFirstStepLLM) Plan(context.Context, string) (string, error) { return "{}", nil }
+
+func (s *failingFirstStepLLM) Complete(_ context.Context, req llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	if s.fail {
+		return nil, errors.New("request failed (status 402): insufficient credits")
+	}
+	s.saw = append([]llm.Message(nil), req.Messages...)
+	return finalText("the port is 8080"), nil
+}
+
+// A turn that failed before its first step was done goes on with the
+// conversation it began in, once, and the session keeps it.
+func TestSessionMessage_ResumeOfAFailedFirstStepKeepsTheConversation(t *testing.T) {
+	root := resumeWorkspace(t)
+	client := &failingFirstStepLLM{}
+	c, err := New(root, Options{LLMClient: client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	start, err := c.SessionStart(SessionStartParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(p SessionMessageParams) error {
+		p.SessionID, p.Mode = start.SessionID, "build"
+		_, err := c.SessionMessage(context.Background(), p)
+		return err
+	}
+	if err := send(SessionMessageParams{Content: "which port do we use"}); err != nil {
+		t.Fatal(err)
+	}
+	client.fail = true
+	if err := send(SessionMessageParams{Content: "change that port"}); err == nil {
+		t.Fatal("the turn was to fail")
+	}
+	client.fail = false
+	if err := send(SessionMessageParams{Resume: "last"}); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	count := func(msgs []llm.Message, text string) (n int) {
+		for _, m := range msgs {
+			if strings.Contains(m.Content, "<user_query>") || m.Role == llm.RoleAssistant {
+				n += strings.Count(m.Content, text)
+			}
+		}
+		return n
+	}
+	sess, err := c.sessions.GetOrLoad(root, start.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"which port do we use", "change that port"} {
+		if n := count(client.saw, text); n != 1 {
+			t.Errorf("the resumed turn's model sees %q %d times, want once", text, n)
+		}
+		if n := count(sess.CopyHistory(), text); n != 1 {
+			t.Errorf("the session's history has %q %d times, want once", text, n)
+		}
+	}
+	if n := count(client.saw, "the port is 8080"); n != 1 {
+		t.Errorf("the resumed turn's model sees the earlier answer %d times, want once", n)
 	}
 }
