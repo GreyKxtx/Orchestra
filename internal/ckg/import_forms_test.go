@@ -190,6 +190,9 @@ func TestImpact_ImportsWithoutATarget(t *testing.T) {
 		{"web/u.ts", "import x from './v' foo bar", "web/t.ts", false},
 		{"u.mjs", "const x = require(process.argv[2])", "web/t.ts", true},
 		{"u.mjs", "const x = require(process.argv[2])", "web/s.css", true},
+		{"u.mjs", "const x = require(process.argv[2])", "web/d.json", true},
+		{"u.mjs", "const x = require(process.argv[2])", "web/v.vue", true},
+		{"u.mjs", "import(`./${l}.json`)", "web/t.ts", false},
 		{"u.mjs", "run(require)", "web/t.ts", true},
 		{"u.ts", "export const x = 1", "web/t.ts", false},
 		{"u.mjs", "const x = require(process.argv[2])", "p.py", false},
@@ -218,6 +221,7 @@ func TestImpact_ImportsWithoutATarget(t *testing.T) {
 		of := map[string][2]string{
 			".ts": {"export const limit = 1\n", "export const limit = 2\n"}, ".py": {"limit = 1\n", "limit = 2\n"}, ".md": {"# a\n", "# b\n"},
 			".css": {".a { top: 1px }\n", ".a { top: 2px }\n"}, ".java": {"class A { void m() {} }\n", "class A { void m() { return; } }\n"},
+			".json": {"[1]\n", "[2]\n"}, ".vue": {"<script>let a = 1</script>\n", "<script>let a = 2</script>\n"},
 		}[path.Ext(c.changed)]
 		root, _, orch := indexTree(t, map[string]string{c.changed: of[0], c.user: c.src + "\n"})
 		got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.changed: of[1]})

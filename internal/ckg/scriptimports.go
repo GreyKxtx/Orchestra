@@ -203,6 +203,14 @@ func (p trail) declares(k int) bool {
 	return false
 }
 
+// exported reports a name that is declared for others to import, by itself or
+// in a pattern.
+func (p trail) exported(k int) bool {
+	for k--; k > 0 && strings.HasSuffix(p[k].typ, "_pattern"); k-- {
+	}
+	return k > 1 && p[k].typ == "variable_declarator" && p[k-2].typ == "export_statement"
+}
+
 // take takes a word with the way to it.
 func (s *loaderSearch) take(p trail, at int) {
 	end := at
@@ -301,7 +309,7 @@ func (s *loaderSearch) word(p trail, word string, l loader) {
 			}
 		case !p.declares(k):
 			s.use(p, k, l)
-		case l.given && !l.idle() && k > 2 && p[k-1].typ == "variable_declarator" && p[k-3].typ == "export_statement":
+		case (l.given || p[k].typ == "shorthand_property_identifier_pattern") && !l.idle() && p.exported(k):
 			s.tell(p[k], l) // whoever imports it loads through it
 		}
 	}
@@ -334,7 +342,8 @@ func ofMeta(name string) (loader, bool) {
 		l.kind = fileURL
 	case "resolve":
 		l.kind, l.here = resolves, true
-	case "env", "dirname", "filename", "main", "hot", "webpackHot", "webpack", "vitest", "dir", "path", "file":
+	case "env", "dirname", "filename", "main", "hot", "webpackHot", "webpack", "vitest", "dir", "path", "file",
+		"server", "client", "browser", "dev", "prod", "test":
 		return l, false
 	case "":
 		l.name = "import.meta[…]"
