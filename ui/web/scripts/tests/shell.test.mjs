@@ -257,6 +257,7 @@ function shellProgram() {
     dispose() {
       this.gone = true;
     }
+    _core = { _renderService: { _renderer: { value: { _rowFactory: {} } } } };
     attachCustomKeyEventHandler(fn) {
       this.keys = fn;
     }
@@ -743,10 +744,15 @@ test("the review list's keys are not pressed from beside the chat, nor under wha
 /** A desktop whose agent may drive the browser; every command is written down with what it was given. */
 async function driven(innerWidth, opts = {}) {
   const said = [];
-  const tauri = { core: { invoke: async (command, args) => {
-    said.push([command, args]);
-    return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
-  } } };
+  /** What the page listens for from the desktop. */
+  const heard = {};
+  const tauri = {
+    core: { invoke: async (command, args) => {
+      said.push([command, args]);
+      return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
+    } },
+    event: { listen: async (name, fn) => void (heard[name] = fn) },
+  };
   const s = await shell({ tauri, ...opts, window: { ...opts.window, innerWidth } });
   // The page as it is nested.
   s.b.elementById("app").append(s.b.elementById("input"));
@@ -769,6 +775,7 @@ async function driven(innerWidth, opts = {}) {
   return {
     ...s,
     said,
+    heard,
     tab,
     op,
     /** The turn ends. */
@@ -1264,4 +1271,136 @@ test("a turn that ends with no frame to come still mutes and puts away the page"
   await s.over();
   assert.equal(s.last("browser_bounds").rect.width, 0, "the page stayed drawn");
   assert.equal(s.last("browser_bounds").muted, true, "a page nobody has seen goes on making sound");
+});
+
+test("a browser tab with no page says so, and has no page to go back in", async () => {
+  const s = await driven(1440);
+  s.panel.open("browser");
+  await settled();
+  const q = (what) => side(s.b).querySelector(what);
+  const moves = ["browser.back", "browser.forward", "browser.reload"].map((key) => q('.browser-toolbar [data-i18n-title="' + key + '"]'));
+  const empty = q(".browser-empty");
+  assert.match(empty.textContent, /No page open/);
+  assert.ok(!empty.hidden);
+  for (const b of moves) assert.equal(b.disabled, true, b.title);
+  await s.navigate();
+  assert.equal(empty.hidden, true);
+  for (const b of moves) assert.equal(b.disabled, false, b.title);
+});
+
+test("a field only clicked into follows the page; a typed one is kept until it is left", async () => {
+  const s = await browsing();
+  await settled();
+  const bar = (url) => s.heard["orchestra://browser-url"]({ payload: { url } });
+  s.url.focus();
+  await s.navigate("https://other.example");
+  assert.equal(s.url.value, "https://other.example", "the bar names a page that is not open");
+  bar("https://third.example/");
+  assert.equal(s.url.value, "https://third.example/");
+  s.url.value = "half a th";
+  bar("https://fourth.example/");
+  assert.equal(s.url.value, "half a th");
+  s.url.dispatchEvent({ type: "blur" });
+  assert.equal(s.url.value, "half a th", "what was typed is thrown away");
+  // Typed and taken back: nothing was edited.
+  s.url.value = "https://third.example/";
+  s.url.dispatchEvent({ type: "blur" });
+  assert.equal(s.url.value, "https://fourth.example/");
+});
+
+test("the browser's menus are walked with the arrows", async () => {
+  const s = await browsing();
+  s.tool("browser.more").click();
+  await settled();
+  const rows = [...s.menu().querySelectorAll("button")];
+  for (const row of rows) assert.equal(row.getAttribute("role"), "menuitem", row.textContent);
+  const press = (key) => s.doc.activeElement.dispatchEvent({ type: "keydown", key });
+  assert.ok(s.doc.activeElement === rows[0]);
+  press("ArrowDown");
+  assert.ok(s.doc.activeElement === rows[1]);
+  press("ArrowUp");
+  press("ArrowUp");
+  assert.ok(s.doc.activeElement === rows.at(-1));
+  press("Home");
+  assert.ok(s.doc.activeElement === rows[0]);
+  press("End");
+  assert.ok(s.doc.activeElement === rows.at(-1));
+});
+
+test("forgetting a link leaves the keyboard in the menu", async () => {
+  const kept = new Map();
+  const links = [{ url: "https://a.example", title: "a" }, { url: "https://b.example", title: "b" }];
+  const s = await browsing(1440, {
+    localStorage: {
+      getItem: (k) => kept.get(k) ?? (k.endsWith("browser.links") ? JSON.stringify(links) : null),
+      setItem: (k, v) => kept.set(k, String(v)),
+    },
+  });
+  await settled();
+  s.tool("browser.links").click();
+  const drop = s.menu().querySelectorAll(".browser-link-x")[0];
+  drop.focus();
+  drop.click();
+  await settled();
+  await wait(20);
+  assert.equal(s.menu().querySelectorAll(".browser-link-x").length, 1);
+  assert.ok(s.menu().contains(s.doc.activeElement), "the focus fell out of the menu");
+  assert.equal(s.doc.activeElement.getAttribute("role"), "menuitem");
+});
+
+// The window has its new width before it says so, and a key or a click may come between.
+test("a panel opened as the window narrows stays open", async () => {
+  const s = await shell();
+  s.b.resizedUntold(1100);
+  s.panel.open("one");
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "one");
+  assert.equal(s.panel.fit(), "over");
+});
+
+test("a panel closed as the window is resized stays closed", async () => {
+  for (const [from, to] of [[1440, 1100], [1100, 1440]]) {
+    const s = await shell({ window: { innerWidth: from } });
+    s.panel.open("one");
+    await settled();
+    s.b.resizedUntold(to);
+    s.panel.toggle(false);
+    await settled();
+    s.b.resizeWindow();
+    await settled();
+    assert.equal(s.panel.current(), "", from + " to " + to);
+    s.b.resizeWindow(1440);
+    await settled();
+    assert.equal(s.panel.current(), "", "it came back by itself, " + from + " to " + to);
+  }
+});
+
+test("a panel made wider as the window narrows is not folded", async () => {
+  const s = await shell();
+  s.panel.open("one");
+  await settled();
+  s.b.resizedUntold(1100);
+  side(s.b).querySelector(".pn-max").click();
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "one");
+});
+
+test("a panel opened as the window widens is open", async () => {
+  const s = await shell({ window: { innerWidth: 1100 } });
+  s.b.resizedUntold(1440);
+  s.panel.open("one");
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "one");
+  assert.equal(s.panel.fit(), "wide");
+});
+
+test("the terminal's head says whose rights its shell has", async () => {
+  const s = await live();
+  assert.match(side(s.b).querySelector(".desk-bar").textContent, /with your rights/);
 });

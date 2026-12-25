@@ -127,6 +127,7 @@
       "desk.git": "Git changes",
       "desk.quality": "Project quality",
       "desk.restart": "Restart shell",
+      "desk.rights": "with your rights",
       "panel.aria": "Side panel",
       "panel.tabs_aria": "Views in the panel",
       "panel.changes": "Changes",
@@ -308,6 +309,8 @@
       "composer.attach": "Attach files",
       "browser.title": "Browser",
       "browser.back": "Back",
+      "browser.empty": "No page open",
+      "browser.empty_hint": "Enter the address of a running site. The model sees the same page as you.",
       "browser.forward": "Forward",
       "browser.reload": "Reload",
       "browser.pick": "Pick an element on the page",
@@ -1183,6 +1186,7 @@
       "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
       "desk.restart": "Перезапустить оболочку",
+      "desk.rights": "с вашими правами",
       "panel.aria": "Панель справа",
       "panel.tabs_aria": "Вкладки панели",
       "panel.changes": "Изменения",
@@ -1366,6 +1370,8 @@
       "composer.attach": "Прикрепить файлы",
       "browser.title": "Браузер",
       "browser.back": "Назад",
+      "browser.empty": "Страница не открыта",
+      "browser.empty_hint": "Введите адрес запущенного сайта. Модель увидит ту же страницу, что и вы.",
       "browser.forward": "Вперёд",
       "browser.reload": "Обновить",
       "browser.pick": "Выбрать элемент на странице",
@@ -18034,6 +18040,7 @@
      */
     function openTab(id, args, { agent = false } = {}) {
       if (!specs.has(id)) return;
+      caughtUp();
       if (!tabs.includes(id)) tabs.push(id);
       offered.delete(id);
       declined.delete(id);
@@ -18057,6 +18064,7 @@
 
     /** Close a tab for good. @param {string} id */
     function closeTab(id) {
+      caughtUp();
       const at = tabs.indexOf(id);
       if (at < 0 || specs.get(id).fixed) return;
       if (offered.delete(id)) declined.add(id);
@@ -18100,7 +18108,11 @@
 
     /** Fold the panel or bring it back. @param {boolean} [on] */
     function toggle(on = !want.on) {
-      if (on === want.on) return;
+      // `on` is meant for what the person saw, whatever the window does next.
+      const changes = on !== want.on;
+      const wasWide = caughtUp();
+      if (!changes) return;
+      if (wasWide) wideOn = on;
       if (early) early.folded = true;
       wish({ on, id: want.id, args: undefined, restored: false, agent: false, jump: false });
       if (on) takeFocus();
@@ -18110,6 +18122,7 @@
     /** The chat is wanted: whatever lies over it goes. */
     function showChat() {
       cover.back();
+      caughtUp();
       if (page.fit === "single" && railShown()) showRail(false);
       if (page.fit === "wide") setFull(false);
       else toggle(false);
@@ -18124,6 +18137,9 @@
 
     /** The panel over the whole of the chat, until told otherwise. @param {boolean} on */
     function setFull(on) {
+      // Asked to be wider as the window stopped having room beside the chat: it
+      // lies over the chat now, which is as wide as it gets.
+      if (caughtUp() && on) return wish({ ...want, on: true, args: undefined, restored: true, agent: false, jump: true });
       if (full === (on && page.fit === "wide")) return;
       full = on && page.fit === "wide";
       layout();
@@ -18201,6 +18217,20 @@
     }
 
     // ---- the columns ---------------------------------------------------------------------
+
+    /**
+     * The window has its new width before it says so. What is asked in between
+     * is done to the window as it now is: found out later, the breakpoint it
+     * crossed would undo it.
+     * @returns {boolean} it was wide and no longer is
+     */
+    function caughtUp() {
+      const inner = Number(window.innerWidth) || 0;
+      const was = page.fit;
+      if (!drawn || !inner || panelFit({ page: inner / rootZoom() }).fit === was) return false;
+      layout();
+      return was === "wide";
+    }
 
     /** Measure the window and set the widths. Called whenever one of them may change. */
     function layout() {
@@ -18353,7 +18383,9 @@
 
     /** The terminal comes, or what was there before it. */
     function toggleTerminal() {
-      if (current() !== "terminal") {
+      const front = current();
+      caughtUp();
+      if (front !== "terminal") {
         const there = { on: want.on, id: want.id };
         openTab("terminal");
         before = there;
@@ -19862,6 +19894,11 @@
   /** @type {any} */ let browserEngineEl = null;
   /** @type {any} */ let browserAppEl = null;
   let browserOpened = false;
+  /** What the app last wrote into the bar, and the address of the page. */
+  let browserAddressSet = "";
+  let browserPageAddress = "";
+  /** What the tab says before there is a page, and what needs one. @type {any} */ let browserEmptyEl = null;
+  /** @type {any[]} */ let browserMoveBtns = [];
   let browserPickArmed = false;
   let browserZoom = 1;
   /** @type {any[]} */ let browserInstalled = [];
@@ -20416,6 +20453,23 @@
     });
   }
 
+  /**
+   * The page's address, into the bar. What the person has typed there and not
+   * sent is theirs while they are in it.
+   * @param {string} url @param {boolean} [own] the person asked for this page
+   */
+  function showBrowserAddress(url, own = false) {
+    browserPageAddress = url;
+    if (!browserUrlEl) return;
+    if (!own && document.activeElement === browserUrlEl && browserUrlEl.value !== browserAddressSet) return;
+    browserUrlEl.value = browserAddressSet = url;
+  }
+
+  function drawBrowserEmpty() {
+    if (browserEmptyEl) browserEmptyEl.hidden = browserOpened;
+    for (const b of browserMoveBtns) b.disabled = !browserOpened;
+  }
+
   /** @param {any} url @param {boolean} [agent] who asked: the person's focus is not the agent's to move */
   async function openBrowserAt(url, agent = false) {
     const address = browserAddress(url);
@@ -20423,10 +20477,10 @@
       if (!agent) browserUrlEl?.focus?.();
       return;
     }
-    // What the person is typing there is not the agent's to replace.
-    if (browserUrlEl && !(agent && document.activeElement === browserUrlEl)) browserUrlEl.value = address;
+    showBrowserAddress(address, !agent);
     if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
+      drawBrowserEmpty();
       // Opened while the panel was on its way: it had no place yet.
       placeBrowser();
       browserStatus("");
@@ -21251,9 +21305,26 @@
       if (btn.getAttribute("aria-expanded") === "true") return browserToolMenu?.close();
       hideBrowserSuggest();
       const menu = build();
+      browserMenuRows(menu);
+      menu.addEventListener("keydown", (e) => {
+        const rows = [...menu.querySelectorAll("button")];
+        // Elsewhere (a list of choices) the arrows are that control's.
+        const at = rows.indexOf(document.activeElement);
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+        if (at < 0 || to === undefined) return;
+        e.preventDefault();
+        rows[(to + rows.length) % rows.length].focus();
+      });
       browserToolMenu = UI.popup(btn, menu, { align });
       menu.querySelector?.("button")?.focus({ preventScroll: true });
     });
+  }
+
+  /** A menu's buttons are its rows. @param {any} menu @returns {any[]} */
+  function browserMenuRows(menu) {
+    const rows = [...menu.querySelectorAll("button")];
+    for (const row of rows) row.setAttribute("role", "menuitem");
+    return rows;
   }
 
   function browserClosePopups() {
@@ -21366,6 +21437,8 @@
   /** The saved links, drawn fresh: they change while the menu is open too. */
   function drawBrowserLinks() {
     if (!browserLinksEl) return;
+    // Forgetting one draws the list anew under the keyboard.
+    const at = [...browserLinksEl.querySelectorAll("button")].indexOf(document.activeElement);
     while (browserLinksEl.firstChild) browserLinksEl.removeChild(browserLinksEl.firstChild);
     browserLinksEl.appendChild(browserMenuItem("browser.link_save", () => void saveBrowserLink()));
     browserLinksEl.appendChild(browserMenuSeparator());
@@ -21376,7 +21449,6 @@
       empty.textContent = i18n("browser.links_empty");
       empty.setAttribute("data-i18n", "browser.links_empty");
       browserLinksEl.appendChild(empty);
-      return;
     }
     for (const row of rows) {
       const line = document.createElement("div");
@@ -21402,6 +21474,8 @@
       line.append(open, drop);
       browserLinksEl.appendChild(line);
     }
+    const buttons = browserMenuRows(browserLinksEl);
+    if (at >= 0) buttons[Math.min(at, buttons.length - 1)]?.focus({ preventScroll: true });
   }
 
   /* ---- the view ----------------------------------------------------------- */
@@ -21433,11 +21507,12 @@
     const toolbar = document.createElement("div");
     toolbar.className = "browser-toolbar";
 
-    toolbar.append(
+    browserMoveBtns = [
       browserToolButton("arrow-left", "browser.back", () => void browserInvoke("browser_navigate", { action: "back" })),
       browserToolButton("arrow-right", "browser.forward", () => void browserInvoke("browser_navigate", { action: "forward" })),
-      browserToolButton("reload", "browser.reload", () => void browserInvoke("browser_navigate", { action: "reload" }))
-    );
+      browserToolButton("reload", "browser.reload", () => void browserInvoke("browser_navigate", { action: "reload" })),
+    ];
+    toolbar.append(...browserMoveBtns);
 
     // The pages worth coming back to, beside the button that reloads this one.
     const links = browserToolButton("bookmark", "browser.links", () => {});
@@ -21475,7 +21550,11 @@
     });
     browserUrlEl.addEventListener("input", () => drawBrowserSuggest());
     browserUrlEl.addEventListener("focus", () => drawBrowserSuggest());
-    browserUrlEl.addEventListener("blur", () => setTimeout(() => hideBrowserSuggest(), 120));
+    browserUrlEl.addEventListener("blur", () => {
+      // Nothing typed is left there: the bar names the page that is open.
+      if (browserPageAddress && browserUrlEl.value === browserAddressSet) showBrowserAddress(browserPageAddress, true);
+      setTimeout(() => hideBrowserSuggest(), 120);
+    });
     // A click anywhere else closes the list too — blur alone is not enough
     // when focus never arrived, and the list hides the page while it is up.
     document.addEventListener("click", (ev) => {
@@ -21508,6 +21587,16 @@
 
     browserStage = document.createElement("div");
     browserStage.className = "browser-stage";
+    browserEmptyEl = document.createElement("div");
+    browserEmptyEl.className = "browser-empty";
+    for (const [tag, key] of [["strong", "browser.empty"], ["p", "browser.empty_hint"]]) {
+      const line = document.createElement(tag);
+      line.textContent = i18n(key);
+      line.setAttribute("data-i18n", key);
+      browserEmptyEl.appendChild(line);
+    }
+    browserStage.appendChild(browserEmptyEl);
+    drawBrowserEmpty();
 
     // The inspector sits beside the page, not over it: both are OS views of
     // their own, and the stage shrinks to make room.
@@ -21641,9 +21730,8 @@
       // The bar follows the page, unless the user is typing in it.
       void t.event.listen("orchestra://browser-url", (ev) => {
         const url = ev && ev.payload && ev.payload.url;
-        if (!url || !browserUrlEl || document.activeElement === browserUrlEl) return;
-        if (String(url).startsWith("about:")) return;
-        browserUrlEl.value = String(url);
+        if (!url || String(url).startsWith("about:")) return;
+        showBrowserAddress(String(url));
         void rememberBrowserUrl(String(url));
       });
     }
@@ -23705,7 +23793,7 @@
       start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
-      bar.replaceChildren(tool, action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
+      bar.replaceChildren(tool, node("span", "desk-shell-rights", i18n("desk.rights")), action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
       const gear = document.getElementById("rail-settings-btn");
       if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
@@ -23739,7 +23827,7 @@
     };
     /** @type {Record<string, string>} */
     const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
-      cursorAccent: read("--card"), selectionBackground: read("--input") };
+      cursorAccent: read("--card"), selectionBackground: read("--input"), selectionForeground: read("--foreground") };
     for (const [name, role] of Object.entries(named)) theme[name] = read(role);
     return theme;
   }
@@ -23755,6 +23843,7 @@
   function stylesAsRules(term) {
     const cells = term._core?._renderService?._renderer?.value?._rowFactory;
     if (cells) cells._addStyle = (el, style) => { el.style.cssText += style + ";"; };
+    else console.warn("orchestra: xterm.js writes its cells' styles elsewhere now; colours of their own are lost");
   }
 
   /**

@@ -370,6 +370,7 @@
      */
     function openTab(id, args, { agent = false } = {}) {
       if (!specs.has(id)) return;
+      caughtUp();
       if (!tabs.includes(id)) tabs.push(id);
       offered.delete(id);
       declined.delete(id);
@@ -393,6 +394,7 @@
 
     /** Close a tab for good. @param {string} id */
     function closeTab(id) {
+      caughtUp();
       const at = tabs.indexOf(id);
       if (at < 0 || specs.get(id).fixed) return;
       if (offered.delete(id)) declined.add(id);
@@ -436,7 +438,11 @@
 
     /** Fold the panel or bring it back. @param {boolean} [on] */
     function toggle(on = !want.on) {
-      if (on === want.on) return;
+      // `on` is meant for what the person saw, whatever the window does next.
+      const changes = on !== want.on;
+      const wasWide = caughtUp();
+      if (!changes) return;
+      if (wasWide) wideOn = on;
       if (early) early.folded = true;
       wish({ on, id: want.id, args: undefined, restored: false, agent: false, jump: false });
       if (on) takeFocus();
@@ -446,6 +452,7 @@
     /** The chat is wanted: whatever lies over it goes. */
     function showChat() {
       cover.back();
+      caughtUp();
       if (page.fit === "single" && railShown()) showRail(false);
       if (page.fit === "wide") setFull(false);
       else toggle(false);
@@ -460,6 +467,9 @@
 
     /** The panel over the whole of the chat, until told otherwise. @param {boolean} on */
     function setFull(on) {
+      // Asked to be wider as the window stopped having room beside the chat: it
+      // lies over the chat now, which is as wide as it gets.
+      if (caughtUp() && on) return wish({ ...want, on: true, args: undefined, restored: true, agent: false, jump: true });
       if (full === (on && page.fit === "wide")) return;
       full = on && page.fit === "wide";
       layout();
@@ -537,6 +547,20 @@
     }
 
     // ---- the columns ---------------------------------------------------------------------
+
+    /**
+     * The window has its new width before it says so. What is asked in between
+     * is done to the window as it now is: found out later, the breakpoint it
+     * crossed would undo it.
+     * @returns {boolean} it was wide and no longer is
+     */
+    function caughtUp() {
+      const inner = Number(window.innerWidth) || 0;
+      const was = page.fit;
+      if (!drawn || !inner || panelFit({ page: inner / rootZoom() }).fit === was) return false;
+      layout();
+      return was === "wide";
+    }
 
     /** Measure the window and set the widths. Called whenever one of them may change. */
     function layout() {
@@ -689,7 +713,9 @@
 
     /** The terminal comes, or what was there before it. */
     function toggleTerminal() {
-      if (current() !== "terminal") {
+      const front = current();
+      caughtUp();
+      if (front !== "terminal") {
         const there = { on: want.on, id: want.id };
         openTab("terminal");
         before = there;

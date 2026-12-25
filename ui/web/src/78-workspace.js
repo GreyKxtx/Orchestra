@@ -157,7 +157,7 @@
       start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
-      bar.replaceChildren(tool, action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
+      bar.replaceChildren(tool, node("span", "desk-shell-rights", i18n("desk.rights")), action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
       const gear = document.getElementById("rail-settings-btn");
       if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
@@ -191,7 +191,7 @@
     };
     /** @type {Record<string, string>} */
     const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
-      cursorAccent: read("--card"), selectionBackground: read("--input") };
+      cursorAccent: read("--card"), selectionBackground: read("--input"), selectionForeground: read("--foreground") };
     for (const [name, role] of Object.entries(named)) theme[name] = read(role);
     return theme;
   }
@@ -207,6 +207,7 @@
   function stylesAsRules(term) {
     const cells = term._core?._renderService?._renderer?.value?._rowFactory;
     if (cells) cells._addStyle = (el, style) => { el.style.cssText += style + ";"; };
+    else console.warn("orchestra: xterm.js writes its cells' styles elsewhere now; colours of their own are lost");
   }
 
   /**

@@ -379,6 +379,10 @@ export function loadBundle(opts = {}) {
     inbound,
     body: sandbox.document.body,
     /** The window changes its size. */
+    /** The window has its new width and has not told of it yet. */
+    resizedUntold: (innerWidth) => {
+      sandbox.innerWidth = innerWidth;
+    },
     resizeWindow: (innerWidth) => {
       if (innerWidth) sandbox.innerWidth = innerWidth;
       resizeHandlers.forEach((fn) => fn({}));

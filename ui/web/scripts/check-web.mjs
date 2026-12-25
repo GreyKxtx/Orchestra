@@ -17,7 +17,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { catalogueKeys, markupKeys } from "../../vscode/scripts/i18n-keys.mjs";
 import { sharedDir, sharedSource } from "../../vscode/scripts/shared-source.mjs";
-import { PAIRS, contrast, themeBlocks, cssRules, fadedSelectors, FADED, terminalProblems } from "./contrast.mjs";
+import { PAIRS, contrast, themeBlocks, cssRules, fadedSelectors, FADED, terminalProblems, termSelection } from "./contrast.mjs";
 import { iconNames, iconCallSites, strayIconSvgs } from "../../vscode/scripts/icon-names.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -550,9 +550,10 @@ const drawn = [
 {
   const panel = cssRules(drawn.find((sheet) => sheet.name.endsWith("panel.css")).css);
   const { dark, light } = themeBlocks(path.join(repo, "ui", "vscode", "media", "tokens.css"));
+  const selection = termSelection(fs.readFileSync(path.join(root, "src", "78-workspace.js"), "utf8"));
   let clean = true;
   for (const [theme, colours] of Object.entries({ dark, light })) {
-    for (const [fg, bg, got] of terminalProblems(panel, colours)) {
+    for (const [fg, bg, got] of terminalProblems(panel, colours, selection)) {
       clean = false;
       fail(`terminal, ${theme}: ${fg} on ${bg} is ${got}:1, at least 4.5:1 is needed`);
     }

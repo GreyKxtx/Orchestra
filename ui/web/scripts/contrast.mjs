@@ -182,18 +182,30 @@ function compoundFits(compound, cell) {
 }
 
 /**
+ * The two roles the terminal is given for a selection, read where it is given
+ * them: no ink of its own means selected text keeps its colour.
+ * @param {string} source src/78-workspace.js
+ */
+export function termSelection(source) {
+  const role = (key) => new RegExp(key + ': read\\("(--[\\w-]+)"\\)').exec(source)?.[1] || "";
+  return { ink: role("selectionForeground"), ground: role("selectionBackground") };
+}
+
+/**
  * The text and the ground of a cell as they are seen.
  * @param {ReturnType<typeof cssRules>} rules panel.css
  * @param {Record<string, string>} colours one theme of tokens.css
- * @param {{fg?: number | null, bg?: number | null, selected?: boolean, painted?: string}} c
- *   painted: a ground set on the cell itself
+ * @param {{fg?: number | null, bg?: number | null, selected?: {ink: string, ground: string} | null, painted?: string}} c
+ *   selected: what termSelection read; painted: a ground set on the cell itself
  */
-export function termCell(rules, colours, { fg = null, bg = null, selected = false, painted = "" }) {
+export function termCell(rules, colours, { fg = null, bg = null, selected = null, painted = "" }) {
+  // Both are then set on the cell itself, over anything a sheet says.
+  if (selected?.ink) return { ink: colours[selected.ink], ground: colours[selected.ground] };
   const classes = new Set();
   if (fg !== null) classes.add("xterm-fg-" + fg);
   if (bg !== null) classes.add("xterm-bg-" + bg);
   if (selected) classes.add("xterm-decoration-top");
-  if (selected) painted = colours["--input"];
+  if (selected) painted = colours[selected.ground];
   const cell = { classes, painted: Boolean(painted) };
   const theme = (n, plain) => (n === null ? plain : n === 257 ? null : colours["--term-" + ANSI[n]]);
   // 257 is the other of the pair: the ground as ink, the ink as ground.
@@ -216,10 +228,11 @@ export function termCell(rules, colours, { fg = null, bg = null, selected = fals
 }
 
 /** Every text of the terminal that has to read and does not: [theme, fg, bg, ratio]. */
-export function terminalProblems(rules, colours, least = 4.5) {
+export function terminalProblems(rules, colours, selection, least = 4.5) {
   const out = [];
   const check = (fg, bg) => {
-    const { ink, ground } = termCell(rules, colours, { fg, bg });
+    const cell = bg === "selection" ? { fg, selected: selection } : { fg, bg };
+    const { ink, ground } = termCell(rules, colours, cell);
     const got = contrast(ink, ground);
     if (got < least) out.push([fg ?? "plain", bg ?? "ground", Number(got.toFixed(2))]);
   };
@@ -236,5 +249,7 @@ export function terminalProblems(rules, colours, least = 4.5) {
   }
   // And every colour on black.
   for (const fg of all.slice(1)) check(fg, 0);
+  // Selected: whatever a program writes in.
+  for (const fg of [null, ...all]) check(fg, "selection");
   return out;
 }
