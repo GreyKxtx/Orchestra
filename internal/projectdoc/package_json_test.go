@@ -38,6 +38,12 @@ func TestReadPackage_AFolderOfTheProject(t *testing.T) {
 			t.Errorf("%s: %+v", dir, got)
 		}
 	}
+	for text, want := range map[string]bool{`{"workspaces": null}`: false, `{"workspaces": false}`: false, `{"workspaces": {}}`: false,
+		`{"workspaces": ["a"]}`: true, `{"workspaces": {"packages": ["a"]}}`: true} {
+		if p, _ := ReadPackage(project(t, map[string]string{"package.json": text}), "."); p.Workspaces != want {
+			t.Errorf("%s: %v", text, p.Workspaces)
+		}
+	}
 	for _, dir := range []string{"gone", "..", "../x"} {
 		if p, ok := ReadPackage(root, dir); ok {
 			t.Errorf("%s: %+v", dir, p)
@@ -66,5 +72,43 @@ func TestKindNamed(t *testing.T) {
 		if got := KindNamed(name); got != want {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+func TestPackage_OwnsWhatItsWorkspacesName(t *testing.T) {
+	for _, tc := range []struct {
+		files  map[string]string
+		in, no []string
+	}{
+		{map[string]string{"package.json": `{"workspaces": ["packages/*", "./tools/", "!packages/old"]}`},
+			[]string{"packages/a", "tools"}, []string{"packages/a/b", "packages/old", "examples/app", "packages"}},
+		{map[string]string{"package.json": `{"workspaces": {"packages": ["apps/**"]}}`}, []string{"apps/a", "apps/a/b"}, []string{"x"}},
+		{map[string]string{"package.json": "{}", "pnpm-workspace.yaml": "packages:\n  - 'libs/*'\n"}, []string{"libs/a"}, []string{"apps/a"}},
+		{map[string]string{"package.json": "{}", "pnpm-workspace.yaml": ""}, []string{"any/where"}, nil},
+		{map[string]string{"package.json": "{}"}, nil, []string{"a"}},
+	} {
+		p, _ := ReadPackage(project(t, tc.files), ".")
+		for _, dir := range tc.in {
+			if !p.Owns(dir) {
+				t.Errorf("%v: %s is a package of it", tc.files, dir)
+			}
+		}
+		for _, dir := range tc.no {
+			if p.Owns(dir) {
+				t.Errorf("%v: %s is no package of it", tc.files, dir)
+			}
+		}
+	}
+}
+
+func TestReadGoLines_WhatChoosesTheToolchain(t *testing.T) {
+	root := project(t, map[string]string{"go.mod": "module x\n\ngo 1.26 // now\ntoolchain go1.26.1\nrequire a v1\n", "w/go.work": "go 1.25\nuse .\n"})
+	for file, want := range map[string][]string{"go.mod": {"go 1.26", "toolchain go1.26.1"}, "w/go.work": {"go 1.25"}} {
+		if got, ok := ReadGoLines(root, file); !ok || !slices.Equal(got, want) {
+			t.Errorf("%s: %q, %v", file, got, ok)
+		}
+	}
+	if _, ok := ReadGoLines(root, "gone/go.mod"); ok {
+		t.Error("there is no such file")
 	}
 }

@@ -263,6 +263,24 @@ func ReadGoWork(root, dir string) ([]string, bool) {
 	return dirs, true
 }
 
+// ReadGoLines gives the go and toolchain lines of a go.mod or a go.work, file
+// from the project's root: they choose the toolchain the go command loads and
+// hands over to. false when the file cannot be read.
+func ReadGoLines(root, file string) ([]string, bool) {
+	text, ok := readManifest(root, file)
+	if !ok {
+		return nil, false
+	}
+	var lines []string
+	for line := range strings.SplitSeq(text, "\n") {
+		line, _, _ = strings.Cut(line, "//")
+		if words := strings.Fields(line); len(words) > 1 && (words[0] == "go" || words[0] == "toolchain") {
+			lines = append(lines, strings.Join(words, " "))
+		}
+	}
+	return lines, true
+}
+
 func readGoMod(root, dir string) (goModule, bool) {
 	text, ok := readManifest(root, path.Join(dir, "go.mod"))
 	if !ok {

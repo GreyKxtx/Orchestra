@@ -5,7 +5,12 @@ import (
 	"encoding/json"
 	"path"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
+
+// maxMembers is the most patterns of a workspace that are read.
+const maxMembers = 1000
 
 // packageJSON is what the build file says, field by field: one that is not what
 // it should be is left out and hides none of the others.
@@ -16,7 +21,8 @@ type packageJSON struct {
 	direct   []string          // the packages it names, in file order
 	versions map[string]string // of them
 	pin      string            // the package manager it asks for by version
-	members  bool              // it has packages of its own in folders under it
+	setup    string            // the fields that set a manager up
+	members  []string          // the folders of the packages it has under it, as patterns
 }
 
 // Package is what a package.json says of running its scripts. The commands of
@@ -28,8 +34,46 @@ type Package struct {
 	// ManagerPin is its "packageManager": a manager may load that version of
 	// itself and hand over to it.
 	ManagerPin string
-	Scripts    map[string]string
-	Workspaces bool
+	// ManagerSetup is the fields that set a manager up, as they stand: which
+	// version of Node it loads, for one.
+	ManagerSetup string
+	Scripts      map[string]string
+	Workspaces   bool // it is the top of a workspace
+	members      []string
+}
+
+// Owns reports whether the workspace has the package in dir, a folder from its
+// own, with slashes. As npm reads the patterns: the last one that fits counts,
+// and one after a "!" takes out.
+func (p Package) Owns(dir string) bool {
+	owns := false
+	for _, m := range p.members {
+		pattern, out := strings.CutPrefix(m, "!")
+		if fits(strings.Split(path.Clean(pattern), "/"), strings.Split(path.Clean(dir), "/")) {
+			owns = !out
+		}
+	}
+	return owns
+}
+
+// fits: a "**" stands for any number of folders. Runs of them are one, so the
+// work is bounded by the two lengths.
+func fits(pattern, dir []string) bool {
+	reach := make([]bool, len(dir)+1) // the first i folders fit what was read of the pattern
+	reach[0] = true
+	for _, part := range pattern {
+		next := make([]bool, len(dir)+1)
+		for i, ok := range reach {
+			switch {
+			case part == "**":
+				next[i] = ok || i > 0 && next[i-1]
+			case ok && i < len(dir):
+				next[i+1], _ = path.Match(part, dir[i])
+			}
+		}
+		reach = next
+	}
+	return reach[len(dir)]
 }
 
 // Has reports a script with something in it that is not npm's placeholder.
@@ -42,7 +86,7 @@ func ReadPackage(root, dir string) (Package, bool) {
 	if !ok {
 		return Package{}, false
 	}
-	return Package{Manager: p.manager, ManagerPin: p.pin, Scripts: p.scripts, Workspaces: p.members}, true
+	return Package{Manager: p.manager, ManagerPin: p.pin, ManagerSetup: p.setup, Scripts: p.scripts, Workspaces: len(p.members) > 0, members: p.members}, true
 }
 
 func readPackageJSON(root, dir string) (packageJSON, bool) {
@@ -67,11 +111,38 @@ func readPackageJSON(root, dir string) (packageJSON, bool) {
 		}
 	}
 	_ = json.Unmarshal(file["packageManager"], &p.pin)
-	p.members = len(file["workspaces"]) > 0 || isFile(root, path.Join(dir, "pnpm-workspace.yaml"))
+	for _, name := range []string{"pnpm", "devEngines", "volta"} {
+		if raw := file[name]; len(raw) > 0 {
+			p.setup += name + ": " + string(raw) + "\n"
+		}
+	}
+	p.members = membersOf(root, dir, file["workspaces"])
 	if manager := managerOf(root, dir); manager != "" {
 		p.manager = manager
 	}
 	return p, true
+}
+
+// membersOf reads the packages of a workspace, from both files that name them.
+func membersOf(root, dir string, field json.RawMessage) []string {
+	var members []string
+	if json.Unmarshal(field, &members) != nil {
+		members = nil
+		var long map[string]json.RawMessage
+		if json.Unmarshal(field, &long) == nil && json.Unmarshal(long["packages"], &members) != nil {
+			members = nil
+		}
+	}
+	if text, ok := readManifest(root, path.Join(dir, "pnpm-workspace.yaml")); ok {
+		var pnpm struct {
+			Packages []string `yaml:"packages"`
+		}
+		if yaml.Unmarshal([]byte(text), &pnpm) == nil && len(pnpm.Packages) == 0 {
+			pnpm.Packages = []string{"**"} // it takes all when none is named
+		}
+		members = append(members, pnpm.Packages...)
+	}
+	return members[:min(len(members), maxMembers)]
 }
 
 // managerOf goes by the nearest lock file, from the folder up to the root: a
