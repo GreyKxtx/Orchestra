@@ -266,6 +266,21 @@ func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err
 	if err != nil {
 		return old, err
 	}
+	// What the user's config has may show now, whether or not the project had a
+	// key: its service may have been chosen.
+	before, after := configLayers{global: global, project: was, local: local}.searchUse(), configLayers{global: global, project: now, local: local}.searchUse()
+	if after.usersInEffect() && !(before.usersInEffect() && !searchChanged(before.provider, after.provider)) {
+		lookup := envLookup(filepath.Dir(path))
+		value := envRefPattern.ReplaceAllStringFunc(after.text, func(m string) string { return lookup(EnvRefName(m)) })
+		if strings.TrimSpace(value) != "" {
+			defer func() {
+				old.notes = append(old.notes, fmt.Sprintf("The %s of %s is used now.", searchKeyField, usersFile))
+			}()
+			if value != after.text {
+				old.users = envRef{literal: after.text, resolved: value}
+			}
+		}
+	}
 	u := configLayers{global: global, project: was}.searchUse()
 	if u.layer != "project" || u.text == "" {
 		return old, nil
@@ -301,18 +316,12 @@ func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err
 		}
 		old.notes = append(old.notes, fmt.Sprintf("The key%s that %s spelled out in %s is out of that file now: %s.", forService(u.given), searchKeyField, file, where))
 	}
-	// What the user's config has shows now.
-	if after := (configLayers{global: global, project: now, local: local}).searchUse(); after.file == usersFile && after.provider != "" && !after.neverSent() {
-		lookup := envLookup(dir)
-		value := envRefPattern.ReplaceAllStringFunc(after.text, func(m string) string { return lookup(EnvRefName(m)) })
-		if strings.TrimSpace(value) != "" {
-			old.notes = append(old.notes, fmt.Sprintf("The %s of %s is used now.", searchKeyField, usersFile))
-			if value != after.text {
-				old.users = envRef{literal: after.text, resolved: value}
-			}
-		}
-	}
 	return old, nil
+}
+
+// usersInEffect reports whether it is the key of the user's config that is sent.
+func (u searchUse) usersInEffect() bool {
+	return u.file == usersFile && u.text != "" && u.provider != "" && !u.neverSent()
 }
 
 func forService(given string) string {
@@ -402,6 +411,12 @@ func anotherSearch(given, now string) bool {
 func movedSearchKey(was, now WebSearchConfig) error {
 	if strings.TrimSpace(now.APIKey) == "" || now.APIKey != was.APIKey || !anotherSearch(was.Provider, now.Provider) {
 		return nil
+	}
+	if SearchAddress(was.Provider) == "" {
+		// Not "give the one for": a person who mistyped the name has the right
+		// key, and typed again it cannot be told from one left alone.
+		return fmt.Errorf("%q is not a search service this program knows, so %s is not passed on to %q. Take the key out and save; then give the key for %q and save again",
+			strings.TrimSpace(was.Provider), searchKeyField, strings.TrimSpace(now.Provider), strings.TrimSpace(now.Provider))
 	}
 	return fmt.Errorf("%s is the key of %s and would go to another service: give the one for %q, or take the key out",
 		searchKeyField, strings.TrimSpace(was.Provider), strings.TrimSpace(now.Provider))

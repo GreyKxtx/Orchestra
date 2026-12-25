@@ -1040,3 +1040,59 @@ func TestSearchKey_ANoteDoesNotDenyAStoredCopy(t *testing.T) {
 		})
 	}
 }
+
+// Typing the same key again is refused with the same words, so the refusal
+// says the way that works.
+func TestSearchKey_ACorrectedServiceNameSaysBothSteps(t *testing.T) {
+	enforceTrust(t)
+	path := searchProject(t, searchHead+"    provider: tavly\n    api_key: "+madeUpKey+"\n")
+	cfg := mustLoad(t, path)
+	cfg.Web.Search.Provider = "tavily"
+	err := SaveKeysOut(path, cfg)
+	for _, words := range []string{"\"tavly\" is not a search service", "Take the key out and save", "then give the key for \"tavily\" and save again"} {
+		if err == nil || !strings.Contains(err.Error(), words) || strings.Contains(err.Error(), madeUpKey) {
+			t.Fatalf("err = %v, want %q", err, words)
+		}
+	}
+	for _, key := range []string{"", madeUpKey} { // the two steps
+		cfg.Web.Search.APIKey = key
+		if err := SaveKeysOut(path, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := mustLoad(t, path).Web.Search; got.Provider != "tavily" || got.APIKey != madeUpKey {
+		t.Errorf("after both steps: %s, a key: %v", got.Provider, got.APIKey != "")
+	}
+}
+
+// A key of the user's file that is a reference is in effect with the choice of
+// its service, not only after a restart.
+func TestSearchKey_AUsersReferenceIsInEffectAtOnce(t *testing.T) {
+	const theirs = "web:\n  search:\n    provider: tavily\n    api_key: ${MADE_UP_MINE}\n"
+	for name, project := range map[string]string{
+		"the project had no key":  "web:\n  search:\n    provider: brave\n",
+		"the project had its own": "web:\n  search:\n    provider: brave\n    api_key: " + otherKey + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := enforceTrust(t)
+			writeGlobal(t, home, theirs)
+			path := searchProject(t, keysHead+project)
+			writeSibling(t, path, EnvFileName, "MADE_UP_MINE="+madeUpKey+"\n")
+			cfg := mustLoad(t, path)
+			cfg.Web.Search.Provider, cfg.Web.Search.APIKey = "tavily", ""
+			if err := SaveKeysOut(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustLoad(t, path).Web.Search.APIKey; got != madeUpKey || cfg.Web.Search.APIKey != got {
+				t.Errorf("a restart has the key: %v, the running config: %v", got == madeUpKey, cfg.Web.Search.APIKey == madeUpKey)
+			}
+			if notes := strings.Join(cfg.SaveNotes(), " "); !strings.Contains(notes, usersFile) || strings.Contains(notes, "made-up") {
+				t.Errorf("notes: %q", notes)
+			}
+			cfg.Web.Search.MaxResults = 7
+			if err := SaveKeysOut(path, cfg); err != nil || len(cfg.SaveNotes()) != 0 || strings.Contains(readFile(t, path), "api_key") {
+				t.Errorf("the next save: %v, notes %q:\n%s", err, cfg.SaveNotes(), readFile(t, path))
+			}
+		})
+	}
+}
