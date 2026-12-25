@@ -108,9 +108,9 @@ func TestQuery_Uses(t *testing.T) {
 		{"names in quotes", SQLite, "SELECT \"email\", [name], `age` FROM \"users\" WHERE \"users\".\"key\" = 1", "read users.email, read users.name, read users.age, read users, filter users.key", ""},
 		{"several have it", SQLite, "SELECT id FROM users, posts", "read users, read posts", "ambiguous users.id, ambiguous posts.id"},
 		{"another has it too", SQLite, "SELECT id, name FROM users WHERE age IN (SELECT user_id FROM posts)",
-			"read users.name, read users, filter users.age, read posts.user_id, read posts", "ambiguous users.id, ambiguous posts.id"},
+			"read users.id, read users.name, read users, filter users.age, read posts.user_id, read posts", ""},
 		{"only a query inside has it", SQLite, "SELECT likes FROM users WHERE id IN (SELECT user_id FROM posts)",
-			"read users, read posts.user_id, read posts", "ambiguous posts.likes, ambiguous users.id, ambiguous posts.id"},
+			"read users, filter users.id, read posts.user_id, read posts", "ambiguous posts.likes"},
 		{"WITH", SQLite, "WITH x AS (SELECT email FROM users WHERE age > 1) SELECT email FROM x", "read users.email, read users, filter users.age", "ambiguous users.email"},
 		{"the same name for the result", SQLite, "SELECT lower(email) AS email FROM users ORDER BY email", "read users.email, read users", "ambiguous users.email"},
 		{"text of MySQL", MySQL, `SELECT id FROM users WHERE name = "email"`, "read users.id, read users, filter users.name", "ambiguous users.email"},
@@ -134,6 +134,92 @@ func TestQuery_Uses(t *testing.T) {
 				t.Errorf("%s: missing %q", c.sql, missing)
 			}
 		})
+	}
+}
+
+// A name belongs to the nearest scope whose tables have it.
+func TestQuery_TheNearestScopeDecides(t *testing.T) {
+	tables := queryTables(t)
+	for i := range tables {
+		if tables[i].Name == "tags" {
+			tables[i].Whole = false
+		}
+	}
+	const both = "ambiguous users.id, ambiguous posts.id"
+	for _, c := range []struct{ name, dialect, sql, id, hand string }{
+		{"inside and outside", "", "SELECT id FROM users WHERE id IN (SELECT id FROM posts)", "users users posts", ""},
+		{"correlated", "", "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE user_id = email AND id = 1)", "posts", ""},
+		{"from two scopes out", "", "SELECT 1 FROM users WHERE EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 WHERE id = 1))", "users", ""},
+		{"two in one scope", "", "SELECT 1 FROM users, posts WHERE id = 1", "", both},
+		{"two in the scope outside", "", "SELECT 1 FROM users, posts WHERE EXISTS (SELECT 1 WHERE id = 1)", "", both},
+		{"two outside, one inside", "", "SELECT 1 FROM users, posts WHERE EXISTS (SELECT 1 FROM users WHERE id = 1)", "users", ""},
+		{"an unknown table inside", "", "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM accounts WHERE id = 1)", "", "ambiguous users.id"},
+		{"a table inside that is not whole", "", "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM tags WHERE id = 1)", "", "ambiguous users.id"},
+		{"an unknown table outside", "", "SELECT 1 FROM accounts WHERE EXISTS (SELECT 1 FROM users WHERE id = 1)", "users", ""},
+		{"a query in FROM inside", "", "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM (SELECT 1) x WHERE id = 1)", "", "ambiguous users.id"},
+		{"WITH", "", "WITH x AS (SELECT id FROM users) SELECT id FROM x", "users", "ambiguous users.id"},
+		{"WITH inside", "", "WITH x AS (SELECT 1) SELECT id FROM users WHERE EXISTS (SELECT 1 FROM x WHERE id = 1)", "users", "ambiguous users.id"},
+		{"WITH sees what is around it", "", "SELECT 1 FROM users WHERE EXISTS (WITH x AS (SELECT id) SELECT 1 FROM x)", "users", ""},
+		{"UNION", "", "SELECT id FROM users UNION SELECT id FROM posts", "users posts", ""},
+		{"an arm of UNION inside", "", "SELECT 1 FROM users WHERE 1 IN (SELECT id FROM posts UNION SELECT id)", "posts users", ""},
+		{"the other arm has it", "", "SELECT 1 FROM tags UNION SELECT likes FROM posts UNION SELECT likes FROM users", "", "ambiguous posts.likes"},
+		{"siblings in FROM", "", "SELECT 1 FROM users, (SELECT id FROM posts) x, (SELECT id) y", "posts", both},
+		{"siblings in FROM see what is outside", "", "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM posts, (SELECT id) y)", "users", ""},
+		{"LATERAL", Postgres, "SELECT 1 FROM users, LATERAL (SELECT id) y", "users", ""},
+		{"LATERAL sees only what stands before it", Postgres, "SELECT 1 FROM tags, LATERAL (SELECT 1) z, users, LATERAL (SELECT id) y, posts", "users", ""},
+		{"LATERAL before the table", Postgres, "SELECT 1 FROM LATERAL (SELECT id) y, users", "", "ambiguous users.id"},
+		{"LATERAL past an unknown table", Postgres, "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM accounts, LATERAL (SELECT id) y)", "", "ambiguous users.id"},
+		{"LATERAL in a join", Postgres, "SELECT 1 FROM posts JOIN LATERAL (SELECT 1 FROM users WHERE id = 1) y ON true", "users", ""},
+		{"the arguments of a function", Postgres, "SELECT 1 FROM users, f(id) y, posts", "users", ""},
+		{"a result named inside", SQLite, "SELECT 1 FROM users WHERE EXISTS (SELECT 1 AS id WHERE id = 1)", "", "ambiguous users.id"},
+		{"what every row has", SQLite, "SELECT 1 FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE rowid = 1)", "", ""},
+		{"a name for a result and nothing else", "", "SELECT 1 AS likes FROM users WHERE id IN (SELECT user_id FROM posts) ORDER BY likes", "users", ""},
+		{"INSERT of a query", MySQL, "INSERT INTO users (age) SELECT user_id FROM posts ON DUPLICATE KEY UPDATE id = VALUES(id) + id", "users users", both},
+		{"what comes back", SQLite, "UPDATE users SET age = likes FROM posts RETURNING id", "users", ""},
+		{"what comes back in PostgreSQL", Postgres, "UPDATE users SET age = likes FROM posts RETURNING id", "", both},
+	} {
+		uses, missing, hand := asked(t, c.sql, c.dialect, tables)
+		var id []string
+		for _, u := range uses {
+			if _, name, _ := strings.Cut(u, " "); strings.HasSuffix(name, ".id") {
+				id = append(id, strings.TrimSuffix(name, ".id"))
+			}
+		}
+		if got := strings.Join(id, " "); got != c.id || strings.Join(hand, ", ") != c.hand || len(missing) > 0 {
+			t.Errorf("%s: %s\nid is of %q, want %q; by hand %q, want %q; missing %q", c.name, c.sql, got, c.id, hand, c.hand, missing)
+		}
+	}
+}
+
+// SQLite itself says whose a name is: when a field is renamed, it writes the
+// new name into the views, and only where the field is meant.
+func TestQuery_BindsAsSQLiteDoes(t *testing.T) {
+	for _, q := range []string{
+		"SELECT id FROM users WHERE id IN (SELECT user_id FROM posts)",
+		"SELECT id FROM users WHERE id IN (SELECT id FROM posts WHERE user_id = age)",
+		"SELECT id FROM posts WHERE EXISTS (SELECT 1 FROM users WHERE id = user_id)",
+		"SELECT title FROM posts WHERE EXISTS (SELECT 1 FROM tags WHERE post_id = id)",
+		"SELECT (SELECT id FROM posts LIMIT 1), id FROM users",
+		"SELECT id FROM users UNION SELECT id FROM posts",
+		"SELECT name FROM users WHERE 1 IN (SELECT id FROM posts UNION SELECT id)",
+		"SELECT x.n FROM users u JOIN (SELECT id AS n FROM posts) x ON x.n = u.id",
+		"SELECT name FROM users WHERE EXISTS (SELECT 1 FROM posts, (SELECT id) y)",
+	} {
+		for _, table := range []string{"users", "posts"} {
+			db := openSQLite(t, querySchema, "CREATE VIEW v AS "+q, "ALTER TABLE "+table+" RENAME COLUMN id TO renamed")
+			got := strings.ReplaceAll(rows(t, db, "SELECT sql FROM sqlite_master WHERE name = 'v'")[0][0].(string), "\"", "")
+			toks, _ := lexFor(SQLite, q)
+			uses, _, hand := readQuery(toks, queryTables(t), SQLite)
+			want := q
+			for _, u := range slices.Backward(slices.SortedFunc(slices.Values(uses), func(a, b Use) int { return a.At.Start - b.At.Start })) {
+				if u.Table == table && u.Column == "id" {
+					want = want[:u.At.Start] + "renamed" + want[u.At.End:]
+				}
+			}
+			if want = "CREATE VIEW v AS " + want; got != want || len(hand) > 0 {
+				t.Errorf("%s.id is renamed\nSQLite: %s\nread:   %s\nby hand %+v", table, got, want, hand)
+			}
+		}
 	}
 }
 
@@ -283,6 +369,17 @@ func TestQuery_AgreesWithSQLite(t *testing.T) {
 		"SELECT content, rank FROM docs WHERE docs MATCH 'x' ORDER BY rank",
 		"WITH a AS (SELECT id AS n FROM users) SELECT n FROM a",
 		"SELECT value FROM users, json_each(users.name)",
+		"SELECT id FROM users WHERE id IN (SELECT user_id FROM posts)",
+		"SELECT id FROM users WHERE idd IN (SELECT user_id FROM posts)",
+		"SELECT email FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE id = user_id AND likes < age)",
+		"SELECT email FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE id = user_id AND likes < years)",
+		"SELECT users.id FROM users, posts WHERE title = name",
+		"SELECT users.id FROM users, posts WHERE titel = name",
+		"WITH a AS (SELECT id FROM users) SELECT id FROM a WHERE id IN (SELECT id FROM posts)",
+		"SELECT id FROM users UNION SELECT id FROM posts",
+		"SELECT name FROM users WHERE 1 IN (SELECT id FROM posts UNION SELECT age)",
+		"SELECT name FROM users WHERE 1 IN (SELECT id FROM posts UNION SELECT years)",
+		"SELECT name FROM users WHERE EXISTS (SELECT 1 FROM posts, (SELECT age) y)",
 		"SELECT x.n FROM (SELECT id AS n FROM users) x",
 	}
 	if len(queries) < 30 {

@@ -1,14 +1,19 @@
 package dbschema
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // readQuery tells which tables and fields a statement uses, which fields no
 // table of it has, and which mentions a person has to look at. The places are
 // offsets in the SQL of the tokens; the caller puts them into the file.
 //
 // A field with the name of a table or its other name before it is of that
-// table. One without is of the only table in the whole statement that has it;
-// when several have it, it is ambiguous. A field is missing only when every
+// table. One without is of the nearest scope whose tables have it, as in SQL:
+// it is ambiguous when two of them have it, and when a scope on the way there
+// has a table whose fields are not all known. A field that is only in a table
+// the name cannot reach is ambiguous too. A field is missing only when every
 // table of the statement is known, read whole, and does not have it: a query
 // over WITH, over another query, over a function or with a part unknown never
 // has a missing one.
@@ -158,12 +163,23 @@ type query struct {
 
 // queryScope is the sources whose fields can be named in one place.
 type queryScope struct {
-	parent  int // -1 for none
+	around  reach
+	level   bool // the scope around it is no further away: ON DUPLICATE KEY UPDATE
 	sources []querySource
 	byAlias map[string]int
 	outputs map[string]bool // what AS calls the results
-	open    bool
+	openAt  int             // the first source whose fields are not all known; noSource for none
 }
+
+const noSource = int(^uint(0) >> 1)
+
+// reach is what a scope sees of the one around it: as many of its sources,
+// from the first. A LATERAL query sees those that stand before it.
+type reach struct{ scope, sources int }
+
+var nothing = reach{scope: -1}
+
+func all(scope int) reach { return reach{scope, noSource} }
 
 type querySource struct {
 	table int // -1: not one of the schema
@@ -229,7 +245,7 @@ type queryFrame struct {
 	kind   frameKind
 	clause queryClause
 	scope  int
-	outer  int    // the scope around the query
+	outer  reach  // what the query sees around it
 	target int    // the scope of INSERT, UPDATE, DELETE; -1 for none
 	verb   string // INSERT, UPDATE, DELETE, SELECT
 	expect bool   // a source comes next, or the name of a WITH
@@ -272,9 +288,15 @@ var afterSource = wordSet(`WHERE JOIN INNER LEFT RIGHT FULL CROSS NATURAL OUTER 
 
 func (q *query) top() *queryFrame { return &q.frames[len(q.frames)-1] }
 
-func (q *query) newScope(parent int) int {
-	q.scopes = append(q.scopes, queryScope{parent: parent, byAlias: map[string]int{}, outputs: map[string]bool{}})
+func (q *query) newScope(around reach) int {
+	q.scopes = append(q.scopes, queryScope{around: around, byAlias: map[string]int{}, outputs: map[string]bool{}, openAt: noSource})
 	return len(q.scopes) - 1
+}
+
+// opened says that the fields of the last source of a scope are not all known.
+func (q *query) opened(scope int) {
+	sc := &q.scopes[scope]
+	sc.openAt, q.open = min(sc.openAt, max(len(sc.sources)-1, 0)), true
 }
 
 // addSource puts a source into a scope. Of two with one name the first stays;
@@ -283,12 +305,12 @@ func (q *query) addSource(scope int, alias string, s querySource) {
 	sc := &q.scopes[scope]
 	sc.sources = append(sc.sources, s)
 	if s.table < 0 || q.r.open(s.table) {
-		sc.open, q.open = true, true
+		q.opened(scope)
 	}
 	if alias != "" {
 		if old, ok := sc.byAlias[alias]; ok && sc.sources[old].table != s.table {
 			sc.sources = append(sc.sources, querySource{table: -1})
-			sc.open, q.open = true, true
+			q.opened(scope)
 			sc.byAlias[alias] = len(sc.sources) - 1
 			return
 		}
@@ -332,8 +354,8 @@ func (q *query) walk() bool {
 	for i := range q.toks {
 		q.open = q.open || q.filledIn(i)
 	}
-	nowhere := q.newScope(-1)
-	q.frames = []queryFrame{{scope: nowhere, outer: -1, target: -1}}
+	nowhere := q.newScope(nothing)
+	q.frames = []queryFrame{{scope: nowhere, outer: nothing, target: -1}}
 	for i := 0; i < len(q.toks); {
 		if len(q.frames) > maxQueryDepth {
 			return false
@@ -404,9 +426,14 @@ func (q *query) push(i int) {
 	switch {
 	case f.kind == skipped:
 	case q.opensQuery(i):
-		in = queryFrame{outer: f.scope, target: -1}
-		if f.clause == inWith {
-			in.outer = -1
+		in = queryFrame{outer: all(f.scope), target: -1}
+		switch {
+		case f.clause == inWith:
+			in.outer = f.outer
+		case f.clause == inFrom && f.expect && q.is(i-1, "LATERAL"):
+			in.outer.sources = len(q.scopes[f.scope].sources)
+		case f.clause == inFrom && f.expect:
+			in.outer = q.scopes[f.scope].around // not the tables beside it
 		}
 		in.scope = q.newScope(in.outer)
 		if f.clause == inInsert {
@@ -431,7 +458,7 @@ func (q *query) push(i int) {
 			in.kind = usingList
 		} else if f.slot && q.endsExpression(i) && !q.is(i-1, "PARTITION") {
 			// The fields get other names: t AS x (a, b).
-			q.scopes[f.scope].open, q.open = true, true
+			q.opened(f.scope)
 		}
 	case f.clause == inInsert && q.is(i-1, "PARTITION"):
 		in.kind = skipped
@@ -572,14 +599,15 @@ func (q *query) keyword(i int) int {
 	case "ON":
 		switch {
 		case q.is(i+1, "CONFLICT"):
-			f.scope = q.only(f.target, -1)
+			f.scope = q.only(f.target, nothing)
 			enter(inConflict, 0)
 			if q.is(i+2, "ON") && q.is(i+3, "CONSTRAINT") {
 				return 5
 			}
 			return 2
 		case q.is(i+1, "DUPLICATE"):
-			f.scope = q.only(f.target, f.scope)
+			f.scope = q.only(f.target, all(f.scope))
+			q.scopes[f.scope].level = true
 			n := enter(inSet, 4)
 			f.left = true
 			return n
@@ -594,7 +622,7 @@ func (q *query) keyword(i int) int {
 	case "SET":
 		if f.verb == "INSERT" || f.verb == "UPDATE" {
 			if f.clause == inInsert {
-				f.scope = q.only(f.target, -1) // MySQL: INSERT INTO t SET a = 1
+				f.scope = q.only(f.target, nothing) // MySQL: INSERT INTO t SET a = 1
 			}
 			n := enter(inSet, 1)
 			f.left = true
@@ -642,9 +670,9 @@ func (q *query) keyword(i int) int {
 		}
 	case "RETURNING":
 		if f.target >= 0 {
-			f.scope = q.only(f.target, -1)
-			if f.verb != "INSERT" {
-				f.scope = f.target
+			f.scope = q.only(f.target, nothing)
+			if f.verb != "INSERT" && q.r.dialect != SQLite {
+				f.scope = f.target // with the tables of FROM and USING
 			}
 			return enter(inReturning, 1)
 		}
@@ -653,8 +681,8 @@ func (q *query) keyword(i int) int {
 }
 
 // only is a scope with the table that is written to, and nothing beside it.
-func (q *query) only(target, parent int) int {
-	n := q.newScope(parent)
+func (q *query) only(target int, around reach) int {
+	n := q.newScope(around)
 	if target >= 0 && len(q.scopes[target].sources) > 0 {
 		for alias, i := range q.scopes[target].byAlias {
 			if i == 0 {
@@ -662,7 +690,9 @@ func (q *query) only(target, parent int) int {
 			}
 		}
 		q.scopes[n].sources = q.scopes[target].sources[:1:1]
-		q.scopes[n].open = q.scopes[target].open
+		if q.scopes[target].openAt == 0 {
+			q.opened(n)
+		}
 	}
 	return n
 }
@@ -678,7 +708,7 @@ func (q *query) insert(i int) int {
 	for c.take("IGNORE") || c.take("LOW_PRIORITY") || c.take("DELAYED") || c.take("HIGH_PRIORITY") {
 	}
 	c.take("INTO")
-	f.target = q.newScope(-1)
+	f.target = q.newScope(nothing)
 	f.scope = q.newScope(f.outer)
 	f.clause, f.expect, f.slot = inInsert, false, false
 	if !isName(c.peek()) {
@@ -800,13 +830,16 @@ func (q *query) fromName(i int) int {
 		if f.verb == "UPDATE" && len(q.scopes[f.scope].sources) == 0 || f.verb == "DELETE" && len(q.scopes[f.scope].sources) == 0 {
 			how = "write"
 		}
-		before := len(q.refs)
+		before, sees := len(q.refs), all(f.scope)
+		if q.r.dialect != SQLite {
+			sees.sources = len(q.scopes[f.scope].sources)
+		}
 		alias, table := q.source(c, how, f.scope)
 		if c.at(0, "(") {
 			// A function that gives rows. Its arguments are read as expressions.
 			q.refs = q.refs[:before]
 			q.addSource(f.scope, alias, querySource{table: -1})
-			q.frames = append(q.frames, queryFrame{kind: expression, clause: inSelect, scope: f.scope, outer: f.outer, target: -1})
+			q.frames = append(q.frames, queryFrame{kind: expression, clause: inSelect, scope: q.newScope(sees), outer: f.outer, target: -1})
 			return c.i - i + 1
 		}
 		q.pending(f.scope, alias, querySource{table: table, how: how}, c)
@@ -966,9 +999,11 @@ func (q *query) name(i int) int {
 		ref.kind = resultRef
 	case inFrame && f.clause == inSet && f.left:
 		ref.kind, ref.how = targetRef, "write"
-		if len(parts) > 1 || q.r.dialect == MySQL {
+		if len(parts) > 1 || q.r.dialect == MySQL && f.verb == "UPDATE" {
 			ref.kind = fieldRef // UPDATE a JOIN b SET b.x = 1
 		}
+	case f.kind == expression && f.clause == inSet && f.call == "VALUES":
+		ref.kind = targetRef // MySQL: what was to be put into the field
 	case len(parts) == 3 && parts[0].is("EXCLUDED"):
 		ref.kind = excludedRef
 	}
@@ -988,7 +1023,7 @@ type answers struct {
 	uses, missing []Use
 	hand          []Hand
 	all           []int            // the tables of the statement
-	inScope       []map[int]bool   // the tables of every scope
+	inScope       []map[int]int    // the tables of every scope, by the first source each is
 	owners        map[string][]int // the tables that have a field, by its folded name
 	work          int
 }
@@ -996,15 +1031,17 @@ type answers struct {
 // resolve says what every name written down means. It is false when that would
 // take too long.
 func (q *query) resolve() (uses, missing []Use, hand []Hand, ok bool) {
-	a := &answers{q: q, owners: map[string][]int{}, inScope: make([]map[int]bool, len(q.scopes))}
+	a := &answers{q: q, owners: map[string][]int{}, inScope: make([]map[int]int, len(q.scopes))}
 	seen := map[int]bool{}
 	for i, s := range q.scopes {
-		a.inScope[i] = map[int]bool{}
-		for _, src := range s.sources {
+		a.inScope[i] = map[int]int{}
+		for n, src := range s.sources {
 			if src.table < 0 {
 				continue
 			}
-			a.inScope[i][src.table] = true
+			if _, ok := a.inScope[i][src.table]; !ok {
+				a.inScope[i][src.table] = n
+			}
 			if !seen[src.table] {
 				seen[src.table] = true
 				a.all = append(a.all, src.table)
@@ -1068,6 +1105,35 @@ func (a *answers) ownersOf(name string) []int {
 	return owners
 }
 
+// rowNames is the names every row has in SQLite and in PostgreSQL, although no
+// table is made with them.
+var rowNames = map[string]map[string]bool{
+	SQLite:   {"rowid": true, "oid": true, "_rowid_": true},
+	Postgres: {"ctid": true, "xmin": true, "xmax": true, "cmin": true, "cmax": true, "tableoid": true},
+}
+
+// nearest looks for a field from a scope outwards. near is the tables that have
+// it in the first scope where one does. unsure is true when a scope before
+// that one may have it too; result, when one calls a result by this name.
+func (a *answers) nearest(scope int, name string, owners []int) (near []int, unsure, result bool) {
+	for at := all(scope); at.scope >= 0; {
+		sc := a.q.scopes[at.scope]
+		a.work += 1 + len(owners)
+		for _, table := range owners {
+			if i, ok := a.inScope[at.scope][table]; ok && i < at.sources && !slices.Contains(near, table) {
+				near = append(near, table)
+			}
+		}
+		if len(near) > 0 && !sc.level {
+			return near, unsure, result
+		}
+		unsure = unsure || sc.openAt < at.sources || len(sc.sources) > 0 && rowNames[a.q.r.dialect][name]
+		result = result || sc.outputs[name]
+		at = sc.around
+	}
+	return near, unsure, result
+}
+
 func (a *answers) answer(ref queryRef) {
 	q, r := a.q, a.q.r
 	switch ref.kind {
@@ -1089,13 +1155,13 @@ func (a *answers) answer(ref queryRef) {
 	case usingRef:
 		found := false
 		for _, table := range a.ownersOf(name) {
-			if a.inScope[ref.scope][table] {
+			if _, ok := a.inScope[ref.scope][table]; ok {
 				column, _ := r.column(table, name)
 				a.use(table, column, ref.how, last)
 				found = true
 			}
 		}
-		if !found && !q.scopes[ref.scope].open {
+		if !found && q.scopes[ref.scope].openAt == noSource {
 			a.lost("", last)
 		}
 	case targetRef, excludedRef:
@@ -1141,10 +1207,10 @@ func (a *answers) of(table int, name, how string, t token) {
 
 // source finds a source by the name it goes by, from a scope outwards.
 func (a *answers) source(scope int, alias string) (table int, ok bool) {
-	for ; scope >= 0; scope = a.q.scopes[scope].parent {
+	for at := all(scope); at.scope >= 0; at = a.q.scopes[at.scope].around {
 		a.work++
-		if i, found := a.q.scopes[scope].byAlias[alias]; found {
-			return a.q.scopes[scope].sources[i].table, true
+		if i, found := a.q.scopes[at.scope].byAlias[alias]; found && i < at.sources {
+			return a.q.scopes[at.scope].sources[i].table, true
 		}
 	}
 	return -1, false
@@ -1171,37 +1237,23 @@ func (a *answers) qualified(ref queryRef, name string, last token) {
 	a.lost("", last)
 }
 
-// plain finds whose field a name without a table is. In a query that works, the
-// nearest scope that has it is the right one, and only one table there has it.
+// plain finds whose field a name without a table is.
 func (a *answers) plain(ref queryRef, name string, last token) {
 	q := a.q
 	owners := a.ownersOf(name)
-	if ref.sorted && q.scopes[ref.scope].outputs[name] {
-		// ORDER BY total, of SELECT sum(x) AS total; a field of that name may
-		// be meant as well, and the databases do not agree when.
-		a.lookAt(owners, name, last)
-		return
-	}
-	near, blocked, result := -1, false, false
-	for scope := ref.scope; scope >= 0 && near < 0 && !blocked; scope = q.scopes[scope].parent {
-		result = result || q.scopes[scope].outputs[name]
-		a.work += 1 + len(owners)
-		for _, table := range owners {
-			if a.inScope[scope][table] {
-				near = table
-				break
-			}
-		}
-		blocked = q.scopes[scope].open
-	}
+	near, unsure, result := a.nearest(ref.scope, name, owners)
+	// ORDER BY total, of SELECT sum(x) AS total: a field of that name may be
+	// meant as well, and the databases do not agree when. PostgreSQL knows the
+	// names of results nowhere else.
+	own := ref.sorted && q.scopes[ref.scope].outputs[name]
+	named := own || result && q.r.dialect != Postgres
 	switch {
-	case near >= 0 && len(owners) == 1:
-		if a.maybeText(last) && q.r.dialect != SQLite {
-			a.lookAt(owners, name, last)
-			return
-		}
-		column, _ := q.r.column(near, name)
-		a.use(near, column, ref.how, last)
+	case len(near) == 1 && !unsure && !named && !(a.maybeText(last) && q.r.dialect != SQLite):
+		column, _ := q.r.column(near[0], name)
+		a.use(near[0], column, ref.how, last)
+	case len(near) > 0:
+		a.lookAt(near, name, last)
+	case named && !unsure:
 	case len(owners) > 0:
 		a.lookAt(owners, name, last)
 	case result:
