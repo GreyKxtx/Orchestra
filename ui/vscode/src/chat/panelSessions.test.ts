@@ -315,8 +315,10 @@ test("the context gauge moves before the provider has answered", async () => {
 });
 
 test("the gauge goes by the window the core names, whoever answers", async () => {
-  const h = new ChatHost("a");
-  await h.click({ type: "setModel", model: "gemma", provider: "lmstudio" });
+  const kept = new Map<string, unknown>();
+  const memento = { get: (key: string) => kept.get(key), update: async (key: string, v: unknown) => void kept.set(key, v) } as unknown as vscode.Memento;
+  const h = new ChatHost("a", 29, memento);
+  await h.click({ type: "openSession", sessionId: "a" });
   await h.send("build it");
   h.shown.length = 0;
   h.event("a", { type: "provider_switched", data: { from: "lmstudio", to: "spare", reason: "unreachable" } });
@@ -329,6 +331,11 @@ test("the gauge goes by the window the core names, whoever answers", async () =>
     return h.only("contextInfo").pop()?.info;
   };
   assert.deepEqual([(await again())?.contextLimit, (await again())?.limitKnown], [8000, true]);
+  // Nor is it forgotten with the window of the editor.
+  const later = new ChatHost("b", 29, memento);
+  later.views.a = { ui_messages: [] };
+  await later.click({ type: "openSession", sessionId: "a" });
+  assert.equal(later.only("contextInfo").pop()?.info.contextLimit, 8000);
   // One the core cannot name is not known, and is not put in place of another.
   h.event("a", { type: "step_usage", data: { prompt_tokens: 9100 } });
   assert.equal(h.only("stepUsage").pop()?.usage.context_tokens, 0);

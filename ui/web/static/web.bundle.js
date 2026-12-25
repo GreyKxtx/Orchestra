@@ -148,6 +148,7 @@
       "refuse.no_model": "No model is chosen for {name}.",
       "refuse.provider": "{name} cannot be used now.",
       "refuse.not_sent": "The message was not sent.",
+      "refuse.now_trusted": "The project is trusted now.",
       "refuse.trust_more": "Trust also turns on these settings of the project: {keys}",
       "refuse.trust_all": "Trust also turns on the project's other settings: programs it starts, addresses, keys.",
       "refuse.back": "Put the message back",
@@ -2253,6 +2254,7 @@
       "refuse.no_model": "Для {name} не выбрана модель.",
       "refuse.provider": "Сейчас {name} использовать нельзя.",
       "refuse.not_sent": "Сообщение не отправлено.",
+      "refuse.now_trusted": "Теперь проекту доверяют.",
       "refuse.trust_more": "С доверием заработают и другие настройки проекта: {keys}",
       "refuse.trust_all": "С доверием заработают и другие настройки проекта: программы, которые он запускает, адреса, ключи.",
       "refuse.back": "Вернуть в поле",
@@ -26144,7 +26146,7 @@
     /** Chats another provider answers in: their model can be picked again to try its own anew. @type {Set<string>} */
     const replaced = new Set();
     /** The window the core last named in a chat, 0 for one it cannot, and the model that was set then. @type {Map<string, {window: number, of: string}>} */
-    const measured = new Map();
+    const measured = new Map(Array.isArray(host.getState()?.windows) ? host.getState().windows : []);
 
     const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
     const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
@@ -26275,7 +26277,14 @@
       noteReplaced: (projectId, sessionId) => void replaced.add(chatKey(projectId, sessionId)),
       isReplaced: () => replaced.has(hereKey()),
       noteWindow(projectId, sessionId, window) {
-        measured.set(chatKey(projectId, sessionId), { window, of: setNow(projectId, sessionId) });
+        const key = chatKey(projectId, sessionId);
+        const now = { window, of: setNow(projectId, sessionId) };
+        const was = measured.get(key);
+        if (was?.window === now.window && was.of === now.of) return;
+        measured.delete(key);
+        measured.set(key, now);
+        // The core says it with the next step only: a page loaded again would not know.
+        host.setState({ ...(host.getState() || {}), windows: [...measured].slice(-40) });
       },
       windowOf,
     };
@@ -26311,11 +26320,13 @@
   /** The words over the message field for such a refusal. @param {any} offer */
   function offerWords(offer) {
     const name = offer.provider || i18n("mp.unnamed");
-    const why = offer.fallback
-      ? i18n("refuse.fallback", { name, spare: offer.fallback })
-      : offer.act === "trust"
-        ? i18n("refuse.trust", { name })
-        : i18n(offer.moved ? "refuse.moved" : offer.unset ? "refuse.no_model" : "refuse.provider", { name });
+    const why = offer.trusted
+      ? i18n("refuse.now_trusted")
+      : offer.fallback
+        ? i18n("refuse.fallback", { name, spare: offer.fallback })
+        : offer.act === "trust"
+          ? i18n("refuse.trust", { name })
+          : i18n(offer.moved ? "refuse.moved" : offer.unset ? "refuse.no_model" : "refuse.provider", { name });
     return offer.msg ? why + " " + i18n("refuse.not_sent") : why;
   }
 

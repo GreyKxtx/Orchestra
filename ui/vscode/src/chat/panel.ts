@@ -130,7 +130,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   /** How much each model holds, by provider and id, from the last list. */
   private readonly windows = new Map<string, number>();
   /** The window the core last named in each chat, 0 for one it cannot, and the project's model then. */
-  private readonly measured = new Map<string, { window: number; of: string }>();
+  private readonly measured: Map<string, { window: number; of: string }>;
   /** The open chat's own model and the project's, as last read. */
   private known?: { sessionId: string; own?: ModelChoice; model: string; provider: string; title: string };
   /**
@@ -199,11 +199,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly hiddenTabIds = new Set<string>();
   private readonly workspaceState: vscode.Memento | undefined;
   private static readonly HIDDEN_TABS_KEY = "orchestra.hiddenTabIds";
+  private static readonly WINDOWS_KEY = "orchestra.chatWindows";
 
   constructor(session: CoreSession, extensionUri: vscode.Uri, workspaceState?: vscode.Memento) {
     this.session = session;
     this.extensionUri = extensionUri;
     this.workspaceState = workspaceState;
+    this.measured = new Map(workspaceState?.get<Array<[string, { window: number; of: string }]>>(ChatPanel.WINDOWS_KEY) ?? []);
     for (const id of workspaceState?.get<string[]>(ChatPanel.HIDDEN_TABS_KEY) ?? []) {
       this.hiddenTabIds.add(id);
     }
@@ -1564,6 +1566,16 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     return (this.known?.provider || "") + "\n" + (this.known?.model || "");
   }
 
+  /** Kept with the workspace: the core says it with the next step only. */
+  private noteWindow(id: string, window: number): void {
+    const now = { window, of: this.projectModel() };
+    const was = this.measured.get(id);
+    if (was?.window === now.window && was.of === now.of) return;
+    this.measured.delete(id);
+    this.measured.set(id, now);
+    void this.workspaceState?.update(ChatPanel.WINDOWS_KEY, [...this.measured].slice(-40));
+  }
+
   /**
    * The window of what answers in a chat, which may be a fallback: the core names
    * it with every step. Until it has for the model set now, `set` is.
@@ -2134,7 +2146,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         const message = usageMessage(event);
         if (message) {
           if (event.scope !== "child") {
-            this.measured.set(sid, { window: message.usage.context_tokens ?? 0, of: this.projectModel() });
+            this.noteWindow(sid, message.usage.context_tokens ?? 0);
             turn.noteUsage(message.usage);
           }
           post(message);

@@ -167,6 +167,11 @@ test("the gauge goes by the window the core names, whoever answers", async () =>
   await openChat(b, "s-2");
   await openChat(b, "s-1", { model_choice: { provider: "openrouter", model: "opus" }, ui_messages: [{ role: "user", text: "go" }, { role: "assistant", text: "yes", prompt_ctx: 10000 }] });
   assert.match(label(), /50%/);
+  // Nor is it forgotten when the page is loaded again.
+  const later = await page({ state: b.windowState() });
+  await openChat(later, "s-2");
+  await openChat(later, "s-1", { model_choice: { provider: "openrouter", model: "opus" }, ui_messages: [{ role: "user", text: "go" }, { role: "assistant", text: "yes", prompt_ctx: 10000 }] });
+  assert.match(later.elementById("context-btn").textContent, /50%/);
   // One nobody can name is not put in place of another.
   measured(undefined);
   await settled();
@@ -440,6 +445,8 @@ test("what the core holds back is named where the trust is offered, and is offer
   assert.equal(shield.hidden, true);
   // The message that waited for it only has to be sent.
   assert.equal(act(b, /Trust/), undefined, "the same is asked again over the field");
+  assert.match(strip(b).textContent, /The project is trusted now\..*was not sent/);
+  assert.doesNotMatch(strip(b).textContent, /not trusted yet/);
   await press(b, /^Send$/);
   assert.equal(open(b, "session.message").pop().params.content, "sort the list");
 });

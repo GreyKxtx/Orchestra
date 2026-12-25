@@ -45,7 +45,7 @@ export class ChatHost {
   private readonly session: CoreSession;
   private readonly held = new Set<string>();
 
-  constructor(sessionId: string, protocol = 29) {
+  constructor(sessionId: string, protocol = 29, memento?: vscode.Memento) {
     const output = { append() {}, appendLine: (line: string) => void this.logged.push(line) } as unknown as vscode.OutputChannel;
     this.session = new CoreSession(output, "/ext");
     const client = {
@@ -68,7 +68,7 @@ export class ChatHost {
       },
     });
     this.views[sessionId] = { ui_messages: [] };
-    this.panel = new ChatPanel(this.session, { fsPath: "/ext" } as vscode.Uri);
+    this.panel = new ChatPanel(this.session, { fsPath: "/ext" } as vscode.Uri, memento);
     Object.assign(this.panel, {
       drawnSessionId: sessionId,
       sidebar: { webview: { postMessage: (m: HostToWebview) => void this.shown.push(structuredClone(m)) } },
