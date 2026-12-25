@@ -21,6 +21,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A question nobody waits for is taken back.** The core sends `$/cancelRequest` with the id of its request when the turn or the subagent that asked has ended.
 - **An `ask` rule asks once.** After your yes to it, the same call is not asked about again as a command or a web request.
 
+### Added — the names of the remotes (2026-12)
+
+- **`git.status` answers `remotes`**, the names of the repository's remotes, sorted, so that a client can offer the first push of a new branch. No address is in the answer: one may hold a password.
+
 ### Added — a model for every chat (2026-12)
 
 - **A chat can have its own provider, model and reasoning effort.** `session.message` takes `provider`, `model` and `reasoning_effort`, and the chat keeps them, also after a restart. The config is not changed, and a chat that has chosen nothing follows the project's model.

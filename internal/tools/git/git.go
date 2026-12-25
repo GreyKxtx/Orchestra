@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -196,6 +197,9 @@ type GitStatusResponse struct {
 	Output string `json:"output"`
 	Branch string `json:"branch,omitempty"`
 	Clean  bool   `json:"clean"`
+	// Remotes are the names of the remotes, sorted; never an address, which may
+	// hold a password.
+	Remotes []string `json:"remotes"`
 }
 
 // GitStatus returns the current git working-tree status.
@@ -228,7 +232,33 @@ func (c *Client) GitStatus(ctx context.Context, req GitStatusRequest) (*GitStatu
 	}
 	clean := strings.TrimSpace(rest) == ""
 
-	return &GitStatusResponse{Output: stdout, Branch: branch, Clean: clean}, nil
+	remotes, err := c.remotes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &GitStatusResponse{Output: stdout, Branch: branch, Clean: clean, Remotes: remotes}, nil
+}
+
+// remotes are the names that a push can be given. The config may have an
+// address in the place of a name, and git lists that too: it is left out.
+func (c *Client) remotes(ctx context.Context) ([]string, error) {
+	stdout, stderr, code, err := c.readGit(ctx, 15*time.Second, "remote")
+	if err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, gitExitError("git remote", stderr, code)
+	}
+	names := []string{}
+	for _, name := range strings.Split(stdout, "\n") {
+		name = strings.TrimSuffix(name, "\r")
+		if name == "" || strings.ContainsAny(name, ":\\ ") || strings.Contains(name, "..") || strings.ContainsAny(name[:1], "/.-~") {
+			continue
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
 
 // ─── git.log ─────────────────────────────────────────────────────────────────
