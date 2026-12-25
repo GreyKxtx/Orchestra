@@ -5,6 +5,10 @@ import (
 	"strings"
 )
 
+// maxLevel is how many DO blocks in one another are read: each is cut into
+// tokens again, and nobody writes more than one.
+const maxLevel = 4
+
 // block reads DO $$ … $$ of PostgreSQL. One that only runs its statements, or
 // runs them and passes over "it is there already", is read as they are; one
 // that decides whether to run them leaves what they change unknown.
@@ -17,7 +21,13 @@ func (s *schemaState) block(c *cursor) {
 	}
 	t := c.next()
 	before, after := quotesOf(t)
-	toks := inside(t, before, after)
+	if s.level++; s.level > maxLevel {
+		s.partial(WhyUnknownStatement)
+		s.level--
+		return
+	}
+	defer func() { s.level-- }()
+	toks := code(s.dialect, inside(s.dialect, t, before, after))
 	decides := wordSet("DECLARE IF CASE LOOP FOR FOREACH WHILE EXECUTE RETURN")
 	// A block inside may fail alone, and its END is not the end of this one.
 	if len(toks) == 0 || !toks[0].is("BEGIN") || slices.ContainsFunc(toks[1:], func(t token) bool { return t.in(decides) || t.is("BEGIN") }) {
@@ -50,57 +60,74 @@ func quotesOf(t token) (before, after int) {
 	}
 }
 
-// inside is the tokens of a text, with their places in the SQL around it. A
-// text that is not closed has none.
-func inside(t token, before, after int) []token {
-	if len(t.text) < before+after {
-		return nil
-	}
-	toks, _ := lex(t.text[before : len(t.text)-after])
-	for i := range toks {
-		toks[i].start += t.start + before
-		toks[i].end += t.start + before
-	}
-	return withoutComments(toks)
-}
-
 // hidden looks at statements that may run or may not, and says of the tables
 // they change that they are not known.
 func (s *schemaState) hidden(toks []token) {
-	for i := range toks {
-		c := &cursor{toks: toks, i: i}
-		if atIndexStatement(c) {
-			s.hiddenIndex(c)
-			continue
+	for start := 0; start < len(toks) && !s.tired(); {
+		// A piece goes from one word that may begin a statement to the next.
+		end := start + 1
+		for end < len(toks) && !toks[end].ends() && !toks[end].in(changes) {
+			end++
 		}
-		if !c.take("ALTER", "TABLE") && !c.take("CREATE", "TABLE") && !c.take("DROP", "TABLE") && !c.take("RENAME", "TABLE") {
-			continue
-		}
-		_ = c.take("IF", "NOT", "EXISTS") || c.take("IF", "EXISTS")
-		c.take("ONLY")
-		name, ok := s.name(c)
-		if !ok || name.temp || s.isAside(name.text) {
-			continue
-		}
-		if t := s.table(name.text); t != nil {
-			t.partial(WhyDynamicDDL)
-		} else {
-			s.partial(WhyDynamicDDL)
-		}
+		s.hiddenStatement(&cursor{toks: toks[start:end]})
+		start = end
 	}
 	s.dynamic(toks)
 }
 
-func atIndexStatement(c *cursor) bool {
-	return c.see("CREATE", "INDEX") || c.see("CREATE", "UNIQUE", "INDEX") || c.see("DROP", "INDEX")
+var changes = wordSet("CREATE ALTER DROP RENAME")
+
+func (s *schemaState) hiddenStatement(c *cursor) {
+	if c.see("RENAME", "TO") || c.see("RENAME", "AS") {
+		s.partial(WhyDynamicDDL) // of a table, and it may now have either name
+		return
+	}
+	verb, index, ok := tableStatement(c)
+	if !ok {
+		return
+	}
+	if index {
+		s.hiddenIndex(c, verb)
+		return
+	}
+	_ = c.take("IF", "NOT", "EXISTS") || c.take("IF", "EXISTS")
+	c.take("ONLY")
+	for !s.tired() {
+		name, ok := s.name(c)
+		if !ok {
+			return
+		}
+		s.unsure(name)
+		if verb == "RENAME" {
+			s.partial(WhyDynamicDDL)
+			if c.take("TO") {
+				s.name(c)
+			}
+		}
+		if verb != "RENAME" && verb != "DROP" || !c.sign(",") {
+			return
+		}
+	}
+}
+
+// unsure says that a table may be there or not, or may be another.
+func (s *schemaState) unsure(name sqlName) {
+	if name.temp || s.isAside(name.text) {
+		return
+	}
+	if t := s.table(name.text); t != nil {
+		t.partial(WhyDynamicDDL)
+	} else {
+		s.partial(WhyDynamicDDL)
+	}
 }
 
 // hiddenIndex says of the table that it may have an index more, or one less.
-func (s *schemaState) hiddenIndex(c *cursor) {
-	if c.take("DROP", "INDEX") {
-		c.take("CONCURRENTLY")
+func (s *schemaState) hiddenIndex(c *cursor, verb string) {
+	c.take("CONCURRENTLY")
+	if verb != "CREATE" {
 		s.eachName(c, func(name sqlName, _ bool) {
-			tables, last := s.indexOwners(name.text)
+			tables, last := s.indexOwners(name.plain)
 			for _, t := range tables {
 				if s.index(t, last) >= 0 {
 					t.partial(WhyDynamicDDL)
@@ -110,17 +137,11 @@ func (s *schemaState) hiddenIndex(c *cursor) {
 		return
 	}
 	for !c.done() && !c.take("ON") {
-		if t := c.next(); t.kind == punct && t.text == ";" {
-			return
-		}
+		c.next()
 	}
 	c.take("ONLY")
-	if name, ok := s.name(c); !ok || name.temp || s.isAside(name.text) {
-		return
-	} else if t := s.table(name.text); t != nil {
-		t.partial(WhyDynamicDDL)
-	} else {
-		s.partial(WhyDynamicDDL)
+	if name, ok := s.name(c); ok {
+		s.unsure(name)
 	}
 }
 
@@ -132,10 +153,13 @@ func (s *schemaState) dynamic(toks []token) {
 			continue
 		}
 		before, after := quotesOf(t)
-		inner := inside(t, before, after)
+		inner := inside(s.dialect, t, before, after)
 		for i := range inner {
+			if !inner[i].in(changes) {
+				continue
+			}
 			c := &cursor{toks: inner, i: i}
-			if c.see("ALTER", "TABLE") || c.see("CREATE", "TABLE") || c.see("DROP", "TABLE") || c.see("RENAME", "TABLE") || atIndexStatement(c) {
+			if _, _, ok := tableStatement(c); ok {
 				s.partial(WhyDynamicDDL)
 				s.hand = append(s.hand, Hand{Reason: HandDynamicDDL, At: s.at(t.start, t.end)})
 				break
@@ -145,14 +169,24 @@ func (s *schemaState) dynamic(toks []token) {
 }
 
 // unknown is a statement that is not read: what it names is not known any more.
+// One about a table the model does not have may have made it.
 func (s *schemaState) unknown(toks []token) {
+	about, known := false, false
 	for i := range toks {
+		if s.tired() {
+			return
+		}
+		about = about || toks[i].is("TABLE")
 		c := &cursor{toks: toks, i: i}
 		if name, ok := s.name(c); ok {
 			if t := s.table(name.text); t != nil {
 				t.partial(WhyUnknownStatement)
+				known = true
 			}
 		}
+	}
+	if about && (!known || toks[0].is("CREATE")) {
+		s.partial(WhyUnknownStatement)
 	}
 }
 
@@ -164,15 +198,18 @@ func (s *schemaState) mentions(c *cursor, kind, reason string) {
 	if !ok {
 		return
 	}
-	s.forget(name.text, kind)
-	own := aside{kind: kind, name: name.text}
+	own := aside{kind: kind, name: name.made}
+	if kind == "trigger" {
+		own.name = name.plain
+	}
+	s.forget(own.name, kind)
 	type mention struct {
 		name       string
 		start, end int
 	}
 	var said []mention
 	var tables []*Table
-	for !c.done() {
+	for !c.done() && !s.tired() {
 		if !isName(c.peek()) {
 			c.next()
 			continue
@@ -189,7 +226,11 @@ func (s *schemaState) mentions(c *cursor, kind, reason string) {
 			tables = append(tables, t)
 		}
 	}
+	s.spend(len(said))
 	for _, m := range said {
+		if s.tired() {
+			return
+		}
 		at := s.at(m.start, m.end)
 		found := false
 		if t := s.table(m.name); t != nil {
@@ -211,18 +252,20 @@ func (s *schemaState) mentions(c *cursor, kind, reason string) {
 
 // forget drops a view, a trigger or a temporary table, with its places.
 func (s *schemaState) forget(name, kind string) bool {
+	s.spend(len(s.aside))
 	i := slices.IndexFunc(s.aside, func(a aside) bool { return a.kind == kind && sameName(s.dialect, a.name, name) })
 	if i < 0 {
 		return false
 	}
 	places := s.aside[i].places
 	s.aside = slices.Delete(s.aside, i, i+1)
-	if len(places) > 0 {
+	if s.spend(len(places) * len(s.hand)); len(places) > 0 && !s.tired() {
 		s.hand = slices.DeleteFunc(s.hand, func(h Hand) bool { return slices.Contains(places, h.At) })
 	}
 	return true
 }
 
 func (s *schemaState) isAside(name string) bool {
+	s.spend(len(s.aside))
 	return slices.ContainsFunc(s.aside, func(a aside) bool { return a.kind != "trigger" && sameName(s.dialect, a.name, name) })
 }

@@ -11,9 +11,9 @@
   "indexes": [
    {"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "dump.sql", "line": 28}},
    {"columns": ["email"], "unique": true, "implicit": true, "at": {"file": "dump.sql", "line": 30}},
-   {"name": "\"users_createdAt_idx\"", "columns": ["\"createdAt\""], "at": {"file": "dump.sql", "line": 31}},
-   {"name": "users_low", "columns": [""], "unique": true, "partial": true, "where": "(state = 'new'::public.state)", "at": {"file": "dump.sql", "line": 32}},
-   {"name": "users_tags", "columns": ["tags", "settings"], "at": {"file": "dump.sql", "line": 33}}
+   {"name": "\"users_createdAt_idx\"", "method": "btree", "columns": ["\"createdAt\""], "at": {"file": "dump.sql", "line": 31}},
+   {"name": "users_low", "method": "btree", "columns": [""], "unique": true, "partial": true, "where": "(state = 'new'::public.state)", "at": {"file": "dump.sql", "line": 32}},
+   {"name": "users_tags", "method": "gin", "columns": ["tags", "settings"], "at": {"file": "dump.sql", "line": 33}}
   ]},
  {"name": "audit.entries", "whole": true, "at": {"file": "dump.sql", "line": 18},
   "columns": [

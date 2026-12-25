@@ -3,17 +3,20 @@ package dbschema
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // readDDL reads a text as one source of a schema, the way its callers do.
 func readDDL(t testing.TB, file, sql, dialect string) *schemaState {
 	t.Helper()
-	toks, ok := lex(sql)
+	toks, ok := lexFor(dialect, sql)
 	if !ok {
 		t.Fatalf("%s is not closed", file)
 	}
@@ -226,6 +229,12 @@ func TestDDL_UnknownMakesTheTablePartial(t *testing.T) {
 		{"an index under a condition", Postgres, "DO $$ BEGIN IF 1 = 1 THEN CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS i ON public.a (b); END IF; END $$", WhyDynamicDDL},
 		{"an index dropped under a condition", Postgres, "CREATE INDEX i ON a (b); DO $$ BEGIN IF 1 = 1 THEN DROP INDEX IF EXISTS i; END IF; END $$", WhyDynamicDDL},
 		{"a routine of MySQL", MySQL, "DELIMITER //\nCREATE PROCEDURE p() BEGIN ALTER TABLE a ADD c int; END//\nDELIMITER ;", WhyDynamicDDL},
+		{"made twice with another type", Postgres, "CREATE TABLE a (id text, b text)", WhyDefinedTwice},
+		{"made twice with another key", Postgres, "CREATE TABLE a (id int PRIMARY KEY, b text)", WhyDefinedTwice},
+		{"two tables dropped under a condition", Postgres, "CREATE TABLE z (id int); DO $$ BEGIN IF 1 = 1 THEN DROP TABLE z, a; END IF; END $$", WhyDynamicDDL},
+		{"two tables renamed under a condition", MySQL, "CREATE TABLE z (id int);\nDELIMITER //\nCREATE PROCEDURE p() BEGIN RENAME TABLE z TO y, a TO x; END//\nDELIMITER ;", WhyDynamicDDL},
+		{"an index renamed under a condition", Postgres, "CREATE INDEX i ON a (b); DO $$ BEGIN IF 1 = 1 THEN ALTER INDEX i RENAME TO j; END IF; END $$", WhyDynamicDDL},
+		{"a list that is not closed", Postgres, "ALTER TABLE a ADD c varchar(10", WhyUnclosed},
 		{"a parent added later", Postgres, "ALTER TABLE a INHERIT other", WhyCopied},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -247,6 +256,11 @@ func TestDDL_UnknownMakesTheTablePartial(t *testing.T) {
 		{"an index in a string", Postgres, "DO $$ BEGIN EXECUTE 'CREATE UNIQUE INDEX i ON ' || x; END $$", WhyDynamicDDL},
 		{"a statement in a variable", MySQL, "SET @s = 'ALTER TABLE a ADD c int'; PREPARE q FROM @s; EXECUTE q", WhyDynamicDDL},
 		{"a table that cannot be read", SQLite, "CREATE TABLE", WhyUnknownStatement},
+		{"a table renamed under a condition", Postgres, "DO $$ BEGIN IF 1 = 1 THEN ALTER TABLE a RENAME TO z; END IF; END $$", WhyDynamicDDL},
+		{"a kind of table that is not known", Postgres, "CREATE EXTERNAL TABLE b (id int)", WhyUnknownStatement},
+		{"a search path that is not a name", Postgres, "SET search_path = :schema", WhyUnknownStatement},
+		{"a search path that is computed", Postgres, "SELECT set_config('search_path', current_setting('x'), false)", WhyUnknownStatement},
+		{"blocks in blocks without end", Postgres, nestedBlocks(50), WhyUnknownStatement},
 		{"a schema made with its tables", Postgres, "CREATE SCHEMA x CREATE TABLE y (z int)", WhyUnknownStatement},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -259,7 +273,12 @@ func TestDDL_UnknownMakesTheTablePartial(t *testing.T) {
 		{SQLite, "INSERT INTO a VALUES (1, 'x')"},
 		{SQLite, "PRAGMA table_info(a)"},
 		{Postgres, "GRANT SELECT ON a TO b"},
-		{Postgres, "SET search_path = a"},
+		{Postgres, "SET search_path = public, a"},
+		{Postgres, "SET search_path TO \"$user\", public"},
+		{Postgres, "SELECT pg_catalog.set_config('search_path', '', false)"},
+		{Postgres, "GRANT CREATE TABLE TO b"},
+		{MySQL, "ALTER TABLE a DROP INDEX i, DROP INDEX j"},
+		{Postgres, "ALTER PUBLICATION p DROP TABLE a"},
 		{Postgres, "CREATE FUNCTION f() RETURNS void AS $$ BEGIN ALTER TABLE a ADD c int; END $$ LANGUAGE plpgsql"},
 		{Postgres, "CREATE TRIGGER t AFTER INSERT ON a EXECUTE FUNCTION f()"},
 		{Postgres, "ALTER TABLE a OWNER TO b, ENABLE ROW LEVEL SECURITY, ALTER COLUMN b SET STATISTICS 5, SET (fillfactor = 70)"},
@@ -399,14 +418,15 @@ func FuzzDDL(f *testing.F) {
 			if err != nil {
 				f.Fatal(err)
 			}
-			for i := range 3 {
+			for i := range 4 {
 				f.Add(string(b), i)
 			}
 		}
 	}
 	f.Fuzz(func(t *testing.T, sql string, n int) {
-		toks, _ := lex(sql)
-		s := newSchemaState([]string{SQLite, Postgres, MySQL, ""}[(n%4+4)%4])
+		dialect := []string{SQLite, Postgres, MySQL, ""}[(n%4+4)%4]
+		toks, _ := lexFor(dialect, sql)
+		s := newSchemaState(dialect)
 		for _, stmt := range split(toks) {
 			s.apply(stmt, func(start, end int) Place {
 				if start < 0 || end < start || end > len(sql) {
@@ -417,4 +437,322 @@ func FuzzDDL(f *testing.F) {
 		}
 		dialectOf(sql)
 	})
+}
+
+// nestedBlocks is a table made inside n DO blocks.
+func nestedBlocks(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "DO $a%d$ BEGIN ", i)
+	}
+	b.WriteString("CREATE TABLE deep (id int)")
+	for i := n - 1; i >= 0; i-- {
+		fmt.Fprintf(&b, "; END $a%d$", i)
+	}
+	return b.String()
+}
+
+// A sign left out joins two statements. What stands in both is read, and that
+// something may be lost is said.
+func TestDDL_MissingSignsAreSaid(t *testing.T) {
+	for _, c := range []struct {
+		name, dialect, sql string
+		tables             []string
+	}{
+		{"between two tables", Postgres, "CREATE TABLE a (id int)\nCREATE TABLE b (id int);", []string{"a", "b"}},
+		{"GO", "", "SET ANSI_NULLS ON\nGO\nCREATE TABLE [dbo].[A] (id int)\nGO\nCREATE TABLE [dbo].[B] (id int)\nGO\n", []string{"dbo.A", "dbo.B"}},
+		{"after ALTER", Postgres, "CREATE TABLE a (id int); ALTER TABLE a ADD c int\nCREATE TABLE b (id int);", []string{"a", "b"}},
+		{"after PRAGMA", SQLite, "PRAGMA foreign_keys = ON\nCREATE TABLE b (id int);", []string{"b"}},
+		{"after an index", Postgres, "CREATE TABLE a (id int); CREATE INDEX i ON a (id)\nCREATE TABLE b (id int);", []string{"a", "b"}},
+		{"after a trigger", SQLite, "CREATE TABLE a (id int); CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END\nCREATE TABLE b (id int);", []string{"a", "b"}},
+		{"after a trigger without a body", Postgres, "CREATE TABLE a (id int); CREATE TRIGGER t AFTER INSERT ON a EXECUTE FUNCTION f()\nCREATE TABLE b (id int);", []string{"a", "b"}},
+		{"after a list that is not closed", Postgres, "CREATE TABLE a (id int\nCREATE TABLE b (id int);", []string{"a", "b"}},
+		{"END of a trigger", SQLite, "CREATE TABLE a (id int); CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; CREATE TABLE b (id int); ALTER TABLE a ADD z int;", []string{"a", "b"}},
+		{"END of two triggers", SQLite, strings.Repeat("CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; ", 20) + "CREATE TABLE b (id int);", []string{"b"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := readDDL(t, "a.sql", c.sql, c.dialect)
+			if s.whole {
+				t.Error("the schema is said to be whole")
+			}
+			if got := tableNames(s); !reflect.DeepEqual(got, c.tables) {
+				t.Errorf("tables %v, want %v", got, c.tables)
+			}
+			for _, tab := range s.tables {
+				for _, col := range tab.Columns {
+					if !strings.EqualFold(col.Type, "int") {
+						t.Errorf("%s.%s has the type %q", tab.Name, col.Name, col.Type)
+					}
+				}
+			}
+		})
+	}
+	s := readDDL(t, "a.sql", "CREATE TABLE a (id int)\nCREATE INDEX i ON a (id);", Postgres)
+	if a := table(t, s, "a"); len(a.Indexes) != 1 || s.whole {
+		t.Errorf("the index is lost: %+v, schema whole %v", a.Indexes, s.whole)
+	}
+	for sql, whole := range map[string]string{
+		"CREATE TABLE a (id int, b text; CREATE TABLE b (id int);":  "b",
+		"CREATE TABLE a (id int), c text); CREATE TABLE b (id int)": "b",
+	} {
+		s := readDDL(t, "a.sql", sql, SQLite)
+		if a := table(t, s, "a"); a.Whole || a.Why != WhyUnclosed || !table(t, s, whole).Whole {
+			t.Errorf("%s: a whole %v, why %q", sql, a.Whole, a.Why)
+		}
+	}
+	s = readDDL(t, "a.sql", "CREATE TABLE a (id int, b int, ID text)", SQLite)
+	if a := table(t, s, "a"); a.Whole || a.Why != WhyDefinedTwice {
+		t.Errorf("a field is written twice: whole %v, why %q", a.Whole, a.Why)
+	}
+}
+
+// A field called begin does not open the body of a trigger or a function.
+func TestDDL_BeginIsAlsoAName(t *testing.T) {
+	for _, c := range []struct{ dialect, sql string }{
+		{SQLite, "CREATE TABLE a (id int, begin int); CREATE TRIGGER t AFTER UPDATE OF begin ON a BEGIN SELECT 1; END;"},
+		{SQLite, "CREATE TABLE a (id int, begin int); CREATE TRIGGER t AFTER UPDATE OF id, begin ON a WHEN new.begin > 1 BEGIN UPDATE a SET begin = new.begin, id = (SELECT begin FROM a); END;"},
+		{Postgres, "CREATE TABLE a (id int); CREATE FUNCTION f(begin date) RETURNS int LANGUAGE sql AS $$ select 1 $$;"},
+		{MySQL, "CREATE TABLE a (id int); CREATE PROCEDURE p() BEGIN BEGIN SELECT 1; END; IF 1 THEN BEGIN SELECT 2; END; END IF; END;"},
+	} {
+		s := readDDL(t, "a.sql", c.sql+" CREATE TABLE b (id int);", c.dialect)
+		if got := tableNames(s); !s.whole || !reflect.DeepEqual(got, []string{"a", "b"}) {
+			t.Errorf("%s: tables %v, whole %v (%s)", c.sql, got, s.whole, s.why)
+		}
+	}
+}
+
+// links writes every link of the schema as table->target(fields).
+func links(s *schemaState) string {
+	var out []string
+	for _, tab := range s.tables {
+		for _, l := range tab.Links {
+			out = append(out, tab.Name+"->"+l.Table+"("+strings.Join(l.To, " ")+")")
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestDDL_CascadeTakesTheLinksToo(t *testing.T) {
+	const made = `
+CREATE TABLE a (id int PRIMARY KEY, c int UNIQUE, d int);
+CREATE UNIQUE INDEX a_d ON a (d);
+CREATE TABLE b (x int REFERENCES a (c), x2 int REFERENCES a (id), x3 int REFERENCES a, x4 int REFERENCES a (d), x5 int REFERENCES other (c));
+`
+	for sql, want := range map[string]string{
+		"ALTER TABLE a DROP COLUMN c CASCADE":           "b->a(id), b->a(), b->a(d), b->other(c)",
+		"ALTER TABLE a DROP COLUMN id CASCADE":          "b->a(c), b->a(d), b->other(c)",
+		"ALTER TABLE a DROP CONSTRAINT a_pkey CASCADE":  "b->a(c), b->a(d), b->other(c)",
+		"ALTER TABLE a DROP CONSTRAINT a_c_key CASCADE": "b->a(id), b->a(), b->a(d), b->other(c)",
+		"DROP INDEX a_d CASCADE":                        "b->a(c), b->a(id), b->a(), b->other(c)",
+		"DROP TABLE a CASCADE":                          "b->other(c)",
+		"ALTER TABLE a DROP CONSTRAINT a_pkey":          "b->a(c), b->a(id), b->a(), b->a(d), b->other(c)",
+	} {
+		s := readDDL(t, "a.sql", made+sql, Postgres)
+		if got := links(s); got != want || !s.whole {
+			t.Errorf("%s leaves %s, want %s", sql, got, want)
+		}
+	}
+	// Two links of one field: the one that is dropped is the one that goes.
+	s := readDDL(t, "a.sql", made+"ALTER TABLE b ADD CONSTRAINT second FOREIGN KEY (x) REFERENCES z (id); ALTER TABLE b DROP CONSTRAINT second", Postgres)
+	if got := links(s); strings.Contains(got, "->z") || !strings.HasPrefix(got, "b->a(c)") {
+		t.Errorf("the wrong link was dropped: %s", got)
+	}
+}
+
+func TestDDL_Schemas(t *testing.T) {
+	for _, c := range []struct {
+		name, sql, links string
+		tables           []string
+	}{
+		{"a schema dropped", "CREATE TABLE x.a (id int); CREATE TABLE b (i int REFERENCES x.a); DROP SCHEMA IF EXISTS x CASCADE", "", []string{"b"}},
+		{"public dropped", "CREATE TABLE x.a (id int); CREATE TABLE b (i int); DROP SCHEMA public CASCADE", "", []string{"x.a"}},
+		{"a schema that is not empty stays", "CREATE TABLE x.a (id int); DROP SCHEMA x", "", []string{"x.a"}},
+		{"a schema renamed", "CREATE TABLE x.a (id int); CREATE TABLE b (i int REFERENCES x.a (id), j int REFERENCES x.c (id)); ALTER SCHEMA x RENAME TO y", "b->y.a(id), b->y.c(id)", []string{"y.a", "b"}},
+		{"the search path", "SET search_path = auth, pg_catalog; CREATE TABLE users (id int PRIMARY KEY, boss int REFERENCES users); ALTER TABLE users ADD x int; CREATE INDEX i ON users (x); ALTER TABLE users RENAME TO people; ALTER TABLE people RENAME TO users; DROP INDEX i; SET search_path = public; CREATE TABLE p (u int REFERENCES auth.users (id))", "auth.users->auth.users(), p->auth.users(id)", []string{"auth.users", "p"}},
+		{"a path of two", "CREATE TABLE p (id int); SET LOCAL search_path TO auth, public; CREATE TABLE users (i int REFERENCES p); ALTER TABLE p ADD x int; RESET search_path; CREATE TABLE q (id int)", "auth.users->p()", []string{"p", "auth.users", "q"}},
+		{"the path of a dump", "SELECT pg_catalog.set_config('search_path', 'auth', false); CREATE TABLE users (id int); SELECT set_config('search_path', '', false); CREATE TABLE p (id int)", "", []string{"auth.users", "p"}},
+	} {
+		s := readDDL(t, "a.sql", c.sql, Postgres)
+		if got := tableNames(s); !reflect.DeepEqual(got, c.tables) || links(s) != c.links || !s.whole {
+			t.Errorf("%s: tables %v, links %q, whole %v (%s)", c.name, got, links(s), s.whole, s.why)
+		}
+		for _, tab := range s.tables {
+			if !tab.Whole || len(tab.Indexes) > 0 && !tab.Indexes[0].Implicit {
+				t.Errorf("%s: %+v", c.name, tab)
+			}
+		}
+	}
+}
+
+func TestDDL_IndexesOfOneName(t *testing.T) {
+	for dialect, want := range map[string]int{"": 1, MySQL: 1, SQLite: 0} {
+		s := readDDL(t, "a.sql", "CREATE TABLE a (u int); CREATE TABLE b (u int); CREATE INDEX i ON a (u); CREATE INDEX i ON b (u);", dialect)
+		if got := len(table(t, s, "b").Indexes); got != want {
+			t.Errorf("%q: b has %d indexes, want %d", dialect, got, want)
+		}
+	}
+}
+
+// MySQL runs what stands in /*! … */, so it is read.
+func TestDDL_ExecutableComments(t *testing.T) {
+	const sql = "/*!40101 SET NAMES utf8 */;\nCREATE TABLE a (id int /*!80023 INVISIBLE */) /*!50100 PARTITION BY HASH (id) */;\n" +
+		"/*!50001 CREATE TABLE b (id int) */;\n/*!50001 ALTER TABLE a ADD c int */; /*M!100100 ALTER TABLE a ADD d int */;\n" +
+		"/*! CREATE TABLE e (x int); CREATE TABLE f (x int) */;\n/* CREATE TABLE no (id int) */;"
+	for _, dialect := range []string{MySQL, ""} {
+		s := readDDL(t, "a.sql", sql, dialect)
+		if got := tableNames(s); !s.whole || !reflect.DeepEqual(got, []string{"a", "b", "e", "f"}) || columnNames(s.tables[0]) != "id c d" {
+			t.Errorf("%q: tables %v, a has %s, whole %v (%s)", dialect, got, columnNames(s.tables[0]), s.whole, s.why)
+		}
+		if len(s.tables) < 2 {
+			continue
+		}
+		if at := s.tables[1].At; sql[at.Start:at.Start+4] != "b (i" || at.Line != 3 {
+			t.Errorf("b is said to stand at %q in line %d", sql[at.Start:at.End], at.Line)
+		}
+	}
+	if s := readDDL(t, "a.sql", sql, Postgres); !reflect.DeepEqual(tableNames(s), []string{"a"}) || columnNames(s.tables[0]) != "id" {
+		t.Errorf("PostgreSQL runs no comment: %v", tableNames(s))
+	}
+	if got := dialectOf("/*!40101 SET NAMES utf8 */; CREATE TABLE a (id int);"); got != MySQL {
+		t.Errorf("the comment of a MySQL dump is said to be %q", got)
+	}
+}
+
+func TestDDL_EscapedQuoteBeforeACommentSign(t *testing.T) {
+	const sql = "CREATE TABLE a (n text COMMENT 'user\\'s -- login',\n e text);"
+	if a := table(t, readDDL(t, "a.sql", sql, MySQL), "a"); columnNames(a) != "n e" || !a.Whole {
+		t.Errorf("a has %s, whole %v", columnNames(a), a.Whole)
+	}
+}
+
+func TestDDL_SelectIntoMakesATable(t *testing.T) {
+	s := readDDL(t, "a.sql", "CREATE TABLE a (id int); SELECT * INTO b FROM a; SELECT id INTO TEMP c FROM a; WITH x AS (SELECT 1) INSERT INTO a SELECT * FROM x", Postgres)
+	if got := tableNames(s); !reflect.DeepEqual(got, []string{"a", "b"}) || table(t, s, "b").Why != WhyCopied || !s.whole {
+		t.Errorf("tables %v, b %+v", got, s.tables[len(s.tables)-1])
+	}
+}
+
+// An index goes with a field its expression or its condition is about, and no
+// other does.
+func TestDDL_ExpressionIndexGoesWithItsField(t *testing.T) {
+	s := readDDL(t, "a.sql", `
+CREATE TABLE a (id int, e text, f text, g text);
+CREATE INDEX by_e ON a (lower(e));
+CREATE INDEX by_f ON a (id) WHERE f <> 'e';
+CREATE INDEX by_g ON a (lower(g));
+ALTER INDEX by_e RENAME TO by_ee;
+ALTER TABLE a RENAME COLUMN e TO ee;
+ALTER TABLE a DROP COLUMN ee;
+ALTER TABLE a DROP COLUMN f;`, Postgres)
+	if a := table(t, s, "a"); len(a.Indexes) != 1 || a.Indexes[0].Name != "by_g" || !a.Whole {
+		t.Errorf("a has %+v, whole %v", a.Indexes, a.Whole)
+	}
+}
+
+func TestDDL_IndexMethod(t *testing.T) {
+	for _, c := range []struct{ dialect, sql, want string }{
+		{Postgres, "CREATE TABLE a (b text); CREATE INDEX i ON a USING GIN (b); CREATE INDEX j ON a (b); CREATE INDEX k ON a USING hash (b)", "gin,,hash"},
+		{MySQL, "CREATE TABLE a (b text, KEY i (b) USING BTREE, KEY i2 USING HASH (b), FULLTEXT KEY j (b), SPATIAL INDEX k (b)); CREATE FULLTEXT INDEX l ON a (b); CREATE INDEX m USING BTREE ON a (b); CREATE INDEX n ON a (b) USING HASH; ALTER TABLE a ADD FULLTEXT (b)", "btree,hash,fulltext,spatial,fulltext,btree,hash,fulltext"},
+		{MySQL, "CREATE TABLE a (b int, PRIMARY KEY (b) USING BTREE, UNIQUE KEY i (b) USING HASH)", "btree,hash"},
+	} {
+		var got []string
+		for _, x := range table(t, readDDL(t, "a.sql", c.sql, c.dialect), "a").Indexes {
+			got = append(got, x.Method)
+		}
+		if strings.Join(got, ",") != c.want {
+			t.Errorf("%s: %q, want %q", c.sql, got, c.want)
+		}
+	}
+}
+
+// Whatever a file holds, reading it ends soon: nothing in it can be cancelled.
+// Each takes a second or less; the bound is for a busy machine and the race
+// detector. With a cost that grew with the square or the cube most of these
+// took minutes, or hours.
+func TestDDL_CostIsBounded(t *testing.T) {
+	many := func(n int, format string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.ReplaceAll(format, "#", strconv.Itoa(i)))
+		}
+		return b.String()
+	}
+	const bound = time.Minute
+	for _, c := range []struct{ name, dialect, sql string }{
+		{"unnamed checks", Postgres, "CREATE TABLE a (id int" + many(20000, ",CHECK(1>0)") + ")"},
+		{"unnamed links", Postgres, "CREATE TABLE a (id int" + many(7500, ",FOREIGN KEY (id) REFERENCES b") + ")"},
+		{"unnamed links of MySQL", MySQL, "CREATE TABLE a (id int" + many(7500, ",FOREIGN KEY (id) REFERENCES b (id)") + ")"},
+		{"unnamed indexes", Postgres, "CREATE TABLE a (id int);" + many(10000, "CREATE INDEX ON a (id);")},
+		{"open brackets", SQLite, many(250000, "[")},
+		{"brackets with a number", SQLite, many(75000, "a[1") + "]"},
+		{"comments that do not nest", SQLite, many(27500, "/* /* */ ")},
+		{"indexes in a block", Postgres, "DO $$ BEGIN IF 1 THEN " + many(20000, "CREATE INDEX ") + " $$"},
+		{"dropped indexes in a block", Postgres, "DO $$ BEGIN IF 1 THEN " + many(20000, "DROP INDEX a;") + " $$"},
+		{"dropped indexes without signs in a block", Postgres, "DO $$ BEGIN IF 1 THEN " + many(20000, "DROP INDEX a ") + " $$"},
+		{"blocks in blocks", Postgres, nestedBlocks(8000)},
+		{"fields", SQLite, "CREATE TABLE a (x int" + many(20000, ",c# int") + ")"},
+		{"tables", Postgres, many(7500, "CREATE TABLE t#(a int PRIMARY KEY);")},
+		{"tables and views", SQLite, many(3000, "CREATE TABLE t#(a int);CREATE VIEW v# AS SELECT a,b,c,d,e FROM t#;")},
+		{"renames", Postgres, "CREATE TABLE t0(a int);" + many(2500, "CREATE TABLE u#(a int REFERENCES t0);") + many(5000, "ALTER TABLE t0 RENAME a TO b;ALTER TABLE t0 RENAME b TO a;")},
+		{"routines without an end", SQLite, many(10000, "CREATE TRIGGER t BEGIN;")},
+		{"statements without a sign between", SQLite, many(10000, "CREATE TABLE t#(a int) ")},
+		{"dots", Postgres, "CREATE TABLE a (id int); FROBNICATE " + many(100000, "a.")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			done := make(chan time.Duration, 1)
+			go func() {
+				start := time.Now()
+				toks, _ := lexFor(c.dialect, c.sql)
+				s := newSchemaState(c.dialect)
+				for _, stmt := range split(toks) {
+					s.apply(stmt, func(start, end int) Place { return Place{Start: start, End: end} })
+				}
+				dialectOf(c.sql)
+				done <- time.Since(start)
+			}()
+			select {
+			case took := <-done:
+				t.Logf("%d bytes in %v", len(c.sql), took)
+			case <-time.After(bound):
+				t.Fatalf("%d bytes are not read in %v", len(c.sql), bound)
+			}
+		})
+	}
+}
+
+// The work one schema may take is bounded, and one that reaches the bound says so.
+func TestDDL_TooLargeIsSaid(t *testing.T) {
+	s := newSchemaState(SQLite)
+	s.work = maxWork
+	toks, _ := lex("CREATE TABLE a (id int, b int); CREATE TABLE b (id int)")
+	for _, stmt := range split(toks) {
+		s.apply(stmt, func(start, end int) Place { return Place{} })
+	}
+	if s.whole || s.why != WhyTooLarge {
+		t.Errorf("whole %v, why %q", s.whole, s.why)
+	}
+}
+
+// The bound is for files made to be slow: a schema larger than any that people
+// keep is read whole, far below it.
+func TestDDL_ALargeSchemaIsWhole(t *testing.T) {
+	var b strings.Builder
+	for i := range 1000 {
+		n := strconv.Itoa(i)
+		b.WriteString("CREATE TABLE t" + n + " (id bigserial PRIMARY KEY, a text UNIQUE, b text, c int, d int, e int, f int, up bigint REFERENCES t" + n + ");\n" +
+			"CREATE INDEX ON t" + n + " (b);\nALTER TABLE t" + n + " ADD FOREIGN KEY (c) REFERENCES t0 (id);\n")
+		if i%3 == 0 {
+			b.WriteString("ALTER TABLE t" + n + " RENAME COLUMN d TO dd;\nALTER TABLE t" + n + " DROP COLUMN b CASCADE;\nDROP INDEX IF EXISTS t" + n + "_b_idx;\n")
+		}
+	}
+	for _, dialect := range []string{Postgres, MySQL, SQLite, ""} {
+		toks, _ := lexFor(dialect, b.String())
+		s := newSchemaState(dialect)
+		for _, stmt := range split(toks) {
+			s.apply(stmt, func(start, end int) Place { return Place{Start: start, End: end} })
+		}
+		if !s.whole || len(s.tables) != 1000 || s.work > maxWork/10 {
+			t.Errorf("%q: whole %v (%s), %d tables, %d steps", dialect, s.whole, s.why, len(s.tables), s.work)
+		}
+	}
 }

@@ -37,7 +37,10 @@ type Index struct {
 	Partial  bool     `json:"partial,omitempty"`
 	Implicit bool     `json:"implicit,omitempty"` // PRIMARY KEY or UNIQUE
 	Where    string   `json:"where,omitempty"`
-	At       Place    `json:"at"`
+	// Method is what is written after USING, in small letters: gin, gist, hash;
+	// and fulltext or spatial for MySQL. "" when nothing is written.
+	Method string `json:"method,omitempty"`
+	At     Place  `json:"at"`
 }
 
 // Table is a table of the database. At begins with its name.
@@ -133,6 +136,7 @@ const (
 	WhyDefinedTwice     = "defined_twice"     // it is made twice, in two ways
 	WhyDynamicDDL       = "dynamic_ddl"       // the statement is put together while the code runs
 	WhyUnreadable       = "unreadable"        // a file could not be read
+	WhyTooLarge         = "too_large"         // reading it would take too long
 	WhyTruncated        = "truncated"         // not every file of the project is known
 	WhySameNumber       = "same_number"       // two migrations have one number, their order is unknown
 )

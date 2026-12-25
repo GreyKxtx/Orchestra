@@ -181,6 +181,8 @@ func FuzzLex(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, sql string) {
+		mysql, _ := lexFor(MySQL, sql)
+		checkTokens(t, sql, mysql)
 		toks, _ := lex(sql)
 		checkTokens(t, sql, toks)
 		last := 0

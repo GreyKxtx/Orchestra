@@ -1,15 +1,22 @@
 package dbschema
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // dialectOf tells the dialect by what only one of them has, and is "" when
 // nothing in the text decides. Words in comments and texts do not count.
 func dialectOf(sql string) string {
 	toks, _ := lex(sql)
-	toks = withoutComments(toks)
+	runs := slices.ContainsFunc(toks, executable)
+	toks = code(Postgres, toks)
 	said := map[string]map[string]int{SQLite: {}, Postgres: {}, MySQL: {}}
 	// sure is a word no other dialect has; the rest only lean to one side.
 	const sure, leans = 3, 1
+	if runs {
+		said[MySQL]["/*!"] = sure
+	}
 	begins := true
 	for i, t := range toks {
 		c := &cursor{toks: toks, i: i}

@@ -11,9 +11,9 @@
   "indexes": [
    {"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "dump.sql", "line": 11}},
    {"name": "uq_name", "columns": ["name"], "unique": true, "at": {"file": "dump.sql", "line": 12}},
-   {"name": "by_kind", "columns": ["kind", "changed"], "at": {"file": "dump.sql", "line": 13}},
+   {"name": "by_kind", "method": "btree", "columns": ["kind", "changed"], "at": {"file": "dump.sql", "line": 13}},
    {"name": "by_bio", "columns": ["bio"], "at": {"file": "dump.sql", "line": 14}},
-   {"name": "words", "columns": ["bio"], "at": {"file": "dump.sql", "line": 15}}
+   {"name": "words", "method": "fulltext", "columns": ["bio"], "at": {"file": "dump.sql", "line": 15}}
   ]},
  {"name": "posts", "whole": true, "at": {"file": "dump.sql", "line": 20}, "key": ["id"],
   "columns": [

@@ -19,17 +19,63 @@ func textOf(toks []token) string {
 	return b.String()
 }
 
-func withoutComments(toks []token) []token {
+// code is the tokens the server reads: without comments, and with what MySQL
+// runs out of them in its place.
+func code(dialect string, toks []token) []token {
 	if !slices.ContainsFunc(toks, func(t token) bool { return t.kind == comment }) {
 		return toks
 	}
 	out := make([]token, 0, len(toks))
 	for _, t := range toks {
-		if t.kind != comment {
+		switch {
+		case t.kind != comment:
 			out = append(out, t)
+		case executable(t) && (dialect == MySQL || dialect == ""):
+			before := strings.IndexByte(t.text, '!') + 1
+			for before < len(t.text) && isDigit(rune(t.text[before])) {
+				before++
+			}
+			for _, in := range inside(dialect, t, before, len("*/")) {
+				if in.kind != comment {
+					out = append(out, in)
+				}
+			}
 		}
 	}
 	return out
+}
+
+// inside is the tokens of a text, with their places in the SQL around it. A
+// text that is not closed has none.
+func inside(dialect string, t token, before, after int) []token {
+	if len(t.text) < before+after {
+		return nil
+	}
+	toks, _ := lexFor(dialect, t.text[before:len(t.text)-after])
+	for i := range toks {
+		toks[i].start += t.start + before
+		toks[i].end += t.start + before
+	}
+	return toks
+}
+
+// closed reports whether every bracket among the tokens has its other half.
+func closed(toks []token) bool {
+	depth := 0
+	for _, t := range toks {
+		if t.kind == punct {
+			switch t.text {
+			case "(":
+				depth++
+			case ")":
+				depth--
+			}
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
 }
 
 // splitCommas parts a list at the commas that stand in no brackets of their own.

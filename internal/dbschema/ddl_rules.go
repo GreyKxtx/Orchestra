@@ -44,13 +44,41 @@ func (s *schemaState) addRules(t *Table, c *cursor, opts tableOptions) {
 			name = nameOf(s.dialect, c.next())
 		}
 		add := s.rule(t, c, start, name, opts)
+		if s.tired() {
+			return
+		}
 		for c.i == from || !c.done() && !s.atRule(c) {
 			c.pass() // DEFERRABLE, ON CONFLICT REPLACE, USING BTREE, COMMENT 'x'
 		}
 		if add != nil {
+			had := len(t.Indexes)
 			add(s.at(start, c.toks[c.i-1].end))
+			if len(t.Indexes) > had {
+				t.Indexes[had].Method = methodOf(c.toks[from:c.i])
+			}
 		}
 	}
+}
+
+// methodOf is the method an index is written with, before its fields or after:
+// USING gin, FULLTEXT KEY.
+func methodOf(toks []token) string {
+	method := ""
+	for c := (&cursor{toks: toks}); !c.done(); {
+		switch {
+		case c.see("FULLTEXT"), c.see("SPATIAL"):
+			return strings.ToLower(c.next().text)
+		case c.see("WHERE"):
+			return method
+		case c.take("USING"):
+			if isName(c.peek()) && !c.see("INDEX") {
+				method = strings.ToLower(unquote(c.next().text))
+			}
+		default:
+			c.pass()
+		}
+	}
+	return method
 }
 
 // rule reads one rule up to its options and gives back what puts it into the
@@ -97,7 +125,13 @@ func (s *schemaState) rule(t *Table, c *cursor, start int, name string, opts tab
 		var about []string
 		list, _ := c.group()
 		for _, tok := range list {
-			if col := s.column(t, nameOf(s.dialect, tok)); isName(tok) && col != nil && !slices.Contains(about, col.Name) {
+			if len(about) > 1 || s.tired() {
+				break
+			}
+			if !isName(tok) {
+				continue
+			}
+			if col := s.column(t, nameOf(s.dialect, tok)); col != nil && !slices.Contains(about, col.Name) {
 				about = append(about, col.Name)
 			}
 		}
@@ -139,6 +173,10 @@ func (s *schemaState) ruleColumns(t *Table, c *cursor) []string {
 func (s *schemaState) indexColumns(t *Table, list []token) []string {
 	columns := []string{}
 	for _, item := range splitCommas(list) {
+		if s.tired() {
+			t.partial(WhyTooLarge)
+			break
+		}
 		name := s.indexColumn(item)
 		if col := s.column(t, name); name != "" && col != nil {
 			name = col.Name
@@ -242,19 +280,20 @@ func (s *schemaState) addKey(t *Table, columns []string, name string, at Place, 
 		}
 	}
 	if !rowid {
-		addImplicit(t, columns, at)
+		s.addImplicit(t, columns, at)
 	}
 	s.keepName(t, name, "pkey", keyRule, columns)
 }
 
 func (s *schemaState) addUnique(t *Table, columns []string, name string, at Place) {
-	addImplicit(t, columns, at)
+	s.addImplicit(t, columns, at)
 	s.keepName(t, name, "key", uniqueRule, columns)
 }
 
 // addImplicit adds the index a rule brings. Two rules about the same fields
 // share one.
-func addImplicit(t *Table, columns []string, at Place) {
+func (s *schemaState) addImplicit(t *Table, columns []string, at Place) {
+	s.spend(len(t.Indexes))
 	for _, x := range t.Indexes {
 		if x.Implicit && slices.Equal(x.Columns, columns) {
 			return
@@ -263,35 +302,87 @@ func addImplicit(t *Table, columns []string, at Place) {
 	t.Indexes = append(t.Indexes, Index{Columns: slices.Clone(columns), Unique: true, Implicit: true, At: at})
 }
 
+// addLink adds a link and its name. The links of a table and the names of its
+// links stand in one order: that is how a name finds its link.
 func (s *schemaState) addLink(t *Table, l Link, name string) {
 	t.Links = append(t.Links, l)
 	s.keepName(t, name, "fkey", linkRule, l.Columns)
 }
 
-func (s *schemaState) addIndex(t *Table, x Index) {
+// addIndex adds an index under a name that is free, and says whether it did.
+func (s *schemaState) addIndex(t *Table, x Index) bool {
 	if x.Name == "" && s.dialect == Postgres {
 		x.Name = s.freeName(t, x.Columns, "idx")
 	}
 	if x.Name == "" && len(x.Columns) > 0 {
 		x.Name = x.Columns[0] // MySQL's way
 	}
-	for i := range s.tables {
-		other := &s.tables[i]
-		// In MySQL two tables may each have an index of one name, in
-		// PostgreSQL two schemas.
-		if s.dialect == MySQL && other.Name != t.Name || s.dialect == Postgres && !s.sameSchema(other.Name, t.Name) {
-			continue
-		}
-		if s.index(other, x.Name) >= 0 {
-			return
-		}
+	if s.index(t, x.Name) >= 0 {
+		return false
+	}
+	s.names()
+	// In MySQL two tables may each have an index of one name, and it may be
+	// MySQL as long as the dialect is not known. In PostgreSQL two schemas may.
+	key := s.nameKey(t, x.Name)
+	if s.indexed[key] && (s.dialect == SQLite || s.dialect == Postgres) {
+		return false
 	}
 	t.Indexes = append(t.Indexes, x)
+	s.indexed[key], s.taken[key] = true, true
+	return true
+}
+
+// names makes the sets of names there are, unless they are there already.
+func (s *schemaState) names() {
+	if s.taken != nil {
+		return
+	}
+	s.taken, s.indexed, s.suffix = map[string]bool{}, map[string]bool{}, map[string]int{}
+	for i := range s.tables {
+		t := &s.tables[i]
+		rules := s.rules[s.fold(t.Name)]
+		s.spend(1 + len(t.Indexes) + len(rules))
+		for _, x := range t.Indexes {
+			if x.Name != "" {
+				key := s.nameKey(t, x.Name)
+				s.indexed[key], s.taken[key] = true, true
+			}
+		}
+		for _, r := range rules {
+			if r.name != "" {
+				s.taken[s.nameKey(t, r.name)] = true
+			}
+		}
+	}
+}
+
+// forgetNames is called when the names have to be gathered again.
+func (s *schemaState) forgetNames() { s.taken, s.indexed, s.suffix = nil, nil, nil }
+
+// freed is called when a name of the table is no longer there.
+func (s *schemaState) freed(t *Table, name string) {
+	if s.taken == nil || name == "" {
+		return
+	}
+	key := s.nameKey(t, name)
+	delete(s.taken, key)
+	delete(s.indexed, key)
+	clear(s.suffix)
+}
+
+// nameKey is a name in the schema of its table.
+func (s *schemaState) nameKey(t *Table, name string) string {
+	schema := ""
+	if s.dialect == Postgres {
+		schema, _ = cutSchema(t.Name)
+	}
+	return s.fold(schema) + "\x00\x00" + s.fold(name)
 }
 
 // keepName keeps the name a rule can be dropped by: the author's, or the one
 // the database makes up. One without a name is kept too: it goes with its fields.
 func (s *schemaState) keepName(t *Table, name, suffix string, kind constraintKind, columns []string) {
+	key := s.fold(t.Name)
 	switch {
 	case name != "":
 	case s.dialect == Postgres && kind == keyRule:
@@ -299,17 +390,23 @@ func (s *schemaState) keepName(t *Table, name, suffix string, kind constraintKin
 	case s.dialect == Postgres:
 		name = s.freeName(t, columns, suffix)
 	case s.dialect == MySQL && kind == linkRule:
-		n := 1
-		for _, k := range s.names {
-			if k.kind == linkRule && sameName(s.dialect, k.table, t.Name) {
-				n++
+		last := 0 // the highest number there is, not how many there are
+		s.spend(len(s.rules[key]))
+		for _, r := range s.rules[key] {
+			if _, number, ok := strings.Cut(r.name, "_ibfk_"); ok {
+				if n, err := strconv.Atoi(number); err == nil {
+					last = max(last, n)
+				}
 			}
 		}
-		name = t.Name + "_ibfk_" + strconv.Itoa(n)
+		name = t.Name + "_ibfk_" + strconv.Itoa(last+1)
 	case s.dialect == MySQL && kind == uniqueRule && len(columns) > 0:
 		name = columns[0]
 	}
-	s.names = append(s.names, constraint{table: t.Name, name: name, kind: kind, columns: slices.Clone(columns)})
+	s.rules[key] = append(s.rules[key], constraint{name: name, kind: kind, columns: slices.Clone(columns)})
+	if s.taken != nil && name != "" {
+		s.taken[s.nameKey(t, name)] = true
+	}
 }
 
 // freeName is the name PostgreSQL gives: the table, the fields and what it is.
@@ -326,30 +423,28 @@ func (s *schemaState) freeName(t *Table, columns []string, suffix string) string
 		parts = append(parts, unquote(c))
 	}
 	base := strings.Join(append(parts, suffix), "_")
-	name = base
-	for n := 1; s.nameTaken(name); n++ {
-		name = base + strconv.Itoa(n)
+	exact := func(name string) string {
+		return nameOf(Postgres, token{kind: quoted, text: `"` + strings.ReplaceAll(name, `"`, `""`) + `"`})
 	}
-	return nameOf(Postgres, token{kind: quoted, text: `"` + strings.ReplaceAll(name, `"`, `""`) + `"`})
-}
-
-func (s *schemaState) nameTaken(name string) bool {
-	quotedName := `"` + name + `"`
-	for _, k := range s.names {
-		if sameName(s.dialect, k.name, quotedName) {
-			return true
+	s.names()
+	key := s.nameKey(t, exact(base))
+	n := s.suffix[key]
+	for name = base; ; n++ {
+		s.spend(1)
+		if n > 0 {
+			name = base + strconv.Itoa(n)
+		}
+		if !s.taken[s.nameKey(t, exact(name))] {
+			break
 		}
 	}
-	for i := range s.tables {
-		if s.index(&s.tables[i], quotedName) >= 0 {
-			return true
-		}
-	}
-	return false
+	s.suffix[key] = n
+	return exact(name)
 }
 
 func (s *schemaState) createIndex(c *cursor) {
 	x := Index{At: s.at(c.toks[0].start, c.toks[len(c.toks)-1].end)}
+	x.Method = methodOf(c.toks)
 	for !c.done() && !c.take("INDEX") {
 		if c.next().is("UNIQUE") {
 			x.Unique = true
@@ -359,7 +454,7 @@ func (s *schemaState) createIndex(c *cursor) {
 	c.take("IF", "NOT", "EXISTS")
 	if !c.see("ON") {
 		if name, ok := s.name(c); ok {
-			x.Name = name.text
+			x.Name = name.plain
 		}
 	}
 	for !c.done() && !c.take("ON") { // MySQL: USING BTREE
@@ -378,16 +473,45 @@ func (s *schemaState) createIndex(c *cursor) {
 		}
 		return
 	}
+	if s.open {
+		t.partial(WhyUnclosed)
+	}
+	from := c.i
 	x.Columns = s.ruleColumns(t, c)
+	about := []token{}
+	if slices.Contains(x.Columns, "") {
+		about = append(about, c.toks[from:c.i]...)
+	}
 	for !c.done() {
 		if c.take("WHERE") {
+			about = append(about, c.toks[c.i:]...)
 			x.Partial = true
 			x.Where = textOf(c.rest())
 			break
 		}
 		c.pass()
 	}
-	s.addIndex(t, x)
+	if s.addIndex(t, x) && len(about) > 0 {
+		s.keepName(t, t.Indexes[len(t.Indexes)-1].Name, "", indexRule, s.columnsIn(t, about))
+	}
+}
+
+// columnsIn is the fields of the table an expression names.
+func (s *schemaState) columnsIn(t *Table, toks []token) []string {
+	var out []string
+	for i, tok := range toks {
+		if !isName(tok) || i+1 < len(toks) && toks[i+1].text == "(" {
+			continue
+		}
+		if s.tired() {
+			t.partial(WhyTooLarge)
+			break
+		}
+		if col := s.column(t, nameOf(s.dialect, tok)); col != nil && !slices.Contains(out, col.Name) {
+			out = append(out, col.Name)
+		}
+	}
+	return out
 }
 
 // ruleOfIndex makes an index that is there the one of a rule: ADD CONSTRAINT x
@@ -399,6 +523,7 @@ func (s *schemaState) ruleOfIndex(t *Table, index, name string, kind constraintK
 		return nil
 	}
 	return func(Place) {
+		s.forgetNames()
 		x := &t.Indexes[i]
 		x.Implicit, x.Unique = true, true
 		if name == "" {

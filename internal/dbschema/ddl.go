@@ -15,9 +15,19 @@ type schemaState struct {
 	why     string
 	hand    []Hand // views and triggers, and statements put together in SQL itself
 
-	names []constraint
+	rules map[string][]constraint // by the folded name of their table
 	aside []aside
+	path  []string                   // PostgreSQL's search_path, "" for public; empty: only that
 	at    func(start, end int) Place // of the statement being read
+	open  bool                       // a bracket of the statement being read is not closed
+	level int                        // of DO blocks in one another
+	work  int                        // see spend
+
+	// What the lists above hold, kept beside them and made again when it is nil.
+	byName  map[string]int  // tables by folded name
+	taken   map[string]bool // names of rules and indexes
+	indexed map[string]bool // names of indexes
+	suffix  map[string]int  // the last number PostgreSQL put after a name
 	// legacyRename is SQLite's PRAGMA legacy_alter_table: a renamed table
 	// leaves the links to it as they were, and rebuilding a table counts on it.
 	legacyRename bool
@@ -26,9 +36,9 @@ type schemaState struct {
 // constraint is a name a table's own rule can be dropped by. The model shows
 // none: PostgreSQL and MySQL give one also where the author wrote none.
 type constraint struct {
-	table, name string
-	kind        constraintKind
-	columns     []string
+	name    string
+	kind    constraintKind
+	columns []string
 }
 
 type constraintKind int
@@ -38,6 +48,7 @@ const (
 	uniqueRule
 	linkRule
 	otherRule // CHECK, EXCLUDE: the model does not have them
+	indexRule // no rule: the fields the expressions and the condition of an index are about
 )
 
 // aside is what has a name and is no table of the schema.
@@ -48,7 +59,25 @@ type aside struct {
 }
 
 func newSchemaState(dialect string) *schemaState {
-	return &schemaState{dialect: dialect, whole: true}
+	return &schemaState{dialect: dialect, whole: true, rules: map[string][]constraint{}}
+}
+
+// maxWork bounds what reading one schema may cost. A step is one name compared
+// or one place passed; a schema of a thousand tables takes a twentieth of it.
+// Several lists here are gone through once per statement, and a file made to
+// be slow could otherwise hold the reader, which nothing can cancel.
+const maxWork = 50_000_000
+
+func (s *schemaState) spend(steps int) { s.work += steps }
+
+// tired reports whether the bound is reached. What is left is not read, and
+// the schema says so.
+func (s *schemaState) tired() bool {
+	if s.work < maxWork {
+		return false
+	}
+	s.partial(WhyTooLarge)
+	return true
 }
 
 // These statements change no table's fields, whatever they name.
@@ -60,7 +89,7 @@ var harmless = wordSet(`INSERT UPDATE DELETE SELECT WITH VALUES REPLACE MERGE TR
 // Nor do these, made, changed or dropped.
 var harmlessThings = wordSet(`FUNCTION PROCEDURE ROUTINE AGGREGATE OPERATOR CAST COLLATION CONVERSION TRANSFORM
 	TYPE DOMAIN SEQUENCE SCHEMA DATABASE EXTENSION LANGUAGE POLICY ROLE USER GROUP RULE STATISTICS EVENT SERVER DATA
-	PUBLICATION SUBSCRIPTION TABLESPACE TEXT ACCESS DEFAULT SYSTEM LARGE OWNED TRUSTED`)
+	PUBLICATION SUBSCRIPTION TABLESPACE TEXT ACCESS DEFAULT SYSTEM LARGE OWNED TRUSTED PROCEDURAL`)
 
 // Nor do these actions of ALTER TABLE.
 var harmlessActions = wordSet(`OWNER ENABLE DISABLE FORCE NO VALIDATE SET RESET REPLICA CLUSTER ATTACH DETACH NOT OF
@@ -87,12 +116,127 @@ func (t token) in(set map[string]bool) bool {
 }
 
 // apply takes one statement in; places are made by at from offsets in sql.
+//
+// The dialect is to be set before the first one. A text lex could not close is
+// for the caller to report: the state is not told.
 func (s *schemaState) apply(stmt []token, at func(start, end int) Place) {
-	c := &cursor{toks: withoutComments(stmt)}
-	if c.done() {
+	if s.tired() {
 		return
 	}
 	s.at = at
+	toks := code(s.dialect, stmt)
+	if slices.ContainsFunc(stmt, executable) {
+		// A comment MySQL runs may hold several.
+		for _, part := range split(toks) {
+			s.applyAll(part)
+		}
+		return
+	}
+	s.applyAll(toks)
+}
+
+// applyAll takes in a statement, and the ones a forgotten ";" or ")" joined to
+// it. Those are read as if the sign were there; that it is not makes the
+// schema partial, because something else may be lost with it.
+func (s *schemaState) applyAll(toks []token) {
+	anywhere := !closed(toks)
+	for len(toks) > 0 {
+		n := s.runsOn(toks, anywhere)
+		if n == 0 {
+			n = len(toks)
+		} else {
+			s.partial(WhyUnknownStatement)
+		}
+		s.applyOne(toks[:n])
+		toks = toks[n:]
+	}
+}
+
+// runsOn finds where a second statement about a table or an index begins
+// inside this one, 0 when it does not. It is looked for outside of brackets,
+// or anywhere when they do not match.
+func (s *schemaState) runsOn(toks []token, anywhere bool) int {
+	c := &cursor{toks: toks}
+	if c.see("EXPLAIN") || c.see("SHOW") || c.see("DESCRIBE") || c.see("CREATE", "SCHEMA") {
+		return 0
+	}
+	grants := c.see("GRANT") || c.see("REVOKE")
+	alters := c.see("ALTER", "TABLE")
+	routine, trigger := isRoutine(toks), false
+	action := 0 // where the first action of ALTER stands
+	switch {
+	case c.see("ALTER", "PUBLICATION"), c.see("ALTER", "EXTENSION"):
+		action = 3 // … p DROP TABLE a
+	case alters:
+		c.i = 2
+		c.take("IF", "EXISTS")
+		c.take("ONLY")
+		s.name(c)
+		action = c.i
+	}
+	var b body
+	for i := range toks {
+		if routine {
+			trigger = trigger || toks[i].is("TRIGGER")
+			if b.step(toks, i); b.depth > 0 {
+				continue
+			}
+		} else if toks[i].kind == punct {
+			switch toks[i].text {
+			case "(":
+				b.parens++
+			case ")":
+				b.parens--
+			}
+		}
+		if i == 0 || toks[i].kind != word || b.parens > 0 && !anywhere {
+			continue
+		}
+		c.i = i
+		verb, index, ok := tableStatement(c)
+		if !ok || i == action && (index || !alters) || alters && index && verb != "CREATE" && toks[i-1].text == "," {
+			continue
+		}
+		if next := c.peek(); grants && (!isName(next) || next.is("TO") || next.is("ON") || next.is("FROM")) {
+			continue // the right to CREATE TABLE
+		}
+		if routine && !trigger && !b.closed {
+			// It may be the one statement the routine consists of.
+			s.partial(WhyUnknownStatement)
+			return 0
+		}
+		return i
+	}
+	return 0
+}
+
+var tableKinds = wordSet("OR REPLACE GLOBAL LOCAL UNLOGGED FOREIGN VIRTUAL EXTERNAL UNIQUE FULLTEXT SPATIAL CLUSTERED NONCLUSTERED")
+
+// tableStatement passes the words that begin a statement about a table or an
+// index that is not temporary; c stands anywhere after it when there is none.
+func tableStatement(c *cursor) (verb string, index, ok bool) {
+	verb = strings.ToUpper(c.next().text)
+	switch verb {
+	case "CREATE":
+		for n := 0; n < 6 && c.peek().in(tableKinds); n++ {
+			c.next()
+		}
+	case "ALTER", "DROP":
+		c.take("FOREIGN")
+	case "RENAME":
+		return verb, false, c.take("TABLE") || c.take("TABLES")
+	default:
+		return "", false, false
+	}
+	if c.take("INDEX") {
+		return verb, true, true
+	}
+	return verb, false, c.take("TABLE")
+}
+
+func (s *schemaState) applyOne(toks []token) {
+	c := &cursor{toks: toks}
+	s.open = !closed(toks)
 	first := c.peek()
 	switch {
 	case c.take("CREATE"):
@@ -110,9 +254,16 @@ func (s *schemaState) apply(stmt []token, at func(start, end int) Place) {
 	case first.kind == text && len(first.text) > 0 && (first.text[0] == 'D' || first.text[0] == 'd'):
 		// What stood between two DELIMITER lines: routines, as a rule.
 		line, _, _ := strings.Cut(first.text, "\n")
-		s.hidden(inside(first, len(line), 0))
-	case c.see("SET"), c.see("PREPARE"):
+		s.hidden(code(s.dialect, inside(s.dialect, first, len(line), 0)))
+	case c.take("SET"):
+		s.setPath(c)
 		s.dynamic(c.toks)
+	case c.see("PREPARE"):
+		s.dynamic(c.toks)
+	case c.take("RESET", "search_path"):
+		s.path = nil
+	case c.see("SELECT"), c.see("WITH"):
+		s.selects(c)
 	case c.take("PRAGMA", "legacy_alter_table"):
 		if c.sign("=") {
 			s.legacyRename = c.see("ON") || c.see("TRUE") || c.see("YES") || c.peek().text == "1"
@@ -121,6 +272,98 @@ func (s *schemaState) apply(stmt []token, at func(start, end int) Place) {
 		s.unknown(c.toks)
 	}
 }
+
+// selects looks at a query for the two things it may do to a schema: SELECT …
+// INTO makes a table of PostgreSQL, and set_config sets the search path, which
+// is how pg_dump does it.
+func (s *schemaState) selects(c *cursor) {
+	if s.dialect == MySQL || s.dialect == SQLite {
+		return
+	}
+	for last := (token{}); !c.done(); last = c.next() {
+		if c.take("set_config") {
+			args, _ := c.group()
+			if a := splitCommas(args); len(a) > 1 && textOf(a[0]) == "'search_path'" {
+				if len(a[1]) == 1 && a[1][0].kind == text {
+					a[1] = inside(s.dialect, a[1][0], 1, 1)
+				}
+				s.followPath(a[1])
+			}
+			return
+		}
+		if c.at(0, "(") {
+			c.group()
+			c.i-- // the loop passes its last bracket
+			continue
+		}
+		if !c.see("INTO") || last.is("INSERT") || last.is("MERGE") {
+			continue
+		}
+		c.next()
+		temp := c.take("TEMP") || c.take("TEMPORARY")
+		c.take("UNLOGGED")
+		c.take("TABLE")
+		name, ok := s.name(c)
+		switch {
+		case !ok:
+		case temp || name.temp:
+			s.aside = append(s.aside, aside{kind: "temp", name: name.plain})
+		case s.table(name.made) != nil:
+			s.table(name.made).partial(WhyDefinedTwice)
+		default:
+			s.addTable(Table{Name: name.made, Columns: []Column{}, Why: WhyCopied, At: s.at(name.start, name.end)})
+		}
+		return
+	}
+}
+
+// setPath reads SET [LOCAL] search_path = …, and SET SCHEMA 'x'.
+func (s *schemaState) setPath(c *cursor) {
+	_ = c.take("SESSION") || c.take("LOCAL")
+	switch {
+	case c.take("search_path"):
+		_ = c.sign("=") || c.take("TO")
+	case c.take("SCHEMA"):
+	default:
+		return
+	}
+	s.followPath(c.rest())
+}
+
+// followPath takes in a search path. A table written without a schema is made
+// in the first one and looked for in all. A path that begins with "$user" or
+// public, or an empty one, leaves such a name as it is written; one that
+// cannot be read leaves unknown which tables are meant.
+func (s *schemaState) followPath(list []token) {
+	s.path = nil
+	var path []string
+	for i, item := range splitCommas(list) {
+		if len(item) != 1 || !isName(item[0]) && item[0].kind != text {
+			s.partial(WhyUnknownStatement)
+			return
+		}
+		name := item[0]
+		plain := unquote(name.text)
+		switch {
+		case plain == "" || plain == "$user" || name.is("DEFAULT"):
+			if i == 0 {
+				return
+			}
+		case name.kind != quoted && strings.EqualFold(plain, "public"), plain == "public":
+			path = append(path, "")
+		case strings.EqualFold(plain, "pg_catalog"):
+		default:
+			if name.kind == text { // 'Auth' is exact, as "Auth" is
+				name = token{kind: quoted, text: `"` + plain + `"`}
+			}
+			path = append(path, nameOf(Postgres, name))
+		}
+	}
+	s.path = path
+}
+
+// bodyIsOpen reports whether a trigger or a routine has a BEGIN without its END.
+func bodyIsOpen(toks []token) bool { return isRoutine(toks) && routineEnd(toks, 0) < 0 }
 
 func (s *schemaState) create(c *cursor) {
 	replace := c.take("OR", "REPLACE")
@@ -149,6 +392,9 @@ func (s *schemaState) create(c *cursor) {
 		s.createVirtual(c)
 	case c.take("VIEW"):
 		s.mentions(c, "view", HandView)
+	case c.see("TRIGGER") && bodyIsOpen(c.toks), c.peek().in(harmlessThings) && bodyIsOpen(c.toks):
+		// What it does is read as if it stood in the file, see split.
+		s.partial(WhyUnclosed)
 	case c.take("TRIGGER"), c.take("CONSTRAINT", "TRIGGER"):
 		s.mentions(c, "trigger", HandMention)
 	case c.see("UNIQUE"), c.see("INDEX"), c.see("FULLTEXT"), c.see("SPATIAL"):
@@ -163,6 +409,14 @@ func (s *schemaState) create(c *cursor) {
 	}
 }
 
+// addTable puts a table into the schema.
+func (s *schemaState) addTable(t Table) *Table {
+	s.table(t.Name) // so that byName is there
+	s.byName[s.fold(t.Name)] = len(s.tables)
+	s.tables = append(s.tables, t)
+	return &s.tables[len(s.tables)-1]
+}
+
 // tableOptions is what stands after the fields and changes how they are read.
 type tableOptions struct{ withoutRowid, strict bool }
 
@@ -174,19 +428,17 @@ func (s *schemaState) createTable(c *cursor, temp, replace bool) {
 		return
 	}
 	if temp || name.temp {
-		s.aside = append(s.aside, aside{kind: "temp", name: name.text})
+		s.aside = append(s.aside, aside{kind: "temp", name: name.plain})
 		return
 	}
 	if replace {
-		s.dropTable(name.text, false)
+		s.dropTable(name.made, false)
 	}
-	old := s.table(name.text)
+	old := s.table(name.made)
 	if old != nil && ifNew {
 		return
 	}
-	// Read on its own first: a table made twice must be compared, not mixed.
-	made := &schemaState{dialect: s.dialect, whole: true, at: s.at}
-	t := Table{Name: name.text, Columns: []Column{}, Whole: true, At: s.at(name.start, c.toks[len(c.toks)-1].end)}
+	t := Table{Name: name.made, Columns: []Column{}, Whole: true, At: s.at(name.start, c.toks[len(c.toks)-1].end)}
 	list, hasList := c.group()
 	tail := c.rest()
 	opts := tableOptions{}
@@ -195,20 +447,29 @@ func (s *schemaState) createTable(c *cursor, temp, replace bool) {
 		opts.withoutRowid = opts.withoutRowid || o.see("WITHOUT", "ROWID")
 		opts.strict = opts.strict || o.see("STRICT")
 	}
-	made.define(&t, splitCommas(list), opts)
-	if copiesFields(tail) {
+	// Made a second time it is read all the same, to be compared: its rules
+	// must not mix with those of the first.
+	key := s.fold(t.Name)
+	rules := s.rules[key]
+	delete(s.rules, key)
+	s.define(&t, splitCommas(list), opts)
+	switch {
+	case s.open:
+		t.partial(WhyUnclosed)
+	case copiesFields(tail):
 		t.partial(WhyCopied)
-	} else if !hasList {
+	case !hasList:
 		t.partial(WhyUnknownStatement)
 	}
-	if old != nil {
-		if !sameColumns(s.dialect, old.Columns, t.Columns) {
-			old.partial(WhyDefinedTwice)
-		}
+	if old == nil {
+		s.addTable(t)
 		return
 	}
-	s.tables = append(s.tables, t)
-	s.names = append(s.names, made.names...)
+	s.rules[key] = rules
+	s.forgetNames()
+	if !s.sameTable(old, &t) {
+		old.partial(WhyDefinedTwice)
+	}
 }
 
 // copiesFields reports whether a table gets fields from a query or another
@@ -223,8 +484,28 @@ func copiesFields(tail []token) bool {
 	return false
 }
 
-func sameColumns(dialect string, a, b []Column) bool {
-	return slices.EqualFunc(a, b, func(a, b Column) bool { return sameName(dialect, a.Name, b.Name) })
+// sameTable reports whether two definitions of a table say the same.
+func (s *schemaState) sameTable(a, b *Table) bool {
+	same := func(a, b string) bool { return sameName(s.dialect, a, b) }
+	tight := func(sql string) string { return strings.ToLower(strings.Join(strings.Fields(sql), "")) }
+	implied := func(t *Table) (out [][]string) {
+		for _, x := range t.Indexes {
+			if x.Implicit {
+				out = append(out, x.Columns)
+			}
+		}
+		return out
+	}
+	return a.Virtual == b.Virtual && slices.EqualFunc(a.Key, b.Key, same) &&
+		slices.EqualFunc(a.Columns, b.Columns, func(a, b Column) bool {
+			return same(a.Name, b.Name) && tight(a.Type) == tight(b.Type) && a.NotNull == b.NotNull && a.Generated == b.Generated &&
+				(a.Default == nil) == (b.Default == nil) && (a.Default == nil || *a.Default == *b.Default)
+		}) &&
+		slices.EqualFunc(a.Links, b.Links, func(a, b Link) bool {
+			return same(a.Table, b.Table) && slices.EqualFunc(a.Columns, b.Columns, same) && slices.EqualFunc(a.To, b.To, same) &&
+				a.OnDelete == b.OnDelete && a.OnUpdate == b.OnUpdate
+		}) &&
+		slices.EqualFunc(implied(a), implied(b), func(a, b []string) bool { return slices.EqualFunc(a, b, same) })
 }
 
 // createVirtual reads the fields a virtual table is declared with. Only the
@@ -236,17 +517,24 @@ func (s *schemaState) createVirtual(c *cursor) {
 		s.partial(WhyUnknownStatement)
 		return
 	}
-	if old := s.table(name.text); old != nil {
+	if name.temp {
+		s.aside = append(s.aside, aside{kind: "temp", name: name.plain})
+		return
+	}
+	if old := s.table(name.made); old != nil {
 		if !ifNew {
 			old.partial(WhyDefinedTwice)
 		}
 		return
 	}
-	t := Table{Name: name.text, Columns: []Column{}, Virtual: true, Whole: true, At: s.at(name.start, c.toks[len(c.toks)-1].end)}
+	t := Table{Name: name.made, Columns: []Column{}, Virtual: true, Whole: true, At: s.at(name.start, c.toks[len(c.toks)-1].end)}
 	c.take("USING")
 	module := strings.ToLower(c.next().text)
 	if !strings.HasPrefix(module, "fts") && !strings.HasPrefix(module, "rtree") {
 		t.partial(WhyUnknownStatement)
+	}
+	if s.open {
+		t.partial(WhyUnclosed)
 	}
 	list, _ := c.group()
 	for _, item := range splitCommas(list) {
@@ -258,14 +546,19 @@ func (s *schemaState) createVirtual(c *cursor) {
 		}
 		t.Columns = append(t.Columns, Column{Name: nameOf(s.dialect, first), At: s.at(first.start, item[len(item)-1].end)})
 	}
-	s.tables = append(s.tables, t)
+	s.addTable(t)
 }
 
 // define reads the list of a table: its fields first, because MySQL lets a
 // rule stand before the fields it is about.
 func (s *schemaState) define(t *Table, items [][]token, opts tableOptions) {
 	var rules []*cursor
+	written := map[string]bool{}
 	for _, item := range items {
+		if s.tired() {
+			t.partial(WhyTooLarge)
+			return
+		}
 		c := &cursor{toks: item}
 		switch {
 		case c.done(), c.see("PERIOD", "FOR"):
@@ -274,10 +567,20 @@ func (s *schemaState) define(t *Table, items [][]token, opts tableOptions) {
 		case s.atRule(c):
 			rules = append(rules, c)
 		default:
-			s.addColumn(t, s.columnDef(c), opts)
+			d := s.columnDef(c)
+			if key := s.fold(d.column.Name); d.read && written[key] {
+				t.partial(WhyDefinedTwice)
+			} else {
+				written[key] = true
+			}
+			s.addColumn(t, d, opts)
 		}
 	}
 	for _, c := range rules {
+		if s.tired() {
+			t.partial(WhyTooLarge)
+			return
+		}
 		s.addRules(t, c, opts)
 	}
 }
@@ -451,16 +754,31 @@ func (t *Table) partial(why string) {
 	}
 }
 
+// table finds a table by its whole name.
 func (s *schemaState) table(name string) *Table {
-	for i := range s.tables {
-		if sameName(s.dialect, s.tables[i].Name, name) {
-			return &s.tables[i]
+	if s.byName == nil {
+		s.byName = make(map[string]int, len(s.tables))
+		s.spend(len(s.tables))
+		for i := len(s.tables) - 1; i >= 0; i-- {
+			s.byName[s.fold(s.tables[i].Name)] = i
 		}
+	}
+	if i, ok := s.byName[s.fold(name)]; ok {
+		return &s.tables[i]
 	}
 	return nil
 }
 
+// fold is the name in the form in which equal names are equal.
+func (s *schemaState) fold(name string) string {
+	if s.dialect == Postgres {
+		return foldPostgres(name)
+	}
+	return strings.ToLower(unquote(name))
+}
+
 func (s *schemaState) columnIndex(t *Table, name string) int {
+	s.spend(len(t.Columns))
 	return slices.IndexFunc(t.Columns, func(c Column) bool { return sameName(s.dialect, c.Name, name) })
 }
 
@@ -472,12 +790,19 @@ func (s *schemaState) column(t *Table, name string) *Column {
 }
 
 func (s *schemaState) index(t *Table, name string) int {
+	s.spend(1 + len(t.Indexes))
 	return slices.IndexFunc(t.Indexes, func(x Index) bool { return x.Name != "" && sameName(s.dialect, x.Name, name) })
 }
 
 // sqlName is a name in SQL, with the schema before it where that means something.
+//
+// Written without a schema it may mean several, by the search path: text is
+// the one that is there, or else the first of them; made is the one a CREATE
+// makes; plain is as written.
 type sqlName struct {
 	text       string
+	made       string
+	plain      string
 	start, end int
 	temp       bool // it is in SQLite's or PostgreSQL's schema of temporary things
 }
@@ -490,10 +815,11 @@ func (s *schemaState) name(c *cursor) (sqlName, bool) {
 	}
 	c.next()
 	n := sqlName{start: first.start, end: first.end}
+	last := first
 	parts := []string{nameOf(s.dialect, first)}
-	for c.at(0, ".") && isName(c.ahead(1)) {
+	for len(parts) < 4 && c.at(0, ".") && isName(c.ahead(1)) {
 		c.next()
-		last := c.next()
+		last = c.next()
 		parts = append(parts, nameOf(s.dialect, last))
 		n.end = last.end
 	}
@@ -506,8 +832,32 @@ func (s *schemaState) name(c *cursor) (sqlName, bool) {
 			parts = parts[1:]
 		}
 	}
-	n.text = strings.Join(parts, ".")
+	n.plain = strings.Join(parts, ".")
+	n.text, n.made = n.plain, n.plain
+	if len(s.path) == 0 || n.start != last.start || n.temp {
+		return n, true
+	}
+	n.made = s.inSchema(s.path[0], n.plain)
+	n.text = n.made
+	if s.isAside(n.plain) {
+		n.text = n.plain
+		return n, true
+	}
+	for _, schema := range s.path {
+		if in := s.inSchema(schema, n.plain); s.table(in) != nil || s.isAside(in) {
+			n.text = in
+			break
+		}
+	}
 	return n, true
+}
+
+// inSchema is the name of a thing in a schema; "" is public.
+func (s *schemaState) inSchema(schema, name string) string {
+	if schema == "" {
+		return name
+	}
+	return schema + "." + name
 }
 
 // cutSchema parts a name of the model into its schema and the name itself.

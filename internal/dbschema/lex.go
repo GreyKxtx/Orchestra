@@ -36,19 +36,24 @@ func (t token) is(keyword string) bool {
 //
 // The dialect is not known yet, so where they disagree the text decides. A
 // backslash in a string is a letter in the standard and an escape in MySQL;
-// the reading that closes every string and leaves no backslash outside is taken.
-func lex(sql string) (toks []token, ok bool) {
-	standard := lexer{sql: sql}
-	standard.run()
-	if !standard.unclosed && !standard.stray {
-		return standard.toks, true
+// the reading that closes every string and leaves no backslash outside is
+// taken, the standard's first. Who knows the dialect asks lexFor.
+func lex(sql string) (toks []token, ok bool) { return lexFor("", sql) }
+
+// lexFor is lex for a dialect that is known. In MySQL a backslash is an escape
+// unless that reading fails: 'user\'s -- x' closes in both.
+func lexFor(dialect, sql string) (toks []token, ok bool) {
+	first := lexer{sql: sql, escapes: dialect == MySQL}
+	first.run()
+	if !first.unclosed && !first.stray {
+		return first.toks, true
 	}
-	escaped := lexer{sql: sql, escapes: true}
-	escaped.run()
-	if !escaped.unclosed && !escaped.stray || standard.unclosed && !escaped.unclosed {
-		return escaped.toks, true
+	second := lexer{sql: sql, escapes: !first.escapes}
+	second.run()
+	if !second.unclosed && !second.stray || first.unclosed && !second.unclosed {
+		return second.toks, true
 	}
-	return standard.toks, !standard.unclosed
+	return first.toks, !first.unclosed
 }
 
 type lexer struct {
@@ -59,6 +64,8 @@ type lexer struct {
 	unclosed bool
 	stray    bool // a backslash stands outside of a string
 	first    int  // the first token of the statement being read
+	flat     bool // a comment did not close as a nest: they do not nest here
+	bracket  int  // where the next "]" or end of a line stands, if past pos
 }
 
 func (l *lexer) run() {
@@ -111,7 +118,7 @@ func (l *lexer) next(r rune) tokenKind {
 		l.quote(1, '`', false)
 		return quoted
 	case r == '[' && l.opensName(rest):
-		l.pos += strings.IndexByte(rest, ']') + 1
+		l.pos = l.bracket + 1
 		return quoted
 	case r == '$':
 		return l.dollar(rest)
@@ -160,7 +167,8 @@ func (l *lexer) line() {
 }
 
 // block passes a /* comment */. PostgreSQL's nest and the others' do not: one
-// that never closes as a nest is closed by its first end.
+// that never closes as a nest is closed by its first end, and so are all that
+// come after it.
 func (l *lexer) block() {
 	depth, first := 1, -1
 	for i := l.pos + 2; i+1 < len(l.sql); i++ {
@@ -174,7 +182,7 @@ func (l *lexer) block() {
 			if first < 0 {
 				first = i + 1
 			}
-			if depth == 0 {
+			if depth == 0 || l.flat {
 				l.pos = i + 1
 				return
 			}
@@ -184,7 +192,7 @@ func (l *lexer) block() {
 		l.toTheEnd()
 		return
 	}
-	l.pos = first
+	l.pos, l.flat = first, true
 }
 
 // quote passes a quoted piece whose first letter inside is skip bytes on. A
@@ -209,8 +217,15 @@ func (l *lexer) quote(skip int, q byte, escapes bool) {
 // opensName tells [a name] of SQLite from the brackets of an array: those
 // stand right after what they belong to, or hold nothing, a number or a text.
 func (l *lexer) opensName(rest string) bool {
-	end := strings.IndexAny(rest, "]\n")
-	if end < 2 || rest[end] != ']' || isDigit(rune(rest[1])) || strings.ContainsRune("'\"$?:", rune(rest[1])) {
+	if l.bracket <= l.pos {
+		if n := strings.IndexAny(rest, "]\n"); n >= 0 {
+			l.bracket = l.pos + n
+		} else {
+			l.bracket = len(l.sql)
+		}
+	}
+	end := l.bracket - l.pos
+	if end < 2 || end == len(rest) || rest[end] != ']' || isDigit(rune(rest[1])) || strings.ContainsRune("'\"$?:", rune(rest[1])) {
 		return false
 	}
 	if len(l.toks) == 0 {
@@ -371,43 +386,120 @@ func isLetter(r rune) bool {
 }
 
 // split cuts tokens into statements by ";". The ";" itself and a statement of
-// comments alone are left out; comments inside a statement stay in it. The
-// body of a trigger or a routine, BEGIN … END, does not end its statement.
+// comments alone are left out, unless MySQL runs the comment; comments inside
+// a statement stay in it. The body of a trigger or a routine, BEGIN … END, does
+// not end its statement. One whose body has no end is cut at its first ";"
+// after all, or it would take the rest of the file along: apply sees that the
+// body is open and says so.
 func split(toks []token) [][]token {
 	var out [][]token
-	start, depth := 0, 0
-	routine := isRoutine(toks)
-	cut := func(end int) {
+	open := 0
+	for start := 0; start < len(toks); {
+		end := -1
+		// Looking for an end that is not there costs the rest of the file, so
+		// a file with many such bodies is cut at every ";".
+		if open < 8 && isRoutine(toks[start:]) {
+			if end = routineEnd(toks, start); end < 0 {
+				open++
+			}
+		}
+		if end < 0 {
+			for end = start; end < len(toks) && !toks[end].ends(); end++ {
+			}
+		}
 		stmt := toks[start:end]
 		for _, t := range stmt {
-			if t.kind != comment {
+			if t.kind != comment || executable(t) {
 				out = append(out, stmt)
-				return
+				break
 			}
 		}
+		start = end + 1
 	}
-	for i := 0; i < len(toks); i++ {
-		t := toks[i]
-		switch {
-		case t.kind == punct && t.text == ";" && depth == 0:
-			cut(i)
-			start = i + 1
-			routine = isRoutine(toks[start:])
-		case !routine:
-		case t.is("BEGIN"), t.is("CASE"):
-			depth++
-		case t.is("END") && i+1 < len(toks) &&
-			(toks[i+1].is("IF") || toks[i+1].is("LOOP") || toks[i+1].is("WHILE") || toks[i+1].is("REPEAT")):
-			// It closes what was not counted.
-		case t.is("END") && depth > 0:
-			depth--
-			if i+1 < len(toks) && toks[i+1].is("CASE") {
-				i++
-			}
-		}
-	}
-	cut(len(toks))
 	return out
+}
+
+// ends reports whether the token is the ";" between statements.
+func (t token) ends() bool { return t.kind == punct && t.text == ";" }
+
+// executable reports whether the token is a comment MySQL or MariaDB runs:
+// /*!50001 … */ or /*M! … */.
+func executable(t token) bool {
+	return t.kind == comment && (strings.HasPrefix(t.text, "/*!") || strings.HasPrefix(t.text, "/*M!"))
+}
+
+// routineEnd is where the ";" after a routine stands, or the end of the
+// tokens; -1 when its body has no end.
+func routineEnd(toks []token, start int) int {
+	var b body
+	for i := start; i < len(toks); i++ {
+		if b.depth == 0 && toks[i].ends() {
+			return i
+		}
+		b.step(toks, i)
+	}
+	if b.depth > 0 {
+		return -1
+	}
+	return len(toks)
+}
+
+// body follows the statements of a trigger or a routine from token to token.
+type body struct {
+	depth  int  // of BEGIN and CASE
+	parens int  // of brackets
+	closed bool // there was a BEGIN and its END
+	last   token
+	skip   bool // the token belongs to the END before it
+}
+
+// step takes in the token at i. BEGIN and END are also names of fields: OF
+// begin, new.begin, (begin date). A BEGIN opens the body outside of brackets,
+// and one more inside only where a statement may begin.
+func (b *body) step(toks []token, i int) {
+	t := toks[i]
+	if t.kind == comment {
+		return
+	}
+	last := b.last
+	b.last = t
+	switch {
+	case b.skip:
+		b.skip = false
+	case t.kind == punct:
+		switch t.text {
+		case "(":
+			b.parens++
+		case ")":
+			b.parens--
+		}
+	case t.kind != word || last.kind == punct && last.text == ".":
+	case t.is("BEGIN"):
+		opens := b.parens <= 0 && !last.is("OF") && last.text != ","
+		if b.depth > 0 {
+			opens = last.ends() || last.text == ":" || last.is("BEGIN") || last.is("THEN") || last.is("ELSE") || last.is("DO") ||
+				last.is("LOOP") || last.is("REPEAT") || last.is("ATOMIC")
+		}
+		if opens {
+			b.depth++
+		}
+	case t.is("CASE") && b.depth > 0:
+		b.depth++
+	case t.is("END") && b.depth > 0:
+		for i++; i < len(toks) && toks[i].kind == comment; i++ {
+		}
+		if i < len(toks) {
+			switch next := toks[i]; {
+			case next.is("IF"), next.is("LOOP"), next.is("WHILE"), next.is("REPEAT"):
+				b.skip = true // it closes what was not counted
+				return
+			case next.is("CASE"):
+				b.skip = true
+			}
+		}
+		b.depth--
+		b.closed = b.depth == 0
+	}
 }
 
 // isRoutine reports whether the statement that begins here makes something
@@ -473,6 +565,9 @@ func plainName(s string) bool {
 // Case matters only in a quoted name of PostgreSQL.
 func sameName(dialect, a, b string) bool {
 	if dialect == Postgres {
+		if strings.IndexByte(a, '"') < 0 && strings.IndexByte(b, '"') < 0 {
+			return strings.EqualFold(a, b)
+		}
 		return foldPostgres(a) == foldPostgres(b)
 	}
 	return strings.EqualFold(unquote(a), unquote(b))
