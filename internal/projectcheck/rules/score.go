@@ -38,7 +38,7 @@ type SubMark struct {
 	Needs            []string // "run", "net", "model"
 	Fill             *float64 // of a KindFill line, in percent
 	Quality          *float64 // of a KindQuality line, from 0 to 10
-	// Accepted findings and those to be looked at by a person are in none of
+	// Accepted findings and those a person has yet to look at are in none of
 	// Problems, Hints and New.
 	Problems, Hints, New, Accepted, ByHand int
 	Counts                                 map[string]int
@@ -188,7 +188,7 @@ func markOf(r Result, share float64) (s SubMark, certainlyGrave bool) {
 		case f.Status == arch.StatusAccepted:
 			s.Accepted++
 			continue
-		case f.ByHand:
+		case f.ByHand && !f.Confirmed:
 			s.ByHand++
 			continue
 		case f.Level == arch.LevelProblem || f.Confirmed:
@@ -214,6 +214,9 @@ func markOf(r Result, share float64) (s SubMark, certainlyGrave bool) {
 		}
 		s.Fill = tenth(100 * float64(o.Have) / float64(o.Of))
 	case KindQuality:
+		if s.ByHand > 0 && s.Problems+s.Hints == 0 {
+			break // how good it is only a person can tell
+		}
 		s.Quality = tenth(max(0, fullMark-facts-min(suspicions, mostSuspicions)))
 	}
 	return s, certainlyGrave

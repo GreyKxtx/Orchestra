@@ -26,7 +26,7 @@ security.foreign_text    quality suspicion 5  model when:model
 security.settings        quality suspicion 5b
 security.personal_logs   quality suspicion 5b
 security.outbound        note    fact      5b
-contracts.missing        quality fact      5  when:sides
+contracts.missing        note    suspicion 5  when:sides
 contracts.unused         quality suspicion 5  when:sides
 contracts.fields         quality suspicion 5  when:sides
 contracts.compat         quality fact      5b when:sides
@@ -110,8 +110,8 @@ func TestCatalog_IsTheDocument(t *testing.T) {
 			t.Errorf("SubOf(%s) = %+v, %v", s.ID, one, ok)
 		}
 	}
-	if notes != 1 {
-		t.Errorf("%d notes, want 1: 53 lines are checked", notes)
+	if notes != 2 {
+		t.Errorf("%d notes, want 2: 52 lines are checked", notes)
 	}
 	if got := strings.Join(categories, " "); got != "build tests security contracts errors arch clean fragile db deps docs ready" {
 		t.Errorf("categories: %s", got)

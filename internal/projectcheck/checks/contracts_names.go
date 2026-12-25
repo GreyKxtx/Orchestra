@@ -58,6 +58,12 @@ type contractsUse struct {
 	Web    bool // a router of addresses has it: a name with a host is one, too
 }
 
+// contractsStart is a comparison with the start of a message. The start stays
+// among the names in no known use, too: something with it may be sent.
+func contractsStart(name contractsName, line int) contractsUse {
+	return contractsUse{Form: contractsHears, Name: append(name, contractsPart{}), Line: line}
+}
+
 type contractsConst struct {
 	Name  string
 	Value contractsName
@@ -68,6 +74,7 @@ type contractsConst struct {
 // contractsFacts is what one file says.
 type contractsFacts struct {
 	Script, Generated bool
+	Serves            bool // a name in it may be a route: it is of Go, or has a route or a router
 	Consts            []contractsConst
 	Uses              []contractsUse
 	Named             []contractsName // texts that look like a name, in no known use
@@ -85,6 +92,7 @@ func contractsCollect(f *rules.File) any {
 	if facts.Script {
 		contractsReadScript(f, &facts)
 	} else {
+		facts.Serves = true
 		contractsReadGo(f, &facts)
 	}
 	return facts
@@ -117,11 +125,12 @@ type contractsSpot struct {
 	Near   bool // a route differs from it in capitals alone
 }
 
-// contractsNamed is an address and the file it stands in, "" when there are
-// several.
+// contractsNamed is an address in no known use, and the file that may serve it
+// there, "" when there are several.
 type contractsNamed struct {
-	path []string
-	file string
+	path   []string
+	file   string
+	serves bool
 }
 
 // contractsAll is what the two sides say.
@@ -134,6 +143,8 @@ type contractsAll struct {
 	handles       map[string]bool  // the texts of handled
 	named         []contractsNamed // addresses in no known use
 	words         map[string]bool  // messages in no known use
+	sentUnread    int              // messages with a name nobody knows
+	sentWords     int              // and with one that is no name of a message
 	handledPartly []string         // starts and ends of messages, with contractsHole
 	namedPartly   []string
 	lower         [][]string // the paths of routes, in small letters
@@ -194,19 +205,19 @@ func contractsOf(p *rules.Project, got []rules.Got) *contractsAll {
 		for _, n := range facts.Named {
 			p.Checkpoint()
 			text, _ := a.resolve(n, g.Path, facts.Script)
-			names.add(text, g.Path)
+			names.add(text, g.Path, facts.Serves)
 		}
 		for _, n := range facts.Handed {
 			p.Checkpoint()
 			text, _ := a.resolve(n, g.Path, facts.Script)
-			names.address(text, g.Path)
+			names.address(text, g.Path, facts.Serves)
 		}
 		// A constant that is in nothing that was read is in something that was
 		// not.
 		for _, c := range facts.Consts {
 			if p.Checkpoint(); !read[contractsAt{File: g.Path, Line: c.Line}] {
 				text, _ := a.resolve(c.Value, g.Path, facts.Script)
-				names.address(text, g.Path)
+				names.address(text, g.Path, facts.Serves)
 			}
 		}
 	}
@@ -229,7 +240,7 @@ type contractsNames struct {
 	partly map[string]bool
 }
 
-func (n *contractsNames) add(text, file string) {
+func (n *contractsNames) add(text, file string, serves bool) {
 	if contractsMessage.MatchString(text) {
 		n.a.words[text] = true
 		return
@@ -242,14 +253,14 @@ func (n *contractsNames) add(text, file string) {
 		n.partly[stem] = true
 		n.a.namedPartly = append(n.a.namedPartly, stem)
 	}
-	n.address(text, file)
+	n.address(text, file, serves)
 }
 
 func (n *contractsNames) isStart(text string) bool {
 	return len(text) > 1 && strings.ContainsAny(text[len(text)-1:], "/.:")
 }
 
-func (n *contractsNames) address(text, file string) {
+func (n *contractsNames) address(text, file string, serves bool) {
 	below := n.isStart(text)
 	if below {
 		text += contractsHole
@@ -263,11 +274,18 @@ func (n *contractsNames) address(text, file string) {
 		path[len(path)-1] = "**"
 	}
 	key := strings.Join(path, "/")
-	if at, had := n.at[key]; !had {
-		n.at[key] = len(n.a.named)
-		n.a.named = append(n.a.named, contractsNamed{path, file})
-	} else if n.a.named[at].file != file {
-		n.a.named[at].file = ""
+	at, had := n.at[key]
+	if !had {
+		at = len(n.a.named)
+		n.at[key] = at
+		n.a.named = append(n.a.named, contractsNamed{path: path})
+	}
+	switch one := &n.a.named[at]; {
+	case !serves:
+	case !one.serves:
+		one.file, one.serves = file, true
+	case one.file != file:
+		one.file = ""
 	}
 }
 
@@ -281,13 +299,16 @@ func (a *contractsAll) add(s contractsSpot, script bool) {
 		if len(s.Path) == 0 && contractsRelative.MatchString(s.Text) && !strings.Contains(s.Text, ":") {
 			s.Path, s.Beside = contractsSplit(contractsBare(s.Text)), true
 		}
-		if len(s.Path) > 0 || strings.HasPrefix(s.Text, contractsHole) {
-			a.calls = append(a.calls, s)
-		}
+		a.calls = append(a.calls, s)
 	case contractsSends:
-		if contractsMessage.MatchString(strings.ReplaceAll(s.Text, contractsHole, "x")) && !strings.HasPrefix(s.Text, contractsHole) && !contractsFile.MatchString(s.Text) {
-			s.Whole = !strings.Contains(s.Text, contractsHole)
+		s.Whole = !strings.Contains(s.Text, contractsHole)
+		switch {
+		case contractsMessage.MatchString(strings.ReplaceAll(s.Text, contractsHole, "x")) && !strings.HasPrefix(s.Text, contractsHole) && !contractsFile.MatchString(s.Text):
 			a.sent = append(a.sent, s)
+		case !s.Whole:
+			a.sentUnread++
+		default:
+			a.sentWords++
 		}
 	}
 }
@@ -399,6 +420,11 @@ func contractsLower(segments []string) []string {
 	return out
 }
 
+// isUnder reports a call below an address where all is answered.
+func (a *contractsAll) isUnder(c contractsSpot) bool {
+	return slices.ContainsFunc(a.under, func(at []string) bool { return contractsMatch(c.Path, at) })
+}
+
 // isAnswered reports whether there is a route for a call.
 func (a *contractsAll) isAnswered(c contractsSpot) bool {
 	a.project.Checkpoint()
@@ -406,9 +432,6 @@ func (a *contractsAll) isAnswered(c contractsSpot) bool {
 		if contractsMeets(c.Path, a.routes[i].Path) {
 			return true
 		}
-	}
-	if slices.ContainsFunc(a.under, func(at []string) bool { return contractsMatch(c.Path, at) }) {
-		return true
 	}
 	// The top of a router, and what is a parameter alone, are below an address
 	// that is written elsewhere.

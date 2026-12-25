@@ -62,7 +62,7 @@ var catalog = []Sub{
 	{ID: "security.personal_logs", Kind: KindQuality, Stage: "5b"},
 	{ID: "security.outbound", Kind: KindNote, Fact: true, Stage: "5b"},
 
-	{ID: "contracts.missing", Kind: KindQuality, Fact: true, Stage: "5", When: "sides"},
+	{ID: "contracts.missing", Kind: KindNote, Stage: "5", When: "sides"},
 	{ID: "contracts.unused", Kind: KindQuality, Stage: "5", When: "sides"},
 	{ID: "contracts.fields", Kind: KindQuality, Stage: "5", When: "sides"},
 	{ID: "contracts.compat", Kind: KindQuality, Fact: true, Stage: "5b", When: "sides"},

@@ -186,6 +186,8 @@ func (g *contractsGo) call(n *ast.CallExpr) {
 		g.use(contractsCalls, args[1])
 	case web && what == "NewRequestWithContext" && len(args) == 4:
 		g.use(contractsCalls, args[2])
+	case what == "HasPrefix" && len(args) == 2 && contractsGoTag.MatchString(contractsGoLast(args[0])):
+		g.facts.Uses = append(g.facts.Uses, contractsStart(g.name(args[1]), g.set.Position(n.Pos()).Line))
 	case contractsGoRouter[what] && contractsGoClient.MatchString(on) && len(args) > 0:
 		g.use(contractsCalls, args[0])
 	case contractsGoFirst[what] && len(args) > 2 && last && (g.isMethod(args[0]) || !g.isPath(args[0]) && !contractsGoContext(args[0])):

@@ -197,7 +197,22 @@ func (r *contractsScriptReader) under(name *sitter.Node) {
 	r.facts.Under = append(r.facts.Under, r.name(name))
 }
 
-var contractsScriptMakes = regexp.MustCompile(`^(?:\w*Router|express|Hono|[fF]astify|Koa)$`)
+var (
+	contractsScriptMakes = regexp.MustCompile(`^(?:\w*Router|express|Hono|[fF]astify|Koa)$`)
+	// contractsScriptServes makes a server, or a router of one, unless it is
+	// of a library for pages.
+	contractsScriptServes   = regexp.MustCompile(`^(?:Router|express|Hono|[fF]astify|Koa|createServer)$`)
+	contractsScriptForPages = regexp.MustCompile(`(?i)(?:vue|react|preact|svelte|angular|solid)`)
+)
+
+// makes notes that the file has a server, or a router of one.
+func (r *contractsScriptReader) makes(what *sitter.Node) {
+	if r.facts.Serves || !contractsScriptServes.MatchString(r.last(what)) {
+		return
+	}
+	root, _, _ := strings.Cut(r.text(what), ".")
+	r.facts.Serves = !contractsScriptForPages.MatchString(r.called[root].from)
+}
 
 // router notes the name of a router made here, and the address it is below.
 func (r *contractsScriptReader) router(n *sitter.Node) {

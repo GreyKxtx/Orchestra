@@ -76,7 +76,8 @@ func TestFindingOf_SaysHowSureItIs(t *testing.T) {
 		{"a suspicion by the catalogue", "tests.empty", Hit{}, "tests", "suspicion", "hint"},
 		{"a fact by the hit", "security.secrets", Hit{Fact: &yes, Grave: true}, "security", "fact", "problem"},
 		{"a suspicion by the hit", "build.missing", Hit{Fact: &no}, "build", "suspicion", "hint"},
-		{"for a person to look at", "contracts.missing", Hit{ByHand: true}, "contracts", "fact", "hint"},
+		{"for a person to look at", "contracts.missing", Hit{ByHand: true}, "contracts", "suspicion", "hint"},
+		{"a fact for a person to look at", "contracts.unused", Hit{ByHand: true, Fact: &yes}, "contracts", "fact", "hint"},
 		{"under the name and the level it had", "clean.heavy", Hit{Kind: arch.KindHeavy}, "logic", "fact", "hint"},
 	} {
 		f := FindingOf(c.sub, "a.go", 1, c.hit)

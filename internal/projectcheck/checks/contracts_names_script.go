@@ -41,6 +41,7 @@ func contractsReadScript(f *rules.File, facts *contractsFacts) {
 	for _, of := range []*regexp.Regexp{contractsNextApp, contractsNextPages, contractsSvelte} {
 		if m := of.FindStringSubmatch(f.Path); m != nil {
 			address := contractsGroup.ReplaceAllString("/"+strings.TrimSuffix(m[1], "/index"), "")
+			facts.Serves = true
 			facts.Uses = append(facts.Uses, contractsUse{Form: contractsRoutes, Name: contractsName{{Lit: path.Clean("/" + address)}}, Line: 1})
 			break
 		}
@@ -94,8 +95,10 @@ func (r *contractsScriptReader) visit(n *sitter.Node) bool {
 			}
 		}
 	case "call_expression":
+		r.makes(n.ChildByFieldName("function"))
 		r.call(n)
 	case "new_expression":
+		r.makes(n.ChildByFieldName("constructor"))
 		if args := r.parts(n.ChildByFieldName("arguments")); len(args) > 0 {
 			switch r.text(n.ChildByFieldName("constructor")) {
 			case "WebSocket", "EventSource":
@@ -232,6 +235,8 @@ func (r *contractsScriptReader) call(n *sitter.Node) {
 	first := strings.Trim(r.text(args[0]), "`\"'")
 	server := on != "" && (r.routers[on] || contractsScriptServer.MatchString(on))
 	switch {
+	case what == "startsWith" && contractsScriptTag.MatchString(on):
+		r.facts.Uses = append(r.facts.Uses, contractsStart(r.name(args[0]), int(n.StartPoint().Row)+1))
 	case what == "fetch":
 		r.use(contractsCalls, args[0])
 	case on == "" && what == "axios", on == "axios" && contractsScriptVerb.MatchString(what), on == "" && contractsScriptWrapper.MatchString(what), what == "sendBeacon":
@@ -239,6 +244,7 @@ func (r *contractsScriptReader) call(n *sitter.Node) {
 	case what == "open" && len(args) > 1 && args[0].Type() == "string":
 		r.asks(args[1])
 	case what == "route" && on != "" && len(args) == 1:
+		r.facts.Serves = r.facts.Serves || server
 		r.use(contractsRoutes, args[0])
 	case contractsScriptVerb.MatchString(what) && on != "":
 		r.verb(args, on, server, strings.ContainsAny(first, ":*"))
@@ -260,7 +266,10 @@ func (r *contractsScriptReader) call(n *sitter.Node) {
 func (r *contractsScriptReader) verb(args []*sitter.Node, on string, server, pattern bool) {
 	last := args[len(args)-1]
 	switch {
+	case on == "$": // jQuery's: the function is for the answer
+		r.asks(args[0])
 	case len(args) > 1 && (r.isFunction(last) || (server || pattern) && last.Type() != "object"):
+		r.facts.Serves = r.facts.Serves || server || pattern || !contractsScriptClient.MatchString(on)
 		r.use(contractsRoutes, args[0])
 		if text := r.text(args[0]); text == "''" || text == `""` {
 			r.facts.Uses[len(r.facts.Uses)-1].Name = contractsName{{Lit: "/"}} // the top of a router

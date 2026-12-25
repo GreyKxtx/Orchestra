@@ -23,7 +23,6 @@ func TestContracts_WhatIsMissingIsForAPerson(t *testing.T) {
 		"a constant of another":     {"import { API } from './names';\nfetch(API.gone);", map[string]string{"names.ts": "export const API = { gone: '/nope' };\n"}, "no route is seen that answers it", "[{c.ts 3} {names.ts 1}]"},
 		"a route in other capitals": {"fetch('/B/7');", nil, "a route differs from it in capitals alone", "[{c.ts 2} {s.go 7}]"},
 		"put together":              {"fetch(base + '/nope');", nil, "the address is put together while the program runs", "[{c.ts 2}]"},
-		"of another server":         {"fetch('https://api.example.com/nope');", nil, "nothing here answers it: it is another program's, or missing (api.example.com)", "[{c.ts 2}]"},
 		"a message":                 {"conn.send('chat.open'); conn.send('chat.gone');", nil, "nothing is seen that handles it", "[{c.ts 2}]"},
 	} {
 		files := contractsWith(c.call, c.more)
@@ -57,10 +56,10 @@ func TestContracts_WhatIsAnsweredIsNotListed(t *testing.T) {
 		"gorilla, a new route":  {"fetch('/live');", inGo("r.NewRoute().Path(livePath).Handler(h)"), ""},
 		"fiber's Use":           {"fetch('/live');", inGo("app.Use(livePath, live)"), ""},
 		"by another name":       {"fetch('/live');", inGo("add := mux.HandleFunc; add(livePath, h)"), ""},
-		"hono's on":             {"fetch('/live');", inScript("app.on('GET', LIVE, show);"), ""},
+		"hono's on":             {"fetch('/live');", inScript("const app = new Hono(); app.on('GET', LIVE, show);"), ""},
 		"hono, in a chain":      {"fetch('/live');", inScript("const app = new Hono().get(LIVE, show);"), ""},
 		"of another package":    {"fetch('/live');", map[string]string{"n/n.go": "package n\n\nconst Live = \"/live\"\n", "more.go": "import \"x/n\"\n\nfunc more() { add(n.Live, h) }"}, ""},
-		"of another file":       {"fetch('/live');", map[string]string{"n.js": "export const LIVE = '/live';\n", "srv.js": "import { LIVE } from './n.js';\napp.on('GET', LIVE, show);\n"}, ""},
+		"of another file":       {"fetch('/live');", map[string]string{"n.js": "export const LIVE = '/live';\n", "srv.js": "import { LIVE } from './n.js';\nconst app = new Hono();\napp.on('GET', LIVE, show);\n"}, ""},
 		"with a telling name":   {"fetch('/token');", map[string]string{"more.go": "const tokenPath = \"/token\"\n\nfunc more(mux M, h H) { mux.HandleFunc(tokenPath, h) }"}, ""},
 		"and called by it, too": {"", map[string]string{"more.go": contractsNet + "const livePath = \"/live\"\n\nfunc more(h H) { add(livePath, h) }", "c/c.go": "package c\n\nimport \"net/http\"\n\nfunc call() { http.Get(\"http://localhost:80/live\") }\n"}, ""},
 		"a sign of a pattern":   {"fetch('/abbcd');", inScript("app.get('/ab+cd', show);"), ""},
@@ -137,7 +136,7 @@ func TestContracts_WhatGoesElsewhereIsNotListed(t *testing.T) {
 		}
 	}
 	o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("", map[string]string{"shop.ts": page}))
-	if want := "1 address is asked of another program's server"; o.Note != want {
+	if want := "1 address is not compared: a script that drives a browser, or an extension of one, asks for it, so the server may be that of the page"; o.Note != want {
 		t.Errorf("%q", o.Note)
 	}
 }
@@ -191,19 +190,19 @@ func TestContracts_ACommandIsNoRoute(t *testing.T) {
 // What nobody can read by its nature costs the project nothing.
 func TestContracts_WhatCannotBeReadIsANote(t *testing.T) {
 	o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("fetch(url); lsp.request('textDocument/hover'); conn.send('chat.open');", map[string]string{"t.go": "package s\n\nvar all = map[string]H{\"chat.open\": open}\n"}))
-	if want := "1 address is known only while the program runs; 1 message is of the language server protocol or MCP"; o.Partial != "" || o.Note != want {
+	if want := "1 address is known only while the program runs; 1 message is named like those of the language server protocol or MCP"; o.Partial != "" || o.Note != want {
 		t.Errorf("partial %q, note %q", o.Partial, o.Note)
 	}
 }
 
 func TestContracts_AnotherServerIsNamed(t *testing.T) {
 	o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("fetch('https://me:pass@api.example.com/v1/x?k=1'); fetch('https://eu.example.com:8443/v1/x');", nil))
-	if len(o.Findings) != 1 || !strings.Contains(o.Findings[0].Note, "api.example.com, eu.example.com:8443") || strings.Contains(o.Findings[0].Note, "pass") || o.Findings[0].Subject != "/v1/x" {
-		t.Errorf("%+v", o.Findings)
+	if len(o.Findings) != 0 || !strings.HasSuffix(o.Note, ": api.example.com, eu.example.com:8443") || strings.Contains(o.Note, "pass") {
+		t.Errorf("%+v", o)
 	}
 	for _, name := range []string{"API_KEY_V2", "authTokens", "SECRET_ID", "myPasswords"} {
-		o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("const "+name+" = 'plainwords';\nfetch('https://api.example.com/x/' + "+name+" + '/y');", nil))
-		if len(o.Findings) != 1 || o.Findings[0].Subject != "/x/…/y" {
+		o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("const "+name+" = 'plainwords';\nfetch('http://localhost:1/x/' + "+name+" + '/y/z');", nil))
+		if len(o.Findings) != 1 || o.Findings[0].Subject != "/x/…/y/z" {
 			t.Errorf("%s: %+v", name, o.Findings)
 		}
 	}
