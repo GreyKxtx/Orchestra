@@ -425,3 +425,26 @@ test("a bar that comes back is not accepted by itself under Auto", async () => {
   await tick();
   assert.equal(b.sent.filter((m) => m.method === "session.apply_pending").length, 0);
 });
+
+test("the same edits are not applied twice while the first answer is on its way", async () => {
+  const b = await ready(loadBundle());
+  const sent = (method) => b.sent.filter((m) => m.method === method);
+  const all = { type: "applyPending", sessionId: "s-1" };
+  dispatch(b, all);
+  dispatch(b, all);
+  await tick();
+  assert.equal(sent("session.apply_pending").length, 1);
+  // One file is another press, and so is a refusal.
+  dispatch(b, { ...all, paths: ["a.go"] });
+  dispatch(b, { ...all, type: "discardPending" });
+  await tick();
+  assert.equal(sent("session.apply_pending").length, 2);
+  assert.equal(sent("session.discard_pending").length, 1);
+  // Answered, or failed, it may be asked for again.
+  const [first] = sent("session.apply_pending");
+  b.deliver({ jsonrpc: "2.0", id: first.id, error: { code: -32000, message: "no" } });
+  await settled();
+  dispatch(b, all);
+  await tick();
+  assert.equal(sent("session.apply_pending").length, 3);
+});

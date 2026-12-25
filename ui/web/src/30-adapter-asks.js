@@ -65,6 +65,22 @@
     }
   }
 
+  /**
+   * Nobody waits for the answers to these any more. The page is told which, on
+   * the screen or not: it has the words the person began to answer with.
+   * @param {string} projectId @param {(ask: any) => boolean} which
+   * @returns {boolean} whether there were any
+   */
+  function forgetAsks(projectId, which) {
+    const st = projectState(projectId);
+    const gone = st.asks.filter(which);
+    if (!gone.length) return false;
+    st.asks = st.asks.filter((a) => !gone.includes(a));
+    if (displayedAsk && gone.includes(displayedAsk.ask)) displayedAsk = null;
+    toRenderer({ type: "asksDropped", askIds: gone.map((a) => a.key) });
+    return true;
+  }
+
   /** How many questions the page was last told its chat has. */
   let asksSaid = 0;
 
@@ -76,9 +92,7 @@
    */
   function withdrawAsk(projectId, id) {
     const st = projectState(projectId);
-    const left = st.asks.filter((a) => String(a.id) !== String(id));
-    if (left.length === st.asks.length) return false;
-    st.asks = left;
+    if (!forgetAsks(projectId, (a) => String(a.id) === String(id))) return false;
     st.status = askStatus(st);
     showAsk(projectId);
     return true;
@@ -98,7 +112,7 @@
    */
   function dropTurnAsk(projectId, sessionId) {
     const st = projectState(projectId);
-    st.asks = st.asks.filter((a) => a.sessionId !== sessionId);
+    forgetAsks(projectId, (a) => a.sessionId === sessionId);
     st.status = askStatus(st);
     showAsk(projectId);
   }
@@ -123,7 +137,7 @@
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key, sessionId: ask.sessionId };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window

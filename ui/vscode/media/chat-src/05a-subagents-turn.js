@@ -44,6 +44,9 @@
       // Upgrade the generic tool-call row (created on task/task_spawn start)
       // in place instead of appending a duplicate.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
+      // One that has not started is known by what its call asked for.
+      const call = subagents[idx];
+      if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
       id: prev.parentToolCallId || taskId,
@@ -159,10 +162,20 @@
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
       // ended well did not: "timeout", "cancelled" and whatever comes later.
-      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
+      // The person's stop is neither, and its reason is known: only the text
+      // tells it, since an older core called it a timeout.
+      const ended = msg.status === "done" || msg.status === "incomplete";
+      const halted = !ended && /(^|: )context canceled$/.test(String(msg.error || ""));
+      const st = halted ? "stopped" : ended ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
+      // Held back until its end, it was not told of before.
+      const known = subagentByTask.get(taskId);
+      if (!known?.parentToolCallId && msg.parentToolCallId) {
+        patch.parentToolCallId = msg.parentToolCallId;
+        patch.turn = known?.turn || msg.turnId || (msg.quiet ? "" : feedTurn);
+      }
       if (msg.result) patch.result = String(msg.result);
-      if (st !== "done") {
+      if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
@@ -265,7 +278,12 @@
     commitPreToolText();
     finalizeReasoningSummary();
     if (invalid) {
-      for (const el of stepTexts) el.remove();
+      for (const el of stepTexts) {
+        const inner = el.parentElement;
+        el.remove();
+        // A part of the answer that a notice ended goes with its last words.
+        if (inner !== assistantTurnInner && inner?.classList.contains("turn-inner") && !inner.firstElementChild) inner.parentElement?.remove();
+      }
     }
     stepTexts = [];
   }
@@ -276,6 +294,15 @@
     finalizeReasoningSummary();
     settleToolTrace();
     resetTurnState();
+  }
+
+  /** A line about the turn is due under what stands now; the same answer goes on below it. */
+  function endAnswerPart() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
+    assistantTurn = assistantTurnInner = toolTraceEl = null;
   }
 
   // Housekeeping the core tells of in words of its own: news, not a failure.
@@ -309,8 +336,7 @@
     }
     turnNotices.add(text);
     // It happened after what stands above it, and the answer goes on below.
-    commitPreToolText();
-    finalizeReasoningSummary();
+    endAnswerPart();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
@@ -431,6 +457,7 @@
         other: 0,
         failed: 0,
         skipped: 0,
+        stopped: 0,
         thoughts: 0,
       });
       inner.appendChild(group);
@@ -574,8 +601,7 @@
     if (!s || row.dataset.counted) return;
     row.dataset.counted = "1";
     const outcome = toolCallOutcome(content, name);
-    if (outcome === "failed") s.failed++;
-    else if (outcome === "skipped") s.skipped++;
+    if (outcome !== "ok") s[outcome]++;
     else {
       const step = stepOf(name, argsRaw, target);
       if (step.kind === "read" || step.kind === "changed" || step.kind === "deleted") {
@@ -598,6 +624,7 @@
     say(parts.length ? "more" : "actions", s.other);
     say("failed", s.failed);
     say("skipped", s.skipped);
+    say("stopped", s.stopped);
     const text = parts.join(", ");
     return text ? text[0].toUpperCase() + text.slice(1) : "";
   }
@@ -617,13 +644,14 @@
   function feedReword() {
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
-      if (row.querySelector(".tool-body-cmd")) renderToolBody(row);
+      if (row.querySelector(".tool-body-cmd") || row.classList.contains("tool-stopped")) renderToolBody(row);
       // The name has a node of its own once the row has said what it ran on.
       const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
       if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
+      sayRow(row);
     }
     for (const el of messagesEl?.querySelectorAll(".think-row .tr-name") || []) el.textContent = i18n("think.label");
-    for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
+    sayWhatWaits();
     for (const node of subagentByTask.values()) feedHelper(node);
   }
 

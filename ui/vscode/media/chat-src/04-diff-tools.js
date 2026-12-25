@@ -3,13 +3,15 @@
   }
 
   /**
-   * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
-   * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has. One the turn ended without says
-   * "interrupted", under what its command had printed.
+   * How a finished call ended: "ok", "failed", "skipped" (refused, or never
+   * run) or "stopped" (the turn was, under it). The core says so in the
+   * result's text rather than out of band, so this is the only signal a
+   * renderer has.
    */
   function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // Before the exit code: what a stopped command had printed may hold one.
+    if (stoppedCall(s) !== null) return "stopped";
     // A command that ran answers normally whatever it exited with. The key is
     // looked for unescaped: what the command printed cannot hold it so.
     if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
@@ -18,8 +20,24 @@
     }
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
-    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
+  }
+
+  /**
+   * What a stopped call had printed by then, or null when the call was not
+   * stopped. "interrupted" is the core's word (wire.ResultInterrupted), under
+   * a command's output in brackets.
+   *
+   * An older core said "error: context canceled" of every stopped call, and a
+   * chat keeps that. The core now says it only of a call that was cancelled
+   * within itself with nobody stopping it, which is a failure: here it reads
+   * as stopped too. That is rare, and the old chats are many.
+   */
+  function stoppedCall(result) {
+    const s = String(result || "").trim();
+    if (s === "interrupted" || /^error: ([^\n]*: )?context canceled$/.test(s)) return "";
+    const mark = "\n[interrupted]";
+    return s.endsWith(mark) ? s.slice(0, -mark.length) : null;
   }
 
   /**

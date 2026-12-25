@@ -227,8 +227,15 @@
       "tool.failed": "failed",
       "tool.refused": "you refused",
       "tool.skipped": "skipped",
+      "tool.stopped": "stopped",
+      "question.words_kept": "The question was withdrawn. The answer you had begun is in the message field.",
+      "tool.body.stopped": "Stopped before it gave a result",
+      "time.ms": "{n}ms",
+      "todos.none": "the list is empty",
+      "todos.count.one": "{n} to-do",
+      "todos.count.other": "{n} to-dos",
+      "todos.done": "{n} done",
       "tool.cmd.code": "exit {n}",
-      "tool.cmd.seconds": "{n} s",
       "tool.cmd.truncated": "output cut off",
       "tool.cmd.empty": "The command printed nothing",
       "tool.body.lines": "{n} lines",
@@ -419,6 +426,9 @@
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
       "subagents.status.incomplete": "unfinished",
+      "subagents.status.stopped": "stopped",
+      "subagents.stopped.one": "{n} stopped",
+      "subagents.stopped.other": "{n} stopped",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -630,6 +640,7 @@
       "feed.failed.other": "{n} failed",
       "feed.skipped.one": "{n} not run",
       "feed.skipped.other": "{n} not run",
+      "feed.stopped.other": "{n} stopped",
       "feed.latest": "To the latest",
       "tool.running": "running",
       "tool.waits": "waits for your yes",
@@ -1969,8 +1980,17 @@
       "tool.failed": "ошибка",
       "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
+      "tool.stopped": "остановлено",
+      "question.words_kept": "Вопрос снят. Ваш начатый ответ — в поле сообщения.",
+      "tool.body.stopped": "Вызов остановлен, результата нет",
+      "time.ms": "{n} мс",
+      "todos.none": "список пуст",
+      "todos.count.one": "{n} дело",
+      "todos.count.few": "{n} дела",
+      "todos.count.many": "{n} дел",
+      "todos.count.other": "{n} дела",
+      "todos.done": "сделано {n}",
       "tool.cmd.code": "код {n}",
-      "tool.cmd.seconds": "{n} с",
       "tool.cmd.truncated": "вывод обрезан",
       "tool.cmd.empty": "Команда ничего не вывела",
       "tool.body.lines": "строк: {n}",
@@ -2161,6 +2181,11 @@
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
+      "subagents.status.stopped": "остановлен",
+      "subagents.stopped.one": "{n} остановлен",
+      "subagents.stopped.few": "{n} остановлены",
+      "subagents.stopped.many": "{n} остановлены",
+      "subagents.stopped.other": "{n} остановлены",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} помощник",
       "subagents.count.few": "{n} помощника",
@@ -2396,6 +2421,7 @@
       "feed.skipped.few": "{n} не выполнены",
       "feed.skipped.many": "{n} не выполнены",
       "feed.skipped.other": "{n} не выполнены",
+      "feed.stopped.other": "остановлено: {n}",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
       "tool.waits": "ждёт разрешения",
@@ -3651,6 +3677,8 @@
     if (!scope || typeof scope.querySelectorAll !== "function") {
       return;
     }
+    // A screen reader takes its voice from it, the browser its hyphens.
+    if (!root && document.documentElement) document.documentElement.lang = uiLang;
     const pairs = [
       ["data-i18n", null],
       ["data-i18n-html", "innerHTML"],
@@ -5243,13 +5271,15 @@
   }
 
   /**
-   * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
-   * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has. One the turn ended without says
-   * "interrupted", under what its command had printed.
+   * How a finished call ended: "ok", "failed", "skipped" (refused, or never
+   * run) or "stopped" (the turn was, under it). The core says so in the
+   * result's text rather than out of band, so this is the only signal a
+   * renderer has.
    */
   function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // Before the exit code: what a stopped command had printed may hold one.
+    if (stoppedCall(s) !== null) return "stopped";
     // A command that ran answers normally whatever it exited with. The key is
     // looked for unescaped: what the command printed cannot hold it so.
     if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
@@ -5258,8 +5288,24 @@
     }
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
-    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
+  }
+
+  /**
+   * What a stopped call had printed by then, or null when the call was not
+   * stopped. "interrupted" is the core's word (wire.ResultInterrupted), under
+   * a command's output in brackets.
+   *
+   * An older core said "error: context canceled" of every stopped call, and a
+   * chat keeps that. The core now says it only of a call that was cancelled
+   * within itself with nobody stopping it, which is a failure: here it reads
+   * as stopped too. That is rare, and the old chats are many.
+   */
+  function stoppedCall(result) {
+    const s = String(result || "").trim();
+    if (s === "interrupted" || /^error: ([^\n]*: )?context canceled$/.test(s)) return "";
+    const mark = "\n[interrupted]";
+    return s.endsWith(mark) ? s.slice(0, -mark.length) : null;
   }
 
   /**
@@ -5852,6 +5898,9 @@
       // Upgrade the generic tool-call row (created on task/task_spawn start)
       // in place instead of appending a duplicate.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
+      // One that has not started is known by what its call asked for.
+      const call = subagents[idx];
+      if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
       id: prev.parentToolCallId || taskId,
@@ -5967,10 +6016,20 @@
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
       // ended well did not: "timeout", "cancelled" and whatever comes later.
-      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
+      // The person's stop is neither, and its reason is known: only the text
+      // tells it, since an older core called it a timeout.
+      const ended = msg.status === "done" || msg.status === "incomplete";
+      const halted = !ended && /(^|: )context canceled$/.test(String(msg.error || ""));
+      const st = halted ? "stopped" : ended ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
+      // Held back until its end, it was not told of before.
+      const known = subagentByTask.get(taskId);
+      if (!known?.parentToolCallId && msg.parentToolCallId) {
+        patch.parentToolCallId = msg.parentToolCallId;
+        patch.turn = known?.turn || msg.turnId || (msg.quiet ? "" : feedTurn);
+      }
       if (msg.result) patch.result = String(msg.result);
-      if (st !== "done") {
+      if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
@@ -6073,7 +6132,12 @@
     commitPreToolText();
     finalizeReasoningSummary();
     if (invalid) {
-      for (const el of stepTexts) el.remove();
+      for (const el of stepTexts) {
+        const inner = el.parentElement;
+        el.remove();
+        // A part of the answer that a notice ended goes with its last words.
+        if (inner !== assistantTurnInner && inner?.classList.contains("turn-inner") && !inner.firstElementChild) inner.parentElement?.remove();
+      }
     }
     stepTexts = [];
   }
@@ -6084,6 +6148,15 @@
     finalizeReasoningSummary();
     settleToolTrace();
     resetTurnState();
+  }
+
+  /** A line about the turn is due under what stands now; the same answer goes on below it. */
+  function endAnswerPart() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
+    assistantTurn = assistantTurnInner = toolTraceEl = null;
   }
 
   // Housekeeping the core tells of in words of its own: news, not a failure.
@@ -6117,8 +6190,7 @@
     }
     turnNotices.add(text);
     // It happened after what stands above it, and the answer goes on below.
-    commitPreToolText();
-    finalizeReasoningSummary();
+    endAnswerPart();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
@@ -6239,6 +6311,7 @@
         other: 0,
         failed: 0,
         skipped: 0,
+        stopped: 0,
         thoughts: 0,
       });
       inner.appendChild(group);
@@ -6382,8 +6455,7 @@
     if (!s || row.dataset.counted) return;
     row.dataset.counted = "1";
     const outcome = toolCallOutcome(content, name);
-    if (outcome === "failed") s.failed++;
-    else if (outcome === "skipped") s.skipped++;
+    if (outcome !== "ok") s[outcome]++;
     else {
       const step = stepOf(name, argsRaw, target);
       if (step.kind === "read" || step.kind === "changed" || step.kind === "deleted") {
@@ -6406,6 +6478,7 @@
     say(parts.length ? "more" : "actions", s.other);
     say("failed", s.failed);
     say("skipped", s.skipped);
+    say("stopped", s.stopped);
     const text = parts.join(", ");
     return text ? text[0].toUpperCase() + text.slice(1) : "";
   }
@@ -6425,13 +6498,14 @@
   function feedReword() {
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
-      if (row.querySelector(".tool-body-cmd")) renderToolBody(row);
+      if (row.querySelector(".tool-body-cmd") || row.classList.contains("tool-stopped")) renderToolBody(row);
       // The name has a node of its own once the row has said what it ran on.
       const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
       if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
+      sayRow(row);
     }
     for (const el of messagesEl?.querySelectorAll(".think-row .tr-name") || []) el.textContent = i18n("think.label");
-    for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
+    sayWhatWaits();
     for (const node of subagentByTask.values()) feedHelper(node);
   }
 
@@ -6824,9 +6898,20 @@
   /**
    * What the agent asks the person now, or null. One question, whoever draws
    * it: the card over the composer, or the web page's stage strip (stageView).
-   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number, chat: string, words: string, begun: boolean}}
+   *   chat: whose question it is; words: what the person has begun to write in
+   *   answer to this step; begun: the question came back with such words.
    */
   let askState = null;
+
+  /**
+   * Answers begun and not given, by the question's id: its chat was left, and
+   * they stand in the question again when it does. asked: the questions, as
+   * another core may give the same id to others. gone: the question was
+   * withdrawn meanwhile, and the words are for the chat's message field.
+   * @type {Map<any, {chat: string, asked: string, index: number, answers: string[], words: string, gone: boolean}>}
+   */
+  const begunAnswers = new Map();
 
   /**
    * The web page's strip over the message field, which says in one place what
@@ -6854,30 +6939,75 @@
 
   /**
    * The question goes and the person had not answered it. The words they were
-   * writing go to the message field, unless a message waits there, and so do
-   * their keys: left where the question was, the next letter would answer the
-   * question that comes after it.
+   * writing wait for it, or, when nobody waits for the answer, go to the
+   * message field. The person's keys go there either way: left where the
+   * question was, the next letter would answer the question that comes after it.
+   * @param {boolean} gone nobody waits for the answer any more
    */
-  function giveWordsBack() {
+  function leaveQuestion(gone) {
     if (!askState || !inputEl) return;
+    const { askId, chat, questions, index, answers } = askState;
     const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
-    if (!field) return;
-    const words = String(field.value || "").trim();
-    if (words && !inputEl.value.trim()) {
-      inputEl.value = words;
-      wordsCameAt = Date.now();
-      autoGrow();
-      updateBusyUi();
-    }
-    if (field === document.activeElement) {
+    const words = String(field?.value || "").trim();
+    if (gone) wordsToMessage(answers, words, false);
+    else if (words || index) begunAnswers.set(askId, { chat, asked: JSON.stringify(questions), index, answers: [...answers], words, gone: false });
+    if (field && field === document.activeElement) {
       wordsCameAt = Date.now();
       inputEl.focus({ preventScroll: true });
     }
   }
 
-  /** @param {boolean} [answered] by the person, and not taken back or replaced */
-  function hideOverlay(answered) {
-    if (!answered) giveWordsBack();
+  /**
+   * An answer nobody waits for goes to the message field, under what is written
+   * there already: what was answered to the steps before, a line for each, and
+   * then the words begun. A line in the chat says so when the person may not
+   * see it happen: the field had words of its own, they were in another chat,
+   * or what comes back had left the screen steps ago.
+   * @param {string[]} answers @param {string} words @param {boolean} late
+   */
+  function wordsToMessage(answers, words, late) {
+    const given = [...answers, words].filter((a) => String(a || "").trim()).join("\n");
+    if (!given || !inputEl) return;
+    const draft = inputEl.value.trimEnd();
+    inputEl.value = draft ? draft + "\n\n" + given : given;
+    wordsCameAt = Date.now();
+    autoGrow();
+    updateBusyUi();
+    if (!draft && !late && !answers.length) return;
+    endAnswerPart();
+    appendMsg("system", i18n("question.words_kept"));
+  }
+
+  /**
+   * The host takes the question off the screen: its chat was left, or, with
+   * ids, these questions, on the screen or not, wait for no answer any more.
+   * @param {any[]} [ids]
+   */
+  function dropAsks(ids) {
+    if (!Array.isArray(ids)) return hideOverlay();
+    if (askState && ids.includes(askState.askId)) hideOverlay(false, true);
+    for (const id of ids) {
+      const begun = begunAnswers.get(id);
+      if (begun) begun.gone = true;
+    }
+    giveBegunWords();
+  }
+
+  /** The chat on screen gets the words of its questions that were withdrawn while it was not. */
+  function giveBegunWords() {
+    for (const [id, begun] of begunAnswers) {
+      if (!begun.gone || begun.chat !== activeSessionId) continue;
+      begunAnswers.delete(id);
+      wordsToMessage(begun.answers, begun.words, true);
+    }
+  }
+
+  /**
+   * @param {boolean} [answered] by the person, and not taken back or replaced
+   * @param {boolean} [gone] nobody waits for the answer any more
+   */
+  function hideOverlay(answered, gone) {
+    if (!answered) leaveQuestion(Boolean(gone));
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
@@ -6929,6 +7059,8 @@
     if (!askHeard() || askState.kind === "permission") return;
     askState.answers.push(text);
     askState.index += 1;
+    askState.words = "";
+    askState.begun = false;
     askState.since = Date.now();
     renderQuestionStep();
   }
@@ -6937,7 +7069,7 @@
   function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now() };
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now(), chat: activeSessionId, words: "", begun: false };
     const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
@@ -6964,10 +7096,17 @@
    * @param {any[]} questions @param {any} [askId]
    * @param {string} [kind] "plan" for the plan's own question
    * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   * @param {string} [chat] whose turn asks
    */
-  function showQuestionOverlay(questions, askId, kind, asker) {
+  function showQuestionOverlay(questions, askId, kind, asker, chat) {
     hideOverlay();
-    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
+    const kept = begunAnswers.get(askId);
+    begunAnswers.delete(askId);
+    const { index, answers, words } = kept && kept.asked === JSON.stringify(questions) ? kept : { index: 0, answers: [], words: "" };
+    askState = {
+      askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index, answers, since: Date.now(),
+      chat: chat || activeSessionId, words, begun: Boolean(words),
+    };
     renderQuestionStep();
     sayWhatWaits();
   }
@@ -7007,7 +7146,7 @@
       });
     } else {
       overlayInput?.classList.remove("hidden");
-      if (overlayInput) overlayInput.value = "";
+      if (overlayInput) overlayInput.value = askState.words;
       const next = document.createElement("button");
       next.type = "button";
       next.className = "pill primary";
@@ -7188,7 +7327,7 @@
     const el = typingIndicatorEl?.querySelector(".typing-time");
     if (!el) return;
     const sec = busySince ? Math.floor((Date.now() - busySince) / 1000) : 0;
-    el.textContent = sec < 1 ? "" : sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    el.textContent = sec < 1 ? "" : formatSeconds(sec);
   }
 
   function updateBusyUi() {
@@ -7733,11 +7872,19 @@
     return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
   }
 
+  /** The checklist a call wrote, in words: "3 to-dos · 1 done". */
+  function todosWords(todos) {
+    if (!todos.length) return i18n("todos.none");
+    const done = todos.filter((t) => normalizeTodoStatus(t?.status) === "done").length;
+    return i18nCount("todos.count", todos.length) + (done ? " · " + i18n("todos.done", { n: done }) : "");
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
    * the path as the model gave it, the pattern, or a command's own
    * description (the command itself when it has none, and in the tooltip).
+   * Of a result only plain words are shown, never JSON.
    * @returns {{ name: string; detail: string; title: string }}
    */
   function toolRowParts(name, argsRaw, content) {
@@ -7765,10 +7912,14 @@
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
-    if (content && content.length < 80) {
-      return { name: disp, detail: content, title: "" };
+    if (kind === "todo" || kind === "task") {
+      const args = parseToolArgs(argsRaw);
+      const said = Array.isArray(args.todos) ? todosWords(args.todos) : String(args.description || args.goal || "");
+      if (said) return { name: disp, detail: said, title: said };
     }
-    return { name: disp, detail: "", title: "" };
+    const view = toolResultView(stoppedCall(content) ?? content);
+    const plain = view.kind === "text" && !/^\s*[[{]/.test(view.text) && view.text.length < 80;
+    return { name: disp, detail: plain ? view.text : "", title: "" };
   }
 
   /** The calls that put a question to the person: their rows keep the answer. */
@@ -7823,19 +7974,27 @@
     return { kind, path: typeof path === "string" ? path.trim() : "" };
   }
 
-  // formatToolDuration renders a tool's wall time the way the TUI does
-  // (ui/tui/view/tool_group.go): sub-second work in ms because "0.4s" hides
-  // the difference between 350ms and 450ms, seconds with one decimal, and
-  // anything past a minute in m/s because "91.4s" stops being readable.
+  // formatToolDuration renders a tool's own time the way the TUI does
+  // (ui/tui/view/tool_group.go), in the page's language: sub-second work in ms
+  // because "0.4s" hides the difference between 350ms and 450ms, seconds with
+  // one decimal, and anything past a minute in m/s because "91.4s" stops being
+  // readable.
   function formatToolDuration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return "";
-    if (ms < 1000) return Math.round(ms) + "ms";
+    if (ms < 999.5) return i18n("time.ms", { n: Math.round(ms) });
     // 59950+ rounds to "60.0s", which reads like a bug next to "1m 00s".
-    if (ms < 59950) return (ms / 1000).toFixed(1) + "s";
+    if (ms < 59950) {
+      const n = (ms / 1000).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return i18n("stage.seconds", { n });
+    }
     // Round to whole seconds BEFORE splitting: rounding the remainder
     // separately turns 59999ms into "0m 60s".
-    const totalSec = Math.round(ms / 1000);
-    return Math.floor(totalSec / 60) + "m " + String(totalSec % 60).padStart(2, "0") + "s";
+    return formatSeconds(Math.round(ms / 1000));
+  }
+
+  /** "12s", "1m 05s": how long something has been going on, in whole seconds. */
+  function formatSeconds(sec) {
+    return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
   }
 
   /* ---- a tool's result, made readable ------------------------------ *
@@ -7934,10 +8093,7 @@
   /** The quiet line above a command's output. */
   function commandNote(run) {
     const parts = [i18n("tool.cmd.code", { n: run.code })];
-    if (typeof run.ms === "number") {
-      const n = (run.ms / 1000).toLocaleString(uiLang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      parts.push(i18n("tool.cmd.seconds", { n }));
-    }
+    if (typeof run.ms === "number") parts.push(formatToolDuration(run.ms));
     if (run.cut) parts.push(i18n("tool.cmd.truncated"));
     return parts.join(" · ");
   }
@@ -8003,15 +8159,26 @@
     const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
     let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
     if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    // Of a call that was stopped, what it had printed, or that it was stopped.
+    const cutShort = printing ? null : stoppedCall(full);
+    if (cutShort !== null) view = { text: cutShort || i18n("tool.body.stopped"), kind: "text", unwrapped: false };
+    // What came with no text has nothing to count over it: the line of how the
+    // command ended takes the buttons, and the bar is not drawn as one.
+    const bar = body.querySelector(".tool-body-bar");
+    const silent = run ? !run.text : cutShort === "";
+    bar?.classList.toggle("tool-body-line", silent);
     let note = body.querySelector(".tool-body-cmd");
     if (run && !note) {
       note = document.createElement("div");
       note.className = "tool-body-cmd";
-      body.insertBefore(note, pre);
     }
     if (note) {
       note.hidden = !run;
-      if (run) note.textContent = commandNote(run);
+      if (run) {
+        note.textContent = commandNote(run);
+        if (silent && bar) bar.insertBefore(note, bar.firstChild);
+        else body.insertBefore(note, pre);
+      }
     }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
@@ -8028,7 +8195,7 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = run && !run.text ? "" : toolBodyMeta(lines.length, run ? run.text.length : full.length);
+    if (metaEl) metaEl.textContent = silent ? "" : toolBodyMeta(lines.length, (run ? run.text : cutShort ?? full).length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
       fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
@@ -8063,7 +8230,8 @@
    */
   function copyToolBody(block, btn) {
     const run = commandShown(block);
-    const full = run ? run.text : toolFullContent.get(block) || "";
+    const kept = toolFullContent.get(block) || "";
+    const full = run ? run.text : stoppedCall(kept) || kept;
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");
@@ -8093,15 +8261,6 @@
   function updateToolHead(block, name, argsRaw, content, running) {
     const head = block.querySelector(".tool-head");
     if (!head) return;
-    // Durations exist only for tools this session actually watched run.
-    // Restored history has none — the session snapshot does not persist
-    // them — and replaying a start/complete pair would time the replay, not
-    // the tool, printing "0ms" beside every historical call.
-    const durEl = head.querySelector(".tool-dur");
-    if (durEl) {
-      const ms = Number(block.dataset.durationMs);
-      durEl.textContent = block.dataset.durationMs ? formatToolDuration(ms) : "";
-    }
     const icon = head.querySelector(".tool-icon");
     const label = head.querySelector(".tool-label");
     const sub = head.querySelector(".tool-sub");
@@ -8123,6 +8282,7 @@
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
+      block.classList.toggle("tool-stopped", outcome === "stopped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
@@ -8149,9 +8309,13 @@
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
-    if (sub) {
-      const word = running ? (block === callThatWaits() ? wordOfWaiting() : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
-      sub.textContent = word ? i18n(`tool.${word}`) : "";
+    const word = running ? "" : refusedByPerson(content) ? "refused" : outcome === "ok" ? "" : outcome;
+    if (sub && running) sub.textContent = i18n(`tool.${block === callThatWaits() ? wordOfWaiting() : "running"}`);
+    if (!running) {
+      // Only these say something of their arguments in the page's own words.
+      const own = toolKind(name) === "todo" || isAskTool(name);
+      rowSaid.set(block, { word, detail: own ? () => toolRowParts(name, argsRaw, content).detail : null });
+      sayRow(block);
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
@@ -8159,6 +8323,23 @@
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
     }
+  }
+
+  /** What an ended row says in the page's language: how it ended, and the words of its detail when they are the page's own. */
+  const rowSaid = new WeakMap();
+
+  /** The words of an ended row, said now or, in another language, again. @param {any} block */
+  function sayRow(block) {
+    const said = rowSaid.get(block);
+    const head = block.querySelector(".tool-head");
+    if (!said || !head) return;
+    const put = (cls, text) => {
+      const el = head.querySelector(cls);
+      if (el) el.textContent = text;
+    };
+    put(".tool-sub", said.word ? i18n(`tool.${said.word}`) : "");
+    put(".tool-dur", block.dataset.durationMs ? formatToolDuration(Number(block.dataset.durationMs)) : "");
+    if (said.detail) put(".tr-detail", said.detail());
   }
 
   /**
@@ -8783,7 +8964,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "stopped" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -9294,7 +9475,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => e.data.type === "child_started" || e.data.type === "child_done")) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -9341,7 +9523,7 @@
             handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, parentToolCallId: d.parent_tool_call_id, turnId: d.turn_id, status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
@@ -9487,10 +9669,11 @@
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, stopped: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
       else if (s.status === "incomplete") count.incomplete++;
+      else if (s.status === "stopped") count.stopped++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -9500,6 +9683,7 @@
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
     if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
+    if (count.stopped) parts.push(i18nCount("subagents.stopped", count.stopped));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }
@@ -9516,6 +9700,7 @@
     const res = String(content || "").trim();
     const outcome = toolCallOutcome(res);
     if (outcome === "skipped") return null;
+    if (outcome === "stopped") return { status: "stopped", error: "" };
     let status = "";
     let error = "";
     if (res.startsWith("{")) {
@@ -10492,13 +10677,11 @@
       const head = block.querySelector(".tool-head");
       const spinner = block.querySelector(".tool-spinner");
       if (spinner) spinner.remove();
-      if (block.dataset.startedAt) {
-        block.dataset.durationMs = String(Date.now() - Number(block.dataset.startedAt));
-      } else if (typeof msg.durationMs === "number" && msg.durationMs > 0) {
-        // Restored from the session snapshot: the tool was timed when it ran,
-        // by whichever surface ran it (sessionfile.UIToolBlock.duration_ms).
-        block.dataset.durationMs = String(msg.durationMs);
-      }
+      // The tool's own time, as the core measured it: from start to end it would
+      // count the wait for the person. A command says its own in its result,
+      // and its box repeats it.
+      const took = (/^(bash|exec|exec\.run)$/i.test(msg.toolName || "") && commandResult(msg.content)?.ms) || msg.durationMs;
+      if (took > 0) block.dataset.durationMs = String(took);
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
       if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
@@ -10514,7 +10697,7 @@
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
         // Refused too: the reason is what the person needs.
-        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
+        const open = chosen === undefined ? ["failed", "skipped"].includes(toolCallOutcome(msg.content, msg.toolName)) && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
@@ -12813,10 +12996,10 @@
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker, msg.sessionId);
         break;
       case "asksDropped":
-        hideOverlay();
+        dropAsks(msg.askIds);
         break;
       case "clearMessages":
         resetTrajectory();
@@ -12927,6 +13110,7 @@
           list.forEach(renderOne);
         }
         void syncToolDiffPreviews();
+        giveBegunWords();
         break;
       }
       case "queueUpdate":

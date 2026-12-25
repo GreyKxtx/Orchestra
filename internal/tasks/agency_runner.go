@@ -180,9 +180,16 @@ func (r *TaskRunner) awaitDeps(ctx context.Context, e *taskEntry) (upstream, tai
 		select {
 		case <-d.done:
 		case <-ctx.Done():
-			return "", "", &agent.SubtaskResult{TaskID: e.id, Status: "timeout", Error: "cancelled while waiting for depends_on"}
+		}
+		if ctx.Err() != nil {
+			return "", "", endedWaiting(ctx, e.id, "waiting for depends_on")
 		}
 		res, name, addr := r.graph.depView(d)
+		// The turn's stop ends the dependency too, and maybe before this task
+		// hears of it: it did not fail for want of what it waited for.
+		if res != nil && res.Status == "cancelled" && res.Error == context.Canceled.Error() {
+			return "", "", &agent.SubtaskResult{TaskID: e.id, Status: res.Status, Error: res.Error}
+		}
 		if !depSucceeded(d, res) {
 			status := "without a result"
 			if res != nil {

@@ -107,7 +107,7 @@
         text.innerHTML = renderMarkdownToHtml(planText());
         box.append(text);
       }
-      if (mending) {
+      if (mending || askState.begun) {
         // A no in the core's own words comes first: "yes, but…" would be read
         // as a yes, and a single word would be lost.
         box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
@@ -147,7 +147,7 @@
       const from = busySince || flowSince;
       const sec = from ? Math.floor((Date.now() - from) / 1000) : 0;
       if (sec < 1) return "";
-      return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
+      return formatSeconds(sec);
     }
 
     /** @type {any} the nodes of the work's row, while it is shown */
@@ -456,6 +456,7 @@
     /** What takes the focus of a question. For a permission, the refusal: a yes is not given by the way. */
     function first() {
       if (stage !== "ask" && stage !== "plan") return null;
+      if (askState.begun) return body.querySelector(".sg-own input");
       return body.querySelector(".sg-options button") || body.querySelector(".sg-own input") || body.querySelector(".sg-acts button");
     }
 

@@ -184,6 +184,9 @@ func pendingKey(pending []ops.AnyOp) string {
 	return b.String()
 }
 
+// pendingNoteOpen begins the note of pendingEditsNote.
+const pendingNoteOpen = "<pending_edits>\n"
+
 // maxPendingListed bounds the files <pending_edits> names.
 const maxPendingListed = 40
 
@@ -197,7 +200,7 @@ func (c *Core) pendingEditsNote(turn *tools.Turn, apply bool) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("<pending_edits>\nWhen this message was sent, these edits from earlier in the chat were waiting for the user to accept or discard them. They are staged, not on disk:\n")
+	b.WriteString(pendingNoteOpen + "When this message was sent, these edits from earlier in the chat were waiting for the user to accept or discard them. They are staged, not on disk:\n")
 	drifted := false
 	for i, op := range pending {
 		if i == maxPendingListed {

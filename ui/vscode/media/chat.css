@@ -4539,7 +4539,9 @@ body {
 
 /* Refused or never run: nothing happened, so no colour of its own. */
 .tool-block.tool-skipped .tool-icon,
-.tool-block.tool-skipped .tool-label {
+.tool-block.tool-skipped .tool-label,
+.tool-block.tool-stopped .tool-icon,
+.tool-block.tool-stopped .tool-label {
   color: var(--fg-dim);
 }
 
@@ -4650,6 +4652,17 @@ body {
   padding: 5px 10px;
   border-bottom: 1px solid var(--border-soft);
   background: var(--well-bg);
+}
+
+/* Nothing to count over a result with no text: one line, not a bar. */
+.tool-body-bar.tool-body-line {
+  padding-bottom: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.tool-body-line > .tool-body-cmd {
+  padding: 0;
 }
 
 .tool-body-meta {

@@ -58,6 +58,23 @@ func TestRecorder_KeepsLessOfACommandsOutput(t *testing.T) {
 	}
 }
 
+// The same when the core told of the stop itself: the result is then no JSON.
+func TestRecorder_AStoppedCommandKeepsLittle(t *testing.T) {
+	r := NewTurnRecorder("t", time.Now())
+	r.Event(time.Now(), wire.AgentEvent{Type: wire.EventToolCallStart, ToolCallID: "c", ToolCallName: "bash", Step: 1})
+	r.Event(time.Now(), wire.AgentEvent{Type: wire.EventToolCallCompleted, ToolCallID: "c", ToolCallName: "bash", Step: 1,
+		Content: wire.Interrupted("first line\n" + strings.Repeat("o", 15_000) + "\nlast line")})
+	got := r.Rows()[0].ToolBlocks[0].Result
+	if len(got) > cmdresult.StoredLimit+len("\n["+InterruptedResult+"]") || !strings.HasPrefix(got, "first line") ||
+		!strings.Contains(got, "bytes left out") || !strings.HasSuffix(got, "last line\n["+InterruptedResult+"]") {
+		t.Errorf("%d bytes, %.40q … %q", len(got), got, got[max(0, len(got)-40):])
+	}
+	r.Event(time.Now(), wire.AgentEvent{Type: wire.EventToolCallCompleted, ToolCallID: "d", ToolCallName: "bash", Step: 1, Content: wire.Interrupted("little")})
+	if got := r.Rows()[0].ToolBlocks[1].Result; got != "little\n[interrupted]" {
+		t.Errorf("%q", got)
+	}
+}
+
 // What a command had printed when its turn ended without it is kept as any
 // command's output is: 4 KiB of it, its two ends.
 func TestRecorder_AnInterruptedCommandKeepsLittle(t *testing.T) {

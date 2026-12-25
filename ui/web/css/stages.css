@@ -101,8 +101,9 @@
   color: var(--foreground);
   font: inherit;
   cursor: pointer;
-  transition: background var(--t-fast), border-color var(--t-fast);
+  transition: background var(--t-fast), border-color var(--t-fast), opacity var(--t-fast);
 }
+.sg-btn.sg-held { opacity: 0.65; }
 .sg-btn:hover { background: var(--accent); border-color: var(--border-hover); }
 .sg-main { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); font-weight: 500; }
 .sg-main:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 88%, var(--card)); }

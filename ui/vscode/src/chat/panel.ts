@@ -206,10 +206,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         void this.showQuestionDialog(questions, ask);
         return;
       }
-      this.ask({ ...ask, msg: { type: "questionAsk", questions, askId: ask.id } });
+      this.ask({ ...ask, msg: { type: "questionAsk", questions, askId: ask.id, sessionId: ask.sessionId } });
     };
     const onAsksDropped = (ids: Array<number | string>): void => {
       this.asks = this.asks.filter((a) => !ids.includes(a.id));
+      if (this.shownAsk && ids.includes(this.shownAsk.id)) {
+        this.shownAsk = undefined;
+      }
+      this.post({ type: "asksDropped", askIds: ids });
       this.showAsk();
       this.postTabs();
     };

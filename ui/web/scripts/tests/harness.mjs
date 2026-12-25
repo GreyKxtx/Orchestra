@@ -59,7 +59,7 @@ function withoutNodes(value) {
     const into = Array.isArray(v) ? [] : {};
     copies.set(v, into);
     Object.setPrototypeOf(into, Object.getPrototypeOf(v));
-    for (const key of Object.keys(v)) Object.defineProperty(into, key, { value: copy(v[key]), writable: true, enumerable: true, configurable: true });
+    for (const key of Reflect.ownKeys(v)) if (Object.prototype.propertyIsEnumerable.call(v, key)) Object.defineProperty(into, key, { value: copy(v[key]), writable: true, enumerable: true, configurable: true });
     if (Array.isArray(v)) into.length = v.length;
     return into;
   };
@@ -470,6 +470,8 @@ export function loadBundle(opts = {}) {
     body: sandbox.document.body,
     /** The page's clock goes on by a second: what is on screen has been there long enough to be read. */
     read: () => (ahead += 1000),
+    passTime: (ms) => (ahead += ms),
+    document: sandbox.document,
     /** The window has its new width and has not told of it yet. */
     resizedUntold: (innerWidth) => {
       sandbox.innerWidth = innerWidth;

@@ -689,3 +689,162 @@ test("a helper started by a message to an agent stands under that call", async (
   assert.equal(log.querySelector(".st-helper")?.closest(".tool-block").dataset.tool, "send_message");
   assert.equal(log.querySelector(".subagent-panel"), null, "a panel at the end of the chat");
 });
+
+const rowOf = (log, id) => log.querySelector(`.tool-block[data-tool-id="${id}"]`);
+const partOf = (log, id, cls) => rowOf(log, id).querySelector("." + cls)?.textContent || "";
+const savedRow = (b, tool) => b.post({ type: "history", messages: [{ role: "assistant", segments: [{ kind: "tools", tools: [tool] }] }] });
+
+test("a call the person stopped is said to be stopped: quiet, not failed, live and saved", async () => {
+  const { b, log } = await page("ru");
+  const cases = [
+    ["question", { questions: [{ question: "Какой порт?" }] }, "interrupted", ""],
+    ["webfetch", { url: "https://example.com/" }, "interrupted", ""],
+    ["bash", { command: "go test" }, "ok pkg/a\n[interrupted]", "ok pkg/a"],
+    ["write", { path: "a.go", content: "x" }, "interrupted", ""],
+    // As chats of an older core keep it.
+    ["question", { questions: [{ question: "Какой порт?" }] }, "error: context canceled", ""],
+  ];
+  for (const [name, args, result, printed] of cases) {
+    const live = call(b, name, args, result);
+    savedRow(b, { id: "saved-" + live, name, argsRaw: JSON.stringify(args), status: "failed", result });
+    for (const id of [live, "saved-" + live]) {
+      const row = rowOf(log, id);
+      const at = `${name} ${result} ${id}`;
+      assert.equal(partOf(log, id, "tool-sub"), "остановлено", at);
+      assert.equal(row.classList.contains("tool-failed"), false, at);
+      assert.equal(row.querySelector(".tool-body").classList.contains("hidden"), true, at + ": opened by itself");
+      assert.doesNotMatch(row.textContent, /context canceled|interrupted|error/, at);
+      if (printed) assert.equal(partOf(log, id, "tool-body-pre"), printed, at);
+      assert.match(wordsOf(row.closest(".tool-trace")), /остановлено: \d/i, at);
+      assert.doesNotMatch(wordsOf(row.closest(".tool-trace")), /не уда/, at);
+    }
+    b.post({ type: "clearMessages" });
+  }
+});
+
+test("a helper that ran out of time failed, whatever its status is called", async () => {
+  const { b } = await page();
+  const id = call(b, "skill_invoke", { skill: "x" }, null);
+  b.post({ type: "childLifecycle", phase: "started", taskId: "k1", parentToolCallId: id, subagentType: "skill:x", content: "look" });
+  b.post({ type: "childLifecycle", phase: "done", taskId: "k1", status: "cancelled", error: "context deadline exceeded" });
+  b.elementById("view-subagents-btn").click();
+  assert.match(b.elementById("subagents-head").textContent, /1 failed/);
+});
+
+test("a helper that the person's stop ended did not fail", async () => {
+  const { b, log } = await page("ru");
+  b.post({ type: "turnStart" });
+  b.post({ type: "turnNamed", turnId: "t1" });
+  const id = call(b, "task", { description: "look" }, null);
+  b.post({ type: "childLifecycle", phase: "started", taskId: "k1", parentToolCallId: id, subagentType: "explore", content: "look" });
+  b.post({ type: "childLifecycle", phase: "done", taskId: "k1", status: "cancelled", error: "context canceled" });
+  b.post({ type: "toolBlock", phase: "complete", toolCallId: id, toolName: "task", content: "interrupted" });
+  const helper = log.querySelector(".st-helper");
+  assert.equal(helper.querySelector(".st-state").textContent, "остановлен");
+  assert.equal(helper.classList.contains("st-bad"), false);
+  b.elementById("view-subagents-btn").click();
+  assert.match(b.elementById("subagents-head").textContent, /1 остановлен/);
+  assert.doesNotMatch(b.elementById("subagents-head").textContent + b.elementById("subagents-tree").textContent, /context canceled|ошибк/);
+});
+
+test("a row's time is the tool's own, in the page's language, and the same figure as in its box", async () => {
+  for (const [lang, want, short] of [["ru", "11,1 с", "350 мс"], ["en", "11.1s", "350ms"]]) {
+    const b = await ready(loadBundle({ dom: true, lang }));
+    b.post({ type: "uiLang", lang });
+    dispatch(b, sendMsg("do it"));
+    const say = (params) => b.deliver(agentEvent("s-1", params));
+    const run = (id, name, content, ms, wait = 0) => {
+      say({ type: "tool_call_start", tool_call_id: id, tool_call_name: name });
+      if (wait) b.passTime(wait);
+      say({ type: "tool_call_completed", tool_call_id: id, tool_call_name: name, content, ...(ms === undefined ? {} : { duration_ms: ms }) });
+    };
+    run("c1", "bash", JSON.stringify({ exit_code: 0, stdout: "ok\n", stderr: "", duration_ms: 11100 }), 11130, 10000);
+    run("c2", "read", "package a", 350);
+    run("c3", "question", '{"answers":["A"]}', undefined, 9000);
+    await settled();
+    const log = b.elementById("messages");
+    assert.equal(partOf(log, "c1", "tool-dur"), want, "the wait for the person was counted");
+    assert.ok(partOf(log, "c1", "tool-body-cmd").endsWith(" · " + want), partOf(log, "c1", "tool-body-cmd"));
+    assert.equal(partOf(log, "c2", "tool-dur"), short);
+    assert.equal(partOf(log, "c3", "tool-dur"), "", "a time nobody measured");
+    b.post({ type: "uiLang", lang: lang === "ru" ? "en" : "ru" });
+    assert.equal(partOf(log, "c2", "tool-dur"), lang === "ru" ? "350ms" : "350 мс", "said again in the other language");
+  }
+});
+
+test("times past a minute are in the page's language", async () => {
+  const { b, log } = await page("ru");
+  for (const [ms, want] of [[59949, "59,9 с"], [59999, "1 мин 00 с"], [65000, "1 мин 05 с"]]) {
+    savedRow(b, { id: "m" + ms, name: "read", argsRaw: "{}", status: "completed", result: "x", durationMs: ms });
+    assert.equal(partOf(log, "m" + ms, "tool-dur"), want);
+  }
+});
+
+test("the row of the checklist says how many things to do there are", async () => {
+  const todos = (...states) => ({ todos: states.map((status, i) => ({ content: "t" + i, status })) });
+  for (const [args, ru, en] of [
+    [todos("completed", "in_progress", "pending"), "3 дела · сделано 1", "3 to-dos · 1 done"],
+    [todos("pending"), "1 дело", "1 to-do"],
+    [todos("completed", "completed", "completed", "completed", "completed"), "5 дел · сделано 5", "5 to-dos · 5 done"],
+    [todos(), "список пуст", "the list is empty"],
+  ]) {
+    const { b, log } = await page("ru");
+    const id = call(b, "todowrite", args, JSON.stringify({ count: args.todos.length }));
+    assert.equal(partOf(log, id, "tr-detail"), ru);
+    b.post({ type: "uiLang", lang: "en" });
+    assert.equal(partOf(log, id, "tr-detail"), en, "said again in the other language");
+  }
+});
+
+test("no row shows raw JSON as its words", async () => {
+  const { b, log } = await page();
+  for (const [name, args, result, want] of [
+    ["todowrite", {}, '{"count":3}', ""],
+    ["task_spawn", { subagent_type: "explore", goal: "find the port" }, '{"status":"spawned","task_id":"task_1"}', "find the port"],
+    ["task", { description: "look around", prompt: "a long text" }, '{"status":"done","result":"ok"}', "look around"],
+    ["task_cancel", { task_id: "task_1" }, '{"status":"cancelled","task_id":"task_1"}', ""],
+    ["mcp:docs:query", { q: "x" }, '{"hits":[]}', ""],
+    ["mcp:docs:list", {}, "[]", ""],
+    ["mcp:docs:say", {}, '{"output":"three pages"}', "three pages"],
+    ["mcp:docs:say", {}, "plain words", "plain words"],
+  ]) {
+    const id = call(b, name, args, result);
+    assert.equal(partOf(log, id, "tr-detail"), want, `${name} ${result}`);
+  }
+});
+
+test("a notice of the turn stands where it happened, live and saved", async () => {
+  const order = (log) => log.textContent.replace(/\s+/g, " ").match(/before|summarised|after/g);
+  const { b, log } = await page();
+  b.post({ type: "turnStart" });
+  b.post({ type: "streamDelta", content: "before" });
+  b.post({ type: "deltaSync", content: "before" });
+  b.post({ type: "stepDone" });
+  b.post({ type: "turnNotice", text: "CONTEXT_COMPACTED: 12 messages" });
+  b.post({ type: "deltaSync", content: "after" });
+  b.post({ type: "turnComplete", ok: true });
+  assert.deepEqual(order(log), ["before", "summarised", "after"]);
+  // Said again by the core, it is still one line.
+  const lines = () => log.querySelectorAll(".msg.system").length;
+  assert.equal(lines(), 1);
+
+  b.post({ type: "clearMessages" });
+  b.post({ type: "history", messages: [{ role: "assistant", segments: [
+    { kind: "text", text: "before" }, { kind: "notice", noticeKind: "info", text: "CONTEXT_COMPACTED: 12 messages" }, { kind: "text", text: "after" },
+  ] }] });
+  assert.deepEqual(order(log), ["before", "summarised", "after"]);
+});
+
+test("a call that runs over a notice of its turn ends in its own row", async () => {
+  const { b, log } = await page();
+  b.post({ type: "turnStart" });
+  const id = call(b, "read", { path: "a.go" }, null);
+  b.post({ type: "turnNotice", text: "CONTEXT_COMPACTED: 12 messages" });
+  b.post({ type: "toolBlock", phase: "complete", toolCallId: id, toolName: "read", content: "x" });
+  const next = read(b, "b.go");
+  b.post({ type: "turnNotice", text: "CONTEXT_COMPACTED: 12 messages" });
+  b.post({ type: "turnComplete", ok: true });
+  assert.equal(log.querySelectorAll(".msg.system").length, 1, "said once a turn");
+  assert.deepEqual(groups(log).map((g) => rows(g).map(idOf)), [[id], [next]]);
+  assert.deepEqual(groups(log).map(wordsOf), ["Read 1 file", "Read 1 file"]);
+});

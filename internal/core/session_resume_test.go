@@ -346,9 +346,12 @@ func TestSessionMessage_ResumeOfACheckpointWithoutHistory(t *testing.T) {
 		name string
 		// between is said after the turn that failed, before it is resumed.
 		between string
+		// note is what the turn was told of edits that waited when it began.
+		note    bool
 		refused bool
 	}{
 		{name: "the session still ends where the turn began"},
+		{name: "the turn began with edits waiting", note: true},
 		{name: "the chat has gone on since", between: "which host", refused: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -392,6 +395,9 @@ func TestSessionMessage_ResumeOfACheckpointWithoutHistory(t *testing.T) {
 			sess, err := c.sessions.GetOrLoad(root, start.SessionID)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.note {
+				sess.AppendHistory([]llm.Message{{Role: llm.RoleUser, Content: pendingNoteOpen + "- a.txt\n</pending_edits>"}})
 			}
 			before := sess.CopyHistory()
 
