@@ -186,10 +186,13 @@ func (s *Store) lock() (release func(), err error) {
 	return fsutil.LockFile(path)
 }
 
-// write replaces ORCHESTRA.md as a whole. A link to a file of the project
-// stays a link.
-func (s *Store) write(d Document) error {
-	path := s.path(FileName)
+// write replaces ORCHESTRA.md.
+func (s *Store) write(d Document) error { return s.writeFile(FileName, d.Bytes()) }
+
+// writeFile replaces a file as a whole. A link to a file of the project stays a
+// link.
+func (s *Store) writeFile(name string, data []byte) error {
+	path := s.path(name)
 	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
 		return err
 	}
@@ -199,10 +202,10 @@ func (s *Store) write(d Document) error {
 	}
 	if st, err := os.Lstat(path); err == nil && st.Mode()&os.ModeSymlink != 0 {
 		if path, err = fsutil.RealPath(path); err != nil {
-			return fmt.Errorf("write %s: %w", FileName, err)
+			return fmt.Errorf("write %s: %w", name, err)
 		}
 	}
-	return fsutil.AtomicWriteFile(path, d.Bytes(), perm)
+	return fsutil.AtomicWriteFile(path, data, perm)
 }
 
 // Write is what a change rests on.

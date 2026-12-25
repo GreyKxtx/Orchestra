@@ -388,3 +388,34 @@ func TestSetTopic_ALoneCarriageReturnIsALineEnd(t *testing.T) {
 		t.Errorf("a heading after it: %v", err)
 	}
 }
+
+func TestAddRule_GoesWhereTheModelReads(t *testing.T) {
+	doc := string(blank("en").Bytes())
+	for name, tc := range map[string]struct {
+		files      map[string]string
+		other      string
+		file, want string
+	}{
+		"nothing":                  {nil, "", FileName, "\n- one two\n"},
+		"a file only memory knows": {map[string]string{"ORCHESTRA.local.md": "mine"}, "ORCHESTRA.local.md", "ORCHESTRA.local.md", "mine\n- one two\n"},
+		"another agent's":          {map[string]string{"CLAUDE.md": "a\r\n"}, "", "CLAUDE.md", "a\r\n\r\n- one two\r\n"},
+		"by hand":                  {map[string]string{FileName: "a\n", "CLAUDE.md": "b"}, "", FileName, "a\n\n- one two\n"},
+		"an empty document":        {map[string]string{FileName: doc}, "", FileName, strings.Replace(doc, "## Code rules\n", "## Code rules\n\n- one two\n", 1)},
+		"an empty document beside": {map[string]string{FileName: doc, "CLAUDE.md": "b"}, FileName, "CLAUDE.md", "b\n- one two\n"},
+	} {
+		s := Open(project(t, tc.files))
+		if err := s.AddRule("- one\n  two", tc.other); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := readFile(t, s.root, tc.file); got != tc.want {
+			t.Errorf("%s: %q", name, got)
+		}
+		if err := s.AddRule(" \n- ", tc.other); !errors.Is(err, ErrBadLine) {
+			t.Errorf("%s: an empty line: %v", name, err)
+		}
+	}
+	s := Open(t.TempDir())
+	if err := s.AddRule("x", "../x.md"); err == nil {
+		t.Error("written outside the project")
+	}
+}
