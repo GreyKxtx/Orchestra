@@ -17,7 +17,8 @@ runs:
         FLAGS: ${{ inputs.flags }}
       run: |
         set +e
-        go test $FLAGS ./... ./protocol/... ./patch/... ./llm/... 2>&1 | tee "$RUNNER_TEMP/go-test.log"
+        # internal/core alone can pass the default of ten minutes with -race.
+        go test -timeout 30m $FLAGS ./... ./protocol/... ./patch/... ./llm/... 2>&1 | tee "$RUNNER_TEMP/go-test.log"
         rc=${PIPESTATUS[0]}
         if [ "$rc" -ne 0 ]; then
           # A message is one line: %0A is a line break in it. GitHub keeps ten

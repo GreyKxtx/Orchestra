@@ -151,6 +151,7 @@ func TestTokenSourceFor_ReturnsStoredTokenUnchangedWhenNotExpired(t *testing.T) 
 	isolateHome(t)
 	as := startFakeAS(t)
 	if err := authstore.Save(Namespace, "corp", authstore.Token{
+		Provider:    "corp",
 		TokenURL:    as.URL() + "/token",
 		ClientID:    "orchestra-cli",
 		AccessToken: "still-good",
@@ -175,6 +176,7 @@ func TestTokenSourceFor_RefreshesExpiredTokenAndPersists(t *testing.T) {
 	isolateHome(t)
 	as := startFakeAS(t)
 	if err := authstore.Save(Namespace, "corp", authstore.Token{
+		Provider:     "corp",
 		TokenURL:     as.URL() + "/token",
 		ClientID:     "orchestra-cli",
 		AccessToken:  "expired-access-token",
@@ -200,6 +202,9 @@ func TestTokenSourceFor_RefreshesExpiredTokenAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if persisted.Provider != "corp" {
+		t.Fatalf("after a refresh it is the login of %q", persisted.Provider)
+	}
 	if persisted.AccessToken != "test_access_token_refreshed" {
 		t.Fatalf("refreshed token must be persisted, got %+v", persisted)
 	}
@@ -211,6 +216,7 @@ func TestTokenSourceFor_RefreshFailureNamesTheLoginCommand(t *testing.T) {
 	isolateHome(t)
 	as := startFakeAS(t)
 	if err := authstore.Save(Namespace, "corp", authstore.Token{
+		Provider:     "corp",
 		TokenURL:     as.URL() + "/token",
 		ClientID:     "orchestra-cli",
 		AccessToken:  "expired-access-token",
@@ -232,7 +238,7 @@ func TestTokenSourceFor_RefreshFailureNamesTheLoginCommand(t *testing.T) {
 
 func TestLogout_RemovesTheStoredTokenAndIsIdempotent(t *testing.T) {
 	isolateHome(t)
-	if err := authstore.Save(Namespace, "corp", authstore.Token{AccessToken: "at"}); err != nil {
+	if err := authstore.Save(Namespace, "corp", authstore.Token{Provider: "corp", AccessToken: "at"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Logout("corp"); err != nil {

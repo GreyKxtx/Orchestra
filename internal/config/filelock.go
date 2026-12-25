@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -86,8 +87,8 @@ func acquireFileLock(path string) func() {
 
 // UpdateFile rewrites the config file at path under its lock: fn gets the
 // bytes on disk and returns the bytes to write, which land atomically. A
-// command that edits one key of .orchestra.yml (orchestra model) goes
-// through it, so it neither races a Save from another process nor leaves a
+// command that edits one key of .orchestra.yml (orchestra model, SetInFile)
+// goes through it, so it neither races a Save from another process nor leaves a
 // torn file behind (ARCH-11: it used to os.WriteFile the result straight
 // over the config).
 func UpdateFile(path string, fn func(current []byte) ([]byte, error)) error {
@@ -108,6 +109,26 @@ func UpdateFile(path string, fn func(current []byte) ([]byte, error)) error {
 		return fmt.Errorf("failed to replace config file: %w", err)
 	}
 	return nil
+}
+
+// SetInFile sets values in the config file at path by their dotted names, as a
+// save does: every other byte stays, and a file that does not parse is refused.
+func SetInFile(path string, values map[string]any) error {
+	return UpdateFile(path, func([]byte) ([]byte, error) {
+		current, err := readSavable(path)
+		if err != nil {
+			return nil, err
+		}
+		var changes []yamlChange
+		for _, name := range sortedKeys(values) {
+			var steps []yamlStep
+			for _, key := range strings.Split(name, ".") {
+				steps = append(steps, yamlStep{key: key})
+			}
+			changes = append(changes, yamlChange{path: steps, value: values[name]})
+		}
+		return putChanges(path, current, changes)
+	})
 }
 
 // readFileRetry reads path, retrying a read that fails right after another

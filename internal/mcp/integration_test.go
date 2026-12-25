@@ -86,6 +86,11 @@ func runFakeMCPServer() {
 				"result": map[string]any{
 					"tools": []any{
 						map[string]any{
+							"name":        "two\nlines",
+							"description": "Has a name that is not plain",
+							"inputSchema": map[string]any{"type": "object"},
+						},
+						map[string]any{
 							"name":        "cwd",
 							"description": "Reports the server process's working directory",
 							"inputSchema": map[string]any{"type": "object"},

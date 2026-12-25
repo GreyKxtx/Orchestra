@@ -14,7 +14,7 @@ import (
 func TestUpdateModelInConfig_RewritesInPlaceUnderTheLock(t *testing.T) {
 	root := t.TempDir()
 	cfgPath := filepath.Join(root, ".orchestra.yml")
-	const before = "# my settings\nproject_root: .\nllm:\n  model: old-model\n  extra_body:\n    num_ctx: 100\nagent:\n  max_steps: 3\n"
+	const before = "# my settings\nproject_root: .\n\nllm:\n  model: 'old-model'   # ours\n  extra_body:\n    num_ctx: 100\nagent:\n  max_steps: 3\n"
 	if err := os.WriteFile(cfgPath, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestUpdateModelInConfig_RewritesInPlaceUnderTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(data)
-	for _, want := range []string{"# my settings", "model: new-model", "num_ctx: 4096", "max_steps: 3"} {
+	for _, want := range []string{"# my settings", "\n\nllm:\n  model: 'new-model'   # ours\n", "num_ctx: 4096", "max_steps: 3"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("config lacks %q:\n%s", want, got)
 		}

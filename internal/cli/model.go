@@ -9,7 +9,6 @@ import (
 
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
 )
 
 var modelCmd = &cobra.Command{
@@ -132,94 +131,13 @@ func extraBodyNumCtx(cfg *config.ProjectConfig) int {
 	return 0
 }
 
-// updateModelInConfig rewrites the model and num_ctx fields in .orchestra.yml.
+// updateModelInConfig sets the model and num_ctx in .orchestra.yml and leaves
+// the rest of the file as it is written.
 func updateModelInConfig(projectRoot, model string, numCtx int) error {
-	cfgPath := filepath.Join(projectRoot, ".orchestra.yml")
-	// Under the config's lock and written atomically, like every other
-	// write to .orchestra.yml: the TUI or the extension may save it at the
-	// same moment.
-	return config.UpdateFile(cfgPath, func(data []byte) ([]byte, error) {
-		var doc yaml.Node
-		if err := yaml.Unmarshal(data, &doc); err != nil {
-			return nil, err
-		}
-		if len(doc.Content) == 0 {
-			return nil, fmt.Errorf("%s is empty", cfgPath)
-		}
-		// Walk the YAML tree and update llm.model and llm.extra_body.num_ctx.
-		updateYAMLNode(&doc, model, numCtx)
-		return yaml.Marshal(doc.Content[0])
+	return config.SetInFile(filepath.Join(projectRoot, ".orchestra.yml"), map[string]any{
+		"llm.model":              model,
+		"llm.extra_body.num_ctx": numCtx,
 	})
-}
-
-// updateYAMLNode walks a yaml.Node tree and patches model + num_ctx in place.
-func updateYAMLNode(node *yaml.Node, model string, numCtx int) {
-	if node.Kind == yaml.DocumentNode {
-		for _, c := range node.Content {
-			updateYAMLNode(c, model, numCtx)
-		}
-		return
-	}
-	if node.Kind != yaml.MappingNode {
-		return
-	}
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		key := node.Content[i]
-		val := node.Content[i+1]
-
-		if key.Value == "llm" && val.Kind == yaml.MappingNode {
-			patchLLMNode(val, model, numCtx)
-		}
-	}
-}
-
-func patchLLMNode(llmNode *yaml.Node, model string, numCtx int) {
-	numCtxStr := fmt.Sprintf("%d", numCtx)
-
-	// Find and update model; find extra_body.num_ctx.
-	extraBodyIdx := -1
-	for i := 0; i+1 < len(llmNode.Content); i += 2 {
-		key := llmNode.Content[i]
-		val := llmNode.Content[i+1]
-
-		if key.Value == "model" {
-			val.Value = model
-		}
-		if key.Value == "extra_body" {
-			extraBodyIdx = i + 1
-			patchExtraBodyNumCtx(val, numCtxStr)
-		}
-	}
-
-	// If extra_body didn't exist, add it.
-	if extraBodyIdx == -1 {
-		keyNode := &yaml.Node{Kind: yaml.ScalarNode, Value: "extra_body"}
-		valNode := &yaml.Node{
-			Kind: yaml.MappingNode,
-			Content: []*yaml.Node{
-				{Kind: yaml.ScalarNode, Value: "num_ctx"},
-				{Kind: yaml.ScalarNode, Value: numCtxStr, Tag: "!!int"},
-			},
-		}
-		llmNode.Content = append(llmNode.Content, keyNode, valNode)
-	}
-}
-
-func patchExtraBodyNumCtx(extraBody *yaml.Node, numCtxStr string) {
-	if extraBody.Kind != yaml.MappingNode {
-		return
-	}
-	for i := 0; i+1 < len(extraBody.Content); i += 2 {
-		if extraBody.Content[i].Value == "num_ctx" {
-			extraBody.Content[i+1].Value = numCtxStr
-			return
-		}
-	}
-	// num_ctx not found in extra_body — add it.
-	extraBody.Content = append(extraBody.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Value: "num_ctx"},
-		&yaml.Node{Kind: yaml.ScalarNode, Value: numCtxStr, Tag: "!!int"},
-	)
 }
 
 // lmsLoad runs "lms load <model> --context-length <numCtx>".

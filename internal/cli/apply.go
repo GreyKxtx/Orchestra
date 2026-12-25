@@ -279,10 +279,13 @@ func resolveApplyRun(cmd *cobra.Command, args []string) (*applyRun, error) {
 	}
 
 	if applyProvider != "" {
-		provCfg, ok := cfg.FindProvider(applyProvider)
-		if !ok {
+		if _, ok := cfg.FindProvider(applyProvider); !ok {
 			return nil, fmt.Errorf("--provider %q: not found in .orchestra.yml providers: section\nAvailable: %s",
 				applyProvider, providerNames(cfg))
+		}
+		provCfg, err := cfg.ResolveProvider(applyProvider)
+		if err != nil {
+			return nil, fmt.Errorf("--provider: %w", err)
 		}
 		cfg.LLM = provCfg
 	}

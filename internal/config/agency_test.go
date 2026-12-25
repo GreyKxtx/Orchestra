@@ -60,11 +60,11 @@ func TestValidateAgency(t *testing.T) {
 
 func TestValidateAgents_Base(t *testing.T) {
 	cfg := &ProjectConfig{Agents: []AgentDefinition{{Name: "x-lead", Base: "orchestra"}}}
-	if err := cfg.validateAgents(); err == nil || !strings.Contains(err.Error(), "base") {
+	if err := cfg.ValidateAgentsOnly(); err == nil || !strings.Contains(err.Error(), "base") {
 		t.Fatalf("base must be a spawnable role, got %v", err)
 	}
 	cfg.Agents[0].Base = "Architecture"
-	if err := cfg.validateAgents(); err != nil {
+	if err := cfg.ValidateAgentsOnly(); err != nil {
 		t.Fatalf("base is case-insensitive: %v", err)
 	}
 	if got := cfg.Agents[0].ResolvedBase(); got != "architecture" {
@@ -74,7 +74,7 @@ func TestValidateAgents_Base(t *testing.T) {
 		t.Fatalf("default base = %q, want general", got)
 	}
 	cfg.Agents = []AgentDefinition{{Name: "scout"}}
-	if err := cfg.validateAgents(); err == nil {
+	if err := cfg.ValidateAgentsOnly(); err == nil {
 		t.Fatal("scout is a built-in role now; a custom agent must not shadow it")
 	}
 }

@@ -218,7 +218,7 @@ func FormatSubagentProgress(subagentType, goal string, history []llm.Message, di
 	}
 	if last := lastActivity(history); last != "" {
 		b.WriteString("## Last activity\n")
-		b.WriteString(agentformat.Truncate(last, subagentLastActivityMaxChars))
+		b.WriteString(agentformat.CloseMark(agentformat.Truncate(last, subagentLastActivityMaxChars)))
 		b.WriteByte('\n')
 	}
 	if b.Len() == 0 {

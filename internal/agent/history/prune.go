@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/agent/digest"
+	agentformat "github.com/orchestra/orchestra/internal/agent/format"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -86,7 +87,9 @@ func PruneRetroactiveToolHistory(messages []llm.Message, digestBudget, keepRecen
 			}
 			if !digest.IsDigestedToolContent(content) && len(content) > digestBudget {
 				name := digest.NormalizeToolName(cm.name)
-				if digested, ok := digest.DigestToolOutput(name, json.RawMessage(cm.input), []byte(content), digestBudget); ok {
+				if digested, ok := agentformat.InMark(content, func(s string) (string, bool) {
+					return digest.DigestToolOutput(name, json.RawMessage(cm.input), []byte(s), digestBudget)
+				}); ok {
 					content = digested
 				}
 			}
@@ -151,7 +154,7 @@ func CollapseOrchestraWorkerTaskOutputs(messages []llm.Message, keepRecent int, 
 				if name != "task" && name != "task_wait" {
 					continue
 				}
-				if repl, ok := compact(name, m.Content); ok && repl != "" {
+				if repl, ok := agentformat.InMark(m.Content, func(s string) (string, bool) { return compact(name, s) }); ok && repl != "" {
 					msgs[j].Content = repl
 				}
 			}

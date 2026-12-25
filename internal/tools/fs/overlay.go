@@ -503,6 +503,10 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 		switch p.Type {
 		case patches.TypeFileSearchReplace:
 			newContent, err = resolver.ApplySearchReplace(currentContent, p.Search, p.Replace)
+			err = hintOurBackslash(err, relSlash, p.Search, func(search string) bool {
+				_, err := resolver.ApplySearchReplace(currentContent, search, p.Replace)
+				return err == nil
+			})
 		case patches.TypeFileUnifiedDiff:
 			newContent, err = resolver.ApplyUnifiedDiff(currentContent, p.Diff)
 		case patches.TypeFileWriteAtomic:

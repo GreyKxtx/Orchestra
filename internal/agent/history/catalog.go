@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/orchestra/orchestra/internal/defuse"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -25,7 +26,7 @@ func FormatToolsCatalog(defs []llm.ToolDef) string {
 		if name == "" {
 			continue
 		}
-		desc := compactToolDesc(d.Function.Description, maxToolDescRunes)
+		desc := defuse.Text(compactToolDesc(d.Function.Description, maxToolDescRunes))
 		if desc == "" {
 			fmt.Fprintf(&b, "- %s\n", name)
 			continue

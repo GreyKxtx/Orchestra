@@ -107,8 +107,9 @@ func (a *App) saveOnboardingConfig() tea.Cmd {
 
 	return func() tea.Msg {
 		err := store.Mutate(func(cfg *config.ProjectConfig) error {
-			cfg.LLM.Provider = p.Key
-			cfg.LLM.APIBase = view.NormalizeEndpoint(endpoint)
+			if err := switchProvider(cfg, p.Key, view.NormalizeEndpoint(endpoint)); err != nil {
+				return err
+			}
 			cfg.LLM.Model = sel.ID
 			cfg.LLM.Temperature = settings.Temperature
 			cfg.LLM.MaxTokens = settings.MaxTokens
