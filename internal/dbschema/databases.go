@@ -24,6 +24,12 @@ func isOwnTable(name string) bool {
 	return ownTables[strings.ToLower(unquote(last))]
 }
 
+// copyOf is a second description of a database, which is known by the rest.
+type copyOf struct {
+	from, dialect, version string
+	db                     *Database
+}
+
 // databases finds the databases, and the files of SQL that only ask them.
 //
 // Every source is read by itself first. What it does to tables it does not make
@@ -31,6 +37,7 @@ func isOwnTable(name string) bool {
 // a word.
 func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 	folders, rest, backs := migrationFolders(p.sql, p.all)
+	p.history = folders
 	var steps, inGo []*source
 	for i := range folders {
 		if p.stopped() {
@@ -62,6 +69,8 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 	for _, s := range slices.Concat(dumps, made) {
 		if s.copy {
 			l.compare(s)
+			owner := &l.dbs[s.owner]
+			p.copies = append(p.copies, copyOf{owner.From, owner.Dialect, owner.Version, &s.db})
 		}
 	}
 	for _, s := range slices.Concat(steps, dumps, made) {

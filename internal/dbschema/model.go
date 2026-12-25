@@ -141,6 +141,8 @@ const (
 	HandAmbiguous  = "ambiguous"      // it may be of one table or of another, or of two databases
 	HandView       = "view"           // a view names it
 	HandUnsure     = "unknown_syntax" // a field no table has, or a word that is not known
+	HandQuery      = "query"          // a query names what an edit changes, see Proposal.ByHand
+	HandCopy       = "copy"           // so does another description of the table: a dump, a schema in code
 	HandUnjudged   = "not_judged"     // from here on the statement was not judged, or not all of it; no table is named
 )
 

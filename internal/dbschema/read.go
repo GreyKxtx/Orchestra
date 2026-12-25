@@ -65,7 +65,13 @@ func NewReader() *Reader { return &Reader{kept: newMemory()} }
 func (r *Reader) Read(ctx context.Context, in Input) ([]Database, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	p := &project{r: r, ctx: ctx, in: in, old: r.kept, now: newMemory(), evidence: newEvidence()}
+	_, dbs, err := r.pass(ctx, in)
+	return dbs, err
+}
+
+// pass is Read with what the pass has learned beside the databases.
+func (r *Reader) pass(ctx context.Context, in Input) (*project, []Database, error) {
+	p := r.over(ctx, in, r.kept)
 	dbs, err := p.read()
 	if err != nil {
 		// What was read is read, whatever the rest is.
@@ -74,10 +80,15 @@ func (r *Reader) Read(ctx context.Context, in Input) ([]Database, error) {
 		maps.Copy(r.kept.packages, p.now.packages)
 		maps.Copy(r.kept.schemas, p.now.schemas)
 		maps.Copy(r.kept.answers, p.now.answers)
-		return nil, err
+		return nil, nil, err
 	}
 	r.kept = p.now
-	return dbs, nil
+	return p, dbs, nil
+}
+
+// over is a pass that begins with what is known.
+func (r *Reader) over(ctx context.Context, in Input, known memory) *project {
+	return &project{r: r, ctx: ctx, in: in, old: known, now: newMemory(), evidence: newEvidence()}
 }
 
 // project is one pass over the files.
@@ -104,7 +115,10 @@ type project struct {
 	others   []string // in the languages that are not read
 	all      []string // but those of SQL
 	packages []*goPackage
-	dialect  string // of the drivers the project uses, when there is but one
+	history  []migrationFolder
+	copies   []copyOf
+	schemas  []Database // as the files give them, before anything is asked of them
+	dialect  string     // of the drivers the project uses, when there is but one
 }
 
 // hasher makes one key out of several texts, so that ("a", "b") is not ("ab").
@@ -163,22 +177,34 @@ func (p *project) load(file string) sourceFile {
 	return f
 }
 
-func (p *project) read() ([]Database, error) {
+// describe reads the schemas; queries is the files of SQL that only ask them.
+func (p *project) describe() (dbs []Database, queries []*sqlFile, err error) {
 	p.sort()
 	if err := p.readSQL(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := p.readGo(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	dbs, queries, err := p.databases()
-	if err != nil {
-		return nil, err
+	if dbs, queries, err = p.databases(); err != nil {
+		return nil, nil, err
 	}
 	for i := range dbs {
 		if db := &dbs[i]; p.in.Truncated && db.Whole {
 			db.Whole, db.Why = false, WhyTruncated
 		}
+	}
+	p.schemas = slices.Clone(dbs)
+	for i := range p.schemas {
+		p.schemas[i].Tables = slices.Clone(dbs[i].Tables)
+	}
+	return dbs, queries, nil
+}
+
+func (p *project) read() ([]Database, error) {
+	dbs, queries, err := p.describe()
+	if err != nil {
+		return nil, err
 	}
 	if len(dbs) == 0 {
 		return nil, p.ctx.Err()
@@ -191,10 +217,7 @@ func (p *project) read() ([]Database, error) {
 		return nil, p.err
 	}
 	for i := range dbs {
-		slices.SortStableFunc(dbs[i].ByHand, func(a, b Hand) int {
-			return cmp.Or(strings.Compare(a.At.File, b.At.File), cmp.Compare(a.At.Start, b.At.Start), cmp.Compare(a.At.End, b.At.End),
-				strings.Compare(a.Reason, b.Reason), strings.Compare(a.Table, b.Table), strings.Compare(a.Column, b.Column))
-		})
+		slices.SortStableFunc(dbs[i].ByHand, compareHands)
 		dbs[i].ByHand = slices.Compact(dbs[i].ByHand)
 	}
 	return dbs, nil

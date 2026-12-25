@@ -69,6 +69,24 @@
 // table is partial, with the file. A file that may hold such a text and was not
 // read silences all that is missing, in every database. See evidence.
 //
+// # What an edit is
+//
+// Propose turns edits of a schema into the next migration of its folder. It is
+// given back as text: the package writes nothing and runs nothing. The files
+// that are there stay as they are. An edit is refused, with a code and the place
+// that stands in the way, wherever the schema is not sure: the rules are those
+// for saying that something is missing, for a whole and closed database.
+//
+// What is asked for comes from a person or a model and goes into SQL. So a name
+// is a plain word, a type is one of a list, and a default is NULL, TRUE, FALSE,
+// one number or one text of signs that end nothing; there is no list of what is
+// forbidden. Names that are there already are written with their quotes.
+//
+// The project is then read once more with the new files, and has to give the
+// schema that was asked for, which is made without any SQL; and with the way
+// back run after them, the one there was. PostgreSQL and MySQL have looked at
+// none of it: for them the words are those of their manuals.
+//
 // # Limits
 //
 // A project's own Exec that hands its text to an own Query, which puts more to
@@ -121,6 +139,16 @@
 //     may be the dump beside them that is old.
 //   - Of two databases with the same tables, as one schema for two servers, no
 //     query says which it is for: all of them are to be looked at.
+//   - An edit is not proposed for a type of the project's own, an enum or a
+//     domain, nor for a default that is computed, as now() is.
+//   - Of a renamed field the queries that use it are only told, and so are the
+//     views, the triggers and the routines. A field of a row that is read by its
+//     name after SELECT * is known by the "*" alone.
+//   - Whether a server is old enough for a statement is told by a note, as its
+//     version is not known.
+//   - Where only the name of a file says that it is a way back, an index it makes
+//     again counts as one that may be there: the table may be partial after
+//     DROP INDEX was proposed in such a folder.
 //   - PostgreSQL finds a plain name along the search path the connection was
 //     given; a query is only looked up in public.
 package dbschema
