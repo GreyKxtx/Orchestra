@@ -72,7 +72,11 @@ func runWorktreeList(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !git.IsRepo(cfg.ProjectRoot) {
+	repo, err := git.IsRepo(cfg.ProjectRoot)
+	if err != nil {
+		return err
+	}
+	if !repo {
 		return fmt.Errorf("not a git repository: %s", cfg.ProjectRoot)
 	}
 	entries, err := git.ListWorktrees(cfg.ProjectRoot)

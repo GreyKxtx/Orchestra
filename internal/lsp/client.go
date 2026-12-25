@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/lsp/provision"
 	"github.com/orchestra/orchestra/internal/subproc"
 )
 
@@ -107,17 +108,18 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 		return nil, fmt.Errorf("lsp: empty command for server %q", name)
 	}
 	cmd := exec.Command(command[0], command[1:]...) //nolint:gosec
-	// H3 in audit ledger: inherit the parent's environment FIRST, then layer
-	// user-supplied overrides on top. Without this, the moment a user sets
-	// even one `env:` entry in .orchestra.yml, PATH/HOME/GOPATH disappear
-	// and most LSP servers fail to start (no PATH for spawned tools, no
-	// HOME for cache).
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), nil...) // copy
-		for k, v := range env {
-			cmd.Env = append(cmd.Env, k+"="+v)
-		}
+	// H3 in audit ledger: the parent's environment first, the user's own
+	// entries over it. Without the parent's, one `env:` entry in
+	// .orchestra.yml took PATH and HOME away and most servers failed to start.
+	root, err := URIToPath(rootURI)
+	if err != nil {
+		return nil, fmt.Errorf("lsp: root of %q: %w", name, err)
 	}
+	serverEnv, err := provision.CommandEnv(ctx, root, env, provision.RunsGit(name, command))
+	if err != nil {
+		return nil, fmt.Errorf("lsp: server %q is not started: %w", name, err)
+	}
+	cmd.Env = serverEnv
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("lsp: stdin pipe for %q: %w", name, err)
