@@ -67,6 +67,7 @@ type Impact struct {
 	// NotFollowed names, sorted, the ways to a user that were not looked at: the
 	// NotFollowed… codes.
 	NotFollowed []string
+	Untold      UntoldImports // with NotFollowedUntoldImport
 }
 
 const (
@@ -124,7 +125,7 @@ func (o *Orchestrator) Impact(ctx context.Context, changes []FileChange, opts Im
 	}
 	return &Impact{
 		Changed: d.changed, Files: byDepth(w.files), Possible: byDepth(w.possible), Stopped: w.stopped || w.cut,
-		Blind: slices.Sorted(maps.Keys(d.blind)), NotFollowed: slices.Sorted(maps.Keys(d.notFollowed)),
+		Blind: slices.Sorted(maps.Keys(d.blind)), NotFollowed: slices.Sorted(maps.Keys(d.notFollowed)), Untold: w.untold,
 	}, nil
 }
 
@@ -155,6 +156,7 @@ type impactWalk struct {
 	pages     map[string][]string        // script or stylesheet → the pages that load it
 	importsGo map[string]map[string]bool // directory → the files that import the package in it
 	imports   map[string][]string        // file → the files that import it, but for Go
+	untold    UntoldImports
 	through   map[string]map[string]int
 	texts     map[string][]byte
 	asked     map[string]map[string]bool // file → the names that are looked for in it, by whomever
@@ -666,7 +668,6 @@ var codeNotParsed = map[string]string{
 	".ps1": "powershell", ".sql": "sql", ".proto": "protobuf", ".graphql": "graphql", ".gql": "graphql", ".zig": "zig",
 	".m": "objective-c", ".mm": "objective-c", ".r": "r", ".jl": "julia", ".hs": "haskell", ".clj": "clojure", ".erl": "erlang",
 	".fs": "fsharp", ".vb": "vb", ".pl": "perl", ".scss": "scss", ".sass": "sass", ".less": "less",
-	".mts": "typescript", ".cts": "typescript", ".mjs": "javascript", ".cjs": "javascript",
 }
 
 // unparsed takes a change to a file whose uses cannot be followed.
@@ -715,7 +716,7 @@ func diffOutside(was, is []outsideText) (line int, differ bool) {
 // syntaxOf takes a version of a file apart, under the names the graph has for
 // its symbols; nil when the graph follows no calls in such files.
 func (o *Orchestrator) syntaxOf(ctx context.Context, rel string, src []byte) (*fileSyntax, error) {
-	ext := strings.ToLower(path.Ext(rel))
+	ext := grammarExt(rel)
 	lang := sitterLanguageFor(ext)
 	if lang == nil || len(callQueriesFor(ext)) == 0 {
 		return nil, nil
@@ -728,9 +729,7 @@ func (o *Orchestrator) syntaxOf(ctx context.Context, rel string, src []byte) (*f
 	if err != nil {
 		return nil, err
 	}
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ext, src)
 	if err != nil {
 		return nil, err
 	}
@@ -948,7 +947,9 @@ var requireStatement = regexp.MustCompile("^(?:const|let|var)\\s+[^=]+=\\s*requi
 // package. A re-export is not one: others import what it names.
 func bringsNamesIn(n *sitter.Node, src []byte) bool {
 	switch n.Type() {
-	case "import_declaration", "import_statement", "import_from_statement", "future_import_statement", "import_list", "import_header",
+	case "import_statement": // parseTree blanks the export of an "export import"
+		return !bytes.HasSuffix(bytes.TrimSpace(src[:n.StartByte()]), []byte("export"))
+	case "import_declaration", "import_from_statement", "future_import_statement", "import_list", "import_header",
 		"use_declaration", "using_directive", "namespace_use_declaration", "preproc_include", "package_clause":
 		return true
 	case "lexical_declaration", "variable_declaration":

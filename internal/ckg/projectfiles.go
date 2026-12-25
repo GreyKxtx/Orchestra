@@ -3,8 +3,6 @@ package ckg
 import (
 	"context"
 	"fmt"
-	"path/filepath"
-	"strings"
 )
 
 // ProjectFile is a file of the graph: the files the project's excludes, ignore
@@ -39,5 +37,5 @@ func (o *Orchestrator) ProjectFiles(ctx context.Context) ([]ProjectFile, error) 
 // MeasuresComplexity reports whether the graph counts the branches of the
 // functions of such a file. In the others every function looks simple.
 func MeasuresComplexity(path string) bool {
-	return complexityTypesFor(strings.ToLower(filepath.Ext(path))) != nil
+	return complexityTypesFor(grammarExt(path)) != nil
 }

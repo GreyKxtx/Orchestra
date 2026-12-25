@@ -46,6 +46,10 @@ const (
 	// NotFollowedReadInPart: a changed file has errors of syntax, and symbols
 	// after one may have been taken for removed.
 	NotFollowedReadInPart = "read_in_part"
+	// NotFollowedUntoldImport: a script imports what only running it tells, or
+	// in a statement that could not be read, and that may be what changed:
+	// Impact.Untold says where.
+	NotFollowedUntoldImport = "untold_import"
 	// NotFollowedSearchCut: there were more files to look for a name in than
 	// are looked at, or one could not be read.
 	NotFollowedSearchCut = "search_cut"
@@ -220,6 +224,7 @@ func (w *impactWalk) readFiles(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	w.noteUntold(links)
 	w.importsGo, w.imports = map[string]map[string]bool{}, map[string][]string{}
 	for _, l := range links { // by path
 		if l.State != ImportLinked {
@@ -281,7 +286,7 @@ func (w *impactWalk) importersOf(file string) map[string]int {
 }
 
 var (
-	reExports       = regexp.MustCompile(`(?m)^\s*export\s*(?:type\s*)?[*{]|\bmodule\.exports\b`)
+	reExports       = regexp.MustCompile(`(?m)^\s*export\s*(?:(?:type\s*)?[*{]|import\b)|\bmodule\.exports\b`)
 	renamesExports  = regexp.MustCompile(`(?m)^\s*export\s*(?:type\s*)?\{[^}]*\sas\s`)
 	exportsUnnamed  = regexp.MustCompile(`(?m)^\s*export\s+(?:default\b|=)|\bas\s+default\b|\bmodule\.exports\s*=`)
 	importsAllNames = regexp.MustCompile(`(?m)^\s*from\s+\S+\s+import\s+\*`)
@@ -581,7 +586,7 @@ func (w *impactWalk) ask(file, name string) {
 
 // usesIn parses a file and returns the different ways it has each of names.
 func (o *Orchestrator) usesIn(ctx context.Context, file string, src []byte, names []string) (map[string][]nameUse, error) {
-	ext := strings.ToLower(path.Ext(file))
+	ext := grammarExt(file)
 	lang := sitterLanguageFor(ext)
 	if lang == nil {
 		return nil, nil
@@ -589,9 +594,7 @@ func (o *Orchestrator) usesIn(ctx context.Context, file string, src []byte, name
 	if o.afterParse != nil {
 		o.afterParse(file)
 	}
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ext, src)
 	if err != nil {
 		return nil, err
 	}

@@ -32,11 +32,11 @@ func LanguageFromExt(ext string) string {
 		return "go"
 	case ".py":
 		return "python"
-	case ".ts":
+	case ".ts", ".mts", ".cts":
 		return "typescript"
 	case ".tsx":
 		return "tsx"
-	case ".js":
+	case ".js", ".mjs", ".cjs":
 		return "javascript"
 	case ".jsx":
 		return "jsx"
@@ -71,14 +71,29 @@ func LanguageFromExt(ext string) string {
 	}
 }
 
+// grammarExt is the extension whose rules a file is read by: how a script is
+// loaded, which the m and the c of .mjs and .cts tell, changes nothing in how
+// it is written.
+func grammarExt(name string) string {
+	switch ext := strings.ToLower(filepath.Ext(name)); ext {
+	case ".mjs", ".cjs":
+		return ".js"
+	case ".mts", ".cts":
+		return ".ts"
+	default:
+		return ext
+	}
+}
+
 // fileCtx holds parsing context for a single source file.
 type fileCtx struct {
-	ext        string
+	ext        string // of grammarExt
 	modulePath string // Go: module path; Rust: crate name; others: unused
 	rootDir    string
 	filePath   string
 	src        []byte
 	lang       *sitter.Language
+	imports    []Import // importsOf
 }
 
 // containerDef represents a named block (class/struct/impl/interface/enum/trait)
@@ -100,11 +115,11 @@ func sitterLanguageFor(ext string) *sitter.Language {
 	switch ext {
 	case ".go":
 		return golang.GetLanguage()
-	case ".ts":
+	case ".ts", ".mts", ".cts":
 		return typescript.GetLanguage()
 	case ".tsx":
 		return tsx.GetLanguage()
-	case ".js", ".jsx":
+	case ".js", ".mjs", ".cjs", ".jsx":
 		return javascript.GetLanguage()
 	case ".py":
 		return python.GetLanguage()
@@ -157,7 +172,7 @@ func ParseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 
 // parseSource is ParseSource with everything the graph keeps of a file.
 func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src []byte) (f parsedFile, err error) {
-	ext := strings.ToLower(filepath.Ext(filePath))
+	ext := grammarExt(filePath)
 	switch ext {
 	case ".html", ".htm":
 		f.nodes, f.edges, f.pkgName, err = parseHTMLSource(ctx, rootDir, filePath, src)
@@ -171,9 +186,7 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 		return f, nil
 	}
 
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ext, src)
 	if err != nil {
 		return f, err
 	}
@@ -189,7 +202,8 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 	}
 	root := tree.RootNode()
 
-	f.imports = importsOf(fc, root)
+	fc.imports = importsOf(fc, root)
+	f.imports = fc.imports
 	if ext == ".go" {
 		f.nodes, f.edges, f.pkgName, err = parseGoFile(ctx, fc, root)
 	} else {
@@ -343,15 +357,21 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 
 	// Import edges.
 	aliases := map[string]string{} // Elixir: the last segment of an imported module → its name
-	for _, q := range importQueriesFor(fc.ext) {
-		fc.each(root, q, func(captured map[string]*sitter.Node) {
-			target := importTarget(fc, captured["path"].Content(fc.src))
-			if target == "" {
-				return
-			}
+	imported := func(target string) {
+		if target != "" {
 			edges = append(edges, Edge{SourceFQN: pkgFQN, TargetFQN: target, Relation: "imports"})
 			aliases[lastDotSegment(target)] = target
-		})
+		}
+	}
+	for _, q := range importQueriesFor(fc.ext) {
+		fc.each(root, q, func(captured map[string]*sitter.Node) { imported(importTarget(fc, captured["path"].Content(fc.src))) })
+	}
+	if isScript(fc.ext) {
+		for _, i := range fc.imports {
+			if !i.Untold() {
+				imported(i.Raw)
+			}
+		}
 	}
 
 	// Call edges.
@@ -380,7 +400,7 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 	}
 
 	// A component's className and the stylesheets it imports (web_jsx.go).
-	if isJSXHost(fc.ext) {
+	if isScript(fc.ext) {
 		styleNodes, styleEdges := jsxStyleLinks(ctx, fc, root, pkgFQN)
 		nodes = append(nodes, styleNodes...)
 		edges = append(edges, styleEdges...)
@@ -539,8 +559,6 @@ func findEnclosingFQN(nodes []Node, at *sitter.Node) string {
 // workspace.
 func importTarget(fc *fileCtx, raw string) string {
 	switch fc.ext {
-	case ".ts", ".tsx", ".js", ".jsx":
-		return strings.Trim(raw, `"'`+"`")
 	case ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp":
 		return strings.Trim(raw, `"<>`)
 	case ".py":

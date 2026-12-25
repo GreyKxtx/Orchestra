@@ -12,7 +12,9 @@ import (
 // which come and go without this one changing.
 type Import struct {
 	Line int
-	Raw  string // "./foo", "a.b", ".mod", "example.com/m/pkg"
+	// Raw is "./foo", "a.b", ".mod", "example.com/m/pkg". Of a script's import
+	// that does not say its target it is the code: "require(name)" (Untold).
+	Raw  string
 	Name string // Python's "from Raw import Name": Name may be a module itself
 	// TypeOnly is an import the compiler or the type checker alone reads.
 	TypeOnly bool
@@ -23,11 +25,6 @@ type Import struct {
 const (
 	pyImportQuery     = `(import_statement) @s`
 	pyImportFromQuery = `(import_from_statement module_name: (_) @m) @s`
-
-	jsImportQuery       = `(import_statement source: (string) @path) @s`
-	jsExportFromQuery   = `(export_statement source: (string) @path) @s`
-	jsImportCallQuery   = `(call_expression function: (import) arguments: (arguments . (string) @path)) @s`
-	jsRequireCallsQuery = `((call_expression function: (identifier) @fn arguments: (arguments . (string) @path .)) @s (#eq? @fn "require"))`
 )
 
 // importLineQueriesFor is every query importsOf runs on a file of ext.
@@ -37,8 +34,6 @@ func importLineQueriesFor(ext string) []string {
 		return []string{goImportQuery}
 	case ".py":
 		return []string{pyImportQuery, pyImportFromQuery}
-	case ".ts", ".tsx", ".js", ".jsx":
-		return []string{jsImportQuery, jsExportFromQuery, jsImportCallQuery, jsRequireCallsQuery}
 	}
 	return nil
 }
@@ -47,12 +42,13 @@ func importLineQueriesFor(ext string) []string {
 // languages whose imports can be linked (importlinks.go).
 func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 	var found []Import
-	add := func(at *sitter.Node, i Import) {
+	addAt := func(line int, i Import) {
 		if i.Raw != "" {
-			i.Line = int(at.StartPoint().Row) + 1
+			i.Line = line
 			found = append(found, i)
 		}
 	}
+	add := func(at *sitter.Node, i Import) { addAt(int(at.StartPoint().Row)+1, i) }
 	switch fc.ext {
 	case ".go":
 		fc.each(root, goImportQuery, func(c map[string]*sitter.Node) {
@@ -90,18 +86,7 @@ func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 			}
 		})
 	case ".ts", ".tsx", ".js", ".jsx":
-		str := func(n *sitter.Node) string { return strings.Trim(n.Content(fc.src), "\"'`") }
-		for _, q := range []string{jsImportQuery, jsExportFromQuery} {
-			fc.each(root, q, func(c map[string]*sitter.Node) {
-				add(c["s"], Import{Raw: str(c["path"]), TypeOnly: typesOnly(c["s"])})
-			})
-		}
-		fc.each(root, jsImportCallQuery, func(c map[string]*sitter.Node) {
-			add(c["s"], Import{Raw: str(c["path"]), Lazy: true})
-		})
-		fc.each(root, jsRequireCallsQuery, func(c map[string]*sitter.Node) {
-			add(c["s"], Import{Raw: str(c["path"]), Lazy: inFunction(c["s"])})
-		})
+		scriptImports(fc, root, addAt)
 	}
 	sort.SliceStable(found, func(a, b int) bool {
 		x, y := found[a], found[b]
@@ -130,13 +115,15 @@ func childrenByField(n *sitter.Node, field string) []*sitter.Node {
 // as a whole, or name by name.
 func typesOnly(stmt *sitter.Node) bool {
 	named, types := 0, 0
-	var walk func(n *sitter.Node) bool
-	walk = func(n *sitter.Node) bool {
-		for i := range int(n.ChildCount()) {
-			c := n.Child(i)
+	at := sitter.NewTreeCursor(stmt) // Child(i) counts from the first one each time
+	defer at.Close()
+	var walk func(depth int) bool
+	walk = func(depth int) bool {
+		for more := at.GoToFirstChild(); more; more = at.GoToNextSibling() {
+			c := at.CurrentNode()
 			switch c.Type() {
 			case "type":
-				if n == stmt {
+				if depth == 0 {
 					return true
 				}
 			case "import_specifier", "export_specifier":
@@ -145,24 +132,24 @@ func typesOnly(stmt *sitter.Node) bool {
 					types++
 				}
 			case "import_clause", "named_imports", "export_clause":
-				if walk(c) {
+				if walk(depth + 1) {
 					return true
 				}
+				at.GoToParent()
 			case "identifier", "namespace_import", "*":
 				named++ // the default, or everything
 			}
 		}
 		return false
 	}
-	return walk(stmt) || named > 0 && named == types
+	return walk(0) || named > 0 && named == types
 }
 
-// inFunction reports code that does not run when its file is loaded.
+// inFunction reports Python code that does not run when its file is loaded.
 func inFunction(n *sitter.Node) bool {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		switch p.Type() {
-		case "function_declaration", "function_expression", "function", "arrow_function", "method_definition",
-			"generator_function", "generator_function_declaration", "function_definition", "lambda":
+		case "function_definition", "lambda":
 			return true
 		}
 	}

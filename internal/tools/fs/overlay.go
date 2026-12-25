@@ -222,8 +222,11 @@ func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign
 		return nil
 	}
 	relSlash = o.Spelling(relSlash)
-	if err := o.checkSyntax(relSlash, content); err != nil {
-		return err
+	if o.ASTGate {
+		before, _ := o.currentContent(c, relSlash)
+		if err := ckg.ValidateEdit(relSlash, []byte(before), []byte(content)); err != nil {
+			return err
+		}
 	}
 	o.putStaged(c, relSlash, content, hash, foreign, from)
 	return nil

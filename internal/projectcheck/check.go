@@ -43,7 +43,8 @@ type Criterion struct {
 	Hints    int    `json:"hints,omitempty"`
 	New      int    `json:"new,omitempty"`
 	Accepted int    `json:"accepted,omitempty"` // not counted among the problems and the hints
-	Why      string `json:"why,omitempty"`      // it was not checked, or not all of it
+	// Why is what the check did not see. Beside "good" it is a note.
+	Why string `json:"why,omitempty"`
 }
 
 // Report is a project's state.
@@ -65,6 +66,44 @@ type Report struct {
 	Checked    int        `json:"checked,omitempty"`
 	Size       Size       `json:"size,omitzero"`
 	Shape      *Shape     `json:"shape,omitempty"`
+
+	untold untold
+}
+
+// untold are the imports that name no target, the tests' aside: it lies in how
+// they are written, so they are noted and hold nothing back (S5-40).
+type untold struct {
+	running, unread    int    // only running the code tells; the statement was not understood
+	aRunning, anUnread string // the first of each
+}
+
+func (u *untold) count(l ckg.ImportLink) {
+	n, first := &u.running, &u.aRunning
+	if l.State == ckg.ImportUnknown {
+		n, first = &u.unread, &u.anUnread
+	}
+	if *n++; *n == 1 {
+		*first = fmt.Sprintf("%s:%d: %s", l.File, l.Line, l.Raw)
+	}
+}
+
+func (u untold) note() string {
+	var parts []string
+	switch u.running {
+	case 0:
+	case 1:
+		parts = append(parts, "of 1 import only running the code tells the target, as in "+u.aRunning)
+	default:
+		parts = append(parts, fmt.Sprintf("of %d imports only running the code tells the target, as in %s", u.running, u.aRunning))
+	}
+	switch u.unread {
+	case 0:
+	case 1:
+		parts = append(parts, "1 import statement could not be read, as in "+u.anUnread)
+	default:
+		parts = append(parts, fmt.Sprintf("%d import statements could not be read, as in %s", u.unread, u.anUnread))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // Options say what to check.
@@ -164,6 +203,12 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, i
 	linked := map[[2]string]bool{} // a file and what it imports, once
 	units := map[string]string{}
 	for _, l := range links {
+		if l.Untold() {
+			if !isTestFile(l.File) {
+				r.untold.count(l)
+			}
+			continue
+		}
 		c := r.Coverage[l.Language]
 		switch l.State {
 		case ckg.ImportExternal:
@@ -275,6 +320,12 @@ func (r *Report) judge() []Criterion {
 			c.State = StateHints
 		case c.Why != "":
 			c.State = StateUnchecked
+		}
+		if note := r.untold.note(); note != "" && c.Name == arch.CriterionArch {
+			if c.Why != "" {
+				c.Why += "; "
+			}
+			c.Why += note
 		}
 	}
 	return out

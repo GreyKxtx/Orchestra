@@ -20,15 +20,6 @@ import (
 // core.go) imported the daemon package just to reach it. Moved here
 // so daemon can shrink to its actual scope.
 func AtomicWriteFile(path string, data []byte, perm os.FileMode) error {
-	return AtomicWriteFileIf(path, data, perm, nil)
-}
-
-// AtomicWriteFileIf is AtomicWriteFile that asks once more: ready runs when the
-// new file lies beside the old one, right before it takes its place, and an
-// error of it leaves the old one as it is and comes back as it was given. An
-// editor knows no lock of ours, so a file people edit is compared there with
-// what the change was made from.
-func AtomicWriteFileIf(path string, data []byte, perm os.FileMode, ready func() error) error {
 	dir := filepath.Dir(path)
 	tmpName, err := writeTemp(path, data)
 	if err != nil {
@@ -42,12 +33,6 @@ func AtomicWriteFileIf(path string, data []byte, perm os.FileMode, ready func() 
 	for attempt := 0; attempt < renameAttempts; attempt++ {
 		if attempt > 0 {
 			time.Sleep(time.Duration(attempt) * renameBackoff)
-		}
-		if ready != nil {
-			if err := ready(); err != nil {
-				_ = os.Remove(tmpName)
-				return err
-			}
 		}
 		if renameErr = os.Rename(tmpName, path); renameErr == nil {
 			_ = os.Chmod(path, perm)

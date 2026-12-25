@@ -1490,11 +1490,11 @@ func langIDFromExt(ext string) string {
 	switch strings.ToLower(ext) {
 	case ".go":
 		return "go"
-	case ".ts":
+	case ".ts", ".mts", ".cts":
 		return "typescript"
 	case ".tsx":
 		return "typescriptreact"
-	case ".js":
+	case ".js", ".mjs", ".cjs":
 		return "javascript"
 	case ".jsx":
 		return "javascriptreact"

@@ -58,3 +58,13 @@ func TestInferDeptFromFiles_TypeScriptAndTSX(t *testing.T) {
 		t.Errorf(".tsx: got %q, want typescript_engineering", got)
 	}
 }
+
+func TestInferDeptFromFiles_ModuleFiles(t *testing.T) {
+	for file, want := range map[string]string{
+		"a.mjs": "javascript_engineering", "a.cjs": "javascript_engineering", "a.mts": "typescript_engineering", "a.cts": "typescript_engineering",
+	} {
+		if got := InferDeptFromFiles([]string{file}); got != want {
+			t.Errorf("%s: got %q, want %q", file, got, want)
+		}
+	}
+}

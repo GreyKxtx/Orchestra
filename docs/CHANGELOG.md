@@ -73,6 +73,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **What was not looked at is not called good.** Build, tests, duplicates, security and fragile places say "not checked" for now.
 - **The model sees the same list** through the `project_check` tool.
 - **The code graph follows imports in TypeScript, JavaScript and Python**, not in Go alone.
+- **More ways to import are seen in TypeScript and JavaScript**: ``import(`./x`)``, a comment inside `import(…)` or `require(…)`, `import x = require("./x")`, `createRequire`, a worker's `new URL("./x.js", import.meta.url)`, `export … from "./x" with {…}`, and `.mjs`, `.cjs`, `.mts` and `.cts` files. `require(name)` and the like, whose target only running the code tells, are named beside the state of the architecture. The graph reads every file once more.
+- **A file that was broken before your edit can be edited.** Only a syntax error that the edit brings refuses it, and `export import x = require(…)` and import attributes are no errors. `.mjs`, `.cjs`, `.mts` and `.cts` files are checked for errors like the others, and get the same language server.
 
 ### Fixed — workspace trust, API keys and what a command may do (2026-12)
 

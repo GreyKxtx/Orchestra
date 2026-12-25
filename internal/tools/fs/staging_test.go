@@ -347,3 +347,42 @@ func TestCommitStagedPath_WritesToDisk(t *testing.T) {
 		t.Fatal("expected overlay cleared after commit")
 	}
 }
+
+// A file the grammar cannot read whole, or one that was broken before, can be
+// edited: only an error the edit brings refuses it.
+func TestStaging_ASTGate_AnErrorOfBeforeDoesNotRefuseTheEdit(t *testing.T) {
+	const had = "const x = = 1;\nconst y = 1;\n"
+	for _, dry := range []bool{true, false} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "a.ts"), []byte(had), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r, err := tools.NewRunner(root, tools.RunnerOptions{DryRun: dry})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { r.Close() })
+		ctx := context.Background()
+		write := func(content string) error {
+			read, err := r.FSRead(ctx, tools.FSReadRequest{Path: "a.ts"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = r.FSWrite(ctx, tools.FSWriteRequest{Path: "a.ts", Content: content, FileHash: read.FileHash})
+			return err
+		}
+		if err := write(strings.Replace(had, "y = 1", "y = 2", 1)); err != nil {
+			t.Errorf("dry run %v: the error was there: %v", dry, err)
+		}
+		if err := write(had + "const z = = 1;\n"); err == nil {
+			t.Errorf("dry run %v: a new error went through", dry)
+		}
+		read, err := r.FSRead(ctx, tools.FSReadRequest{Path: "a.ts"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.FSEdit(ctx, tools.FSEditRequest{Path: "a.ts", Search: "y = 2", Replace: "y = 3", FileHash: read.FileHash}); err != nil {
+			t.Errorf("dry run %v: an edit: %v", dry, err)
+		}
+	}
+}
