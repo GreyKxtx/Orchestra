@@ -189,6 +189,50 @@ func TestRunner_ArchitectureIsThereFromTheStart(t *testing.T) {
 	}
 }
 
+// The project may be a folder of the workspace: its graph is of that folder, so
+// the person's check is too, as the model's and the terminal's are.
+func TestProjectCheck_OfAProjectInAFolder(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		".orchestra.yml": "project_root: ./app\nllm:\n  api_base: http://127.0.0.1:1/v1\n  model: m\narchitecture:\n  deny:\n    - {from: web, to: store}\n",
+		"app/web/a.ts":   "import '../store/s';\n",
+		"app/store/s.ts": "export {};\n",
+	} {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := New(root, Options{ToolsOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	res, err := c.ProjectCheck(context.Background(), ProjectCheckParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Report.Findings) != 1 || res.Report.Size.Lines != 2 {
+		t.Fatalf("%+v", res.Report)
+	}
+	kept, err := projectcheck.Last(filepath.Join(root, "app"))
+	if err != nil || kept == nil {
+		t.Fatalf("the report is not the project's: %v, %v", kept, err)
+	}
+	if _, err := c.ProjectAccept(ProjectAcceptParams{ID: res.Report.Findings[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if last, err := c.ProjectCheck(context.Background(), ProjectCheckParams{Last: true}); err != nil || last.Report == nil {
+		t.Errorf("%+v, %v", last, err)
+	}
+	if again, err := c.ProjectCheck(context.Background(), ProjectCheckParams{}); err != nil || again.Report.Findings[0].Status != arch.StatusAccepted {
+		t.Errorf("%+v, %v", again, err)
+	}
+}
+
 func TestRunner_ArchitectureChangesWhileItIsRead(t *testing.T) {
 	c, _ := boundaryCore(t)
 	var wg sync.WaitGroup

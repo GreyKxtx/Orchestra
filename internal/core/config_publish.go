@@ -17,7 +17,7 @@ import (
 // The caller keeps other writers out. The rules are made before cfgMu is taken,
 // which is held across no file I/O; handing them over takes no lock.
 func (c *Core) putConfig(cfg *config.ProjectConfig, beside func()) {
-	rules := architectureOf(c.workspaceRoot, cfg)
+	rules := architectureOf(c.tools.WorkspaceRoot(), cfg)
 	c.cfgMu.Lock()
 	defer c.cfgMu.Unlock()
 	c.root.cfg = cfg
