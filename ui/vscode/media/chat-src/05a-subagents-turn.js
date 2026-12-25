@@ -570,8 +570,6 @@
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
     for (const node of subagentByTask.values()) feedHelper(node);
-    const latest = document.querySelector(".st-latest");
-    if (latest) latest.textContent = i18n("feed.latest");
   }
 
   /** The row of the call that started a subagent, once it is drawn. */

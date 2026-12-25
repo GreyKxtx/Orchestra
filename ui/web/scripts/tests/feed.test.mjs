@@ -407,3 +407,10 @@ test("the button that unfolds a long edit is the same button when the card is dr
   assert.equal(log.querySelector(".diff-fold-btn"), fold);
   assert.equal(fold.getAttribute("aria-expanded"), "true");
 });
+
+test("the way back to the latest is worded with the page's markup", async () => {
+  // In the extension the button is built before the language is settled, and
+  // the pass over the markup is what words it then.
+  const { log } = await page();
+  assert.equal(log.ownerDocument.body.querySelector(".st-latest").getAttribute("data-i18n"), "feed.latest");
+});

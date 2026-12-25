@@ -198,6 +198,8 @@
   feedLatestEl.type = "button";
   feedLatestEl.className = "st-latest";
   feedLatestEl.textContent = i18n("feed.latest");
+  // The language is settled after this is built: the markup pass words it.
+  feedLatestEl.setAttribute("data-i18n", "feed.latest");
   feedLatestEl.hidden = true;
   feedSlot.appendChild(feedLatestEl);
   (messagesEl?.parentElement || document.body)?.insertBefore(feedSlot, messagesEl?.parentElement ? messagesEl.nextSibling : null);

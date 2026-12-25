@@ -7641,8 +7641,6 @@
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
     for (const node of subagentByTask.values()) feedHelper(node);
-    const latest = document.querySelector(".st-latest");
-    if (latest) latest.textContent = i18n("feed.latest");
   }
 
   /** The row of the call that started a subagent, once it is drawn. */
@@ -11079,6 +11077,8 @@
   feedLatestEl.type = "button";
   feedLatestEl.className = "st-latest";
   feedLatestEl.textContent = i18n("feed.latest");
+  // The language is settled after this is built: the markup pass words it.
+  feedLatestEl.setAttribute("data-i18n", "feed.latest");
   feedLatestEl.hidden = true;
   feedSlot.appendChild(feedLatestEl);
   (messagesEl?.parentElement || document.body)?.insertBefore(feedSlot, messagesEl?.parentElement ? messagesEl.nextSibling : null);
