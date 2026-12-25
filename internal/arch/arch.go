@@ -86,6 +86,16 @@ const (
 	LevelHint    = "hint"
 )
 
+// How sure a finding is: a fact is there whoever looks, a suspicion may turn
+// out to be nothing.
+const (
+	CertaintyFact      = "fact"
+	CertaintySuspicion = "suspicion"
+)
+
+// SourceModel marks a finding a model made; one of a rule has no source.
+const SourceModel = "model"
+
 // Finding is one thing to look at.
 type Finding struct {
 	ID        string   `json:"id"` // stays while the thing itself stays, wherever its lines move
@@ -104,6 +114,14 @@ type Finding struct {
 	Out        int   `json:"out,omitempty"`
 	Lines      int   `json:"lines,omitempty"`
 	Complexity int   `json:"complexity,omitempty"`
+
+	Sub       string `json:"sub,omitempty"` // the part of the catalogue of checks it belongs to
+	Certainty string `json:"certainty,omitempty"`
+	Grave     bool   `json:"grave,omitempty"`   // one of it is as bad in a large project as in a small one
+	ByHand    bool   `json:"by_hand,omitempty"` // to be looked at by a person; counts for nothing
+	Note      string `json:"note,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Confirmed bool   `json:"confirmed,omitempty"` // a person says it is so: it counts as a fact
 }
 
 // Limits below which size is not worth a word. They come from a look at four

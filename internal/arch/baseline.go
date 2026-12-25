@@ -14,11 +14,17 @@ type Known struct {
 	Subject  string   `json:"subject,omitempty"`
 	Units    []string `json:"units,omitempty"` // of a cycle, to tell a smaller one from a new one
 	Accepted string   `json:"accepted,omitempty"`
+
+	Sub       string `json:"sub,omitempty"`
+	Confirmed bool   `json:"confirmed,omitempty"`
 }
 
 // Baseline is the state later ones are compared with.
 type Baseline struct {
 	Findings []Known `json:"findings"`
+	// Checks are the parts of the catalogue that were checked, each with the
+	// revision of its check. A baseline of before there were any has none.
+	Checks map[string]int `json:"checks,omitempty"`
 }
 
 // BaselineOf makes the findings the state to compare with. What was accepted
