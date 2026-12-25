@@ -985,6 +985,7 @@
       "mu.first_n": "first {n}",
       "mu.checking": "Checking",
       "mu.stale": "Files have changed since the check",
+      "mu.decided": "Your decision was saved after the check",
       "mu.last_at": "Last checked {time}",
       "mu.total": "Overall mark {n} out of 10",
       "mu.of_ten": "out of 10",
@@ -2524,6 +2525,7 @@
       "mu.first_n": "первые {n}",
       "mu.checking": "Проверяю",
       "mu.stale": "После проверки файлы изменились",
+      "mu.decided": "Ваше решение сохранено уже после проверки",
       "mu.last_at": "Прошлая проверка: {time}",
       "mu.total": "Общая оценка {n} из 10",
       "mu.of_ten": "из 10",
@@ -27725,6 +27727,7 @@
   //   under.enter(path, to)      a place was entered; to: {line} or {fqn} in it
   //   under.reread()             the graph was read again: so is the open file
   //   under.pick("state" | …)    a tab
+  //   under.further(press)       "more" of a list, whoever draws it
   //   under.find                 the search box, for the bar over the map
   //
   // A file's list of symbols is index.outline; the text of the open one is asked
@@ -28004,6 +28007,19 @@
       to?.focus({ preventScroll: true });
     }
 
+    /**
+     * "More" of a list. The button stays or goes; the person goes on with the first
+     * row that was not there before. @param {() => void} press
+     */
+    function further(press) {
+      const rows = () => Array.from(panels[shownTab()].querySelectorAll("[data-row]"));
+      const had = new Set(rows());
+      press();
+      const next = rows().find((x) => !had.has(x));
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: "nearest" });
+    }
+
     function show() {
       const st = o.state();
       if (!st.data) return;
@@ -28085,7 +28101,7 @@
           if (open) add(x, depth + 1);
         }
         if (shown.length < all.length) {
-          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => (u.whole.add(dir.id), draw()) });
+          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => further(() => (u.whole.add(dir.id), draw())) });
         }
       };
       add(tree.dirs.get(st.at === "." ? "" : st.at), 0);
@@ -28109,7 +28125,7 @@
       const whole = u.whole.has(st.at) || open >= ROWS;
       out.push(title("inside", i18n("mu.inside"), i18n("mu.inside_n", { n: list.length })));
       for (const s of whole ? list : list.slice(0, ROWS)) out.push(...symbolRows(st, u, s, large));
-      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => (u.whole.add(st.at), draw()) });
+      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => further(() => (u.whole.add(st.at), draw())) });
       return out;
     }
 
@@ -28222,7 +28238,7 @@
       if (places.length) {
         out.push(title("places", i18n("mu.found_places"), places.length));
         for (const x of shown) out.push(hit("p " + x.id, x.file ? "read" : "folder", x.name, MapModel.parentOf(x.id), () => choose(x.id)));
-        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => ((u.find.whole = true), draw()) });
+        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => further(() => ((u.find.whole = true), draw())) });
       }
       if (symbols.length) {
         out.push(title("symbols", i18n("mu.found_symbols"), symbols.length < 50 ? symbols.length : i18n("mu.first_n", { n: symbols.length })));
@@ -28234,7 +28250,7 @@
     }
 
     return {
-      root, find, draw, pick,
+      root, find, draw, pick, further,
       /** @param {string} path @param {{line?: number, fqn?: string}} [to] */
       enter(path, to) {
         const st = o.state();
@@ -28273,13 +28289,15 @@
 
   /**
    * One project's check, and what is open in it.
-   * @typedef {{busy: boolean, again: boolean, done: boolean, stale: boolean, at: number, timer: any, error: string,
+   * stale: files have changed since; owed: a check is due for another reason, a
+   * decision that was saved or a check that did not finish.
+   * @typedef {{busy: boolean, again: boolean, done: boolean, stale: boolean, owed: boolean, at: number, timer: any, error: string,
    *   result: any, category: string, picked: string, accepting: string, refused: {id: string, text: string} | null, last: Promise<void> | null, shown: number, accepted: boolean, more: boolean}} CheckState
    */
 
   /**
    * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
-   *   redraw: () => void, go: (path: string, to?: {line?: number}) => void, tab: (id: string) => void}} o
+   *   redraw: () => void, go: (path: string, to?: {line?: number}) => void, tab: (id: string) => void, further: (press: () => void) => void}} o
    */
   function createMapCheck(o) {
     /** Between two checks nobody asked for. */
@@ -28300,7 +28318,7 @@
     /** @returns {CheckState} */
     const of = (st = o.state()) =>
       (st.check ||= {
-        busy: false, again: false, done: false, stale: false, at: 0, timer: 0, error: "", result: null,
+        busy: false, again: false, done: false, stale: false, owed: false, at: 0, timer: 0, error: "", result: null,
         category: "", picked: "", accepting: "", refused: null, last: null, shown: PAGE, accepted: false, more: false,
       });
     const reportOf = (c) => c.result?.report || null;
@@ -28330,7 +28348,7 @@
       if (changed) c.stale = true;
       if (c.busy) return; // what changed meanwhile is seen to at its end
       if (!c.done && !c.at) return void run();
-      if (!c.stale) return;
+      if (!c.stale && !c.owed) return;
       const wait = c.at + REST - Date.now();
       if (wait <= 0) return void run();
       o.redraw(); // it says that it is old
@@ -28338,7 +28356,7 @@
       c.timer = setTimeout(() => {
         c.timer = 0;
         // Out of sight it waits for the map to be shown, which asks again.
-        if (c.stale && o.seen(projectId)) void run();
+        if ((c.stale || c.owed) && o.seen(projectId)) void run();
       }, wait);
     }
 
@@ -28353,20 +28371,22 @@
         return;
       }
       const say = () => projectId === o.project() && o.redraw();
+      const old = c.stale;
       c.busy = true;
       c.error = "";
       say();
       try {
         if (!c.result) await last();
         do {
-          c.again = c.stale = false;
+          c.again = c.stale = c.owed = false;
           c.result = (await conn.send("project.check", {})) || {};
           c.done = true;
         } while (c.again);
       } catch (err) {
         c.error = reasonOf(err);
         c.again = false;
-        c.stale = true; // still owed, after a rest like any other
+        c.stale ||= old;
+        c.owed = true; // after a rest like any other
       }
       c.busy = false;
       c.at = Date.now();
@@ -28393,7 +28413,7 @@
       // Another one's form may be open by now.
       if (c.accepting === id) c.accepting = "";
       if (c.refused?.id === id) c.refused = null;
-      c.stale = true;
+      c.owed = true;
       if (projectId !== o.project()) return;
       // A check under way would keep the form open.
       leave(id);
@@ -28467,7 +28487,7 @@
      * cannot close, and no longer than a path may be.
      */
     function quote(text) {
-      let said = String(text ?? "").replace(/[\u0000-\u0020\u007f-\u00a0\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g, " ").trim();
+      let said = String(text ?? "").replace(/[\u0000-\u0020\u007f-\u00a0\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u00ad\u180e\ufe00-\ufe0f\u{e0000}-\u{e0fff}]+/gu, " ").trim();
       const letters = Array.from(said);
       if (letters.length > QUOTED) said = letters.slice(0, QUOTED / 2).join("") + "…" + letters.slice(-QUOTED / 2).join("");
       const longest = Math.max(0, ...(said.match(/`+/g) || []).map((x) => x.length));
@@ -28550,7 +28570,8 @@
       const when = new Date(report?.at || "");
       if (c.busy) said.push(i18n("mu.checking"));
       else if (c.stale && report && !c.error) said.push(i18n("mu.stale"));
-      if (report && !Number.isNaN(when.getTime())) said.push(i18n(c.busy || c.stale || !c.done ? "mu.last_at" : "graph.check.at", { time: when.toLocaleString(currentUiLang(), { dateStyle: "short", timeStyle: "short" }) }));
+      else if (c.owed && report && !c.error) said.push(i18n("mu.decided"));
+      if (report && !Number.isNaN(when.getTime())) said.push(i18n(c.busy || c.stale || c.owed || !c.done ? "mu.last_at" : "graph.check.at", { time: when.toLocaleString(currentUiLang(), { dateStyle: "short", timeStyle: "short" }) }));
       if (!said.length && !c.error && c.result && !c.result.available) said.push(i18n("graph.check.no_graph"));
       return [
         c.error && { cls: "mu-error", attrs: { role: "alert" }, text: i18n("graph.check.failed", { detail: c.error }) },
@@ -28869,6 +28890,14 @@
       if (held) rowOf(id)?.focus({ preventScroll: true });
     }
 
+    /** No reason after all: what was said about saving it goes too. */
+    function giveUp(id) {
+      const c = of();
+      c.accepting = "";
+      if (c.refused?.id === id) c.refused = null;
+      leave(id);
+    }
+
     function row(c, f) {
       const [what, wrong] = sayFinding(f);
       const lone = f.kind === "heavy_func";
@@ -28895,7 +28924,7 @@
             cls: "mu-accept", attrs: { "data-id": f.id }, kids: [
               { tag: "input", cls: "mu-why", attrs: { type: "text", "data-id": f.id, placeholder: i18n("graph.check.accept_why"), "aria-label": i18n("graph.check.accept_why") } },
               button("mu-btn", "graph.check.accept_ok", () => save(f.id)),
-              button("mu-quiet", "mu.cancel", () => ((c.accepting = ""), leave(f.id))),
+              button("mu-quiet", "mu.cancel", () => giveUp(f.id)),
             ],
           },
           c.refused?.id === f.id && { tag: "p", cls: "mu-error", key: "refused", attrs: { role: "alert" }, text: i18n("mu.accept_failed", { detail: c.refused.text }) },
@@ -28922,8 +28951,7 @@
       else if (ev.key === "Escape") {
         ev.preventDefault();
         ev.stopPropagation();
-        of().accepting = "";
-        leave(ev.target.dataset.id);
+        giveUp(ev.target.dataset.id);
       }
     }
 
@@ -28950,7 +28978,7 @@
           tag: "p", cls: "mu-note", key: "why", text: (typeof mine.score === "number" ? mark(mine.score) + " · " : "") + verdict(mine) + ". " + explain(mine, report)[0],
         },
         ...shown.map((f) => row(c, f)),
-        list.length > shown.length && { tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - shown.length }), on: () => ((c.shown += 100), o.redraw()) },
+        list.length > shown.length && { tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - shown.length }), on: () => o.further(() => ((c.shown += 100), o.redraw())) },
         // Not "everything is fine": only what was looked at is known.
         report && !list.length && { tag: "p", cls: "mu-note", key: "none", text: i18n(mine?.state === "unchecked" ? "mu.none_unchecked" : "mu.none") },
         meant.length > 0 && {
@@ -29097,6 +29125,7 @@
       },
       mark: (paths) => mapView.mark(paths, "found"),
       tab: (id) => mapUnder.pick(id),
+      further: (press) => mapUnder.further(press),
       check: () => mapCheck,
     };
     mapCheck = createMapCheck(about);

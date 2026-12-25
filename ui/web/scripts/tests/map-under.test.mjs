@@ -388,6 +388,47 @@ test("a problem that could not be accepted says so in its own words", async () =
   assert.ok(m.panel().querySelector(".mu-why"), "the reason is still there to be sent again");
 });
 
+test("a reason that was given up takes its refusal with it", async () => {
+  const m = await openChecked();
+  m.tab("Problems").click();
+  for (const leave of [() => m.click("Cancel"), () => m.key("Escape", m.panel().querySelector(".mu-why"))]) {
+    m.panel().querySelector(".mu-problem .mu-quiet").click();
+    m.click("Save");
+    await tick();
+    await refuse(m.b, "project.accept", "disk is full");
+    assert.match(m.text(), /Not saved/);
+    leave();
+    assert.doesNotMatch(m.text(), /Not saved/);
+  }
+});
+
+test("the focus after “more” goes to the first row that was not there", async () => {
+  const many = Array.from({ length: 150 }, (_, i) => heavy("f" + i, "internal/core/core.go", i + 1));
+  const m = await openChecked(report({ findings: many }));
+  m.tab("Problems").click();
+  const seen = [];
+  const next = (what) => {
+    const rest = m.panel().querySelector(".mu-rest");
+    rest.focus();
+    rest.click();
+    const at = m.b.activeElement();
+    assert.match(at.textContent, what);
+    seen.push(at);
+  };
+  next(/^f20\D/);
+  next(/^f120\D/);
+  // A long folder, in its list of contents.
+  const g = project();
+  g.nodes.push(...filesOf(Array.from({ length: 260 }, (_, i) => "big/f" + String(i).padStart(3, "0") + ".go")));
+  const n = await openChecked(report(), undefined, g);
+  n.node("big").click();
+  n.tab("Contents").click();
+  const rest = n.panel().querySelector(".mu-rest");
+  rest.focus();
+  rest.click();
+  assert.match(n.b.activeElement().textContent, /^f200/);
+});
+
 test("Escape in the reason leaves the finding, and the place, as they were", async () => {
   const m = await openChecked();
   m.node("internal/core").click();
@@ -667,6 +708,18 @@ test("a name from the project goes to the model as data: on one line, in quotes,
   assert.ok(why.length < 1500);
 });
 
+test("a name keeps nothing that is not seen: soft hyphens, selectors, tags", async () => {
+  const unseen = [0xad, 0x180e, 0xfe00, 0xfe0f, 0xe0000, 0xe0041, 0xe007f, 0xe0100, 0xe0fff].map((x) => String.fromCodePoint(x));
+  const bad = "src/" + unseen.join("x") + "/мир-\u{1f600}.go";
+  const m = await openChecked(report({ findings: [heavy(bad, bad, 3)] }));
+  m.tab("Problems").click();
+  m.panel().querySelector(".mu-problem .mu-btn").click();
+  await settled();
+  const said = m.b.elementById("input").value;
+  assert.doesNotMatch(said, /[\u{ad}\u{180e}\u{fe00}-\u{fe0f}\u{e0000}-\u{e0fff}]/u);
+  assert.match(said, /мир-\u{1f600}\.go/u, "what is seen stays");
+});
+
 test("Explain tells where the circle can be broken", async () => {
   const m = await openChecked();
   m.tab("Problems").click();
@@ -786,7 +839,8 @@ test("a problem accepted as the project is left is checked on the way back", asy
   await settled();
   await answer("A", "index.rebuild", {});
   await answer("A", "index.graph", project());
-  assert.match(pane.textContent, /have changed since the check/);
+  assert.doesNotMatch(pane.textContent, /have changed since the check/, "no file has");
+  assert.match(pane.textContent, /decision was saved after the check/);
 });
 
 test("a text that is cut says how much of it is there", async () => {

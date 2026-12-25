@@ -9,6 +9,7 @@
   //   under.enter(path, to)      a place was entered; to: {line} or {fqn} in it
   //   under.reread()             the graph was read again: so is the open file
   //   under.pick("state" | …)    a tab
+  //   under.further(press)       "more" of a list, whoever draws it
   //   under.find                 the search box, for the bar over the map
   //
   // A file's list of symbols is index.outline; the text of the open one is asked
@@ -288,6 +289,19 @@
       to?.focus({ preventScroll: true });
     }
 
+    /**
+     * "More" of a list. The button stays or goes; the person goes on with the first
+     * row that was not there before. @param {() => void} press
+     */
+    function further(press) {
+      const rows = () => Array.from(panels[shownTab()].querySelectorAll("[data-row]"));
+      const had = new Set(rows());
+      press();
+      const next = rows().find((x) => !had.has(x));
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: "nearest" });
+    }
+
     function show() {
       const st = o.state();
       if (!st.data) return;
@@ -369,7 +383,7 @@
           if (open) add(x, depth + 1);
         }
         if (shown.length < all.length) {
-          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => (u.whole.add(dir.id), draw()) });
+          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => further(() => (u.whole.add(dir.id), draw())) });
         }
       };
       add(tree.dirs.get(st.at === "." ? "" : st.at), 0);
@@ -393,7 +407,7 @@
       const whole = u.whole.has(st.at) || open >= ROWS;
       out.push(title("inside", i18n("mu.inside"), i18n("mu.inside_n", { n: list.length })));
       for (const s of whole ? list : list.slice(0, ROWS)) out.push(...symbolRows(st, u, s, large));
-      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => (u.whole.add(st.at), draw()) });
+      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => further(() => (u.whole.add(st.at), draw())) });
       return out;
     }
 
@@ -506,7 +520,7 @@
       if (places.length) {
         out.push(title("places", i18n("mu.found_places"), places.length));
         for (const x of shown) out.push(hit("p " + x.id, x.file ? "read" : "folder", x.name, MapModel.parentOf(x.id), () => choose(x.id)));
-        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => ((u.find.whole = true), draw()) });
+        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => further(() => ((u.find.whole = true), draw())) });
       }
       if (symbols.length) {
         out.push(title("symbols", i18n("mu.found_symbols"), symbols.length < 50 ? symbols.length : i18n("mu.first_n", { n: symbols.length })));
@@ -518,7 +532,7 @@
     }
 
     return {
-      root, find, draw, pick,
+      root, find, draw, pick, further,
       /** @param {string} path @param {{line?: number, fqn?: string}} [to] */
       enter(path, to) {
         const st = o.state();

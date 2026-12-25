@@ -122,6 +122,7 @@
       },
       mark: (paths) => mapView.mark(paths, "found"),
       tab: (id) => mapUnder.pick(id),
+      further: (press) => mapUnder.further(press),
       check: () => mapCheck,
     };
     mapCheck = createMapCheck(about);
