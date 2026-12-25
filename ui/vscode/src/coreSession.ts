@@ -9,6 +9,7 @@ import {
   pickExistingBinary,
 } from "./coreBinary";
 import type {
+  AccessLevel,
   AgentEventParams,
   ConnectionStatus,
   ExecChunkPayload,
@@ -19,7 +20,7 @@ import type {
   WorkflowStagePayload,
 } from "./protocol/events";
 import { saysCancelled } from "./shared/coreEvents";
-import { coreSettings } from "./shared/coreSettings";
+import { coreSettings, heldSettings } from "./shared/coreSettings";
 import type { RawUIMessage } from "./shared/savedChat";
 // The protocol versions this extension speaks, newest and oldest, from the
 // contract generated out of protocol/wire. initialize picks the newest both
@@ -31,6 +32,7 @@ import {
   TOOLS_VERSION,
 } from "./protocol/wire.generated";
 import { RpcClient } from "./rpc/client";
+import type { ModelChoice } from "./protocol/wire.generated";
 import { t } from "./i18n";
 
 
@@ -75,6 +77,8 @@ export interface SessionView {
   hasPending: boolean;
   /** Which ones, as a pending_ops event says it; an older core does not say. */
   pending?: unknown;
+  /** The model the chat has of its own; absent while it follows the project's. */
+  modelChoice?: ModelChoice;
 }
 
 /** A question the core waits on. sessionId is the chat whose turn asks, "" when it names none. */
@@ -154,6 +158,8 @@ export interface CoreSessionEvents {
   questionAsk: (questions: QuestionItemPayload[], ask: AskRef) => void;
   /** These have been answered for the person: a stop, a turn that ended, a core that is gone. */
   asksDropped: (ids: Array<number | string>) => void;
+  /** The person has trusted the workspace, or taken that back. */
+  trusted: (yes: boolean) => void;
 }
 
 /**
@@ -171,6 +177,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   private workspaceRoot: string | undefined;
   private sessionId: string | undefined;
   private coreInitialized = false;
+  /** The protocol version spoken with this core; 0 before the handshake. */
+  private protocol = 0;
   private status: ConnectionStatus = "idle";
   private ensurePromise: Promise<void> | undefined;
   /**
@@ -365,11 +373,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing after ensure");
     }
-    return (await this.client.request(
+    const st = (await this.client.request(
       "workspace.trust",
       revoke ? { revoke: true } : {},
       30_000
     )) as WorkspaceTrustState;
+    this.emit("trusted", !revoke);
+    return st;
   }
 
   /**
@@ -389,8 +399,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       } catch {
         return;
       }
-      const ignored = Array.isArray(st.ignored) ? st.ignored : [];
-      if (!st.enforced || st.trusted || ignored.length === 0) {
+      const ignored = heldSettings(st);
+      if (ignored.length === 0) {
         return;
       }
       this.output.appendLine(`[orchestra] workspace not trusted; ignored: ${ignored.join(", ")}`);
@@ -403,12 +413,15 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
         return;
       }
       try {
+        // The note stays on screen, and the trust may have been given elsewhere since.
+        if ((await this.workspaceTrustStatus()).trusted) {
+          return;
+        }
         const res = await this.trustWorkspace(false);
         const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
         void vscode.window.showInformationMessage(t("trust.granted") + warnings);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        void vscode.window.showErrorMessage(`Orchestra workspace.trust: ${msg}`);
+        void vscode.window.showErrorMessage(this.trustRefused(err));
       }
     })();
   }
@@ -447,6 +460,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       interrupted?: boolean;
       has_pending?: boolean;
       pending?: unknown;
+      model_choice?: ModelChoice;
     };
     return {
       sessionId: result.session_id || id,
@@ -458,6 +472,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       interrupted: result.interrupted === true,
       hasPending: result.has_pending === true,
       pending: result.pending,
+      modelChoice: result.model_choice,
     };
   }
 
@@ -607,11 +622,17 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
+  /** Whether the core knows the levels of access, and with them a model of the chat's own. */
+  get hasLevels(): boolean {
+    return this.protocol === 0 || this.protocol >= 29;
+  }
+
   /** Runs one skill via skill.invoke. A generous timeout: a skill runs its
    * own multi-step agent loop, unlike the other RPCs in this file. */
   async invokeSkill(
     name: string,
-    args: string
+    args: string,
+    access: AccessLevel
   ): Promise<{ skill: string; output: string; marker?: string; steps: number }> {
     await this.ensure();
     if (!this.client) {
@@ -619,7 +640,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     }
     const r = (await this.client.request(
       "skill.invoke",
-      { name, arguments: args },
+      { name, arguments: args, ...(this.hasLevels ? { access } : {}) },
       5 * 60_000
     )) as { skill?: string; output?: string; marker?: string; steps?: number };
     return {
@@ -638,10 +659,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     options?: {
       /** The chat the message was typed in; the open one when left out. */
       sessionId?: string;
-      apply?: boolean;
+      /** The level the message was typed with; left out it asks. */
+      access?: AccessLevel;
+      /** What the person has just picked for the chat; the core remembers the rest. */
+      choice?: ModelChoice;
+      /** The turn to go on with, in place of a message. */
+      resume?: string;
       mode?: string;
       profile?: string;
-      allowExec?: boolean;
       allowBrowser?: boolean;
       allowBrowserDrive?: boolean;
       allowBrowserEval?: boolean;
@@ -663,7 +688,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
           name: f.name,
           mime: f.kind === "image" ? mimeForExt(f.ext || f.name) : undefined,
         })) ?? [];
-    if (!text && attachments.length === 0) {
+    if (!text && attachments.length === 0 && !options?.resume) {
       throw new Error("empty message");
     }
     const openId = await this.startSession();
@@ -681,13 +706,17 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     );
     this.messageRequestId = undefined;
     this.messageStopped = false;
+    const access = options?.access ?? "ask";
     try {
       const params: Record<string, unknown> = {
         session_id: sessionId,
         content: text,
-        apply: options?.apply ?? false,
-        backup: options?.apply ?? false,
-        allow_exec: options?.allowExec ?? false,
+        backup: access !== "ask",
+        // With a level the core reads neither of the older words. A core before
+        // v29 has only those, and so no middle level.
+        ...(this.hasLevels ? { access } : { apply: access === "full", allow_exec: access === "full" }),
+        ...(this.hasLevels ? options?.choice : {}),
+        ...(options?.resume ? { resume: options.resume } : {}),
       };
       if (options?.allowBrowser) {
         params.allow_browser = true;
@@ -918,7 +947,19 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
-  async compactSession(query?: string): Promise<{
+  /** Why the core did not take the trust, in the reader's words; its own are in the output channel. */
+  trustRefused(err: unknown): string {
+    const message = err instanceof Error ? err.message : String(err);
+    this.log(`workspace.trust: ${message}`);
+    return t(/a turn is running/.test(message) ? "refuse.trust_busy" : "refuse.trust_failed");
+  }
+
+  /** What is too much of the core's own to show in the chat. */
+  log(line: string): void {
+    this.output.appendLine(`[orchestra] ${line}`);
+  }
+
+  async compactSession(query?: string, chat?: string): Promise<{
     beforeMsgs: number;
     afterMsgs: number;
   }> {
@@ -926,7 +967,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
+    const sessionId = (chat || this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }
@@ -1090,6 +1131,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       );
       this.output.appendLine(`[orchestra] initialize ok: ${JSON.stringify(initResult)}`);
       this.coreInitialized = true;
+      this.protocol = protocolVersion;
       if (protocolVersion < 27) {
         // It leaves the saving of answers to the client, and this one leaves it
         // to the core.

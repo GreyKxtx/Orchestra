@@ -134,6 +134,18 @@
           ],
           "default": "auto",
           "description": "Language of the Orchestra chat and its notices. Does not affect what the model is sent."
+        },
+        "orchestra.newChatAccess": {
+          "type": "string",
+          "scope": "application",
+          "enum": ["ask", "auto", "full"],
+          "enumDescriptions": [
+            "%newChatAccess.ask%",
+            "%newChatAccess.auto%",
+            "%newChatAccess.full%"
+          ],
+          "default": "ask",
+          "description": "%newChatAccess.description%"
         }
       }
     }

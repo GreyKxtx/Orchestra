@@ -85,6 +85,8 @@ export type MemoryNotePayload = MemoryNote;
 
 export interface ContextInfoPayload {
   contextLimit?: number;
+  /** False: nobody has said how much the model holds, and the limit is a guess. */
+  limitKnown?: boolean;
   maxResponseTokens?: number;
   model?: string;
 }
@@ -212,6 +214,14 @@ export interface QueuedSendPreview {
   fileCount?: number;
 }
 
+/**
+ * What the agent does without the person, by the core's own names: `ask` asks
+ * before every command and leaves the edits for review, `auto` asks about what
+ * deletes, installs, uses the network or sends, `full` only about sending. A
+ * core before protocol 29 has no `auto`.
+ */
+export type AccessLevel = "ask" | "auto" | "full";
+
 /** What a running turn was sent with, and keeps to its end. */
 export interface TurnAccess {
   sessionId: string;
@@ -219,7 +229,7 @@ export interface TurnAccess {
   title: string;
   /** Its chat is the one on screen. */
   here: boolean;
-  allowExec: boolean;
+  access: AccessLevel;
   allowBrowser: boolean;
   allowBrowserDrive: boolean;
   allowBrowserEval: boolean;
@@ -235,8 +245,18 @@ export type HostToWebview =
       title: string;
       model: string;
       provider?: string;
+      /** The chat has a model of its own, and it is not the project's. */
+      ownModel?: boolean;
+      /** The chat's own effort; "" is as the project has it. */
+      reasoning?: string;
       /** Accumulated session spend in USD; resets the webview cost chip on session switch. */
       sessionCost?: number;
+      /** Whether the core knows the three levels of access; left out while nothing is known. */
+      levels?: boolean;
+      /** Nothing has been said in the chat yet: the level it starts with (orchestra.newChatAccess). */
+      newAccess?: AccessLevel;
+      /** The chat may have a model of its own that is not read yet, or could not be. */
+      unread?: "reading" | "failed";
     }
   | { type: "sessionList"; sessions: SessionListItem[] }
   | { type: "sessionTabs"; activeId: string; tabs: SessionListItem[] }
@@ -273,6 +293,10 @@ export type HostToWebview =
   /** echoId: what userIndex calls the message once the core has given it a place. */
   | { type: "userEcho"; text: string; echoId?: string; files?: ChatFileRef[] }
   | { type: "userIndex"; echoId: string; uiIndex: number }
+  /** The message drawn under this name was refused, and is not in the chat. */
+  | { type: "echoGone"; echoId: string }
+  /** The person has trusted the project, or taken that back. */
+  | { type: "trusted"; yes: boolean }
   | { type: "turnNamed"; turnId: string }
   /** A message sent during the turn reached the model here. */
   | { type: "userInterjection"; text: string }
@@ -395,12 +419,13 @@ export type HostToWebview =
   // never raises the apply bar — it only lets the tool blocks draw the real
   // change instead of one rebuilt from the call's arguments.
   | { type: "appliedOps"; diff: PendingFileDiff[] }
-  /** elsewhere: another chat's, for Auto to answer; it is not to be shown. */
+  /** elsewhere: another chat's (sessionId), to be answered by its level or not at all; it is not to be shown. */
   | {
       type: "permissionRequest";
       request: PermissionRequestPayload;
       askId?: number | string;
       elsewhere?: boolean;
+      sessionId?: string;
     }
   | { type: "questionAsk"; questions: QuestionItemPayload[]; askId?: number | string; sessionId?: string }
   /**
@@ -422,14 +447,19 @@ export type HostToWebview =
       previewUri?: string;
     }
   | { type: "filesPicked"; files: ChatFileRef[] };
+/**
+ * What is done in a chat names the chat the page shows: by the time the host
+ * hears of it another one may be opening. Without a name it is the open one.
+ */
 export type WebviewToHost =
   | { type: "ready" }
   | {
       type: "send";
+      sessionId?: string;
       text: string;
       mode?: string;
       profile?: string;
-      allowExec?: boolean;
+      access?: AccessLevel;
       allowBrowser?: boolean;
       /** With allowBrowser: click and type in the page, run scripts in it. */
       allowBrowserDrive?: boolean;
@@ -439,7 +469,8 @@ export type WebviewToHost =
   /** The access menu was changed: queued messages go out with no more than this. */
   | {
       type: "accessChanged";
-      allowExec: boolean;
+      sessionId?: string;
+      access: AccessLevel;
       allowBrowser: boolean;
       allowBrowserDrive: boolean;
       allowBrowserEval: boolean;
@@ -454,7 +485,10 @@ export type WebviewToHost =
   | { type: "listModels" }
   | { type: "listProviderModels" }
   | { type: "listOrchestraRoles" }
-  | { type: "setModel"; model: string; provider?: string }
+  /** The chat's model from its next message on, "" for the project's; with `project` the project's own. */
+  | { type: "setModel"; sessionId?: string; model: string; provider?: string; project?: boolean }
+  /** The chat's effort (reasoning_effort) from its next message on; "" is as the project has it. */
+  | { type: "setReasoning"; sessionId?: string; effort: string }
   | { type: "applyPending"; sessionId?: string; paths?: string[]; ops?: unknown[]; auto?: boolean }
   | { type: "discardPending"; sessionId?: string; paths?: string[] }
   | { type: "togglePendingDiff" }
@@ -472,8 +506,8 @@ export type WebviewToHost =
   | { type: "rewindToMessage"; uiIndex: number }
   // Branch a new chat from that checkpoint, leaving this one intact.
   | { type: "forkFromMessage"; uiIndex: number }
-  | { type: "compactSession"; query?: string }
-  | { type: "slashCommand"; cmd: string; arg?: string }
+  | { type: "compactSession"; sessionId?: string; query?: string }
+  | { type: "slashCommand"; sessionId?: string; cmd: string; arg?: string; access?: AccessLevel }
   | { type: "cancelQueuedSend"; id: string }
   /** The open chat's turn, or the one named. */
   | { type: "cancelTurn"; sessionId?: string; projectId?: string }

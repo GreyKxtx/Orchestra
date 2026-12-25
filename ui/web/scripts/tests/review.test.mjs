@@ -10,7 +10,7 @@ import {
   dispatch,
   tick,
   handshake,
-  ready,
+  atLevel, ready,
   sendMsg,
   handshakeFor,
   openBackground,
@@ -38,14 +38,13 @@ test("access mode Ask holds the turn's edits instead of writing them", async () 
     mode: "build",
     profile: "",
     apply: false,
-    allowExec: false, // the access menu's "Ask"
+    access: "ask",
     files: [],
   });
 
   const msg = b.sent.find((m) => m.method === "session.message");
   assert.ok(msg, "no session.message went out");
-  assert.equal(msg.params.apply, false, "Ask must stage the edits for Accept/Reject, not write them");
-  assert.equal(msg.params.allow_exec, false);
+  assert.equal(msg.params.access, "ask", "Ask must stage the edits for Accept/Reject, not write them");
 });
 
 // A click on a changed file asked the host for an editor this page does not
@@ -388,8 +387,8 @@ test("a chat opened again lists the edits that wait in it", async () => {
 
 // Auto stands for the person's yes to what they ask for now. What waited from
 // before was left for them to look at, and went to disk with the next turn.
-test("Auto accepts what the turn changed and leaves what waited before it", async () => {
-  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+test("above Ask what the turn changed is accepted, and what waited before it is left", async () => {
+  const b = await atLevel("auto");
   const applied = () => b.sent.filter((m) => m.method === "session.apply_pending");
   const waiting = (paths, own) =>
     b.deliver(
@@ -418,8 +417,8 @@ test("Auto accepts what the turn changed and leaves what waited before it", asyn
   assert.equal(applied().length, 1, "what was left was accepted after all");
 });
 
-test("a bar that comes back is not accepted by itself under Auto", async () => {
-  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+test("a bar that comes back is not accepted by itself above Ask", async () => {
+  const b = await atLevel("full");
   b.sent.length = 0;
   b.post({ type: "pendingOps", sessionId: "s-1", restored: true, payload: { ops: [{ op: "file.write_atomic", path: "a" }], diff: [] } });
   await tick();

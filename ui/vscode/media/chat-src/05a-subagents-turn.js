@@ -352,10 +352,36 @@
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
+    const provider = /^provider: (.*) → (.*) \((\w+)\)$/.exec(text);
+    if (provider) return drawProviderSwitch(provider[1], provider[2], provider[3]);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /** The person has trusted the project since this page is open. */
+  let projectTrusted = false;
+
+  /**
+   * Another provider answers than the one that was asked: its server is silent,
+   * or one that only a project nobody has trusted names was not asked.
+   * @param {string} from @param {string} to @param {string} reason
+   */
+  function drawProviderSwitch(from, to, reason) {
+    if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
+    const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
+    // In a chat that is read again it is what happened, not something to do.
+    if (!el || feedRestoring || projectTrusted) return;
+    const trust = document.createElement("button");
+    trust.type = "button";
+    trust.className = "notice-act";
+    trust.textContent = i18n("refuse.trust_only");
+    trust.addEventListener("click", () => {
+      trust.disabled = true;
+      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+    });
+    el.append(" ", trust);
   }
 
   /**

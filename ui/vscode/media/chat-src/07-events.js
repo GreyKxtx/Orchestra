@@ -26,6 +26,7 @@
       case "ready":
         setChromeHint("", false);
         setBusy(false);
+        noteAccessRenamed();
         break;
       case "turnInFlight":
         // Webview was rebuilt (e.g. returning from Settings) while the agent
@@ -34,11 +35,18 @@
         setBusy(true);
         break;
       case "header":
+        if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
+        if (msg.newAccess) showChatLevel(msg.newAccess);
+        if (typeof msg.ownModel === "boolean") {
+          chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
+          initEffortMenu();
+          syncEffortUi();
+        }
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
-        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"));
+        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"), msg.unread);
         if (modelLabelEl && msg.provider) {
           modelLabelEl.title = `${msg.provider} · ${msg.model || ""}`;
         }
@@ -139,6 +147,7 @@
       }
       case "providerModels":
         renderProviderModels(msg);
+        if (modelMenu?.classList.contains("open")) placeMenu(modelMenu, modelPill);
         break;
       case "orchestraRoles": {
         orchestraRolesInfo = {
@@ -151,6 +160,7 @@
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
             renderOrchestraRolesMenu();
+            placeMenu(modelMenu, modelPill);
           }
         }
         break;
@@ -170,7 +180,7 @@
         renderPendingBar();
         void syncToolDiffPreviews();
         // A bar that comes back with its chat stages nothing new: what was left
-        // for review then is not Auto's to accept now.
+        // for review then is not accepted on its own now.
         if (msg.restored !== true) {
           maybeAutoApplyPending();
         }
@@ -222,11 +232,11 @@
       }
       case "permissionRequest": {
         const req = msg.request || {};
-        if (autoApprovesPermission(req)) {
+        if (autoApprovesPermission(req, msg.elsewhere ? chatLevelOf(msg.sessionId) : accessLevel())) {
           host.postMessage({ type: "permissionReply", approved: true, always: false, askId: msg.askId });
           break;
         }
-        // Another chat's question is asked there; here only Auto answers it.
+        // Another chat's question is asked there; here it is only answered for the person.
         if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
@@ -274,6 +284,7 @@
         renderSubagents();
         renderTodos();
         setWorkflow("", false);
+        noteAccessRenamed();
         break;
       case "attachmentData":
         shotCame(msg);
@@ -344,6 +355,7 @@
         } else {
           list.forEach(renderOne);
         }
+        noteAccessRenamed();
         void syncToolDiffPreviews();
         giveBegunWords();
         break;
@@ -402,6 +414,17 @@
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
+        break;
+      }
+      case "trusted":
+        // Given anywhere, it is not asked for again in the feed.
+        projectTrusted = msg.yes === true;
+        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        break;
+      case "echoGone": {
+        // The core took no such message: the host keeps its words.
+        echoedMessages.get(msg.echoId)?.remove();
+        echoedMessages.delete(msg.echoId);
         break;
       }
       case "userIndex": {
@@ -508,9 +531,9 @@
           ctxState.estimated = u.source === "estimate";
           // Measured against the model the turn ran on: the project's llm:
           // can name another one (a Lead on Claude over a local llm: model).
-          if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
-            ctxState.limit = u.context_tokens;
-            ctxState.limitKnown = true;
+          if (typeof u.context_tokens === "number") {
+            ctxState.limitKnown = u.context_tokens > 0;
+            if (ctxState.limitKnown) ctxState.limit = u.context_tokens;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;

@@ -35,6 +35,7 @@ async function desk(opts = {}) {
     const list = /^\/api\/projects\/(\w)\/sessions$/.exec(url);
     if (list) return d.broken[list[1]] ? { __httpStatus: 500 } : { sessions: chats[list[1]], partial: d.partial };
     if (url.endsWith("/view")) return {};
+    if (init?.method === "DELETE" && d.stuck) return (d.asked = true), { __httpStatus: 500 };
     return { projects: [{ id: "A", path: "/a", name: "alpha", state: "ready" }, { id: "B", path: "/b", name: "beta", state: d.opened ? "ready" : "closed" }] };
   });
   const posted = attachSettingsFrame(b);
@@ -163,7 +164,7 @@ test("the default level applies to new chats only", async () => {
   const first = "n-A1";
   assert.equal((await d.say({ act: "access", level: "full" })).ok, true);
   assert.equal(d.label(), "Ask", "the chat on screen was changed");
-  assert.equal((await d.message()).access, undefined);
+  assert.equal((await d.message()).access, "ask");
   await d.over();
 
   const born = await d.newChat();
@@ -176,7 +177,7 @@ test("the default level applies to new chats only", async () => {
     await d.openChat(id);
     assert.equal(d.label(), "Ask", id);
     const sent = await d.message();
-    assert.deepEqual([sent.access, sent.allow_exec, sent.apply], [undefined, false, false], id);
+    assert.equal(sent.access, "ask", id);
     await d.over();
   }
   // Nor does a later default change the one born before it.
@@ -278,16 +279,17 @@ test("an archived chat is opened to be read, and deleted for good at once", asyn
 
 // ---- the rest of where a new chat starts ---------------------------------------------
 
-test("a new chat starts as before until a level is chosen, and again once it is taken back", async () => {
-  const d = await desk({ state: { accessId: "auto" } });
-  assert.equal(d.label(), "Full access");
+test("a new chat starts with the level last chosen until one is set here, and again once it is taken back", async () => {
+  const d = await desk();
+  await d.pickAccess("full");
   await d.newChat();
-  assert.equal((await d.message()).access, undefined);
+  assert.equal(d.label(), "Full access");
+  assert.equal((await d.message()).access, "full");
   await d.over();
   await d.say({ act: "access", level: "ask" });
   await d.newChat();
   assert.equal(d.label(), "Ask");
-  assert.deepEqual([(await d.message()).access, d.sent("session.message").pop().params.allow_exec], ["ask", false]);
+  assert.equal((await d.message()).access, "ask");
   await d.over();
   await d.say({ act: "access", level: "" });
   await d.newChat();
@@ -295,66 +297,51 @@ test("a new chat starts as before until a level is chosen, and again once it is 
   assert.equal((await d.say({ act: "access", level: "root" })).ok, false);
 });
 
-test("the middle level is the core's, and the menu does not call it another", async () => {
+test("the middle level set here is the one the menu marks", async () => {
   const d = await desk({ prefs: { "access.new": "auto" } });
   assert.equal(d.label(), "Almost everything itself", "the first chat of the window is a new one");
-  const sent = await d.message();
-  assert.deepEqual([sent.access, sent.allow_exec], ["auto", false]);
+  assert.equal((await d.message()).access, "auto");
   d.b.elementById("access-btn").click();
   await settled();
   const marked = [...d.b.body.querySelectorAll('.cp-access [role="menuitemradio"]')].filter((n) => n.getAttribute("aria-checked") === "true");
-  assert.equal(marked.length, 0);
+  assert.deepEqual(marked.map((n) => n.dataset.key), ["auto"]);
 });
 
-test("a level picked in the menu is for every chat of the window, as the menu says", async () => {
+// It used to be for every chat of the window: a pick in one took the consent
+// back, or gave it, in all the others.
+test("a level picked in the menu is for the chat on screen alone", async () => {
   const d = await desk({ prefs: { "access.new": "auto" } });
   await d.newChat();
   await d.message();
   await d.pickAccess("ask");
   assert.equal(d.b.elementById("access-btn").dataset.held, "turn", "the turn that runs has more than the menu says now");
+  assert.equal(d.label(), "Still almost everything");
   await d.over();
   assert.equal(d.label(), "Ask");
-  assert.equal((await d.message("again")).access, undefined);
-  await d.over();
-  await d.pickAccess("auto");
-  await d.openChat("s-old");
-  assert.equal(d.label(), "Full access");
-});
-
-test("picking the level the chat has already is a pick for every chat too", async () => {
-  // The window is at Full, a new chat starts at Ask, and Ask is picked in it.
-  const d = await desk({ state: { accessId: "auto", fullAccessOk: true } });
-  await d.openChat("s-old");
-  await d.message();
-  await d.say({ act: "access", level: "ask" });
-  await d.newChat();
-  assert.equal(d.label(), "Ask");
-  await d.pickAccess("ask");
-  assert.equal(d.b.elementById("access-btn").dataset.held, "mark", "the older chat's turn has more than was picked");
-  assert.equal(d.b.windowState().accessId, "ask");
-  await d.over();
-  await d.openChat("s-old");
-  assert.equal(d.label(), "Ask");
-  const sent = await d.message();
-  assert.deepEqual([sent.session_id, sent.access, sent.allow_exec, sent.apply], ["s-old", undefined, false, false]);
-});
-
-test("full access picked where it is already is asked about when others would get it", async () => {
-  const d = await desk({ prefs: { "access.new": "full" } });
-  assert.equal(d.label(), "Full access");
-  assert.equal(await d.pickAccess("auto", "no"), true, "nobody asked");
-  await d.openChat("s-old");
-  assert.equal(d.label(), "Ask", "a no gave it all the same");
-  assert.equal((await d.message()).allow_exec, false);
+  assert.equal((await d.message("again")).access, "ask");
   await d.over();
   await d.openChat("n-A1");
-  assert.equal(await d.pickAccess("auto"), true);
+  assert.equal(d.label(), "Almost everything itself");
+  await d.pickAccess("full");
   await d.openChat("s-old");
-  const sent = await d.message();
-  assert.deepEqual([sent.access, sent.allow_exec, sent.apply], [undefined, true, true]);
-  // Where every chat has it there is nothing to ask.
-  const all = await desk({ state: { accessId: "auto" } });
-  assert.equal(await all.pickAccess("auto"), false);
+  assert.equal(d.label(), "Ask");
+});
+
+test("a no to full access gives it to nobody, and a yes to one chat", async () => {
+  const d = await desk();
+  assert.equal(await d.pickAccess("full", "no"), true, "nobody asked");
+  assert.equal(d.label(), "Ask");
+  assert.equal(await d.pickAccess("full"), true);
+  assert.equal(d.label(), "Full access");
+  await d.openChat("s-old");
+  assert.equal(d.label(), "Ask");
+  assert.equal((await d.message()).access, "ask");
+});
+
+test("full access picked where it is already is not asked about", async () => {
+  const d = await desk({ prefs: { "access.new": "full" } });
+  assert.equal(d.label(), "Full access");
+  assert.equal(await d.pickAccess("full"), false);
 });
 
 test("a chat and a project that go take their levels along", async () => {
@@ -373,6 +360,19 @@ test("a chat and a project that go take their levels along", async () => {
   [...d.b.body.querySelectorAll('[role="menuitem"]')].find((n) => /Remove from list/.test(n.textContent)).click();
   await d.run();
   assert.deepEqual(kept(), []);
+});
+
+test("a project that could not be removed keeps the levels of its chats", async () => {
+  const d = await desk({ prefs: { "access.new": "full" } });
+  const kept = () => d.b.windowState().bornAccess.length;
+  assert.equal(kept(), 1);
+  d.stuck = true;
+  const rowOf = [...d.b.elementById("project-rail-list").querySelectorAll('[role="treeitem"]')].find((n) => n.dataset.projectId === "A");
+  rowOf.dispatchEvent({ type: "contextmenu" });
+  [...d.b.body.querySelectorAll('[role="menuitem"]')].find((n) => /Remove from list/.test(n.textContent)).click();
+  await d.run();
+  assert.ok(d.asked, "the server was not asked");
+  assert.equal(kept(), 1);
 });
 
 test("a default does not widen a folder that is not trusted, nor one that did not say", async () => {
@@ -422,25 +422,18 @@ test("a window loaded again keeps each chat's level, and not one for all", async
 test("an older core is sent the older words", async () => {
   const d = await desk({ prefs: { "access.new": "auto" }, core: 28 });
   const sent = await d.message();
-  assert.deepEqual([sent.access, sent.allow_exec], [undefined, false]);
+  assert.deepEqual([sent.access, sent.allow_exec, sent.apply], [undefined, false, false]);
 });
 
 test("a turn at its own chat's level is not held by what another chat has", async () => {
   const held = (d) => d.b.elementById("access-btn").dataset.held;
-  const wide = await desk({ prefs: { "access.new": "full" } });
-  await wide.message();
-  await wide.openChat("s-old");
-  assert.deepEqual([wide.label(), held(wide)], ["Ask", ""], "it goes on as it began");
-  // A pick is for every chat: now it has more than its chat does.
-  await wide.pickAccess("auto");
-  await wide.pickAccess("ask");
-  assert.equal(held(wide), "mark");
-
-  const narrow = await desk({ state: { accessId: "auto", fullAccessOk: true } });
-  await narrow.say({ act: "access", level: "ask" });
-  await narrow.message();
-  await narrow.newChat();
-  assert.deepEqual([narrow.label(), held(narrow)], ["Ask", ""]);
+  const d = await desk({ prefs: { "access.new": "full" } });
+  await d.message();
+  await d.openChat("s-old");
+  assert.deepEqual([d.label(), held(d)], ["Ask", ""], "it goes on as it began");
+  await d.pickAccess("auto");
+  await d.pickAccess("ask");
+  assert.equal(held(d), "", "a pick here is not for the chat it runs in");
 });
 
 // ---- what opens with a project ------------------------------------------------------

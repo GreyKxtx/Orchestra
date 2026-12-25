@@ -9,7 +9,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
-   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, trustGiven?: boolean, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
    *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
@@ -85,15 +85,13 @@
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
       // What is not known widens nothing.
-      newChatAccess.trustKnown(projectId);
+      chatAccess.trustKnown(projectId);
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
-    state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
-      ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
-      : [];
+    state.ignoredSettings = heldSettings(st);
     state.trusted = st.trusted === true || st.enforced === false;
-    newChatAccess.trustKnown(projectId);
+    chatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
@@ -151,19 +149,25 @@
     }
     try {
       const c = (await conn.send("runtime.credits", {})) || {};
-      if (projectId !== currentProjectId) {
-        return;
-      }
-      toRenderer({
-        type: "credits",
+      projectState(projectId).credits = {
         supported: !!c.supported,
         provider: String(c.provider || ""),
         balance: Number(c.balance) || 0,
-      });
+      };
+      if (projectId === currentProjectId) postCredits(projectId);
     } catch (err) {
       // No balance API, no key, or an endpoint that is down: the popover
       // simply keeps showing spend without a balance row.
     }
+  }
+
+  /** The balance is the project's provider's: it says nothing of a chat that pays another. @param {string} projectId */
+  function postCredits(projectId) {
+    const st = projectState(projectId);
+    if (!st.credits) return;
+    const now = chatModel.of(projectId, st.sessionId);
+    const other = Boolean(now && st.llm && now.provider !== st.llm.provider);
+    toRenderer({ type: "credits", ...st.credits, supported: st.credits.supported && !other });
   }
 
   /**
@@ -196,28 +200,44 @@
     });
   }
 
-  /** The composer's model and window, from the last answer. @param {string} projectId */
+  /**
+   * The composer's model and window: the open chat's own, or the project's from
+   * the last answer. How much a chat's own model holds is what its provider
+   * last listed; the turn finds out for itself.
+   * @param {string} projectId
+   */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
-    if (!st.llm) {
+    toRenderer({ type: "trusted", yes: st.trustGiven === true });
+    const now = chatModel.of(projectId, st.sessionId);
+    if (!now) {
+      const unread = chatModel.unread(projectId, st.sessionId);
+      // The chat may have a model of its own: the project's is not named in its place.
+      if (unread) {
+        toRenderer({ type: "header", sessionId: st.sessionId, title: sessionTitleFor(projectId, st.sessionId), model: "", unread });
+        toRenderer({ type: "contextInfo", info: { contextLimit: 1, limitKnown: false } });
+      }
       return;
     }
+    const own = now.own && !now.same;
+    const named = chatModel.windowOf(projectId, st.sessionId);
     toRenderer({
       type: "header",
       sessionId: st.sessionId,
       title: sessionTitleFor(projectId, st.sessionId),
-      model: st.llm.model,
-      provider: st.llm.provider,
+      model: now.model,
+      provider: now.provider,
     });
     toRenderer({
       type: "contextInfo",
       info: {
-        contextLimit: st.llm.contextLimit,
-        limitKnown: st.llm.limitKnown,
-        maxResponseTokens: st.llm.maxResponseTokens,
-        model: st.llm.model,
+        contextLimit: named || (own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit),
+        limitKnown: named !== undefined ? named > 0 : own ? now.window > 0 : st.llm.limitKnown,
+        maxResponseTokens: st.llm?.maxResponseTokens || 4096,
+        model: now.model,
       },
     });
+    postCredits(projectId);
   }
 
   /**
@@ -388,12 +408,15 @@
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
-    if (!wanted) newChatAccess.born(projectId, st.sessionId);
+    if (!wanted) chatAccess.born(projectId, st.sessionId);
+    chatModel.born(projectId, st.sessionId);
     if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
-    newChatAccess.show();
+    chatAccess.show();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
+    // A new chat has nothing of its own to be read.
+    if (!reopened) chatModel.saved(projectId, st.sessionId, null);
     // Not awaited: the pill and the gauge fill in from the core's answer
     // when it comes, and the transcript does not wait for them.
     void pushLLMInfo(projectId);
@@ -409,12 +432,9 @@
       void pushSettingsState();
     }
     if (projectId === currentProjectId) {
-      toRenderer({
-        type: "header",
-        model: st.model,
-        provider: st.provider,
-        sessionId: st.sessionId,
-      });
+      // A chat that was there before may have a model of its own.
+      const named = chatModel.unread(projectId, st.sessionId) ? {} : { model: st.model, provider: st.provider };
+      toRenderer({ type: "header", ...named, sessionId: st.sessionId });
       toRenderer({ type: "ready" });
       if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
@@ -528,7 +548,9 @@
     const sessionId = st.sessionId;
     const paint = {};
     st.painting = paint;
+    clearTimeout(st.readTimer);
     postTurnAccess();
+    if (!o.view) postLLMInfo(projectId);
     const pendingSeq = st.pendingSeq;
     let view = o.view || null;
     let failure = "";
@@ -556,6 +578,8 @@
       } else {
         toRenderer({ type: "error", message: failure });
       }
+      chatModel.notRead(projectId, sessionId);
+      readAgain(projectId, sessionId, 2000);
     }
     if (view) {
       if (o.clear) {
@@ -584,6 +608,10 @@
       }
     }
     postSessionHeader(projectId, view || undefined);
+    // What a running turn was begun with may not be in it yet: that is still a
+    // pick here, and goes before what is saved.
+    if (view) chatModel.saved(projectId, sessionId, view.model_choice);
+    else postLLMInfo(projectId);
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
@@ -601,6 +629,12 @@
       else st.halts.delete(sessionId);
     }
     postHalt(projectId, sessionId);
+    const lost = unsent.get(chatKey(projectId, sessionId));
+    if (lost && !st.halts.get(sessionId)?.offer?.msg) {
+      // The page was loaded anew since: only the words are left of it.
+      keepUnsent(chatKey(projectId, sessionId));
+      toRenderer({ type: "restoreDraft", ...lost });
+    }
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -613,6 +647,7 @@
       toRenderer({ type: "turnComplete", ok: true });
     }
     postCommandRun(projectId);
+    void commits.offer(projectId, sessionId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -620,6 +655,31 @@
       drainSendQueue(projectId, false);
     }
     return Boolean(view);
+  }
+
+  /**
+   * A chat that could not be read is asked for again while it is on screen, more
+   * and more seldom. It is drawn in one go from the answer: what a turn in it
+   * says meanwhile is drawn as it comes.
+   * @param {string} projectId @param {string} sessionId @param {number} wait
+   */
+  function readAgain(projectId, sessionId, wait) {
+    const st = projectState(projectId);
+    clearTimeout(st.readTimer);
+    st.readTimer = setTimeout(async () => {
+      const wanted = () => peekProjectState(projectId) === st && sessionOnScreen(projectId, sessionId);
+      if (!wanted()) return; // opened again, it is read again
+      let view = null;
+      try {
+        view = (await liveConn(projectId).send("session.get", { session_id: sessionId })) || {};
+      } catch {
+        // Not yet.
+      }
+      if (!wanted()) return;
+      if (view) await paintSession(projectId, { clear: true, view });
+      else readAgain(projectId, sessionId, Math.min(wait * 2, 30000));
+    }, wait);
+    st.readTimer?.unref?.();
   }
 
   /**
@@ -634,7 +694,7 @@
     currentProjectId = projectId;
     // Before anything is drawn or read: which turn is this chat's has changed,
     // and what the chat may do, by which a question can be answered at once.
-    newChatAccess.show();
+    chatAccess.show();
     postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -793,10 +853,11 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, offer?: any}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
    *   canResume: the core has a checkpoint to go on from;
-   *   refused: why it did not go on just now, though it can
+   *   refused: why it did not go on just now, though it can;
+   *   offer: what the person can do about the provider (offerOf)
    */
 
   /** What the core says of a turn it will never go on with. Any other refusal passes. */
@@ -819,7 +880,29 @@
     const st = projectState(projectId);
     if (halt) st.halts.set(sessionId, halt);
     else st.halts.delete(sessionId);
+    keepUnsent(chatKey(projectId, sessionId), halt?.offer?.msg);
     if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /**
+   * The messages the core refused, by chat: they are in no chat's history, and a
+   * reload would lose them. Without the previews of their pictures.
+   * @type {Map<string, {text: string, files: any[]}>}
+   */
+  const unsent = new Map(Array.isArray(host.getState()?.unsent) ? host.getState().unsent : []);
+
+  /** @param {string} key @param {any} [msg] none: it is on its way again, or back in the field */
+  function keepUnsent(key, msg) {
+    if (!msg && !unsent.has(key)) return;
+    unsent.delete(key);
+    if (msg) unsent.set(key, { text: String(msg.text || ""), files: (msg.files || []).map(({ name, path, ext, kind }) => ({ name, path, ext, kind })) });
+    host.setState({ ...(host.getState() || {}), unsent: [...unsent].slice(-20) });
+  }
+
+  /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+  function forgetUnsent(projectId, sessionId) {
+    const gone = chatKey(projectId, sessionId || "");
+    for (const key of [...unsent.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) keepUnsent(key);
   }
 
   /** @param {string} projectId @param {string} sessionId */
@@ -860,6 +943,9 @@
    * @returns {TurnHalt | null}
    */
   function haltOf(st, sessionId, view) {
+    const seen = st.halts.get(sessionId);
+    // Nothing of it is in the chat: only this page knows of it.
+    if (seen?.offer && (seen.offer.msg || seen.offer.compact !== undefined)) return seen;
     if (view.external_turn || view.running_turn_id) return null;
     const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
     const last = rows[rows.length - 1];
@@ -867,7 +953,6 @@
     const end = lastNotice(last);
     // Another window may have gone on with the turn since, to its end.
     const stands = (end && end.kind === "error") || last.role === "user";
-    const seen = st.halts.get(sessionId);
     if (seen && seen.turnId === last.turn_id && stands) return seen;
     const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     if (end && end.kind === "error") {
@@ -1086,6 +1171,9 @@
     const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
     beginTurnTrace(projectId, sessionId);
     noteHalt(projectId, sessionId, null);
+    // Another message was typed over one that was refused: that one is not lost.
+    const unsent = haltedBefore?.offer?.msg;
+    if (unsent) toRenderer({ type: "restoreDraft", text: String(unsent.text || ""), files: unsent.files || [] });
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
@@ -1103,7 +1191,8 @@
     // and sends synchronously, so the id handed back and the id in the wire
     // frame are provably the same value.
     const conn = connFor(projectId);
-    const access = newChatAccess.take(projectId, sessionId);
+    const own = chatAccess.take(projectId, sessionId);
+    const access = msg.access || own;
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
     browserAgentSet(projectId, {
@@ -1124,22 +1213,15 @@
       // chooses specifically to stop edits happening was the one that did not
       // stop them.
       mode: msg.mode || "",
-      // Access mode, as the menu describes it: "Ask" holds the turn's edits
-      // for Accept/Reject, "Auto" writes them straight to disk. This host used
-      // to write either way, so the Ask hint — "правки через Accept/Reject" —
-      // was simply untrue here, and the one control a careful person uses to
-      // keep an agent off their files did nothing. Same rule as the editor
-      // (panel.ts): allowExec is what the access menu sets, and it governs
-      // both the shell and the writes.
-      apply: Boolean(msg.allowExec),
+      // The level the message was typed with, on a turn that goes on as well:
+      // the core holds one that names none at Ask.
+      ...chatAccess.words(projectId, access),
+      // Only what the person has just picked: the core remembers the rest.
+      ...chatModel.take(projectId, sessionId),
       // Writing to disk without a backup is not a decision this host gets to
       // make quietly: the same call in VS Code asks for one, and .orchestra.bak
       // is the only way back for a user whose files are not in git.
       backup: true,
-      allow_exec: Boolean(msg.allowExec),
-      // A chat that began with a level of its own: the core goes by it alone.
-      // One before v29 has the two words above.
-      ...(access && st.protocol >= 29 ? { access } : {}),
       // The composer's browser switch (access menu): browser.* for this turn.
       // With a browser view of our own open, those tools act on it — the page
       // the person is looking at — instead of on one the core starts.
@@ -1161,6 +1243,13 @@
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
     const onScreen = () => sessionOnScreen(projectId, sessionId);
+    // Its provider is asked how much a model holds before the turn has a name.
+    setTimeout(() => {
+      const model = chatModel.of(projectId, sessionId)?.model;
+      if (record.turnId || st.inFlightTurnId !== turn.id || !model || !onScreen()) return;
+      st.waking = true;
+      toRenderer({ type: "status", status: "connecting", detail: i18n("turn.model_starting", { model }) });
+    }, 400)?.unref?.();
     // turnComplete's contract is `{ ok: boolean }`, and the renderer treats a
     // missing `ok` as failure — so this must report the truth, not a constant.
     let failed = false;
@@ -1171,7 +1260,16 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
-      if (failed && err && err.rpcCode !== undefined) {
+      const offer = failed ? offerOf(err) : null;
+      if (offer) offer.pick = chatModel.picked(projectId, sessionId);
+      if (offer && !record.turnId && !resume) {
+        offer.msg = { ...msg, files };
+        offer.before = haltedBefore?.offer ? haltedBefore.offer.before : haltedBefore;
+        if (onScreen()) toRenderer({ type: "echoGone", echoId });
+      }
+      if (offer) {
+        noteHalt(projectId, sessionId, { turnId: record.turnId || resume, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false, offer });
+      } else if (failed && err && err.rpcCode !== undefined) {
         // The core says whether it can go on; one before v29 does not, and has
         // the turn once it has named it.
         const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
@@ -1186,7 +1284,7 @@
           ...record.interrupt(),
           ...record.notice(failed ? "error" : "info", failed ? message : "the turn was stopped"),
         ]);
-      } else {
+      } else if (!offer) {
         // It never began, or the connection is gone and the chat is read anew.
         tell(
           projectId,
@@ -1198,6 +1296,8 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      st.waking = false;
+      chatModel.settle(projectId, sessionId, Boolean(record.turnId || turnResult));
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
@@ -1207,8 +1307,9 @@
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId, sessionId);
       renderProjects();
-      // The chat moved to the top and may have been named by this turn.
-      void refreshSessionList(projectId);
+      // The chat moved to the top and may have been named by this turn: what it
+      // has written is offered for a commit under that name.
+      void refreshSessionList(projectId).then(() => commits.offer(projectId, sessionId));
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
@@ -1261,10 +1362,11 @@
       st.sessionId = started.session_id || "";
       noteResumable(st, started);
       st.ready = true;
-      if (!sessionId) newChatAccess.born(projectId, st.sessionId);
+      if (!sessionId) chatAccess.born(projectId, st.sessionId);
+      chatModel.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
         if (!sessionId) browserSettings.startChat();
-        newChatAccess.show();
+        chatAccess.show();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }

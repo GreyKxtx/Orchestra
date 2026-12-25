@@ -60,8 +60,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
         void vscode.window.showInformationMessage(t("trust.granted") + warnings);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        void vscode.window.showErrorMessage(`Orchestra workspace.trust: ${msg}`);
+        void vscode.window.showErrorMessage(session.trustRefused(err));
       }
     })
   );

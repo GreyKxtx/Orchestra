@@ -175,7 +175,7 @@
       try {
         const answer = await settingsSend(id, conn, "workspace.trust_status", {});
         if (typeof answer.trusted === "boolean") {
-          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: answer.ignored || [] };
+          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: heldSettings(answer) };
         }
       } catch (err) {
         // Not known is shown as not checked.
@@ -222,6 +222,7 @@
       postToSettings({ type: "settled", rid: msg.rid, ok: false, error: String((err && err.message) || err) });
       return;
     }
+    trustGiven(id, !msg.revoke);
     void refreshTrustStatus(id);
     void pushLLMInfo(id);
     await pushSettingsState();

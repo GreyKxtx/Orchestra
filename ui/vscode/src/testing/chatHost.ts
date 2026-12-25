@@ -16,8 +16,8 @@ export interface CoreCall {
   params: Params;
   /** Settles a call the script does not answer by itself. */
   resolve(result: unknown): void;
-  /** The core answers with an error. */
-  reject(message: string): void;
+  /** The core answers with an error; `data` as it is nested on the wire. */
+  reject(message: string, data?: unknown): void;
   /** The core is gone before it answered. */
   lost(): void;
 }
@@ -29,6 +29,7 @@ export interface FakeView {
   pending?: unknown;
   running_turn_id?: string;
   cost_usd?: number;
+  model_choice?: { provider?: string; model?: string; reasoning_effort?: string };
 }
 
 const settled = (): Promise<void> => new Promise((r) => setImmediate(r));
@@ -36,14 +37,16 @@ const settled = (): Promise<void> => new Promise((r) => setImmediate(r));
 export class ChatHost {
   readonly calls: CoreCall[] = [];
   readonly shown: HostToWebview[] = [];
+  /** The lines of the output channel. */
+  readonly logged: string[] = [];
   /** What session.get answers, by session. session.message is left to the test. */
   readonly views: Record<string, FakeView> = {};
   readonly panel: ChatPanel;
   private readonly session: CoreSession;
   private readonly held = new Set<string>();
 
-  constructor(sessionId: string) {
-    const output = { append() {}, appendLine() {} } as unknown as vscode.OutputChannel;
+  constructor(sessionId: string, protocol = 29, memento?: vscode.Memento) {
+    const output = { append() {}, appendLine: (line: string) => void this.logged.push(line) } as unknown as vscode.OutputChannel;
     this.session = new CoreSession(output, "/ext");
     const client = {
       isClosed: false,
@@ -57,6 +60,7 @@ export class ChatHost {
       client,
       sessionId,
       coreInitialized: true,
+      protocol,
       trustOffered: true,
       ensure: async () => {
         const session = this.session as unknown as { client?: unknown };
@@ -64,7 +68,7 @@ export class ChatHost {
       },
     });
     this.views[sessionId] = { ui_messages: [] };
-    this.panel = new ChatPanel(this.session, { fsPath: "/ext" } as vscode.Uri);
+    this.panel = new ChatPanel(this.session, { fsPath: "/ext" } as vscode.Uri, memento);
     Object.assign(this.panel, {
       drawnSessionId: sessionId,
       sidebar: { webview: { postMessage: (m: HostToWebview) => void this.shown.push(structuredClone(m)) } },
@@ -79,7 +83,7 @@ export class ChatHost {
         method,
         params: structuredClone(params),
         resolve,
-        reject: (message) => reject(new RpcError(-32000, message)),
+        reject: (message, data) => reject(new RpcError(-32000, message, message, data)),
         lost: () => reject(new Error("orchestra core exited (code=2, signal=null)")),
       });
       const answer = this.answer(method, params);
@@ -97,6 +101,13 @@ export class ChatHost {
     const session = this.session as unknown as { client: unknown; coreExited(client: unknown): void };
     session.coreExited(session.client);
     await this.settle();
+  }
+
+  /** The core has come up: what it holds back is offered to be trusted. */
+  offerTrust(): void {
+    const session = this.session as unknown as { trustOffered: boolean; offerWorkspaceTrust(): void };
+    session.trustOffered = false;
+    session.offerWorkspaceTrust();
   }
 
   /** From now on the test answers this method itself (last(method).resolve). */

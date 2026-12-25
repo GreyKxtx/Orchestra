@@ -8,8 +8,8 @@
 
   /**
    * The stage the strip stands at. What needs the person goes before what goes
-   * on by itself. "commit" has nothing to stand on yet and is never returned.
-   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * on by itself.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number, commit?: any}
    * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
    */
   function stageOf(state) {
@@ -18,6 +18,7 @@
     if (s.error) return "error";
     if (s.running === true) return "work";
     if (Number(s.edits) > 0) return "edits";
+    if (s.commit && typeof s.commit === "object") return "commit";
     return null;
   }
 
@@ -31,11 +32,12 @@
     [/rate.?limit|too many requests|\b429\b/i, "limit"],
     [/context (length|window)|maximum context|too many tokens/i, "window"],
     [/deadline exceeded|timed? ?out/i, "timeout"],
-    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+    [/endpoint unreachable|connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
-  /** @param {{raw: string, interrupted: boolean}} halt */
+  /** @param {{raw: string, interrupted: boolean, offer?: any}} halt */
   function haltReason(halt) {
+    if (halt.offer) return offerWords(halt.offer);
     if (halt.interrupted) return i18n("stage.halt.interrupted");
     const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
     return i18n("stage.halt." + (known ? known[1] : "other"));
@@ -89,6 +91,7 @@
         error: haltRead ? null : halt,
         running: busy || Boolean(commandRun),
         edits: editCount(),
+        commit: commits.here(),
       };
     }
 
@@ -206,6 +209,12 @@
         more.append(el("summary", "", i18n("stage.details")), pre);
         box.append(more);
       }
+      if (halt.offer) {
+        // Over the buttons, not under "Details": the press had no other answer.
+        if (halt.refused) box.append(el("p", "sg-note sg-warn", i18n(/a turn is running/.test(halt.refused) ? "refuse.trust_busy" : "refuse.trust_failed")));
+        box.append(offerRow(halt.offer));
+        return box;
+      }
       // One turn at a time in a project: another chat's has to end first.
       const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
       const goes = halt.canResume && !elsewhere;
@@ -214,12 +223,7 @@
       foot.append(
         el("span", "sg-dim", i18n(what)),
         acts(
-          editCount()
-            ? button("", i18n("stage.to_edits"), () => {
-                haltRead = true;
-                draw();
-              })
-            : null,
+          toEdits(),
           goes
             ? button("sg-main", i18n("stage.continue"), () =>
                 host.postMessage({ type: "send", text: "", mode: "", profile: "", files: [], resume: halt.turnId, ...accessFlags() })
@@ -229,6 +233,37 @@
       );
       box.append(foot);
       return box;
+    }
+
+    /** The edits that wait are reached past the reason. */
+    function toEdits() {
+      if (!editCount()) return null;
+      return button("", i18n("stage.to_edits"), () => {
+        haltRead = true;
+        draw();
+      });
+    }
+
+    /** What can be done about the provider: trust the project, pick a model, send again. */
+    function offerRow(offer) {
+      const foot = el("div", "sg-row");
+      const goOn = offer.msg ? "send" : offer.compact !== undefined ? "compact" : "continue";
+      const back = offer.msg ? button("", i18n("refuse.back"), haltBack) : null;
+      const again = button("sg-main", i18n("refuse." + goOn), haltAgain);
+      const ready = offerReady();
+      if (offer.act === "trust" && !ready) {
+        const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
+        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
+        yes.disabled = offer.busy === true;
+        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(toEdits(), back, yes));
+        return foot;
+      }
+      const choose = button(ready ? "" : "sg-main", i18n("refuse.choose"), (e) => {
+        e?.stopPropagation?.();
+        modelPill?.click();
+      });
+      foot.append(el("span", "sg-dim", ""), acts(toEdits(), back, choose, ready ? again : null));
+      return foot;
     }
 
     // ---- the edits -------------------------------------------------------------------
@@ -335,9 +370,10 @@
     function drawLine(stage) {
       const planned = stage === "plan" || todos.length > 0;
       const changed = editCount() > 0;
-      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
-      const at = stage === "plan" || stage === "edits" ? stage : "work";
-      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
+      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : []), ...(stage === "commit" ? ["commit"] : [])];
+      const at = ["plan", "edits", "commit"].includes(stage) ? stage : "work";
+      const going = /ing$/.test(commits.here()?.step || "");
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask", commit: going ? "run" : "ask" }[stage];
       line.classList.toggle("sg-slim", all.length < 2);
       UI.list(
         line,
@@ -367,11 +403,14 @@
     let watcher = 0;
     let filesShown = "";
 
+    const offerKey = (o) => JSON.stringify([o.act, o.provider, o.trusted, o.busy, modelLabelEl?.textContent, offerReady(), peekProjectState(currentProjectId)?.ignoredSettings]);
+
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
+      if (stage === "commit") return [lang, stage, commits.key()].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 
@@ -382,6 +421,7 @@
       if (stage === "ask" && askState.kind === "permission") return drawPermission();
       if (stage === "ask" || stage === "plan") return isPlan() ? drawPlan() : drawQuestion();
       if (stage === "error") return drawHalt();
+      if (stage === "commit") return commits.draw();
       return stage === "work" ? drawWork() : drawEdits();
     }
 
@@ -400,6 +440,7 @@
         return what + keyHint();
       }
       if (stage === "error") return haltReason(halt);
+      if (stage === "commit") return commits.say();
       return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
     }
 
@@ -421,7 +462,7 @@
         root.setAttribute("aria-label", i18n("stage.aria"));
         // The person's keys were here: they stay, or go to the message field.
         if (held && !root.contains(document.activeElement)) {
-          const safe = stage === wasStage ? body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
+          const safe = stage === wasStage ? body.querySelector(".cm-message") || body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
           (stage ? safe || root : inputEl)?.focus({ preventScroll: true });
         }
         put(said, "textContent", sayStage());

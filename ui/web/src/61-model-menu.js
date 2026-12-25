@@ -76,9 +76,9 @@
         const text = texts.join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       };
-      // What this project's own core said, never the composer every project
-      // shares: one that has not answered has no model in use.
-      const llm = projectState(currentProjectId).llm;
+      // The chat's own or what this project's core said, never the composer
+      // every project shares: one that has not answered has no model in use.
+      const llm = chatModel.here();
       const model = llm?.model || "";
       // A provider's key in either case names it, as in the core.
       const named = (key) => cat.providers.find((c) => c.key === key)?.key ??
@@ -345,18 +345,31 @@
       if (reveal) el.scrollIntoView?.({ block: "nearest" });
     }
 
+    const reasoning = reasoningSwitch();
+    const effort = effortSwitch();
+    const footNote = UI.el("p", "mp-foot-note");
+    // The project's model is changed by a line of its own, never by a pick.
+    const forProject = button("mp-link", "", () => {
+      const now = chatModel.here();
+      if (now?.model) void applyModel(now.model, now.provider);
+    });
+    const follow = button("mp-link", "", () => chatModel.pick({ provider: "", model: "" }));
+    const providers = button("mp-link", "", () => openProviders());
+    foot.append(reasoning, effort, footNote, forProject, follow, providers);
+
     function drawFoot() {
-      const note = [busy ? i18n("mp.busy") : "", i18n("mp.saved")].filter(Boolean).join(" ");
-      if (!foot.firstChild) {
-        foot.append(
-          effortSwitch(),
-          UI.el("p", "mp-foot-note"),
-          button("mp-link", "", () => openProviders())
-        );
-      }
-      foot.children[0].redraw();
-      say(foot.children[1], note);
-      say(foot.children[2], i18n("mp.providers"));
+      const now = chatModel.here();
+      const own = chatModel.hasOwn(currentProjectId);
+      reasoning.redraw(now, own);
+      effort.redraw();
+      say(footNote, [busy ? i18n("mp.busy") : "", i18n(own ? "mp.this_chat" : "mp.saved")].filter(Boolean).join(" "));
+      const differs = Boolean(own && now?.own && !now.same);
+      forProject.hidden = !differs || !now.model;
+      follow.hidden = !(own && now?.own);
+      foot.classList.toggle("has-own", !follow.hidden);
+      say(forProject, i18n("mp.for_project"));
+      say(follow, i18n("mp.follow_project"));
+      say(providers, i18n("mp.providers"));
     }
 
     // ---- what the person does ------------------------------------------------
@@ -375,7 +388,8 @@
       if (subject !== currentProjectId) return close();
       if (item.kind !== "model") return openProviders(item.provider?.key);
       close();
-      if (!item.now) void applyModel(item.model.id, item.provider.key);
+      // The one in use is picked again to have its provider asked anew.
+      if (!item.now || chatModel.isReplaced() || haltHere()) chooseModel(item.model.id, item.provider.key);
       document.getElementById("input")?.focus();
     }
 
@@ -485,8 +499,44 @@
     return img;
   }
 
-  /** How hard the model works, as one switch: the same setting for the models'
-   * menu and the roles'. */
+  /** The chat's own effort. A model known to have none says so in its place. */
+  function reasoningSwitch() {
+    const node = UI.el("div", "mp-effort");
+    const caption = UI.el("span", "mp-effort-name");
+    const group = UI.el("div", "mp-seg");
+    group.setAttribute("role", "group");
+    const without = UI.el("span", "mp-effort-name");
+    node.append(caption, group, without);
+    for (const [id] of REASONING) {
+      const b = UI.el("button", "mp-seg-item");
+      b.type = "button";
+      b.dataset.reasoning = id;
+      b.addEventListener("click", () => chatModel.pick({ effort: id }));
+      group.append(b);
+    }
+    node.redraw = (now, able) => {
+      node.hidden = !able || !now;
+      if (node.hidden) return;
+      const none = now.reasoning === false;
+      putText(caption, i18n("reasoning.head"));
+      group.setAttribute("aria-label", caption.textContent);
+      group.hidden = caption.hidden = none;
+      without.hidden = !none;
+      putText(without, none ? i18n("reasoning.none", { model: now.model }) : "");
+      const at = REASONING_BETWEEN[now.effort] || now.effort;
+      REASONING.forEach(([id, key], i) => {
+        const b = group.children[i];
+        putText(b, i18n(key));
+        b.title = id ? "" : i18n("reasoning.project_hint");
+        b.disabled = none;
+        b.setAttribute("aria-pressed", String(at === id));
+      });
+    };
+    return node;
+  }
+
+  /** How thoroughly a turn is worked through, as one switch: the same setting for
+   * the models' menu and the roles'. */
   function effortSwitch() {
     const node = UI.el("div", "mp-effort");
     const caption = UI.el("span", "mp-effort-name");

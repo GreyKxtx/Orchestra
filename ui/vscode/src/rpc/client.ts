@@ -33,7 +33,9 @@ export class RpcError extends Error {
     readonly code: number,
     message: string,
     /** What went wrong, in the core's words: "Internal error" keeps them in data.error. */
-    readonly reason: string = message
+    readonly reason: string = message,
+    /** The error's own `data`, as it came. */
+    readonly data?: unknown
   ) {
     super(`rpc error ${code}: ${message}`);
   }
@@ -299,7 +301,7 @@ export class RpcClient extends EventEmitter {
     if (msg.error) {
       const data = msg.error.data as { error?: unknown } | undefined;
       pending.reject(
-        new RpcError(msg.error.code, msg.error.message, typeof data?.error === "string" ? data.error : undefined)
+        new RpcError(msg.error.code, msg.error.message, typeof data?.error === "string" ? data.error : undefined, data)
       );
       return;
     }

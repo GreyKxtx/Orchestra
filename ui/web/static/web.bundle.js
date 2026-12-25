@@ -52,16 +52,22 @@
       "mode.about.build": "Writes code straight away",
       "mode.about.explore": "Reads the project and changes nothing",
       "access.ask.label": "Ask",
-      "access.auto.label": "Full access",
+      "access.auto.label": "Almost everything itself",
+      "access.full.label": "Full access",
+      "access.renamed":
+        "“Full access” used to mean everything without questions. There are three levels now, and your choice has become “Almost everything itself”: it asks before deleting, installing, using the network and sending. “Full access” is in the access menu under the message field.",
       "access.menu_title": "What the agent does without you",
       "access.confirm.title": "Turn on full access?",
-      "access.confirm.body": "The agent will run commands and save edits to disk without asking, in every chat of this window.",
-      "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
+      "access.confirm.body": "The agent will run commands and save edits to disk without asking in this chat, delete and overwrite files, install programs and use the network. It still asks before sending something out.",
+      "access.confirm.taint": "It still asks before a command, too, once a turn has read someone else's text: a web page, an issue, an outside tool's answer.",
       "access.confirm.yes": "Turn on",
       "access.confirm.no": "Don't turn on",
-      "access.held": "This turn will finish with full access.",
-      "access.held.label": "Still full access",
-      "access.held.chat": "“{chat}” will finish with full access.",
+      "access.held.full": "This turn will finish with full access.",
+      "access.held.auto": "This turn will finish at “Almost everything itself”.",
+      "access.held.label.full": "Still full access",
+      "access.held.label.auto": "Still almost everything",
+      "access.held.full.chat": "“{chat}” will finish with full access.",
+      "access.held.auto.chat": "“{chat}” will finish at “Almost everything itself”.",
       "access.held.browser": "This turn will finish with the browser access it had.",
       "access.held.browser.chat": "“{chat}” will finish with the browser access it had.",
       "access.held.go": "Open chat",
@@ -122,19 +128,55 @@
       "mp.unpin": "Unpin {model}",
       "mp.window": "Holds up to {n} tokens",
       "mp.saved": "The choice is saved for this project.",
+      "mp.this_chat": "The choice is for this chat.",
+      "mp.for_project": "Make this the project's model",
+      "mp.follow_project": "Use the project's model",
+      "reasoning.head": "Reasoning",
+      "reasoning.project": "Auto",
+      "reasoning.project_hint": "As the project has it, or as the model does by itself",
+      "reasoning.low": "Low",
+      "reasoning.medium": "Medium",
+      "reasoning.high": "High",
+      "reasoning.max": "Maximum",
+      "reasoning.none": "{model} answers without separate reasoning",
+      "turn.model_starting": "Starting {model}…",
+      "notice.provider_silent": "{from} does not answer: {to} answers instead.",
+      "notice.provider_untrusted": "{from} was not asked: only this project chose it or set it up, and nobody has trusted the project yet. The chat's text did not go there.",
+      "refuse.trust": "Only the files of this project say where {name} is, and the project is not trusted yet.",
+      "refuse.fallback": "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet.",
+      "refuse.moved": "This project has changed the address of {name}. If you trust the new address, choose the model again.",
+      "refuse.no_model": "No model is chosen for {name}.",
+      "refuse.provider": "{name} cannot be used now.",
+      "refuse.not_sent": "The message was not sent.",
+      "refuse.now_trusted": "The project is trusted now.",
+      "refuse.trust_more": "Trust also turns on these settings of the project: {keys}",
+      "refuse.trust_all": "Trust also turns on the project's other settings: programs it starts, addresses, keys.",
+      "refuse.back": "Put the message back",
+      "refuse.choose": "Choose a model",
+      "refuse.send": "Send",
+      "refuse.continue": "Continue",
+      "refuse.compact": "Compact",
+      "refuse.trust_and_send": "Trust the project and send",
+      "refuse.trust_and_continue": "Trust the project and continue",
+      "refuse.trust_and_compact": "Trust the project and compact",
+      "refuse.trusting": "One moment…",
+      "refuse.trust_only": "Trust the project",
+      "refuse.trust_failed": "The core did not take the trust. “Details” has its reason.",
+      "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
       "mp.main": "Main model",
 
       "access.section": "Access",
-      "access.ask.hint": "Asks before a command; edits wait for your review",
-      "access.auto.hint": "Runs commands and saves edits to disk without asking",
-      "access.note": "Ask: edits wait for your review. Full access: edits are saved to disk at once.",
+      "access.ask.hint": "Asks before every command; edits wait for you",
+      "access.auto.hint": "Saves edits itself. Asks about deleting, installing, the network and sending",
+      "access.full.hint": "Asks only before sending something out and after reading someone else's text",
+      "access.note": "Ask: edits wait for your review. At the other levels they are saved to disk at once.",
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available with “Quick” thoroughness.",
       "access.browser.on": "{hint} · browser on",
       "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
@@ -723,11 +765,11 @@
       "orch.failover_n": "{id} (failover {n})",
       "orch.configure": "Configure tiers…",
 
-      "effort.head": "Effort",
+      "effort.head": "Thoroughness",
       "effort.options": "Options",
-      "effort.low": "Low",
-      "effort.medium": "Medium",
-      "effort.high": "High",
+      "effort.low": "Quick",
+      "effort.medium": "Normal",
+      "effort.high": "Thorough",
       // The core names these roles; the catalogue names them again so the panel
       // can read in the reader's language. A role the core adds later falls
       // back to whatever label it sends.
@@ -740,6 +782,10 @@
       "model.no_providers": "No providers — open Settings",
       "model.not_selected": "No model selected",
       "model.pick_hint": "Pick a model from your providers",
+      "model.reading": "Loading…",
+      "model.reading_hint": "This chat's model has not been read yet",
+      "model.failed": "Model not known",
+      "model.failed_hint": "This chat could not be read, so its model is not known. It is asked for again.",
       "model.pick_first": "Pick a model to send the message",
       "model.none": "No models",
       "model.not_configured": "Not configured",
@@ -818,6 +864,38 @@
       "stage.halt.no_server": "There is no connection to the model's server.",
       "stage.changed.one": "{n} file changed",
       "stage.changed.other": "{n} files changed",
+      "stage.commit": "Commit",
+      "commit.message": "Commit message",
+      "commit.later": "Later",
+      "commit.do": "Commit",
+      "commit.running": "Committing…",
+      "commit.hooks": "The repository's checks may take a while.",
+      "commit.stop": "Stop",
+      "commit.stopping": "Stopping…",
+      "commit.stopped": "The commit was stopped.",
+      "commit.failed": "The commit was not made.",
+      "commit.locked": "Another Git is at work here, or one broke off. If none runs, delete {path} and try again.",
+      "commit.said": "What Git said",
+      "commit.done": "Committed",
+      "commit.done_in": "Committed to {branch}",
+      "commit.close": "Done",
+      "commit.push": "Push…",
+      "commit.push_ask": "Send {branch} to {remote}?",
+      "commit.not_now": "Not now",
+      "commit.left": "The repository is no longer on {branch}, so nothing is offered to be sent.",
+      "commit.where": "Where to send {branch}?",
+      "commit.no_server": "This repository has no server to send {branch} to. Add one in a terminal: git remote add.",
+      "commit.send": "Send",
+      "commit.pushing": "Sending…",
+      "commit.push_failed": "The commit was not sent.",
+      "commit.note": "Commit: {message}",
+      "commit.pushed": "Sent: {branch} to {remote}",
+      "commit.say": "The edits are on the disk. They can be committed.",
+      "commit.goes_to": "Goes to {remote}, branch: {branch}",
+      "commit.goes_to_force": "Goes to {remote}, branch: {branch}, over what is there",
+      "commit.current_branch": "the current branch",
+      "commit.files.one": "{n} file of this chat",
+      "commit.files.other": "{n} files of this chat",
       "stage.files": "Changed files",
       "stage.discard_all": "Discard all the edits? They cannot be brought back.",
       "stage.keep_edits": "Keep them",
@@ -1079,7 +1157,8 @@
         "Another chat of this project is working. This message waits here and goes out when that turn ends.",
       "studio.restricted": "Restricted mode",
       "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
-      "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
+      "studio.trustHelp": "Trust the project if it is yours. /trust revoke in the chat takes that back.",
+      "studio.trustFailed": "The core did not take the trust: {reason}",
       "model.offline": "Offline",
       "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -2028,13 +2107,10 @@
       "dfl.level": "What the agent does without you in a new chat",
       "dfl.menu": "As in the access menu",
       "dfl.menu_hint": "The level last chosen under the message field.",
-      "dfl.auto": "Almost everything itself",
-      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
-      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
       "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
       "dfl.about": "What it applies to",
       "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
-      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.in_chat": "The level can be changed under the message field, for that chat only.",
       "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
       "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
       "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
@@ -2082,16 +2158,22 @@
       "mode.about.build": "Сразу пишет код",
       "mode.about.explore": "Изучает проект и ничего не меняет",
       "access.ask.label": "Спрашивать",
-      "access.auto.label": "Полный доступ",
+      "access.auto.label": "Почти всё сам",
+      "access.full.label": "Полный доступ",
+      "access.renamed":
+        "Раньше «Полный доступ» означал «всё без вопросов». Теперь уровней три, и ваш выбор стал уровнем «Почти всё сам»: агент спросит об удалении, установке, сети и отправке. «Полный доступ» есть в меню доступа под полем ввода.",
       "access.menu_title": "Что агент делает без вас",
       "access.confirm.title": "Включить полный доступ?",
-      "access.confirm.body": "Агент будет выполнять команды и сохранять правки на диск, не спрашивая, во всех чатах этого окна.",
-      "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
+      "access.confirm.body": "Агент будет выполнять команды и сохранять правки в этом чате, не спрашивая, в том числе удалять и перезаписывать файлы, устанавливать программы и ходить в сеть. Перед отправкой наружу он всё равно спросит.",
+      "access.confirm.taint": "Спросит и перед командой, если в этом ходе прочитан чужой текст: веб-страница, issue, ответ внешнего инструмента.",
       "access.confirm.yes": "Включить",
       "access.confirm.no": "Не включать",
-      "access.held": "Текущий ход закончится с полным доступом.",
-      "access.held.label": "Пока полный доступ",
-      "access.held.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.full": "Текущий ход закончится с полным доступом.",
+      "access.held.auto": "Текущий ход закончится на уровне «Почти всё сам».",
+      "access.held.label.full": "Пока полный доступ",
+      "access.held.label.auto": "Пока почти всё сам",
+      "access.held.full.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.auto.chat": "Чат «{chat}» закончит ход на уровне «Почти всё сам».",
       "access.held.browser": "Текущий ход закончится с прежним доступом к браузеру.",
       "access.held.browser.chat": "Чат «{chat}» закончит ход с прежним доступом к браузеру.",
       "access.held.go": "Открыть чат",
@@ -2152,19 +2234,55 @@
       "mp.unpin": "Открепить {model}",
       "mp.window": "Вмещает до {n} токенов",
       "mp.saved": "Выбор сохранится для этого проекта.",
+      "mp.this_chat": "Выбор действует для этого чата.",
+      "mp.for_project": "Сделать моделью проекта",
+      "mp.follow_project": "Вернуть модель проекта",
+      "reasoning.head": "Рассуждение",
+      "reasoning.project": "Авто",
+      "reasoning.project_hint": "Как задано в проекте или как решит сама модель",
+      "reasoning.low": "Низкое",
+      "reasoning.medium": "Среднее",
+      "reasoning.high": "Высокое",
+      "reasoning.max": "Максимум",
+      "reasoning.none": "{model} отвечает без отдельного рассуждения",
+      "turn.model_starting": "Запускаю {model}…",
+      "notice.provider_silent": "{from} не отвечает: вместо него отвечает {to}.",
+      "notice.provider_untrusted": "Провайдера {from} не спрашивали: его выбрал или настроил только сам проект, а проекту ещё не доверяют. Текст чата туда не ушёл.",
+      "refuse.trust": "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют.",
+      "refuse.fallback": "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют.",
+      "refuse.moved": "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз.",
+      "refuse.no_model": "Для {name} не выбрана модель.",
+      "refuse.provider": "Сейчас {name} использовать нельзя.",
+      "refuse.not_sent": "Сообщение не отправлено.",
+      "refuse.now_trusted": "Теперь проекту доверяют.",
+      "refuse.trust_more": "С доверием заработают и другие настройки проекта: {keys}",
+      "refuse.trust_all": "С доверием заработают и другие настройки проекта: программы, которые он запускает, адреса, ключи.",
+      "refuse.back": "Вернуть в поле",
+      "refuse.choose": "Выбрать модель",
+      "refuse.send": "Отправить",
+      "refuse.continue": "Продолжить",
+      "refuse.compact": "Сжать",
+      "refuse.trust_and_send": "Доверять проекту и отправить",
+      "refuse.trust_and_continue": "Доверять проекту и продолжить",
+      "refuse.trust_and_compact": "Доверять проекту и сжать",
+      "refuse.trusting": "Минуту…",
+      "refuse.trust_only": "Доверять проекту",
+      "refuse.trust_failed": "Ядро не приняло доверие. Причину откроет «Подробнее».",
+      "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
       "mp.main": "Основная модель",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Спросит перед командой, правки подождут вашей проверки",
-      "access.auto.hint": "Выполняет команды и сохраняет правки на диск, не спрашивая",
-      "access.note": "«Спрашивать»: правки ждут вашей проверки. «Полный доступ»: правки сразу сохраняются на диск.",
+      "access.ask.hint": "Спросит перед каждой командой, правки ждут вас",
+      "access.auto.hint": "Правки сохраняет сам. Спросит об удалении, установке, сети и отправке",
+      "access.full.hint": "Спросит только перед отправкой наружу и после чтения чужого текста",
+      "access.note": "«Спрашивать»: правки ждут вашей проверки. На других уровнях они сразу сохраняются на диск.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при тщательности «Быстро».",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
@@ -2781,11 +2899,11 @@
       "orch.failover_n": "{id} (подмена {n})",
       "orch.configure": "Настроить уровни…",
 
-      "effort.head": "Усилие",
+      "effort.head": "Тщательность",
       "effort.options": "Параметры",
-      "effort.low": "Низкое",
-      "effort.medium": "Среднее",
-      "effort.high": "Высокое",
+      "effort.low": "Быстро",
+      "effort.medium": "Обычно",
+      "effort.high": "Тщательно",
       "orch.role.planner": "Оркестратор",
       "orch.role.lead": "Руководители направлений",
       "orch.role.complex": "Исполнитель · сложные",
@@ -2795,6 +2913,10 @@
       "model.no_providers": "Провайдеров нет — откройте настройки",
       "model.not_selected": "Модель не выбрана",
       "model.pick_hint": "Выберите модель у одного из провайдеров",
+      "model.reading": "Загружаю…",
+      "model.reading_hint": "Модель этого чата ещё не прочитана",
+      "model.failed": "Модель неизвестна",
+      "model.failed_hint": "Чат не удалось прочитать, поэтому его модель неизвестна. Скоро спрошу ещё раз.",
       "model.pick_first": "Выберите модель, чтобы отправить сообщение",
       "model.none": "Моделей нет",
       "model.not_configured": "Не настроено",
@@ -2877,6 +2999,40 @@
       "stage.changed.few": "Изменено {n} файла",
       "stage.changed.many": "Изменено {n} файлов",
       "stage.changed.other": "Изменено {n} файла",
+      "stage.commit": "Коммит",
+      "commit.message": "Сообщение коммита",
+      "commit.later": "Позже",
+      "commit.do": "Закоммитить",
+      "commit.running": "Делаю коммит…",
+      "commit.hooks": "Проверки репозитория могут занять время.",
+      "commit.stop": "Остановить",
+      "commit.stopping": "Останавливаю…",
+      "commit.stopped": "Остановлено.",
+      "commit.failed": "Коммит не сделан.",
+      "commit.locked": "Здесь работает другой Git, или он оборвался. Если ни один не запущен, удалите {path} и попробуйте снова.",
+      "commit.said": "Что ответил Git",
+      "commit.done": "Коммит сделан",
+      "commit.done_in": "Коммит сделан в {branch}",
+      "commit.close": "Готово",
+      "commit.push": "Отправить на сервер…",
+      "commit.push_ask": "Отправить ветку {branch} в {remote}?",
+      "commit.not_now": "Не сейчас",
+      "commit.left": "Репозиторий уже не на ветке {branch}, поэтому отправить её здесь нельзя.",
+      "commit.where": "Куда отправить ветку {branch}?",
+      "commit.no_server": "У репозитория нет сервера, куда отправить ветку {branch}. Добавьте его в терминале: git remote add.",
+      "commit.send": "Отправить",
+      "commit.pushing": "Отправляю…",
+      "commit.push_failed": "Коммит не отправлен.",
+      "commit.note": "Коммит: {message}",
+      "commit.pushed": "Отправлено: {branch} в {remote}",
+      "commit.say": "Правки на диске. Их можно закоммитить.",
+      "commit.goes_to": "Уйдёт в {remote}, ветка: {branch}",
+      "commit.goes_to_force": "Уйдёт в {remote}, ветка: {branch}, поверх того, что там есть",
+      "commit.current_branch": "текущая ветка",
+      "commit.files.one": "{n} файл этого чата",
+      "commit.files.few": "{n} файла этого чата",
+      "commit.files.many": "{n} файлов этого чата",
+      "commit.files.other": "{n} файла этого чата",
       "stage.files": "Изменённые файлы",
       "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
       "stage.keep_edits": "Оставить",
@@ -3154,7 +3310,8 @@
         "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
       "studio.restricted": "Ограниченный режим",
       "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
-      "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
+      "studio.trustHelp": "Доверяйте проекту, если он ваш. Отозвать доверие можно командой /trust revoke в чате.",
+      "studio.trustFailed": "Ядро не приняло доверие: {reason}",
       "model.offline": "Нет связи",
       "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -4122,13 +4279,10 @@
       "dfl.level": "Что агент делает без вас в новом чате",
       "dfl.menu": "Как в меню доступа",
       "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
-      "dfl.auto": "Почти всё сам",
-      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
-      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
       "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
       "dfl.about": "На что это действует",
       "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
-      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода, и только для этого чата.",
       "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
       "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
       "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
@@ -5809,6 +5963,16 @@
   /** How the core begins to tell of an answer cut off on its way (uimodel.CutOffNotice). */
   const CUT_OFF = "LLM stream cut off mid-answer";
 
+  /**
+   * What the core sends of a turn that says nothing about it in the chat: other
+   * parts of the window show it. An event in neither this list nor event() is of a
+   * later core, and is told as it stands.
+   */
+  const NOT_IN_CHAT = new Set([
+    "tool_call_ready", "pending_ops", "done", "error", "todos_updated", "step_usage", "context_estimate",
+    "child_started", "child_queued", "child_done", "agent_message", "workorders_relayed", "integration_verify",
+  ]);
+
   let turnEchoes = 0;
   let unnamedCalls = 0;
 
@@ -5833,6 +5997,8 @@
       this.echoId = echoId ?? `e${++turnEchoes}`;
       /** The core's name for the turn, once it has begun there. */
       this.turnId = "";
+      /** @private Kinds of event this window does not know, told once each. @type {Set<string>} */
+      this.unknown = new Set();
       /** @private @type {TurnPart[]} */
       this.parts = [];
       /** @private */
@@ -5969,8 +6135,19 @@
         case "user_message":
           this.parts.push({ kind: "user", at: this.at, text: ev.content || "" });
           return [{ type: "userInterjection", text: ev.content || "" }];
-        default:
-          return [];
+        case "provider_switched": {
+          const d = /** @type {{from?: string, to?: string, reason?: string}} */ (ev.data || {});
+          return this.notice("info", `provider: ${d.from || "?"} → ${d.to || "?"} (${d.reason || "unreachable"})`);
+        }
+        default: {
+          if (!ev.type || NOT_IN_CHAT.has(ev.type)) return [];
+          const words = String(ev.content || "").trim();
+          if (words) return this.notice("info", words);
+          // One without words is named once: it may come many times a second.
+          if (this.unknown.has(ev.type)) return [];
+          this.unknown.add(ev.type);
+          return this.notice("info", ev.type + (ev.data ? " " + JSON.stringify(ev.data).slice(0, 300) : ""));
+        }
       }
     }
 
@@ -6277,7 +6454,8 @@
         tokens: finiteOrNone(b.tokens) ?? 0,
       }))
       .filter((/** @type {any} */ b) => b.tokens > 0);
-    // The window of the model that answered: the gauge's ceiling.
+    // The window of the model that answered, the gauge's ceiling; 0 when the
+    // core cannot name it.
     const window = finiteOrNone(d.context_tokens);
     return {
       prompt_tokens: finiteOrNone(d.prompt_tokens),
@@ -6286,7 +6464,7 @@
       cost_usd: finiteOrNone(d.cost_usd),
       source: stringOrNone(d.source),
       breakdown: breakdown.length > 0 ? breakdown : undefined,
-      context_tokens: window && window > 0 ? window : undefined,
+      context_tokens: window && window > 0 ? window : 0,
     };
   }
 
@@ -6653,6 +6831,16 @@
   function contextLimitOf(llm) {
     const known = [llm.numCtx, llm.contextTokens].filter((n) => n > 0);
     return known.length > 0 ? Math.min(...known) : 128000;
+  }
+
+  /**
+   * The project's settings that wait for its trust, as the config names them:
+   * the core adds in brackets, in English, why some of them do.
+   * @param {any} st workspace.trust_status's answer @returns {string[]}
+   */
+  function heldSettings(st) {
+    if (!st || st.enforced === false || st.trusted) return [];
+    return [...new Set(listOf(st.ignored).map((name) => String(name).replace(/ \((?!allow\)).*\)$/, "")))];
   }
 
   /** How a sign-in ended: the code is for the panel's own words, error for one it does not know. @param {any} r @returns {SignInEnd} */
@@ -7361,7 +7549,11 @@
 
   /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
-  /** @type {AccessOpt[]} */
+  /**
+   * By the core's own names, the strictest first. What each does is decided in
+   * the core; here it is only chosen.
+   * @type {AccessOpt[]}
+   */
   const ACCESS_MODES = [
     {
       id: "ask",
@@ -7373,6 +7565,12 @@
       id: "auto",
       labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
+      icon: "access-auto",
+    },
+    {
+      id: "full",
+      labelKey: "access.full.label",
+      hintKey: "access.full.hint",
       icon: "access-full",
     },
   ];
@@ -7380,6 +7578,16 @@
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
+  /** How much the model reasons before it answers, in the core's words (reasoning_effort); "" is as the project has it. */
+  const REASONING = [
+    ["", "reasoning.project"],
+    ["low", "reasoning.low"],
+    ["medium", "reasoning.medium"],
+    ["high", "reasoning.high"],
+    ["max", "reasoning.max"],
+  ];
+  /** The two the core knows beside them, set from elsewhere. */
+  const REASONING_BETWEEN = { minimal: "low", xhigh: "high" };
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -7569,17 +7777,26 @@
 
   /**
    * A host that has more to say of the message field than the editor does: a
-   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * chat with a level of its own (67-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   * @type {null | {picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 
   const saved = host.getState() || {};
-  let accessId =
-    typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
-      ? saved.accessId
-      : "ask";
+  /** The level last chosen: in the web window a new chat may start with it (67-chat-access.js). */
+  let accessLast = ACCESS_MODES.some((m) => m.id === saved.accessId) ? saved.accessId : "ask";
+  // Before there were three levels "auto" was full access. It is the middle one
+  // now, which asks more, and the person is told so once (noteAccessRenamed).
+  let accessRenamed = saved.accessId === "auto" && saved.accessLevels !== 3;
+  /** The level of a chat nobody has chosen one for. A choice elsewhere never raises it. */
+  const accessRest = accessRenamed ? "auto" : saved.accessRest === "auto" ? "auto" : "ask";
+  /** The levels of this panel's chats; the web window keeps its own (fieldHost). @type {Map<string, string>} */
+  const chatLevels = new Map(Array.isArray(saved.chatAccess) ? saved.chatAccess : []);
+  /** The level of the chat on screen. */
+  let accessId = accessRest;
+  /** Whether the core knows the three levels; one before protocol 29 has no middle one. */
+  let coreLevels = true;
   /**
    * The turns running now, in any chat this host shows, with what each may do
    * to its end; see turnAccess in protocol/events.ts.
@@ -7625,8 +7842,12 @@
   /** @type {{ roles: any[]; defaultTier: string } | null} Orchestra tier map for the footer pill. */
   let orchestraRolesInfo = null;
   let effortId = "medium";
+  /** What the host says of the open chat's own model: whether it has one, and its effort. */
+  let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
+  /** Why the chat's model cannot be named, "" when it can or none is chosen. */
+  let modelUnread = "";
   /** Accumulated session spend in USD (provider-reported). */
   let sessionCostUSD = 0;
   /**
@@ -7732,7 +7953,11 @@
     if (id === activeSessionId) {
       return;
     }
+    // A level chosen before the core had given the chat its name.
+    if (!activeSessionId && chatLevels.has("")) chatLevels.set(id, chatLevels.get("") || "ask");
+    chatLevels.delete("");
     activeSessionId = id;
+    showChatLevel();
     sessionCostUSD = 0;
     turnCostAccum = 0;
     lastTurnUsage = null;
@@ -7825,15 +8050,18 @@
    * The composer's model chip. A host that says which model the project has
    * (explicit) may say none: the model is then not chosen, and the chip says
    * so instead of keeping the last one or showing a placeholder.
-   * @param {string} id @param {boolean} [explicit]
+   * A chat's own that is not read yet, or could not be, is not "none chosen":
+   * the chip says which, and a message can be sent.
+   * @param {string} id @param {boolean} [explicit] @param {"reading" | "failed"} [unread]
    */
-  function setModelLabel(id, explicit) {
+  function setModelLabel(id, explicit, unread) {
+    if (explicit) modelUnread = unread || "";
     currentModel = explicit ? String(id || "") : id || currentModel;
     if (modelLabelEl) {
-      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n("model.not_selected");
-      modelLabelEl.title = currentModel || i18n("model.pick_hint");
+      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n(modelUnread ? "model." + modelUnread : "model.not_selected");
+      modelLabelEl.title = currentModel || i18n(modelUnread ? "model." + modelUnread + "_hint" : "model.pick_hint");
     }
-    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel && !modelUnread);
     composerMenus?.redraw();
   }
 
@@ -7852,36 +8080,104 @@
     return currentEffort().profile;
   }
 
-  function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
+  /** The levels there are to choose from. */
+  function accessModes() {
+    return ACCESS_MODES.filter((m) => coreLevels || m.id !== "auto");
   }
 
-  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
-  function holdsExec(t) {
-    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
+  /** The level in force in the chat on screen: with an older core the middle one is Ask. */
+  function accessLevel() {
+    return accessModes().some((m) => m.id === accessId) ? accessId : "ask";
+  }
+
+  function currentAccess() {
+    const level = accessLevel();
+    return ACCESS_MODES.find((m) => m.id === level) || ACCESS_MODES[0];
+  }
+
+  /** @param {string} level */
+  function accessRank(level) {
+    return Math.max(0, ACCESS_MODES.findIndex((m) => m.id === level));
+  }
+
+  /** The stricter of two levels. @param {string} a @param {string} b */
+  function lowerAccess(a, b) {
+    return accessRank(a) <= accessRank(b) ? a : b;
+  }
+
+  /** The level of one of this panel's chats. @param {string} sessionId */
+  function chatLevelOf(sessionId) {
+    return chatLevels.get(sessionId) || accessRest;
+  }
+
+  /** The chat on screen is another: the button names its level. @param {string} [starts] the level it has as a new one */
+  function showChatLevel(starts) {
+    if (fieldHost) return;
+    if (starts && !chatLevels.has(activeSessionId)) keepChatLevel(starts);
+    const level = chatLevelOf(activeSessionId);
+    if (level === accessId) return;
+    accessId = level;
+    syncAccessUi();
+  }
+
+  /** To the host, about the chat on screen: another may be opening by the time it hears. @param {any} msg */
+  function postFromChat(msg) {
+    host.postMessage({ sessionId: activeSessionId, ...msg });
+  }
+
+  /** @param {string} level */
+  function keepChatLevel(level) {
+    chatLevels.delete(activeSessionId);
+    chatLevels.set(activeSessionId, level);
+    // A chat not worked in for that long asks again.
+    for (const id of [...chatLevels.keys()].slice(0, -200)) chatLevels.delete(id);
+    host.setState({ ...(host.getState() || {}), chatAccess: [...chatLevels] });
+  }
+
+  /** What the core can do is known. @param {boolean} levels */
+  function setCoreLevels(levels) {
+    if (levels === coreLevels) return;
+    coreLevels = levels;
+    initAccessMenu();
+    syncAccessUi();
+  }
+
+  /**
+   * What was called full access asks more from now on. Said in the feed until
+   * the person sends something, and never again after that.
+   */
+  function noteAccessRenamed() {
+    messagesEl?.querySelector(".access-renamed")?.remove();
+    if (!accessRenamed || !coreLevels) return;
+    appendMsg("system", i18n("access.renamed"))?.classList.add("access-renamed");
+  }
+
+  /** A turn may do more than its own chat may now. @param {any} t */
+  function holdsLevel(t) {
+    return accessRank(t.access) > accessRank(fieldHost ? fieldHost.accessOf(t) : chatLevelOf(t.sessionId));
   }
 
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const { allowExec, ...browser } = accessFlags();
-    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
+    const { access, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsLevel(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
-  /** The turn in this chat is one of them, and runs commands without asking. */
-  function accessHeldByTurn() {
-    return runningTurns.some((t) => t.here && holdsExec(t));
+  /** The turn in this chat, if it may do more than the chat may now. */
+  function turnHolding() {
+    return runningTurns.find((t) => t.here && holdsLevel(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = holdsExec(t) ? "access.held" : "access.held.browser";
+    const what = holdsLevel(t) ? "access.held." + t.access : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
   /** What the access menu allows now, as a message carries it. */
   function accessFlags() {
     return {
-      allowExec: accessId === "auto",
+      access: accessLevel(),
       allowBrowser: browserOn,
       allowBrowserDrive: browserDriveOn,
       allowBrowserEval: browserEvalOn,
@@ -7901,7 +8197,7 @@
     held.id = "access-held";
     held.className = "access-held hidden";
     accessMenu.appendChild(held);
-    ACCESS_MODES.forEach((m) => {
+    accessModes().forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "menu-item access-item";
@@ -7972,11 +8268,11 @@
   function syncAccessUi() {
     const m = currentAccess();
     const turns = heldTurns();
-    const held = accessHeldByTurn();
+    const held = turnHolding();
     // The control says what is in force, not what the next turn will have.
-    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === held.access) || m : m;
     if (accessLabel) {
-      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
+      accessLabel.textContent = i18n(held ? "access.held.label." + held.access : m.labelKey);
     }
     drawHeldTurns(turns);
     const icon = document.getElementById("access-icon");
@@ -7991,7 +8287,7 @@
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
-      el.classList.toggle("selected", id === accessId);
+      el.classList.toggle("selected", id === m.id);
     });
     for (const [id, on] of [
       ["browser-toggle", browserOn],
@@ -8010,8 +8306,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
-    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.windowAccess() : accessLast;
+    host.setState({ ...(host.getState() || {}), accessId: kept, accessLevels: 3, accessRest, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 
@@ -8879,32 +9175,52 @@
     btn.setAttribute("aria-expanded", String(pendingExpanded));
   }
 
-  // Access "Auto" is the person's word that the agent writes and runs without
-  // asking. A turn keeps the flags it was sent with, so switching to Auto in
-  // the middle of one changed nothing: the bar kept asking to accept every
-  // edit. Under Auto the bar settles what the running turn did — and only
-  // that: an edit left waiting from before is the person's to decide, as it is
-  // when the turn itself writes to disk.
+  // Above Ask the edits are not the person's to accept one by one. A turn keeps
+  // the level it was sent with, so raising it in the middle of one changed
+  // nothing: the bar kept asking to accept every edit. Raised, the bar settles
+  // what the running turn did — and only that: an edit left waiting from
+  // before is the person's to decide, as it is when the turn itself writes to
+  // disk.
   function maybeAutoApplyPending() {
-    if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
+    if (accessLevel() === "ask" || !(pendingState.ops.length || pendingState.diff.length)) return;
     // null: a core before protocol 27, which does not say whose edits these are.
     const own = pendingState.turnPaths;
     if (own && !own.length) return;
-    // auto: no "changes applied" line per edit — under Auto that is every edit.
+    // auto: no "changes applied" line per edit: here that is every edit.
     host.postMessage({ type: "applyPending", auto: true, ...pendingOwner(), ...(own ? { paths: own } : {}) });
   }
 
   /**
-   * A command's consent under Auto is already given. Auto answers these kinds
-   * and no other, so a kind the core adds later is asked about. "taint" must
-   * never join them: the turn has read text someone else wrote, and the core
-   * asks because the command may be that text's idea and not the person's. Nor
-   * may "risk": it is what the turn's access level leaves to the person.
-   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
+   * Where a push of the agent goes. A call that names neither has them from the
+   * tool: origin, and the branch the project is on.
+   * @param {{tool?: string, description?: string}} request
    */
-  function autoApprovesPermission(request, level = accessId) {
+  function pushTarget(request) {
+    if (!/^git[._]push$/.test(request.tool || "")) return "";
+    const text = String(request.description || "");
+    let input;
+    try {
+      input = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1) || "{}");
+    } catch {
+      return ""; // the call as it stands is all there is to show
+    }
+    const branch = String(input.branch || "") || i18n("commit.current_branch");
+    return i18n(input.force === true ? "commit.goes_to_force" : "commit.goes_to", { remote: String(input.remote || "") || "origin", branch });
+  }
+
+  /**
+   * Whether a question is answered for the person. A core that knows the levels
+   * asks only what the turn's level leaves to the person, so there it never is.
+   * An older one asks about every command: under full access that consent is
+   * given already, for these kinds and no other. "taint" must never join them:
+   * the turn has read text someone else wrote, and the core asks because the
+   * command may be that text's idea and not the person's. Nor may "risk".
+   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
+   * @param {boolean=} levels whether the asking core knows the levels
+   */
+  function autoApprovesPermission(request, level = accessLevel(), levels = coreLevels) {
     const kind = request && request.kind;
-    return level === "auto" && (!kind || kind === "exec");
+    return !levels && level === "full" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
@@ -9672,10 +9988,36 @@
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
+    const provider = /^provider: (.*) → (.*) \((\w+)\)$/.exec(text);
+    if (provider) return drawProviderSwitch(provider[1], provider[2], provider[3]);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /** The person has trusted the project since this page is open. */
+  let projectTrusted = false;
+
+  /**
+   * Another provider answers than the one that was asked: its server is silent,
+   * or one that only a project nobody has trusted names was not asked.
+   * @param {string} from @param {string} to @param {string} reason
+   */
+  function drawProviderSwitch(from, to, reason) {
+    if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
+    const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
+    // In a chat that is read again it is what happened, not something to do.
+    if (!el || feedRestoring || projectTrusted) return;
+    const trust = document.createElement("button");
+    trust.type = "button";
+    trust.className = "notice-act";
+    trust.textContent = i18n("refuse.trust_only");
+    trust.addEventListener("click", () => {
+      trust.disabled = true;
+      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+    });
+    el.append(" ", trust);
   }
 
   /**
@@ -10566,7 +10908,7 @@
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
     const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
-    overlayBody.textContent = [request.description, request.reason, extra]
+    overlayBody.textContent = [request.description, pushTarget(request), request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
@@ -11048,12 +11390,12 @@
       if (item.cmd === "/compact") {
         inputEl.value = trimmed;
         hidePalette();
-        host.postMessage({ type: "slashCommand", cmd: "/compact" });
+        postFromChat({ type: "slashCommand", cmd: "/compact" });
         return;
       }
       inputEl.value = trimmed;
       hidePalette();
-      host.postMessage({ type: "slashCommand", cmd: item.cmd });
+      postFromChat({ type: "slashCommand", cmd: item.cmd, access: accessLevel() });
       return;
     }
     if (paletteMode === "mention") {
@@ -13332,11 +13674,13 @@
     summary: "#fda4af", // light pink
     messages: "#f472b6", // pink
     conversation: "#f472b6", // an older core's whole history
+    other: "#888888", // grey
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
-  /** The parts the catalogue names; any other keeps the core's own label. */
+  /** The parts the catalogue names; all others are one row, Other: a later core's
+   * label is in one language only. */
   const CTX_PARTS = ["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web",
     "summary", "messages", "conversation"];
 
@@ -13354,7 +13698,6 @@
     const sum = parts.reduce((n, c) => n + c.tokens, 0);
     let seen = 0;
     let given = 0;
-    // One row for one name: a part nobody knows and "other" are the same to a reader.
     /** @type {Map<string, { key: string, label: string, tokens: number }>} */
     const rows = new Map();
     for (const c of parts) {
@@ -13362,10 +13705,10 @@
       const upTo = Math.round((seen / sum) * used);
       const tokens = upTo - given;
       given = upTo;
-      const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
-      const row = rows.get(c.key + label);
+      const key = CTX_PARTS.includes(c.key) ? c.key : "other";
+      const row = rows.get(key);
       if (row) row.tokens += tokens;
-      else rows.set(c.key + label, { key: c.key, label, tokens });
+      else rows.set(key, { key, label: i18n("ctx.part." + key), tokens });
     }
     return [...rows.values()];
   }
@@ -13384,15 +13727,16 @@
     const limit = ctxState.limit || 128000;
     const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
     if (contextRingFill) {
-      contextRingFill.style.setProperty("--ctx-pct", String(pct));
+      contextRingFill.style.setProperty("--ctx-pct", String(ctxState.limitKnown ? pct : 0));
     }
     if (ctxPct) {
       ctxPct.textContent = used > 0 && ctxState.limitKnown ? i18n("ctx.pct_full", { n: pct }) : "—";
     }
     if (ctxSummary) {
       const est = ctxState.estimated ? "~" : "";
-      ctxSummary.textContent =
-        used > 0
+      ctxSummary.textContent = !ctxState.limitKnown
+        ? used > 0 ? est + formatTok(used) : ""
+        : used > 0
           ? i18n("ctx.used_of", { used: est + formatTok(used), limit: formatTok(limit) })
           : i18n("ctx.up_to", { limit: formatTok(limit) });
     }
@@ -15267,14 +15611,18 @@
 
   /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
-    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    if (!accessModes().some((m) => m.id === id)) return;
     accessId = id;
-    fieldHost?.picked(id);
+    if (fieldHost) fieldHost.picked(id);
+    else {
+      accessLast = id;
+      keepChatLevel(id);
+    }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
-    // what was left for review before Auto was on.
+    // what was left for review before.
     if (busy) maybeAutoApplyPending();
   }
 
@@ -15309,7 +15657,7 @@
       }
     }
     syncAccessUi();
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -15422,6 +15770,25 @@
       return;
     }
     effortMenu.innerHTML = "";
+    // The chat's own effort; a core before v29 has none for a chat.
+    if (coreLevels) {
+      const caption = document.createElement("div");
+      caption.className = "menu-section";
+      caption.textContent = i18n("reasoning.head");
+      effortMenu.appendChild(caption);
+      const row = (providerModelsCatalog?.providers || []).flatMap((p) => p.models || []).find((m) => m.id === currentModel);
+      const at = REASONING_BETWEEN[chatOwn.reasoning] || chatOwn.reasoning;
+      for (const [id, key] of REASONING) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item" + (id === at ? " selected" : "");
+        btn.dataset.reasoning = id;
+        btn.disabled = row?.reasoning === false;
+        btn.textContent = i18n(key);
+        if (!id) btn.title = i18n("reasoning.project_hint");
+        effortMenu.appendChild(btn);
+      }
+    }
     const head = document.createElement("div");
     head.className = "menu-section";
     head.textContent = i18n("effort.head");
@@ -15585,7 +15952,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg });
+      postFromChat({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -15615,7 +15982,9 @@
     files = [];
     renderFiles();
     closeMenus();
-    host.postMessage(payload);
+    postFromChat(payload);
+    // Told, and read: the feed goes on from here.
+    accessRenamed = false;
     if (busy) updateBusyUi();
   }
 
@@ -15627,34 +15996,20 @@
     inputEl.style.height = Math.min(140, Math.max(44, inputEl.scrollHeight)) + "px";
   }
 
-  function positionAccessMenu() {
-    if (!accessMenu || !accessBtn || !composerWrap) {
+  /** Stand an open menu at its button, and inside the panel however narrow it is.
+   *  @param {HTMLElement | null} menu @param {HTMLElement | null} btn */
+  function placeMenu(menu, btn) {
+    if (!menu || !btn || !composerWrap) {
       return;
     }
+    const edge = 12;
     const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = accessBtn.getBoundingClientRect();
-    accessMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    accessMenu.style.right = "auto";
-  }
-
-  function positionEffortMenu() {
-    if (!effortMenu || !effortBtn || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = effortBtn.getBoundingClientRect();
-    effortMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    effortMenu.style.right = "auto";
-  }
-
-  function positionModelMenu() {
-    if (!modelMenu || !modelPill || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = modelPill.getBoundingClientRect();
-    modelMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    modelMenu.style.right = "auto";
+    menu.style.right = "auto";
+    // Measured at the left edge: further right it is squeezed by what is left there.
+    menu.style.left = edge + "px";
+    const room = wrapRect.width - edge - menu.getBoundingClientRect().width;
+    const at = btn.getBoundingClientRect().left - wrapRect.left;
+    menu.style.left = Math.max(edge, Math.min(at, room)) + "px";
   }
 
   function renderProviderModels(catalog) {
@@ -15715,6 +16070,17 @@
         modelMenuList.appendChild(btn);
       });
     });
+    // The project's model is changed by a line of its own, never by a pick.
+    if (coreLevels && chatOwn.model && !q) {
+      for (const [act, key] of [["project", "mp.for_project"], ["follow", "mp.follow_project"]]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.setAttribute("data-model-action", act);
+        btn.textContent = i18n(key);
+        modelMenuList.appendChild(btn);
+      }
+    }
     if (shown === 0 && q) {
       const empty = document.createElement("div");
       empty.className = "menu-hint";
@@ -15930,8 +16296,8 @@
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionAccessMenu();
       accessMenu?.classList.add("open");
+      placeMenu(accessMenu, accessBtn);
       accessBtn.classList.add("open");
     }
   });
@@ -15968,8 +16334,8 @@
     const open = !effortMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionEffortMenu();
       effortMenu?.classList.add("open");
+      placeMenu(effortMenu, effortBtn);
       effortBtn.classList.add("open");
     }
   });
@@ -15989,6 +16355,12 @@
   });
 
   effortMenu?.addEventListener("click", (e) => {
+    const reasons = e.target.closest("[data-reasoning]");
+    if (reasons && effortMenu.contains(reasons)) {
+      postFromChat({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      closeMenus();
+      return;
+    }
     const effortItem = /** @type {HTMLElement | null} */ (e.target.closest("[data-effort]"));
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
@@ -16122,7 +16494,7 @@
 
   /** A model to run the turn on: the chat's, or in orchestra mode the planner's. */
   function modelChosen() {
-    if (currentModel) return true;
+    if (currentModel || modelUnread) return true;
     if (modeId !== "orchestra") return false;
     const roles = (orchestraRolesInfo && orchestraRolesInfo.roles) || [];
     const planner = roles.find((r) => r.key === "planner");
@@ -16140,8 +16512,8 @@
     if (modelMenuSearch) modelMenuSearch.style.display = "";
     modelMenuFilter = "";
     if (modelMenuSearch) modelMenuSearch.value = "";
-    positionModelMenu();
     modelMenu?.classList.add("open");
+    placeMenu(modelMenu, modelPill);
     modelPill?.classList.add("open");
     host.postMessage({ type: "listProviderModels" });
     setTimeout(() => modelMenuSearch?.focus(), 30);
@@ -16154,8 +16526,8 @@
     closeMenus();
     if (open && modeId === "orchestra") {
       renderOrchestraRolesMenu();
-      positionModelMenu();
       modelMenu?.classList.add("open");
+      placeMenu(modelMenu, modelPill);
       modelPill.classList.add("open");
       host.postMessage({ type: "listOrchestraRoles" });
       return;
@@ -16250,11 +16622,17 @@
       host.postMessage({ type: "openOrchestraSettings" });
       return;
     }
+    const act = item.getAttribute("data-model-action");
+    if (act === "project" || act === "follow") {
+      closeMenus();
+      postFromChat(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      return;
+    }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
       closeMenus();
-      host.postMessage({ type: "setModel", model, provider });
+      postFromChat({ type: "setModel", model, provider });
     }
   });
 
@@ -16292,6 +16670,7 @@
       case "ready":
         setChromeHint("", false);
         setBusy(false);
+        noteAccessRenamed();
         break;
       case "turnInFlight":
         // Webview was rebuilt (e.g. returning from Settings) while the agent
@@ -16300,11 +16679,18 @@
         setBusy(true);
         break;
       case "header":
+        if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
+        if (msg.newAccess) showChatLevel(msg.newAccess);
+        if (typeof msg.ownModel === "boolean") {
+          chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
+          initEffortMenu();
+          syncEffortUi();
+        }
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
-        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"));
+        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"), msg.unread);
         if (modelLabelEl && msg.provider) {
           modelLabelEl.title = `${msg.provider} · ${msg.model || ""}`;
         }
@@ -16405,6 +16791,7 @@
       }
       case "providerModels":
         renderProviderModels(msg);
+        if (modelMenu?.classList.contains("open")) placeMenu(modelMenu, modelPill);
         break;
       case "orchestraRoles": {
         orchestraRolesInfo = {
@@ -16417,6 +16804,7 @@
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
             renderOrchestraRolesMenu();
+            placeMenu(modelMenu, modelPill);
           }
         }
         break;
@@ -16436,7 +16824,7 @@
         renderPendingBar();
         void syncToolDiffPreviews();
         // A bar that comes back with its chat stages nothing new: what was left
-        // for review then is not Auto's to accept now.
+        // for review then is not accepted on its own now.
         if (msg.restored !== true) {
           maybeAutoApplyPending();
         }
@@ -16488,11 +16876,11 @@
       }
       case "permissionRequest": {
         const req = msg.request || {};
-        if (autoApprovesPermission(req)) {
+        if (autoApprovesPermission(req, msg.elsewhere ? chatLevelOf(msg.sessionId) : accessLevel())) {
           host.postMessage({ type: "permissionReply", approved: true, always: false, askId: msg.askId });
           break;
         }
-        // Another chat's question is asked there; here only Auto answers it.
+        // Another chat's question is asked there; here it is only answered for the person.
         if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
@@ -16540,6 +16928,7 @@
         renderSubagents();
         renderTodos();
         setWorkflow("", false);
+        noteAccessRenamed();
         break;
       case "attachmentData":
         shotCame(msg);
@@ -16610,6 +16999,7 @@
         } else {
           list.forEach(renderOne);
         }
+        noteAccessRenamed();
         void syncToolDiffPreviews();
         giveBegunWords();
         break;
@@ -16668,6 +17058,17 @@
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
+        break;
+      }
+      case "trusted":
+        // Given anywhere, it is not asked for again in the feed.
+        projectTrusted = msg.yes === true;
+        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        break;
+      case "echoGone": {
+        // The core took no such message: the host keeps its words.
+        echoedMessages.get(msg.echoId)?.remove();
+        echoedMessages.delete(msg.echoId);
         break;
       }
       case "userIndex": {
@@ -16774,9 +17175,9 @@
           ctxState.estimated = u.source === "estimate";
           // Measured against the model the turn ran on: the project's llm:
           // can name another one (a Lead on Claude over a local llm: model).
-          if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
-            ctxState.limit = u.context_tokens;
-            ctxState.limitKnown = true;
+          if (typeof u.context_tokens === "number") {
+            ctxState.limitKnown = u.context_tokens > 0;
+            if (ctxState.limitKnown) ctxState.limit = u.context_tokens;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;
@@ -17190,7 +17591,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
-   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, trustGiven?: boolean, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
    *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
@@ -17266,15 +17667,13 @@
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
       // What is not known widens nothing.
-      newChatAccess.trustKnown(projectId);
+      chatAccess.trustKnown(projectId);
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
-    state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
-      ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
-      : [];
+    state.ignoredSettings = heldSettings(st);
     state.trusted = st.trusted === true || st.enforced === false;
-    newChatAccess.trustKnown(projectId);
+    chatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
@@ -17332,19 +17731,25 @@
     }
     try {
       const c = (await conn.send("runtime.credits", {})) || {};
-      if (projectId !== currentProjectId) {
-        return;
-      }
-      toRenderer({
-        type: "credits",
+      projectState(projectId).credits = {
         supported: !!c.supported,
         provider: String(c.provider || ""),
         balance: Number(c.balance) || 0,
-      });
+      };
+      if (projectId === currentProjectId) postCredits(projectId);
     } catch (err) {
       // No balance API, no key, or an endpoint that is down: the popover
       // simply keeps showing spend without a balance row.
     }
+  }
+
+  /** The balance is the project's provider's: it says nothing of a chat that pays another. @param {string} projectId */
+  function postCredits(projectId) {
+    const st = projectState(projectId);
+    if (!st.credits) return;
+    const now = chatModel.of(projectId, st.sessionId);
+    const other = Boolean(now && st.llm && now.provider !== st.llm.provider);
+    toRenderer({ type: "credits", ...st.credits, supported: st.credits.supported && !other });
   }
 
   /**
@@ -17377,28 +17782,44 @@
     });
   }
 
-  /** The composer's model and window, from the last answer. @param {string} projectId */
+  /**
+   * The composer's model and window: the open chat's own, or the project's from
+   * the last answer. How much a chat's own model holds is what its provider
+   * last listed; the turn finds out for itself.
+   * @param {string} projectId
+   */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
-    if (!st.llm) {
+    toRenderer({ type: "trusted", yes: st.trustGiven === true });
+    const now = chatModel.of(projectId, st.sessionId);
+    if (!now) {
+      const unread = chatModel.unread(projectId, st.sessionId);
+      // The chat may have a model of its own: the project's is not named in its place.
+      if (unread) {
+        toRenderer({ type: "header", sessionId: st.sessionId, title: sessionTitleFor(projectId, st.sessionId), model: "", unread });
+        toRenderer({ type: "contextInfo", info: { contextLimit: 1, limitKnown: false } });
+      }
       return;
     }
+    const own = now.own && !now.same;
+    const named = chatModel.windowOf(projectId, st.sessionId);
     toRenderer({
       type: "header",
       sessionId: st.sessionId,
       title: sessionTitleFor(projectId, st.sessionId),
-      model: st.llm.model,
-      provider: st.llm.provider,
+      model: now.model,
+      provider: now.provider,
     });
     toRenderer({
       type: "contextInfo",
       info: {
-        contextLimit: st.llm.contextLimit,
-        limitKnown: st.llm.limitKnown,
-        maxResponseTokens: st.llm.maxResponseTokens,
-        model: st.llm.model,
+        contextLimit: named || (own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit),
+        limitKnown: named !== undefined ? named > 0 : own ? now.window > 0 : st.llm.limitKnown,
+        maxResponseTokens: st.llm?.maxResponseTokens || 4096,
+        model: now.model,
       },
     });
+    postCredits(projectId);
   }
 
   /**
@@ -17569,12 +17990,15 @@
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
-    if (!wanted) newChatAccess.born(projectId, st.sessionId);
+    if (!wanted) chatAccess.born(projectId, st.sessionId);
+    chatModel.born(projectId, st.sessionId);
     if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
-    newChatAccess.show();
+    chatAccess.show();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
+    // A new chat has nothing of its own to be read.
+    if (!reopened) chatModel.saved(projectId, st.sessionId, null);
     // Not awaited: the pill and the gauge fill in from the core's answer
     // when it comes, and the transcript does not wait for them.
     void pushLLMInfo(projectId);
@@ -17590,12 +18014,9 @@
       void pushSettingsState();
     }
     if (projectId === currentProjectId) {
-      toRenderer({
-        type: "header",
-        model: st.model,
-        provider: st.provider,
-        sessionId: st.sessionId,
-      });
+      // A chat that was there before may have a model of its own.
+      const named = chatModel.unread(projectId, st.sessionId) ? {} : { model: st.model, provider: st.provider };
+      toRenderer({ type: "header", ...named, sessionId: st.sessionId });
       toRenderer({ type: "ready" });
       if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
@@ -17709,7 +18130,9 @@
     const sessionId = st.sessionId;
     const paint = {};
     st.painting = paint;
+    clearTimeout(st.readTimer);
     postTurnAccess();
+    if (!o.view) postLLMInfo(projectId);
     const pendingSeq = st.pendingSeq;
     let view = o.view || null;
     let failure = "";
@@ -17737,6 +18160,8 @@
       } else {
         toRenderer({ type: "error", message: failure });
       }
+      chatModel.notRead(projectId, sessionId);
+      readAgain(projectId, sessionId, 2000);
     }
     if (view) {
       if (o.clear) {
@@ -17765,6 +18190,10 @@
       }
     }
     postSessionHeader(projectId, view || undefined);
+    // What a running turn was begun with may not be in it yet: that is still a
+    // pick here, and goes before what is saved.
+    if (view) chatModel.saved(projectId, sessionId, view.model_choice);
+    else postLLMInfo(projectId);
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
@@ -17782,6 +18211,12 @@
       else st.halts.delete(sessionId);
     }
     postHalt(projectId, sessionId);
+    const lost = unsent.get(chatKey(projectId, sessionId));
+    if (lost && !st.halts.get(sessionId)?.offer?.msg) {
+      // The page was loaded anew since: only the words are left of it.
+      keepUnsent(chatKey(projectId, sessionId));
+      toRenderer({ type: "restoreDraft", ...lost });
+    }
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -17794,6 +18229,7 @@
       toRenderer({ type: "turnComplete", ok: true });
     }
     postCommandRun(projectId);
+    void commits.offer(projectId, sessionId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -17801,6 +18237,31 @@
       drainSendQueue(projectId, false);
     }
     return Boolean(view);
+  }
+
+  /**
+   * A chat that could not be read is asked for again while it is on screen, more
+   * and more seldom. It is drawn in one go from the answer: what a turn in it
+   * says meanwhile is drawn as it comes.
+   * @param {string} projectId @param {string} sessionId @param {number} wait
+   */
+  function readAgain(projectId, sessionId, wait) {
+    const st = projectState(projectId);
+    clearTimeout(st.readTimer);
+    st.readTimer = setTimeout(async () => {
+      const wanted = () => peekProjectState(projectId) === st && sessionOnScreen(projectId, sessionId);
+      if (!wanted()) return; // opened again, it is read again
+      let view = null;
+      try {
+        view = (await liveConn(projectId).send("session.get", { session_id: sessionId })) || {};
+      } catch {
+        // Not yet.
+      }
+      if (!wanted()) return;
+      if (view) await paintSession(projectId, { clear: true, view });
+      else readAgain(projectId, sessionId, Math.min(wait * 2, 30000));
+    }, wait);
+    st.readTimer?.unref?.();
   }
 
   /**
@@ -17815,7 +18276,7 @@
     currentProjectId = projectId;
     // Before anything is drawn or read: which turn is this chat's has changed,
     // and what the chat may do, by which a question can be answered at once.
-    newChatAccess.show();
+    chatAccess.show();
     postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -17974,10 +18435,11 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, offer?: any}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
    *   canResume: the core has a checkpoint to go on from;
-   *   refused: why it did not go on just now, though it can
+   *   refused: why it did not go on just now, though it can;
+   *   offer: what the person can do about the provider (offerOf)
    */
 
   /** What the core says of a turn it will never go on with. Any other refusal passes. */
@@ -18000,7 +18462,29 @@
     const st = projectState(projectId);
     if (halt) st.halts.set(sessionId, halt);
     else st.halts.delete(sessionId);
+    keepUnsent(chatKey(projectId, sessionId), halt?.offer?.msg);
     if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /**
+   * The messages the core refused, by chat: they are in no chat's history, and a
+   * reload would lose them. Without the previews of their pictures.
+   * @type {Map<string, {text: string, files: any[]}>}
+   */
+  const unsent = new Map(Array.isArray(host.getState()?.unsent) ? host.getState().unsent : []);
+
+  /** @param {string} key @param {any} [msg] none: it is on its way again, or back in the field */
+  function keepUnsent(key, msg) {
+    if (!msg && !unsent.has(key)) return;
+    unsent.delete(key);
+    if (msg) unsent.set(key, { text: String(msg.text || ""), files: (msg.files || []).map(({ name, path, ext, kind }) => ({ name, path, ext, kind })) });
+    host.setState({ ...(host.getState() || {}), unsent: [...unsent].slice(-20) });
+  }
+
+  /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+  function forgetUnsent(projectId, sessionId) {
+    const gone = chatKey(projectId, sessionId || "");
+    for (const key of [...unsent.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) keepUnsent(key);
   }
 
   /** @param {string} projectId @param {string} sessionId */
@@ -18041,6 +18525,9 @@
    * @returns {TurnHalt | null}
    */
   function haltOf(st, sessionId, view) {
+    const seen = st.halts.get(sessionId);
+    // Nothing of it is in the chat: only this page knows of it.
+    if (seen?.offer && (seen.offer.msg || seen.offer.compact !== undefined)) return seen;
     if (view.external_turn || view.running_turn_id) return null;
     const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
     const last = rows[rows.length - 1];
@@ -18048,7 +18535,6 @@
     const end = lastNotice(last);
     // Another window may have gone on with the turn since, to its end.
     const stands = (end && end.kind === "error") || last.role === "user";
-    const seen = st.halts.get(sessionId);
     if (seen && seen.turnId === last.turn_id && stands) return seen;
     const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
     if (end && end.kind === "error") {
@@ -18267,6 +18753,9 @@
     const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
     beginTurnTrace(projectId, sessionId);
     noteHalt(projectId, sessionId, null);
+    // Another message was typed over one that was refused: that one is not lost.
+    const unsent = haltedBefore?.offer?.msg;
+    if (unsent) toRenderer({ type: "restoreDraft", text: String(unsent.text || ""), files: unsent.files || [] });
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
@@ -18284,7 +18773,8 @@
     // and sends synchronously, so the id handed back and the id in the wire
     // frame are provably the same value.
     const conn = connFor(projectId);
-    const access = newChatAccess.take(projectId, sessionId);
+    const own = chatAccess.take(projectId, sessionId);
+    const access = msg.access || own;
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
     browserAgentSet(projectId, {
@@ -18305,22 +18795,15 @@
       // chooses specifically to stop edits happening was the one that did not
       // stop them.
       mode: msg.mode || "",
-      // Access mode, as the menu describes it: "Ask" holds the turn's edits
-      // for Accept/Reject, "Auto" writes them straight to disk. This host used
-      // to write either way, so the Ask hint — "правки через Accept/Reject" —
-      // was simply untrue here, and the one control a careful person uses to
-      // keep an agent off their files did nothing. Same rule as the editor
-      // (panel.ts): allowExec is what the access menu sets, and it governs
-      // both the shell and the writes.
-      apply: Boolean(msg.allowExec),
+      // The level the message was typed with, on a turn that goes on as well:
+      // the core holds one that names none at Ask.
+      ...chatAccess.words(projectId, access),
+      // Only what the person has just picked: the core remembers the rest.
+      ...chatModel.take(projectId, sessionId),
       // Writing to disk without a backup is not a decision this host gets to
       // make quietly: the same call in VS Code asks for one, and .orchestra.bak
       // is the only way back for a user whose files are not in git.
       backup: true,
-      allow_exec: Boolean(msg.allowExec),
-      // A chat that began with a level of its own: the core goes by it alone.
-      // One before v29 has the two words above.
-      ...(access && st.protocol >= 29 ? { access } : {}),
       // The composer's browser switch (access menu): browser.* for this turn.
       // With a browser view of our own open, those tools act on it — the page
       // the person is looking at — instead of on one the core starts.
@@ -18342,6 +18825,13 @@
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
     const onScreen = () => sessionOnScreen(projectId, sessionId);
+    // Its provider is asked how much a model holds before the turn has a name.
+    setTimeout(() => {
+      const model = chatModel.of(projectId, sessionId)?.model;
+      if (record.turnId || st.inFlightTurnId !== turn.id || !model || !onScreen()) return;
+      st.waking = true;
+      toRenderer({ type: "status", status: "connecting", detail: i18n("turn.model_starting", { model }) });
+    }, 400)?.unref?.();
     // turnComplete's contract is `{ ok: boolean }`, and the renderer treats a
     // missing `ok` as failure — so this must report the truth, not a constant.
     let failed = false;
@@ -18352,7 +18842,16 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
-      if (failed && err && err.rpcCode !== undefined) {
+      const offer = failed ? offerOf(err) : null;
+      if (offer) offer.pick = chatModel.picked(projectId, sessionId);
+      if (offer && !record.turnId && !resume) {
+        offer.msg = { ...msg, files };
+        offer.before = haltedBefore?.offer ? haltedBefore.offer.before : haltedBefore;
+        if (onScreen()) toRenderer({ type: "echoGone", echoId });
+      }
+      if (offer) {
+        noteHalt(projectId, sessionId, { turnId: record.turnId || resume, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false, offer });
+      } else if (failed && err && err.rpcCode !== undefined) {
         // The core says whether it can go on; one before v29 does not, and has
         // the turn once it has named it.
         const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
@@ -18367,7 +18866,7 @@
           ...record.interrupt(),
           ...record.notice(failed ? "error" : "info", failed ? message : "the turn was stopped"),
         ]);
-      } else {
+      } else if (!offer) {
         // It never began, or the connection is gone and the chat is read anew.
         tell(
           projectId,
@@ -18379,6 +18878,8 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      st.waking = false;
+      chatModel.settle(projectId, sessionId, Boolean(record.turnId || turnResult));
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
@@ -18388,8 +18889,9 @@
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId, sessionId);
       renderProjects();
-      // The chat moved to the top and may have been named by this turn.
-      void refreshSessionList(projectId);
+      // The chat moved to the top and may have been named by this turn: what it
+      // has written is offered for a commit under that name.
+      void refreshSessionList(projectId).then(() => commits.offer(projectId, sessionId));
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
@@ -18442,10 +18944,11 @@
       st.sessionId = started.session_id || "";
       noteResumable(st, started);
       st.ready = true;
-      if (!sessionId) newChatAccess.born(projectId, st.sessionId);
+      if (!sessionId) chatAccess.born(projectId, st.sessionId);
+      chatModel.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
         if (!sessionId) browserSettings.startChat();
-        newChatAccess.show();
+        chatAccess.show();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }
@@ -18826,6 +19329,7 @@
           // core's own before/after, and dropping them left the tool blocks
           // rebuilding a diff from the call's arguments — where a `write` has
           // no "before", so a rewritten file drew as entirely new lines.
+          commits.wrote(projectId, sessionId, [...payload.diff, ...payload.ops].map((one) => one?.path));
           keepPending(projectId, sessionId, null);
           show({ type: "pendingCleared" });
           if (payload.diff.length > 0) {
@@ -18842,12 +19346,33 @@
         break;
       }
 
+      case "turn_started": {
+        const st = projectState(projectId);
+        if (!isChild && st.waking) {
+          st.waking = false;
+          show({ type: "status", status: "running" });
+        }
+        break;
+      }
+
+      case "tool_call_completed":
+        commits.heard(projectId, sessionId, ev);
+        break;
+
+      case "provider_switched":
+        if (ev.data?.reason === "untrusted") break;
+        chatModel.noteReplaced(projectId, sessionId);
+        break;
+
       // The context gauge under the composer.
       case "step_usage":
       case "context_estimate": {
         const message = usageMessage(ev);
         if (message) {
-          if (!isChild) rec.noteUsage(message.usage);
+          if (!isChild) {
+            rec.noteUsage(message.usage);
+            chatModel.noteWindow(projectId, sessionId, message.usage.context_tokens);
+          }
           show(message);
         }
         break;
@@ -18987,10 +19512,10 @@
       case "permission/request":
         ask.kind = "permission";
         ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
-        // Auto is the person's answer whichever chat of the project they look
-        // at, unless the chat that asks began with a level of its own; the
-        // renderer gives it only for the ask it is shown.
-        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params, newChatAccess.menuOf(projectId, ask.sessionId))) {
+        // An older core asks about every command, and the asking chat's level
+        // is the person's answer whichever chat they look at; the renderer
+        // gives it only for the ask it is shown.
+        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params, chatAccess.of(projectId, ask.sessionId), chatAccess.hasLevels(projectId))) {
           connFor(projectId).reply(msg.id, { approved: true, always: false });
           return;
         }
@@ -19871,7 +20396,6 @@
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
     keepDeleted(projectId);
-    newChatAccess.forget(projectId);
     sessionsByProject.delete(projectId);
     listStates.delete(projectId);
     closeConnOnPurpose(projectId);
@@ -19880,6 +20404,11 @@
       await api("/api/projects/" + encodeURIComponent(projectId) + "?forget=1", {
         method: "DELETE",
       });
+      // Not before: a project that stays keeps what its chats may do.
+      chatAccess.forget(projectId);
+      chatModel.forget(projectId);
+      commits.forget(projectId);
+      forgetUnsent(projectId);
     } catch (err) {
       toRenderer({
         type: "systemNote",
@@ -20093,7 +20622,10 @@
     deletions.delete(key);
     keepPending(projectId, sessionId, null);
     forgetTurnRecords(projectId, sessionId);
-    newChatAccess.forget(projectId, sessionId);
+    chatAccess.forget(projectId, sessionId);
+    chatModel.forget(projectId, sessionId);
+    commits.forget(projectId, sessionId);
+    forgetUnsent(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }
@@ -24093,7 +24625,7 @@
       try {
         const answer = await settingsSend(id, conn, "workspace.trust_status", {});
         if (typeof answer.trusted === "boolean") {
-          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: answer.ignored || [] };
+          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: heldSettings(answer) };
         }
       } catch (err) {
         // Not known is shown as not checked.
@@ -24140,6 +24672,7 @@
       postToSettings({ type: "settled", rid: msg.rid, ok: false, error: String((err && err.message) || err) });
       return;
     }
+    trustGiven(id, !msg.revoke);
     void refreshTrustStatus(id);
     void pushLLMInfo(id);
     await pushSettingsState();
@@ -24673,7 +25206,7 @@
   const MODELS_KEPT_MAX = 100 * 1024;
 
   /**
-   * @typedef {{ id: string, owner: string, window: number }} ModelRow
+   * @typedef {{ id: string, owner: string, window: number, reasoning?: boolean }} ModelRow
    * @typedef {{ base: string, models: ModelRow[] }} KnownModels
    * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
    *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<boolean> | null }} ModelCatalogue
@@ -24731,7 +25264,9 @@
       const id = String((m && m.id) || "");
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      rows.push({ id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 });
+      const row = { id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 };
+      // Whether it takes an effort; absent where nobody has said.
+      rows.push(typeof m.reasoning === "boolean" ? { ...row, reasoning: m.reasoning } : row);
     }
     return rows;
   }
@@ -24764,7 +25299,7 @@
     }
     for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
       if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
-      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2] }));
+      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2], reasoning: m[3] }));
       cat.known.set(key, { base: String(one.base || ""), models: modelRows(models) });
     }
     dropMovedModels(cat);
@@ -24788,7 +25323,7 @@
     // The short lists first: a very long one is what is left out.
     const known = [...cat.known].filter(([key]) => key).sort((a, b) => a[1].models.length - b[1].models.length);
     for (const [key, one] of known) {
-      const models = one.models.map((m) => [m.id, m.owner, m.window]);
+      const models = one.models.map((m) => [m.id, m.owner, m.window, ...(m.reasoning === undefined ? [] : [m.reasoning])]);
       room -= JSON.stringify(models).length + one.base.length + key.length + 24;
       if (room < 0) break;
       kept[key] = { base: one.base, models };
@@ -24939,7 +25474,15 @@
     composerMenus?.redraw();
   }
 
-  /** @param {string} model @param {string} [provider] */
+  /** The model of the chat on screen, from its next message on. @param {string} model @param {string} provider */
+  function chooseModel(model, provider) {
+    // A core before v29 has one model for the whole project.
+    if (!chatModel.hasOwn(currentProjectId)) return void applyModel(model, provider);
+    chatModel.pick({ provider, model });
+    void setModelRef("recent", [provider, model], true);
+  }
+
+  /** The project's model, for every chat that has none of its own. @param {string} model @param {string} [provider] */
   async function applyModel(model, provider) {
     if (!model) {
       return;
@@ -24985,7 +25528,18 @@
     const say = chatNow();
     compacting.add(sessionId);
     composerMenus?.redraw();
-    const r = await composerRpc("session.compact", { session_id: sessionId, query: query || "" }, i18n("web.do_compact"), projectId);
+    let r = null;
+    try {
+      r = await liveConn(projectId).send("session.compact", { session_id: sessionId, query: query || "" });
+    } catch (err) {
+      const offer = offerOf(err);
+      const before = projectState(projectId).halts.get(sessionId);
+      if (offer) {
+        noteHalt(projectId, sessionId, {
+          turnId: "", raw: reasonOf(err), interrupted: false, canResume: false, offer: { ...offer, pick: chatModel.picked(projectId, sessionId), compact: query || "", before: before?.offer ? null : before },
+        });
+      } else say({ type: "systemNote", text: actionFailed(i18n("web.do_compact"), err) });
+    }
     compacting.delete(sessionId);
     if (r) {
       say({ type: "systemNote", text: i18n("web.compacted") });
@@ -25120,6 +25674,7 @@
         const projectId = currentProjectId;
         const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
+          trustGiven(projectId, !revoke);
           void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
@@ -25201,7 +25756,9 @@
    */
   async function sendRun(conn, method, params) {
     const st = projectState(conn.projectId);
-    const call = conn.sendCancellable(method, params);
+    // It may do what the chat that starts it may. An older core has no word for that here.
+    const access = chatAccess.take(conn.projectId, st.sessionId);
+    const call = conn.sendCancellable(method, chatAccess.hasLevels(conn.projectId) ? { ...params, access } : params);
     const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
     st.commandRun = run;
     // The person goes on past what stopped the last turn.
@@ -25418,7 +25975,8 @@
     if (!branchId) {
       return;
     }
-    newChatAccess.branch(projectId, from, branchId);
+    chatAccess.branch(projectId, from, branchId);
+    chatModel.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
@@ -25517,6 +26075,10 @@
       return;
     }
     if (apply && r.applied === true) {
+      const held = st.pending.get(sessionId) || { ops: [], diff: [] };
+      const left = new Set((Array.isArray(r.remaining_ops) ? r.remaining_ops : []).map((op) => normPendingPath(op && op.path)));
+      commits.wrote(projectId, sessionId, [...held.diff, ...held.ops].map((one) => normPendingPath(one?.path)).filter((p) => !left.has(p)));
+      if (!left.size) void Promise.resolve().then(() => commits.offer(projectId, sessionId));
       // Files on the disk changed, all of the edits or some: the map reads them again.
       toRenderer({ type: "filesApplied", projectId });
     }
@@ -25560,6 +26122,304 @@
           })
         : i18n(apply ? "web.changes_applied" : "web.changes_discarded"),
     });
+  }
+  // The model and the effort a chat has of its own.
+  //
+  // The core keeps them with the chat (protocol 29) and tells them in
+  // session.get. What the person picks here is sent once, with the next
+  // message: a named provider also asks the core to try it anew. Until the core
+  // has begun a turn with it, the pick stays and goes with the message after a
+  // refused one. A chat that chose nothing follows the project's model; until the
+  // core has said which of the two it is, neither is named.
+
+  function createChatModel() {
+    /** What the core holds for a chat. @type {Map<string, {provider?: string, model?: string, effort?: string}>} */
+    const held = new Map();
+    /** Picked, and not begun with yet. Never changed in place: `flying` compares. @type {Map<string, any>} */
+    const picks = new Map();
+    /** The pick a message under way carries. @type {Map<string, any>} */
+    const flying = new Map();
+    /** The chats whose own choice, or that they have none, is known. @type {Set<string>} */
+    const known = new Set();
+    /** The chats the core could not tell of when it was asked. @type {Set<string>} */
+    const failed = new Set();
+    /** Chats another provider answers in: their model can be picked again to try its own anew. @type {Set<string>} */
+    const replaced = new Set();
+    /** The window the core last named in a chat, 0 for one it cannot, and the model that was set then. @type {Map<string, {window: number, of: string}>} */
+    const measured = new Map(Array.isArray(host.getState()?.windows) ? host.getState().windows : []);
+
+    const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
+    const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+
+    /** Why the model of a chat cannot be named, "" when nothing stands in the way. @returns {"" | "reading" | "failed"} */
+    function unread(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      if (!sessionId || !hasOwn(projectId) || known.has(key) || picks.get(key)?.model !== undefined) return "";
+      return failed.has(key) ? "failed" : "reading";
+    }
+
+    /** What a chat's next turn runs on; null until that is known. */
+    function of(projectId, sessionId) {
+      if (unread(projectId, sessionId)) return null;
+      const st = peekProjectState(projectId);
+      const key = chatKey(projectId, sessionId);
+      const chosen = { ...held.get(key), ...picks.get(key) };
+      const own = Boolean(chosen.provider || chosen.model);
+      if (!st || (!own && !st.llm)) return null;
+      const provider = (own && chosen.provider) || st.llm?.provider || "";
+      const model = own ? chosen.model || "" : st.llm.model;
+      const row = st.models?.known.get(provider)?.models.find((m) => m.id === model);
+      const same = provider === (st.llm?.provider || "") && model === st.llm?.model;
+      return { provider, model, own, same, effort: chosen.effort || "", window: row?.window || 0, reasoning: row?.reasoning };
+    }
+    const here = () => of(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+
+    /** @param {{provider?: string, model?: string, effort?: string}} change */
+    function pick(change) {
+      const key = hereKey();
+      picks.set(key, { ...picks.get(key), ...change });
+      if (change.model !== undefined) {
+        replaced.delete(key);
+        measured.delete(key);
+      }
+      postLLMInfo(currentProjectId);
+      composerMenus?.redraw();
+    }
+
+    /** What the core said of a chat it was asked for. @param {any} choice session.get's model_choice */
+    function saved(projectId, sessionId, choice) {
+      const key = chatKey(projectId, sessionId);
+      known.add(key);
+      failed.delete(key);
+      if (!choice) held.delete(key);
+      else {
+        held.set(key, { provider: String(choice.provider || ""), model: String(choice.model || ""), effort: String(choice.reasoning_effort || "") });
+        // How much it holds and whether it reasons, from what is remembered.
+        void absorbKeptModels(projectId).then(() => projectId === currentProjectId && postLLMInfo(projectId));
+      }
+      if (projectId === currentProjectId) postLLMInfo(projectId);
+    }
+
+    /** What a message about to be sent says of the model. */
+    function take(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      const p = hasOwn(projectId) ? picks.get(key) : undefined;
+      if (!p) return {};
+      flying.set(key, p);
+      return {
+        ...(p.model !== undefined ? { provider: p.provider, model: p.model } : {}),
+        ...(p.effort !== undefined ? { reasoning_effort: p.effort } : {}),
+      };
+    }
+
+    /** That message was answered. @param {boolean} begun whether the core began a turn with it */
+    function settle(projectId, sessionId, begun) {
+      const key = chatKey(projectId, sessionId);
+      const p = flying.get(key);
+      flying.delete(key);
+      if (!p || !begun) return;
+      held.set(key, { ...held.get(key), ...p });
+      if (p.model !== undefined) known.add(key);
+      // What was picked since goes with the next message.
+      if (picks.get(key) === p) picks.delete(key);
+    }
+
+    /** Whether something was picked that the turn under way does not have. */
+    function waits(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      return hasOwn(projectId) && picks.has(key) && picks.get(key) !== flying.get(key);
+    }
+
+    /** What was picked and not begun with, to compare. */
+    const picked = (projectId, sessionId) => picks.get(chatKey(projectId, sessionId));
+
+    const setNow = (projectId, sessionId) => {
+      const now = of(projectId, sessionId);
+      return [now?.provider, now?.model].join("\n");
+    };
+    /**
+     * The window of what answers in a chat, which may be a fallback: the core
+     * names it with every step. Undefined until it has, for the model set now.
+     */
+    function windowOf(projectId, sessionId) {
+      const m = measured.get(chatKey(projectId, sessionId));
+      return m && m.of === setNow(projectId, sessionId) ? m.window : undefined;
+    }
+
+    /** What was picked before there was a chat is for the one made now. */
+    function born(projectId, sessionId) {
+      const before = chatKey(projectId, "");
+      if (sessionId && picks.has(before)) picks.set(chatKey(projectId, sessionId), picks.get(before));
+      picks.delete(before);
+    }
+
+    /** The core gives a branch what it holds; what is only picked goes from here. */
+    function branch(projectId, from, to) {
+      const p = picks.get(chatKey(projectId, from));
+      if (p) picks.set(chatKey(projectId, to), p);
+    }
+
+    /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+    function forget(projectId, sessionId) {
+      const gone = chatKey(projectId, sessionId || "");
+      for (const map of [held, picks, flying, replaced, measured, known, failed]) {
+        for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
+      }
+    }
+
+    return {
+      of, here, unread, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
+      /** The core could not say what the chat has. */
+      notRead(projectId, sessionId) {
+        if (!known.has(chatKey(projectId, sessionId))) failed.add(chatKey(projectId, sessionId));
+      },
+      /** The core works with another provider than one it was told. */
+      noteReplaced: (projectId, sessionId) => void replaced.add(chatKey(projectId, sessionId)),
+      isReplaced: () => replaced.has(hereKey()),
+      noteWindow(projectId, sessionId, window) {
+        const key = chatKey(projectId, sessionId);
+        const now = { window, of: setNow(projectId, sessionId) };
+        const was = measured.get(key);
+        if (was?.window === now.window && was.of === now.of) return;
+        measured.delete(key);
+        measured.set(key, now);
+        // The core says it with the next step only: a page loaded again would not know.
+        host.setState({ ...(host.getState() || {}), windows: [...measured].slice(-40) });
+      },
+      windowOf,
+    };
+  }
+
+  const chatModel = createChatModel();
+
+  // ---- what the core refuses because of the provider ----
+  //
+  // A refusal before the turn leaves nothing in the chat: the message is kept
+  // with the reason (TurnHalt.offer), and goes out again or back into the
+  // field, never both. After the turn has begun it is in the chat, and the turn
+  // is gone on with.
+
+  /**
+   * What the person can do about a refusal, or null when it is of another kind.
+   * @param {any} err
+   * @returns {{act: "trust" | "model", provider: string, fallback: string, moved: boolean, unset: boolean, msg?: any, pick?: any, compact?: string, before?: any, trusted?: boolean, busy?: boolean} | null}
+   */
+  function offerOf(err) {
+    const d = err?.rpcData?.data;
+    if (!d || typeof d !== "object") return null;
+    if (d.needs_trust !== true && d.reason !== "provider_unavailable" && d.reason !== "no_model") return null;
+    return {
+      act: d.needs_trust === true ? "trust" : "model",
+      provider: String(d.provider || ""),
+      fallback: String(d.fallback || ""),
+      moved: d.address_changed === true,
+      unset: d.reason === "no_model",
+    };
+  }
+
+  /** The words over the message field for such a refusal. @param {any} offer */
+  function offerWords(offer) {
+    const name = offer.provider || i18n("mp.unnamed");
+    const why = offer.trusted
+      ? i18n("refuse.now_trusted")
+      : offer.fallback
+        ? i18n("refuse.fallback", { name, spare: offer.fallback })
+        : offer.act === "trust"
+          ? i18n("refuse.trust", { name })
+          : i18n(offer.moved ? "refuse.moved" : offer.unset ? "refuse.no_model" : "refuse.provider", { name });
+    return offer.msg ? why + " " + i18n("refuse.not_sent") : why;
+  }
+
+  /** Why the chat on screen stopped, with what can be done about it. */
+  function haltHere() {
+    const st = projectState(currentProjectId);
+    const halt = st.halts.get(st.sessionId);
+    return halt?.offer ? { projectId: currentProjectId, sessionId: st.sessionId, halt } : null;
+  }
+
+  /** Whether what was refused can go again: the project is trusted by now, or another model was picked. */
+  function offerReady() {
+    const at = haltHere();
+    if (!at) return false;
+    const { offer, turnId, canResume } = at.halt;
+    if (!offer.msg && offer.compact === undefined && !(turnId && canResume)) return false;
+    const now = chatModel.picked(at.projectId, at.sessionId);
+    return offer.trusted === true || Boolean(now && now !== offer.pick);
+  }
+
+  /** The message goes back into the field, and what stood before it stands again. */
+  function haltBack() {
+    const at = haltHere();
+    if (!at?.halt.offer.msg) return;
+    const { msg, before } = at.halt.offer;
+    noteHalt(at.projectId, at.sessionId, before || null);
+    toRenderer({ type: "restoreDraft", text: String(msg.text || ""), files: msg.files || [] });
+    inputEl?.focus();
+  }
+
+  /** Do again what was refused, with what the chat has now. */
+  function haltAgain() {
+    const at = haltHere();
+    if (!at) return;
+    const { offer, turnId } = at.halt;
+    const now = accessFlags();
+    if (offer.msg) {
+      const msg = { ...offer.msg, access: lowerAccess(offer.msg.access || "ask", now.access) };
+      for (const flag of BROWSER_FLAGS) msg[flag] = offer.msg[flag] === true && now[flag] === true;
+      // Its words are on their way again: they are not to be given back too.
+      noteHalt(at.projectId, at.sessionId, offer.before || null);
+      void sendTurn(msg);
+    } else if (offer.compact !== undefined) {
+      noteHalt(at.projectId, at.sessionId, offer.before || null);
+      void compactChat(offer.compact);
+    } else {
+      void sendTurn({ type: "send", text: "", mode: "", profile: "", files: [], resume: turnId, ...now });
+    }
+  }
+
+  /**
+   * Trust a project. What waited for that in any of its chats only has to be sent
+   * then, and nothing asks for it again.
+   * @returns {Promise<string>} why the core did not take it, "" when it did
+   */
+  async function giveTrust(projectId) {
+    try {
+      await liveConn(projectId).send("workspace.trust", {});
+    } catch (err) {
+      return reasonOf(err);
+    }
+    trustGiven(projectId, true);
+    void refreshTrustStatus(projectId);
+    return "";
+  }
+
+  /** The person has trusted the project, or taken that back. @param {string} projectId @param {boolean} yes */
+  function trustGiven(projectId, yes) {
+    const st = peekProjectState(projectId);
+    if (!st) return;
+    st.trustGiven = yes;
+    if (projectId === currentProjectId) toRenderer({ type: "trusted", yes });
+    if (!yes) return;
+    for (const [sessionId, halt] of [...st.halts]) {
+      const offer = halt.offer;
+      // A busy one is the press that gave it, and goes on by itself.
+      if (offer?.act === "trust" && !offer.trusted && !offer.busy) noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, trusted: true } });
+    }
+  }
+
+  /** Trust the project, and go on where it was refused. */
+  async function haltTrust() {
+    const at = haltHere();
+    if (!at || at.halt.offer.busy) return;
+    const { projectId, sessionId, halt } = at;
+    const { offer } = halt;
+    noteHalt(projectId, sessionId, { ...halt, refused: "", offer: { ...offer, busy: true } });
+    const refused = await giveTrust(projectId);
+    if (!peekProjectState(projectId)?.halts.get(sessionId)?.offer?.busy) return;
+    noteHalt(projectId, sessionId, { ...halt, refused, offer: { ...offer, trusted: !refused } });
+    if (refused) return;
+    // In another chat by now: the button there says to send it.
+    if (sessionOnScreen(projectId, sessionId)) haltAgain();
   }
   // One list with the models of every provider the project can reach: found by
   // name, by owner or by provider, the recent and the pinned ones first. It is
@@ -25639,9 +26499,9 @@
         const text = texts.join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       };
-      // What this project's own core said, never the composer every project
-      // shares: one that has not answered has no model in use.
-      const llm = projectState(currentProjectId).llm;
+      // The chat's own or what this project's core said, never the composer
+      // every project shares: one that has not answered has no model in use.
+      const llm = chatModel.here();
       const model = llm?.model || "";
       // A provider's key in either case names it, as in the core.
       const named = (key) => cat.providers.find((c) => c.key === key)?.key ??
@@ -25908,18 +26768,31 @@
       if (reveal) el.scrollIntoView?.({ block: "nearest" });
     }
 
+    const reasoning = reasoningSwitch();
+    const effort = effortSwitch();
+    const footNote = UI.el("p", "mp-foot-note");
+    // The project's model is changed by a line of its own, never by a pick.
+    const forProject = button("mp-link", "", () => {
+      const now = chatModel.here();
+      if (now?.model) void applyModel(now.model, now.provider);
+    });
+    const follow = button("mp-link", "", () => chatModel.pick({ provider: "", model: "" }));
+    const providers = button("mp-link", "", () => openProviders());
+    foot.append(reasoning, effort, footNote, forProject, follow, providers);
+
     function drawFoot() {
-      const note = [busy ? i18n("mp.busy") : "", i18n("mp.saved")].filter(Boolean).join(" ");
-      if (!foot.firstChild) {
-        foot.append(
-          effortSwitch(),
-          UI.el("p", "mp-foot-note"),
-          button("mp-link", "", () => openProviders())
-        );
-      }
-      foot.children[0].redraw();
-      say(foot.children[1], note);
-      say(foot.children[2], i18n("mp.providers"));
+      const now = chatModel.here();
+      const own = chatModel.hasOwn(currentProjectId);
+      reasoning.redraw(now, own);
+      effort.redraw();
+      say(footNote, [busy ? i18n("mp.busy") : "", i18n(own ? "mp.this_chat" : "mp.saved")].filter(Boolean).join(" "));
+      const differs = Boolean(own && now?.own && !now.same);
+      forProject.hidden = !differs || !now.model;
+      follow.hidden = !(own && now?.own);
+      foot.classList.toggle("has-own", !follow.hidden);
+      say(forProject, i18n("mp.for_project"));
+      say(follow, i18n("mp.follow_project"));
+      say(providers, i18n("mp.providers"));
     }
 
     // ---- what the person does ------------------------------------------------
@@ -25938,7 +26811,8 @@
       if (subject !== currentProjectId) return close();
       if (item.kind !== "model") return openProviders(item.provider?.key);
       close();
-      if (!item.now) void applyModel(item.model.id, item.provider.key);
+      // The one in use is picked again to have its provider asked anew.
+      if (!item.now || chatModel.isReplaced() || haltHere()) chooseModel(item.model.id, item.provider.key);
       document.getElementById("input")?.focus();
     }
 
@@ -26048,8 +26922,44 @@
     return img;
   }
 
-  /** How hard the model works, as one switch: the same setting for the models'
-   * menu and the roles'. */
+  /** The chat's own effort. A model known to have none says so in its place. */
+  function reasoningSwitch() {
+    const node = UI.el("div", "mp-effort");
+    const caption = UI.el("span", "mp-effort-name");
+    const group = UI.el("div", "mp-seg");
+    group.setAttribute("role", "group");
+    const without = UI.el("span", "mp-effort-name");
+    node.append(caption, group, without);
+    for (const [id] of REASONING) {
+      const b = UI.el("button", "mp-seg-item");
+      b.type = "button";
+      b.dataset.reasoning = id;
+      b.addEventListener("click", () => chatModel.pick({ effort: id }));
+      group.append(b);
+    }
+    node.redraw = (now, able) => {
+      node.hidden = !able || !now;
+      if (node.hidden) return;
+      const none = now.reasoning === false;
+      putText(caption, i18n("reasoning.head"));
+      group.setAttribute("aria-label", caption.textContent);
+      group.hidden = caption.hidden = none;
+      without.hidden = !none;
+      putText(without, none ? i18n("reasoning.none", { model: now.model }) : "");
+      const at = REASONING_BETWEEN[now.effort] || now.effort;
+      REASONING.forEach(([id, key], i) => {
+        const b = group.children[i];
+        putText(b, i18n(key));
+        b.title = id ? "" : i18n("reasoning.project_hint");
+        b.disabled = none;
+        b.setAttribute("aria-pressed", String(at === id));
+      });
+    };
+    return node;
+  }
+
+  /** How thoroughly a turn is worked through, as one switch: the same setting for
+   * the models' menu and the roles'. */
   function effortSwitch() {
     const node = UI.el("div", "mp-effort");
     const caption = UI.el("span", "mp-effort-name");
@@ -26089,23 +26999,19 @@
 
   // ---- what a running turn may do ----
 
-  const ACCESS_FLAGS = ["allowExec", "allowBrowser", "allowBrowserDrive", "allowBrowserEval"];
+  const BROWSER_FLAGS = ["allowBrowser", "allowBrowserDrive", "allowBrowserEval"];
 
   /**
    * A turn keeps the access and the mode of the message it was sent with. The
-   * access menu changes both for what comes next, in every chat of the window,
-   * so it has to know what still runs under the old ones.
-   * @param {string} projectId @param {any} msg @param {string} level the chat's own, or ""
+   * access menu changes both for what comes next, so it has to know what still
+   * runs under the old ones.
+   * @param {string} projectId @param {any} msg @param {string} level what it was sent with
    */
   function noteTurnAccess(projectId, msg, level) {
     const st = projectState(projectId);
     st.turnMode = msg.mode || "";
-    st.turnLevel = level;
-    st.turnAccess = { ownBrowser: browserPanelAvailable() };
-    for (const flag of ACCESS_FLAGS) {
-      st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
-    }
-    if (level) st.turnAccess.allowExec = level === "full";
+    st.turnAccess = { access: level, ownBrowser: browserPanelAvailable() };
+    for (const flag of BROWSER_FLAGS) st.turnAccess[flag] = msg[flag] === true && msg.allowBrowser === true;
     postTurnAccess();
   }
 
@@ -26120,10 +27026,8 @@
       const chat = (sessionsByProject.get(projectId) || []).find((s) => s.id === st.turnSessionId);
       const project = projectId === currentProjectId ? "" : known.find((p) => p.id === projectId)?.name;
       const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
-      const turn = { projectId, sessionId: st.turnSessionId, title, here };
-      for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
-      // The middle level is the chat's own until the menu gives all of them another.
-      if (st.turnLevel === "auto" && !newChatAccess.of(projectId, st.turnSessionId)) turn.allowExec = true;
+      const turn = { projectId, sessionId: st.turnSessionId, title, here, access: st.turnAccess.access };
+      for (const flag of BROWSER_FLAGS) turn[flag] = st.turnAccess[flag];
       turns.push(turn);
     }
     const said = JSON.stringify(turns);
@@ -26155,7 +27059,8 @@
    * @param {any} st @param {any} msg
    */
   function turnSuits(st, msg) {
-    return st.turnMode === (msg.mode || "") && !ACCESS_FLAGS.some((flag) => st.turnAccess[flag] && msg[flag] !== true);
+    if (st.turnMode !== (msg.mode || "") || accessRank(st.turnAccess.access) > accessRank(msg.access)) return false;
+    return !BROWSER_FLAGS.some((flag) => st.turnAccess[flag] && msg[flag] !== true);
   }
 
   /** @param {string} projectId */
@@ -26217,8 +27122,8 @@
     postSendQueue(projectId);
     const here = turnRunsIn(projectId, item.sessionId);
     // session.interject carries text: a message with attachments waits too.
-    const same = st.turnLevel === newChatAccess.of(projectId, item.sessionId);
-    item.waits = !here || behind || !same || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    // A model picked since the turn began is for the next one.
+    item.waits = !here || behind || !turnSuits(st, msg) || chatModel.waits(projectId, item.sessionId) || item.files.length > 0 || !item.text.trim();
     if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
@@ -26334,9 +27239,8 @@
     // The lowest access of them all and of the present one: what was taken back
     // is not given by an old message, nor by the first of several.
     const now = accessFlags();
-    for (const flag of Object.keys(now)) {
-      next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
-    }
+    next.access = items.map((it) => it.msg.access || "ask").reduce(lowerAccess, now.access);
+    for (const flag of BROWSER_FLAGS) next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
     // Once the turn that has just ended is drawn to its end (sendTurn).
     void Promise.resolve().then(() => {
       const st = projectState(projectId);
@@ -26450,6 +27354,8 @@
         pre.append(el("code", "", request.description));
         box.append(pre);
       }
+      const push = pushTarget(request);
+      if (push) box.append(el("p", "sg-note", push));
       const extra = isLspAsk(request) ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
       for (const text of [request.reason, extra]) if (text) box.append(el("p", "sg-note", text));
       box.append(
@@ -26628,6 +27534,387 @@
     }, true);
     return look;
   }
+  // ---- the commit stage of the strip ----------------------------------------------
+  //
+  // After its edits are on the disk, a chat offers to commit them: the files this
+  // chat changed and no others, under a message the person can edit. The core
+  // commits only the files it is given (`only`, protocol 29); an older one would
+  // take whatever else is staged, so nothing is offered there.
+  //
+  // The commit has gone nowhere until it is sent, and that is asked every time,
+  // by name, at every level of access: the core does not ask about a call the
+  // window makes itself. The branch is the one Git says the commit was made on,
+  // the server the one that branch follows. A new branch follows none: it goes to
+  // the only server there is, or to the one the person chooses.
+
+  function createCommits() {
+    const el = UI.el;
+    const KEPT = 40;
+    /** What each chat has written and nobody has committed, newest chat last. @type {Map<string, Set<string>>} */
+    const written = new Map();
+    /**
+     * The stage of each chat.
+     * step: "message", "running", "sent", "where" (to which server), "ask" (whether to push) or "pushing";
+     * add: the names Git is given, both of a renamed file;
+     * branch: where the commit would be made, then where it was, "" for none;
+     * at: once it is made, where the repository stands, what that follows, and the servers there are;
+     * to: the server the person chose for a branch that follows none.
+     * @type {Map<string, {step: string, count: number, add: string[], branch: string, message: string, at?: {branch: string, remote: string, follows: string, remotes: string[]}, to?: string,
+     *   why?: string, text?: string, id?: any, stopped?: boolean}>}
+     */
+    const stages = new Map();
+
+    const kept = host.getState()?.chatFiles;
+    if (Array.isArray(kept)) {
+      for (const one of kept) if (Array.isArray(one) && Array.isArray(one[1])) written.set(String(one[0]), new Set(one[1].map(String)));
+    }
+    function remember() {
+      const rows = [...written].filter(([, files]) => files.size).slice(-KEPT).map(([key, files]) => [key, [...files].slice(0, 500)]);
+      host.setState({ ...(host.getState() || {}), chatFiles: rows });
+    }
+
+    const redraw = (projectId, sessionId) => {
+      if (sessionOnScreen(projectId, sessionId)) toRenderer({ type: "commitStage" });
+    };
+    const call = (projectId, name, input) => liveConn(projectId).sendCancellable("tool.call", { name, input });
+
+    /** The chat's edits have reached the disk. @param {any[]} paths */
+    function wrote(projectId, sessionId, paths) {
+      const key = chatKey(projectId, sessionId);
+      const files = written.get(key) || new Set();
+      const names = paths.map(normPendingPath).filter(Boolean);
+      if (!names.length) return;
+      for (const p of names) files.add(p);
+      written.delete(key);
+      written.set(key, files);
+      remember();
+      // What was put away for later is news again.
+      if (["message", "later", "sent"].includes(stages.get(key)?.step || "")) {
+        const message = stages.get(key)?.step === "sent" ? "" : stages.get(key)?.message;
+        stages.delete(key);
+        if (message) drafts.set(key, message);
+      }
+    }
+    /** A message the person has edited, by chat, while the files under it change. @type {Map<string, string>} */
+    const drafts = new Map();
+
+    /** A file that went or was renamed is in no diff: its call says so when it worked. @param {any} ev */
+    function heard(projectId, sessionId, ev) {
+      if (!/^fs[._](delete|rename)$/.test(ev.tool_call_name || "")) return;
+      let done;
+      try {
+        done = JSON.parse(String(ev.content || ""));
+      } catch {
+        return; // it says why it did not work
+      }
+      if (done?.path) wrote(projectId, sessionId, [done.path, done.new_path]);
+    }
+
+    const STATUS = { all_untracked: true };
+    /** What Git says of the project's files, and the server the branch follows. @param {any} answer git.status's */
+    function read(answer) {
+      const said = String(answer?.output || "");
+      const git = parseGitStatus(said);
+      const follows = /^## (?:(?:No commits yet|Initial commit) on )?\S+?\.\.\.(\S+)/.exec(said)?.[1] || "";
+      const remotes = (Array.isArray(answer?.remotes) ? answer.remotes : []).map(String);
+      // The name of a server may have a slash in it, and so may a branch of this repository.
+      const [remote = ""] = remotes.filter((r) => follows.startsWith(r + "/")).sort((a, b) => b.length - a.length);
+      return { ...git, remote, follows, remotes };
+    }
+    const look = (projectId) => call(projectId, "git.status", STATUS).done.then(read, () => null);
+
+    /** Where the branch goes: "" while the person has to choose, or there is nowhere. */
+    const target = ({ at, to }) => at?.remote || (at?.remotes.length === 1 ? at.remotes[0] : at?.remotes.find((r) => r === to) || "");
+    const sendable = (c) => Boolean(c.branch && c.at?.branch === c.branch && c.at.remotes.length);
+    /** Where the repository stands since the commit: what can be sent depends on it. */
+    function stands(c, at) {
+      c.at = at || undefined;
+      if (!sendable(c)) c.step = "sent";
+      else if (c.step === "ask" && !target(c)) c.step = "where";
+    }
+    async function lookAgain(projectId, sessionId, c) {
+      const at = await look(projectId);
+      if (!["sent", "where", "ask"].includes(c.step)) return;
+      stands(c, at);
+      redraw(projectId, sessionId);
+    }
+
+    /** Offer what this chat has written and Git sees as changed; what is offered already is looked at anew. */
+    async function offer(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      const files = written.get(key);
+      const st = peekProjectState(projectId);
+      const before = stages.get(key);
+      if (!st || (st.protocol || 0) < 29 || turnRunsIn(projectId, sessionId)) return;
+      if (["sent", "where", "ask"].includes(before?.step || "")) return void lookAgain(projectId, sessionId, before);
+      if (!files?.size || (before && before.step !== "message")) return;
+      const git = await look(projectId);
+      // No repository, or Git is not there: there is nothing to offer.
+      if (!git || stages.get(key) !== before || (before && before.step !== "message") || turnRunsIn(projectId, sessionId) || written.get(key) !== files) return;
+      const mine = git.rows.filter((r) => files.has(r.path) || (r.from && files.has(r.from)));
+      if (!git.partial) {
+        // Committed or taken back elsewhere: a later change of it is not this chat's.
+        const still = new Set(mine.flatMap((r) => [r.path, r.from]));
+        for (const p of [...files]) if (!still.has(p)) files.delete(p);
+        remember();
+      }
+      if (!mine.length) {
+        if (stages.delete(key)) redraw(projectId, sessionId);
+        return;
+      }
+      const row = (sessionsByProject.get(projectId) || []).find((s) => s && s.id === sessionId);
+      const now = {
+        count: new Set(mine.map((r) => r.path)).size,
+        add: [...new Set(mine.flatMap((r) => [r.path, r.from]).filter(Boolean))],
+        branch: git.branch,
+      };
+      if (before) Object.assign(before, now);
+      else stages.set(key, { step: "message", ...now, message: drafts.get(key) ?? String(row?.title || "").trim() });
+      drafts.delete(key);
+      redraw(projectId, sessionId);
+    }
+
+    const keyHere = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+    function here() {
+      const c = stages.get(keyHere());
+      return c && c.step !== "later" ? c : null;
+    }
+
+    /** What went wrong, in plain words where they are known, and Git's own. @param {any} err */
+    function trouble(err, what) {
+      const data = err?.rpcData?.data || {};
+      // Git's note on line ends comes for every file, and is not why it failed.
+      const plain = (t) => String(t || "").split("\n").filter((l) => !/^warning: in the working copy of .* will be replaced by /.test(l)).join("\n").trim();
+      const text = [data.stderr, data.stdout].map(plain).filter(Boolean).join("\n");
+      const lock = /Unable to create '([^']+\.lock)'/.exec(text);
+      return { why: lock ? i18n("commit.locked", { path: lock[1] }) : i18n(what), text: text || reasonOf(err) };
+    }
+
+    /**
+     * Run a call for a chat; the stage says it runs until the answer. A hook has
+     * minutes, and one that leaves a program behind answers seconds late.
+     * @param {any} c @param {string} step @param {string} name @param {any} input
+     * @returns {Promise<any>} null when it failed, or was stopped
+     */
+    async function run(projectId, sessionId, c, step, name, input, back, what) {
+      Object.assign(c, { step, why: "", text: "", stopped: false });
+      try {
+        const sent = call(projectId, name, input);
+        c.id = sent.id;
+        redraw(projectId, sessionId);
+        return (await sent.done) || {};
+      } catch (err) {
+        Object.assign(c, { step: back }, c.stopped ? { why: i18n("commit.stopped") } : trouble(err, what));
+        redraw(projectId, sessionId);
+        return null;
+      }
+    }
+
+    /**
+     * What Git says it has made: "[main 1a2b3c4] …", among the words of the
+     * hooks. The core's own `hash` is wrong for a first commit, so it only
+     * picks between two lines that look alike.
+     * @returns {{branch: string, hash: string}} the branch is "" on none, or when it is not certain
+     */
+    function madeIn(r) {
+      const all = [...String(r.output || "").matchAll(/^\[(.+?)(?: \(root-commit\))? ([0-9a-f]{4,64})\] /gm)].map(([, branch, hash]) => ({ branch, hash }));
+      const named = all.filter((m) => m.hash === r.hash);
+      const [first, ...rest] = named.length ? named : all;
+      if (!first) return { branch: "", hash: /^[0-9a-f]{4,64}$/.test(r.hash || "") ? r.hash : "" };
+      const sure = rest.every((m) => m.branch === first.branch) && !/\s/.test(first.branch);
+      return { branch: sure ? first.branch : "", hash: first.hash };
+    }
+
+    async function commit() {
+      const c = here();
+      const message = c?.message.trim();
+      if (c?.step !== "message" || !message) return;
+      const projectId = currentProjectId;
+      const sessionId = projectState(projectId).sessionId;
+      // What a turn writes from here on is not in this commit.
+      const files = written.get(chatKey(projectId, sessionId));
+      for (const p of c.add) files?.delete(p);
+      const r = await run(projectId, sessionId, c, "running", "git.commit", { message, add: c.add, only: true }, "message", "commit.failed");
+      if (!r) {
+        for (const p of c.add) files?.add(p);
+        // Committed or taken back elsewhere since it was offered.
+        if (/no changes to commit/.test(c.text || "")) {
+          drafts.set(chatKey(projectId, sessionId), c.message);
+          leave(projectId, sessionId);
+        } else void offer(projectId, sessionId); // a turn may have written more meanwhile
+        return;
+      }
+      remember();
+      const made = madeIn(r);
+      Object.assign(c, { step: "sent", branch: made.branch });
+      toRenderer({ type: "committed", projectId });
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (made.hash ? " · " + made.hash.slice(0, 8) : "") });
+      redraw(projectId, sessionId);
+      if (made.branch) await lookAgain(projectId, sessionId, c);
+    }
+
+    async function push() {
+      const c = here();
+      if (c?.step !== "ask") return;
+      const projectId = currentProjectId;
+      const sessionId = projectState(projectId).sessionId;
+      const { branch } = c;
+      const remote = target(c);
+      // The repository may have left the branch since, in a terminal.
+      const said = await run(projectId, sessionId, c, "pushing", "git.status", STATUS, "ask", "commit.push_failed");
+      if (!said) return;
+      c.step = "ask";
+      stands(c, read(said));
+      // Another server than the one the person said yes to is asked about anew.
+      if (c.step !== "ask" || target(c) !== remote) return redraw(projectId, sessionId);
+      // What the branch follows is set by its first push; one here stays as it is.
+      const first = c.at?.follows ? {} : { set_upstream: true };
+      const r = await run(projectId, sessionId, c, "pushing", "git.push", { remote, branch, ...first }, "ask", "commit.push_failed");
+      if (!r) return;
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch, remote }) });
+      leave(projectId, sessionId);
+    }
+
+    function stop() {
+      const c = here();
+      if (!c || c.stopped) return;
+      c.stopped = true;
+      connFor(currentProjectId)?.notify("$/cancelRequest", { id: c.id });
+      redraw(currentProjectId, projectState(currentProjectId).sessionId);
+    }
+
+    /** The stage is over; what was written since may be offered. */
+    function leave(projectId, sessionId) {
+      stages.delete(chatKey(projectId, sessionId));
+      redraw(projectId, sessionId);
+      void offer(projectId, sessionId);
+    }
+
+    function forget(projectId, sessionId) {
+      const gone = chatKey(projectId, sessionId || "");
+      for (const map of [written, stages, drafts]) {
+        for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
+      }
+      remember();
+    }
+
+    // ---- drawing ------------------------------------------------------------------
+
+    function goTo(step) {
+      const c = here();
+      if (!c) return;
+      Object.assign(c, { step, why: "", text: "" });
+      redraw(currentProjectId, projectState(currentProjectId).sessionId);
+    }
+
+    /** The person wants to send it: where to is asked first when there is a choice. */
+    function send() {
+      const c = here();
+      if (!c) return;
+      c.to = "";
+      goTo(target(c) ? "ask" : "where");
+    }
+
+    /** What the stage shows now: drawn anew only when this changes. */
+    function key() {
+      const c = here();
+      return c ? [c.step, c.count, c.branch, c.at?.branch, c.at?.remotes.join(" "), c.at && target(c), c.why, c.text, c.stopped].join("|") : "";
+    }
+
+    function draw() {
+      const { button, acts } = stageParts;
+      const c = /** @type {any} */ (here());
+      const box = document.createDocumentFragment();
+      const row = (...parts) => {
+        const node = el("div", "sg-row");
+        node.append(...parts);
+        box.append(node);
+      };
+      if (c.why) box.append(el("p", "sg-q", c.why));
+      if (c.text) {
+        const pre = el("pre", "sg-cmd");
+        pre.tabIndex = 0;
+        pre.setAttribute("aria-label", i18n("commit.said"));
+        pre.append(el("code", "", c.text));
+        box.append(pre);
+      }
+      if (c.step === "running" || c.step === "pushing") {
+        const sign = el("span", "sg-mark");
+        sign.innerHTML = mark("live");
+        const halt = button("", i18n(c.stopped ? "commit.stopping" : "commit.stop"), stop);
+        halt.disabled = Boolean(c.stopped);
+        row(sign, el("span", "", i18n(c.step === "running" ? "commit.running" : "commit.pushing")), el("span", "sg-dim", c.step === "running" ? i18n("commit.hooks") : ""), acts(halt));
+      } else if (c.step === "message") {
+        const form = el("form", "cm-form");
+        const field = el("input", "sg-input cm-message");
+        field.type = "text";
+        field.placeholder = i18n("commit.message");
+        field.setAttribute("aria-label", field.placeholder);
+        field.value = c.message;
+        const go = button("sg-main", i18n("commit.do"), () => void commit());
+        const able = () => (go.disabled = !c.message.trim());
+        field.addEventListener("input", () => {
+          c.message = field.value;
+          able();
+        });
+        able();
+        form.append(field);
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          void commit();
+        });
+        box.append(form);
+        const where = i18nCount("commit.files", c.count) + (c.branch ? " · " + c.branch : "");
+        const about = el("span", "sg-dim", where);
+        about.title = c.add.join("\n");
+        row(about, acts(button("", i18n("commit.later"), () => goTo("later")), go));
+      } else if (c.step === "sent") {
+        const done = el("span", "cm-done");
+        done.innerHTML = orchIconMarkup("check", { size: "sm" });
+        done.append(el("span", "", c.branch ? i18n("commit.done_in", { branch: c.branch }) : i18n("commit.done")));
+        row(
+          done,
+          acts(
+            button("", i18n("commit.close"), () => leave(currentProjectId, projectState(currentProjectId).sessionId)),
+            sendable(c) ? button("sg-main", i18n("commit.push"), send) : null
+          )
+        );
+        if (c.branch && c.at && !sendable(c)) box.append(el("p", "sg-note", i18n(c.at.branch === c.branch ? "commit.no_server" : "commit.left", { branch: c.branch })));
+      } else if (c.step === "where") {
+        row(el("span", "sg-q", i18n("commit.where", { branch: c.branch })), acts(button("", i18n("commit.not_now"), () => goTo("sent"))));
+        const list = el("div", "sg-options");
+        for (const name of c.at.remotes) {
+          list.append(
+            button("sg-option", name, () => {
+              c.to = name;
+              goTo("ask");
+            })
+          );
+        }
+        box.append(list);
+      } else {
+        row(
+          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: target(c) })),
+          acts(button("", i18n("commit.not_now"), () => goTo("sent")), button("sg-main", i18n("commit.send"), () => void push()))
+        );
+      }
+      return box;
+    }
+
+    /** What a screen reader is told of the step. */
+    function say() {
+      const c = here();
+      if (!c) return "";
+      if (c.why) return c.why;
+      if (c.step === "where") return i18n("commit.where", { branch: c.branch });
+      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: target(c) });
+      return i18n({ message: "commit.say", running: "commit.running", pushing: "commit.pushing" }[c.step] || "commit.done");
+    }
+
+    return { wrote, heard, offer, here, key, draw, say, forget };
+  }
+
+  const commits = createCommits();
   // ---- the strip over the message field ---------------------------------------
   //
   // What the chat is doing and what it wants of the person, in one place: the
@@ -26638,8 +27925,8 @@
 
   /**
    * The stage the strip stands at. What needs the person goes before what goes
-   * on by itself. "commit" has nothing to stand on yet and is never returned.
-   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * on by itself.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number, commit?: any}
    * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
    */
   function stageOf(state) {
@@ -26648,6 +27935,7 @@
     if (s.error) return "error";
     if (s.running === true) return "work";
     if (Number(s.edits) > 0) return "edits";
+    if (s.commit && typeof s.commit === "object") return "commit";
     return null;
   }
 
@@ -26661,11 +27949,12 @@
     [/rate.?limit|too many requests|\b429\b/i, "limit"],
     [/context (length|window)|maximum context|too many tokens/i, "window"],
     [/deadline exceeded|timed? ?out/i, "timeout"],
-    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+    [/endpoint unreachable|connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
-  /** @param {{raw: string, interrupted: boolean}} halt */
+  /** @param {{raw: string, interrupted: boolean, offer?: any}} halt */
   function haltReason(halt) {
+    if (halt.offer) return offerWords(halt.offer);
     if (halt.interrupted) return i18n("stage.halt.interrupted");
     const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
     return i18n("stage.halt." + (known ? known[1] : "other"));
@@ -26719,6 +28008,7 @@
         error: haltRead ? null : halt,
         running: busy || Boolean(commandRun),
         edits: editCount(),
+        commit: commits.here(),
       };
     }
 
@@ -26836,6 +28126,12 @@
         more.append(el("summary", "", i18n("stage.details")), pre);
         box.append(more);
       }
+      if (halt.offer) {
+        // Over the buttons, not under "Details": the press had no other answer.
+        if (halt.refused) box.append(el("p", "sg-note sg-warn", i18n(/a turn is running/.test(halt.refused) ? "refuse.trust_busy" : "refuse.trust_failed")));
+        box.append(offerRow(halt.offer));
+        return box;
+      }
       // One turn at a time in a project: another chat's has to end first.
       const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
       const goes = halt.canResume && !elsewhere;
@@ -26844,12 +28140,7 @@
       foot.append(
         el("span", "sg-dim", i18n(what)),
         acts(
-          editCount()
-            ? button("", i18n("stage.to_edits"), () => {
-                haltRead = true;
-                draw();
-              })
-            : null,
+          toEdits(),
           goes
             ? button("sg-main", i18n("stage.continue"), () =>
                 host.postMessage({ type: "send", text: "", mode: "", profile: "", files: [], resume: halt.turnId, ...accessFlags() })
@@ -26859,6 +28150,37 @@
       );
       box.append(foot);
       return box;
+    }
+
+    /** The edits that wait are reached past the reason. */
+    function toEdits() {
+      if (!editCount()) return null;
+      return button("", i18n("stage.to_edits"), () => {
+        haltRead = true;
+        draw();
+      });
+    }
+
+    /** What can be done about the provider: trust the project, pick a model, send again. */
+    function offerRow(offer) {
+      const foot = el("div", "sg-row");
+      const goOn = offer.msg ? "send" : offer.compact !== undefined ? "compact" : "continue";
+      const back = offer.msg ? button("", i18n("refuse.back"), haltBack) : null;
+      const again = button("sg-main", i18n("refuse." + goOn), haltAgain);
+      const ready = offerReady();
+      if (offer.act === "trust" && !ready) {
+        const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
+        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
+        yes.disabled = offer.busy === true;
+        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(toEdits(), back, yes));
+        return foot;
+      }
+      const choose = button(ready ? "" : "sg-main", i18n("refuse.choose"), (e) => {
+        e?.stopPropagation?.();
+        modelPill?.click();
+      });
+      foot.append(el("span", "sg-dim", ""), acts(toEdits(), back, choose, ready ? again : null));
+      return foot;
     }
 
     // ---- the edits -------------------------------------------------------------------
@@ -26965,9 +28287,10 @@
     function drawLine(stage) {
       const planned = stage === "plan" || todos.length > 0;
       const changed = editCount() > 0;
-      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
-      const at = stage === "plan" || stage === "edits" ? stage : "work";
-      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
+      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : []), ...(stage === "commit" ? ["commit"] : [])];
+      const at = ["plan", "edits", "commit"].includes(stage) ? stage : "work";
+      const going = /ing$/.test(commits.here()?.step || "");
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask", commit: going ? "run" : "ask" }[stage];
       line.classList.toggle("sg-slim", all.length < 2);
       UI.list(
         line,
@@ -26997,11 +28320,14 @@
     let watcher = 0;
     let filesShown = "";
 
+    const offerKey = (o) => JSON.stringify([o.act, o.provider, o.trusted, o.busy, modelLabelEl?.textContent, offerReady(), peekProjectState(currentProjectId)?.ignoredSettings]);
+
     /** What the body holds: drawn anew only when this changes. */
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
+      if (stage === "commit") return [lang, stage, commits.key()].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 
@@ -27012,6 +28338,7 @@
       if (stage === "ask" && askState.kind === "permission") return drawPermission();
       if (stage === "ask" || stage === "plan") return isPlan() ? drawPlan() : drawQuestion();
       if (stage === "error") return drawHalt();
+      if (stage === "commit") return commits.draw();
       return stage === "work" ? drawWork() : drawEdits();
     }
 
@@ -27030,6 +28357,7 @@
         return what + keyHint();
       }
       if (stage === "error") return haltReason(halt);
+      if (stage === "commit") return commits.say();
       return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
     }
 
@@ -27051,7 +28379,7 @@
         root.setAttribute("aria-label", i18n("stage.aria"));
         // The person's keys were here: they stay, or go to the message field.
         if (held && !root.contains(document.activeElement)) {
-          const safe = stage === wasStage ? body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
+          const safe = stage === wasStage ? body.querySelector(".cm-message") || body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
           (stage ? safe || root : inputEl)?.focus({ preventScroll: true });
         }
         put(said, "textContent", sayStage());
@@ -27173,15 +28501,18 @@
       // Read aloud also where a narrow row leaves only the icon.
       modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
       contextBtn.setAttribute("aria-label", contextBtn.title);
-      const llm = peekProjectState(currentProjectId)?.llm;
+      const llm = chatModel.here();
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
       if (key !== logoOf) {
         logoOf = key;
         pillLogo.replaceChildren(...(key ? [providerLogo({ key }, "cp-logo-img")] : []));
       }
       const effort = EFFORTS.find((e) => e.id === effortId);
-      putText(pillEffort, effort && effort.id !== "medium" ? i18n(effort.labelKey) : "");
-      modelPill.title = [modelLabelEl?.title || "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
+      const reasons = modeId === "orchestra" || !llm || llm.reasoning === false ? "" : llm.effort;
+      const level = REASONING.find(([id]) => id === (REASONING_BETWEEN[reasons] || reasons));
+      const said = [reasons && level ? i18n(level[1]) : "", effort && effort.id !== "medium" ? i18n(effort.labelKey) : ""];
+      putText(pillEffort, said.filter(Boolean).join(" · "));
+      modelPill.title = [modelLabelEl?.title || "", said[0] ? `${i18n("reasoning.head")}: ${said[0]}` : "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
     }
 
     // ---- one popup at a time --------------------------------------------------
@@ -27382,7 +28713,7 @@
                 run: () => {
                   host.setState({ ...(host.getState() || {}), fullAccessOk: true });
                   settle();
-                  chooseAccess("auto");
+                  chooseAccess("full");
                 },
               },
             ],
@@ -27411,13 +28742,11 @@
             return { key: `held:${t.here}:${t.projectId}:${t.sessionId}`, cls: "cp-held", text: heldText(t), buttons: t.here ? [stop] : [go, stop] };
           }),
           heading("access", i18n("access.menu_title")),
-          ...ACCESS_MODES.map((m) => ({
-            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
+          ...accessModes().map((m) => ({
+            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessLevel() === m.id, role: "menuitemradio",
             run: () => {
-              // Asked once for a window: it holds for every chat in it, those
-              // that have less than the one on screen as well.
-              const widens = accessId !== "auto" || newChatAccess.widens();
-              if (m.id === "auto" && widens && !host.getState()?.fullAccessOk) {
+              // What it means is said once for a window.
+              if (m.id === "full" && accessLevel() !== "full" && !host.getState()?.fullAccessOk) {
                 asking = true;
                 draw();
                 walkButtons(node)[0].focus();
@@ -27437,7 +28766,7 @@
         ]);
       };
       show("access", accessBtn, node, draw);
-      walkButtons(node).find((b) => b.dataset.key === accessId)?.focus();
+      walkButtons(node).find((b) => b.dataset.key === accessLevel())?.focus();
     }
 
     // ---- roles, in Orchestra mode -----------------------------------------------
@@ -29826,45 +31155,47 @@
   // Reached by the tests without a window.
   globalThis.__orchBrowserLink = browserSettings.openLink;
   globalThis.__orchBrowserAccess = () => JSON.stringify(accessFlags());
-  // The level a new chat starts with, chosen on the settings' Access page
-  // (`access.new`: ask, auto or full, as the core names them; "" for the access
-  // menu's own).
+  // What the agent does without the person: ask, auto or full, as the core
+  // names them, one level to a chat.
   //
-  // The access menu has one choice for the whole window. A chat that began with a
-  // level keeps it beside that choice, and so the default touches no other chat;
-  // picking in the menu is for every chat of the window, as the menu says, and
-  // ends it. The levels live as long as the window's own state does.
+  // A new chat starts with the level chosen on the settings' Access page
+  // (`access.new`), or with "" there with the one last chosen under the message
+  // field. A choice under the field is for the chat on screen and touches no
+  // other; a chat nobody has chosen for asks. The levels live as long as the
+  // window's own state does.
   //
-  // The menu knows two of the three levels, and its "auto" is the core's "full".
-  // For the core's "auto" the field below shows a word of its own (MIDDLE).
+  // A core before protocol 29 has no middle level. What was chosen is kept, and
+  // means Ask there.
 
-  /** @param {string} own the access menu's choice as the window remembers it */
-  function createNewChatAccess(own) {
-    const LEVELS = ["ask", "auto", "full"];
-    const MIDDLE = "middle";
-    const MENU = { ask: "ask", auto: MIDDLE, full: "auto" };
-
+  function createChatAccess() {
     /**
      * By chat. `asked` is there until the folder's trust is known: a folder
      * nobody trusted is not worked in without asking because of a default.
      * @type {Map<string, {level: string, asked?: string}>}
      */
     const levels = new Map();
+    const known = (level) => ACCESS_MODES.some((m) => m.id === level);
     const kept = host.getState()?.bornAccess;
     if (Array.isArray(kept)) {
-      for (const [key, level] of kept) if (LEVELS.includes(level)) levels.set(String(key), { level });
+      for (const [key, level] of kept) if (known(level)) levels.set(String(key), { level });
     }
     function remember() {
       host.setState({ ...(host.getState() || {}), bornAccess: [...levels].map(([key, e]) => [key, e.level]) });
     }
 
-    /** The level a chat began with, or "" for the menu's. */
-    const of = (projectId, sessionId) => levels.get(chatKey(projectId, sessionId))?.level || "";
-    /** The same as the access menu calls it. */
-    const menuOf = (projectId, sessionId) => MENU[of(projectId, sessionId)] || own;
+    /** Whether the project's core knows the levels. One that has not said yet is taken to. */
+    const hasLevels = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
+
+    /** The level a chat's next turn has. */
+    function of(projectId, sessionId) {
+      const level = levels.get(chatKey(projectId, sessionId))?.level || accessRest;
+      return level === "auto" && !hasLevels(projectId) ? "ask" : level;
+    }
 
     function show() {
-      const level = menuOf(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+      setCoreLevels(hasLevels(currentProjectId));
+      const key = chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+      const level = levels.get(key)?.level || accessRest;
       if (accessId === level) return;
       accessId = level;
       syncAccessUi();
@@ -29872,8 +31203,9 @@
 
     /** A chat has been made. */
     function born(projectId, sessionId) {
-      const asked = prefs.get("access.new", "");
-      if (!sessionId || !LEVELS.includes(asked)) return;
+      if (!sessionId) return;
+      const chosen = prefs.get("access.new", "");
+      const asked = known(chosen) ? chosen : accessLast;
       const trusted = projectState(projectId).trusted;
       const entry = { level: trusted === true ? asked : "ask" };
       if (trusted === undefined && asked !== "ask") entry.asked = asked;
@@ -29901,26 +31233,17 @@
 
     /** A branch goes on as the chat it was taken from. */
     function branch(projectId, from, to) {
-      const level = of(projectId, from);
-      if (level) levels.set(chatKey(projectId, to), { level });
+      levels.set(chatKey(projectId, to), { level: of(projectId, from) });
       remember();
     }
 
-    /**
-     * The person picked `id` in the access menu, for every chat of the window.
-     * It may be what the chat on screen has already: the others may not.
-     * @param {string} id
-     */
+    /** The person picked `id` for the chat on screen. @param {string} id */
     function picked(id) {
-      own = id;
-      levels.clear();
+      const sessionId = peekProjectState(currentProjectId)?.sessionId;
+      accessLast = id;
+      if (sessionId) levels.set(chatKey(currentProjectId, sessionId), { level: id });
       remember();
-      // What runs with more than that is held, and said to be.
-      queueMicrotask(postTurnAccess);
     }
-
-    /** Whether full access for every chat gives any of them more than it has. */
-    const widens = () => own !== "auto" || [...levels.values()].some((e) => e.level !== "full");
 
     /** A chat is gone, or with no `sessionId` a project and all of its chats. */
     function forget(projectId, sessionId) {
@@ -29929,21 +31252,27 @@
       remember();
     }
 
+    /**
+     * How a request says it. With `access` the core reads neither of the older
+     * words; one before v29 has only those.
+     * @param {string} projectId @param {string} level
+     */
+    function words(projectId, level) {
+      if (hasLevels(projectId)) return { access: level };
+      return { apply: level === "full", allow_exec: level === "full" };
+    }
+
+    return { of, show, born, trustKnown, take, branch, picked, forget, words, hasLevels };
+  }
+
+  const chatAccess = createChatAccess();
+  fieldHost = {
+    picked: chatAccess.picked,
+    windowAccess: () => accessLast,
     /** What a running turn's own chat has now. @param {any} turn */
-    const accessOf = (turn) => menuOf(turn.projectId, turn.sessionId);
-
-    /** @param {string} id */
-    const mode = (id) =>
-      id === MIDDLE ? { id, labelKey: "dfl.auto", hintKey: "dfl.auto_hint", icon: "access-auto" } : undefined;
-
-    return { of, menuOf, show, born, trustKnown, take, branch, picked, widens, forget, windowAccess: () => own, accessOf, mode };
-  }
-
-  const newChatAccess = createNewChatAccess(accessId);
-  {
-    const { mode, picked, windowAccess, accessOf } = newChatAccess;
-    fieldHost = { mode, picked, windowAccess, accessOf, sendTitle: () => "" };
-  }
+    accessOf: (turn) => chatAccess.of(turn.projectId, turn.sessionId),
+    sendTitle: () => "",
+  };
   // What the settings window's pages about the application itself stand on
   // (settings/pages-general.js, -notices, -shortcuts, -access, -archive): the
   // choices are this window's, kept with the rest of them (05-prefs.js), and the
@@ -35259,13 +36588,28 @@
     const details = node("div", "trust-panel");
     details.popover = "auto";
     document.body.append(details);
-    const trust = action("shield", "", () => {
-      const keys = peekProjectState(currentProjectId)?.ignoredSettings || [];
-      details.replaceChildren(node("strong", "", trust.title),
+    /** What is held back, and the trust that ends it. @param {string} [refused] why the core did not take it */
+    function drawTrust(refused) {
+      const projectId = currentProjectId;
+      const keys = peekProjectState(projectId)?.ignoredSettings || [];
+      const give = node("button", "trust-give", i18n("refuse.trust_only"));
+      give.type = "button";
+      give.addEventListener("click", async () => {
+        give.disabled = true;
+        const why = await giveTrust(projectId);
+        // The state it is given in says the rest: what was held back is not any more.
+        if (why && projectId === currentProjectId) drawTrust(why);
+      });
+      details.replaceChildren(
+        node("strong", "", trust.title),
         node("p", "", i18n("studio.restrictedInfo")),
-        ...keys.map(key => node("code", "", key)),
-        node("p", "", i18n("studio.trustHelp")));
-    });
+        ...keys.map((key) => node("code", "", key)),
+        ...(refused ? [node("p", "trust-refused", /a turn is running/.test(refused) ? i18n("refuse.trust_busy") : i18n("studio.trustFailed", { reason: refused }))] : []),
+        node("p", "", i18n("studio.trustHelp")),
+        give
+      );
+    }
+    const trust = action("shield", "", () => drawTrust());
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
     function context() {
@@ -36249,11 +37593,11 @@
 
     /** What is told of the edits, and what may have changed the files. */
     const EDITS = new Set(["pendingOps", "pendingCleared", "pendingSettling", "clearMessages", "history", "sessionInfo", "uiLang"]);
-    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps", "committed"]);
 
     onRendererMessage((e) => {
       const type = e.data?.type;
-      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+      if (DISK.has(type) && ((type !== "filesApplied" && type !== "committed") || e.data.projectId === currentProjectId)) {
         stale = true;
         if (visible) void load();
       }

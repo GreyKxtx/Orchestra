@@ -141,7 +141,7 @@ test("the composer's browser switch reaches session.message as allow_browser", a
     mode: "build",
     profile: "",
     apply: false,
-    allowExec: false,
+    access: "ask",
     allowBrowser: true,
     files: [],
   });
@@ -187,7 +187,7 @@ test("the window refuses an op the turn was not granted", async () => {
     mode: "build",
     profile: "",
     apply: false,
-    allowExec: false,
+    access: "ask",
     allowBrowser: true,
     files: [],
   });
@@ -218,7 +218,7 @@ test("a host with no browser view does not offer one in session.message", async 
     mode: "build",
     profile: "",
     apply: false,
-    allowExec: false,
+    access: "ask",
     allowBrowser: true,
     files: [],
   });

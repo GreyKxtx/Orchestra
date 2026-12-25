@@ -380,7 +380,7 @@ async function contextRows(data) {
   ]);
 }
 
-test("the context popover draws the parts by their names, one it does not know too, and invents no row", async () => {
+test("the context popover draws the parts by their names, what it does not know as Other, and invents no row", async () => {
   const rows = await contextRows({
     prompt_tokens: 900,
     breakdown: [
@@ -397,11 +397,10 @@ test("the context popover draws the parts by their names, one it does not know t
     ["Agent instructions", "129"],
     ["Project instructions", "64"],
     ["Files read", "386"],
-    ["Something new", "51"],
-    ["Other", "13"],
+    ["Other", "64"],
     ["Messages and answers", "257"],
   ]);
-  assert.equal(rows.length, 7, "the reserved row and nothing else: " + JSON.stringify(rows));
+  assert.equal(rows.length, 6, "the reserved row and nothing else: " + JSON.stringify(rows));
 });
 
 test("before anything is said there is no row for the conversation", async () => {

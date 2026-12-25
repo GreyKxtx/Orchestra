@@ -99,6 +99,8 @@
         pre.append(el("code", "", request.description));
         box.append(pre);
       }
+      const push = pushTarget(request);
+      if (push) box.append(el("p", "sg-note", push));
       const extra = isLspAsk(request) ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
       for (const text of [request.reason, extra]) if (text) box.append(el("p", "sg-note", text));
       box.append(

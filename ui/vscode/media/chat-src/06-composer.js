@@ -80,14 +80,18 @@
 
   /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
-    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    if (!accessModes().some((m) => m.id === id)) return;
     accessId = id;
-    fieldHost?.picked(id);
+    if (fieldHost) fieldHost.picked(id);
+    else {
+      accessLast = id;
+      keepChatLevel(id);
+    }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
-    // what was left for review before Auto was on.
+    // what was left for review before.
     if (busy) maybeAutoApplyPending();
   }
 
@@ -122,7 +126,7 @@
       }
     }
     syncAccessUi();
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -235,6 +239,25 @@
       return;
     }
     effortMenu.innerHTML = "";
+    // The chat's own effort; a core before v29 has none for a chat.
+    if (coreLevels) {
+      const caption = document.createElement("div");
+      caption.className = "menu-section";
+      caption.textContent = i18n("reasoning.head");
+      effortMenu.appendChild(caption);
+      const row = (providerModelsCatalog?.providers || []).flatMap((p) => p.models || []).find((m) => m.id === currentModel);
+      const at = REASONING_BETWEEN[chatOwn.reasoning] || chatOwn.reasoning;
+      for (const [id, key] of REASONING) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item" + (id === at ? " selected" : "");
+        btn.dataset.reasoning = id;
+        btn.disabled = row?.reasoning === false;
+        btn.textContent = i18n(key);
+        if (!id) btn.title = i18n("reasoning.project_hint");
+        effortMenu.appendChild(btn);
+      }
+    }
     const head = document.createElement("div");
     head.className = "menu-section";
     head.textContent = i18n("effort.head");
@@ -398,7 +421,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg });
+      postFromChat({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -428,7 +451,9 @@
     files = [];
     renderFiles();
     closeMenus();
-    host.postMessage(payload);
+    postFromChat(payload);
+    // Told, and read: the feed goes on from here.
+    accessRenamed = false;
     if (busy) updateBusyUi();
   }
 
@@ -440,34 +465,20 @@
     inputEl.style.height = Math.min(140, Math.max(44, inputEl.scrollHeight)) + "px";
   }
 
-  function positionAccessMenu() {
-    if (!accessMenu || !accessBtn || !composerWrap) {
+  /** Stand an open menu at its button, and inside the panel however narrow it is.
+   *  @param {HTMLElement | null} menu @param {HTMLElement | null} btn */
+  function placeMenu(menu, btn) {
+    if (!menu || !btn || !composerWrap) {
       return;
     }
+    const edge = 12;
     const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = accessBtn.getBoundingClientRect();
-    accessMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    accessMenu.style.right = "auto";
-  }
-
-  function positionEffortMenu() {
-    if (!effortMenu || !effortBtn || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = effortBtn.getBoundingClientRect();
-    effortMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    effortMenu.style.right = "auto";
-  }
-
-  function positionModelMenu() {
-    if (!modelMenu || !modelPill || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = modelPill.getBoundingClientRect();
-    modelMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    modelMenu.style.right = "auto";
+    menu.style.right = "auto";
+    // Measured at the left edge: further right it is squeezed by what is left there.
+    menu.style.left = edge + "px";
+    const room = wrapRect.width - edge - menu.getBoundingClientRect().width;
+    const at = btn.getBoundingClientRect().left - wrapRect.left;
+    menu.style.left = Math.max(edge, Math.min(at, room)) + "px";
   }
 
   function renderProviderModels(catalog) {
@@ -528,6 +539,17 @@
         modelMenuList.appendChild(btn);
       });
     });
+    // The project's model is changed by a line of its own, never by a pick.
+    if (coreLevels && chatOwn.model && !q) {
+      for (const [act, key] of [["project", "mp.for_project"], ["follow", "mp.follow_project"]]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.setAttribute("data-model-action", act);
+        btn.textContent = i18n(key);
+        modelMenuList.appendChild(btn);
+      }
+    }
     if (shown === 0 && q) {
       const empty = document.createElement("div");
       empty.className = "menu-hint";
@@ -743,8 +765,8 @@
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionAccessMenu();
       accessMenu?.classList.add("open");
+      placeMenu(accessMenu, accessBtn);
       accessBtn.classList.add("open");
     }
   });
@@ -781,8 +803,8 @@
     const open = !effortMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionEffortMenu();
       effortMenu?.classList.add("open");
+      placeMenu(effortMenu, effortBtn);
       effortBtn.classList.add("open");
     }
   });
@@ -802,6 +824,12 @@
   });
 
   effortMenu?.addEventListener("click", (e) => {
+    const reasons = e.target.closest("[data-reasoning]");
+    if (reasons && effortMenu.contains(reasons)) {
+      postFromChat({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      closeMenus();
+      return;
+    }
     const effortItem = /** @type {HTMLElement | null} */ (e.target.closest("[data-effort]"));
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
@@ -935,7 +963,7 @@
 
   /** A model to run the turn on: the chat's, or in orchestra mode the planner's. */
   function modelChosen() {
-    if (currentModel) return true;
+    if (currentModel || modelUnread) return true;
     if (modeId !== "orchestra") return false;
     const roles = (orchestraRolesInfo && orchestraRolesInfo.roles) || [];
     const planner = roles.find((r) => r.key === "planner");
@@ -953,8 +981,8 @@
     if (modelMenuSearch) modelMenuSearch.style.display = "";
     modelMenuFilter = "";
     if (modelMenuSearch) modelMenuSearch.value = "";
-    positionModelMenu();
     modelMenu?.classList.add("open");
+    placeMenu(modelMenu, modelPill);
     modelPill?.classList.add("open");
     host.postMessage({ type: "listProviderModels" });
     setTimeout(() => modelMenuSearch?.focus(), 30);
@@ -967,8 +995,8 @@
     closeMenus();
     if (open && modeId === "orchestra") {
       renderOrchestraRolesMenu();
-      positionModelMenu();
       modelMenu?.classList.add("open");
+      placeMenu(modelMenu, modelPill);
       modelPill.classList.add("open");
       host.postMessage({ type: "listOrchestraRoles" });
       return;
@@ -1063,11 +1091,17 @@
       host.postMessage({ type: "openOrchestraSettings" });
       return;
     }
+    const act = item.getAttribute("data-model-action");
+    if (act === "project" || act === "follow") {
+      closeMenus();
+      postFromChat(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      return;
+    }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
       closeMenus();
-      host.postMessage({ type: "setModel", model, provider });
+      postFromChat({ type: "setModel", model, provider });
     }
   });
 

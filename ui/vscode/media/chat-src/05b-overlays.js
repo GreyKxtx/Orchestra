@@ -178,7 +178,7 @@
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
     const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
-    overlayBody.textContent = [request.description, request.reason, extra]
+    overlayBody.textContent = [request.description, pushTarget(request), request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";

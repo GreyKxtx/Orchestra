@@ -310,7 +310,7 @@
   const MODELS_KEPT_MAX = 100 * 1024;
 
   /**
-   * @typedef {{ id: string, owner: string, window: number }} ModelRow
+   * @typedef {{ id: string, owner: string, window: number, reasoning?: boolean }} ModelRow
    * @typedef {{ base: string, models: ModelRow[] }} KnownModels
    * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
    *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<boolean> | null }} ModelCatalogue
@@ -368,7 +368,9 @@
       const id = String((m && m.id) || "");
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      rows.push({ id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 });
+      const row = { id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 };
+      // Whether it takes an effort; absent where nobody has said.
+      rows.push(typeof m.reasoning === "boolean" ? { ...row, reasoning: m.reasoning } : row);
     }
     return rows;
   }
@@ -401,7 +403,7 @@
     }
     for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
       if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
-      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2] }));
+      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2], reasoning: m[3] }));
       cat.known.set(key, { base: String(one.base || ""), models: modelRows(models) });
     }
     dropMovedModels(cat);
@@ -425,7 +427,7 @@
     // The short lists first: a very long one is what is left out.
     const known = [...cat.known].filter(([key]) => key).sort((a, b) => a[1].models.length - b[1].models.length);
     for (const [key, one] of known) {
-      const models = one.models.map((m) => [m.id, m.owner, m.window]);
+      const models = one.models.map((m) => [m.id, m.owner, m.window, ...(m.reasoning === undefined ? [] : [m.reasoning])]);
       room -= JSON.stringify(models).length + one.base.length + key.length + 24;
       if (room < 0) break;
       kept[key] = { base: one.base, models };
@@ -576,7 +578,15 @@
     composerMenus?.redraw();
   }
 
-  /** @param {string} model @param {string} [provider] */
+  /** The model of the chat on screen, from its next message on. @param {string} model @param {string} provider */
+  function chooseModel(model, provider) {
+    // A core before v29 has one model for the whole project.
+    if (!chatModel.hasOwn(currentProjectId)) return void applyModel(model, provider);
+    chatModel.pick({ provider, model });
+    void setModelRef("recent", [provider, model], true);
+  }
+
+  /** The project's model, for every chat that has none of its own. @param {string} model @param {string} [provider] */
   async function applyModel(model, provider) {
     if (!model) {
       return;
@@ -622,7 +632,18 @@
     const say = chatNow();
     compacting.add(sessionId);
     composerMenus?.redraw();
-    const r = await composerRpc("session.compact", { session_id: sessionId, query: query || "" }, i18n("web.do_compact"), projectId);
+    let r = null;
+    try {
+      r = await liveConn(projectId).send("session.compact", { session_id: sessionId, query: query || "" });
+    } catch (err) {
+      const offer = offerOf(err);
+      const before = projectState(projectId).halts.get(sessionId);
+      if (offer) {
+        noteHalt(projectId, sessionId, {
+          turnId: "", raw: reasonOf(err), interrupted: false, canResume: false, offer: { ...offer, pick: chatModel.picked(projectId, sessionId), compact: query || "", before: before?.offer ? null : before },
+        });
+      } else say({ type: "systemNote", text: actionFailed(i18n("web.do_compact"), err) });
+    }
     compacting.delete(sessionId);
     if (r) {
       say({ type: "systemNote", text: i18n("web.compacted") });
@@ -757,6 +778,7 @@
         const projectId = currentProjectId;
         const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
+          trustGiven(projectId, !revoke);
           void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
@@ -838,7 +860,9 @@
    */
   async function sendRun(conn, method, params) {
     const st = projectState(conn.projectId);
-    const call = conn.sendCancellable(method, params);
+    // It may do what the chat that starts it may. An older core has no word for that here.
+    const access = chatAccess.take(conn.projectId, st.sessionId);
+    const call = conn.sendCancellable(method, chatAccess.hasLevels(conn.projectId) ? { ...params, access } : params);
     const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
     st.commandRun = run;
     // The person goes on past what stopped the last turn.
@@ -1055,7 +1079,8 @@
     if (!branchId) {
       return;
     }
-    newChatAccess.branch(projectId, from, branchId);
+    chatAccess.branch(projectId, from, branchId);
+    chatModel.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
@@ -1154,6 +1179,10 @@
       return;
     }
     if (apply && r.applied === true) {
+      const held = st.pending.get(sessionId) || { ops: [], diff: [] };
+      const left = new Set((Array.isArray(r.remaining_ops) ? r.remaining_ops : []).map((op) => normPendingPath(op && op.path)));
+      commits.wrote(projectId, sessionId, [...held.diff, ...held.ops].map((one) => normPendingPath(one?.path)).filter((p) => !left.has(p)));
+      if (!left.size) void Promise.resolve().then(() => commits.offer(projectId, sessionId));
       // Files on the disk changed, all of the edits or some: the map reads them again.
       toRenderer({ type: "filesApplied", projectId });
     }

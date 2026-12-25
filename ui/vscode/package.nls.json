@@ -1,0 +1,6 @@
+{
+  "newChatAccess.description": "Access level a new chat starts with. In a project you have not trusted a new chat always starts at Ask.",
+  "newChatAccess.ask": "Ask: asks before every command; edits wait for you",
+  "newChatAccess.auto": "Almost everything itself: saves edits itself, asks about deleting, installing, the network and sending",
+  "newChatAccess.full": "Full access: runs commands and saves edits without asking; still asks before sending something out and after reading someone else's text"
+}

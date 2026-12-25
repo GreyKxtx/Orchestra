@@ -31,6 +31,16 @@ function contextLimitOf(llm) {
   return known.length > 0 ? Math.min(...known) : 128000;
 }
 
+/**
+ * The project's settings that wait for its trust, as the config names them:
+ * the core adds in brackets, in English, why some of them do.
+ * @param {any} st workspace.trust_status's answer @returns {string[]}
+ */
+function heldSettings(st) {
+  if (!st || st.enforced === false || st.trusted) return [];
+  return [...new Set(listOf(st.ignored).map((name) => String(name).replace(/ \((?!allow\)).*\)$/, "")))];
+}
+
 /** How a sign-in ended: the code is for the panel's own words, error for one it does not know. @param {any} r @returns {SignInEnd} */
 function signInEnd(r) {
   const text = (/** @type {unknown} */ v) => String(v || "");
@@ -288,4 +298,4 @@ function coreSettings(request) {
   };
 }
 
-module.exports = { contextLimitOf, coreSettings };
+module.exports = { contextLimitOf, coreSettings, heldSettings };

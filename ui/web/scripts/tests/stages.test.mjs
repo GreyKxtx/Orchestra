@@ -24,6 +24,8 @@ test("stageOf: what the strip stands at", () => {
     ["an error", { error, edits: 3 }, "error"],
     ["a turn that broke off", { error: { raw: "", interrupted: true } }, "error"],
     ["edits wait", { edits: 1 }, "edits"],
+    ["edits go before the commit of the ones before them", { edits: 1, commit: { step: "message" } }, "edits"],
+    ["what was written can be committed", { commit: { step: "message" } }, "commit"],
     ["edits made while the work goes on", { running: true, edits: 1 }, "work"],
     ["nothing waits", { ask: null, error: null, running: false, edits: 0 }, null],
   ]) {
@@ -629,6 +631,12 @@ test("a skill started by a command is stopped by the same button", async () => {
 });
 
 // ---- what stopped, and going on ------------------------------------------------------
+
+test("the core's own words for a silent server are told in the reader's", async () => {
+  const c = await page();
+  await c.fail(await c.turn("first words"), "LLM Endpoint unreachable at http://127.0.0.1:1234. Check if LM Studio / vLLM is running.");
+  assert.equal(c.root.querySelector(".sg-q").textContent, "There is no connection to the model's server.");
+});
 
 test("Continue sends resume with the turn's id", async () => {
   const c = await page();

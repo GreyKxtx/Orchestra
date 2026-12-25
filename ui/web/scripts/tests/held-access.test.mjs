@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBundle, ready, handshake, handshakeFor, openBackground, openChat, answerLast, dispatch, tick, settled, byClass, sendMsg, lastQueue } from "./harness.mjs";
 
-const NONE = { allowExec: false, allowBrowser: false, allowBrowserDrive: false, allowBrowserEval: false };
-const ALL = { allowExec: true, allowBrowser: true, allowBrowserDrive: true, allowBrowserEval: true };
+const NONE = { access: "ask", allowBrowser: false, allowBrowserDrive: false, allowBrowserEval: false };
+const ALL = { access: "full", allowBrowser: true, allowBrowserDrive: true, allowBrowserEval: true };
 const turns = (b) => b.sent.filter((m) => m.method === "session.message");
 const interjected = (b) => b.sent.filter((m) => m.method === "session.interject").map((m) => m.params.content);
 const send = async (b, text, more = {}) => {
@@ -37,7 +37,7 @@ const item = (b, key) => {
   return menu(b).querySelector(`[data-key="${key}"]`);
 };
 const full = (b) => {
-  item(b, "auto").click();
+  item(b, "full").click();
   item(b, "yes")?.click();
 };
 /** Without a model the message field asks for one instead of sending. */
@@ -86,7 +86,7 @@ test("a message joins a turn only with every permission the turn has", async () 
   for (const flag of Object.keys(ALL)) {
     const b = await ready(loadBundle());
     await send(b, "one", ALL);
-    const lower = { ...ALL, [flag]: false };
+    const lower = { ...ALL, [flag]: flag === "access" ? "auto" : false };
     if (flag === "allowBrowser") Object.assign(lower, { allowBrowserDrive: false, allowBrowserEval: false });
     await send(b, "two", lower);
     assert.deepEqual(interjected(b), [], flag);
@@ -104,10 +104,11 @@ test("access lowered while a turn runs in another chat names that chat, stops it
   await answerLast(b, "session.list", { sessions: [{ id: "s-1", title: "Parser" }, { id: "s-2", title: "Docs" }] });
   full(b);
   const turn = await type(b, "go");
-  await openChat(b, "s-2");
   item(b, "ask").click();
   await settled();
   assert.ok(menu(b), "the menu closed before it could say so");
+  await openChat(b, "s-2");
+  item(b, "ask");
   const held = () => byClass(menu(b), "cp-held")[0];
   assert.match(held().textContent, /“Parser” will finish with full access/);
   // What is sent from here asks: the control must not deny that.
@@ -139,10 +140,10 @@ test("access lowered while a turn runs in another project names it, stops it and
   await openBackground(b, "B");
   full(b);
   const turn = await type(b, "go");
+  item(b, "ask").click();
   dispatch(b, { type: "switchProject", projectId: "B" });
   await settled();
-  item(b, "ask").click();
-  await settled();
+  item(b, "ask");
   const held = byClass(menu(b), "cp-held")[0];
   assert.match(held.textContent, /proj-A.*will finish with full access/);
   held.querySelector('[data-key="stop"]').click();

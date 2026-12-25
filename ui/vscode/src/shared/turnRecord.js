@@ -33,6 +33,16 @@
 /** How the core begins to tell of an answer cut off on its way (uimodel.CutOffNotice). */
 const CUT_OFF = "LLM stream cut off mid-answer";
 
+/**
+ * What the core sends of a turn that says nothing about it in the chat: other
+ * parts of the window show it. An event in neither this list nor event() is of a
+ * later core, and is told as it stands.
+ */
+const NOT_IN_CHAT = new Set([
+  "tool_call_ready", "pending_ops", "done", "error", "todos_updated", "step_usage", "context_estimate",
+  "child_started", "child_queued", "child_done", "agent_message", "workorders_relayed", "integration_verify",
+]);
+
 let turnEchoes = 0;
 let unnamedCalls = 0;
 
@@ -57,6 +67,8 @@ class TurnRecord {
     this.echoId = echoId ?? `e${++turnEchoes}`;
     /** The core's name for the turn, once it has begun there. */
     this.turnId = "";
+    /** @private Kinds of event this window does not know, told once each. @type {Set<string>} */
+    this.unknown = new Set();
     /** @private @type {TurnPart[]} */
     this.parts = [];
     /** @private */
@@ -193,8 +205,19 @@ class TurnRecord {
       case "user_message":
         this.parts.push({ kind: "user", at: this.at, text: ev.content || "" });
         return [{ type: "userInterjection", text: ev.content || "" }];
-      default:
-        return [];
+      case "provider_switched": {
+        const d = /** @type {{from?: string, to?: string, reason?: string}} */ (ev.data || {});
+        return this.notice("info", `provider: ${d.from || "?"} → ${d.to || "?"} (${d.reason || "unreachable"})`);
+      }
+      default: {
+        if (!ev.type || NOT_IN_CHAT.has(ev.type)) return [];
+        const words = String(ev.content || "").trim();
+        if (words) return this.notice("info", words);
+        // One without words is named once: it may come many times a second.
+        if (this.unknown.has(ev.type)) return [];
+        this.unknown.add(ev.type);
+        return this.notice("info", ev.type + (ev.data ? " " + JSON.stringify(ev.data).slice(0, 300) : ""));
+      }
     }
   }
 

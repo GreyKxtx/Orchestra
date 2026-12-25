@@ -21,6 +21,7 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
   en: {
     "trust.ignored":
       "Orchestra: this workspace is not trusted, so its settings that act on this machine are not in effect — {ignored}. Trust it if the project is yours.",
+    "trust.turns_on": "The trust turns on these settings of the project: {names}",
     "trust.action": "Trust workspace",
     "trust.granted": "Orchestra: workspace trusted — its settings are in effect.",
     "trust.revoked": "Orchestra: trust revoked — the workspace's machine-level settings are no longer in effect.",
@@ -67,13 +68,32 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "notice.memory_failed": "Memory: could not write — {detail}",
     "memory.source.model": "the model's own summary",
     "memory.source.digest": "the turn digest",
-    "access.ask.hint": "Ask — shell with confirmation; edits go through Accept/Reject",
+    "refuse.trust":
+      "Only the files of this project say where {name} is, and the project is not trusted yet. Trusting it also turns on its other settings: programs it starts, addresses, keys.",
+    "refuse.fallback":
+      "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet. Trusting it also turns on its other settings: programs it starts, addresses, keys.",
+    "refuse.trust_and_send":
+      "Trust the project and send",
+    "refuse.trust_and_continue":
+      "Trust the project and continue",
+    "refuse.back": "Put the message back",
+    "refuse.not_now": "Not now",
+    "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
+    "refuse.trust_failed": "The core did not take the trust. Its reason is in the Orchestra output channel.",
+    "notice.chat_deleted": "The chat was deleted, so the message was not sent. Its words are in the field.",
+    "refuse.moved":
+      "This project has changed the address of {name}. If you trust the new address, choose the model again and send a message.",
+    "refuse.no_model":
+      "No model is chosen for {name}.",
+    "refuse.provider":
+      "{name} cannot be used now. The core's reason is in the Orchestra output channel.",
     "model.set": "Orchestra model: {model}",
     "model.set_saved": "Orchestra model: {model} (saved to .orchestra.yml)",
   },
   ru: {
     "trust.ignored":
       "Orchestra: рабочая область не доверена, её настройки, влияющие на машину, не применяются — {ignored}. Доверьте её, если проект ваш.",
+    "trust.turns_on": "С доверием заработают эти настройки проекта: {names}",
     "trust.action": "Доверить рабочей области",
     "trust.granted": "Orchestra: рабочая область доверена — её настройки применены.",
     "trust.revoked": "Orchestra: доверие снято — настройки рабочей области, влияющие на машину, больше не применяются.",
@@ -120,7 +140,25 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "notice.memory_failed": "Память: запись не удалась — {detail}",
     "memory.source.model": "сводка модели",
     "memory.source.digest": "из дайджеста хода",
-    "access.ask.hint": "Ask — shell с подтверждением; правки через Accept/Reject",
+    "refuse.trust":
+      "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют. С доверием заработают и другие его настройки: программы, которые он запускает, адреса, ключи.",
+    "refuse.fallback":
+      "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют. С доверием заработают и другие его настройки: программы, которые он запускает, адреса, ключи.",
+    "refuse.trust_and_send":
+      "Доверять проекту и отправить",
+    "refuse.trust_and_continue":
+      "Доверять проекту и продолжить",
+    "refuse.back": "Вернуть в поле",
+    "refuse.not_now": "Не сейчас",
+    "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
+    "refuse.trust_failed": "Ядро не приняло доверие. Причина, как её назвало ядро, — в канале вывода Orchestra.",
+    "notice.chat_deleted": "Чат удалён, поэтому сообщение не отправлено. Его текст в поле.",
+    "refuse.moved":
+      "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз и отправьте сообщение.",
+    "refuse.no_model":
+      "Для {name} не выбрана модель.",
+    "refuse.provider":
+      "Сейчас {name} использовать нельзя. Причина, как её назвало ядро, — в канале вывода Orchestra.",
     "model.set": "Модель Orchestra: {model}",
     "model.set_saved": "Модель Orchestra: {model} (сохранено в .orchestra.yml)",
   },

@@ -1,5 +1,5 @@
   // Agent › Default access: the level a new chat starts with. Which chats are
-  // new, and what an untrusted folder gets, is 67-new-chat-access.js.
+  // new, and what an untrusted folder gets, is 67-chat-access.js.
 
   const accessPage = stAppPage({
     id: "access",
@@ -11,8 +11,8 @@
       const LEVELS = {
         "": ["sliders", "dfl.menu", "dfl.menu_hint"],
         ask: ["access-ask", "access.ask.label", "access.ask.hint"],
-        auto: ["access-auto", "dfl.auto", "dfl.auto_hint"],
-        full: ["access-full", "access.auto.label", "dfl.full_hint"],
+        auto: ["access-auto", "access.auto.label", "access.auto.hint"],
+        full: ["access-full", "access.full.label", "access.full.hint"],
       };
       /** The question about full access, while it is open. */
       let release = () => {};

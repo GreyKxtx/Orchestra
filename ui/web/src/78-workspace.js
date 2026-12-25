@@ -18,13 +18,28 @@
     const details = node("div", "trust-panel");
     details.popover = "auto";
     document.body.append(details);
-    const trust = action("shield", "", () => {
-      const keys = peekProjectState(currentProjectId)?.ignoredSettings || [];
-      details.replaceChildren(node("strong", "", trust.title),
+    /** What is held back, and the trust that ends it. @param {string} [refused] why the core did not take it */
+    function drawTrust(refused) {
+      const projectId = currentProjectId;
+      const keys = peekProjectState(projectId)?.ignoredSettings || [];
+      const give = node("button", "trust-give", i18n("refuse.trust_only"));
+      give.type = "button";
+      give.addEventListener("click", async () => {
+        give.disabled = true;
+        const why = await giveTrust(projectId);
+        // The state it is given in says the rest: what was held back is not any more.
+        if (why && projectId === currentProjectId) drawTrust(why);
+      });
+      details.replaceChildren(
+        node("strong", "", trust.title),
         node("p", "", i18n("studio.restrictedInfo")),
-        ...keys.map(key => node("code", "", key)),
-        node("p", "", i18n("studio.trustHelp")));
-    });
+        ...keys.map((key) => node("code", "", key)),
+        ...(refused ? [node("p", "trust-refused", /a turn is running/.test(refused) ? i18n("refuse.trust_busy") : i18n("studio.trustFailed", { reason: refused }))] : []),
+        node("p", "", i18n("studio.trustHelp")),
+        give
+      );
+    }
+    const trust = action("shield", "", () => drawTrust());
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
     function context() {

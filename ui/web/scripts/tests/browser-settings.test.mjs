@@ -143,7 +143,7 @@ test("running code is not switched on by the general switch", async () => {
   await settled();
   answerLast(d.b, "session.start", { session_id: "s-2", restored: false });
   await settled();
-  assert.deepEqual(await sent(d), { allowExec: false, allowBrowser: true, allowBrowserDrive: false, allowBrowserEval: false });
+  assert.deepEqual(await sent(d), { access: "ask", allowBrowser: true, allowBrowserDrive: false, allowBrowserEval: false });
 });
 
 test("the general switch is where a new chat starts, and leaves the chat on screen and running turns alone", async () => {

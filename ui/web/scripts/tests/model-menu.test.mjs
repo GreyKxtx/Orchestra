@@ -115,16 +115,11 @@ test("recent and pinned models come first", async () => {
   const list = [LMSTUDIO, ROUTER];
   const have = { lmstudio: models("a", "b", "qwen"), openrouter: models("x", "y", "z") };
   await openList(b, list, have);
-  // Picking y makes it recent once the core has taken it.
+  // Picking y makes it recent, and the chat's own.
   rowsOf(b).find((r) => r.id === "y").el.click();
   await settled();
   assert.equal(shown(b), undefined, "the list stays open after a pick");
-  const set = asked(b, "runtime.set_model")[0];
-  assert.deepEqual(set.params, { model: "y", persist: true, provider: "openrouter" });
-  reply(b, set, { model: "y", provider: "openrouter", persisted: true });
-  await settled();
-  reply(b, asked(b, "runtime.get_llm")[0], { model: "y", provider: "openrouter" });
-  await settled();
+  assert.equal(b.elementById("model-label").textContent, "y");
 
   await openList(b, list, have);
   const z = rowsOf(b).find((r) => r.id === "z").el;
@@ -232,7 +227,7 @@ test("a list refreshed while the search has text keeps the text, the caret's row
   assert.equal(box.getAttribute("aria-activedescendant"), node.id);
   press(box, "Enter");
   await settled();
-  assert.equal(asked(b, "runtime.set_model")[0].params.model, "gemma-2");
+  assert.equal(b.elementById("model-label").textContent, "gemma-2");
 });
 
 test("a model picked during a turn says the turn goes on with the old one, and the draft stays", async () => {
@@ -244,9 +239,7 @@ test("a model picked during a turn says the turn goes on with the old one, and t
   assert.match(byClass(shown(b), "mp-foot-note")[0].textContent, /running turn will finish on its own model/);
   rowsOf(b).find((r) => r.id === "gemma").el.click();
   await settled();
-  reply(b, asked(b, "runtime.set_model")[0], { model: "gemma", provider: "lmstudio", persisted: true });
-  await settled();
-  assert.ok(said(b).some((t) => /gemma/.test(t)));
+  assert.equal(b.elementById("model-label").textContent, "gemma");
   assert.equal(draft.value, "half a thought");
   menuItem(b, "mode-btn", "plan").click();
   await openChat(b, "s-2");
@@ -322,8 +315,7 @@ test("every control of the old options menu is reachable", async () => {
   const params = await sentWith(b);
   assert.equal(params.mode, "build");
   assert.equal(params.profile, "precision");
-  assert.equal(params.allow_exec, false);
-  assert.equal("access" in params, false, "the level of the later protocol is not for this client yet");
+  assert.equal(params.access, "ask");
 
   // Roles, from the menu of the modes and from the pill in Orchestra mode.
   menuItem(b, "mode-btn", "roles").click();
@@ -347,22 +339,20 @@ test("effort in Orchestra mode is in the roles' menu", async () => {
   assert.deepEqual([params.mode, params.profile], ["orchestra", "fast"]);
 });
 
-test("full access is asked about once, says what is still asked, and sends today's flags", async () => {
+test("full access is asked about once, and a no leaves the level as it was", async () => {
   const b = await page();
-  menuItem(b, "access-btn", "auto").click();
+  menuItem(b, "access-btn", "full").click();
   assert.equal(b.elementById("access-btn").dataset.access, "ask", "it was turned on before the answer");
-  assert.match(menu(b).textContent, /still asks before a command/);
   assert.equal(b.body.ownerDocument.activeElement, menuItem(b, "access-btn", "no"), "Enter would turn it on");
   menuItem(b, "access-btn", "no").click();
-  assert.equal((await sentWith(b)).allow_exec, false);
+  assert.equal((await sentWith(b)).access, "ask");
 
-  menuItem(b, "access-btn", "auto").click();
+  menuItem(b, "access-btn", "full").click();
   menuItem(b, "access-btn", "yes").click();
-  const params = await sentWith(b);
-  assert.deepEqual([params.apply, params.allow_exec, "access" in params], [true, true, false]);
+  assert.equal((await sentWith(b)).access, "full");
   menuItem(b, "access-btn", "ask").click();
-  menuItem(b, "access-btn", "auto").click();
-  assert.equal(b.elementById("access-btn").dataset.access, "auto", "asked a second time");
+  menuItem(b, "access-btn", "full").click();
+  assert.equal(b.elementById("access-btn").dataset.access, "full", "asked a second time");
   // A narrow row may leave only the icon: the name is there to be read aloud.
   assert.match(b.elementById("access-btn").getAttribute("aria-label"), /Full access/);
 });
@@ -370,14 +360,14 @@ test("full access is asked about once, says what is still asked, and sends today
 const usage = (b, u) => b.post({ type: "stepUsage", usage: u });
 const parts = (b) => byClass(menu(b), "cp-ctx-row").map((r) => [r.children[0].textContent, r.children[2].textContent]);
 
-test("the parts of the context add up to the total, one nobody knows too", async () => {
+test("the parts of the context add up to the total, and what nobody knows is Other", async () => {
   const b = await page();
   usage(b, {
     prompt_tokens: 1000, source: "estimate",
     breakdown: [{ key: "system", label: "System prompt", tokens: 100 }, { key: "from_a_later_core", label: "Something new", tokens: 700 }, { key: "other", label: "", tokens: 200 }],
   });
   b.elementById("context-btn").click();
-  assert.deepEqual(parts(b), [["Something new", "700"], ["Other", "200"], ["Agent instructions", "100"]]);
+  assert.deepEqual(parts(b), [["Other", "900"], ["Agent instructions", "100"]]);
   assert.match(menu(b).textContent, /~1,000 of 20,000/);
   assert.match(menu(b).textContent, /This is an estimate/);
   // The provider counts fewer than the parts were guessed at.
@@ -438,7 +428,7 @@ test("every text the menus put together by key is there in both languages", () =
     ...["build", "plan", "explore", "ask", "debug", "architecture", "agent", "orchestra"].flatMap((m) => ["mode.name." + m, "mode.about." + m]),
     ...["recent", "pinned", "local", "lan", "cloud", "off", "why.offline", "why.refused", "kept", "trouble", "retry", "checking", "pin", "unpin"].map((k) => "mp." + k),
     ...["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web", "summary", "messages", "conversation", "other"].map((k) => "ctx.part." + k),
-    ...["browser.look", "browser.hint", "browser.drive.label", "browser.drive.hint", "browser.eval.label", "browser.eval.hint", "ask.label", "ask.hint", "auto.label", "auto.hint"].map((k) => "access." + k),
+    ...["browser.look", "browser.hint", "browser.drive.label", "browser.drive.hint", "browser.eval.label", "browser.eval.hint", "renamed", ...["ask", "auto", "full"].flatMap((l) => [l + ".label", l + ".hint"]), ...["auto", "full"].flatMap((l) => ["held." + l, "held." + l + ".chat", "held.label." + l])].map((k) => "access." + k),
     ...["is_estimate", "is_measured", "compact", "compacting"].map((k) => "ctx." + k),
   ];
   assert.deepEqual(wanted.filter((k) => !en[k] || !ru[k]), []);
@@ -454,7 +444,7 @@ const running = async (b, text = "go") => {
   return b.sent.filter((m) => m.method === "session.message").pop();
 };
 const fullAccess = (b) => {
-  menuItem(b, "access-btn", "auto").click();
+  menuItem(b, "access-btn", "full").click();
   menuItem(b, "access-btn", "yes").click();
 };
 
@@ -468,7 +458,7 @@ test("the answer coming in changes no node of an open menu", async () => {
     modes: () => b.elementById("mode-btn").click(),
     more: () => menuItem(b, "mode-btn", "more").click(),
     access: () => b.elementById("access-btn").click(),
-    confirmation: () => menuItem(b, "access-btn", "auto").click(),
+    confirmation: () => menuItem(b, "access-btn", "full").click(),
     context: () => b.elementById("context-btn").click(),
     roles: async () => {
       menuItem(b, "mode-btn", "roles").click();
@@ -499,14 +489,14 @@ test("access lowered during a turn says the turn keeps full access, with Stop be
   const b = await page();
   fullAccess(b);
   const turn = await running(b);
-  assert.equal(turn.params.allow_exec, true);
+  assert.equal(turn.params.access, "full");
   menuItem(b, "access-btn", "ask").click();
   await settled();
   assert.ok(menu(b), "the menu closed before it could say so");
   assert.match(menu(b).textContent, /This turn will finish with full access/);
   assert.equal(b.elementById("access-label").textContent, "Still full access");
   assert.match(b.elementById("access-btn").getAttribute("aria-label"), /This turn will finish with full access/);
-  assert.equal(b.elementById("access-btn").dataset.access, "auto", "the control is drawn as if the agent asked");
+  assert.equal(b.elementById("access-btn").dataset.access, "full", "the control is drawn as if the agent asked");
   menuItem(b, "access-btn", "stop").click();
   await settled();
   assert.ok(b.sent.some((m) => m.method === "$/cancelRequest" && m.params.id === turn.id), "Stop stopped nothing");
@@ -534,7 +524,7 @@ test("a queued message goes out with the lower of its own access and the present
     await settled();
     return b.sent.filter((m) => m.method === "session.message").pop();
   };
-  const flags = (t) => [t.params.content, t.params.apply, t.params.allow_exec];
+  const flags = (t) => [t.params.content, t.params.access];
 
   // Typed under full access, lowered since.
   fullAccess(b);
@@ -543,14 +533,14 @@ test("a queued message goes out with the lower of its own access and the present
   reply(b, asked(b, "session.interject").pop(), { accepted: false });
   menuItem(b, "access-btn", "ask").click();
   turn = await next(turn);
-  assert.deepEqual(flags(turn), ["two", false, false]);
+  assert.deepEqual(flags(turn), ["two", "ask"]);
 
   // Typed under Ask: a level raised later does not raise it.
   await running(b, "three");
   reply(b, asked(b, "session.interject").pop(), { accepted: false });
-  menuItem(b, "access-btn", "auto").click();
+  menuItem(b, "access-btn", "full").click();
   turn = await next(turn);
-  assert.deepEqual(flags(turn), ["three", false, false]);
+  assert.deepEqual(flags(turn), ["three", "ask"]);
 
   // Merged: the lowest of them all, whichever came first.
   await running(b, "four");
@@ -560,14 +550,14 @@ test("a queued message goes out with the lower of its own access and the present
   // Behind one that waits: not offered to the turn, or it would overtake it.
   await running(b, "five");
   assert.equal(asked(b, "session.interject").length, 0);
-  menuItem(b, "access-btn", "auto").click();
+  menuItem(b, "access-btn", "full").click();
   turn = await next(turn);
-  assert.deepEqual(flags(turn), ["four\n\nfive", false, false]);
+  assert.deepEqual(flags(turn), ["four\n\nfive", "ask"]);
 
   await running(b, "six");
   reply(b, asked(b, "session.interject").pop(), { accepted: false });
   turn = await next(turn);
-  assert.deepEqual(flags(turn), ["six", true, true]);
+  assert.deepEqual(flags(turn), ["six", "full"]);
 });
 
 test("a message typed under Ask is not given to a turn with full access", async () => {
@@ -580,7 +570,7 @@ test("a message typed under Ask is not given to a turn with full access", async 
   reply(b, turn, { text: "done" });
   await settled();
   const next = b.sent.filter((m) => m.method === "session.message").pop();
-  assert.deepEqual([next.params.content, next.params.allow_exec], ["careful now", false]);
+  assert.deepEqual([next.params.content, next.params.access], ["careful now", "ask"]);
 });
 
 test("the browser switches turned off since are off for a queued message too", async () => {

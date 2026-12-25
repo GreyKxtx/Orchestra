@@ -1,6 +1,9 @@
 import "../testing/vscodeShim";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import * as vscode from "vscode";
 import { ChatHost } from "../testing/chatHost";
 
 // One chat is on screen and a turn goes on when another is opened. The turn's
@@ -93,8 +96,8 @@ test("a repaint in the middle of a turn keeps the turn on screen", async () => {
   h.event("a", { type: "message_delta", content: "Working on it" });
   await h.settle();
   h.shown.length = 0;
-  // Picking a model redraws the chat; so does an edit of .orchestra.yml.
-  await h.click({ type: "setModel", model: "m2" });
+  // Changing the project's model redraws the chat; so does an edit of .orchestra.yml.
+  await h.click({ type: "setModel", model: "m2", project: true });
   assert.equal(h.only("deltaSync").pop()?.content, "Working on it", "the answer so far is gone from the screen");
   assert.equal(h.only("turnInFlight", "turnComplete").pop()?.type, "turnInFlight", "the composer forgot the turn");
 });
@@ -311,6 +314,47 @@ test("the context gauge moves before the provider has answered", async () => {
   assert.equal(gauge[0].usage.cost_usd, undefined, "an estimate was counted as spend");
 });
 
+test("the gauge goes by the window the core names, whoever answers", async () => {
+  const kept = new Map<string, unknown>();
+  const memento = { get: (key: string) => kept.get(key), update: async (key: string, v: unknown) => void kept.set(key, v) } as unknown as vscode.Memento;
+  const h = new ChatHost("a", 29, memento);
+  await h.click({ type: "openSession", sessionId: "a" });
+  await h.send("build it");
+  h.shown.length = 0;
+  h.event("a", { type: "provider_switched", data: { from: "lmstudio", to: "spare", reason: "unreachable" } });
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 9000, context_tokens: 8000 } });
+  assert.equal(h.only("stepUsage")[0].usage.context_tokens, 8000);
+  // Opened again it is still that one.
+  const again = async () => {
+    await h.click({ type: "openSession", sessionId: "b" });
+    await h.click({ type: "openSession", sessionId: "a" });
+    return h.only("contextInfo").pop()?.info;
+  };
+  assert.deepEqual([(await again())?.contextLimit, (await again())?.limitKnown], [8000, true]);
+  // Nor is it forgotten with the window of the editor.
+  const later = new ChatHost("b", 29, memento);
+  later.views.a = { ui_messages: [] };
+  await later.click({ type: "openSession", sessionId: "a" });
+  assert.equal(later.only("contextInfo").pop()?.info.contextLimit, 8000);
+  // One the core cannot name is not known, and is not put in place of another.
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 9100 } });
+  assert.equal(h.only("stepUsage").pop()?.usage.context_tokens, 0);
+  assert.equal((await again())?.limitKnown, false);
+});
+
+test("a switch of the provider stands in the chat as it was said, live and read again", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.shown.length = 0;
+  h.event("a", { type: "provider_switched", data: { from: "lab", to: "spare", reason: "unreachable" } });
+  const line = "provider: lab → spare (unreachable)";
+  assert.deepEqual(h.only("turnNotice").map((m) => [m.kind, m.text]), [["info", line]]);
+  h.views.b = { ui_messages: [{ role: "user", text: "go", turn_id: "t" }, { role: "assistant", turn_id: "t", text: "yes", segments: [{ kind: "notice", notice_kind: "info", text: line }, { kind: "text", text: "yes" }] }] };
+  await h.click({ type: "openSession", sessionId: "b" });
+  const row = h.only("history").pop()?.messages.pop() as unknown as { segments?: unknown[] };
+  assert.deepEqual(row.segments?.[0], { kind: "notice", noticeKind: "info", text: line });
+});
+
 test("the result of a skill is said in the chat that asked for it", async () => {
   const h = new ChatHost("a");
   Object.assign(h.panel, { lastSkillNames: ["deploy"] });
@@ -483,38 +527,78 @@ test("a subagent's checklist does not take the place of the turn's own", async (
 
 test("a queued message goes out with the lower of its own access and the present one", async () => {
   const h = new ChatHost("a");
+  const word = (full: boolean) => (full ? "full" : "ask");
   const say = (text: string, full: boolean) =>
-    h.click({ type: "send", text, allowExec: full, allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
+    h.click({ type: "send", text, access: word(full), allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
   const level = (full: boolean) =>
-    h.click({ type: "accessChanged", allowExec: full, allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
+    h.click({ type: "accessChanged", access: word(full), allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
   const next = async () => {
     h.last("session.message").resolve({});
     await h.settle();
-    const { content, apply, allow_exec, allow_browser_eval } = h.last("session.message").params;
-    return [content, apply, allow_exec, Boolean(allow_browser_eval)];
+    const { content, access, allow_browser_eval } = h.last("session.message").params;
+    return [content, access, Boolean(allow_browser_eval)];
   };
   await say("one", true);
-  assert.equal(h.last("session.message").params.allow_exec, true);
+  assert.equal(h.last("session.message").params.access, "full");
   await say("typed under full access", true);
   await level(false);
-  assert.deepEqual(await next(), ["typed under full access", false, false, false]);
+  assert.deepEqual(await next(), ["typed under full access", "ask", false]);
 
   await say("typed under Ask", false);
   await level(true);
-  assert.deepEqual(await next(), ["typed under Ask", false, false, false]);
+  assert.deepEqual(await next(), ["typed under Ask", "ask", false]);
 
   await say("full all along", true);
-  assert.deepEqual(await next(), ["full all along", true, true, true]);
+  assert.deepEqual(await next(), ["full all along", "full", true]);
+});
+
+test("VS Code sends the level too, and has no middle level with an older core", async () => {
+  const words = ({ access, apply, allow_exec }: Record<string, unknown>) => [access, apply, allow_exec];
+  for (const level of ["ask", "auto", "full"] as const) {
+    const h = new ChatHost("a");
+    await h.click({ type: "send", text: "go", access: level });
+    assert.deepEqual(words(h.last("session.message").params), [level, undefined, undefined], level);
+    assert.equal(h.last("session.message").params.backup, level !== "ask");
+
+    const old = new ChatHost("a", 28);
+    await old.click({ type: "send", text: "go", access: level });
+    const full = level === "full";
+    assert.deepEqual(words(old.last("session.message").params), [undefined, full, full], level + ", an older core");
+  }
+  // The page draws no middle level where it is told there is none.
+  for (const [protocol, levels] of [[29, true], [28, false]] as const) {
+    const h = new ChatHost("a", protocol);
+    await h.click({ type: "openSession", sessionId: "b" });
+    assert.equal(h.only("header").pop()?.levels, levels);
+  }
+  // A skill works at the level of the chat that starts it.
+  const h = new ChatHost("a");
+  Object.assign(h.panel, { lastSkillNames: ["deploy"] });
+  await h.click({ type: "slashCommand", cmd: "/deploy", arg: "now", access: "auto" });
+  assert.equal(h.last("skill.invoke").params.access, "auto");
+});
+
+test("a message waiting in one chat keeps its level when another chat's is lowered", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  await h.click({ type: "send", text: "one", access: "full" });
+  await h.click({ type: "send", text: "two", access: "full" });
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "accessChanged", access: "ask", allowBrowser: false, allowBrowserDrive: false, allowBrowserEval: false });
+  h.last("session.message").resolve({});
+  await h.settle();
+  const { session_id, content, access } = h.last("session.message").params;
+  assert.deepEqual([session_id, content, access], ["a", "two", "full"]);
 });
 
 test("the page is told what running turns may do, and in which chat", async () => {
   const h = new ChatHost("a");
   h.views.b = { ui_messages: [] };
-  const turns = () => h.only("turnAccess").pop()?.turns.map((t) => [t.sessionId, t.here, t.allowExec, t.allowBrowserDrive]);
-  await h.click({ type: "send", text: "build it", allowExec: true, allowBrowser: true, allowBrowserDrive: false });
-  assert.deepEqual(turns(), [["a", true, true, false]]);
+  const turns = () => h.only("turnAccess").pop()?.turns.map((t) => [t.sessionId, t.here, t.access, t.allowBrowserDrive]);
+  await h.click({ type: "send", text: "build it", access: "full", allowBrowser: true, allowBrowserDrive: false });
+  assert.deepEqual(turns(), [["a", true, "full", false]]);
   await h.click({ type: "openSession", sessionId: "b" });
-  assert.deepEqual(turns(), [["a", false, true, false]], "the other chat does not know");
+  assert.deepEqual(turns(), [["a", false, "full", false]], "the other chat does not know");
   assert.ok(h.only("turnAccess").pop()?.turns[0].title);
 
   // Its Stop, pressed in the chat on screen, and its message.
@@ -582,4 +666,331 @@ test("Stop on another chat's turn gives its waiting messages back to that chat, 
   last.resolve({});
   await h.settle();
   await stale();
+});
+
+const choice = ({ provider, model, reasoning_effort }: Record<string, unknown>) => [provider, model, reasoning_effort];
+
+test("a picked model and effort are the chat's, and go with its next message only", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [], model_choice: { provider: "openrouter", model: "opus", reasoning_effort: "max" } };
+  await h.click({ type: "setModel", model: "gemma", provider: "lmstudio" });
+  await h.click({ type: "setReasoning", effort: "high" });
+  assert.equal(h.calls.some((c) => c.method === "runtime.set_model"), false, "the project's model was changed");
+  assert.deepEqual([h.only("header").pop()?.model, h.only("header").pop()?.ownModel], ["gemma", true]);
+  const first = await h.send("one");
+  assert.deepEqual(choice(first.params), ["lmstudio", "gemma", "high"]);
+  first.resolve({});
+  await h.settle();
+  const second = await h.send("two");
+  assert.deepEqual(choice(second.params), [undefined, undefined, undefined]);
+  second.resolve({});
+  await h.settle();
+  await h.click({ type: "openSession", sessionId: "b" });
+  const header = h.only("header").pop();
+  assert.deepEqual([header?.model, header?.provider, header?.reasoning], ["opus", "openrouter", "max"]);
+  // A line of its own makes it the project's, and another goes back to that one.
+  await h.click({ type: "setModel", model: "opus", provider: "openrouter", project: true });
+  assert.equal(h.last("runtime.set_model").params.model, "opus");
+  await h.click({ type: "setModel", model: "", provider: "" });
+  assert.deepEqual(choice((await h.send("three")).params), ["", "", undefined]);
+});
+
+test("an older core has one model for the project", async () => {
+  const h = new ChatHost("a", 28);
+  await h.click({ type: "setModel", model: "gemma", provider: "lmstudio" });
+  assert.equal(h.last("runtime.set_model").params.model, "gemma");
+  assert.deepEqual(choice((await h.send("one")).params), [undefined, undefined, undefined]);
+});
+
+const refused = (more: Record<string, unknown>, top: Record<string, unknown> = {}) => ({
+  code: "InvalidParams", ...top, data: { reason: "provider_unavailable", provider: "openrouter", ...more },
+});
+const answerDialog = (pick: (items: string[]) => string | undefined, details: string[] = []) => {
+  const said: string[] = [];
+  vscode.window.showWarningMessage = (async (text: string, options: vscode.MessageOptions, ...items: string[]) => {
+    assert.equal(options.modal, true, "a note that hides by itself takes the message with it");
+    said.push(text);
+    details.push(options.detail ?? "");
+    // The first is what Enter presses, and Enter may be on its way from the message.
+    assert.doesNotMatch(items[0], /[Tt]rust/);
+    return pick(items);
+  }) as unknown as typeof vscode.window.showWarningMessage;
+  return said;
+};
+
+test("a message refused for want of trust goes again once it is given, or back into the field", async () => {
+  const said = answerDialog((items) => items[1]);
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "sort it", access: "full" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  assert.match(said[0], /openrouter/);
+  assert.ok(h.last("workspace.trust"));
+  const again = h.calls.filter((c) => c.method === "session.message");
+  assert.deepEqual(again.map((c) => [c.params.content, c.params.access]), [["sort it", "full"], ["sort it", "full"]]);
+  assert.equal(h.only("echoGone").length, 1);
+  assert.equal(h.only("restoreDraft").length, 0);
+
+  answerDialog(() => undefined);
+  const no = new ChatHost("a");
+  await no.click({ type: "send", text: "sort it", access: "full" });
+  no.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await no.settle();
+  assert.equal(no.calls.filter((c) => c.method === "session.message").length, 1);
+  assert.equal(no.only("restoreDraft").pop()?.text, "sort it");
+});
+
+test("the dialog names what the trust turns on, and the trust ends the other offers", async () => {
+  const details: string[] = [];
+  answerDialog((items) => items[1], details);
+  const h = new ChatHost("a");
+  h.hold("workspace.trust_status");
+  await h.click({ type: "send", text: "sort it", access: "full" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  h.last("workspace.trust_status").resolve({ enforced: true, trusted: false, ignored: ["mcp.servers", "providers.openrouter.api_base (the project chose where it goes)"] });
+  await h.settle();
+  assert.match(details[0], /mcp\.servers, providers\.openrouter\.api_base$/);
+  assert.equal(h.only("trusted").length, 1);
+  assert.equal(h.calls.filter((c) => c.method === "session.message").length, 2);
+});
+
+test("the offer of trust names what is held back, and pressed after the trust was given does nothing", async () => {
+  const real = vscode.window.showWarningMessage;
+  const said: string[] = [];
+  let press: (item: string | undefined) => void = () => undefined;
+  vscode.window.showWarningMessage = (async (text: string, ...items: string[]) => {
+    said.push(text, ...items);
+    return new Promise((r) => (press = r));
+  }) as unknown as typeof vscode.window.showWarningMessage;
+  try {
+    const h = new ChatHost("a");
+    h.hold("workspace.trust_status");
+    h.offerTrust();
+    await h.settle();
+    h.last("workspace.trust_status").resolve({ enforced: true, trusted: false, ignored: ["providers.lab.api_base (the project chose where it goes)"] });
+    await h.settle();
+    assert.match(said[0], /providers\.lab\.api_base\./);
+    assert.doesNotMatch(said[0], /the project chose/);
+    // In the dialog over a refused message meanwhile.
+    press(said[1]);
+    await h.settle();
+    h.last("workspace.trust_status").resolve({ enforced: true, trusted: true });
+    await h.settle();
+    assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false, "the same was asked twice");
+  } finally {
+    vscode.window.showWarningMessage = real;
+  }
+});
+
+test("a message the chat has already is gone on with after the trust, not sent twice", async () => {
+  answerDialog((items) => items[1]);
+  const h = new ChatHost("a");
+  const turn = await h.send("sort it");
+  turn.reject("down", refused({ needs_trust: true, fallback: "spare" }, { can_resume: true }));
+  await h.settle();
+  const again = h.last("session.message");
+  assert.deepEqual([again.params.resume, again.params.content], ["t-a", ""]);
+  assert.equal(h.only("restoreDraft").length, 0);
+});
+
+test("a provider the project moved elsewhere is told of, and the message comes back", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "sort it" });
+  h.last("session.message").reject("moved", refused({ address_changed: true }));
+  await h.settle();
+  assert.match(String(h.only("error").pop()?.message), /changed the address of openrouter/);
+  assert.equal(h.only("restoreDraft").pop()?.text, "sort it");
+});
+
+test("a message sent while another chat opens stays in its chat, with that chat's level", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "accessChanged", sessionId: "a", access: "full", allowBrowser: false, allowBrowserDrive: false, allowBrowserEval: false });
+  h.views.b = { ui_messages: [] };
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "b" });
+  const get = h.last("session.get");
+  assert.equal(get.params.session_id, "b");
+  // Chat a is still what the person sees, at Full access.
+  await h.click({ type: "send", sessionId: "a", text: "sort it", access: "full" });
+  await h.click({ type: "setModel", sessionId: "a", model: "opus", provider: "openrouter" });
+  h.release();
+  get.resolve({ session_id: "b", ui_messages: [] });
+  await h.settle();
+  const sent = h.last("session.message");
+  assert.deepEqual([sent.params.session_id, sent.params.access], ["a", "full"]);
+  sent.resolve({});
+  await h.settle();
+  // Nothing of it is the other chat's: neither the level nor the model.
+  await h.click({ type: "send", sessionId: "b", text: "and here", access: "ask" });
+  const other = h.last("session.message");
+  assert.deepEqual([other.params.session_id, other.params.access, other.params.model], ["b", "ask", undefined]);
+});
+
+test("compacting asked for while another chat opens is done in the chat it was typed in", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "slashCommand", sessionId: "a", cmd: "/compact" });
+  assert.equal(h.last("session.compact").params.session_id, "a");
+});
+
+const withSetting = async (level: string | undefined, run: () => Promise<void>) => {
+  const real = vscode.workspace.getConfiguration;
+  vscode.workspace.getConfiguration = (() => ({ get: (key: string) => (key === "newChatAccess" ? level : undefined) })) as unknown as typeof real;
+  try {
+    await run();
+  } finally {
+    vscode.workspace.getConfiguration = real;
+  }
+};
+
+test("a new chat starts at the level of the settings, in a trusted project only", async () => {
+  const born = async (level: string | undefined, trust: unknown) => {
+    let got: unknown;
+    await withSetting(level, async () => {
+      const h = new ChatHost("a");
+      h.hold("workspace.trust_status");
+      await h.click({ type: "newSession" });
+      const asked = h.calls.filter((c) => c.method === "workspace.trust_status").pop();
+      if (trust instanceof Error) asked?.reject(trust.message);
+      else asked?.resolve(trust);
+      await h.settle();
+      got = h.only("header").filter((m) => m.sessionId === "s-new" && m.newAccess).pop()?.newAccess;
+    });
+    return got;
+  };
+  assert.equal(await born(undefined, { trusted: true }), "ask");
+  assert.equal(await born("auto", { trusted: true, enforced: true }), "auto");
+  assert.equal(await born("full", { trusted: false, enforced: true }), "ask");
+  assert.equal(await born("full", new Error("no answer")), "ask");
+});
+
+test("a refusal is told in the reader's words alone", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "sort it" });
+  h.last("session.message").reject("set providers.x.api_base", refused({}));
+  await h.settle();
+  assert.match(String(h.only("error").pop()?.message), /openrouter cannot be used now/);
+  assert.doesNotMatch(String(h.only("error").pop()?.message), /api_base/);
+  h.hold("session.compact");
+  await h.click({ type: "compactSession" });
+  h.last("session.compact").reject("set providers.x.api_base", refused({ address_changed: true }));
+  await h.settle();
+  assert.match(String(h.only("error").pop()?.message), /changed the address of openrouter/);
+  assert.doesNotMatch(String(h.only("error").pop()?.message), /api_base/);
+});
+
+test("a yes is only the button that says so, and the message is back in the field on any other", async () => {
+  answerDialog((items) => items[0]);
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "sort it", access: "full" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  assert.equal(h.calls.some((c) => c.method === "workspace.trust"), false);
+  assert.equal(h.only("restoreDraft").pop()?.text, "sort it");
+});
+
+test("a chat that could not be read is still the one on screen, names no model, and is asked for again", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "openSession", sessionId: "a" });
+  h.views.b = { ui_messages: [], model_choice: { provider: "openrouter", model: "opus" } };
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  h.last("session.get").reject("disk");
+  await h.settle();
+  const header = h.only("header").pop();
+  assert.deepEqual([header?.sessionId, header?.model, header?.unread], ["b", "", "failed"]);
+  h.release();
+  await new Promise((r) => setTimeout(r, 2200));
+  await h.settle();
+  assert.deepEqual([h.only("header").pop()?.sessionId, h.only("header").pop()?.model], ["b", "opus"]);
+});
+
+test("a trust the core refuses is told in the reader's words, wherever it was given", async () => {
+  const refuse = async (h: ChatHost, message: string) => {
+    h.last("workspace.trust").reject(message);
+    await h.settle();
+  };
+  const told = (h: ChatHost) => h.only("error", "systemNote").map((m) => (m.type === "error" ? m.message : m.text)).join("\n");
+  answerDialog((items) => items[1]);
+  const h = new ChatHost("a");
+  h.hold("workspace.trust");
+  await h.click({ type: "send", text: "sort it" });
+  h.last("session.message").reject("untrusted", refused({ needs_trust: true }));
+  await h.settle();
+  await refuse(h, "a turn is running; change workspace trust after it ends");
+  assert.match(told(h), /not trusted yet: a turn is running/);
+  assert.doesNotMatch(told(h), /change workspace trust|rpc error/);
+  assert.equal(h.only("restoreDraft").pop()?.text, "sort it");
+  h.shown.length = 0;
+  await h.click({ type: "slashCommand", sessionId: "a", cmd: "/trust" });
+  await refuse(h, "disk is full");
+  assert.match(told(h), /did not take the trust/);
+  assert.doesNotMatch(told(h), /disk is full/);
+  assert.ok(h.logged.some((l) => /disk is full/.test(l)), "the core's reason is nowhere");
+});
+
+const deleting = async (h: ChatHost) => {
+  vscode.window.showWarningMessage = (async () => "Delete") as unknown as typeof vscode.window.showWarningMessage;
+  h.hold("session.close");
+  await h.click({ type: "deleteSession", sessionId: "a" });
+  return h.last("session.close");
+};
+
+test("a message sent in a chat that is being deleted comes back into the field of the one that opens, once", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  const close = await deleting(h);
+  await h.click({ type: "send", sessionId: "a", text: "sort it" });
+  assert.equal(h.only("restoreDraft").length, 0, "it would go when the other chat is drawn");
+  delete h.views.a;
+  close.resolve({});
+  await h.settle();
+  assert.equal(h.calls.some((c) => c.method === "session.message"), false, "it was sent to a chat that is gone");
+  assert.deepEqual(h.only("restoreDraft").map((m) => m.text), ["sort it"]);
+  const order = h.only("header", "restoreDraft").map((m) => (m.type === "header" ? m.sessionId : "words"));
+  assert.ok(order.lastIndexOf("words") > order.indexOf("b"), order.join());
+  assert.match(h.only("systemNote").map((m) => m.text).join(), /chat was deleted/);
+  await h.click({ type: "openSession", sessionId: "b" });
+  assert.equal(h.only("restoreDraft").length, 1);
+});
+
+test("a chat that could not be deleted gets the message back itself", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  const close = await deleting(h);
+  await h.click({ type: "send", sessionId: "a", text: "sort it" });
+  close.reject("busy");
+  await h.settle();
+  assert.deepEqual(h.only("restoreDraft").map((m) => m.text), ["sort it"]);
+  assert.equal(h.only("header").some((m) => m.sessionId === "b"), false);
+  assert.equal((await h.send("again")).params.session_id, "a");
+});
+
+test("what waits in a chat goes with it, also while another chat works", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  await h.click({ type: "openSession", sessionId: "b" });
+  const other = await h.send("build it");
+  await h.click({ type: "openSession", sessionId: "a" });
+  await h.click({ type: "send", sessionId: "a", text: "later" });
+  (await deleting(h)).resolve({});
+  await h.settle();
+  other.resolve({});
+  await h.settle();
+  assert.deepEqual(h.calls.filter((c) => c.method === "session.message").map((c) => c.params.session_id), ["b"]);
+});
+
+test("the setting of a new chat's level says in both languages what full access still asks about", () => {
+  const read = (name: string) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", name), "utf8"));
+  const setting = read("package.json").contributes.configuration.properties["orchestra.newChatAccess"];
+  const full = String(setting.enumDescriptions[2]).replace(/%/g, "");
+  assert.match(read("package.nls.json")[full], /still asks before sending something out/);
+  assert.match(read("package.nls.ru.json")[full], /спросит перед отправкой наружу/);
+  for (const text of [...setting.enumDescriptions, setting.description]) {
+    for (const file of ["package.nls.json", "package.nls.ru.json"]) assert.ok(read(file)[text.replace(/%/g, "")], file + ": " + text);
+  }
 });

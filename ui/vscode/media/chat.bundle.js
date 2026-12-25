@@ -52,16 +52,22 @@
       "mode.about.build": "Writes code straight away",
       "mode.about.explore": "Reads the project and changes nothing",
       "access.ask.label": "Ask",
-      "access.auto.label": "Full access",
+      "access.auto.label": "Almost everything itself",
+      "access.full.label": "Full access",
+      "access.renamed":
+        "“Full access” used to mean everything without questions. There are three levels now, and your choice has become “Almost everything itself”: it asks before deleting, installing, using the network and sending. “Full access” is in the access menu under the message field.",
       "access.menu_title": "What the agent does without you",
       "access.confirm.title": "Turn on full access?",
-      "access.confirm.body": "The agent will run commands and save edits to disk without asking, in every chat of this window.",
-      "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
+      "access.confirm.body": "The agent will run commands and save edits to disk without asking in this chat, delete and overwrite files, install programs and use the network. It still asks before sending something out.",
+      "access.confirm.taint": "It still asks before a command, too, once a turn has read someone else's text: a web page, an issue, an outside tool's answer.",
       "access.confirm.yes": "Turn on",
       "access.confirm.no": "Don't turn on",
-      "access.held": "This turn will finish with full access.",
-      "access.held.label": "Still full access",
-      "access.held.chat": "“{chat}” will finish with full access.",
+      "access.held.full": "This turn will finish with full access.",
+      "access.held.auto": "This turn will finish at “Almost everything itself”.",
+      "access.held.label.full": "Still full access",
+      "access.held.label.auto": "Still almost everything",
+      "access.held.full.chat": "“{chat}” will finish with full access.",
+      "access.held.auto.chat": "“{chat}” will finish at “Almost everything itself”.",
       "access.held.browser": "This turn will finish with the browser access it had.",
       "access.held.browser.chat": "“{chat}” will finish with the browser access it had.",
       "access.held.go": "Open chat",
@@ -122,19 +128,55 @@
       "mp.unpin": "Unpin {model}",
       "mp.window": "Holds up to {n} tokens",
       "mp.saved": "The choice is saved for this project.",
+      "mp.this_chat": "The choice is for this chat.",
+      "mp.for_project": "Make this the project's model",
+      "mp.follow_project": "Use the project's model",
+      "reasoning.head": "Reasoning",
+      "reasoning.project": "Auto",
+      "reasoning.project_hint": "As the project has it, or as the model does by itself",
+      "reasoning.low": "Low",
+      "reasoning.medium": "Medium",
+      "reasoning.high": "High",
+      "reasoning.max": "Maximum",
+      "reasoning.none": "{model} answers without separate reasoning",
+      "turn.model_starting": "Starting {model}…",
+      "notice.provider_silent": "{from} does not answer: {to} answers instead.",
+      "notice.provider_untrusted": "{from} was not asked: only this project chose it or set it up, and nobody has trusted the project yet. The chat's text did not go there.",
+      "refuse.trust": "Only the files of this project say where {name} is, and the project is not trusted yet.",
+      "refuse.fallback": "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet.",
+      "refuse.moved": "This project has changed the address of {name}. If you trust the new address, choose the model again.",
+      "refuse.no_model": "No model is chosen for {name}.",
+      "refuse.provider": "{name} cannot be used now.",
+      "refuse.not_sent": "The message was not sent.",
+      "refuse.now_trusted": "The project is trusted now.",
+      "refuse.trust_more": "Trust also turns on these settings of the project: {keys}",
+      "refuse.trust_all": "Trust also turns on the project's other settings: programs it starts, addresses, keys.",
+      "refuse.back": "Put the message back",
+      "refuse.choose": "Choose a model",
+      "refuse.send": "Send",
+      "refuse.continue": "Continue",
+      "refuse.compact": "Compact",
+      "refuse.trust_and_send": "Trust the project and send",
+      "refuse.trust_and_continue": "Trust the project and continue",
+      "refuse.trust_and_compact": "Trust the project and compact",
+      "refuse.trusting": "One moment…",
+      "refuse.trust_only": "Trust the project",
+      "refuse.trust_failed": "The core did not take the trust. “Details” has its reason.",
+      "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
       "mp.main": "Main model",
 
       "access.section": "Access",
-      "access.ask.hint": "Asks before a command; edits wait for your review",
-      "access.auto.hint": "Runs commands and saves edits to disk without asking",
-      "access.note": "Ask: edits wait for your review. Full access: edits are saved to disk at once.",
+      "access.ask.hint": "Asks before every command; edits wait for you",
+      "access.auto.hint": "Saves edits itself. Asks about deleting, installing, the network and sending",
+      "access.full.hint": "Asks only before sending something out and after reading someone else's text",
+      "access.note": "Ask: edits wait for your review. At the other levels they are saved to disk at once.",
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available with “Quick” thoroughness.",
       "access.browser.on": "{hint} · browser on",
       "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
@@ -723,11 +765,11 @@
       "orch.failover_n": "{id} (failover {n})",
       "orch.configure": "Configure tiers…",
 
-      "effort.head": "Effort",
+      "effort.head": "Thoroughness",
       "effort.options": "Options",
-      "effort.low": "Low",
-      "effort.medium": "Medium",
-      "effort.high": "High",
+      "effort.low": "Quick",
+      "effort.medium": "Normal",
+      "effort.high": "Thorough",
       // The core names these roles; the catalogue names them again so the panel
       // can read in the reader's language. A role the core adds later falls
       // back to whatever label it sends.
@@ -740,6 +782,10 @@
       "model.no_providers": "No providers — open Settings",
       "model.not_selected": "No model selected",
       "model.pick_hint": "Pick a model from your providers",
+      "model.reading": "Loading…",
+      "model.reading_hint": "This chat's model has not been read yet",
+      "model.failed": "Model not known",
+      "model.failed_hint": "This chat could not be read, so its model is not known. It is asked for again.",
       "model.pick_first": "Pick a model to send the message",
       "model.none": "No models",
       "model.not_configured": "Not configured",
@@ -818,6 +864,38 @@
       "stage.halt.no_server": "There is no connection to the model's server.",
       "stage.changed.one": "{n} file changed",
       "stage.changed.other": "{n} files changed",
+      "stage.commit": "Commit",
+      "commit.message": "Commit message",
+      "commit.later": "Later",
+      "commit.do": "Commit",
+      "commit.running": "Committing…",
+      "commit.hooks": "The repository's checks may take a while.",
+      "commit.stop": "Stop",
+      "commit.stopping": "Stopping…",
+      "commit.stopped": "The commit was stopped.",
+      "commit.failed": "The commit was not made.",
+      "commit.locked": "Another Git is at work here, or one broke off. If none runs, delete {path} and try again.",
+      "commit.said": "What Git said",
+      "commit.done": "Committed",
+      "commit.done_in": "Committed to {branch}",
+      "commit.close": "Done",
+      "commit.push": "Push…",
+      "commit.push_ask": "Send {branch} to {remote}?",
+      "commit.not_now": "Not now",
+      "commit.left": "The repository is no longer on {branch}, so nothing is offered to be sent.",
+      "commit.where": "Where to send {branch}?",
+      "commit.no_server": "This repository has no server to send {branch} to. Add one in a terminal: git remote add.",
+      "commit.send": "Send",
+      "commit.pushing": "Sending…",
+      "commit.push_failed": "The commit was not sent.",
+      "commit.note": "Commit: {message}",
+      "commit.pushed": "Sent: {branch} to {remote}",
+      "commit.say": "The edits are on the disk. They can be committed.",
+      "commit.goes_to": "Goes to {remote}, branch: {branch}",
+      "commit.goes_to_force": "Goes to {remote}, branch: {branch}, over what is there",
+      "commit.current_branch": "the current branch",
+      "commit.files.one": "{n} file of this chat",
+      "commit.files.other": "{n} files of this chat",
       "stage.files": "Changed files",
       "stage.discard_all": "Discard all the edits? They cannot be brought back.",
       "stage.keep_edits": "Keep them",
@@ -1079,7 +1157,8 @@
         "Another chat of this project is working. This message waits here and goes out when that turn ends.",
       "studio.restricted": "Restricted mode",
       "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
-      "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
+      "studio.trustHelp": "Trust the project if it is yours. /trust revoke in the chat takes that back.",
+      "studio.trustFailed": "The core did not take the trust: {reason}",
       "model.offline": "Offline",
       "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -2028,13 +2107,10 @@
       "dfl.level": "What the agent does without you in a new chat",
       "dfl.menu": "As in the access menu",
       "dfl.menu_hint": "The level last chosen under the message field.",
-      "dfl.auto": "Almost everything itself",
-      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
-      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
       "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
       "dfl.about": "What it applies to",
       "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
-      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.in_chat": "The level can be changed under the message field, for that chat only.",
       "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
       "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
       "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
@@ -2082,16 +2158,22 @@
       "mode.about.build": "Сразу пишет код",
       "mode.about.explore": "Изучает проект и ничего не меняет",
       "access.ask.label": "Спрашивать",
-      "access.auto.label": "Полный доступ",
+      "access.auto.label": "Почти всё сам",
+      "access.full.label": "Полный доступ",
+      "access.renamed":
+        "Раньше «Полный доступ» означал «всё без вопросов». Теперь уровней три, и ваш выбор стал уровнем «Почти всё сам»: агент спросит об удалении, установке, сети и отправке. «Полный доступ» есть в меню доступа под полем ввода.",
       "access.menu_title": "Что агент делает без вас",
       "access.confirm.title": "Включить полный доступ?",
-      "access.confirm.body": "Агент будет выполнять команды и сохранять правки на диск, не спрашивая, во всех чатах этого окна.",
-      "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
+      "access.confirm.body": "Агент будет выполнять команды и сохранять правки в этом чате, не спрашивая, в том числе удалять и перезаписывать файлы, устанавливать программы и ходить в сеть. Перед отправкой наружу он всё равно спросит.",
+      "access.confirm.taint": "Спросит и перед командой, если в этом ходе прочитан чужой текст: веб-страница, issue, ответ внешнего инструмента.",
       "access.confirm.yes": "Включить",
       "access.confirm.no": "Не включать",
-      "access.held": "Текущий ход закончится с полным доступом.",
-      "access.held.label": "Пока полный доступ",
-      "access.held.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.full": "Текущий ход закончится с полным доступом.",
+      "access.held.auto": "Текущий ход закончится на уровне «Почти всё сам».",
+      "access.held.label.full": "Пока полный доступ",
+      "access.held.label.auto": "Пока почти всё сам",
+      "access.held.full.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.auto.chat": "Чат «{chat}» закончит ход на уровне «Почти всё сам».",
       "access.held.browser": "Текущий ход закончится с прежним доступом к браузеру.",
       "access.held.browser.chat": "Чат «{chat}» закончит ход с прежним доступом к браузеру.",
       "access.held.go": "Открыть чат",
@@ -2152,19 +2234,55 @@
       "mp.unpin": "Открепить {model}",
       "mp.window": "Вмещает до {n} токенов",
       "mp.saved": "Выбор сохранится для этого проекта.",
+      "mp.this_chat": "Выбор действует для этого чата.",
+      "mp.for_project": "Сделать моделью проекта",
+      "mp.follow_project": "Вернуть модель проекта",
+      "reasoning.head": "Рассуждение",
+      "reasoning.project": "Авто",
+      "reasoning.project_hint": "Как задано в проекте или как решит сама модель",
+      "reasoning.low": "Низкое",
+      "reasoning.medium": "Среднее",
+      "reasoning.high": "Высокое",
+      "reasoning.max": "Максимум",
+      "reasoning.none": "{model} отвечает без отдельного рассуждения",
+      "turn.model_starting": "Запускаю {model}…",
+      "notice.provider_silent": "{from} не отвечает: вместо него отвечает {to}.",
+      "notice.provider_untrusted": "Провайдера {from} не спрашивали: его выбрал или настроил только сам проект, а проекту ещё не доверяют. Текст чата туда не ушёл.",
+      "refuse.trust": "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют.",
+      "refuse.fallback": "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют.",
+      "refuse.moved": "Проект сменил адрес {name}. Если новому адресу можно верить, выберите модель ещё раз.",
+      "refuse.no_model": "Для {name} не выбрана модель.",
+      "refuse.provider": "Сейчас {name} использовать нельзя.",
+      "refuse.not_sent": "Сообщение не отправлено.",
+      "refuse.now_trusted": "Теперь проекту доверяют.",
+      "refuse.trust_more": "С доверием заработают и другие настройки проекта: {keys}",
+      "refuse.trust_all": "С доверием заработают и другие настройки проекта: программы, которые он запускает, адреса, ключи.",
+      "refuse.back": "Вернуть в поле",
+      "refuse.choose": "Выбрать модель",
+      "refuse.send": "Отправить",
+      "refuse.continue": "Продолжить",
+      "refuse.compact": "Сжать",
+      "refuse.trust_and_send": "Доверять проекту и отправить",
+      "refuse.trust_and_continue": "Доверять проекту и продолжить",
+      "refuse.trust_and_compact": "Доверять проекту и сжать",
+      "refuse.trusting": "Минуту…",
+      "refuse.trust_only": "Доверять проекту",
+      "refuse.trust_failed": "Ядро не приняло доверие. Причину откроет «Подробнее».",
+      "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
       "mp.main": "Основная модель",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Спросит перед командой, правки подождут вашей проверки",
-      "access.auto.hint": "Выполняет команды и сохраняет правки на диск, не спрашивая",
-      "access.note": "«Спрашивать»: правки ждут вашей проверки. «Полный доступ»: правки сразу сохраняются на диск.",
+      "access.ask.hint": "Спросит перед каждой командой, правки ждут вас",
+      "access.auto.hint": "Правки сохраняет сам. Спросит об удалении, установке, сети и отправке",
+      "access.full.hint": "Спросит только перед отправкой наружу и после чтения чужого текста",
+      "access.note": "«Спрашивать»: правки ждут вашей проверки. На других уровнях они сразу сохраняются на диск.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при тщательности «Быстро».",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
@@ -2781,11 +2899,11 @@
       "orch.failover_n": "{id} (подмена {n})",
       "orch.configure": "Настроить уровни…",
 
-      "effort.head": "Усилие",
+      "effort.head": "Тщательность",
       "effort.options": "Параметры",
-      "effort.low": "Низкое",
-      "effort.medium": "Среднее",
-      "effort.high": "Высокое",
+      "effort.low": "Быстро",
+      "effort.medium": "Обычно",
+      "effort.high": "Тщательно",
       "orch.role.planner": "Оркестратор",
       "orch.role.lead": "Руководители направлений",
       "orch.role.complex": "Исполнитель · сложные",
@@ -2795,6 +2913,10 @@
       "model.no_providers": "Провайдеров нет — откройте настройки",
       "model.not_selected": "Модель не выбрана",
       "model.pick_hint": "Выберите модель у одного из провайдеров",
+      "model.reading": "Загружаю…",
+      "model.reading_hint": "Модель этого чата ещё не прочитана",
+      "model.failed": "Модель неизвестна",
+      "model.failed_hint": "Чат не удалось прочитать, поэтому его модель неизвестна. Скоро спрошу ещё раз.",
       "model.pick_first": "Выберите модель, чтобы отправить сообщение",
       "model.none": "Моделей нет",
       "model.not_configured": "Не настроено",
@@ -2877,6 +2999,40 @@
       "stage.changed.few": "Изменено {n} файла",
       "stage.changed.many": "Изменено {n} файлов",
       "stage.changed.other": "Изменено {n} файла",
+      "stage.commit": "Коммит",
+      "commit.message": "Сообщение коммита",
+      "commit.later": "Позже",
+      "commit.do": "Закоммитить",
+      "commit.running": "Делаю коммит…",
+      "commit.hooks": "Проверки репозитория могут занять время.",
+      "commit.stop": "Остановить",
+      "commit.stopping": "Останавливаю…",
+      "commit.stopped": "Остановлено.",
+      "commit.failed": "Коммит не сделан.",
+      "commit.locked": "Здесь работает другой Git, или он оборвался. Если ни один не запущен, удалите {path} и попробуйте снова.",
+      "commit.said": "Что ответил Git",
+      "commit.done": "Коммит сделан",
+      "commit.done_in": "Коммит сделан в {branch}",
+      "commit.close": "Готово",
+      "commit.push": "Отправить на сервер…",
+      "commit.push_ask": "Отправить ветку {branch} в {remote}?",
+      "commit.not_now": "Не сейчас",
+      "commit.left": "Репозиторий уже не на ветке {branch}, поэтому отправить её здесь нельзя.",
+      "commit.where": "Куда отправить ветку {branch}?",
+      "commit.no_server": "У репозитория нет сервера, куда отправить ветку {branch}. Добавьте его в терминале: git remote add.",
+      "commit.send": "Отправить",
+      "commit.pushing": "Отправляю…",
+      "commit.push_failed": "Коммит не отправлен.",
+      "commit.note": "Коммит: {message}",
+      "commit.pushed": "Отправлено: {branch} в {remote}",
+      "commit.say": "Правки на диске. Их можно закоммитить.",
+      "commit.goes_to": "Уйдёт в {remote}, ветка: {branch}",
+      "commit.goes_to_force": "Уйдёт в {remote}, ветка: {branch}, поверх того, что там есть",
+      "commit.current_branch": "текущая ветка",
+      "commit.files.one": "{n} файл этого чата",
+      "commit.files.few": "{n} файла этого чата",
+      "commit.files.many": "{n} файлов этого чата",
+      "commit.files.other": "{n} файла этого чата",
       "stage.files": "Изменённые файлы",
       "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
       "stage.keep_edits": "Оставить",
@@ -3154,7 +3310,8 @@
         "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
       "studio.restricted": "Ограниченный режим",
       "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
-      "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
+      "studio.trustHelp": "Доверяйте проекту, если он ваш. Отозвать доверие можно командой /trust revoke в чате.",
+      "studio.trustFailed": "Ядро не приняло доверие: {reason}",
       "model.offline": "Нет связи",
       "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -4122,13 +4279,10 @@
       "dfl.level": "Что агент делает без вас в новом чате",
       "dfl.menu": "Как в меню доступа",
       "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
-      "dfl.auto": "Почти всё сам",
-      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
-      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
       "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
       "dfl.about": "На что это действует",
       "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
-      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода, и только для этого чата.",
       "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
       "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
       "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
@@ -4595,7 +4749,11 @@
 
   /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
-  /** @type {AccessOpt[]} */
+  /**
+   * By the core's own names, the strictest first. What each does is decided in
+   * the core; here it is only chosen.
+   * @type {AccessOpt[]}
+   */
   const ACCESS_MODES = [
     {
       id: "ask",
@@ -4607,6 +4765,12 @@
       id: "auto",
       labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
+      icon: "access-auto",
+    },
+    {
+      id: "full",
+      labelKey: "access.full.label",
+      hintKey: "access.full.hint",
       icon: "access-full",
     },
   ];
@@ -4614,6 +4778,16 @@
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
+  /** How much the model reasons before it answers, in the core's words (reasoning_effort); "" is as the project has it. */
+  const REASONING = [
+    ["", "reasoning.project"],
+    ["low", "reasoning.low"],
+    ["medium", "reasoning.medium"],
+    ["high", "reasoning.high"],
+    ["max", "reasoning.max"],
+  ];
+  /** The two the core knows beside them, set from elsewhere. */
+  const REASONING_BETWEEN = { minimal: "low", xhigh: "high" };
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -4803,17 +4977,26 @@
 
   /**
    * A host that has more to say of the message field than the editor does: a
-   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * chat with a level of its own (67-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   * @type {null | {picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 
   const saved = host.getState() || {};
-  let accessId =
-    typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
-      ? saved.accessId
-      : "ask";
+  /** The level last chosen: in the web window a new chat may start with it (67-chat-access.js). */
+  let accessLast = ACCESS_MODES.some((m) => m.id === saved.accessId) ? saved.accessId : "ask";
+  // Before there were three levels "auto" was full access. It is the middle one
+  // now, which asks more, and the person is told so once (noteAccessRenamed).
+  let accessRenamed = saved.accessId === "auto" && saved.accessLevels !== 3;
+  /** The level of a chat nobody has chosen one for. A choice elsewhere never raises it. */
+  const accessRest = accessRenamed ? "auto" : saved.accessRest === "auto" ? "auto" : "ask";
+  /** The levels of this panel's chats; the web window keeps its own (fieldHost). @type {Map<string, string>} */
+  const chatLevels = new Map(Array.isArray(saved.chatAccess) ? saved.chatAccess : []);
+  /** The level of the chat on screen. */
+  let accessId = accessRest;
+  /** Whether the core knows the three levels; one before protocol 29 has no middle one. */
+  let coreLevels = true;
   /**
    * The turns running now, in any chat this host shows, with what each may do
    * to its end; see turnAccess in protocol/events.ts.
@@ -4859,8 +5042,12 @@
   /** @type {{ roles: any[]; defaultTier: string } | null} Orchestra tier map for the footer pill. */
   let orchestraRolesInfo = null;
   let effortId = "medium";
+  /** What the host says of the open chat's own model: whether it has one, and its effort. */
+  let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
+  /** Why the chat's model cannot be named, "" when it can or none is chosen. */
+  let modelUnread = "";
   /** Accumulated session spend in USD (provider-reported). */
   let sessionCostUSD = 0;
   /**
@@ -4966,7 +5153,11 @@
     if (id === activeSessionId) {
       return;
     }
+    // A level chosen before the core had given the chat its name.
+    if (!activeSessionId && chatLevels.has("")) chatLevels.set(id, chatLevels.get("") || "ask");
+    chatLevels.delete("");
     activeSessionId = id;
+    showChatLevel();
     sessionCostUSD = 0;
     turnCostAccum = 0;
     lastTurnUsage = null;
@@ -5059,15 +5250,18 @@
    * The composer's model chip. A host that says which model the project has
    * (explicit) may say none: the model is then not chosen, and the chip says
    * so instead of keeping the last one or showing a placeholder.
-   * @param {string} id @param {boolean} [explicit]
+   * A chat's own that is not read yet, or could not be, is not "none chosen":
+   * the chip says which, and a message can be sent.
+   * @param {string} id @param {boolean} [explicit] @param {"reading" | "failed"} [unread]
    */
-  function setModelLabel(id, explicit) {
+  function setModelLabel(id, explicit, unread) {
+    if (explicit) modelUnread = unread || "";
     currentModel = explicit ? String(id || "") : id || currentModel;
     if (modelLabelEl) {
-      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n("model.not_selected");
-      modelLabelEl.title = currentModel || i18n("model.pick_hint");
+      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n(modelUnread ? "model." + modelUnread : "model.not_selected");
+      modelLabelEl.title = currentModel || i18n(modelUnread ? "model." + modelUnread + "_hint" : "model.pick_hint");
     }
-    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel && !modelUnread);
     composerMenus?.redraw();
   }
 
@@ -5086,36 +5280,104 @@
     return currentEffort().profile;
   }
 
-  function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
+  /** The levels there are to choose from. */
+  function accessModes() {
+    return ACCESS_MODES.filter((m) => coreLevels || m.id !== "auto");
   }
 
-  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
-  function holdsExec(t) {
-    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
+  /** The level in force in the chat on screen: with an older core the middle one is Ask. */
+  function accessLevel() {
+    return accessModes().some((m) => m.id === accessId) ? accessId : "ask";
+  }
+
+  function currentAccess() {
+    const level = accessLevel();
+    return ACCESS_MODES.find((m) => m.id === level) || ACCESS_MODES[0];
+  }
+
+  /** @param {string} level */
+  function accessRank(level) {
+    return Math.max(0, ACCESS_MODES.findIndex((m) => m.id === level));
+  }
+
+  /** The stricter of two levels. @param {string} a @param {string} b */
+  function lowerAccess(a, b) {
+    return accessRank(a) <= accessRank(b) ? a : b;
+  }
+
+  /** The level of one of this panel's chats. @param {string} sessionId */
+  function chatLevelOf(sessionId) {
+    return chatLevels.get(sessionId) || accessRest;
+  }
+
+  /** The chat on screen is another: the button names its level. @param {string} [starts] the level it has as a new one */
+  function showChatLevel(starts) {
+    if (fieldHost) return;
+    if (starts && !chatLevels.has(activeSessionId)) keepChatLevel(starts);
+    const level = chatLevelOf(activeSessionId);
+    if (level === accessId) return;
+    accessId = level;
+    syncAccessUi();
+  }
+
+  /** To the host, about the chat on screen: another may be opening by the time it hears. @param {any} msg */
+  function postFromChat(msg) {
+    host.postMessage({ sessionId: activeSessionId, ...msg });
+  }
+
+  /** @param {string} level */
+  function keepChatLevel(level) {
+    chatLevels.delete(activeSessionId);
+    chatLevels.set(activeSessionId, level);
+    // A chat not worked in for that long asks again.
+    for (const id of [...chatLevels.keys()].slice(0, -200)) chatLevels.delete(id);
+    host.setState({ ...(host.getState() || {}), chatAccess: [...chatLevels] });
+  }
+
+  /** What the core can do is known. @param {boolean} levels */
+  function setCoreLevels(levels) {
+    if (levels === coreLevels) return;
+    coreLevels = levels;
+    initAccessMenu();
+    syncAccessUi();
+  }
+
+  /**
+   * What was called full access asks more from now on. Said in the feed until
+   * the person sends something, and never again after that.
+   */
+  function noteAccessRenamed() {
+    messagesEl?.querySelector(".access-renamed")?.remove();
+    if (!accessRenamed || !coreLevels) return;
+    appendMsg("system", i18n("access.renamed"))?.classList.add("access-renamed");
+  }
+
+  /** A turn may do more than its own chat may now. @param {any} t */
+  function holdsLevel(t) {
+    return accessRank(t.access) > accessRank(fieldHost ? fieldHost.accessOf(t) : chatLevelOf(t.sessionId));
   }
 
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const { allowExec, ...browser } = accessFlags();
-    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
+    const { access, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsLevel(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
-  /** The turn in this chat is one of them, and runs commands without asking. */
-  function accessHeldByTurn() {
-    return runningTurns.some((t) => t.here && holdsExec(t));
+  /** The turn in this chat, if it may do more than the chat may now. */
+  function turnHolding() {
+    return runningTurns.find((t) => t.here && holdsLevel(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = holdsExec(t) ? "access.held" : "access.held.browser";
+    const what = holdsLevel(t) ? "access.held." + t.access : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
   /** What the access menu allows now, as a message carries it. */
   function accessFlags() {
     return {
-      allowExec: accessId === "auto",
+      access: accessLevel(),
       allowBrowser: browserOn,
       allowBrowserDrive: browserDriveOn,
       allowBrowserEval: browserEvalOn,
@@ -5135,7 +5397,7 @@
     held.id = "access-held";
     held.className = "access-held hidden";
     accessMenu.appendChild(held);
-    ACCESS_MODES.forEach((m) => {
+    accessModes().forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "menu-item access-item";
@@ -5206,11 +5468,11 @@
   function syncAccessUi() {
     const m = currentAccess();
     const turns = heldTurns();
-    const held = accessHeldByTurn();
+    const held = turnHolding();
     // The control says what is in force, not what the next turn will have.
-    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === held.access) || m : m;
     if (accessLabel) {
-      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
+      accessLabel.textContent = i18n(held ? "access.held.label." + held.access : m.labelKey);
     }
     drawHeldTurns(turns);
     const icon = document.getElementById("access-icon");
@@ -5225,7 +5487,7 @@
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
-      el.classList.toggle("selected", id === accessId);
+      el.classList.toggle("selected", id === m.id);
     });
     for (const [id, on] of [
       ["browser-toggle", browserOn],
@@ -5244,8 +5506,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
-    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.windowAccess() : accessLast;
+    host.setState({ ...(host.getState() || {}), accessId: kept, accessLevels: 3, accessRest, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 
@@ -6113,32 +6375,52 @@
     btn.setAttribute("aria-expanded", String(pendingExpanded));
   }
 
-  // Access "Auto" is the person's word that the agent writes and runs without
-  // asking. A turn keeps the flags it was sent with, so switching to Auto in
-  // the middle of one changed nothing: the bar kept asking to accept every
-  // edit. Under Auto the bar settles what the running turn did — and only
-  // that: an edit left waiting from before is the person's to decide, as it is
-  // when the turn itself writes to disk.
+  // Above Ask the edits are not the person's to accept one by one. A turn keeps
+  // the level it was sent with, so raising it in the middle of one changed
+  // nothing: the bar kept asking to accept every edit. Raised, the bar settles
+  // what the running turn did — and only that: an edit left waiting from
+  // before is the person's to decide, as it is when the turn itself writes to
+  // disk.
   function maybeAutoApplyPending() {
-    if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
+    if (accessLevel() === "ask" || !(pendingState.ops.length || pendingState.diff.length)) return;
     // null: a core before protocol 27, which does not say whose edits these are.
     const own = pendingState.turnPaths;
     if (own && !own.length) return;
-    // auto: no "changes applied" line per edit — under Auto that is every edit.
+    // auto: no "changes applied" line per edit: here that is every edit.
     host.postMessage({ type: "applyPending", auto: true, ...pendingOwner(), ...(own ? { paths: own } : {}) });
   }
 
   /**
-   * A command's consent under Auto is already given. Auto answers these kinds
-   * and no other, so a kind the core adds later is asked about. "taint" must
-   * never join them: the turn has read text someone else wrote, and the core
-   * asks because the command may be that text's idea and not the person's. Nor
-   * may "risk": it is what the turn's access level leaves to the person.
-   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
+   * Where a push of the agent goes. A call that names neither has them from the
+   * tool: origin, and the branch the project is on.
+   * @param {{tool?: string, description?: string}} request
    */
-  function autoApprovesPermission(request, level = accessId) {
+  function pushTarget(request) {
+    if (!/^git[._]push$/.test(request.tool || "")) return "";
+    const text = String(request.description || "");
+    let input;
+    try {
+      input = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1) || "{}");
+    } catch {
+      return ""; // the call as it stands is all there is to show
+    }
+    const branch = String(input.branch || "") || i18n("commit.current_branch");
+    return i18n(input.force === true ? "commit.goes_to_force" : "commit.goes_to", { remote: String(input.remote || "") || "origin", branch });
+  }
+
+  /**
+   * Whether a question is answered for the person. A core that knows the levels
+   * asks only what the turn's level leaves to the person, so there it never is.
+   * An older one asks about every command: under full access that consent is
+   * given already, for these kinds and no other. "taint" must never join them:
+   * the turn has read text someone else wrote, and the core asks because the
+   * command may be that text's idea and not the person's. Nor may "risk".
+   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
+   * @param {boolean=} levels whether the asking core knows the levels
+   */
+  function autoApprovesPermission(request, level = accessLevel(), levels = coreLevels) {
     const kind = request && request.kind;
-    return level === "auto" && (!kind || kind === "exec");
+    return !levels && level === "full" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
@@ -6906,10 +7188,36 @@
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
+    const provider = /^provider: (.*) → (.*) \((\w+)\)$/.exec(text);
+    if (provider) return drawProviderSwitch(provider[1], provider[2], provider[3]);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /** The person has trusted the project since this page is open. */
+  let projectTrusted = false;
+
+  /**
+   * Another provider answers than the one that was asked: its server is silent,
+   * or one that only a project nobody has trusted names was not asked.
+   * @param {string} from @param {string} to @param {string} reason
+   */
+  function drawProviderSwitch(from, to, reason) {
+    if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
+    const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
+    // In a chat that is read again it is what happened, not something to do.
+    if (!el || feedRestoring || projectTrusted) return;
+    const trust = document.createElement("button");
+    trust.type = "button";
+    trust.className = "notice-act";
+    trust.textContent = i18n("refuse.trust_only");
+    trust.addEventListener("click", () => {
+      trust.disabled = true;
+      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+    });
+    el.append(" ", trust);
   }
 
   /**
@@ -7800,7 +8108,7 @@
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
     const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
-    overlayBody.textContent = [request.description, request.reason, extra]
+    overlayBody.textContent = [request.description, pushTarget(request), request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
@@ -8282,12 +8590,12 @@
       if (item.cmd === "/compact") {
         inputEl.value = trimmed;
         hidePalette();
-        host.postMessage({ type: "slashCommand", cmd: "/compact" });
+        postFromChat({ type: "slashCommand", cmd: "/compact" });
         return;
       }
       inputEl.value = trimmed;
       hidePalette();
-      host.postMessage({ type: "slashCommand", cmd: item.cmd });
+      postFromChat({ type: "slashCommand", cmd: item.cmd, access: accessLevel() });
       return;
     }
     if (paletteMode === "mention") {
@@ -10566,11 +10874,13 @@
     summary: "#fda4af", // light pink
     messages: "#f472b6", // pink
     conversation: "#f472b6", // an older core's whole history
+    other: "#888888", // grey
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
-  /** The parts the catalogue names; any other keeps the core's own label. */
+  /** The parts the catalogue names; all others are one row, Other: a later core's
+   * label is in one language only. */
   const CTX_PARTS = ["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web",
     "summary", "messages", "conversation"];
 
@@ -10588,7 +10898,6 @@
     const sum = parts.reduce((n, c) => n + c.tokens, 0);
     let seen = 0;
     let given = 0;
-    // One row for one name: a part nobody knows and "other" are the same to a reader.
     /** @type {Map<string, { key: string, label: string, tokens: number }>} */
     const rows = new Map();
     for (const c of parts) {
@@ -10596,10 +10905,10 @@
       const upTo = Math.round((seen / sum) * used);
       const tokens = upTo - given;
       given = upTo;
-      const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
-      const row = rows.get(c.key + label);
+      const key = CTX_PARTS.includes(c.key) ? c.key : "other";
+      const row = rows.get(key);
       if (row) row.tokens += tokens;
-      else rows.set(c.key + label, { key: c.key, label, tokens });
+      else rows.set(key, { key, label: i18n("ctx.part." + key), tokens });
     }
     return [...rows.values()];
   }
@@ -10618,15 +10927,16 @@
     const limit = ctxState.limit || 128000;
     const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
     if (contextRingFill) {
-      contextRingFill.style.setProperty("--ctx-pct", String(pct));
+      contextRingFill.style.setProperty("--ctx-pct", String(ctxState.limitKnown ? pct : 0));
     }
     if (ctxPct) {
       ctxPct.textContent = used > 0 && ctxState.limitKnown ? i18n("ctx.pct_full", { n: pct }) : "—";
     }
     if (ctxSummary) {
       const est = ctxState.estimated ? "~" : "";
-      ctxSummary.textContent =
-        used > 0
+      ctxSummary.textContent = !ctxState.limitKnown
+        ? used > 0 ? est + formatTok(used) : ""
+        : used > 0
           ? i18n("ctx.used_of", { used: est + formatTok(used), limit: formatTok(limit) })
           : i18n("ctx.up_to", { limit: formatTok(limit) });
     }
@@ -12501,14 +12811,18 @@
 
   /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
-    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    if (!accessModes().some((m) => m.id === id)) return;
     accessId = id;
-    fieldHost?.picked(id);
+    if (fieldHost) fieldHost.picked(id);
+    else {
+      accessLast = id;
+      keepChatLevel(id);
+    }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
-    // what was left for review before Auto was on.
+    // what was left for review before.
     if (busy) maybeAutoApplyPending();
   }
 
@@ -12543,7 +12857,7 @@
       }
     }
     syncAccessUi();
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -12656,6 +12970,25 @@
       return;
     }
     effortMenu.innerHTML = "";
+    // The chat's own effort; a core before v29 has none for a chat.
+    if (coreLevels) {
+      const caption = document.createElement("div");
+      caption.className = "menu-section";
+      caption.textContent = i18n("reasoning.head");
+      effortMenu.appendChild(caption);
+      const row = (providerModelsCatalog?.providers || []).flatMap((p) => p.models || []).find((m) => m.id === currentModel);
+      const at = REASONING_BETWEEN[chatOwn.reasoning] || chatOwn.reasoning;
+      for (const [id, key] of REASONING) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item" + (id === at ? " selected" : "");
+        btn.dataset.reasoning = id;
+        btn.disabled = row?.reasoning === false;
+        btn.textContent = i18n(key);
+        if (!id) btn.title = i18n("reasoning.project_hint");
+        effortMenu.appendChild(btn);
+      }
+    }
     const head = document.createElement("div");
     head.className = "menu-section";
     head.textContent = i18n("effort.head");
@@ -12819,7 +13152,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg });
+      postFromChat({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -12849,7 +13182,9 @@
     files = [];
     renderFiles();
     closeMenus();
-    host.postMessage(payload);
+    postFromChat(payload);
+    // Told, and read: the feed goes on from here.
+    accessRenamed = false;
     if (busy) updateBusyUi();
   }
 
@@ -12861,34 +13196,20 @@
     inputEl.style.height = Math.min(140, Math.max(44, inputEl.scrollHeight)) + "px";
   }
 
-  function positionAccessMenu() {
-    if (!accessMenu || !accessBtn || !composerWrap) {
+  /** Stand an open menu at its button, and inside the panel however narrow it is.
+   *  @param {HTMLElement | null} menu @param {HTMLElement | null} btn */
+  function placeMenu(menu, btn) {
+    if (!menu || !btn || !composerWrap) {
       return;
     }
+    const edge = 12;
     const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = accessBtn.getBoundingClientRect();
-    accessMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    accessMenu.style.right = "auto";
-  }
-
-  function positionEffortMenu() {
-    if (!effortMenu || !effortBtn || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = effortBtn.getBoundingClientRect();
-    effortMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    effortMenu.style.right = "auto";
-  }
-
-  function positionModelMenu() {
-    if (!modelMenu || !modelPill || !composerWrap) {
-      return;
-    }
-    const wrapRect = composerWrap.getBoundingClientRect();
-    const btnRect = modelPill.getBoundingClientRect();
-    modelMenu.style.left = Math.max(12, btnRect.left - wrapRect.left) + "px";
-    modelMenu.style.right = "auto";
+    menu.style.right = "auto";
+    // Measured at the left edge: further right it is squeezed by what is left there.
+    menu.style.left = edge + "px";
+    const room = wrapRect.width - edge - menu.getBoundingClientRect().width;
+    const at = btn.getBoundingClientRect().left - wrapRect.left;
+    menu.style.left = Math.max(edge, Math.min(at, room)) + "px";
   }
 
   function renderProviderModels(catalog) {
@@ -12949,6 +13270,17 @@
         modelMenuList.appendChild(btn);
       });
     });
+    // The project's model is changed by a line of its own, never by a pick.
+    if (coreLevels && chatOwn.model && !q) {
+      for (const [act, key] of [["project", "mp.for_project"], ["follow", "mp.follow_project"]]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.setAttribute("data-model-action", act);
+        btn.textContent = i18n(key);
+        modelMenuList.appendChild(btn);
+      }
+    }
     if (shown === 0 && q) {
       const empty = document.createElement("div");
       empty.className = "menu-hint";
@@ -13164,8 +13496,8 @@
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionAccessMenu();
       accessMenu?.classList.add("open");
+      placeMenu(accessMenu, accessBtn);
       accessBtn.classList.add("open");
     }
   });
@@ -13202,8 +13534,8 @@
     const open = !effortMenu?.classList.contains("open");
     closeMenus();
     if (open) {
-      positionEffortMenu();
       effortMenu?.classList.add("open");
+      placeMenu(effortMenu, effortBtn);
       effortBtn.classList.add("open");
     }
   });
@@ -13223,6 +13555,12 @@
   });
 
   effortMenu?.addEventListener("click", (e) => {
+    const reasons = e.target.closest("[data-reasoning]");
+    if (reasons && effortMenu.contains(reasons)) {
+      postFromChat({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      closeMenus();
+      return;
+    }
     const effortItem = /** @type {HTMLElement | null} */ (e.target.closest("[data-effort]"));
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
@@ -13356,7 +13694,7 @@
 
   /** A model to run the turn on: the chat's, or in orchestra mode the planner's. */
   function modelChosen() {
-    if (currentModel) return true;
+    if (currentModel || modelUnread) return true;
     if (modeId !== "orchestra") return false;
     const roles = (orchestraRolesInfo && orchestraRolesInfo.roles) || [];
     const planner = roles.find((r) => r.key === "planner");
@@ -13374,8 +13712,8 @@
     if (modelMenuSearch) modelMenuSearch.style.display = "";
     modelMenuFilter = "";
     if (modelMenuSearch) modelMenuSearch.value = "";
-    positionModelMenu();
     modelMenu?.classList.add("open");
+    placeMenu(modelMenu, modelPill);
     modelPill?.classList.add("open");
     host.postMessage({ type: "listProviderModels" });
     setTimeout(() => modelMenuSearch?.focus(), 30);
@@ -13388,8 +13726,8 @@
     closeMenus();
     if (open && modeId === "orchestra") {
       renderOrchestraRolesMenu();
-      positionModelMenu();
       modelMenu?.classList.add("open");
+      placeMenu(modelMenu, modelPill);
       modelPill.classList.add("open");
       host.postMessage({ type: "listOrchestraRoles" });
       return;
@@ -13484,11 +13822,17 @@
       host.postMessage({ type: "openOrchestraSettings" });
       return;
     }
+    const act = item.getAttribute("data-model-action");
+    if (act === "project" || act === "follow") {
+      closeMenus();
+      postFromChat(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      return;
+    }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
       closeMenus();
-      host.postMessage({ type: "setModel", model, provider });
+      postFromChat({ type: "setModel", model, provider });
     }
   });
 
@@ -13526,6 +13870,7 @@
       case "ready":
         setChromeHint("", false);
         setBusy(false);
+        noteAccessRenamed();
         break;
       case "turnInFlight":
         // Webview was rebuilt (e.g. returning from Settings) while the agent
@@ -13534,11 +13879,18 @@
         setBusy(true);
         break;
       case "header":
+        if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
+        if (msg.newAccess) showChatLevel(msg.newAccess);
+        if (typeof msg.ownModel === "boolean") {
+          chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
+          initEffortMenu();
+          syncEffortUi();
+        }
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
-        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"));
+        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"), msg.unread);
         if (modelLabelEl && msg.provider) {
           modelLabelEl.title = `${msg.provider} · ${msg.model || ""}`;
         }
@@ -13639,6 +13991,7 @@
       }
       case "providerModels":
         renderProviderModels(msg);
+        if (modelMenu?.classList.contains("open")) placeMenu(modelMenu, modelPill);
         break;
       case "orchestraRoles": {
         orchestraRolesInfo = {
@@ -13651,6 +14004,7 @@
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
             renderOrchestraRolesMenu();
+            placeMenu(modelMenu, modelPill);
           }
         }
         break;
@@ -13670,7 +14024,7 @@
         renderPendingBar();
         void syncToolDiffPreviews();
         // A bar that comes back with its chat stages nothing new: what was left
-        // for review then is not Auto's to accept now.
+        // for review then is not accepted on its own now.
         if (msg.restored !== true) {
           maybeAutoApplyPending();
         }
@@ -13722,11 +14076,11 @@
       }
       case "permissionRequest": {
         const req = msg.request || {};
-        if (autoApprovesPermission(req)) {
+        if (autoApprovesPermission(req, msg.elsewhere ? chatLevelOf(msg.sessionId) : accessLevel())) {
           host.postMessage({ type: "permissionReply", approved: true, always: false, askId: msg.askId });
           break;
         }
-        // Another chat's question is asked there; here only Auto answers it.
+        // Another chat's question is asked there; here it is only answered for the person.
         if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
@@ -13774,6 +14128,7 @@
         renderSubagents();
         renderTodos();
         setWorkflow("", false);
+        noteAccessRenamed();
         break;
       case "attachmentData":
         shotCame(msg);
@@ -13844,6 +14199,7 @@
         } else {
           list.forEach(renderOne);
         }
+        noteAccessRenamed();
         void syncToolDiffPreviews();
         giveBegunWords();
         break;
@@ -13902,6 +14258,17 @@
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
+        break;
+      }
+      case "trusted":
+        // Given anywhere, it is not asked for again in the feed.
+        projectTrusted = msg.yes === true;
+        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        break;
+      case "echoGone": {
+        // The core took no such message: the host keeps its words.
+        echoedMessages.get(msg.echoId)?.remove();
+        echoedMessages.delete(msg.echoId);
         break;
       }
       case "userIndex": {
@@ -14008,9 +14375,9 @@
           ctxState.estimated = u.source === "estimate";
           // Measured against the model the turn ran on: the project's llm:
           // can name another one (a Lead on Claude over a local llm: model).
-          if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
-            ctxState.limit = u.context_tokens;
-            ctxState.limitKnown = true;
+          if (typeof u.context_tokens === "number") {
+            ctxState.limitKnown = u.context_tokens > 0;
+            if (ctxState.limitKnown) ctxState.limit = u.context_tokens;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;
