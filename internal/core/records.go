@@ -25,7 +25,7 @@ import (
 // file is.
 type recordSource func(root string, cfg *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue)
 
-var recordSources = []recordSource{backlogRecords, rootRecords, userRecords}
+var recordSources = []recordSource{backlogRecords, rootRecords, chatRecords, userRecords}
 
 const settingsFile = ".orchestra.yml"
 
@@ -78,6 +78,16 @@ func (c *Core) refreshRecords() {
 func rootRecords(string, *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue) {
 	return nil, []plan.OwnedValue{{File: settingsFile, Key: []string{"project_root"},
 		Route: "the user says which folder the project is, by editing the file by hand"}}
+}
+
+// chatRecords protects what says how many chats are kept, and for how long: the
+// program deletes the rest of these records when a chat is opened.
+func chatRecords(string, *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue) {
+	const route = "older chats are deleted by it, so the user sets it, by editing the file by hand"
+	return nil, []plan.OwnedValue{
+		{File: settingsFile, Key: []string{"retention", "sessions"}, Route: route},
+		{File: settingsFile, Key: []string{"retention", "session_max_age_days"}, Route: route},
+	}
 }
 
 // projectWritten is what agents write with the file tools in a project's

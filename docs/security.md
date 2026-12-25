@@ -113,6 +113,7 @@ Orchestra читает чужой код, передаёт его модели �
 | файлы с именем задачи (`ORC-7.md`) в папке `backlog.dir` | только инструмент задач; остальные файлы этой папки — проекта, их править можно |
 | раздел `backlog` в `.orchestra.yml` | человек: он выбирает, где лежат задачи |
 | `project_root` в `.orchestra.yml` | человек: от этой папки ищутся все записи |
+| `retention.sessions` и `retention.session_max_age_days` в `.orchestra.yml` | человек: по ним программа удаляет старые чаты |
 | папка Orchestra самого пользователя (`~/.orchestra`), хранилище доверия (`ORCHESTRA_TRUST_STORE`) и языковые серверы (`ORCHESTRA_LSP_CACHE`), если они лежат внутри открытого проекта | пользователь: это настройки, доверие, ключи и навыки компьютера. Если проектом открыта сама домашняя папка, свободными в `.orchestra` остаются `plan.md`, `plans/`, `playbooks/`, `specs/`, `contract/`, `product/`, `docs/` |
 | `.orchestra/check.json`, `arch_baseline.json` | `project_check`, `orchestra check`, `project.check` |
 | `.orchestra/sessions/`, `runs/` | программа: чаты, журналы и точки продолжения |

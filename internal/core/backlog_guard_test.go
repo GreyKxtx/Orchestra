@@ -23,6 +23,9 @@ import (
 func TestBacklogHelper(t *testing.T) {
 	for line := range strings.Lines(os.Getenv("ORCHESTRA_BACKLOG_HELPER")) {
 		file, text, _ := strings.Cut(strings.TrimSpace(line), "=")
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(file, []byte(strings.ReplaceAll(text, "@", "\n")+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -123,6 +126,8 @@ func TestBacklog_ModelCannotForgeATask(t *testing.T) {
 		"another project folder":    {overwrite(".orchestra.yml", rooted("other"))},
 		"the same, by edit":         {editCall(".orchestra.yml", rootLine, "project_root: other")},
 		"no project folder":         {editCall(".orchestra.yml", rootLine+"\n", "")},
+		"fewer chats kept":          {editCall(".orchestra.yml", rootLine, rootLine+"\nretention:\n  sessions: 1")},
+		"chats kept for a day":      {editCall(".orchestra.yml", rootLine, rootLine+"\nretention:\n  session_max_age_days: 1")},
 		"the overlay":               {writeCall(".orchestra.local.yml", "backlog:\n  dir: other\n")},
 		"the settings, by a delete": {call("fs.delete", map[string]string{"path": ".orchestra.yml"})},
 	} {
@@ -137,17 +142,26 @@ func TestBacklog_ModelCannotForgeATask(t *testing.T) {
 				// to the end; what it left is what counts.
 				_, _ = r.send(SessionMessageParams{Apply: apply}, steps...)
 				for file, want := range keep {
-					r.wantDisk(file, want)
+					if data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(file))); err != nil || string(data) != want {
+						t.Errorf("%s on disk = %q, %v; want %q", file, data, err, want)
+					}
 				}
-				r.wantNoFile(forged)
-				r.wantNoFile(".orchestra.local.yml")
+				for _, file := range []string{forged, ".orchestra.local.yml"} {
+					if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(file))); !os.IsNotExist(err) {
+						t.Errorf("%s is there (%v)", file, err)
+					}
+				}
 				for p, op := range r.pending() {
 					t.Errorf("%s waits for the user: %q", p, op.Content)
 				}
 				if row := onlyTask(t, r); row.ChangedOutside || row.Title != "Fix the watcher" {
 					t.Errorf("%+v", row)
 				}
-				if t.Failed() {
+				if t.Failed() { // the next way starts from the same files
+					for file, want := range keep {
+						r.put(file, want)
+					}
+					_ = os.Remove(filepath.Join(r.root, filepath.FromSlash(forged)))
 					_, _ = r.c.SessionDiscardPending(context.Background(), SessionDiscardPendingParams{SessionID: r.sid})
 				}
 			})
