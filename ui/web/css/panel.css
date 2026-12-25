@@ -314,7 +314,7 @@
 .pt-at { flex: 0 4 auto; min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
 .pt-more > .pt-row { padding-left: calc(var(--sp-2) + 20px + var(--d, 0) * 14px); color: var(--muted-foreground); }
 
-/* ---- Changes (src/79-git.js) and a difference (src/77-diff-view.js) --------- */
+/* ---- Changes (src/79-changes.js) and a difference (src/77-diff-view.js) --------- */
 .cg { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .cg-bar { display: flex; align-items: center; flex: none; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-3) 0 var(--sp-4); border-bottom: 1px solid var(--border); font-size: var(--fs-body); }
 .cg-bar-in { display: flex; flex: 1; align-items: center; gap: var(--sp-2); min-width: 0; }

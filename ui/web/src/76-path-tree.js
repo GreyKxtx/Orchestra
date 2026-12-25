@@ -18,6 +18,11 @@
     return String(text).replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g, (c) => "⟨" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟩");
   }
 
+  /** The words of a failure, in one line. They come with names in them. @param {any} err */
+  function shownReason(err) {
+    return shownText(reasonOf(err).replace(/\s*[\r\n]+\s*/g, " "));
+  }
+
   /**
    * Files put into their folders.
    * @template {{path: string}} T
@@ -59,7 +64,7 @@
    * @param {any} host an empty element: the tree itself
    * @param {{
    *   label: () => string,
-   *   file: (item: any, name: string) => {key?: string, said: string, kids: any[], cls?: string, open?: boolean, body?: any[], chosen?: boolean},
+   *   file: (item: any, name: string) => {said: string, kids: any[], cls?: string, open?: boolean, body?: any[], chosen?: boolean},
    *   folder: (dir: any) => {said: string, kids: any[]},
    *   isOpen: (path: string) => boolean,
    *   fold: (path: string, open: boolean) => void,
@@ -74,9 +79,12 @@
   function createPathTree(host, o) {
     /** So many rows of one folder at first. */
     const ROWS = 200;
+    /** So many rows of the whole tree at first, and with each press. */
+    const ALL = 500;
+    let most = ALL;
     /** Folders shown past that, and how far. @type {Map<string, number>} */
     const more = new Map();
-    /** @type {{key: string, kind: string, path: string, level: number, open?: boolean, item?: any}[]} */
+    /** @type {{key: string, kind: string, path: string, level: number, at: number, of: number, open?: boolean, item?: any, name?: string, dir?: any, left?: number}[]} */
     let rows = [];
     /** The row Tab comes to. */
     let current = "";
@@ -86,14 +94,13 @@
 
     const itemOf = (key) => Array.from(host.children).find((n) => n.dataset.key === key) || null;
 
-    /** @param {any} spec @param {any} row @param {number} at @param {number} of */
-    function line(spec, row, at, of) {
-      rows.push(row);
+    /** @param {any} spec @param {any} row */
+    function line(spec, row) {
       return {
         key: row.key,
         cls: "pt-item" + (spec.cls ? " " + spec.cls : ""),
         attrs: {
-          role: "treeitem", "data-key": row.key, "data-path": row.path, "aria-label": spec.said, "aria-level": row.level, "aria-posinset": at, "aria-setsize": of,
+          role: "treeitem", "data-key": row.key, "data-path": row.path, "aria-label": spec.said, "aria-level": row.level, "aria-posinset": row.at, "aria-setsize": row.of,
           "aria-expanded": row.open === undefined ? null : String(row.open), "aria-current": spec.chosen ? "true" : null,
         },
         kids: [
@@ -106,32 +113,51 @@
     function act(row) {
       current = row.key;
       if (row.kind === "folder") o.fold(row.path, !row.open);
-      else if (row.kind === "more") {
-        more.set(row.path, (more.get(row.path) || ROWS) + ROWS);
+      else if (row.kind === "more" || row.kind === "rest") {
+        const at = rows.indexOf(row);
+        const held = host.contains(document.activeElement);
+        if (row.kind === "rest") most += ALL;
+        else more.set(row.path, (more.get(row.path) || ROWS) + ROWS);
         o.fold(row.path, true);
+        // The keys go on from the first of the rows that came.
+        if (held) go(rows[at]);
       } else o.press(row.item);
     }
 
-    /** @param {any} dir @param {number} level @param {any[]} out */
-    function folderRows(dir, level, out) {
+    /**
+     * The rows of a folder, one under another: only what they are, for there
+     * may be thousands of them and most are not drawn.
+     * @param {any} dir @param {number} level @param {any[]} out
+     */
+    function plan(dir, level, out) {
       const all = dir.dirs.length + dir.files.length;
       const shown = Math.min(all, more.get(dir.path) || ROWS);
       const of = shown < all ? shown + 1 : all;
       dir.dirs.slice(0, shown).forEach((d, i) => {
         const open = o.isOpen(d.path);
-        const spec = o.folder(d);
-        out.push(line({ ...spec, cls: "pt-folder", kids: [{ tag: "span", cls: "pt-chev", key: "chev", icon: "chevron-right" }, ...spec.kids] }, { key: "d " + d.path, kind: "folder", path: d.path, level, open }, i + 1, of));
-        if (open) folderRows(d, level + 1, out);
+        out.push({ key: "d " + d.path, kind: "folder", path: d.path, level, open, dir: d, at: i + 1, of });
+        if (open) plan(d, level + 1, out);
       });
       dir.files.slice(0, Math.max(0, shown - dir.dirs.length)).forEach(({ name, item }, i) => {
-        const spec = o.file(item, name);
-        out.push(line(spec, { key: "f " + (spec.key || item.path), kind: "file", path: item.path, level, open: spec.open, item }, dir.dirs.length + i + 1, of));
+        out.push({ key: "f " + item.path, kind: "file", path: item.path, level, item, name, at: dir.dirs.length + i + 1, of });
       });
-      if (shown < all) {
-        const said = i18n("cg.more_rows", { n: all - shown });
-        out.push(line({ said, cls: "pt-more", kids: [{ tag: "span", text: said }] }, { key: "m " + dir.path, kind: "more", path: dir.path, level }, of, of));
-      }
+      if (shown < all) out.push({ key: "m " + dir.path, kind: "more", path: dir.path, level, left: all - shown, at: of, of });
       return out;
+    }
+
+    /** What stands in a row. @param {any} row */
+    function spec(row) {
+      if (row.kind === "file") {
+        const file = o.file(row.item, row.name);
+        row.open = file.open;
+        return line(file, row);
+      }
+      if (row.kind === "folder") {
+        const folder = o.folder(row.dir);
+        return line({ ...folder, cls: "pt-folder", kids: [{ tag: "span", cls: "pt-chev", key: "chev", icon: "chevron-right" }, ...folder.kids] }, row);
+      }
+      const said = i18n(row.kind === "rest" ? "cg.more_files" : "cg.more_rows", { n: row.left });
+      return line({ said, cls: "pt-more", kids: [{ tag: "span", text: said }] }, row);
     }
 
     /** Which row the keys come to, and that alone. */
@@ -149,9 +175,15 @@
       const was = rows;
       const held = host.contains(document.activeElement);
       host.setAttribute("aria-label", o.label());
-      rows = [];
       last = dir;
-      UI.draw(host, folderRows(dir, 1, []));
+      rows = plan(dir, 1, []);
+      if (rows.length > most) {
+        rows = rows.slice(0, most);
+        // The files of a closed folder are not missing: its row stands for them.
+        const seen = rows.reduce((n, r) => n + (r.kind === "file" ? 1 : r.kind === "folder" && !r.open ? r.dir.all.length : 0), 0);
+        rows.push({ key: "rest", kind: "rest", path: "", level: 1, left: dir.all.length - seen, at: 1, of: 1 });
+      }
+      UI.draw(host, rows.map(spec));
       if (!rows.some((r) => r.key === current)) {
         // The row is gone: the one that stands where it stood.
         const at = was.findIndex((r) => r.key === current);
@@ -217,11 +249,22 @@
       /** @param {string} path the row of a file comes into sight, and Tab comes to it */
       reveal(path) {
         const find = () => rows.find((r) => r.kind === "file" && r.path === path);
-        const folder = path.split("/").slice(0, -1).join("/");
-        if (!find() && rows.some((r) => r.kind === "more" && r.path === folder)) {
-          const dir = folder ? folder.split("/").reduce((d, part) => d?.dirs.find((x) => x.name === part), last) : last;
-          const at = dir ? dir.dirs.length + dir.files.findIndex((x) => x.item.path === path) + 1 : 0;
-          more.set(folder, Math.ceil(at / ROWS) * ROWS);
+        if (!find() && last) {
+          // Each folder on the way is drawn as far as the next one, or the file.
+          const reach = (d, at) => at > (more.get(d.path) || ROWS) && more.set(d.path, Math.ceil(at / ROWS) * ROWS);
+          let dir = last;
+          for (const part of path.split("/").slice(0, -1)) {
+            const i = dir.dirs.findIndex((d) => d.name === part);
+            if (i < 0) break;
+            reach(dir, i + 1);
+            dir = dir.dirs[i];
+          }
+          reach(dir, dir.dirs.length + dir.files.findIndex((x) => x.item.path === path) + 1);
+          draw(last);
+        }
+        if (!find() && last && rows[rows.length - 1]?.kind === "rest") {
+          const at = plan(last, 1, []).findIndex((r) => r.kind === "file" && r.path === path) + 1;
+          if (at) most = Math.ceil(at / ALL) * ALL;
           draw(last);
         }
         const row = find();
@@ -233,6 +276,7 @@
       /** Another project: nothing of this one's is remembered. */
       forget() {
         more.clear();
+        most = ALL;
         current = "";
       },
       first: () => rows.find((r) => r.kind === "file")?.item,

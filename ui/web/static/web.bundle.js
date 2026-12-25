@@ -879,6 +879,7 @@
       "cg.show_lines.other": "Show {n} lines",
       "cg.show_diff": "Show the changes",
       "cg.more_rows": "Show more, {n} left",
+      "cg.more_files": "Show more, files left: {n}",
       "cg.no_newline": "no line break at the end",
       "cg.line_ends": "Only the line endings differ.",
       "cg.binary": "A binary file: it has no lines to compare.",
@@ -889,6 +890,7 @@
       "cg.empty_file": "The file is empty.",
       "cg.emptied": "The file will be left empty.",
       "cg.only_name": "Only the name has changed.",
+      "cg.not_compared": "This file cannot be compared with the earlier one here.",
       "cg.same_lines": "Git marks the file as changed, but its lines are the same.",
       "cg.fold_gone": "The file has changed since. Refresh the list to unfold these lines.",
       "cg.fold_long": "The file is too long to unfold the unchanged lines here.",
@@ -2605,6 +2607,7 @@
       "cg.show_lines.other": "Показать {n} строки",
       "cg.show_diff": "Показать изменения",
       "cg.more_rows": "Показать ещё, осталось: {n}",
+      "cg.more_files": "Показать ещё, осталось файлов: {n}",
       "cg.no_newline": "нет перевода строки в конце",
       "cg.line_ends": "Отличаются только концы строк.",
       "cg.binary": "Двоичный файл: сравнить по строкам нельзя.",
@@ -2615,6 +2618,7 @@
       "cg.empty_file": "Файл пустой.",
       "cg.emptied": "Файл станет пустым.",
       "cg.only_name": "Изменилось только имя.",
+      "cg.not_compared": "Сравнить файл с прежним здесь нельзя.",
       "cg.same_lines": "Git отмечает файл как изменённый, но строки в нём те же.",
       "cg.fold_gone": "Файл с тех пор изменился. Обновите список, чтобы развернуть эти строки.",
       "cg.fold_long": "Файл слишком длинный, строки без изменений здесь не развернуть.",
@@ -31461,6 +31465,11 @@
     return String(text).replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g, (c) => "⟨" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟩");
   }
 
+  /** The words of a failure, in one line. They come with names in them. @param {any} err */
+  function shownReason(err) {
+    return shownText(reasonOf(err).replace(/\s*[\r\n]+\s*/g, " "));
+  }
+
   /**
    * Files put into their folders.
    * @template {{path: string}} T
@@ -31502,7 +31511,7 @@
    * @param {any} host an empty element: the tree itself
    * @param {{
    *   label: () => string,
-   *   file: (item: any, name: string) => {key?: string, said: string, kids: any[], cls?: string, open?: boolean, body?: any[], chosen?: boolean},
+   *   file: (item: any, name: string) => {said: string, kids: any[], cls?: string, open?: boolean, body?: any[], chosen?: boolean},
    *   folder: (dir: any) => {said: string, kids: any[]},
    *   isOpen: (path: string) => boolean,
    *   fold: (path: string, open: boolean) => void,
@@ -31517,9 +31526,12 @@
   function createPathTree(host, o) {
     /** So many rows of one folder at first. */
     const ROWS = 200;
+    /** So many rows of the whole tree at first, and with each press. */
+    const ALL = 500;
+    let most = ALL;
     /** Folders shown past that, and how far. @type {Map<string, number>} */
     const more = new Map();
-    /** @type {{key: string, kind: string, path: string, level: number, open?: boolean, item?: any}[]} */
+    /** @type {{key: string, kind: string, path: string, level: number, at: number, of: number, open?: boolean, item?: any, name?: string, dir?: any, left?: number}[]} */
     let rows = [];
     /** The row Tab comes to. */
     let current = "";
@@ -31529,14 +31541,13 @@
 
     const itemOf = (key) => Array.from(host.children).find((n) => n.dataset.key === key) || null;
 
-    /** @param {any} spec @param {any} row @param {number} at @param {number} of */
-    function line(spec, row, at, of) {
-      rows.push(row);
+    /** @param {any} spec @param {any} row */
+    function line(spec, row) {
       return {
         key: row.key,
         cls: "pt-item" + (spec.cls ? " " + spec.cls : ""),
         attrs: {
-          role: "treeitem", "data-key": row.key, "data-path": row.path, "aria-label": spec.said, "aria-level": row.level, "aria-posinset": at, "aria-setsize": of,
+          role: "treeitem", "data-key": row.key, "data-path": row.path, "aria-label": spec.said, "aria-level": row.level, "aria-posinset": row.at, "aria-setsize": row.of,
           "aria-expanded": row.open === undefined ? null : String(row.open), "aria-current": spec.chosen ? "true" : null,
         },
         kids: [
@@ -31549,32 +31560,51 @@
     function act(row) {
       current = row.key;
       if (row.kind === "folder") o.fold(row.path, !row.open);
-      else if (row.kind === "more") {
-        more.set(row.path, (more.get(row.path) || ROWS) + ROWS);
+      else if (row.kind === "more" || row.kind === "rest") {
+        const at = rows.indexOf(row);
+        const held = host.contains(document.activeElement);
+        if (row.kind === "rest") most += ALL;
+        else more.set(row.path, (more.get(row.path) || ROWS) + ROWS);
         o.fold(row.path, true);
+        // The keys go on from the first of the rows that came.
+        if (held) go(rows[at]);
       } else o.press(row.item);
     }
 
-    /** @param {any} dir @param {number} level @param {any[]} out */
-    function folderRows(dir, level, out) {
+    /**
+     * The rows of a folder, one under another: only what they are, for there
+     * may be thousands of them and most are not drawn.
+     * @param {any} dir @param {number} level @param {any[]} out
+     */
+    function plan(dir, level, out) {
       const all = dir.dirs.length + dir.files.length;
       const shown = Math.min(all, more.get(dir.path) || ROWS);
       const of = shown < all ? shown + 1 : all;
       dir.dirs.slice(0, shown).forEach((d, i) => {
         const open = o.isOpen(d.path);
-        const spec = o.folder(d);
-        out.push(line({ ...spec, cls: "pt-folder", kids: [{ tag: "span", cls: "pt-chev", key: "chev", icon: "chevron-right" }, ...spec.kids] }, { key: "d " + d.path, kind: "folder", path: d.path, level, open }, i + 1, of));
-        if (open) folderRows(d, level + 1, out);
+        out.push({ key: "d " + d.path, kind: "folder", path: d.path, level, open, dir: d, at: i + 1, of });
+        if (open) plan(d, level + 1, out);
       });
       dir.files.slice(0, Math.max(0, shown - dir.dirs.length)).forEach(({ name, item }, i) => {
-        const spec = o.file(item, name);
-        out.push(line(spec, { key: "f " + (spec.key || item.path), kind: "file", path: item.path, level, open: spec.open, item }, dir.dirs.length + i + 1, of));
+        out.push({ key: "f " + item.path, kind: "file", path: item.path, level, item, name, at: dir.dirs.length + i + 1, of });
       });
-      if (shown < all) {
-        const said = i18n("cg.more_rows", { n: all - shown });
-        out.push(line({ said, cls: "pt-more", kids: [{ tag: "span", text: said }] }, { key: "m " + dir.path, kind: "more", path: dir.path, level }, of, of));
-      }
+      if (shown < all) out.push({ key: "m " + dir.path, kind: "more", path: dir.path, level, left: all - shown, at: of, of });
       return out;
+    }
+
+    /** What stands in a row. @param {any} row */
+    function spec(row) {
+      if (row.kind === "file") {
+        const file = o.file(row.item, row.name);
+        row.open = file.open;
+        return line(file, row);
+      }
+      if (row.kind === "folder") {
+        const folder = o.folder(row.dir);
+        return line({ ...folder, cls: "pt-folder", kids: [{ tag: "span", cls: "pt-chev", key: "chev", icon: "chevron-right" }, ...folder.kids] }, row);
+      }
+      const said = i18n(row.kind === "rest" ? "cg.more_files" : "cg.more_rows", { n: row.left });
+      return line({ said, cls: "pt-more", kids: [{ tag: "span", text: said }] }, row);
     }
 
     /** Which row the keys come to, and that alone. */
@@ -31592,9 +31622,15 @@
       const was = rows;
       const held = host.contains(document.activeElement);
       host.setAttribute("aria-label", o.label());
-      rows = [];
       last = dir;
-      UI.draw(host, folderRows(dir, 1, []));
+      rows = plan(dir, 1, []);
+      if (rows.length > most) {
+        rows = rows.slice(0, most);
+        // The files of a closed folder are not missing: its row stands for them.
+        const seen = rows.reduce((n, r) => n + (r.kind === "file" ? 1 : r.kind === "folder" && !r.open ? r.dir.all.length : 0), 0);
+        rows.push({ key: "rest", kind: "rest", path: "", level: 1, left: dir.all.length - seen, at: 1, of: 1 });
+      }
+      UI.draw(host, rows.map(spec));
       if (!rows.some((r) => r.key === current)) {
         // The row is gone: the one that stands where it stood.
         const at = was.findIndex((r) => r.key === current);
@@ -31660,11 +31696,22 @@
       /** @param {string} path the row of a file comes into sight, and Tab comes to it */
       reveal(path) {
         const find = () => rows.find((r) => r.kind === "file" && r.path === path);
-        const folder = path.split("/").slice(0, -1).join("/");
-        if (!find() && rows.some((r) => r.kind === "more" && r.path === folder)) {
-          const dir = folder ? folder.split("/").reduce((d, part) => d?.dirs.find((x) => x.name === part), last) : last;
-          const at = dir ? dir.dirs.length + dir.files.findIndex((x) => x.item.path === path) + 1 : 0;
-          more.set(folder, Math.ceil(at / ROWS) * ROWS);
+        if (!find() && last) {
+          // Each folder on the way is drawn as far as the next one, or the file.
+          const reach = (d, at) => at > (more.get(d.path) || ROWS) && more.set(d.path, Math.ceil(at / ROWS) * ROWS);
+          let dir = last;
+          for (const part of path.split("/").slice(0, -1)) {
+            const i = dir.dirs.findIndex((d) => d.name === part);
+            if (i < 0) break;
+            reach(dir, i + 1);
+            dir = dir.dirs[i];
+          }
+          reach(dir, dir.dirs.length + dir.files.findIndex((x) => x.item.path === path) + 1);
+          draw(last);
+        }
+        if (!find() && last && rows[rows.length - 1]?.kind === "rest") {
+          const at = plan(last, 1, []).findIndex((r) => r.kind === "file" && r.path === path) + 1;
+          if (at) most = Math.ceil(at / ALL) * ALL;
           draw(last);
         }
         const row = find();
@@ -31676,6 +31723,7 @@
       /** Another project: nothing of this one's is remembered. */
       forget() {
         more.clear();
+        most = ALL;
         current = "";
       },
       first: () => rows.find((r) => r.kind === "file")?.item,
@@ -32143,12 +32191,10 @@
   globalThis.__orchTerminalDocument = terminalDocument;
   globalThis.__orchTerminalColours = terminalTheme;
   globalThis.__orchTerminalStyles = stylesAsRules;
-  // ---- the Changes tab: what waits for a decision, and what Git sees on the disk --
+  // ---- what Changes is made of: Git's answers, read, and the edits that wait -------
   //
-  // Two lists that are never mixed. The upper one is the chat's own edits, held
-  // by the core and not on the disk yet; it is the same state, and the same two
-  // answers, as the stage "Edits" over the message field. The lower one is what
-  // Git says of the disk. A file in both is in both.
+  // No page here. The tab is 79-changes.js; the strip over the message field
+  // and Files ask for the waiting edits as well.
 
   // ---- reading what Git says -------------------------------------------------------
 
@@ -32330,33 +32376,37 @@
   /**
    * The files of a whole patch by the names git status gives them. A patch is
    * told from the root of the repository and the status from the project, which
-   * may be a folder in it. Null when the two do not fit together.
+   * may be a folder in it: that folder is the one under which most names meet.
+   * The two answers are of two moments, so some of either may have no pair.
+   * Null when nothing fits, or when two folders fit alike.
    * @param {any[]} sections @param {string[]} paths
    */
   function gitByPath(sections, paths) {
-    const own = new Set(paths.filter((p) => !p.startsWith("../")));
-    const fits = (prefix) => {
-      const inside = sections.filter((s) => s.path.startsWith(prefix));
-      return inside.length > 0 && inside.every((s) => own.has(s.path.slice(prefix.length)));
-    };
-    const whole = own.size === paths.length && sections.every((s) => own.has(s.path));
-    let prefix = whole ? "" : null;
-    for (const s of prefix === null ? sections : []) {
-      for (const p of own) {
-        if (s.path.endsWith("/" + p) && fits(s.path.slice(0, -p.length))) prefix = s.path.slice(0, -p.length);
-      }
-      if (prefix !== null) break;
-    }
-    if (prefix === null) return null;
     const by = new Map(sections.map((s) => [s.path, s]));
-    const out = new Map();
-    for (const p of paths) {
-      const up = p.match(/^(\.\.\/)*/)[0].length / 3;
-      const base = prefix.split("/").slice(0, -1);
-      const full = up ? [...base.slice(0, base.length - up), p.slice(up * 3)].join("/") : prefix + p;
-      if (by.has(full)) out.set(p, by.get(full));
+    const own = new Set(paths);
+    /** How many names each folder explains. @type {Map<string, number>} */
+    const votes = new Map();
+    for (const { path } of sections) {
+      for (let at = 0; ; ) {
+        if (own.has(path.slice(at))) votes.set(path.slice(0, at), (votes.get(path.slice(0, at)) || 0) + 1);
+        at = path.indexOf("/", at) + 1;
+        if (!at) break;
+      }
     }
-    return out;
+    // The names above the project ("../") are counted too, for the likeliest folders.
+    const likely = [...votes].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const found = likely.map(([prefix]) => {
+      const base = prefix.split("/").slice(0, -1);
+      const out = new Map();
+      for (const p of paths) {
+        const up = p.match(/^(\.\.\/)*/)[0].length / 3;
+        if (up > base.length) return new Map();
+        const s = by.get(up ? [...base.slice(0, base.length - up), p.slice(up * 3)].join("/") : prefix + p);
+        if (s) out.set(p, s);
+      }
+      return out;
+    }).sort((a, b) => b.size - a.size);
+    return found[0]?.size && found[0].size !== found[1]?.size ? found[0] : null;
   }
 
   /** Whether Git refused because there is no repository here. @param {any} err */
@@ -32386,7 +32436,7 @@
     return { before: b, after: a, binary: false, cut: b !== before || a !== after, afterCut: a !== after };
   }
 
-  /** The counts of the edits last asked for: two places ask, at every redraw. @type {Map<string, any>} */
+  /** The counts of the edits that wait: two places ask, at every redraw. @type {Map<string, any>} */
   const countedEdits = new Map();
 
   /** Lines added and removed by an edit, or null where that is not known. */
@@ -32394,7 +32444,6 @@
     if (f.binary || f.cut) return null;
     let c = countedEdits.get(f.path);
     if (c?.before !== f.before || c.after !== f.after) {
-      if (countedEdits.size > 500) countedEdits.clear();
       c = { before: f.before, after: f.after, counts: countDiffStats(f.before, f.after) };
       countedEdits.set(f.path, c);
     }
@@ -32427,10 +32476,18 @@
       if (f.told && f.before === f.after && f.before && op.mode) f.modeOnly = true;
       files.set(path, f);
     }
+    for (const path of countedEdits.keys()) if (!files.has(path)) countedEdits.delete(path);
     return { files: [...files.values()], unlisted: p.unlisted === true };
   }
 
-  // ---- the tab ----------------------------------------------------------------------------
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchChanges = { gitQuoted, parseGitStatus, parseGitDiff, gitByPath, shownText, countedEdits };
+  // ---- the Changes tab: what waits for a decision, and what Git sees on the disk --
+  //
+  // Two lists that are never mixed. The upper one is the chat's own edits, held
+  // by the core and not on the disk yet; it is the same state, and the same two
+  // answers, as the stage "Edits" over the message field. The lower one is what
+  // Git says of the disk. A file in both is in both.
 
   function createChanges() {
     /** So many lines the tab draws by itself; past them a difference waits to be asked for. */
@@ -32671,6 +32728,7 @@
       if (!got) return [note("wait", i18n("files.wait"))];
       const out = [];
       if (row.from) out.push(note("from", i18n("cg.was", { path: shownText(row.from) })));
+      if (got.apart) out.push(note("apart", i18n("cg.not_compared")));
       if (got.why) out.push(note("why", got.why, true));
       if (got.binary) out.push(note("binary", i18n("cg.binary")));
       if (got.modes) out.push(note("mode", i18n("cg.mode", { from: got.modes[0], to: got.modes[1] })));
@@ -32723,7 +32781,7 @@
       if (got?.gen === gen || reading.has(key) || reading.size >= READS) return got;
       reading.add(key);
       const [mine, at] = [era, gen];
-      readPatch(row).catch((err) => ({ why: reasonOf(err) })).then((/** @type {any} */ now) => {
+      readPatch(row).catch((err) => ({ why: shownReason(err) })).then((/** @type {any} */ now) => {
         if (mine !== era) return;
         reading.delete(key);
         const was = patches.get(key);
@@ -32736,6 +32794,9 @@
       return got;
     }
 
+    /** Whether both of Git's answers say the file was renamed, or neither. */
+    const fits = (row, s) => Boolean(row.from) === Boolean(s.from);
+
     async function readPatch(row) {
       const conn = composerConn();
       if (row.group === "new") {
@@ -32746,7 +32807,9 @@
         return { text, model: DiffView.ofTexts("", text), cut: r.partial, counts: r.partial ? null : { add: r.lines.length, del: 0 } };
       }
       const known = (await whole[row.group])?.get(row.path);
-      let s = known && !known.cut ? known : null;
+      let s = known && fits(row, known) && (!known.cut || (row.from && known.hunks.length)) ? known : null;
+      // Asked for one name of a renamed file, Git tells of a new file with all of its lines.
+      if (!s && row.from) return { apart: true };
       if (!s) {
         const d = await conn.send("tool.call", { name: "git.diff", input: { path: row.path, staged: row.group === "staged" } });
         s = parseGitDiff(d.output, d.truncated)[0];
@@ -32781,7 +32844,7 @@
         next = { ...parseGitStatus(String(s.output || "")), state: "ok", why: "" };
       } catch (err) {
         // What was read before still stands beside the reason.
-        next = noRepository(err) ? { state: "none", rows: [], branch: "" } : { ...git, state: "error", why: reasonOf(err) };
+        next = noRepository(err) ? { state: "none", rows: [], branch: "" } : { ...git, state: "error", why: shownReason(err) };
       }
       if (mine !== era) return;
       loading = false;
@@ -32790,8 +32853,8 @@
         gen++;
         whole = {};
         for (const [group, staged] of /** @type {[string, boolean][]} */ ([["work", false], ["staged", true]])) {
-          const paths = git.rows.filter((r) => r.group === group).map((r) => r.path);
-          if (paths.length) whole[group] = readWhole(group, paths, tool("git.diff", staged ? { staged } : {}), gen);
+          const rows = git.rows.filter((r) => r.group === group);
+          if (rows.length) whole[group] = readWhole(rows, tool("git.diff", staged ? { staged } : {}), gen);
         }
         const there = new Set(git.rows.map((r) => keyOf(r.group, r)));
         for (const kept of [counts, patches, texts]) for (const key of [...kept.keys()]) if (!there.has(key)) kept.delete(key);
@@ -32805,20 +32868,20 @@
     }
 
     /** One patch for all the files of a group: their numbers, and what is shown of those that are opened. */
-    async function readWhole(group, paths, asked, at) {
+    async function readWhole(rows, asked, at) {
       const mine = era;
       let by = null;
       try {
         const d = await asked;
-        by = gitByPath(parseGitDiff(String(d.output || ""), d.truncated), paths);
+        by = gitByPath(parseGitDiff(String(d.output || ""), d.truncated), rows.map((r) => r.path));
       } catch {
         // Without it each file is asked for when it is opened.
       }
       if (mine === era && at === gen) {
-        for (const p of paths) {
-          const s = by?.get(p);
-          const key = group + " " + p;
-          if (s && !s.binary && !s.cut) counts.set(key, { add: s.add, del: s.del });
+        for (const row of rows) {
+          const s = by?.get(row.path);
+          const key = keyOf(row.group, row);
+          if (s && !s.binary && !s.cut && fits(row, s)) counts.set(key, { add: s.add, del: s.del });
           else if (by) counts.delete(key);
         }
         draw();
@@ -32872,7 +32935,7 @@
       UI.draw(waits.notes, [
         unlisted && !files.length && note("unlisted", i18n("pending.unlisted")),
         refused.length > 0 && note("refused", i18n("stage.refused", { files: refused.join(", ") }), true),
-        settled.error && !waits.box.hidden && note("error", settled.error, true),
+        settled.error && !waits.box.hidden && note("error", shownReason(settled.error), true),
       ].map((n) => n && { ...n, attrs: { role: "status" } }));
       waitTree.tree.draw(filesByFolder(files, true));
 
@@ -32937,9 +33000,6 @@
   }
 
   const changesTab = document.getElementById("composer-wrap")?.prepend ? createChanges() : { reset() {} };
-
-  // For the tests, as in 65-browser-panel.js.
-  globalThis.__orchChanges = { gitQuoted, parseGitStatus, parseGitDiff, gitByPath, shownText };
   // A read-only companion to the chat. Both requests go through the active
   // project's tool permissions, just like the composer's @ picker.
   const workspaceFiles = (() => {
@@ -33142,7 +33202,7 @@
         if (page?.lines && !page.edit) met.add(path);
       } catch (err) {
         if (id !== listing) return;
-        failed = reasonOf(err);
+        failed = shownReason(err);
       }
       draw();
     }
@@ -33323,7 +33383,7 @@
           if (r.binary) next.state = "binary";
           else Object.assign(next, { lines: r.lines, size: r.size, partial: r.partial });
         } catch (err) {
-          Object.assign(next, { state: "error", why: reasonOf(err) });
+          Object.assign(next, { state: "error", why: shownReason(err) });
         }
         if (id !== request || file !== path) return;
       }

@@ -9,8 +9,8 @@ import test from "node:test";
 import { loadBundle, tick, handshake, agentEvent, openChat, settled, answerLast, plain } from "./harness.mjs";
 
 /** Git answers by what it is asked; a patch without a file is the whole one. */
-function git(b, { status = "## main\n", work = "", staged = "", files = {}, fail = null } = {}) {
-  const said = { status, work, staged, files, fail };
+function git(b, { status = "## main\n", work = "", staged = "", files = {}, fail = null, cut = false } = {}) {
+  const said = { status, work, staged, files, fail, cut };
   const answered = new Set();
   said.answer = async () => {
     for (let i = 0; i < 8; i++) {
@@ -20,7 +20,7 @@ function git(b, { status = "## main\n", work = "", staged = "", files = {}, fail
         const send = (result) => b.deliver({ jsonrpc: "2.0", id: m.id, result });
         if (name === "git.status" && said.fail) b.deliver({ jsonrpc: "2.0", id: m.id, error: said.fail });
         else if (name === "git.status") send({ output: said.status, branch: "main" });
-        else if (name === "git.diff" && !input.path) send({ output: input.staged ? said.staged : said.work });
+        else if (name === "git.diff" && !input.path) send({ output: input.staged ? said.staged : said.work, truncated: said.cut });
         else if (name === "git.diff") send({ output: said.files["diff " + input.path] || "" });
         else if (name === "read" && input.path in said.files) {
           const text = said.files[input.path];
@@ -133,6 +133,62 @@ test("a patch is read by the counts of its hunks, and each kind of it is told", 
   const by = gitByPath(deep, ["../top.txt", "f.txt", "d/g.txt"]);
   assert.deepEqual(["../top.txt", "f.txt", "d/g.txt"].map((p) => by.get(p)?.path), ["top.txt", "sub/f.txt", "sub/d/g.txt"]);
   assert.equal(gitByPath([{ path: "x/other.txt" }], ["f.txt"]), null, "what does not fit gives no numbers");
+  // A file changed between the two answers: the others keep theirs.
+  const fits = (sections, paths) => { const m = gitByPath(sections.map((path) => ({ path })), paths); return m && plain([...m].map(([k, x]) => k + "=" + x.path)); };
+  assert.deepEqual(fits(["a.go", "late.go", "d/b.go"], ["a.go", "d/b.go", "gone.go"]), ["a.go=a.go", "d/b.go=d/b.go"]);
+  assert.deepEqual(fits(["late.txt", "top.txt", "sub/late.txt", "sub/f.txt"], ["../top.txt", "f.txt", "gone.txt"]), ["../top.txt=top.txt", "f.txt=sub/f.txt"]);
+  // f.txt of the root stands beside another f.txt in a folder of its own.
+  assert.deepEqual(fits(["f.txt", "sub/f.txt"], ["../f.txt", "f.txt"]), ["../f.txt=f.txt", "f.txt=sub/f.txt"]);
+  assert.equal(fits(["x/f.txt"], ["f.txt", "x/f.txt"]), null, "two readings, and one of them was taken");
+});
+
+const RENAMED = "diff --git a/old.txt b/new.txt\nsimilarity index 90%\nrename from old.txt\nrename to new.txt\nindex 1..2 100644\n--- a/old.txt\n+++ b/new.txt\n@@ -1,2 +1,2 @@\n k\n-a\n+b\n";
+/** What Git answers when it is asked for the new name alone. */
+const AS_NEW = "diff --git a/new.txt b/new.txt\nnew file mode 100644\nindex 0..2\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+k\n+b\n";
+const ONE = "@@ -1 +1 @@\n-a\n+b\n";
+
+test("a file the whole patch does not hold is asked for by itself, from the side it stands in", async () => {
+  const v = await opened({ status: "## main\nM  app.go\n M web.go\n", files: { "diff app.go": patch("app.go", ONE), "diff web.go": patch("web.go", ONE) } });
+  await v.press(STAGED, "app.go");
+  await v.press(WORK, "web.go");
+  const asked = v.sent("tool.call").filter((m) => m.params.name === "git.diff" && m.params.input.path).map((m) => m.params.input);
+  assert.deepEqual(plain(asked), [{ path: "app.go", staged: true }, { path: "web.go", staged: false }]);
+  assert.match(v.row(STAGED, "app.go").querySelector(".pt-row").textContent, /\+1−1/);
+  assert.equal(v.row(STAGED, "app.go").querySelectorAll(".cg-line").length, 2);
+});
+
+// Asked for the new name alone, Git does not see the rename: it answers with a
+// new file and all of its lines.
+test("a renamed file is never shown as a new one: where the two names are not told together, that is said", async () => {
+  const status = "## main\nM  app.go\nR  old.txt -> new.txt\n";
+  const rows = (v) => v.row(STAGED, "new.txt");
+  const refused = async (v, why) => {
+    await v.press(STAGED, "new.txt");
+    assert.match(rows(v).textContent, /cannot be compared with the earlier one here/, why);
+    assert.match(rows(v).textContent, /Was old\.txt/);
+    assert.equal(rows(v).querySelectorAll(".cg-line").length, 0, why);
+    assert.equal(rows(v).querySelector(".cg-add"), null, why);
+    assert.doesNotMatch(rows(v).getAttribute("aria-label"), /added/, why);
+    assert.equal(v.sent("tool.call").some((m) => m.params.input.path === "new.txt"), false, why);
+  };
+  const files = { "diff new.txt": AS_NEW };
+  await refused(await opened({ status, files, cut: true, staged: patch("app.go", ONE) + "[output truncated]" }), "past the cut");
+  await refused(await opened({ status, files, cut: true, staged: patch("app.go", ONE) + "diff --git a/old.txt b/new.txt\nsimilarity index 90%\nrename from old.txt\nren\n[output truncated]" }), "cut in its head");
+  await refused(await opened({ status, files, staged: patch("app.go", ONE) + AS_NEW }), "Git set not to look for renames in a patch");
+
+  // Another file changed between the two answers: the rename is there all the same.
+  const v = await opened({ status, files, staged: patch("late.go", ONE) + RENAMED });
+  assert.match(rows(v).textContent, /\+1−1/);
+  await v.press(STAGED, "new.txt");
+  assert.equal(rows(v).querySelectorAll(".cg-line").length, 3);
+  assert.equal(v.sent("tool.call").some((m) => m.params.input.path), false);
+
+  // Cut within its lines: those that came are true, their number is not known.
+  const part = await opened({ status, files, cut: true, staged: patch("app.go", ONE) + RENAMED.replace("+1,2 @@", "+1,9 @@") + "[output truncated]" });
+  await part.press(STAGED, "new.txt");
+  assert.equal(rows(part).querySelectorAll(".cg-line").length, 3);
+  assert.equal(rows(part).querySelector(".cg-add"), null);
+  assert.doesNotMatch(rows(part).textContent, /cannot be compared/);
 });
 
 test("the list is read again after a turn, and an open difference and closed folders stay", async () => {
@@ -375,6 +431,32 @@ test("a project without Git is told so in the reader's words, and nothing else i
   assert.match(said(), /dubious ownership/);
 });
 
+test("the words of a failure hide nothing either", async () => {
+  const v = await opened({ status: "## main\n?? notes.md\n" });
+  const bad = { code: -32000, message: "cannot read\n  photo\u202egpj.exe" };
+  const shows = (box) => assert.match(box.textContent, /cannot read photo⟨202E⟩gpj\.exe/);
+  // The file under an open row, then the list, then an answer that was refused.
+  const answer = v.said.answer;
+  v.b.sent.length = 0;
+  v.row(NEW, "notes.md").querySelector(".pt-row").click();
+  await tick();
+  v.b.deliver({ jsonrpc: "2.0", id: v.sent("tool.call").find((m) => m.params.name === "read").id, error: bad });
+  await settled();
+  shows(v.row(NEW, "notes.md"));
+  v.said.fail = bad;
+  v.b.post({ type: "turnComplete" });
+  await answer();
+  shows(v.page.querySelectorAll(".cg-notes")[1]);
+  v.b.deliver(edits("s-1", [{ path: "a.go", before: "1\n", after: "2\n" }]));
+  await settled();
+  v.b.read();
+  v.button(v.row(WAIT, "a.go"), "Apply").click();
+  await tick();
+  v.b.deliver({ jsonrpc: "2.0", id: v.sent("session.apply_pending")[0].id, error: bad });
+  await settled();
+  shows(v.page.querySelectorAll(".cg-notes")[0]);
+});
+
 test("the tree goes by the keyboard, and joined folders are one row", async () => {
   const v = await opened({ status: "## main\n M a/b/c/x.go\n M a/b/c/y.go\n M z.go\n", work: ["a/b/c/x.go", "a/b/c/y.go", "z.go"].map((p) => patch(p, "@@ -1 +1 @@\n-a\n+b\n")).join("") });
   const key = (k) => v.b.activeElement().dispatchEvent({ type: "keydown", key: k });
@@ -421,4 +503,56 @@ test("many files unfolded at once draw a bounded number of lines", async () => {
   assert.equal(last.querySelectorAll(".cg-line").length, 0);
   last.querySelector(".cg-rest").click();
   assert.equal(last.querySelectorAll(".cg-line").length, 300);
+});
+
+test("many files in many folders are drawn in parts, and the keys go on from the first new row", async () => {
+  const status = "## main\n" + Array.from({ length: 5000 }, (_, i) => `?? d${String(i % 500).padStart(3, "0")}/f${i}.txt\n`).join("");
+  const v = await opened({ status });
+  const items = () => v.tree(NEW).querySelectorAll(".pt-item");
+  const last = () => items().at(-1);
+  assert.equal(items().length, 501);
+  // 45 folders of eleven rows, and the 46th with four files of its ten.
+  assert.equal(last().textContent, "Show more, files left: 4546");
+  assert.match(v.page.textContent, /5000 files/);
+  last().focus();
+  last().querySelector(".pt-row").click();
+  assert.equal(items().length, 1001);
+  assert.ok(v.b.activeElement() === items()[500], "the keys are not at the first of the new rows");
+  // A folder closed counts as shown, and makes room for what comes after it.
+  v.row(NEW, "d000").querySelector(".pt-row").click();
+  assert.equal(items().length, 1001);
+  assert.equal(v.rows(NEW)[1], "d001");
+  v.b.post({ type: "turnComplete" });
+  await v.said.answer();
+  assert.equal(items().length, 1001, "a list read again forgot how far it was shown");
+});
+
+test("a line without an end is drawn whole, and is not compared by words", async () => {
+  const v = await opened({});
+  const line = "let a=1;".repeat(150000);
+  const started = performance.now();
+  v.b.deliver(edits("s-1", [{ path: "app.min.js", before: line + "\n", after: line + "b()\n" }]));
+  await settled();
+  await v.press(WAIT, "app.min.js");
+  const code = v.row(WAIT, "app.min.js").querySelectorAll(".cg-code").map((n) => n.textContent);
+  assert.deepEqual(code.map((t) => t.length), [line.length, line.length + 3]);
+  assert.equal(v.row(WAIT, "app.min.js").querySelector(".cg-word"), null);
+  // By words it would be a table of 600,000 by 600,000.
+  assert.ok(performance.now() - started < 10000, "a long line holds the page");
+});
+
+test("the counts of many waiting edits are kept from one redraw to the next, and go with their edits", async () => {
+  const v = await opened({});
+  const { countedEdits } = v.b.globalFn("__orchChanges");
+  const many = (n) => Array.from({ length: n }, (_, i) => ({ path: `f${i}.go`, before: "a\n", after: "b" + i + "\n" }));
+  v.b.deliver(edits("s-1", many(700)));
+  await settled();
+  const kept = countedEdits.get("f0.go");
+  assert.ok(kept && countedEdits.size === 700, "kept: " + countedEdits.size);
+  v.b.deliver(edits("s-1", many(700)));
+  await settled();
+  assert.ok(countedEdits.get("f0.go") === kept, "the same edit was counted again");
+  v.b.deliver(edits("s-1", many(1)));
+  await settled();
+  assert.equal(countedEdits.size, 1);
 });

@@ -213,3 +213,30 @@ test("files, changes and edits of another project are not shown, answers that co
   await tick();
   assert.doesNotMatch(work.textContent, /waits\.go|of-a\.go|secret\.go|text of a/);
 });
+
+test("Ctrl+P opens the search, and the file chosen in it is shown in Files, in its place in the tree", async () => {
+  const v = await files({ "pkg/deep/app.go": "package deep" }, ["z.go"]);
+  v.b.elementById("messages").dispatchEvent({ type: "keydown", key: "p", code: "KeyP", ctrlKey: true, preventDefault() {} });
+  await v.answer();
+  const window = v.b.body.ownerDocument.querySelectorAll("dialog").find((d) => d.className === "sr");
+  assert.equal(window.open, true);
+  assert.equal(v.b.globalFn("__orchPanel").current() === "files", false, "the panel opened by itself");
+  window.querySelectorAll('[role="option"]').find((n) => /app\.go/.test(n.textContent)).click();
+  await v.answer();
+  assert.equal(window.open, false);
+  assert.equal(v.b.globalFn("__orchPanel").current(), "files");
+  assert.equal(v.text(), "package deep");
+  assert.deepEqual(v.rows(), ["pkg", "pkg/deep", "pkg/deep/app.go", "z.go"]);
+});
+
+test("the tree opens to a file however far down it stands", async () => {
+  const n = (i) => String(i).padStart(3, "0");
+  const more = [...Array.from({ length: 450 }, (_, i) => `d${n(i)}/a.txt`), ...Array.from({ length: 900 }, (_, i) => `d420/f${n(i)}.txt`)];
+  const v = await files({ "d420/f850.txt": "far" }, more);
+  await v.open();
+  assert.equal(v.rows().length, 201);
+  await v.open({ file: "d420/f850.txt" });
+  assert.ok(v.row("d420/f850.txt"), "the row of the open file is not in the tree");
+  assert.equal(v.row("d420/f850.txt").getAttribute("aria-current"), "true");
+  assert.equal(v.text(), "far");
+});

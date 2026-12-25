@@ -200,7 +200,7 @@
         if (page?.lines && !page.edit) met.add(path);
       } catch (err) {
         if (id !== listing) return;
-        failed = reasonOf(err);
+        failed = shownReason(err);
       }
       draw();
     }
@@ -381,7 +381,7 @@
           if (r.binary) next.state = "binary";
           else Object.assign(next, { lines: r.lines, size: r.size, partial: r.partial });
         } catch (err) {
-          Object.assign(next, { state: "error", why: reasonOf(err) });
+          Object.assign(next, { state: "error", why: shownReason(err) });
         }
         if (id !== request || file !== path) return;
       }

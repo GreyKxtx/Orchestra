@@ -90,6 +90,7 @@ const order = [
   [webDir, "77-diff-view.js"],
   [webDir, "78-workspace.js"],
   [webDir, "79-git.js"],
+  [webDir, "79-changes.js"],
   [webDir, "80-workspace-files.js"],
   [webDir, "81-search.js"],
   [webDir, "82-notify.js"],
