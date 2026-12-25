@@ -81,7 +81,7 @@ test("the page's own messages arrive", async () => {
 // Every listener, those nothing above can see included: the rule is one.
 test("the renderer listens to the window through one door", () => {
   const src = fs.readFileSync(path.join(root, "static", "web.bundle.js"), "utf8");
-  const direct = src.split("\n").filter((line) => /window\.addEventListener\(\s*["']message["']/.test(line));
+  const direct = src.split("\n").filter((line) => /window\.addEventListener(\?\.)?\(\s*["']message["']/.test(line));
   // The door itself, the editor's way in (not taken here), the replay's own
   // frame and the settings frame.
   assert.equal(direct.length, 4, direct.join("\n"));

@@ -250,11 +250,14 @@
    * same window, and its "ready" is not the host's. Whoever listens to a frame
    * of its own says so itself (08-replay.js, 50-settings.js).
    * @param {(event: any) => void} fn
+   * @returns {() => void} stop listening
    */
   function onRendererMessage(fn) {
-    window.addEventListener("message", (event) => {
+    const heard = (event) => {
       if (event.source === window) fn(event);
-    });
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener?.("message", heard);
   }
 
   // Test seam: scripts/tests drives the outbound path by posting a window

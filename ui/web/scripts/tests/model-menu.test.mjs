@@ -880,3 +880,35 @@ test("a pinned model in use is not shown as gone", async () => {
   assert.equal(row.side, "");
   assert.deepEqual(chosen(b), ["qwen"]);
 });
+
+test("a project that has not answered is not given another's model", async () => {
+  const b = loadBundle({ dom: true, search: "?project=A" });
+  b.setFetchResponder(() => ({ projects: ["A", "B"].map((id) => ({ id, path: "/" + id, name: id, state: "ready", error: "", opened_at: 1 })) }));
+  await tick();
+  await handshakeFor(b, "A");
+  reply(b, asked(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio" });
+  await settled();
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await tick();
+  // Nothing has come from the core of B.
+  b.elementById("model-pill").click();
+  await settled();
+  assert.deepEqual(names(b), []);
+});
+
+test("a model in use whose config names no provider has a word for one", async () => {
+  const b = await page({ llm: { provider: "" } });
+  b.elementById("model-pill").click();
+  await settled();
+  const [row] = rowsOf(b);
+  assert.equal(row.id, "qwen");
+  assert.equal(row.provider, "Model server");
+  assert.equal(byClass(row.el, "mp-logo mp-letter")[0].textContent, "M");
+});
+
+test("a provider written in another case is the same provider", async () => {
+  const b = await page({ llm: { provider: "LMStudio" } });
+  await openList(b, [LMSTUDIO], { lmstudio: models("qwen", "gemma") });
+  assert.deepEqual(names(b), ["qwen @ LM Studio", "gemma @ LM Studio"]);
+  assert.deepEqual(chosen(b), ["qwen"]);
+});

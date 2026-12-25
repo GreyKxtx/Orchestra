@@ -91,12 +91,15 @@ func orchestraNamedSnapshot(cfg *config.ProjectConfig) map[string]RuntimeOrchest
 		}
 		needs := false
 		label := name
+		// The address the client will use: an entry without one of its own may
+		// take the main one.
+		resolved, _ := cfg.FindProvider(name)
 		if cat, ok := llm.FindCatalogProvider(name); ok {
-			needs = llm.KeyRequired(cat, pcfg.APIBase)
+			needs = llm.KeyRequired(cat, resolved.APIBase)
 			label = cat.Name
 		} else if pcfg.Provider != "" {
 			if cat, ok := llm.FindCatalogProvider(pcfg.Provider); ok {
-				needs = llm.KeyRequired(cat, pcfg.APIBase)
+				needs = llm.KeyRequired(cat, resolved.APIBase)
 				label = cat.Name
 			}
 		}

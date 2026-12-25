@@ -65,3 +65,32 @@ func TestAProviderAtItsOwnAddressNeedsNoKey(t *testing.T) {
 		})
 	}
 }
+
+// A providers: entry without an address of its own is asked at the main one, and
+// the roles judge the key by that address, as the provider list does.
+func TestTheRolesJudgeAKeyByTheAddressTheEntryResolvesTo(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("OPENAI_API_KEY", "")
+	root := t.TempDir()
+	cfg := config.DefaultConfig(root)
+	cfg.ProjectRoot = root
+	cfg.LLM.Provider, cfg.LLM.APIBase, cfg.LLM.APIKey, cfg.LLM.Model = "openai", "http://127.0.0.1:9/v1", "", "fake-model"
+	cfg.Providers = map[string]config.LLMConfig{"openai": {Model: "fake-model"}}
+	if err := config.Save(filepath.Join(root, ".orchestra.yml"), cfg); err != nil {
+		t.Fatal(err)
+	}
+	c, err := core.New(root, core.Options{LLMClient: stubLLM{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	orch, err := c.RuntimeGetOrchestra(core.RuntimeGetOrchestraParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if orch.Named["openai"].NeedsKey {
+		t.Fatalf("roles say a key is needed: %+v", orch.Named["openai"])
+	}
+}
