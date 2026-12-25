@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // On Windows a directory cannot be renamed while anybody holds a directory
@@ -24,10 +25,23 @@ func TestWatcher_ADirectoryWithDirectoriesCanBeRenamed(t *testing.T) {
 	if err := os.Rename(filepath.Join(root, "pkg"), filepath.Join(root, "moved")); err != nil {
 		t.Fatalf("the user cannot rename their own folder: %v", err)
 	}
-	waitNoted(t, w, "pkg", "moved/inner/deep/a.py")
-	update(t, orch)
-	if store.LastRefresh().Walked {
-		t.Error("the pass walked the tree")
+	// Another process may hold a directory of it at first, a virus scanner say:
+	// it is lost to the watch then, and a later pass takes it in.
+	waitNoted(t, w, "pkg")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		update(t, orch)
+		if store.LastRefresh().Walked {
+			t.Fatal("the pass walked the tree")
+		}
+		if hasSymbolIn(t, store, "f", "moved/inner/deep/a.py") && !lostAny(w) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the moved file is not in the graph, or a directory is lost for good; noted %v, lost %v", w.pendingPaths(), lostAny(w))
+		}
+	}
+	if hasSymbolIn(t, store, "f", "pkg/inner/deep/a.py") {
+		t.Error("the file is still in the graph under its old name")
 	}
 
 	// What is in it is followed under its new name, each file by its own: a
@@ -70,4 +84,13 @@ func TestWatcher_ADirectoryMovedOutIsLetGo(t *testing.T) {
 			t.Errorf("noted %s, a file outside", p)
 		}
 	}
+}
+
+func hasSymbolIn(t *testing.T, store *Store, short, file string) bool {
+	t.Helper()
+	var n int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM nodes n JOIN files f ON f.id = n.file_id WHERE n.short_name = ? AND f.path = ?`, short, file).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
 }
