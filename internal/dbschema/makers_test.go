@@ -1,6 +1,8 @@
 package dbschema
 
 import (
+	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -93,24 +95,31 @@ func TestRead_OrdinaryProjects(t *testing.T) {
 			"m/1.sql": "ALTER TABLE users ADD a INT; ALTER TABLE posts ADD a INT; ALTER TABLE logs ADD a INT;", "q/q.go": ordinaryQuery}, "other_maker s/s.go"},
 
 		// Files that may hold a schema and are not read.
-		"a template":              {with(up, files{"db/fix.sql.tmpl": "ALTER TABLE {{ .T }} ADD nick TEXT;"}), "not_read db/fix.sql.tmpl"},
-		"another name for SQL":    {with(up, files{"db/fix.pgsql": "ALTER TABLE users ADD nick TEXT;"}), "not_read db/fix.pgsql"},
-		"psql":                    {with(up, files{"db/fix.psql": "\\i x"}), "not_read db/fix.psql"},
-		"ddl":                     {with(up, files{"db/fix.ddl": "ALTER TABLE users ADD nick TEXT;"}), "not_read db/fix.ddl"},
-		"liquibase":               {with(up, files{"db/log.xml": "<?xml version=\"1.0\"?>\n<databaseChangeLog></databaseChangeLog>"}), "not_read db/log.xml"},
-		"liquibase in YAML":       {with(up, files{"db/log.yaml": "databaseChangeLog:\n  - changeSet:\n"}), "not_read db/log.yaml"},
-		"a script":                {with(up, files{"up.sh": "psql -c 'ALTER TABLE users ADD nick TEXT'\n"}), "not_read up.sh"},
-		"a script in a container": {with(up, files{"up.sh": "docker exec db mysql -uroot app -e \"$SQL\"\n"}), "not_read up.sh"},
-		"a script with its text":  {with(up, files{"up.sh": "psql \"$URL\" <<EOF\nALTER TABLE users ADD nick TEXT;\nEOF\n"}), "not_read up.sh"},
-		"a script of other files": {with(up, files{"up.sh": "for f in x/*; do psql \"$URL\" -f \"$f\"; done\n"}), "not_read up.sh"},
-		"a script of a lost file": {with(up, files{"up.sh": "psql \"$URL\" -f /tmp/fix.sql\n"}), "not_read up.sh"},
+		"a template":               {with(up, files{"db/fix.sql.tmpl": "ALTER TABLE {{ .T }} ADD nick TEXT;"}), "not_read db/fix.sql.tmpl"},
+		"another name for SQL":     {with(up, files{"db/fix.pgsql": "ALTER TABLE users ADD nick TEXT;"}), "not_read db/fix.pgsql"},
+		"psql":                     {with(up, files{"db/fix.psql": "\\i x"}), "not_read db/fix.psql"},
+		"ddl":                      {with(up, files{"db/fix.ddl": "ALTER TABLE users ADD nick TEXT;"}), "not_read db/fix.ddl"},
+		"liquibase":                {with(up, files{"db/log.xml": "<?xml version=\"1.0\"?>\n<databaseChangeLog></databaseChangeLog>"}), "not_read db/log.xml"},
+		"liquibase in YAML":        {with(up, files{"db/log.yaml": "databaseChangeLog:\n  - changeSet:\n"}), "not_read db/log.yaml"},
+		"a script":                 {with(up, files{"up.sh": "psql -c 'ALTER TABLE users ADD nick TEXT'\n"}), "not_read up.sh"},
+		"a script with a database": {with(up, files{"up.sh": "psql mydb -c 'ALTER TABLE users ADD nick TEXT'\n"}), "not_read up.sh"},
+		"a script with an address": {with(up, files{"up.sh": "if ! sudo -u postgres psql postgres://h/db; then exit 1; fi\n"}), "not_read up.sh"},
+		"a script that is piped":   {with(up, files{"up.sh": "echo \"$SQL\" | mysql app\n"}), "not_read up.sh"},
+		"a script with a variable": {with(up, files{"up.sh": "DB=\"psql -h x\"\n$DB -c \"$1\"\n"}), "not_read up.sh"},
+		"a recipe":                 {with(up, files{"Makefile": "fix:\n\t@psql app\n"}), "not_read Makefile"},
+		"a script in a container":  {with(up, files{"up.sh": "docker exec db mysql -uroot app -e \"$SQL\"\n"}), "not_read up.sh"},
+		"a script with its text":   {with(up, files{"up.sh": "psql \"$URL\" <<EOF\nALTER TABLE users ADD nick TEXT;\nEOF\n"}), "not_read up.sh"},
+		"a script of other files":  {with(up, files{"up.sh": "for f in x/*; do psql \"$URL\" -f \"$f\"; done\n"}), "not_read up.sh"},
+		"a script of a lost file":  {with(up, files{"up.sh": "psql \"$URL\" -f /tmp/fix.sql\n"}), "not_read up.sh"},
 
 		// Not a hand in any schema.
 		"a test of another language": {with(up, files{"tests/test_a.py": "import sqlalchemy\nx = 'ALTER TABLE users ADD nick'\n"}), ""},
-		"a script that asks nothing": {with(up, files{"up.sh": "# psql -c 'x'\ncommand -v psql >/dev/null\necho mysql\n"}), ""},
-		"words of a manifest":        {with(up, files{"package.json": `{"name": "x", "keywords": ["knex", "typeorm"], "description": "not knex"}`}), ""},
-		"a lock beside its manifest": {with(up, files{"package.json": `{"name": "x"}`, "package-lock.json": `{"packages": {"node_modules/knex": {}}}`}), ""},
-		"yaml":                       {with(up, files{"ci.yml": "steps:\n  - run: make\n"}), ""},
+		"a script that asks nothing": {with(up, files{"up.sh": "# psql -c 'x'\ncommand -v psql >/dev/null\nwhich mysql\necho mysql\napt-get install -y mysql\n" +
+			"docker run --name mysql -e MYSQL_ROOT=x -d mysql:8\ndocker exec mysql ls\nDB=\"mysql\"\ncase $x in\nmysql) ;;\nesac\n"}), ""},
+		"a script that is given a file": {with(up, files{"up.sh": "cat migrations/001_a.up.sql | docker exec -i db psql -U x app\n"}), ""},
+		"words of a manifest":           {with(up, files{"package.json": `{"name": "x", "keywords": ["knex", "typeorm"], "description": "not knex"}`}), ""},
+		"a lock beside its manifest":    {with(up, files{"package.json": `{"name": "x"}`, "package-lock.json": `{"packages": {"node_modules/knex": {}}}`}), ""},
+		"yaml":                          {with(up, files{"ci.yml": "steps:\n  - run: make\n"}), ""},
 	} {
 		dbs := readAll(t, c.f.input())
 		want := allOrdinary
@@ -146,6 +155,9 @@ func TestRead_MakersOfOtherModules(t *testing.T) {
 		"beside each other":  {files{"a/go.mod": "module a\n", "a/m/1.sql": ordinary, "b/package.json": knex}, ""},
 		"above it":           {files{"a/go.mod": "module a\n", "a/m/1.sql": ordinary, "package.json": knex}, "other_maker package.json"},
 		"inside of it":       {files{"go.mod": "module a\n", "m/1.sql": ordinary, "web/package.json": knex}, "other_maker web/package.json"},
+		"of one solution":    {files{"App.sln": "x", "a/a.csproj": "<Project/>", "a/schema.sql": ordinary, "b/b.csproj": "<PackageReference Include=\"Microsoft.EntityFrameworkCore\" />"}, "other_maker b/b.csproj"},
+		"of one build":       {files{"pom.xml": "<modules/>", "a/pom.xml": "<x/>", "a/schema.sql": ordinary, "b/pom.xml": "<artifactId>hibernate-core</artifactId>"}, "other_maker b/pom.xml"},
+		"of a workspace":     {files{"x/go.work": "use ./a", "x/a/go.mod": "module a\n", "x/a/schema.sql": ordinary, "x/b/go.mod": "module b\n\nrequire gorm.io/gorm v1.2.3\n"}, "other_maker x/b/go.mod"},
 		"without a manifest": {files{"a/m/1.sql": ordinary, "b/package.json": knex}, "other_maker b/package.json"},
 		"one of two":         {files{"a/go.mod": "module a\n", "a/m/1.sql": ordinary, "b/package.json": knex, "b/m/1.sql": "CREATE TABLE other (at INT);"}, "other_maker b/package.json"},
 		"a file beside":      {files{"a/go.mod": "module a\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n", "b/x.pgsql": "x"}, ""},
@@ -196,6 +208,7 @@ func TestRead_ProseIsNoEvidence(t *testing.T) {
 		"tests in Python":      {"tests/test_a.py": "run('ALTER TABLE users ADD nick TEXT')\n"},
 		"tests in TypeScript":  {"web/a.test.ts": "run('ALTER TABLE users ADD nick TEXT')\n"},
 		"a sequence":           {"s/a.sql": "SELECT setval(pg_get_serial_sequence('users', 'id'), 10); SELECT to_regclass('posts');"},
+		"a query with a call":  {"s/s.go": goFileOf("const x = ~SELECT nick, split_part(name, ' ', 1), to_tsvector('english', name) FROM users~")},
 		"a query with a text":  {"s/s.go": goFileOf("const x = ~SELECT coalesce(name, 'logs') FROM users WHERE lower(name) IN ('posts')~")},
 	} {
 		f := files{"m/1.sql": ordinary, "q/q.go": ordinaryQuery}
@@ -208,6 +221,7 @@ func TestRead_ProseIsNoEvidence(t *testing.T) {
 	for name, more := range map[string]files{
 		"done in an error":    {"s/s.go": goFileOf("func f(v string) error { return fmt.Errorf(~x: %w~, q(v + ~ TABLE users ADD nick INT~)) }")},
 		"after a comment":     {"s/a.js": "/* x */ run('ALTER TABLE users ADD nick TEXT') // y\n"},
+		"after a pattern":     {"s/a.js": "s.replace(/\\/*$/, '')\nrun('ALTER TABLE users ADD nick TEXT')\n/** x */\n"},
 		"a text with a sign":  {"s/a.py": "run('''ALTER TABLE users # it's\n ADD nick TEXT''')\n"},
 		"a function to read":  {"s/a.sql": "SELECT * FROM add_col('users', 'nick');"},
 		"a function of a row": {"s/s.go": goFileOf("const x = ~SELECT add_col('users', 'nick') FROM pg_tables~")},
@@ -216,6 +230,61 @@ func TestRead_ProseIsNoEvidence(t *testing.T) {
 		maps.Copy(f, more)
 		if dbs := readAll(t, f.input()); slices.Contains(absent(dbs), "unknown_column users") {
 			t.Errorf("%s: %v; %s", name, absent(dbs), told(dbs))
+		}
+	}
+}
+
+// A step in Go keeps a database open while it is being typed in.
+func TestReader_DamagedFileKeepsItsLibraries(t *testing.T) {
+	const step = "package steps\n\nimport \"github.com/pressly/goose/v3\"\n\nfunc init() { goose.AddMigrationContext(up, nil) }\n"
+	f := files{"m/1.sql": ordinary}
+	r := NewReader()
+	for i, src := range []string{step, step + "func x(", "package steps\n\nimport (\"", "package steps\n"} {
+		f["steps/a.go"] = src
+		dbs, err := r.Read(context.Background(), f.input())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := len(absent(dbs)) > 0, i == 3; got != want {
+			t.Errorf("step %d: %v; %s", i, absent(dbs), told(dbs))
+		}
+		if i == 1 && len(absent(readAll(t, f.input()))) > 0 {
+			t.Error("a new reader does not see the library of a damaged file")
+		}
+	}
+}
+
+// Many programs, each with a hand of its own in a schema.
+func TestRead_ManyModules(t *testing.T) {
+	f := files{}
+	for i := range 400 {
+		at := fmt.Sprintf("s%d/", i)
+		f[at+"go.mod"], f[at+"m/1.sql"] = "module x\n", ordinary
+		f[fmt.Sprintf("w%d/package.json", i)] = `{"dependencies": {"knex": "^3"}}`
+	}
+	p := &project{r: NewReader(), ctx: context.Background(), in: f.input(), old: newMemory(), now: newMemory(), evidence: newEvidence()}
+	dbs, err := p.read()
+	if err != nil || len(dbs) != 400 || len(openAt(dbs)) > 0 {
+		t.Fatalf("%d databases, %v, open by %v", len(dbs), err, openAt(dbs))
+	}
+}
+
+// A script has a hand in the schema when it calls a client, however that is
+// written, and not when it only names one.
+func TestMakersInScript(t *testing.T) {
+	for src, want := range map[string]bool{
+		"docker run -d --name db -e X=1 -p 3306:3306 mysql": false, "docker exec -i mysql ls": false, "docker exec -i mysql mysql -u x app": true,
+		"docker compose -f a.yml exec -T db psql -U x -c 'x'": true, "docker compose exec db sh -c \"psql -U x\"": true, "docker compose up -d mysql": false,
+		"kubectl exec -n ns pod -- psql -c x": true, "ssh h 'cd /x && psql -c y'": true, "bash -c \"psql app\"": true, "su - postgres -c \"psql -c x\"": true,
+		"PSQL=\"docker exec -i db psql\"\n$PSQL -c x": true, "PSQL := psql\nx:\n\t$(PSQL) -c x": true, "PGPASSWORD=x psql -h h": true, "x=$(psql -tAc 'select 1')": true,
+		"psql -f \"$(dirname \"$0\")/a.sql\"": false, "psql \"$URL\" \\\n  -f migrations/a.sql": false, "psql \"$URL\" \\\n  -c 'x'": true,
+		"& \"C:\\Program Files\\pg\\psql.exe\" -c x": true, "$db = \"psql\"\n& $db -c x": true, "set DB=mysql\r\n%DB% -e x": true, "psql <<EOF\nx\nEOF": true,
+		"case $x in\npsql|mysql) echo;;\nesac": false, "MSG=\"mysql is down\"\necho $MSG": false, "for db in mysql psql; do echo $db; done": false,
+		"systemctl start mysql": false, "brew install mysql": false, "if [ \"$x\" = mysql ]; then x; fi": false, "sqlite3 app.db < schema.sql": false, "sqlite3 app.db 'x'": true,
+		"mysql = 1": false, "mysql: up\n\techo": false, "@docker exec -it db psql -U x": true, "psql": true, "sudo -u postgres createdb x": false, "sudo -u postgres psql -c x": true,
+	} {
+		if m, _ := makersInScript("a.sh", src); (len(m) > 0) != want {
+			t.Errorf("%q: %v", src, m)
 		}
 	}
 }

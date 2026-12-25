@@ -219,8 +219,25 @@ func straysIn(sql string, toks []token, at func(start, end int) Place) (out []st
 			}
 		case first.is("EXEC"), first.is("EXECUTE"), first.is("CALL"), first.is("PERFORM"):
 			add(from, to)
-		case first.is("SELECT") && callsWithNames(stmt):
-			add(from, to) // a function that may do anything with the names it is given
+		case first.is("SELECT") && slices.ContainsFunc(stmt, func(t token) bool { return t.is("FROM") }):
+			// A function may do anything with the names it is given; the fields
+			// that the query reads beside it are none of them.
+			for _, args := range unknownCalls(stmt) {
+				var given strings.Builder
+				for _, t := range args {
+					if t.kind == text {
+						given.WriteString(strings.ReplaceAll(t.text, hole, " ") + " ")
+					}
+				}
+				if given.Len() > 0 {
+					start, end := args[0].start, args[len(args)-1].end
+					s := strayOf(given.String(), at(start, end))
+					s.any = s.any || anyTable.MatchString(sql[start:end])
+					out = append(out, s)
+				}
+			}
+		case first.is("SELECT") && len(unknownCalls(stmt)) > 0:
+			add(from, to) // with nothing to read from, it was made to do something
 		case first.in(harmless) && !first.is("SET") && !first.is("PREPARE"):
 			for _, t := range stmt {
 				if t.kind != text && t.kind != quoted {
@@ -255,24 +272,16 @@ var harmlessCalls = wordSet(`COUNT SUM MIN MAX AVG COALESCE IFNULL NULLIF NVL LO
 	PG_ADVISORY_XACT_LOCK PG_TRY_ADVISORY_LOCK PG_ADVISORY_UNLOCK GET_LOCK RELEASE_LOCK VERSION LAST_INSERT_ID LAST_INSERT_ROWID
 	SELECT FROM WHERE IN EXISTS ANY ALL SOME AND OR NOT ON AS OVER FILTER VALUES UNION JOIN CASE WHEN THEN ELSE HAVING BY LIMIT USING`)
 
-// callsWithNames reports whether a query calls a function that is not known and
-// may be given the name of a table: a text, or with nothing to read from, as it
-// was made to do something, whatever it is.
-func callsWithNames(stmt []token) bool {
-	reads := slices.ContainsFunc(stmt, func(t token) bool { return t.is("FROM") })
+// unknownCalls gives what the functions that are not known are given.
+func unknownCalls(stmt []token) (given [][]token) {
 	for i := range stmt {
 		if i == 0 || stmt[i].text != "(" || stmt[i].kind != punct || !isName(stmt[i-1]) || stmt[i-1].in(harmlessCalls) {
 			continue
 		}
-		if !reads {
-			return true
-		}
 		args, _ := (&cursor{toks: stmt, i: i}).group()
-		if slices.ContainsFunc(args, func(t token) bool { return t.kind == text }) {
-			return true
-		}
+		given = append(given, args)
 	}
-	return false
+	return given
 }
 
 // namesTable reports whether the name of the table can be read in a statement
@@ -464,6 +473,10 @@ type evidence struct {
 	// is not placed, what undoes something by its name alone.
 	others []*Table
 	named  map[string][]*Table // others, and the tables of all databases, by the last part of the name
+}
+
+func newEvidence() *evidence {
+	return &evidence{words: map[string]*Place{}, indexed: map[string]*Place{}}
 }
 
 func (e *evidence) lose(why string, at Place) {
@@ -693,6 +706,7 @@ func (p *project) gather(dbs []Database) *evidence {
 	for _, file := range files {
 		p.makers = append(p.makers, p.now.gos[file].makers...)
 	}
+	p.sortMakers()
 	for i := range dbs {
 		if by := p.openBy(&dbs[i]); by != nil {
 			e.silent[i] = *by

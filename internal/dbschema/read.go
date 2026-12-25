@@ -65,7 +65,7 @@ func NewReader() *Reader { return &Reader{kept: newMemory()} }
 func (r *Reader) Read(ctx context.Context, in Input) ([]Database, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	p := &project{r: r, ctx: ctx, in: in, old: r.kept, now: newMemory(), evidence: &evidence{words: map[string]*Place{}, indexed: map[string]*Place{}}}
+	p := &project{r: r, ctx: ctx, in: in, old: r.kept, now: newMemory(), evidence: newEvidence()}
 	dbs, err := p.read()
 	if err != nil {
 		// What was read is read, whatever the rest is.
@@ -88,9 +88,10 @@ type project struct {
 	in       Input
 	old, now memory
 	evidence *evidence
-	makers   []maker         // what else has a hand in the schemas
-	modules  []string        // the folders with a manifest
-	atlas    map[string]bool // the folders whose files Atlas writes
+	makers   []maker            // what else has a hand in the schemas
+	makersAt map[string][]maker // one of each kind, by its program, see openBy
+	modules  map[string]bool    // the folders with a manifest, or with a list of modules
+	atlas    map[string]bool    // the folders whose files Atlas writes
 
 	sql      []*sqlFile
 	folders  []string // with files of Go, in order
@@ -303,6 +304,9 @@ func (p *project) readFolder(folder, key string, files []sourceFile) []goPackage
 				}
 				// One that is being typed in still has what it had.
 				g.speaks = mayDescribe(f.src) || had && g.why != ""
+			}
+			if g.why != "" {
+				g.makers = p.makersInDamaged(f)
 			}
 		} else {
 			again := *g // what is kept is not changed while the pass may still be given up

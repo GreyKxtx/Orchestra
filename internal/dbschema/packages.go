@@ -196,7 +196,9 @@ func (p *project) readPackage(folder string, files []sourceFile, reads []*goRead
 			g.alone = read(i, nil)
 			g.aloneKey, g.joinedKey = key, ""
 			g.strays = straysInCode(f.path, f.src, g.alone.Texts)
-			g.makers = makersInGo(f.path, f.src, g.alone.Imports)
+			if g.makers = makersInGo(f.path, f.src, g.alone.Imports); g.why != "" {
+				g.makers = p.makersInDamaged(f)
+			}
 		}
 		for _, name := range g.alone.Continues {
 			own[name] = true

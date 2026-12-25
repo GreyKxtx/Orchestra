@@ -50,8 +50,9 @@
 // is in the files that were read, as with Prisma and Drizzle; so does a file
 // that may hold a schema and is of a kind that is not read: a template of SQL, a
 // log of Liquibase, a script that calls a client of a database with more than a
-// file of SQL of the project. It counts for the databases of its module, when
-// theirs lies beside it, and else for all. See openBy.
+// file of SQL of the project. It counts for the databases of its program, when
+// theirs lies beside it with no manifest or list of modules above both, and else
+// for all. See openBy.
 //
 // The ways a change can be missed have no end, so a table that is whole is not
 // enough to say that a field, a key or an index is missing. Every text that may
