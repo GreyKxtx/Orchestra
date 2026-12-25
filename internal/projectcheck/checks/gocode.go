@@ -22,6 +22,7 @@ type goCode struct {
 	commented map[int]bool      // lines with a comment on them; made when first asked
 	// What was found out once is not again, whichever check asked first.
 	declared []*goFunc
+	methods  map[string]*ast.FuncType // by "Type.Method"
 	opened   map[*goFunc]*unclosedFunc
 	errors   *swallowedFact
 }
@@ -118,6 +119,19 @@ func (g *goCode) funcs() []*goFunc {
 	}
 	g.declared = out
 	return out
+}
+
+// method is the type of a method declared in this file, nil for any other.
+func (g *goCode) method(name string) *ast.FuncType {
+	if g.methods == nil {
+		g.methods = map[string]*ast.FuncType{}
+		for _, fn := range g.funcs() {
+			if fn.decl != nil && fn.decl.Recv != nil {
+				g.methods[fn.name] = fn.decl.Type
+			}
+		}
+	}
+	return g.methods[name]
 }
 
 func (fn *goFunc) declares(names ...*ast.Ident) {
@@ -294,9 +308,4 @@ func goCodeWords(name string) []string {
 	}
 	flush()
 	return words
-}
-
-// codeIsUnder reports a folder that is another or is in it.
-func codeIsUnder(dir, in string) bool {
-	return in == "." || dir == in || strings.HasPrefix(dir, in+"/")
 }

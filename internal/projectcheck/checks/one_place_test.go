@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -8,13 +9,37 @@ import (
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
 
+// besideOwners is the outcome of a check in a run of all that may have its
+// places, as it is for a person.
+func besideOwners(t *testing.T, c rules.Check, p *rules.Project) rules.Outcome {
+	t.Helper()
+	checks := []rules.Check{c}
+	if slices.ContainsFunc(placeOwners, func(o placeOwner) bool { return o.sub == c.Sub }) {
+		for _, o := range placeOwners {
+			if o.sub != c.Sub {
+				checks = append(checks, registered(t, o.sub))
+			}
+		}
+	}
+	for i := range checks {
+		if checks[i].Sub == "errors.swallowed" {
+			checks[i].Langs = swallowedLangs // a test may turn scripts on
+		}
+	}
+	got, err := rules.RunOnly(context.Background(), p, checks...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got[0].Outcome
+}
+
 // lineIn are the findings of the four checks that share their places, each
 // with its line, in the order the places are given out.
 func lineIn(t *testing.T, files map[string]string) []string {
 	t.Helper()
 	got := []string{}
 	for _, sub := range []string{"security.weak_protection", "errors.swallowed", "errors.unclosed", "errors.no_timeout"} {
-		if o := outcomeOf(t, registered(t, sub), files); o.State == rules.StateDone {
+		if o := besideOwners(t, registered(t, sub), projectOf(t, files)); o.State == rules.StateDone {
 			for _, f := range o.Findings {
 				got = append(got, strings.TrimPrefix(sub, "errors.")+" "+f.Subject)
 			}
@@ -35,6 +60,9 @@ func TestOnePlaceIsOneFinding(t *testing.T) {
 		{"rows of a query of the project's own", inGo("", "type DB struct{}\nfunc (d *DB) Query(q string) (*Rows, error) { return nil, failed }\nfunc f(db *DB) {\n\trows, _ := db.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"),
 			[]string{"swallowed db.Query"}},
 		{"rows of somebody's query", inGo("database/sql", "func f(db *sql.DB) {\n\trows, _ := db.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{"swallowed db.Query"}},
+		{"rows by what is asked", inGo("example.com/pg", "func f(db *pg.Conn) {\n\trows, _ := db.Query(ctx, `\n\tselect a from b`)\n\tfor rows.Next() {\n\t}\n}"), []string{"swallowed db.Query"}},
+		{"something else called rows", map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nimport \"example.com/a/index\"\n\nfunc f(x *index.Index) {\n\trows, _ := x.Query(\"a\")\n\tdefer rows.Close()\n\tfor rows.Next() {\n\t}\n}\n",
+			"index/index.go": "package index\n\ntype Index struct{}\n\nfunc (x *Index) Query(a string) (*Rows, bool) { return nil, false }\n"}, []string{}},
 		{"rows of a query that is not in sight", inGo("database/sql", "type DB struct{ *sql.DB }\nfunc f(db *DB) {\n\trows, _ := db.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{"swallowed db.Query"}},
 		{"an answer of the project's own client", inGo("net/http", "type C struct{}\nfunc (c *C) Do(r *http.Request) (*http.Response, error) { return nil, failed }\nfunc f(c *C) int {\n\treq, err := http.NewRequest(\"GET\", \"a\", nil)\n\tuse(err)\n\tresp, _ := c.Do(req)\n\treturn resp.StatusCode\n}"),
 			[]string{"swallowed c.Do"}},
@@ -49,6 +77,38 @@ func TestOnePlaceIsOneFinding(t *testing.T) {
 	} {
 		if got := lineIn(t, c.files); !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A place is left to a check that looks at it in the same run, and to no other.
+func TestAPlaceIsLeftToNobodyWhoIsNotThere(t *testing.T) {
+	alone := func(src string) []string {
+		found, ran := rules.FileFindings(context.Background(), "a.go", "go", []byte(src))
+		for _, sub := range []string{"errors.unclosed", "errors.no_timeout"} {
+			if ran[sub] == 0 {
+				t.Errorf("%s did not look at the file", sub)
+			}
+		}
+		got := []string{}
+		for _, f := range found {
+			got = append(got, f.Sub+" "+f.Subject)
+		}
+		return got
+	}
+	for _, c := range []struct{ name, imports, body, file, one string }{
+		{"closed", "net/http", "func f(a string) {\n\tresp, err := http.Get(a)\n\tdefer resp.Body.Close()\n\tuse(err)\n}", "errors.no_timeout http.Get", "http.Get"},
+		{"no longer closed", "net/http", "func f(a string) {\n\tresp, err := http.Get(a)\n\tuse(resp.StatusCode, err)\n}", "errors.unclosed http.Get resp", "http.Get"},
+		{"an answer whose error is thrown away", "net/http", "func f(a string) {\n\tresp, _ := http.Get(a)\n\tuse(resp.StatusCode)\n}", "errors.unclosed http.Get resp", "http.Get"},
+		{"a command whose error is thrown away", "os/exec", "func f(a string) {\n\tout, _ := exec.Command(a).Output()\n\tuse(out)\n}", "errors.no_timeout exec.Command", "exec.Command"},
+	} {
+		files := inGo(c.imports, c.body)
+		if got := alone(files["a.go"]); !slices.Equal(got, []string{c.file}) {
+			t.Errorf("%s: in the file alone %q, want %q", c.name, got, c.file)
+		}
+		o := outcomeOf(t, registered(t, "errors.no_timeout"), files)
+		if len(o.Findings) != 1 || o.Findings[0].Subject != c.one {
+			t.Errorf("%s: errors.no_timeout with nobody beside it: %+v", c.name, o.Findings)
 		}
 	}
 }

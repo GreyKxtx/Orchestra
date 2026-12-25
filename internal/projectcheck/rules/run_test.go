@@ -489,6 +489,51 @@ func TestFileFindings_AreThoseOfTheRun(t *testing.T) {
 	}
 }
 
+// A check may leave a place to another only where that one looks too.
+func TestFile_RunsAreTheChecksOfThisRun(t *testing.T) {
+	const asks, asked = "errors.no_timeout", "errors.unclosed"
+	leaves := Check{Sub: asks, Rev: 1, On: true, File: func(f *File) []Hit {
+		if f.Runs(asked) {
+			return nil
+		}
+		return everyFile(f)
+	}}
+	files := map[string]string{"a.go": "package a\n", "b.ts": "b()\n"}
+	other := Check{Sub: asked, Rev: 1, On: true, Langs: []string{"go"}, File: everyFile}
+	off, join, panics := other, other, other
+	off.On = false
+	join.File, join.Join = nil, &Join{Collect: func(*File) any { return nil }, Done: func(*Project, []Got) Outcome { return Outcome{State: StateDone} }}
+	panics.File = func(*File) []Hit { panic("x") }
+	for _, c := range []struct {
+		name        string
+		other       Check
+		whole, file string // what is found in all of the project, and in a.go alone
+		ran         bool   // whether the one who asks says anything of a.go alone
+	}{
+		{"both", other, "b.ts", "", true},
+		{"the other is off", off, "a.go b.ts", "a.go", true},
+		{"the other needs all files", join, "b.ts", "a.go", true},
+		{"the other falls", panics, "b.ts", "", false},
+	} {
+		r := newRegistry()
+		r.register(leaves)
+		r.register(c.other)
+		p, _ := projectOf(files)
+		if got := seenBy(resultsOf(t, r, p)[asks].Outcome); got != c.whole {
+			t.Errorf("%s: of the project %q, want %q", c.name, got, c.whole)
+		}
+		found, ran := r.fileFindings(context.Background(), "a.go", "go", []byte(files["a.go"]), usual)
+		found = slices.DeleteFunc(found, func(f arch.Finding) bool { return f.Sub != asks })
+		if got := seenBy(Outcome{Findings: found}); got != c.file || (ran[asks] > 0) != c.ran {
+			t.Errorf("%s: of the file %q, ran %v, want %q", c.name, got, ran, c.file)
+		}
+	}
+	p, _ := projectOf(files)
+	if got, err := RunOnly(context.Background(), p, leaves); err != nil || seenBy(got[0].Outcome) != "a.go b.ts" {
+		t.Errorf("alone: %+v, %v", got, err)
+	}
+}
+
 func TestVersion_IsOfTheChecksThatAreOn(t *testing.T) {
 	a, b := Check{Sub: "tests.empty", Rev: 1, On: true}, Check{Sub: "tests.disabled", Rev: 1, On: true}
 	v := Version([]Check{a, b})

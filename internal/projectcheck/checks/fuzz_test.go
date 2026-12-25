@@ -55,19 +55,23 @@ func FuzzChecksOfCode(f *testing.F) {
 			Files: []rules.FileInfo{{Path: name, Language: language, Lines: strings.Count(src, "\n") + 1}},
 			Read:  func(of string) ([]byte, bool) { return []byte(src), of == name },
 		}
+		var checks []rules.Check
 		for _, o := range placeOwners {
 			c := registered(t, o.sub)
 			if o.sub == "errors.swallowed" {
 				c.Langs = swallowedLangs
 			}
-			results, err := rules.RunOnly(context.Background(), p, c)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if r := results[0].Outcome; r.State == rules.StateFailed {
+			checks = append(checks, c)
+		}
+		results, err := rules.RunOnly(context.Background(), p, checks...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, o := range placeOwners {
+			if r := results[i].Outcome; r.State == rules.StateFailed {
 				t.Errorf("%s: %s\n%s", o.sub, r.Why, src)
 			}
-			for _, found := range results[0].Outcome.Findings {
+			for _, found := range results[i].Outcome.Findings {
 				if l := found.Places[0].Line; l < 1 || l > strings.Count(src, "\n")+1 {
 					t.Errorf("%s: line %d is not there\n%s", o.sub, l, src)
 				}

@@ -22,7 +22,7 @@ func init() {
 	rules.Register(rules.Check{
 		Sub: "errors.swallowed", Rev: 1,
 		On: true,
-		Trial: "five projects and a collection of some 280 modules, in Go: 270 found, 79 looked at, 54 right; overwritten_error was met only twice, both right. " +
+		Trial: "five projects and a collection of some 280 modules, in Go: 270 found, about six in ten right (23 of 40 drawn at random from the 231 of the collection, 31 of the 39 of the projects); overwritten_error was met only twice, both right. " +
 			"TypeScript and JavaScript are off: 30 of 56 right by one reader, 17 to 23 of 48 by another, so fewer than half may be",
 		Langs: swallowedLangs,
 		Join: &rules.Join{
@@ -96,8 +96,6 @@ func swallowedCollect(f *rules.File) any {
 // swallowedLook is what a file tells of errors, places other checks have too.
 func swallowedLook(c *codeFile) *swallowedFact {
 	switch {
-	case !slices.Contains(swallowedLangs, c.f.Language):
-		return &swallowedFact{}
 	case c.g == nil:
 		return &swallowedFact{hits: swallowedCatches(c.f)}
 	case c.g.errors == nil:
@@ -108,7 +106,8 @@ func swallowedLook(c *codeFile) *swallowedFact {
 
 // swallowedFaults are the places other checks leave to this one. Whether a
 // function of the project gives an error another file may say, so only those
-// are among them that surely do.
+// are among them that surely do. A Do or Query of the project's own that turns
+// out to give none is then nobody's: it is rare, and nothing wrong is said.
 func swallowedFaults(c *codeFile) []fault {
 	fact := swallowedLook(c)
 	faults := slices.Clone(fact.hits)

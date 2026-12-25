@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,23 @@ type File struct {
 	// cannot be parsed, or a tree with errors in it. The second is no proof of
 	// a broken file: a grammar may be older than the language.
 	broken, faulty bool
+
+	jobs []*job // of the run
+	by   *job   // the one looking at it now
+}
+
+// Runs reports whether the check of another line looks at this file in this
+// very run: it is on, reads one file where there is no more than one, sees
+// this language and has not failed. Only then may a check leave to it what
+// both of them find. Nobody else looks at a file made by hand.
+func (f *File) Runs(sub string) bool {
+	if !slices.ContainsFunc(f.jobs, func(j *job) bool { return j.sub == sub && j.wants(f.Language, f.Generated) }) {
+		return false
+	}
+	if f.by != nil && !slices.Contains(f.by.leaves, sub) {
+		f.by.leaves = append(f.by.leaves, sub)
+	}
+	return true
 }
 
 type goFile struct {

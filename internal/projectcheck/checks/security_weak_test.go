@@ -14,11 +14,7 @@ import (
 // order of the lines.
 func kindsIn(t *testing.T, sub string, files map[string]string) []string {
 	t.Helper()
-	c := registered(t, sub)
-	if sub == "errors.swallowed" {
-		c.Langs = swallowedLangs // a test may turn scripts on
-	}
-	o := outcomeOf(t, c, files)
+	o := besideOwners(t, registered(t, sub), projectOf(t, files))
 	if o.State != rules.StateDone || len(o.Unseen) > 0 {
 		t.Fatalf("%s: %s, unseen %q\n%v", o.State, o.Why, o.Unseen, files)
 	}

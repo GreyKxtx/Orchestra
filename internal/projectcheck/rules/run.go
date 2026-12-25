@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -104,7 +105,7 @@ type job struct {
 	file      func(*File) []Hit // of a File check
 	collect   func(*File) any   // of a Join or a condition
 
-	sub         string // of a File check: whose its findings are
+	sub         string // whose its findings are, "" of a condition
 	unsupported string // why it is not called at all
 	partial     string // which languages it does not see
 	hidden      bool   // a Project check: there is code for it, and none it can see
@@ -112,6 +113,7 @@ type job struct {
 
 	findings []arch.Finding
 	got      []Got
+	leaves   []string // the checks it may have left something to
 	spent    time.Duration
 	failed   string // why it is not called any more
 	seen     int
@@ -192,7 +194,7 @@ func (j *job) wants(language string, generated bool) bool {
 // look shows the job a file. It is false when the job did not see all of it.
 func (j *job) look(f *File, most limits) bool {
 	j.seen++
-	f.broken, f.faulty = false, false
+	f.broken, f.faulty, f.by = false, false, j
 	start, parsing := time.Now(), f.parsing
 	f.until = start.Add(min(most.file, most.check-j.spent))
 	why, left := guarded(func() {
@@ -262,6 +264,7 @@ func look(ctx context.Context, p *Project, jobs []*job, most limits) error {
 		f := newFile(info, src)
 		info.Test, info.Generated = f.Test, f.Generated
 		f.ctx, f.parseMost = ctx, min(most.parse, max(most.parseAll-parsing, time.Nanosecond))
+		f.jobs = jobs
 		large, binary := len(src) > MaxFileBytes, isBinary(src)
 		for _, j := range want {
 			switch {
@@ -496,19 +499,27 @@ func (r registry) fileFindings(ctx context.Context, path, language string, src [
 	f := newFile(FileInfo{Path: path, Language: language}, src)
 	f.ctx, f.parseMost = ctx, most.parse
 	defer f.close()
-	for _, c := range r.on() {
+	on := r.on()
+	for _, c := range on {
+		f.jobs = append(f.jobs, &job{langs: c.Langs, generated: c.Generated, file: c.File, sub: c.Sub})
+	}
+	for i, j := range f.jobs {
 		if ctx.Err() != nil {
 			break
 		}
-		j := &job{langs: c.Langs, generated: c.Generated, file: c.File, sub: c.Sub}
-		if !j.wants(f.Language, f.Generated) {
-			continue
+		if j.wants(f.Language, f.Generated) && j.look(f, most) && j.failed == "" {
+			ran[j.sub] = on[i].Rev
 		}
-		if !j.look(f, most) || j.failed != "" {
-			continue
+	}
+	// What was left to a check that did not get through nobody has found.
+	through := maps.Clone(ran)
+	for _, j := range f.jobs {
+		if slices.ContainsFunc(j.leaves, func(sub string) bool { return through[sub] == 0 }) {
+			delete(ran, j.sub)
 		}
-		findings = append(findings, j.findings...)
-		ran[c.Sub] = c.Rev
+		if ran[j.sub] > 0 {
+			findings = append(findings, j.findings...)
+		}
 	}
 	return findings, ran
 }

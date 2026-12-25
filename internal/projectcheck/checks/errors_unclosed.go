@@ -1,146 +1,32 @@
 package checks
 
 import (
-	"bytes"
 	"go/ast"
 	"go/token"
-	"go/version"
-	"maps"
-	"path"
 	"slices"
 	"strings"
 
-	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
 
 func init() {
 	rules.Register(rules.Check{
 		Sub: "errors.unclosed", Rev: 1,
-		On:    true,
-		Trial: "five projects and a collection of some 280 modules, in Go: 23 found, all looked at, 22 right; no timer or ticker was among them, which count only in a module below Go 1.23",
+		On: true,
+		// Whether a timer nobody stops matters the go.mod says, and nobody asks
+		// it here: from Go 1.23 on it does not.
+		Trial: "five projects and a collection of some 280 modules, in Go: 23 found, all looked at, 22 right; timers and tickers are not looked at",
 		Langs: []string{"go"},
-		// All but a timer is told by one file. Whether that matters the go.mod
-		// says.
-		Join: &rules.Join{
-			Collect: unclosedCollect,
-			Done:    unclosedDone,
-			CouldHold: func(f arch.Finding, u rules.Unseen) bool {
-				return unclosedIsTimer(f.Note) && path.Base(u.Path) == "go.mod" && codeIsUnder(path.Dir(f.Places[0].File), path.Dir(u.Path))
-			},
-		},
+		File:  placeHits("errors.unclosed"),
 	})
 }
 
 const (
-	unclosedFileNote   = "opened here and closed on no path out of the function"
-	unclosedBodyNote   = "the body of the answer is closed on no path: its connection may not be used again"
-	unclosedRowsNote   = "the rows are closed on no path: leaving the loop early keeps the connection"
-	unclosedTickerNote = "stopped on no path: the module asks for a Go before 1.23, where it is never let go"
-	unclosedTimerNote  = "stopped on no path: the module asks for a Go before 1.23, where it is kept until it runs out"
-	unclosedLockNote   = "locked here and unlocked on no path out of the function"
+	unclosedFileNote = "opened here and closed on no path out of the function"
+	unclosedBodyNote = "the body of the answer is closed on no path: its connection may not be used again"
+	unclosedRowsNote = "the rows are closed on no path: leaving the loop early keeps the connection"
+	unclosedLockNote = "locked here and unlocked on no path out of the function"
 )
-
-func unclosedIsTimer(note string) bool {
-	return note == unclosedTickerNote || note == unclosedTimerNote
-}
-
-func unclosedCollect(f *rules.File) any {
-	c := codeFileOf(f)
-	if !c.ok {
-		return nil
-	}
-	if hits := hitsOf(c.free("errors.unclosed", unclosedFaults(c))); len(hits) > 0 {
-		return hits
-	}
-	return nil
-}
-
-// unclosedDone leaves out the timers of modules whose Go collects them when
-// nobody has them any more.
-func unclosedDone(p *rules.Project, got []rules.Got) rules.Outcome {
-	o := rules.Outcome{State: rules.StateDone}
-	modules := map[string]unclosedModule{} // by folder
-	unclear := map[string]bool{}
-	for _, g := range got {
-		var module unclosedModule
-		hits := slices.DeleteFunc(slices.Clone(g.Fact.([]rules.Hit)), func(h rules.Hit) bool {
-			if !unclosedIsTimer(h.Note) {
-				return false
-			}
-			module = unclosedModuleOf(p, path.Dir(g.Path), modules)
-			unclear[module.file] = unclear[module.file] || module.unclear
-			return !module.old
-		})
-		findings := rules.FindingsOf("errors.unclosed", g.Path, hits)
-		for i := range findings {
-			if unclosedIsTimer(findings[i].Note) {
-				findings[i].Places = append(findings[i].Places, arch.Place{File: module.file, Line: module.line})
-			}
-		}
-		o.Findings = append(o.Findings, findings...)
-	}
-	for _, file := range slices.Sorted(maps.Keys(unclear)) {
-		if unclear[file] {
-			o.Unseen = append(o.Unseen, file)
-		}
-	}
-	if len(o.Unseen) > 0 {
-		o.Partial = "timers, where go.mod does not say which Go it asks for: " + strings.Join(o.Unseen[:min(len(o.Unseen), 5)], ", ")
-	}
-	return o
-}
-
-// unclosedModule is what a go.mod says of the version of Go.
-type unclosedModule struct {
-	file    string // "" when there is none
-	line    int    // 0 when it says nothing, which means an old one
-	old     bool   // before 1.23
-	unclear bool
-}
-
-// unclosedModuleOf reads the nearest go.mod above a folder.
-func unclosedModuleOf(p *rules.Project, dir string, had map[string]unclosedModule) unclosedModule {
-	var below []string
-	var m unclosedModule
-	for {
-		known, ok := had[dir]
-		if ok {
-			m = known
-			break
-		}
-		below = append(below, dir)
-		file := path.Join(dir, "go.mod")
-		if src, ok := p.Read(file); ok {
-			m = unclosedVersion(file, src)
-			break
-		}
-		if up := path.Dir(dir); up != dir {
-			dir = up
-			continue
-		}
-		break
-	}
-	for _, d := range below {
-		had[d] = m
-	}
-	return m
-}
-
-func unclosedVersion(file string, src []byte) unclosedModule {
-	n := 0
-	for line := range bytes.Lines(src) {
-		n++
-		text, _, _ := strings.Cut(string(line), "//")
-		words := strings.Fields(text)
-		if len(words) != 2 || words[0] != "go" {
-			continue
-		}
-		v := version.Lang("go" + words[1])
-		return unclosedModule{file: file, line: n, unclear: v == "", old: v != "" && version.Compare(v, "go1.23") < 0}
-	}
-	return unclosedModule{file: file, old: true}
-}
 
 // unclosedUse is what a function does with a name. A name is one thing in all
 // of the function, though it may be several: then what is done with one is
@@ -149,7 +35,6 @@ type unclosedUse struct {
 	closed   bool // or somebody was told how to close it
 	escaped  bool // somebody else has it, and may close it
 	returned bool
-	fired    bool            // a timer that was waited for
 	next     bool            // gone through as the rows of a query are
 	in       map[string]bool // the readers and writers made around it
 }
@@ -159,7 +44,6 @@ type unclosedSite struct {
 	hit  fault
 	name string // "" when nobody keeps it
 	rows bool
-	tick bool
 }
 
 // unclosedFunc is all that is known of a function once it was gone through.
@@ -173,8 +57,8 @@ type unclosedFunc struct {
 	lets     bool                       // it lets go of a lock in a way that cannot be read
 	calls    []string                   // methods and functions of the file it may call
 	opens    map[token.Pos]unclosedSite // calls that give something to close and an error
-	loops    token.Pos                  // where a loop without an end starts
-	leaves   token.Pos                  // the last return or break
+	types    map[string]string          // see swallowedTypes; made when first asked
+	foreign  map[string]string          // the packages of names of a type of another one
 }
 
 func (u *unclosedFunc) of(name string) *unclosedUse {
@@ -237,9 +121,6 @@ func (u *unclosedFunc) leaks(fn *goFunc, s unclosedSite) bool {
 	use := u.of(s.name)
 	if !fn.locals[s.name] || fn.returnsNamed(s.name) || use.closed || use.escaped || use.returned || s.rows && !use.next {
 		return false
-	}
-	if s.tick && (use.fired || u.loops.IsValid() && u.leaves < u.loops) {
-		return false // it ran out, or runs for as long as the program does
 	}
 	for name := range use.in {
 		if in := u.of(name); in.escaped || in.returned || !fn.locals[name] {
@@ -318,18 +199,6 @@ func unclosedLook(g *goCode, fn *goFunc) *unclosedFunc {
 					}, []int{int(n.Pos())}}})
 				}
 			}
-		case *ast.ForStmt:
-			if n.Cond == nil {
-				u.loops = max(u.loops, n.Pos())
-			}
-		case *ast.RangeStmt:
-			if s, ok := n.X.(*ast.SelectorExpr); ok && s.Sel.Name == "C" {
-				u.loops = max(u.loops, n.Pos())
-			}
-		case *ast.ReturnStmt, *ast.BranchStmt:
-			if b, ok := n.(*ast.BranchStmt); !ok || b.Tok == token.GOTO || b.Tok == token.BREAK && b.Label != nil {
-				u.leaves = max(u.leaves, n.Pos())
-			}
 		}
 		return true
 	})
@@ -361,7 +230,6 @@ func (u *unclosedFunc) opened(g *goCode, fn *goFunc, to []ast.Expr, e ast.Expr) 
 	s := unclosedSite{hit: fault{
 		rules.Hit{Kind: "unclosed", Line: g.line(call.Pos()), Symbol: fn.name, Subject: of[strings.LastIndex(of, "/")+1:] + "." + name}, []int{int(call.Pos())},
 	}}
-	results := 2
 	switch {
 	case of == "net/http" && (name == "NewRequest" || name == "NewRequestWithContext"):
 		if len(to) == 2 {
@@ -372,11 +240,6 @@ func (u *unclosedFunc) opened(g *goCode, fn *goFunc, to []ast.Expr, e ast.Expr) 
 		s.hit.Note = unclosedFileNote
 	case of == "net/http" && slices.Contains(unclosedHTTP, name):
 		s.hit.Note = unclosedBodyNote
-	case of == "time" && (name == "NewTicker" || name == "NewTimer"):
-		s.hit.Note, s.tick, results = unclosedTimerNote, true, 1
-		if name == "NewTicker" {
-			s.hit.Note = unclosedTickerNote
-		}
 	case of == "":
 		fun, ok := call.Fun.(*ast.SelectorExpr)
 		if !ok {
@@ -398,7 +261,7 @@ func (u *unclosedFunc) opened(g *goCode, fn *goFunc, to []ast.Expr, e ast.Expr) 
 			}
 			s.hit.Note = unclosedBodyNote
 		case "Query", "QueryContext":
-			if len(to) != 2 || len(call.Args) == 0 {
+			if len(to) != 2 || !u.asksDatabase(g, fn, fun, call) {
 				return
 			}
 			s.hit.Note, s.rows = unclosedRowsNote, true
@@ -409,29 +272,122 @@ func (u *unclosedFunc) opened(g *goCode, fn *goFunc, to []ast.Expr, e ast.Expr) 
 		return
 	}
 	if to == nil {
-		if !s.tick {
-			u.sites = append(u.sites, s)
-		}
+		u.sites = append(u.sites, s)
 		return
 	}
 	id, ok := to[0].(*ast.Ident)
-	if results == 2 && len(to) == 2 {
+	if len(to) == 2 {
 		opens := s
 		if ok {
 			opens.name = id.Name
 		}
 		u.opens[call.Pos()] = opens
 	}
-	if !ok || len(to) != results {
+	if !ok || len(to) != 2 {
 		return // put into a field: whoever has it closes it
 	}
 	if id.Name != "_" {
 		s.name = id.Name
 		s.hit.Subject += " " + id.Name
-	} else if s.tick || s.rows {
+	} else if s.rows {
 		return
 	}
 	u.sites = append(u.sites, s)
+}
+
+// asksDatabase reports a call of a method named Query that a database answers.
+// The name alone does not tell. What does is, the first there is of it: the
+// declaration of the method, if it is in this file; a statement written out in
+// the call; the type of what is asked, if it is another package's; that the
+// file has to do with database/sql.
+func (u *unclosedFunc) asksDatabase(g *goCode, fn *goFunc, fun *ast.SelectorExpr, call *ast.CallExpr) bool {
+	if u.types == nil {
+		u.types, u.foreign = swallowedTypes(g, fn), unclosedForeign(g, fn)
+	}
+	on := goCodePath(fun.X)
+	if t := u.types[on]; t != "" {
+		if d := g.method(t + "." + fun.Sel.Name); d != nil {
+			return unclosedGivesRows(d)
+		}
+	}
+	if slices.ContainsFunc(call.Args, unclosedIsSQL) {
+		return true
+	}
+	if of := u.foreign[on]; of != "" {
+		return of == unclosedSQL
+	}
+	for _, of := range g.packages {
+		if of == unclosedSQL {
+			return len(call.Args) > 0
+		}
+	}
+	return false
+}
+
+const unclosedSQL = "database/sql"
+
+// unclosedForeign are the packages the types of a function's names are of, as
+// far as it writes them out.
+func unclosedForeign(g *goCode, fn *goFunc) map[string]string {
+	out := map[string]string{}
+	say := func(names []*ast.Ident, t ast.Expr) {
+		if p, ok := t.(*ast.StarExpr); ok {
+			t = p.X
+		}
+		if of, _ := g.member(fn, t); of != "" {
+			for _, name := range names {
+				out[name.Name] = of
+			}
+		}
+	}
+	g.f.Inspect(fn.node, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Field:
+			say(n.Names, n.Type)
+		case *ast.ValueSpec:
+			say(n.Names, n.Type)
+		}
+		return true
+	})
+	return out
+}
+
+// unclosedGivesRows reports a function that gives rows, of whatever package,
+// and an error.
+func unclosedGivesRows(t *ast.FuncType) bool {
+	var gives []ast.Expr
+	if t.Results != nil {
+		for _, field := range t.Results.List {
+			for range max(1, len(field.Names)) {
+				gives = append(gives, field.Type)
+			}
+		}
+	}
+	if len(gives) != 2 || goCodePath(gives[1]) != "error" {
+		return false
+	}
+	rows := gives[0]
+	if p, ok := rows.(*ast.StarExpr); ok {
+		rows = p.X
+	}
+	return strings.HasSuffix(goCodePath(rows), "Rows")
+}
+
+// unclosedIsSQL reports a query in SQL, or the beginning of one.
+func unclosedIsSQL(e ast.Expr) bool {
+	for range 100 {
+		b, ok := e.(*ast.BinaryExpr)
+		if !ok {
+			break
+		}
+		e = b.X
+	}
+	lit, ok := e.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+	words := strings.Fields(strings.ToLower(strings.Trim(lit.Value, "`\"")))
+	return len(words) > 1 && (words[0] == "select" || words[0] == "with" && slices.Contains(words, "select"))
 }
 
 // use notes what is done with a name.
@@ -451,13 +407,13 @@ func (u *unclosedFunc) use(g *goCode, fn *goFunc, id *ast.Ident, above []ast.Nod
 		}
 		use := u.of(id.Name)
 		switch p.Sel.Name {
-		case "Close", "Stop":
+		case "Close":
 			use.closed = true
 			return
 		case "Next":
 			use.next = true
 			return
-		case "Body", "C":
+		case "Body":
 			if at > 0 {
 				if up, ok := above[at-1].(*ast.SelectorExpr); ok && up.Sel.Name == "Close" {
 					use.closed = true
@@ -499,18 +455,6 @@ func (u *unclosedFunc) goes(g *goCode, fn *goFunc, at ast.Node, name string, abo
 			}
 		case *ast.SelectorExpr, *ast.BinaryExpr, *ast.ExprStmt, *ast.CommClause, *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.CaseClause:
 			return
-		case *ast.UnaryExpr:
-			if p.Op == token.ARROW {
-				if i > 0 {
-					_, alone := above[i-1].(*ast.ExprStmt)
-					if alone && i > 1 {
-						_, chosen := above[i-2].(*ast.CommClause)
-						alone = !chosen
-					}
-					use.fired = use.fired || alone
-				}
-				return
-			}
 		case *ast.AssignStmt:
 			for _, l := range p.Lhs {
 				if l.Pos() <= at.Pos() && at.End() <= l.End() {

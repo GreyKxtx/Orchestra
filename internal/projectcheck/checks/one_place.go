@@ -15,14 +15,17 @@ type fault struct {
 	at []int
 }
 
-// placeOwners are the checks that may find fault with the same place, the one
-// that gets it first: a place is one finding. Whoever adds a check that finds
-// fault with calls these look at adds it here, one of security.* before all of
-// errors.*.
-var placeOwners = []struct {
+type placeOwner struct {
 	sub    string
 	faults func(*codeFile) []fault
-}{
+}
+
+// placeOwners are the checks that may find fault with the same place, the one
+// that gets it first: a place is one finding. Where the first does not look —
+// it is off, needs all files and has one, or does not read the language — the
+// place is the next one's. Whoever adds a check that finds fault with calls
+// these look at adds it here, one of security.* before all of errors.*.
+var placeOwners = []placeOwner{
 	{"security.weak_protection", weakFaults},
 	{"errors.swallowed", swallowedFaults},
 	{"errors.unclosed", unclosedFaults},
@@ -63,6 +66,9 @@ func (c *codeFile) free(sub string, faults []fault) []fault {
 		for _, o := range placeOwners {
 			if o.sub == sub {
 				break
+			}
+			if !c.f.Runs(o.sub) {
+				continue // nobody would find it
 			}
 			for _, t := range o.faults(c) {
 				for _, at := range t.at {

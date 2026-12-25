@@ -59,7 +59,6 @@ func TestErrorsSwallowed_NamesTheFileThatSaysSo(t *testing.T) {
 	}
 }
 
-// What never gives an error may be asked without looking.
 // Two systems have a load of their own, and it can fail in one of them alone.
 func TestErrorsSwallowed_AFileNobodySawMayTellOtherwise(t *testing.T) {
 	const caller = "package a\n\nfunc f() { v, _ := load(); use(v) }\n"
@@ -92,11 +91,12 @@ func TestErrorsSwallowed_ScriptsAreNotLookedAt(t *testing.T) {
 	if len(o.Findings) > 0 || !strings.Contains(o.Partial, "typescript") {
 		t.Errorf("%d findings, partial %q", len(o.Findings), o.Partial)
 	}
-	if !strings.Contains(c.Trial, "TypeScript") || !strings.Contains(c.Trial, "fewer than half") || !strings.Contains(c.Trial, "overwritten") {
-		t.Errorf("Trial does not say what is off and why, or what was hardly met: %q", c.Trial)
+	if !strings.Contains(c.Trial, "TypeScript") || !strings.Contains(c.Trial, "fewer than half") || !strings.Contains(c.Trial, "overwritten") || !strings.Contains(c.Trial, "about six in ten") {
+		t.Errorf("Trial does not say what is off and why, what was hardly met, or how many are right: %q", c.Trial)
 	}
 }
 
+// What never gives an error may be asked without looking.
 func TestErrorsSwallowed_OfWhatNeverFails(t *testing.T) {
 	testErrors(t, "errors.swallowed", []errorsCase{
 		{"never", inGo("", "func f() { n, _ := g(); use(n) }\nfunc g() (int, error) { if a() { return 1, nil }; b(func() error { return c() }); return 2, nil }"), nil},
