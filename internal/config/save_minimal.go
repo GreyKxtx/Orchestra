@@ -348,6 +348,10 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 		} else if same {
 			deletePath(want, p)
 		}
+		// Another file had llm's address when it was chosen, and has it no more.
+		if !is && was != is && slices.Equal(p, []string{"llm", "api_base"}) && next.llmAt != "" {
+			setPath(want, p, next.llmAt)
+		}
 		if v, there := getPath(disk, p); there {
 			setPath(base, p, cloneValue(v))
 		} else {
@@ -454,7 +458,7 @@ func ownedChange(base, want, over, all map[string]any, path []string) string {
 		if sameYAML(base[k], want[k]) || sameYAML(want[k], over[k]) {
 			continue
 		}
-		if len(p) == 3 && p[0] == "providers" {
+		if len(p) == 3 && p[0] == "providers" && k != "api_base" { // the credentials beside it stay there
 			name, _ := getPath(all, []string{"llm", "provider"})
 			if v, _ := getPath(all, []string{"llm", k}); name == p[1] && sameYAML(v, want[k]) {
 				continue

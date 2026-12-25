@@ -167,15 +167,33 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 		return nil, err
 	}
 	given := func(view map[string]any) ([][]string, map[string]any, error) {
-		got, err := c.resolve(view, c.layers.local)
-		if err != nil {
-			return nil, nil, err
+		open := func(of *ProjectConfig) ([][]string, map[string]any, error) {
+			got, err := of.resolve(view, c.layers.local)
+			if err != nil {
+				return nil, nil, err
+			}
+			values, err := got.blockValues()
+			if err != nil {
+				return nil, nil, err
+			}
+			return out.unlike(values, want, view, got.stand.Provider == ""), values, nil
 		}
-		values, err := got.blockValues()
-		if err != nil {
-			return nil, nil, err
+		left, values, err := open(c)
+		if err != nil || c.trust.Trusted || len(left) == 0 {
+			return left, values, err
 		}
-		return out.unlike(values, want, view), values, nil
+		// A credential that is here as soon as the workspace is trusted waits
+		// for that: it is not written in its place.
+		trusted := *c
+		trusted.trust = WorkspaceTrust{Trusted: true}
+		then, _, err := open(&trusted)
+		return slices.DeleteFunc(left, func(p []string) bool {
+			at := p[min(1, len(p)-1):]
+			if p[0] == "providers" && len(p) > 2 {
+				at = p[2:]
+			}
+			return slices.Contains(bundleKeys[1:], at[0]) && !slices.ContainsFunc(then, func(q []string) bool { return slices.Equal(p, q) })
+		}), values, err
 	}
 	open, got, err := given(view)
 	if err != nil {
@@ -247,7 +265,9 @@ func (c *ProjectConfig) outOfReach(at []string) error {
 
 // unlike lists where got, what a view gives, is not want: the provider in use
 // first, for all else depends on it, then the entries, then the rest of llm.
-func (c *ProjectConfig) unlike(got, want, view map[string]any) [][]string {
+//
+// said is whether some file has an entry for the provider in use.
+func (c *ProjectConfig) unlike(got, want, view map[string]any, said bool) [][]string {
 	active := nameIn(c.Providers, strings.TrimSpace(c.LLM.Provider))
 	llm := blockMap(want, []string{"llm"})
 	var out [][]string
@@ -265,6 +285,10 @@ func (c *ProjectConfig) unlike(got, want, view map[string]any) [][]string {
 			value, _ := getPath(want, p)
 			same, _ := getPath(llm, p[2:])
 			_, own := getPath(view, p)
+			if said && len(p) > 2 && p[2] == "api_base" {
+				at, _ := getPath(got, p)
+				own = own || !isZero(at) // sent elsewhere than a file has it
+			}
 			if len(p) > 2 && p[2] == "api_key" && (blockMap(view, p[:2]) != nil || c.Providers[p[1]].Auth != nil) {
 				_, there := getPath(view, []string{"llm", "api_key"})
 				own = own || !there // typed into an entry that is there

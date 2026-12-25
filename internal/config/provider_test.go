@@ -265,3 +265,21 @@ func TestSave_TheNextChoiceLeavesNoKeyOfTheLastOne(t *testing.T) {
 		t.Fatalf("twin has %q, openai %q\n%s", again.LLM.APIKey, openai.APIKey, readFile(t, path))
 	}
 }
+
+// A project that knows its providers by address: a key typed for the one that
+// is chosen is in effect after a restart without a question.
+func TestSave_AKeyTypedForTheProjectsOwnEntryIsNotAskedAbout(t *testing.T) {
+	enforceTrust(t)
+	path := writeProject(t, "project_root: .\nllm: {provider: gate, model: m, api_base: \"http://127.0.0.1:8/v1\"}\nproviders:\n  twin: {api_base: \"http://127.0.0.1:3/v1\"}\n")
+	cfg := mustLoad(t, path)
+	if err := cfg.SwitchTo("twin"); err != nil {
+		t.Fatal(err)
+	}
+	cfg.LLM.APIKey = "made-up-key"
+	if err := SaveKeysOut(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if again := mustLoad(t, path); again.LLM.APIKey != "made-up-key" || !again.Trust().Trusted {
+		t.Fatalf("key %q, %+v\n%s", again.LLM.APIKey, again.Trust(), readFile(t, path))
+	}
+}

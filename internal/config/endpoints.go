@@ -95,14 +95,23 @@ func mergeEndpoints(layers ...map[string]any) map[string]any {
 		out = deepMergeMaps(out, part)
 	}
 	for i := len(layers) - 1; i >= 0; i-- {
-		lendEntry(out, owners[i], lent[i])
+		moved := false // a layer above has sent the provider elsewhere
+		for j := i + 1; j < len(layers); j++ {
+			entries := blockMap(layers[j], []string{"providers"})
+			entry, _ := entries[nameIn(entries, owners[i])].(map[string]any)
+			moved = moved || textOf(entry, "api_base") != "" ||
+				strings.EqualFold(owners[j], owners[i]) && textOf(lent[j], "api_base") != ""
+		}
+		lendEntry(out, owners[i], lent[i], moved)
 	}
 	return out
 }
 
 // lendEntry puts block, llm of a layer that is about another provider than the
-// one in use, under the provider's entry, unless that is for another place.
-func lendEntry(merged map[string]any, name string, block map[string]any) {
+// one in use, under the provider's entry. One of the same layer that is for
+// another place is a place of its own; one of a layer above (moved) goes over
+// the block, address and all, as llm of that layer would.
+func lendEntry(merged map[string]any, name string, block map[string]any, moved bool) {
 	if textOf(block, "api_base") == "" && textOf(block, "api_key") == "" && block["auth"] == nil {
 		return
 	}
@@ -110,7 +119,7 @@ func lendEntry(merged map[string]any, name string, block map[string]any) {
 	at := []string{"providers", nameIn(entries, name)}
 	entry := cloneMap(blockMap(merged, at))
 	provider, base := textOf(entry, "provider"), textOf(entry, "api_base")
-	if provider != "" && !strings.EqualFold(provider, name) || base != "" && !sameAddress(base, textOf(block, "api_base")) {
+	if provider != "" && !strings.EqualFold(provider, name) || base != "" && !moved && !sameAddress(base, textOf(block, "api_base")) {
 		return
 	}
 	for _, k := range notLent {

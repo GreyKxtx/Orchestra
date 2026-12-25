@@ -40,7 +40,7 @@ type layerFile struct {
 var oracleDefaults = map[string]string{"openai": "https://api.openai.com/v1", "vllm": "http://localhost:8000/v1"}
 
 // worldOf reads the layers, the user's first.
-func worldOf(t *testing.T, texts ...string) world {
+func worldOf(t *testing.T, stranger bool, texts ...string) world {
 	t.Helper()
 	w := world{of: map[string]bundle{}}
 	type block struct {
@@ -93,17 +93,20 @@ func worldOf(t *testing.T, texts ...string) world {
 			return b.rank - a.rank
 		})
 		got := bundle{extra: map[string]any{}}
+		from := 0
 		for _, b := range mine {
 			if got.base == "" {
-				got.base = b.address
+				got.base, from = b.address, b.rank
 			}
 		}
 		if got.base == "" {
 			got.base = oracleDefaults[name]
 		}
 		for _, b := range mine {
-			if b.address != "" && b.address != got.base {
-				continue // that one is about another place
+			// One of the same file is about another place. What a lower layer
+			// has goes where a higher one sends the provider, once it is trusted.
+			if b.address != "" && b.address != got.base && (stranger || b.rank >= from) {
+				continue
 			}
 			if got.key == "" {
 				got.key = strings.NewReplacer("${ORCHESTRA_API_KEY}", "made-up-env").Replace(str(b.m, "api_key"))
@@ -177,10 +180,23 @@ func oracleSteps() []oracleStep {
 				return true
 			}}
 	}
+	at := func(name, base, model string) oracleStep {
+		return oracleStep{fmt.Sprintf("configure_llm %s at %s model %q", name, base, model),
+			configureLLM(RuntimeConfigureLLMParams{Provider: name, APIBase: base, Model: model}), func(w *world) bool {
+				b := w.of[name]
+				b.base = base
+				w.of[name] = b
+				if model != "" {
+					w.active, w.model = name, model
+				}
+				return true
+			}}
+	}
 	return []oracleStep{
 		choose("vllm", "v1"), choose("lab", "l1"), choose("twin", "t1"), choose("openai", "o1"),
 		typed("lab", "", "l2"), typed("openai", "made-up-typed-o", "o2"), typed("openai", "made-up-typed-p", ""),
 		typed("vllm", "made-up-typed-v", ""), typed("twin", "made-up-typed-t", "t2"),
+		at("vllm", "http://127.0.0.1:8/v1", ""), at("lab", "http://127.0.0.1:6/v1", "l3"),
 		{"extra_body", func(c *Core) error {
 			e, err := c.editConfig(context.Background())
 			if err != nil {
@@ -230,6 +246,8 @@ func oracleSetups() map[string]oracleSetup {
 		"the rest in the overlay":     {users + "}\n", bare + "llm: {provider: vllm, model: a}\n", "providers:\n" + lab + twin, false},
 		"no address anywhere":         {users + "}\nproviders:\n  lab: {api_key: made-up-lab}\n" + twin, bare, "", false},
 		"the same provider, no place": {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
+		"the same provider, moved":    {users + ", api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
+		"a moved one that signs in":   {users + ", auth: {token_command: [made-up-command]}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
 		"a stranger's address":        {users + ", api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", true},
 		"a stranger's entry":          {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "providers:\n  lab: {api_base: \"http://127.0.0.1:9/v1\", model: s}\n", "", true},
 	}
@@ -295,7 +313,7 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					t.Fatal(err)
 				}
 				c.RefreshConfigIfChanged()
-				w := worldOf(t, setup.user, setup.project, setup.local)
+				w := worldOf(t, setup.stranger, setup.user, setup.project, setup.local)
 				if got := seen(c.pinned().cfg); got != w.String() {
 					bad("at the start %s\nwant %s", got, w)
 					break
@@ -317,9 +335,17 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					}
 					// The overlay has twin's key. One typed over it is llm's while
 					// twin is in use, and has no place once it is left.
-					if setup.local != "" && w.active == "twin" && next.active != "twin" && w.of["twin"].key == "made-up-typed-t" {
+					if setup.local != "" && w.active == "twin" && next.active != "twin" && w.of["twin"].key == "made-up-typed-t" && !strings.HasPrefix(s.name, "configure_llm lab at") {
 						if err == nil || !strings.Contains(err.Error(), "providers.twin.api_key is set in "+config.LocalOverlayName) {
 							bad("the overlay hides the typed key, and nobody says so: %v", err)
+							break
+						}
+						taken = false
+					}
+					// It has lab's address too, and that one cannot be changed here.
+					if setup.local != "" && strings.HasPrefix(s.name, "configure_llm lab at") {
+						if err == nil || !strings.Contains(err.Error(), "providers.lab.api_base is set in "+config.LocalOverlayName) {
+							bad("the overlay has another address, and nobody says so: %v", err)
 							break
 						}
 						taken = false
@@ -345,9 +371,10 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 						bad("does not load: %v", err)
 						break
 					}
-					// A key typed where the workspace's files say the address is
-					// in effect now, and asked about by name after a restart.
-					if tr := fresh.Trust(); strings.Contains(s.name, "made-up") && !tr.Trusted && (setup.stranger || setup.local != "") {
+					// A key typed where the workspace's files say the address, or
+					// an address typed for the user's key, is in effect now, and
+					// asked about by name after a restart.
+					if tr := fresh.Trust(); (strings.Contains(s.name, "made-up") || strings.Contains(s.name, " at ")) && !tr.Trusted && (setup.stranger || setup.local != "") {
 						if !slices.ContainsFunc(tr.Ignored, func(name string) bool { return strings.Contains(name, ".api_key") }) {
 							bad("the typed key is not asked about: %v", tr.Ignored)
 						}

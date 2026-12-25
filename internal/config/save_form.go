@@ -28,6 +28,8 @@ type saveForm struct {
 	mcpJSON   map[string]bool
 	// provider is the one in use, whichever file names it.
 	provider string
+	// llmAt is the address llm goes to, whichever file says it.
+	llmAt string
 	// merged are the model settings with those of the other files.
 	merged map[string]any
 	// unkept is why some model setting cannot be had with the project's file.
@@ -241,6 +243,7 @@ func (c *ProjectConfig) form(path string) (*saveForm, error) {
 			delete(f.values, k)
 		}
 	}
+	f.llmAt, _ = c.spelled([]string{"llm", "api_base"}, c.LLM.APIBase).(string)
 	f.merged = mergeEndpoints(c.layers.global, view, c.layers.local)
 	return f, nil
 }

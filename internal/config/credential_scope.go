@@ -162,7 +162,7 @@ type credentialScope struct {
 	// isolated are the blocks that get no such credential until then.
 	isolated map[string]isolation
 	// goes are the providers and addresses, as goesTo spells them, that would
-	// receive a credential which is not the project's own for that address.
+	// receive a credential which the project does not have for just them.
 	goes map[string]string
 }
 
@@ -245,9 +245,16 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 		return s, err
 	}
 	slice := maps.Clone(covered)
+	home := map[string]string{} // where each block itself goes
+	_ = full.eachKeyField(func(f keyField) error {
+		block := strings.TrimSuffix(f.name, ".api_key")
+		home[block] = goesTo(full.providerOf(block), f.base)
+		return nil
+	})
 	for _, f := range append(foreign(full), foreign(reduced)...) {
-		if !slice[f.base] || !strings.HasPrefix(f.mark, credMark+ownerProject+":") {
-			s.goes[goesTo(full.providerOf(f.block), f.base)] = f.base
+		at := goesTo(full.providerOf(f.block), f.base)
+		if own, projects := strings.CutPrefix(f.mark, credMark+ownerProject+": "); !projects || !slice[f.base] && home[own] != at {
+			s.goes[at] = f.base
 		}
 		if !covered[f.base] {
 			covered[f.base] = true
@@ -275,12 +282,13 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	return s, nil
 }
 
-// providerOf is the provider an endpoint block is about.
+// providerOf is the provider an endpoint block is about; embed that says
+// neither a provider nor an address goes where llm does.
 func (c *ProjectConfig) providerOf(block string) string {
 	switch path := blockPath(block); {
 	case len(path) == 2:
 		return path[1]
-	case block == "embed":
+	case block == "embed" && strings.TrimSpace(c.Embed.Provider+c.Embed.APIBase) != "":
 		return c.Embed.Provider
 	}
 	return c.LLM.Provider
@@ -297,7 +305,7 @@ func (l configLayers) sendsToBrought(scope credentialScope) (bool, error) {
 	}
 	places := map[string]bool{}
 	_ = own.eachKeyField(func(f keyField) error {
-		places[goesTo(f.provider, f.base)] = true
+		places[goesTo(own.providerOf(strings.TrimSuffix(f.name, ".api_key")), f.base)] = true
 		return nil
 	})
 	for at, base := range scope.goes {
