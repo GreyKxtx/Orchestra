@@ -1,0 +1,436 @@
+package dbschema
+
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// aTable is a table read whole. A field is "name", or "name!" when it is never
+// empty; the first one is the key.
+func aTable(name string, columns ...string) Table {
+	t := Table{Name: name, Whole: true, At: Place{File: "a.sql", Line: 1}}
+	for _, c := range columns {
+		name, notNull := strings.CutSuffix(c, "!")
+		t.Columns = append(t.Columns, Column{Name: name, NotNull: notNull})
+	}
+	t.Key = []string{t.Columns[0].Name}
+	return t
+}
+
+func (t Table) but(change func(t *Table)) Table {
+	change(&t)
+	return t
+}
+
+func aDatabase(dialect string, tables ...Table) Database {
+	return Database{ID: "db", Dialect: dialect, Tables: tables, Whole: true}
+}
+
+func linkTo(table string, to ...string) func(*Table) {
+	return func(t *Table) {
+		t.Links = append(t.Links, Link{Columns: []string{"a"}, Table: table, To: append([]string{}, to...), At: Place{File: "a.sql", Line: 2}})
+	}
+}
+
+func withIndex(x Index) func(*Table) {
+	return func(t *Table) { t.Indexes = append(t.Indexes, x) }
+}
+
+// filtered is a query of the function that looks rows of t up by a.
+func filtered(file, fn string) Query {
+	at := Place{File: file, Line: 5}
+	return Query{At: at, Func: fn, Whole: true, Uses: []Use{{Table: "t", Column: "a", How: "filter", Func: fn, At: at}}}
+}
+
+func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
+	noKey := func(t *Table) { t.Key = nil }
+	partial := func(t *Table) { t.Whole, t.Why = false, WhyCopied }
+	unique := Index{Columns: []string{"a"}, Unique: true, Implicit: true}
+	three := []Query{filtered("x/a.go", "f"), filtered("x/a.go", "g"), filtered("x/b.go", "h")}
+	queried := func(db Database, q ...Query) Database { db.Queries = q; return db }
+	brokenUp := func(db Database) Database { db.Whole, db.Why = false, WhyUnclosed; return db }
+	links := func(dialect string, to func(*Table), target Table, more ...func(*Table)) Database {
+		a := aTable("t", "id", "a", "b").but(to).but(withIndex(Index{Name: "by_a", Columns: []string{"a"}}))
+		for _, m := range more {
+			a = a.but(m)
+		}
+		return aDatabase(dialect, a, target)
+	}
+	indexed := func(xs ...Index) Database {
+		a := aTable("t", "id", "a", "b").but(linkTo("u"))
+		a.Indexes = xs
+		return aDatabase(Postgres, a, aTable("u", "id"))
+	}
+	repeated := func(xs ...Index) Database {
+		a := aTable("t", "id", "a", "b")
+		a.Indexes = xs
+		return aDatabase(Postgres, a)
+	}
+	missing := func(whole bool) Query {
+		return Query{Whole: whole, Missing: []Use{{Table: "t", Column: "nope", How: "read", At: Place{File: "a.go", Line: 3}}}}
+	}
+	history := func(tool, from string, down *Place) Database {
+		db := aDatabase(SQLite, aTable("t", "id"))
+		db.From, db.Tool = from, tool
+		db.Migrations = []Migration{{Version: "1", Name: "first", Up: Place{File: "1.up.sql", End: 9}, Down: down}}
+		return db
+	}
+	long := Index{Name: "long", Columns: []string{"a", "b"}}
+	short := Index{Name: "short", Columns: []string{"a"}}
+
+	type example struct {
+		name string
+		db   Database
+	}
+	cases := map[string]struct {
+		fires, silent []example
+	}{
+		KindNoKey: {
+			fires: []example{
+				{"nothing", aDatabase(SQLite, aTable("t", "a").but(noKey))},
+				{"a unique field that may be empty", aDatabase(SQLite, aTable("t", "a").but(noKey).but(withIndex(unique)))},
+				{"unique in a part of the rows", aDatabase(SQLite, aTable("t", "a!").but(noKey).but(withIndex(Index{Columns: []string{"a"}, Unique: true, Partial: true})))},
+				{"unique by an expression", aDatabase(SQLite, aTable("t", "a!").but(noKey).but(withIndex(Index{Columns: []string{""}, Unique: true})))},
+			},
+			silent: []example{
+				{"a key", aDatabase(SQLite, aTable("t", "a"))},
+				{"a unique field that is never empty", aDatabase(SQLite, aTable("t", "a!").but(noKey).but(withIndex(unique)))},
+				{"virtual", aDatabase(SQLite, aTable("t", "a").but(noKey).but(func(t *Table) { t.Virtual = true }))},
+				{"partial", aDatabase(SQLite, aTable("t", "a").but(noKey).but(partial))},
+				{"the tool's own", aDatabase(SQLite, aTable("goose_db_version", "a").but(noKey), aTable("audit.schema_migrations", "a").but(noKey))},
+				{"a schema that is not whole", brokenUp(aDatabase(SQLite, aTable("t", "a").but(noKey)))},
+			},
+		},
+		KindDeadLink: {
+			fires: []example{
+				{"no table", links(Postgres, linkTo("gone", "id"), aTable("u", "id"))},
+				{"no field", links(Postgres, linkTo("u", "gone"), aTable("u", "id"))},
+				{"no field in MySQL", links(MySQL, linkTo("u", "gone"), aTable("u", "id"))},
+				{"not unique", links(Postgres, linkTo("u", "b"), aTable("u", "id", "b"))},
+				{"unique in a part of the rows", links(SQLite, linkTo("u", "b"), aTable("u", "id", "b").but(withIndex(Index{Columns: []string{"b"}, Unique: true, Partial: true})))},
+				{"the key it means is not there", links(SQLite, linkTo("u"), aTable("u", "id").but(noKey))},
+				{"the key it means is of two fields", links(SQLite, linkTo("u"), aTable("u", "id", "b").but(func(t *Table) { t.Key = []string{"id", "b"} }))},
+				{"another case in quotes", links(Postgres, linkTo("u", `"Id"`), aTable("u", "id"))},
+			},
+			silent: []example{
+				{"the key", links(Postgres, linkTo("u", "id"), aTable("u", "id"))},
+				{"the key that is meant", links(Postgres, linkTo("u"), aTable("u", "id"))},
+				{"another case", links(Postgres, linkTo("U", "ID"), aTable("u", "id"))},
+				{"unique", links(Postgres, linkTo("u", "b"), aTable("u", "id", "b").but(withIndex(Index{Columns: []string{"b"}, Unique: true})))},
+				{"not unique in MySQL", links(MySQL, linkTo("u", "b"), aTable("u", "id", "b"))},
+				{"a schema that is not whole", brokenUp(links(Postgres, linkTo("gone", "id"), aTable("u", "id")))},
+				{"to a table that is not whole", links(Postgres, linkTo("u", "gone"), aTable("u", "id").but(partial))},
+				{"from a table that is not whole", links(Postgres, linkTo("gone", "id"), aTable("u", "id"), partial)},
+				{"into a schema made elsewhere", links(Postgres, linkTo("auth.users", "id"), aTable("u", "id"))},
+			},
+		},
+		KindLinkNoIndex: {
+			fires: []example{
+				{"none", indexed()},
+				{"not at the beginning", indexed(Index{Name: "x", Columns: []string{"b", "a"}})},
+				{"by an expression", indexed(Index{Name: "x", Columns: []string{"", "a"}})},
+				{"of some rows", indexed(Index{Name: "x", Columns: []string{"a"}, Partial: true, Where: "b > 1"})},
+				{"of the rows where another field is not empty", indexed(Index{Name: "x", Columns: []string{"a"}, Partial: true, Where: "b IS NOT NULL"})},
+				{"GIN", indexed(Index{Name: "x", Columns: []string{"a"}, Method: "gin"})},
+				{"hash of two", indexed(Index{Name: "x", Columns: []string{"a", "b"}, Method: "hash"})},
+			},
+			silent: []example{
+				{"an index", indexed(long)},
+				{"unique", indexed(unique)},
+				{"hash", indexed(Index{Name: "x", Columns: []string{"a"}, Method: "hash"})},
+				{"of the rows that have it", indexed(Index{Name: "x", Columns: []string{"a"}, Partial: true, Where: "(t.A is not null)"})},
+				{"the key begins with it", aDatabase(SQLite, aTable("t", "a", "b").but(linkTo("u")), aTable("u", "id"))},
+				{"MySQL", links(MySQL, linkTo("u", "id"), aTable("u", "id"), func(t *Table) { t.Indexes = nil })},
+				{"a table that is not whole", links(Postgres, linkTo("u", "id"), aTable("u", "id"), func(t *Table) { t.Indexes = nil }, partial)},
+			},
+		},
+		KindFilterNoIndex: {
+			fires: []example{
+				{"three functions", queried(aDatabase(SQLite, aTable("t", "id", "a")), three...)},
+				{"one name in three packages", queried(aDatabase(SQLite, aTable("t", "id", "a")), filtered("x/a.go", "f"), filtered("y/a.go", "f"), filtered("a.go", "f"))},
+				{"GIN", queried(aDatabase(Postgres, aTable("t", "id", "a").but(withIndex(Index{Columns: []string{"a"}, Method: "gin"}))), three...)},
+			},
+			silent: []example{
+				{"two functions", queried(aDatabase(SQLite, aTable("t", "id", "a")), filtered("x/a.go", "f"), filtered("x/a.go", "g"), filtered("x/b.go", "f"))},
+				{"no function", queried(aDatabase(SQLite, aTable("t", "id", "a")), filtered("x/a.sql", ""), filtered("y/a.sql", ""), filtered("z/a.sql", ""))},
+				{"an index", queried(repeated(long), three...)},
+				{"the key", queried(aDatabase(SQLite, aTable("t", "a")), three...)},
+				{"said of the link", queried(indexed(), three...)},
+				{"a table that is not whole", queried(aDatabase(SQLite, aTable("t", "id", "a").but(partial)), three...)},
+				{"no such table", queried(aDatabase(SQLite, aTable("u", "id", "a")), three...)},
+			},
+		},
+		KindIndexRepeated: {
+			fires: []example{
+				{"the beginning of another", repeated(long, short)},
+				{"the same twice", repeated(short, Index{Name: "again", Columns: []string{"A"}, Method: "btree"})},
+				{"the beginning of a rule", repeated(short, Index{Columns: []string{"a", "b"}, Unique: true, Implicit: true})},
+				{"the key", repeated(Index{Name: "x", Columns: []string{"id"}})},
+			},
+			silent: []example{
+				{"another order", repeated(long, Index{Name: "x", Columns: []string{"b"}})},
+				{"unique", repeated(long, Index{Name: "x", Columns: []string{"a"}, Unique: true})},
+				{"with a condition", repeated(long, Index{Name: "x", Columns: []string{"a"}, Partial: true, Where: "b = 1"})},
+				{"beside one with a condition", repeated(short, Index{Name: "x", Columns: []string{"a", "b"}, Partial: true, Where: "b = 1"})},
+				{"an expression", repeated(Index{Name: "x", Columns: []string{""}}, Index{Name: "y", Columns: []string{""}})},
+				{"GIN beside an ordinary one", repeated(short, Index{Name: "x", Columns: []string{"a"}, Method: "gin"})},
+				{"fulltext before an ordinary one", repeated(Index{Name: "x", Columns: []string{"a", "b"}, Method: "fulltext"}, short)},
+				{"a table that is not whole", aDatabase(Postgres, aTable("t", "id", "a", "b").but(withIndex(long)).but(withIndex(short)).but(partial))},
+			},
+		},
+		KindUnknownColumn: {
+			fires: []example{{"a field no table has", queried(aDatabase(SQLite, aTable("t", "id")), missing(true))}},
+			silent: []example{
+				{"a query that is not whole", queried(aDatabase(SQLite, aTable("t", "id")), missing(false))},
+				{"a schema that is not whole", queried(brokenUp(aDatabase(SQLite, aTable("t", "id"))), missing(true))},
+				{"a table that is not whole", queried(aDatabase(SQLite, aTable("t", "id").but(partial)), missing(true))},
+			},
+		},
+		KindNoRollback: {
+			fires: []example{
+				{"no way back", history(ToolMigrate, "migrations", nil)},
+				{"an empty one", history(ToolGoose, "migrations", &Place{File: "1.sql", Start: 5, End: 5})},
+			},
+			silent: []example{
+				{"a way back", history(ToolMigrate, "migrations", &Place{File: "1.down.sql", End: 5})},
+				{"a tool that knows none", history(ToolPrisma, "migrations", nil)},
+				{"a tool that is not known", history("", "migrations", nil)},
+				{"no migrations", history("", "sql", nil)},
+			},
+		},
+	}
+
+	for _, k := range kindsOf {
+		c, ok := cases[k.kind]
+		if !ok || len(c.fires) == 0 || len(c.silent) == 0 {
+			t.Errorf("%s has no example of both", k.kind)
+			continue
+		}
+		delete(cases, k.kind)
+		of := func(db Database) (out []Finding) {
+			_, found := Judge([]Database{db})
+			for _, f := range found {
+				if f.Kind == k.kind {
+					out = append(out, f)
+				}
+			}
+			return out
+		}
+		for _, e := range c.fires {
+			got := of(e.db)
+			if len(got) != 1 {
+				t.Errorf("%s, %s: %d findings, want one: %+v", k.kind, e.name, len(got), got)
+				continue
+			}
+			if f := got[0]; f.Part != k.part || f.Fact != k.fact || f.DB != "db" || len(f.At) == 0 {
+				t.Errorf("%s, %s: %+v", k.kind, e.name, f)
+			}
+		}
+		for _, e := range c.silent {
+			if got := of(e.db); len(got) != 0 {
+				t.Errorf("%s, %s: it is not silent: %+v", k.kind, e.name, got)
+			}
+		}
+	}
+	for kind := range cases {
+		t.Errorf("examples of %s, which is no kind", kind)
+	}
+	for _, kind := range enabled {
+		if !slices.ContainsFunc(kindsOf, func(k struct {
+			kind, part string
+			fact       bool
+		}) bool {
+			return k.kind == kind
+		}) {
+			t.Errorf("%s is on and is no kind", kind)
+		}
+	}
+}
+
+func TestJudge_WhatAFindingSays(t *testing.T) {
+	a := aTable("t", "id", "a", "b").but(linkTo("u", "id"))
+	a.Indexes = []Index{{Columns: []string{"b", "a"}, Unique: true, Implicit: true}, {Name: "by_b", Columns: []string{"b"}}, {Name: "b_a", Columns: []string{"b", "a"}}}
+	db := aDatabase(SQLite, a, aTable("u", "id"))
+	db.Queries = []Query{{Whole: true, Missing: []Use{
+		{Table: "T", Column: "nope", At: Place{File: "b.go", Line: 1}}, {Table: "t", Column: "nope", At: Place{File: "a.go", Line: 7}}}}}
+	_, found := Judge([]Database{db})
+	var got []string
+	for _, f := range found {
+		got = append(got, fmt.Sprintf("%s %q %d", f.Kind, f.About(), len(f.At)))
+	}
+	want := []string{
+		`link_no_index ["db" "t" "a" "" "u"] 1`,
+		`index_repeated ["db" "t" "b" "by_b" "(b, a)"] 1`,
+		`index_repeated ["db" "t" "b, a" "b_a" "(b, a)"] 1`,
+		`unknown_column ["db" "t" "nope" "" ""] 2`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if f := found[len(found)-1]; f.N != 2 || f.At[0].File != "a.go" {
+		t.Errorf("%+v", f)
+	}
+}
+
+func TestJudge_NoDatabaseNoParts(t *testing.T) {
+	for _, dbs := range [][]Database{nil, {}} {
+		if parts, found := Judge(dbs); len(parts) != 0 || len(found) != 0 {
+			t.Errorf("%v, %v", parts, found)
+		}
+	}
+}
+
+func partNamed(t *testing.T, name string, dbs ...Database) Part {
+	t.Helper()
+	parts, _ := Judge(dbs)
+	for _, p := range parts {
+		if p.Name == name {
+			return p
+		}
+	}
+	t.Fatalf("no part %s in %+v", name, parts)
+	return Part{}
+}
+
+func TestJudge_PartialSchemaIsNotClean(t *testing.T) {
+	clean := aDatabase(SQLite, aTable("t", "id"))
+	clean.Queries = []Query{{Whole: true}}
+	built := clean
+	built.Queries = []Query{{Whole: true}, {Whole: false}}
+	broken := clean
+	broken.Whole, broken.Why = false, WhyDynamicDDL
+	half := aDatabase(SQLite, aTable("t", "id"), aTable("u", "id").but(func(t *Table) { t.Whole, t.Why = false, WhyCopied }))
+	half.Queries = clean.Queries
+	silent := aDatabase(SQLite, aTable("t", "id"))
+
+	for _, c := range []struct {
+		name    string
+		dbs     []Database
+		part    string
+		checked bool
+		why     string
+	}{
+		{"clean", []Database{clean}, PartQueries, true, ""},
+		{"clean", []Database{clean}, PartKeys, true, ""},
+		{"clean", []Database{clean}, PartIndexes, true, ""},
+		{"partial", []Database{broken}, PartQueries, false, WhyDynamicDDL},
+		{"partial", []Database{broken}, PartKeys, false, WhyDynamicDDL},
+		{"partial", []Database{broken}, PartIndexes, true, WhyDynamicDDL},
+		{"one of two is partial", []Database{clean, broken}, PartQueries, true, WhyDynamicDDL},
+		{"a table is partial", []Database{half}, PartQueries, true, WhyCopied},
+		{"a table is partial", []Database{half}, PartKeys, true, WhyCopied},
+		{"a query is built", []Database{built}, PartQueries, true, WhyBuiltQuery},
+		{"no queries", []Database{silent}, PartQueries, false, WhyNoQueries},
+	} {
+		if p := partNamed(t, c.part, c.dbs...); p.Checked != c.checked || p.Why != c.why || !p.Applies || p.Share {
+			t.Errorf("%s: %+v, want checked %v because %q", c.name, p, c.checked, c.why)
+		}
+	}
+}
+
+func TestJudge_RollbackIsAShare(t *testing.T) {
+	db := aDatabase(SQLite, aTable("t", "id"))
+	db.From, db.Tool = "migrations", ToolMigrate
+	for i := range 10 {
+		m := Migration{Version: fmt.Sprint(i)}
+		if i < 3 {
+			m.Down = &Place{File: "x", Start: 1, End: 2}
+		}
+		db.Migrations = append(db.Migrations, m)
+	}
+	if p := partNamed(t, PartRollback, db); !p.Applies || !p.Share || !p.Checked || p.Have != 3 || p.Of != 10 {
+		t.Errorf("%+v", p)
+	}
+	// A tool that has undo in one edition only: whoever writes it, uses it.
+	db.Tool = ToolFlyway
+	if p := partNamed(t, PartRollback, db); !p.Applies || p.Have != 3 {
+		t.Errorf("%+v", p)
+	}
+	db.Migrations = db.Migrations[3:]
+	if p := partNamed(t, PartRollback, db); p.Applies || p.Checked || p.Of != 0 {
+		t.Errorf("%+v", p)
+	}
+}
+
+func TestJudge_StableOrderAndIDs(t *testing.T) {
+	make := func(line int, reversed bool) []Database {
+		var dbs []Database
+		for _, id := range []string{"a", "b"} {
+			db := aDatabase(SQLite)
+			db.ID, db.Tables = id, nil
+			for _, name := range []string{"t", "u", "v"} {
+				tab := aTable(name, "id", "a", "b").but(linkTo("gone", "id")).but(func(t *Table) { t.Key = nil })
+				tab.Indexes = []Index{{Name: "x", Columns: []string{"b"}}, {Name: "y", Columns: []string{"b", "a"}}, {Columns: []string{"id"}}}
+				tab.At.Line += line
+				db.Tables = append(db.Tables, tab)
+			}
+			for i, fn := range []string{"f", "g", "h", "i"} {
+				q := filtered(fn+".go", fn)
+				q.Uses[0].At.Line += line
+				q.Missing = []Use{{Table: "u", Column: fn, At: Place{File: "x.go", Line: line + i}}}
+				db.Queries = append(db.Queries, q)
+			}
+			if reversed {
+				slices.Reverse(db.Tables)
+			}
+			dbs = append(dbs, db)
+		}
+		if reversed {
+			slices.Reverse(dbs)
+		}
+		return dbs
+	}
+	parts, first := Judge(make(0, false))
+	if len(first) < 20 {
+		t.Fatalf("only %d findings", len(first))
+	}
+	for range 20 {
+		if p, f := Judge(make(0, false)); !reflect.DeepEqual(p, parts) || !reflect.DeepEqual(f, first) {
+			t.Fatal("the same databases are judged in another order")
+		}
+	}
+	names := func(found []Finding) (out []string) {
+		for _, f := range found {
+			out = append(out, f.Kind+strings.Join(f.About(), "|"))
+		}
+		return out
+	}
+	for _, other := range [][]Database{make(40, false), make(0, true)} {
+		if _, f := Judge(other); !slices.Equal(names(f), names(first)) {
+			t.Error("the findings have other names after a shift, or come in another order")
+		}
+	}
+	if all := names(first); len(slices.Compact(slices.Sorted(slices.Values(all)))) != len(all) {
+		t.Errorf("two findings have one name: %q", all)
+	}
+}
+
+// The tables here are what a file of a megabyte can hold.
+func TestJudge_CostIsBounded(t *testing.T) {
+	a := aTable("t", "id")
+	var wide []string
+	for i := range 20000 {
+		name := fmt.Sprint("c", i)
+		a.Columns = append(a.Columns, Column{Name: name})
+		a.Links = append(a.Links, Link{Columns: []string{name}, Table: "t", To: []string{"id"}})
+		a.Indexes = append(a.Indexes, Index{Name: "i" + name, Columns: []string{name, "id"}}, Index{Name: "j" + name, Columns: []string{name}})
+		wide = append(wide, name)
+	}
+	a.Indexes = append(a.Indexes, Index{Name: "wide", Columns: wide})
+	a.Links = append(a.Links, Link{Columns: wide, Table: "t", To: wide})
+	db := aDatabase(Postgres, a)
+	for range 20000 {
+		db.Queries = append(db.Queries, filtered("a.go", "f"))
+	}
+	start := time.Now()
+	_, found := Judge([]Database{db})
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("it took %v", took)
+	} else {
+		t.Logf("%d findings in %v", len(found), took)
+	}
+}
