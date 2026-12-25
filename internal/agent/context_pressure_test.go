@@ -14,7 +14,7 @@ import (
 // runForPressure runs one turn with the settings of a new project whose
 // model's window is not known (limits.context_kb 50, compaction at 60%) and
 // says how often the client was warned and the history summarised.
-func runForPressure(t *testing.T, history []llm.Message, steps []*llm.CompleteResponse) (warned, compacted int) {
+func runForPressure(t *testing.T, history []llm.Message, steps []*llm.CompleteResponse, with ...func(*Options)) (warned, compacted int) {
 	t.Helper()
 	dir := t.TempDir()
 	runner, err := tools.NewRunner(dir, tools.RunnerOptions{})
@@ -27,7 +27,7 @@ func runForPressure(t *testing.T, history []llm.Message, steps []*llm.CompleteRe
 		t.Fatal(err)
 	}
 	client := &stepLLM{steps: steps}
-	ag, err := New(client, v, runner, Options{
+	opts := Options{
 		MaxSteps:            6,
 		MaxPromptBytes:      50 * 1024,
 		CompactThresholdPct: 60,
@@ -36,7 +36,11 @@ func runForPressure(t *testing.T, history []llm.Message, steps []*llm.CompleteRe
 				warned++
 			}
 		},
-	})
+	}
+	for _, set := range with {
+		set(&opts)
+	}
+	ag, err := New(client, v, runner, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,5 +101,25 @@ func TestRun_ARealApproachWarnsOnceAndCompacts(t *testing.T) {
 	warned, compacted := runForPressure(t, history, []*llm.CompleteResponse{lsCall("a")})
 	if warned != 1 || compacted != 1 {
 		t.Fatalf("warned %d times, compacted %d times; want once each", warned, compacted)
+	}
+}
+
+// A chat without tool calls cannot be summarised (the summary's tail takes all
+// but its first message), but near a window that is known it is still warned of.
+func TestRun_ANearKnownWindowIsWarnedOfWhenNothingCanBeShortened(t *testing.T) {
+	var history []llm.Message
+	for range 10 {
+		history = append(history,
+			llm.Message{Role: llm.RoleUser, Content: promptpkg.UserQueryBlock("next")},
+			llm.Message{Role: llm.RoleAssistant, Content: strings.Repeat("a", 2000)})
+	}
+	history = append(history, llm.Message{Role: llm.RoleUser, Content: promptpkg.UserQueryBlock("hello")})
+	warned, compacted := runForPressure(t, history, nil, func(o *Options) {
+		o.MaxPromptBytes = 80 * 1024
+		o.ModelContextTokens = 20_000
+		o.CompletionMaxTokens = 4096
+	})
+	if warned != 1 || compacted != 0 {
+		t.Fatalf("warned %d times, compacted %d times; want a warning and no compaction", warned, compacted)
 	}
 }

@@ -20,8 +20,9 @@ const compactableMinBytes = 8 * 1024
 // threshold of the default budget when the model's window is unknown
 // (limits.context_kb 50): the first message of an empty chat was "almost
 // full". Unless the history's own bytes are past the threshold, there has to
-// be something a compaction would shorten.
-func (a *Agent) contextTight(userQuery string, history []llm.Message, pct int) bool {
+// be something to shorten: enough history, and for a compaction, or with the
+// window unknown, a part a summary would replace.
+func (a *Agent) contextTight(userQuery string, history []llm.Message, pct int, toWarn bool) bool {
 	if a.opts.MaxPromptBytes <= 0 || pct <= 0 {
 		return false
 	}
@@ -55,6 +56,11 @@ func (a *Agent) contextTight(userQuery string, history []llm.Message, pct int) b
 		a.lastPromptTokens > llm.PromptBudgetTokens(a.opts.ModelContextTokens, a.opts.CompletionMaxTokens)
 	if !overWindow && size <= compactableMinBytes {
 		return false
+	}
+	// A window that is known is warned of even when a summary could not help:
+	// what comes next is the provider refusing the request.
+	if toWarn && a.opts.ModelContextTokens > 0 {
+		return true
 	}
 	keep := a.opts.HistoryPruneKeepRecent
 	if keep <= 0 {
