@@ -323,8 +323,8 @@ func (o *Orchestrator) fillOverlay(ctx context.Context, conn *sql.Conn, files []
 	return b.addEdges(ctx)
 }
 
-// overlayBuild is an overlay being filled. Its rows get negative ids, so they
-// never collide with the graph's.
+// overlayBuild is an overlay being filled. Its files and nodes get negative
+// ids, so they never collide with the graph's.
 type overlayBuild struct {
 	conn   *sql.Conn
 	parsed []parsedFile       // the i-th one's file id is -(i+1)

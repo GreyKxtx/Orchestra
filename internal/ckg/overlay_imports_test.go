@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -451,6 +452,37 @@ func TestOverlay_FactsBesideRefreshAndExplore(t *testing.T) {
 	}
 	if !hasSymbol(t, store, fmt.Sprintf("Round%d", rounds-1)) {
 		t.Error("the last refresh did not land")
+	}
+}
+
+// One given up while it is being filled leaves neither its views nor its
+// transaction on the connection the next one gets.
+func TestOverlay_CancelledWhileItIsFilledLeavesNothing(t *testing.T) {
+	root, store, orch := polyglotTree(t)
+	var src strings.Builder
+	src.WriteString("package a\n\n")
+	for i := range 300 {
+		fmt.Fprintf(&src, "func F%d() { F%d() }\n", i, i/2)
+	}
+	files := []StagedFile{{Path: "a/a.go", Content: []byte(src.String())}}
+	cut := 0
+	for i := range 30 {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(i)*time.Millisecond)
+		_, release, err := orch.OverlayContext(ctx, files, nil)
+		cancel()
+		release()
+		if err != nil {
+			cut++
+		}
+		var temp int
+		if err := store.db.QueryRow(`SELECT COUNT(*) FROM sqlite_temp_master`).Scan(&temp); err != nil || temp != 0 {
+			t.Fatalf("after %d ms: %d temp objects, %v", i, temp, err)
+		}
+		writeTree(t, root, map[string]string{"c/c.go": fmt.Sprintf("package c\n\nfunc C%d() {}\n", i)})
+		update(t, orch) // begins a transaction of its own
+	}
+	if cut == 0 {
+		t.Error("none was cut short")
 	}
 }
 
