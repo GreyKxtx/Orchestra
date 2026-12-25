@@ -196,3 +196,48 @@ func TestTree_TheCommandEndsWithAKilledCore(t *testing.T) {
 		t.Fatal("the command outlived the process that ran it")
 	}
 }
+
+func TestGroup_CloseEndsWhatTheServerLeftRunning(t *testing.T) {
+	beat := filepath.Join(t.TempDir(), "beat")
+	cmd := role(context.Background(), "leaver") // over at once; what it started is not
+	cmd.Env = append(cmd.Env, "SUBPROC_TEST_BEAT="+beat)
+	g, err := StartGroup(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := func() int64 {
+		info, err := os.Stat(beat)
+		if err != nil {
+			return 0
+		}
+		return info.Size()
+	}
+	for until := time.Now().Add(20 * time.Second); size() == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("the program did not start")
+		}
+	}
+	g.Close(20 * time.Second)
+	at := size()
+	time.Sleep(400 * time.Millisecond) // it wrote every 100
+	if now := size(); now != at {
+		t.Errorf("it is still writing after Close: %d, then %d", at, now)
+	}
+}
+
+func TestGroup_CloseEndsAServerThatDoesNotGo(t *testing.T) {
+	cmd := role(context.Background(), "child")
+	g, err := StartGroup(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now()
+	g.Close(50 * time.Millisecond)
+	if took := time.Since(at); took > 50*time.Millisecond+2*endFor+5*time.Second {
+		t.Errorf("Close took %v", took)
+	}
+	if Alive(cmd.Process.Pid) {
+		t.Error("the server is still running")
+	}
+	g.Close(time.Minute) // nothing left to wait for
+}

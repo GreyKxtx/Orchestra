@@ -92,7 +92,7 @@ func (r *MCPResult) ImageContent() string {
 type Client struct {
 	cfg    Config
 	mu     sync.Mutex
-	cmd    *exec.Cmd
+	proc   *subproc.Group
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
 	enc    *json.Encoder
@@ -168,7 +168,6 @@ func (c *Client) ensureStarted(ctx context.Context) error {
 		return nil
 	}
 	cmd := c.makeCmd()
-	subproc.SetProcessGroup(cmd)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -180,7 +179,8 @@ func (c *Client) ensureStarted(ctx context.Context) error {
 		return protocol.NewError(protocol.ExecFailed, npxInstallHint, nil)
 	}
 
-	if startErr := cmd.Start(); startErr != nil {
+	proc, startErr := subproc.StartGroup(cmd)
+	if startErr != nil {
 		_ = stdin.Close()
 		if errors.Is(startErr, exec.ErrNotFound) ||
 			strings.Contains(startErr.Error(), "executable file not found") {
@@ -190,7 +190,7 @@ func (c *Client) ensureStarted(ctx context.Context) error {
 			fmt.Sprintf("start browser subprocess: %v", startErr), nil)
 	}
 
-	c.cmd = cmd
+	c.proc = proc
 	c.stdin = stdin
 	c.stdout = stdout
 	c.enc = json.NewEncoder(stdin)
@@ -361,19 +361,15 @@ func (c *Client) abortInFlight(wait func()) {
 }
 
 func (c *Client) isSubprocessDead() bool {
-	if c.cmd == nil || c.cmd.Process == nil {
-		return true
-	}
-	return c.cmd.ProcessState != nil
+	return c.proc == nil
 }
 
 // killProcessOnly signals the child to exit so blocked pipe I/O unblocks
 // with EOF. Does not Close parent pipe ends or nil enc/dec — callers must
 // wait for in-flight Encode/Decode first (see abortInFlight).
 func (c *Client) killProcessOnly() {
-	if c.cmd != nil && c.cmd.Process != nil {
-		subproc.KillProcessTree(c.cmd) // npx is a script: the server is its child
-		_ = c.cmd.Wait()
+	if c.proc != nil {
+		_ = c.proc.Close(0) // npx is a script: the server is its child
 	}
 }
 
@@ -386,7 +382,7 @@ func (c *Client) clearSubprocess() {
 		_ = c.stdout.Close()
 		c.stdout = nil
 	}
-	c.cmd = nil
+	c.proc = nil
 	c.enc = nil
 	c.dec = nil
 }
@@ -400,7 +396,7 @@ func (c *Client) killSubprocess() {
 func (c *Client) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.ready && c.cmd == nil {
+	if !c.ready && c.proc == nil {
 		return nil
 	}
 	c.ready = false

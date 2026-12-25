@@ -316,8 +316,11 @@ func TestWatcher_ABusyTreeDoesNotHangTheWatch(t *testing.T) {
 		}
 	}
 	stop := make(chan struct{})
-	defer close(stop)
+	written := make(chan struct{})
+	// A write under way could put the file back while the folder is being deleted.
+	defer func() { close(stop); <-written }()
 	go func() {
+		defer close(written)
 		for i := 0; ; i++ {
 			select {
 			case <-stop:

@@ -366,6 +366,11 @@ func (m *Manager) maybeRestart(ctx context.Context, serverName string) (ServerCl
 	cfg := slot.cfg
 	oldClient := m.clients[idx]
 	m.mu.Unlock()
+	// What the dead one started ends before its successor starts: they may want
+	// the same port or file.
+	if oldClient != nil {
+		_ = oldClient.Close()
+	}
 
 	// Spawn outside the lock so concurrent calls to other servers don't
 	// block on a slow restart handshake.

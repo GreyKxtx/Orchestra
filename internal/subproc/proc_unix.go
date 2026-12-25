@@ -77,4 +77,14 @@ func (*group) kill(cmd *exec.Cmd) {
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 }
 
+// end ends the group and waits, no longer than limit, until nothing is in it.
+func (*group) end(cmd *exec.Cmd, _ bool, limit time.Duration) {
+	KillProcessTree(cmd)
+	for until := time.Now().Add(limit); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+		if syscall.Kill(-cmd.Process.Pid, 0) != nil {
+			return
+		}
+	}
+}
+
 func (*group) release() {}

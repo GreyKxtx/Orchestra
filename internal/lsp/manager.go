@@ -255,8 +255,6 @@ func NewManager(workspaceRoot string, cfg LSPConfig) (*Manager, []error) {
 	rootURI := PathToURI(workspaceRoot)
 	var errs []error
 
-	const lspStartTimeout = 30 * time.Second
-
 	for _, sc := range cfg.Servers {
 		if sc.Disabled || len(sc.Command) == 0 {
 			continue
@@ -288,6 +286,8 @@ func NewManager(workspaceRoot string, cfg LSPConfig) (*Manager, []error) {
 	}
 	return m, errs
 }
+
+const lspStartTimeout = 30 * time.Second
 
 func (cfg LSPConfig) lazyStartEnabled() bool {
 	if cfg.LazyStart == nil {
@@ -549,7 +549,21 @@ func (m *Manager) GetInstallProgress() *InstallProgress {
 	return &cp
 }
 
+// lockedSoon takes the entry's lock unless somebody keeps it: a start holds it
+// until the server has answered, and a close until what the server started is gone;
+// every other holder for a moment.
+func (s *serverEntry) lockedSoon() bool {
+	for range 10 {
+		if s.mu.TryLock() {
+			return true
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return false
+}
+
 // RuntimeStatus reports LSP readiness for UI: off | idle | installing | active.
+// It does not wait: a server that is starting is not active yet.
 func (m *Manager) RuntimeStatus() string {
 	if m.IsEmpty() {
 		return "off"
@@ -558,7 +572,9 @@ func (m *Manager) RuntimeStatus() string {
 		return "installing"
 	}
 	for _, s := range m.servers {
-		s.mu.Lock()
+		if !s.lockedSoon() {
+			continue
+		}
 		alive := s.client != nil && !s.client.IsDead()
 		s.mu.Unlock()
 		if alive {
@@ -568,7 +584,12 @@ func (m *Manager) RuntimeStatus() string {
 	return "idle"
 }
 
-// Close shuts down all managed servers and stops the idle watcher.
+// closeWithin bounds Close as a whole: a little more than the close of one server
+// takes when it uses up every limit of its own.
+const closeWithin = 15 * time.Second
+
+// Close shuts down all managed servers, side by side, and stops the idle watcher.
+// A server that is starting is not waited for: its start ends.
 func (m *Manager) Close() {
 	if m == nil {
 		return
@@ -579,13 +600,23 @@ func (m *Manager) Close() {
 			close(m.stopCh)
 		}
 	})
+	var all sync.WaitGroup
 	for _, s := range m.servers {
-		s.mu.Lock()
-		if s.client != nil && !s.client.IsDead() {
-			_ = s.client.Close()
-		}
-		s.client = nil
-		s.mu.Unlock()
+		all.Go(func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.client != nil {
+				_ = s.client.Close() // a dead one too: what it left may still be ending
+			}
+			s.client = nil
+		})
+	}
+	closed := make(chan struct{})
+	go func() { all.Wait(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(closeWithin):
+		fmt.Fprintf(os.Stderr, "lsp: a language server is still there after %v\n", closeWithin)
 	}
 }
 
@@ -698,7 +729,15 @@ func (m *Manager) ensureClient(ctx context.Context, s *serverEntry) error {
 	// The start outlives the call that needed the server, but a server it
 	// has to install first asks the caller's client.
 	startCtx, cancel := context.WithTimeout(
-		permission.WithRequester(context.Background(), permission.RequesterFrom(ctx)), 30*time.Second)
+		permission.WithRequester(context.Background(), permission.RequesterFrom(ctx)), lspStartTimeout)
+	// Close waits for s.mu, so it ends the start first.
+	go func() {
+		select {
+		case <-m.stopCh:
+			cancel()
+		case <-startCtx.Done():
+		}
+	}()
 	fresh, err := m.startServer(s, rootURI, startCtx)
 	cancel()
 	if err != nil {
