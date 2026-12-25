@@ -25,7 +25,7 @@ import (
 // that would lose the half of a file somebody had staged. Only a file git does
 // not know yet has to be named to it, and that is taken back if there is no
 // commit. The paths go in on stdin, which no command line limits; git takes
-// them there since 2.25, and one before 2.26 is refused earlier, by the first
+// them there since 2.25, and one before 2.31 is refused earlier, by the first
 // command that reads (coregit.ReadCommand).
 func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitRequest) (_ *GitCommitResponse, err error) {
 	specs, err := c.chosenFiles(req.Add)

@@ -67,15 +67,17 @@ func (c *Core) rebuildClient(ctx context.Context, e *configEdit, l config.LLMCon
 // adoptProvider makes the named provider the active one, with the values it has
 // of its own; "" and the one that is active change nothing.
 func adoptProvider(cfg *config.ProjectConfig, provider string) error {
-	if provider == "" || strings.EqualFold(provider, strings.TrimSpace(cfg.LLM.Provider)) {
+	if provider == "" || strings.EqualFold(provider, cfg.ActiveEntry()) {
 		return nil
 	}
 	chosen, err := cfg.ResolveProvider(provider)
-	if err == nil {
-		err = switchProvider(cfg, provider, chosen)
+	if err != nil {
+		err = fmt.Errorf("unknown provider or one without an address: %w", err)
+	} else if err = switchProvider(cfg, provider, chosen); err != nil {
+		err = fmt.Errorf("%s is not chosen: %w", provider, err)
 	}
 	if err != nil {
-		return protocol.NewError(protocol.InvalidLLMOutput, "unknown provider or one without an address: "+err.Error(), map[string]any{
+		return protocol.NewError(protocol.InvalidLLMOutput, err.Error(), map[string]any{
 			"provider": provider,
 		})
 	}
@@ -110,7 +112,7 @@ func switchProvider(cfg *config.ProjectConfig, provider string, chosen config.LL
 // mirrorActiveProvider keeps the providers map telling the same of the active
 // provider as llm: does, for lookups by name.
 func mirrorActiveProvider(cfg *config.ProjectConfig) {
-	key := cfg.EntryName(cfg.LLM.Provider)
+	key := cfg.ActiveEntry()
 	if key == "" || cfg.EntryElsewhere(key) {
 		return
 	}
@@ -269,7 +271,7 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	params.Model = strings.TrimSpace(params.Model)
 	params.APIBase = strings.TrimSpace(params.APIBase)
 	params.APIKey = strings.TrimSpace(params.APIKey)
-	active := strings.TrimSpace(cfg.LLM.Provider)
+	active := cfg.ActiveEntry()
 	if active == "" && params.Provider == "" && params.APIBase != "" && strings.TrimSpace(cfg.LLM.APIBase) == "" {
 		params.Provider = llm.ProviderAt(params.APIBase) // the first address there is
 	}
@@ -284,7 +286,7 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	}
 	if configuresActive(cfg, target, active, params) {
 		// Refused, the copy is not published: nothing to put back.
-		if err := configureActive(cfg, target, params); err != nil {
+		if err := configureActive(cfg, target, active, params); err != nil {
 			return nil, err
 		}
 		c.rebuildClient(ctx, e, cfg.LLM)
@@ -366,9 +368,11 @@ func configuresActive(cfg *config.ProjectConfig, target, active string, params R
 
 // configureActive makes llm: what the request asks for: the target with its own
 // bundle, and what the request says of it.
-func configureActive(cfg *config.ProjectConfig, target string, params RuntimeConfigureLLMParams) error {
-	if err := adoptProvider(cfg, target); err != nil {
-		return err
+func configureActive(cfg *config.ProjectConfig, target, active string, params RuntimeConfigureLLMParams) error {
+	if !strings.EqualFold(target, active) { // as it was before the entry got what was typed
+		if err := adoptProvider(cfg, target); err != nil {
+			return err
+		}
 	}
 	tuneLLM(&cfg.LLM, params)
 	if params.PromptFamily != nil {

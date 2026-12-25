@@ -88,6 +88,8 @@ type coreState struct {
 	// chats are the models the chats chose for themselves (chat_model.go).
 	chats chatModels
 
+	signIns signIns
+
 	// sampling is the (client, model) an MCP server samples with: a published
 	// snapshot, read by an MCP goroutine outside every lock above. Writers
 	// call publishSamplingTarget.
@@ -310,7 +312,7 @@ func (e *configEdit) check(persist bool) error {
 	path := e.c.configFilePath()
 	if persist && strings.TrimSpace(path) != "" {
 		if err := config.CheckSave(path, e.cfg); err != nil {
-			if strings.HasPrefix(err.Error(), "config not saved") {
+			if refusedSave(err) {
 				return err
 			}
 			return fmt.Errorf("not saved: %w", err)
@@ -324,8 +326,13 @@ func (e *configEdit) check(persist bool) error {
 	return nil
 }
 
+// refusedSave reports whether a save was refused for what it would write, and
+// not because it could not be written.
+func refusedSave(err error) bool { return strings.HasPrefix(err.Error(), "config not saved") }
+
 // commit saves the clone, when the caller wants it kept, and publishes it. A
-// change that check refuses is neither. A save that failed is reported with
+// change that is refused, by check or by the save itself after the files changed
+// between the two, is neither. A save that failed is reported with
 // the change in effect: in a folder that cannot be written the model can still
 // be switched for as long as the core runs.
 func (e *configEdit) commit(persist bool) (persisted bool, err error) {
@@ -334,6 +341,9 @@ func (e *configEdit) commit(persist bool) (persisted bool, err error) {
 	}
 	if persist {
 		persisted, err = e.save()
+	}
+	if err != nil && refusedSave(err) {
+		return false, err
 	}
 	if err != nil && !strings.EqualFold(strings.TrimSpace(e.was.cfg.LLM.Provider), strings.TrimSpace(e.cfg.LLM.Provider)) {
 		// Another provider that the files do not name would be gone with the

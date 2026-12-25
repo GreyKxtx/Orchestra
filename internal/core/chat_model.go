@@ -188,7 +188,7 @@ func (c *Core) choiceAfter(has sessionfile.ModelChoice, p SessionMessageParams) 
 	if provider != "" {
 		provider = project.EntryName(provider)
 	}
-	active := strings.EqualFold(provider, strings.TrimSpace(project.LLM.Provider))
+	active := strings.EqualFold(provider, project.ActiveEntry())
 	at := project.LLM
 	if !active {
 		var err error
@@ -375,7 +375,7 @@ func (c *Core) chatLimits(ctx context.Context, l config.LLMConfig) (lim llm.Mode
 // false when the choice is only an effort, or names what the project has: the
 // model's window is then the one the project found.
 func chatConfig(project *config.ProjectConfig, choice sessionfile.ModelChoice) (cfg *config.ProjectConfig, own bool, err error) {
-	other := choice.Provider != "" && !strings.EqualFold(choice.Provider, strings.TrimSpace(project.LLM.Provider))
+	other := choice.Provider != "" && !strings.EqualFold(choice.Provider, project.ActiveEntry())
 	own = other || choice.Model != "" && choice.Model != strings.TrimSpace(project.LLM.Model)
 	cfg = project.ForChat(!own)
 	if other {

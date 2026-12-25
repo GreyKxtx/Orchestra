@@ -48,16 +48,10 @@ func MainRepoRoot(dir string) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("empty directory")
 	}
-	cmd, err := ReadCommand(context.Background(), dir, "rev-parse", "--git-common-dir")
+	common, err := revParse(dir, "--git-common-dir")
 	if err != nil {
 		return "", err
 	}
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("not a git repository: %w", err)
-	}
-	common := strings.TrimSpace(out.String())
 	if common == "" {
 		return "", fmt.Errorf("git-common-dir is empty")
 	}

@@ -67,7 +67,7 @@ test("a card says what will run before it is added", () => {
   w.press('[data-act="pluginBack"]');
   const wiki = w.view("wiki");
   assert.match(wiki.textContent, /https:\/\/wiki\.example\/mcp/);
-  assert.match(wiki.textContent, /orchestra mcp login wiki/);
+  assert.match(wiki.textContent, /a sign-in in the browser: once it is added/);
   assert.deepEqual(w.posted, [], "a card that is looked at starts nothing");
   w.escape();
   assert.equal(w.seen("[data-plugin-view]").length, 0, "Escape is the way back");
@@ -145,14 +145,41 @@ test("an added server shows the result of its start", () => {
   assert.equal(keyless.all(".st-toast").length, 0);
 });
 
+test("a check that answers before the state does not stand against it", () => {
+  const down = { ...FILES, status: "error", tools: [], tool_count: 0, error: "context deadline exceeded" };
+  const early = (server) => {
+    const w = onPage();
+    w.press('[data-install="files"]');
+    w.press("[data-yes]");
+    w.settle("upsertMCP");
+    w.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x", "y", "z"], missingEnv: ["HUB_TOKEN"], elapsed: "1s" } });
+    w.send(state({ mcp: { servers: [GH, server] } }));
+    return w;
+  };
+  // The check ran a copy: the one a chat uses is what the state speaks of.
+  const w = early(down);
+  for (const row of ["server:files", "catalog:files"]) {
+    assert.match(w.row(row).textContent, /Does not start/, row);
+    assert.doesNotMatch(w.row(row).textContent, /Works/, row);
+  }
+  assert.equal(w.last("setMCPDisabled"), undefined, "a state that comes in saves nothing");
+  // Asked again, it is started again.
+  w.menu("files");
+  w.press('[role="menu"] [data-act="testMCP"]');
+  w.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x"], elapsed: "1s" } });
+  assert.equal(w.last("setMCPDisabled").disabled, false);
+  // One that runs keeps what the check found.
+  assert.match(early(FILES).row("server:files").textContent, /Works.*HUB_TOKEN is not set/);
+});
+
 test("a server that does not start stays, with the reason", () => {
   const broken = { ...FILES, status: "error", tools: [], tool_count: 0, error: "x" };
   const says = (error, more) => {
     const w = added(broken);
     w.send({ type: "mcpTestResult", result: { name: "files", ok: false, error, ...more } });
     const row = w.row("server:files");
-    assert.match(row.textContent, /Does not start/);
-    assert.match(w.seen('[data-row="catalog:files"]')[0].textContent, /Does not start/);
+    assert.match(row.textContent, /not authenticated/.test(error) ? /Sign-in needed/ : /Does not start/);
+    assert.match(w.seen('[data-row="catalog:files"]')[0].textContent, /not authenticated/.test(error) ? /Sign-in needed/ : /Does not start/);
     return row.textContent;
   };
   assert.match(says('mcp "files": start: exec: "npx": executable file not found in %PATH%'), /Node\.js/);
@@ -164,6 +191,7 @@ test("a server that does not start stays, with the reason", () => {
   assert.match(says('not authenticated, run: orchestra mcp login files'), /orchestra mcp login files/);
   assert.doesNotMatch(says("mcp server exited; it printed: ENOENT: no such file or directory, open 'board.json'"), /Node\.js/);
   assert.match(says('start: exec: "npx": executable file not found in $PATH', { missingEnv: ["HUB_TOKEN"] }), /Node\.js/, "what stops it first is said first");
+  assert.match(says('mcp "files": start: argument 3 cannot be handed to npx.cmd as it was typed: Windows'), /cannot be given to npx\.cmd/);
   // What is not known is said as the server said it.
   assert.match(says("mcp server exited; it printed: no such board <b>x</b>"), /no such board <b>x<\/b>/);
 });
@@ -511,23 +539,15 @@ test("a command to copy is one a terminal takes as it is meant", () => {
   const login = (name) => {
     const far = { name, url: "https://far.example/mcp", oauth: true, status: "error", tools: [], tool_count: 0, error: "not authenticated" };
     const row = onPage({ mcp: { servers: [far] } }).all("[data-row]").find((n) => n.getAttribute("data-row") === "server:" + name);
-    return { command: row.querySelector("code")?.textContent, copy: row.querySelectorAll("[data-copy]").length, text: row.textContent };
+    return { command: row.querySelector("code")?.textContent, copy: row.querySelectorAll("[data-copy]").length, button: row.querySelectorAll('[data-act="signInMCP"]').length };
   };
   assert.equal(login("my.far-1_x").command, "orchestra mcp login my.far-1_x");
   assert.equal(login("My Linear").command, 'orchestra mcp login "My Linear"');
   assert.equal(login("Мой сервер").command, 'orchestra mcp login "Мой сервер"');
   for (const name of ["a & calc", "a;b", "$(x)", "a`b", 'a"b', "%PATH%", "a!b", "-rf", "a b\\", "a\nb"]) {
     const said = login(name);
-    assert.deepEqual([said.command, said.copy], [undefined, 0], name);
-    assert.match(said.text, /another name/, name);
+    assert.deepEqual([said.command, said.copy, said.button], [undefined, 0, 1], name + ": the window signs in, whatever the name");
   }
-  // On the page of an entry too, whose name is typed there.
-  const w = onPage({ mcp: { servers: [GH, { name: "wiki", command: ["mine"], status: "running", tools: [], tool_count: 0 }] } });
-  w.view("wiki");
-  w.type(w.one("[data-plugin-name]"), "a & calc");
-  assert.equal(w.one("[data-plugin-view]").querySelectorAll("[data-copy]").length, 0);
-  w.type(w.one("[data-plugin-name]"), "my wiki");
-  assert.match(w.one("[data-plugin-view]").textContent, /orchestra mcp login "my wiki"/);
 });
 
 test("an own server that wants a sign-in in the browser is saved with one", () => {
@@ -551,8 +571,20 @@ test("an own server that wants a sign-in in the browser is saved with one", () =
   old.row("server:far").querySelector('[data-act="upsertMCP"]').click();
   assert.deepEqual([old.last("upsertMCP").oauth, old.last("upsertMCP").bearer_token_env], [true, undefined]);
   old.settle("upsertMCP");
+  // And back: the switch says what is saved, and takes it back.
   old.send(state({ mcp: { servers: [{ ...far, bearer_token_env: undefined, oauth: true }] } }));
-  assert.equal(old.row("mcpOauth:far").hidden, true, "the core has no way back, so there is no switch for one");
+  assert.equal(old.row("mcpOauth:far").hidden, false);
+  assert.equal(old.field("mcpOauth:far").checked, true);
+  assert.match(old.row("mcpOauth:far").textContent, /Turn off/);
+  old.change(old.field("mcpOauth:far"), false);
+  old.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.deepEqual([old.last("upsertMCP").oauth, old.last("upsertMCP").url], [false, far.url]);
+  old.settle("upsertMCP");
+  old.send(state({ mcp: { servers: [{ ...far, bearer_token_env: undefined }] } }));
+  assert.equal(old.field("mcpOauth:far").checked, false);
+  // Nothing is said of a sign-in nobody touched.
+  old.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.equal(old.last("upsertMCP").oauth, undefined);
   // One that is started by a command has no sign-in.
   const here = onPage();
   here.open("server:gh");
@@ -584,4 +616,276 @@ test("a changed name says that it makes a second server", () => {
   w.open("server:far");
   w.type(w.field("mcpName:far"), "farther");
   assert.match(hint("far").textContent, /headers/i);
+});
+
+// ---- the sign-in from the window --------------------------------------------
+
+const FAR = { name: "far", url: "https://far.example/mcp", oauth: true, status: "error", tools: [], tool_count: 0, error: 'mcp server "far": not authenticated, run: orchestra mcp login far' };
+
+/** The page with a server that waits for a sign-in; `at` is the row of it. */
+function signingIn(hostOver) {
+  const w = onPage({ mcp: { servers: [FAR] } }, hostOver);
+  w.act = (name) => w.row("server:far").querySelector(`[data-act="${name}"]`);
+  w.says = () => w.row("server:far").textContent;
+  // The host names the press it answers.
+  w.told = (more) => w.send({ type: "mcpSignIn", name: "far", rid: (w.last("signInMCP") || {}).rid, ...more });
+  return w;
+}
+
+test("a sign-in opens the browser by the press alone, and the server is asked again", () => {
+  const w = signingIn();
+  assert.deepEqual(w.posted, [], "nothing by itself");
+  assert.equal(w.says().split("orchestra mcp login far").length, 2, "the terminal is a way too, and it is said once");
+  w.act("signInMCP").click();
+  assert.equal(w.last("signInMCP").name, "far");
+  assert.equal(w.last("openExternal"), undefined, "there is no page yet");
+  assert.equal(w.act("signInMCP"), null, "pressed once");
+  w.told({ state: "waiting", id: "one", url: "https://sign.example/authorize?state=x" });
+  assert.equal(w.last("openExternal").url, "https://sign.example/authorize?state=x");
+  assert.match(w.says(), /Waiting for you in the browser/);
+  assert.doesNotMatch(w.says(), /sign\.example\/authorize/, "the address is not for reading");
+  // A browser that was closed, or did not come up.
+  w.act("signInAgain").click();
+  assert.equal(w.posted.filter((m) => m.type === "openExternal").length, 2);
+  w.told({ state: "signed_in", id: "one" });
+  assert.equal(w.last("testMCP").name, "far");
+  w.send({ type: "mcpTestResult", result: { name: "far", ok: true, tools: ["t"], elapsed: "1s" } });
+  assert.deepEqual([w.last("setMCPDisabled").name, w.last("setMCPDisabled").disabled], ["far", false], "it is started for the chats");
+});
+
+test("a sign-in that fails says why, one that is cancelled says so, and both can be tried again", () => {
+  const w = signingIn();
+  w.act("signInMCP").click();
+  w.told({ state: "waiting", id: "one", url: "https://sign.example/a" });
+  w.told({ state: "failed", id: "one", error: "the sign-in page refused: <b>access_denied</b>" });
+  assert.match(w.says(), /Not signed in.*<b>access_denied<\/b>/);
+  w.act("signInMCP").click();
+  w.told({ state: "waiting", id: "two", url: "https://sign.example/b" });
+  w.told({ state: "failed", id: "one", error: "late", rid: w.posted.find((m) => m.type === "signInMCP").rid });
+  assert.match(w.says(), /Waiting for you/, "the end of an older one is not this one's");
+  w.act("signInCancel").click();
+  assert.deepEqual([w.last("cancelSignInMCP").id, w.last("cancelSignInMCP").name], ["two", "far"]);
+  w.told({ state: "cancelled", id: "two" });
+  assert.match(w.says(), /cancelled/);
+  assert.equal(w.last("testMCP"), undefined);
+  // One the core did not begin.
+  w.act("signInMCP").click();
+  w.settle("signInMCP", false, "its sign-in page is not reached");
+  assert.match(w.says(), /Not signed in: its sign-in page is not reached/);
+  assert.ok(w.act("signInMCP"));
+});
+
+test("a server that only waits for a sign-in is not one that does not start", () => {
+  for (const [lang, word, broken] of [["en", /Sign-in needed/, /Does not start/], ["ru", /Нужен вход/, /Не запускается/]]) {
+    const w = signingIn();
+    w.send({ type: "language", lang });
+    const pip = w.row("server:far").querySelector(".st-pip");
+    assert.match(pip.textContent, word);
+    assert.doesNotMatch(w.says(), broken);
+    assert.match(pip.className, /st-warn/);
+    assert.equal(w.row("server:far").querySelectorAll(".st-error, .st-plug-bad").length, 0, "nothing in red");
+    assert.ok(w.act("signInMCP"));
+  }
+  // One that a terminal misreads is not told to sign in under another name here.
+  const odd = onPage({ mcp: { servers: [{ ...FAR, name: "a&b", error: 'mcp server "a&b": not authenticated, and its name cannot be typed in a terminal: save it under another name and sign in' }] } });
+  assert.doesNotMatch(odd.row("server:a&b").textContent, /cannot be typed|not authenticated/);
+  assert.ok(odd.row("server:a&b").querySelector('[data-act="signInMCP"]'));
+});
+
+test("why a sign-in failed is said in the window's language, whatever the core's words", () => {
+  const codes = ["timeout", "no_page", "bad_page", "refused", "no_token", "again", "not_asked", "not_saved", "no_sign_in", "no_secret", "closing", "server"];
+  for (const lang of ["en", "ru"]) {
+    const said = new Set();
+    for (const code of codes) {
+      const w = signingIn();
+      w.send({ type: "language", lang });
+      w.act("signInMCP").click();
+      w.told({ state: "failed", id: "", code, detail: "<b>its_words</b>", error: "the words of the core" });
+      const text = w.row("server:far").querySelector(".st-plug-bad").textContent;
+      assert.doesNotMatch(text, /words of the core|st\.plug|[{}]/, code);
+      if (lang === "ru") assert.match(text, /^Войти не удалось: .*[а-я]{3}/, code);
+      assert.equal(/<b>its_words<\/b>/.test(text), ["refused", "no_token", "not_saved", "no_secret", "server"].includes(code), code);
+      said.add(text);
+    }
+    assert.equal(said.size, codes.length);
+  }
+  const w = signingIn();
+  w.act("signInMCP").click();
+  w.told({ state: "failed", id: "", code: "no_token", error: "x" });
+  assert.doesNotMatch(w.says(), /\(\s*\)/, "nothing to put in the brackets");
+  w.act("signInMCP").click();
+  w.told({ state: "failed", id: "", code: "one of tomorrow", error: "its English words" });
+  assert.match(w.says(), /its English words/);
+});
+
+test("a sign-in can be cancelled before there is a page", () => {
+  const w = signingIn();
+  w.act("signInMCP").click();
+  w.act("signInCancel").click();
+  const { rid, ...sent } = w.last("cancelSignInMCP");
+  assert.deepEqual(sent, { type: "cancelSignInMCP", name: "far" }, "it has no id yet");
+  assert.match(w.says(), /cancelled/);
+  // The page that comes all the same is not opened, and the core is told again.
+  w.told({ state: "waiting", id: "one", url: "https://sign.example/a" });
+  assert.equal(w.last("openExternal"), undefined);
+  assert.equal(w.last("cancelSignInMCP").id, "one");
+  assert.match(w.says(), /cancelled/);
+  // What comes of it is not the next one's.
+  const first = w.last("signInMCP").rid;
+  w.act("signInMCP").click();
+  w.told({ state: "failed", id: "", code: "server", detail: "late", error: "late", rid: first });
+  w.told({ state: "waiting", id: "one", url: "https://sign.example/old", rid: first });
+  assert.equal(w.last("openExternal"), undefined);
+  w.told({ state: "waiting", id: "two", url: "https://sign.example/b" });
+  assert.equal(w.last("openExternal").url, "https://sign.example/b");
+});
+
+test("a page to sign in at that nobody asked for is not opened, nor one that is no web address", () => {
+  const w = signingIn();
+  w.told({ state: "waiting", id: "x", url: "https://sign.example/a" });
+  assert.equal(w.last("openExternal"), undefined);
+  w.act("signInMCP").click();
+  w.told({ state: "waiting", id: "x", url: "javascript:alert(1)" });
+  assert.equal(w.last("openExternal"), undefined);
+  // Another project's window has no part in it.
+  w.send({ type: "workspace", name: "v", path: "/v" });
+  w.send(state({ mcp: { servers: [FAR] } }));
+  w.send(host());
+  w.told({ state: "signed_in", id: "x" });
+  assert.equal(w.last("testMCP"), undefined);
+});
+
+test("no sign-in from a folder that is not trusted", () => {
+  const w = signingIn({ trust: { trusted: false, enforced: true, ignored: ["mcp.servers"] } });
+  w.act("signInMCP").click();
+  assert.equal(w.last("signInMCP"), undefined);
+  assert.match(w.says(), /not trusted/);
+});
+
+// ---- the public registry ----------------------------------------------------
+
+const BOARD = {
+  id: "io.example/board", name: "board", title: "<img src=x> Board", description: "cards & lists", publisher: "io.example", version: "1.2.3",
+  homepage: "https://board.example", command: ["npx", "-y", "@example/board@1.2.3", "--root", "my dir"],
+  env: [{ name: "BOARD_KEY", secret: true }, { name: "BOARD_URL", value: "https://board.example" }],
+};
+
+function searching(servers, more) {
+  const w = onPage();
+  w.type(w.one("[data-registry-query]"), "board");
+  assert.deepEqual(w.posted, [], "typing asks nobody");
+  w.press('[data-act="searchRegistry"]');
+  w.answer = (result) => w.send({ type: "mcpSearchResult", seq: w.last("searchRegistry").seq, result });
+  if (servers) w.answer({ servers, ...more });
+  w.registry = () => w.one('[data-row="registry"]');
+  return w;
+}
+
+test("the public registry is asked by a press alone, with the text alone", () => {
+  const w = onPage();
+  assert.equal(w.one("[data-registry-query]").value, "");
+  assert.match(w.one('[data-row="registry"]').textContent, /registry\.modelcontextprotocol\.io/, "who is asked");
+  w.type(w.one("#st-mcp-search"), "board");
+  assert.equal(w.one("[data-registry-query]").value, "board", "what was looked for above is there to be asked for");
+  w.press('[data-act="searchRegistry"]');
+  const { rid, seq, ...sent } = w.last("searchRegistry");
+  assert.deepEqual(sent, { type: "searchRegistry", query: "board" });
+  assert.deepEqual(w.sent(), ["searchRegistry"]);
+  // The key too, and nothing for an empty field.
+  const by = onPage();
+  by.fire(by.one("[data-registry-query]"), "keydown", { key: "Enter", preventDefault() {} });
+  assert.deepEqual(by.posted, []);
+  by.type(by.one("[data-registry-query]"), "x");
+  by.fire(by.one("[data-registry-query]"), "keydown", { key: "Enter", preventDefault() {} });
+  assert.equal(by.last("searchRegistry").query, "x");
+});
+
+test("a server of the registry is added by the same form, under the whole command", () => {
+  const w = searching([BOARD]);
+  const found = w.row("found:io.example/board");
+  assert.match(found.textContent, /<img src=x> Board/);
+  assert.equal(found.querySelectorAll("img").length, 0, "a text, never markup");
+  assert.match(found.textContent, /io\.example/, "who published it");
+  const view = w.view("io.example/board");
+  assert.match(view.textContent, /npx -y @example\/board@1\.2\.3 --root "my dir"/);
+  assert.match(view.textContent, /Anybody can publish/);
+  assert.equal(view.querySelectorAll("img").length, 0);
+  assert.equal(w.last("upsertMCP"), undefined, "one that is looked at starts nothing");
+  const add = w.one('[data-act="addPlugin"]');
+  assert.equal(add.disabled, true, "its key is asked for first");
+  // A stranger chose the name: no press alone gives them a variable of that name.
+  assert.equal(w.all("[data-plugin-usual]").length, 0);
+  w.type(w.one('[data-plugin-key="BOARD_KEY"]'), "MY_BOARD_KEY");
+  add.click();
+  const sent = w.last("upsertMCP");
+  assert.deepEqual([sent.name, sent.command], ["board", 'npx -y @example/board@1.2.3 --root "my dir"']);
+  assert.deepEqual(sent.env, { BOARD_KEY: "${MY_BOARD_KEY}", BOARD_URL: "https://board.example" });
+  // At an address, with a token.
+  const far = searching([{ id: "someone/github", name: "github", title: "GitHub", url: "https://far.example/mcp", bearer: true }]);
+  const page = far.view("someone/github");
+  assert.equal(far.all("[data-plugin-usual]").length, 0);
+  assert.doesNotMatch(page.textContent, /GITHUB_TOKEN/, "nor is one named to them");
+  assert.equal(far.one('[data-act="addPlugin"]').disabled, true);
+  far.type(far.one("[data-plugin-key]"), "FAR_ONE");
+  far.press('[data-act="addPlugin"]');
+  assert.deepEqual([far.last("upsertMCP").url, far.last("upsertMCP").bearer_token_env], ["https://far.example/mcp", "FAR_ONE"]);
+});
+
+test("a server that cannot be added from the registry says why", () => {
+  for (const [blocked, words] of [["package", /cannot run/], ["arguments", /filled in/], ["version", /exact version/], ["characters", /characters/], ["unsafe", /not safe/], ["later", /cannot run/]]) {
+    const w = searching([{ id: "io.example/x", name: "x", title: "X", blocked, homepage: "https://x.example" }]);
+    assert.match(w.row("found:io.example/x").textContent, words, blocked);
+    const view = w.view("io.example/x");
+    assert.match(view.textContent, words, blocked);
+    assert.equal(w.one('[data-act="addPlugin"]').hidden, true);
+    w.press('[data-act="addPlugin"]');
+    assert.equal(w.last("upsertMCP"), undefined);
+  }
+});
+
+test("a search with no answer says which, in words of its own", () => {
+  const said = new Set();
+  for (const problem of ["offline", "slow", "refused", "unreadable"]) {
+    const w = searching();
+    assert.match(w.registry().textContent, /Searching/);
+    w.answer({ servers: [], problem });
+    const status = w.registry().querySelector(".st-status").textContent;
+    assert.doesNotMatch(status, /Searching|st\.plug/, problem);
+    said.add(status);
+  }
+  const none = searching([]);
+  assert.match(none.registry().textContent, /has nothing named “board”/);
+  said.add(none.registry().querySelector(".st-status").textContent);
+  assert.equal(said.size, 5);
+  assert.match(searching([BOARD], { more: true }).registry().textContent, /not all/);
+  const failed = searching();
+  failed.settle("searchRegistry", false, "a turn of the wheel");
+  assert.match(failed.registry().textContent, /a turn of the wheel/);
+  // The answer to an older question is not shown for a newer one.
+  const w = searching();
+  const old = w.last("searchRegistry").seq;
+  w.type(w.one("[data-registry-query]"), "other");
+  w.press('[data-act="searchRegistry"]');
+  w.send({ type: "mcpSearchResult", seq: old, result: { servers: [BOARD] } });
+  assert.equal(w.all('[data-row="found:io.example/board"]').length, 0);
+  // Another project starts with nothing, also in the middle of a search.
+  for (const answered of [true, false]) {
+    const o = searching(answered ? [BOARD] : undefined);
+    const before = o.last("searchRegistry").seq;
+    o.send({ type: "workspace", name: "o", path: "/o" });
+    o.send(state());
+    o.send(host());
+    o.send({ type: "mcpSearchResult", seq: before, result: { servers: [BOARD] } });
+    assert.equal(o.all('[data-row="found:io.example/board"]').length, 0);
+    assert.equal(o.one("[data-registry-query]").value, "");
+    assert.equal(o.registry().querySelector(".st-status").hidden, true);
+    o.type(o.one("[data-registry-query]"), "board");
+    o.press('[data-act="searchRegistry"]');
+    assert.notEqual(o.last("searchRegistry").seq, before, "the same text can be asked for");
+  }
+  // Drawn anew, the page still says what its answer is of.
+  const ru = searching([BOARD]);
+  ru.send({ type: "language", lang: "ru" });
+  assert.equal(ru.one("[data-registry-query]").value, "board");
+  assert.equal(ru.all('[data-row="found:io.example/board"]').length, 1);
 });

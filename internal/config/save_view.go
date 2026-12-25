@@ -46,6 +46,7 @@ func (c *ProjectConfig) resolve(view, local map[string]any) (*ProjectConfig, err
 		return nil, err
 	}
 	got.unnamed = configLayers{global: c.layers.global, project: project, local: local, configPath: c.layers.configPath}.unnamedLLM()
+	got.asks = untrusted
 	got.applyDefaults()
 	got.dropInitPlaceholder()
 	got.isolateCredentials(isolated)
@@ -132,6 +133,9 @@ func (c *ProjectConfig) setKey(block, key string) {
 // fileBlocks are the model settings of the project's file as this config knows
 // it.
 func (c *ProjectConfig) fileBlocks() map[string]any {
+	if c.blocks != nil {
+		return cloneMap(c.blocks)
+	}
 	file, _ := decodeYAMLMap(c.fileText)
 	out := map[string]any{}
 	for _, k := range []string{"llm", "embed", "providers"} {
@@ -140,6 +144,33 @@ func (c *ProjectConfig) fileBlocks() map[string]any {
 		}
 	}
 	return out
+}
+
+// blockValuesBeside is blockValues for a config of which most providers are
+// those of like, which has values: only the others are rendered.
+func (c *ProjectConfig) blockValuesBeside(like *ProjectConfig, values map[string]any) (map[string]any, error) {
+	rendered := blockMap(values, []string{"providers"})
+	other, same := *c, map[string]any{}
+	other.Providers = map[string]LLMConfig{}
+	for name, p := range c.Providers {
+		q, there := like.Providers[name]
+		p.TokenSource, q.TokenSource = nil, nil // not a setting, and no two are equal
+		if v, ok := rendered[name]; ok && there && reflect.DeepEqual(p, q) {
+			same[name] = cloneValue(v)
+		} else {
+			other.Providers[name] = p
+		}
+	}
+	out, err := other.blockValues()
+	if err != nil || len(same) == 0 {
+		return out, err
+	}
+	if rest := blockMap(out, []string{"providers"}); rest != nil {
+		maps.Copy(rest, same)
+	} else {
+		out["providers"] = same
+	}
+	return out, nil
 }
 
 // blockValues are the model settings of c, resolved, as a file would have them.
@@ -158,6 +189,9 @@ func (c *ProjectConfig) blockValues() (map[string]any, error) {
 // view is the project's blocks that give what c has in effect.
 func (c *ProjectConfig) view() (map[string]any, error) {
 	view := c.fileBlocks()
+	read := *c
+	read.blocks = cloneMap(view) // read once for all that is tried here
+	c = &read
 	if name := textOf(blockMap(c.layers.local, []string{"llm"}), "provider"); name != "" && !strings.EqualFold(name, strings.TrimSpace(c.LLM.Provider)) {
 		return view, fmt.Errorf("config not saved: llm.provider is set in %s, which wins over %s: change it there", LocalOverlayName, filepath.Base(c.layers.configPath))
 	}
@@ -174,33 +208,48 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 		return nil, err
 	}
 	given := func(view map[string]any) ([][]string, map[string]any, error) {
-		open := func(of *ProjectConfig) ([][]string, map[string]any, error) {
+		open := func(of *ProjectConfig) ([][]string, map[string]any, bool, error) {
 			got, err := of.resolve(view, c.layers.local)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, false, err
 			}
-			values, err := got.blockValues()
+			values, err := got.blockValuesBeside(&out, want)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, false, err
 			}
-			return out.unlike(values, want, view, got.stand.Provider == ""), values, nil
+			return out.unlike(values, want, view, got.stand.Provider == ""), values, got.asks, nil
 		}
-		left, values, err := open(c)
-		if err != nil || c.trust.Trusted || len(left) == 0 {
+		left, values, asks, err := open(c)
+		if err != nil || !asks {
 			return left, values, err
 		}
 		// A credential that is here as soon as the workspace is trusted waits
-		// for that: it is not written in its place.
+		// for that: it is not written in its place. One that would then be
+		// another than the one in effect is said.
 		trusted := *c
 		trusted.trust = WorkspaceTrust{Trusted: true}
-		then, _, err := open(&trusted)
-		return slices.DeleteFunc(left, func(p []string) bool {
+		then, trustedValues, _, err := open(&trusted)
+		credential := func(p []string) bool {
 			at := p[min(1, len(p)-1):]
 			if p[0] == "providers" && len(p) > 2 {
 				at = p[2:]
 			}
-			return slices.Contains(bundleKeys[1:], at[0]) && !slices.ContainsFunc(then, func(q []string) bool { return slices.Equal(p, q) })
-		}), values, err
+			return slices.Contains(bundleKeys[1:], at[0])
+		}
+		among := func(list [][]string, p []string) bool {
+			return slices.ContainsFunc(list, func(q []string) bool { return slices.Equal(p, q) })
+		}
+		if !c.trust.Trusted {
+			left = slices.DeleteFunc(left, func(p []string) bool { return credential(p) && !among(then, p) })
+		}
+		for _, p := range then {
+			is, _ := getPath(trustedValues, p)
+			now, _ := getPath(want, p)
+			if credential(p) && !isZero(is) && !isZero(now) && !among(left, p) {
+				left = append(left, p)
+			}
+		}
+		return left, values, err
 	}
 	open, got, err := given(view)
 	if err != nil {
@@ -330,7 +379,9 @@ func (c *ProjectConfig) unlike(got, want, view map[string]any, said bool) [][]st
 			if len(p) > 2 && p[2] == "api_key" && (blockMap(view, p[:2]) != nil || c.Providers[p[1]].Auth != nil) {
 				_, there := getPath(view, []string{"llm", "api_key"})
 				has, _ := getPath(got, []string{"llm", "api_key"})
-				own = own || !there && !sameYAML(has, value) // typed into an entry that is there
+				// Typed into an entry that is there. Where the overlay sends the
+				// entry elsewhere, the key can only be llm's.
+				own = own || !there && !sameYAML(has, value) && !c.heldElsewhereByOverlay(p[1])
 			}
 			if !own && (len(p) == 2 || isZero(value) || sameYAML(value, same)) {
 				continue
@@ -350,6 +401,10 @@ func (c *ProjectConfig) unlike(got, want, view map[string]any, said bool) [][]st
 		switch {
 		case p[0] == "llm" && at == 0:
 			return 0
+		case p[0] == "providers" && len(p) == 3 && p[1] == active && p[2] == "api_key" && c.EntryElsewhere(active):
+			// Two places: whether the entry is lent its key is seen once llm is
+			// at its own.
+			return 20 + at
 		case p[0] == "providers":
 			return 1 + at
 		}
@@ -357,6 +412,14 @@ func (c *ProjectConfig) unlike(got, want, view map[string]any, said bool) [][]st
 	}
 	slices.SortStableFunc(out, func(a, b []string) int { return rank(a) - rank(b) })
 	return out
+}
+
+// heldElsewhereByOverlay reports whether the overlay has the named provider's
+// entry at another address than llm's: it wins over what is saved here.
+func (c *ProjectConfig) heldElsewhereByOverlay(name string) bool {
+	entries := blockMap(c.layers.local, []string{"providers"})
+	at := textOf(blockMap(entries, []string{nameIn(entries, name)}), "api_base")
+	return at != "" && !sameAddress(at, c.LLM.APIBase)
 }
 
 func isZero(v any) bool { return v == nil || reflect.ValueOf(v).IsZero() }

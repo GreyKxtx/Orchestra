@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ type Manager struct {
 	mu      sync.Mutex
 	clients []ServerClient
 	entries []*serverSlot
+	closed  bool // by Close, for good: no server is started again
 	// resCache holds each server's resource list, discovered once. A nil
 	// entry that is present means "asked, and there are none".
 	resCache map[string][]MCPResource
@@ -131,6 +133,8 @@ type serverSlot struct {
 
 const maxMCPRestarts = 3
 
+var errManagerClosed = errors.New("the mcp servers are closed")
+
 // mcpStartTimeout caps each server's initialize+listTools handshake so a
 // stuck server cannot block Core / apply startup. C5 in audit ledger.
 const mcpStartTimeout = 30 * time.Second
@@ -214,11 +218,21 @@ func (m *Manager) Close() {
 	if m == nil {
 		return
 	}
-	for _, c := range m.clients {
-		if err := c.Close(); err != nil {
-			fmt.Fprintf(os.Stderr, "mcp: server %q close: %v\n", c.ServerName(), err)
-		}
+	m.mu.Lock()
+	m.closed = true
+	clients := slices.Clone(m.clients)
+	m.mu.Unlock()
+	// Side by side: each has a limit of its own, and together they take no longer
+	// than the slowest.
+	var all sync.WaitGroup
+	for _, c := range clients {
+		all.Go(func() {
+			if err := c.Close(); err != nil {
+				fmt.Fprintf(os.Stderr, "mcp: server %q close: %v\n", c.ServerName(), err)
+			}
+		})
 	}
+	all.Wait()
 }
 
 // ListToolDefs returns OpenAI-compatible tool definitions for all MCP tools.
@@ -327,6 +341,10 @@ func callServer(ctx context.Context, c ServerClient, toolName string, input json
 // cached one and a warning is logged on schema drift.
 func (m *Manager) maybeRestart(ctx context.Context, serverName string) (ServerClient, error) {
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil, errManagerClosed
+	}
 	var slot *serverSlot
 	var idx int
 	for i, c := range m.clients {
@@ -367,6 +385,11 @@ func (m *Manager) maybeRestart(ctx context.Context, serverName string) (ServerCl
 	}
 
 	m.mu.Lock()
+	if m.closed { // while it was starting: Close did not see it
+		m.mu.Unlock()
+		_ = fresh.Close()
+		return nil, errManagerClosed
+	}
 	m.clients[idx] = fresh
 	delete(m.resCache, serverName) // a restarted server may offer a different set
 	delete(m.promptCache, serverName)

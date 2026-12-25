@@ -203,6 +203,18 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodMCPTest: serve(func(ctx context.Context, h *RPCHandler, p MCPTestParams) (any, error) {
 		return h.core.MCPTest(ctx, p)
 	}),
+	wire.MethodMCPSignIn: serve(func(ctx context.Context, h *RPCHandler, p MCPSignInParams) (any, error) {
+		return h.core.MCPSignIn(ctx, p)
+	}),
+	wire.MethodMCPSignInWait: serve(func(ctx context.Context, h *RPCHandler, p MCPSignInWaitParams) (any, error) {
+		return h.core.MCPSignInWait(ctx, p)
+	}),
+	wire.MethodMCPSignInCancel: serve(func(ctx context.Context, h *RPCHandler, p MCPSignInCancelParams) (any, error) {
+		return h.core.MCPSignInCancel(ctx, p)
+	}),
+	wire.MethodMCPSearch: serve(func(ctx context.Context, h *RPCHandler, p MCPSearchParams) (any, error) {
+		return h.core.MCPSearch(ctx, p)
+	}),
 
 	wire.MethodAgentsList: serve(func(_ context.Context, h *RPCHandler, p AgentsListParams) (any, error) {
 		return h.core.AgentsList(p)

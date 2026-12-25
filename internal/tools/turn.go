@@ -252,6 +252,13 @@ func (t *Turn) CommandsInShadow() bool {
 	return t.previewBlocksCommands() && t.r.shadowExec
 }
 
+// RepoChangesRefused reports whether the tools that change the repository are
+// refused in this turn: a preview on a runner that blocks commands there. A
+// shadow does not change that, since it holds no repository.
+func (t *Turn) RepoChangesRefused() bool {
+	return t != nil && t.r != nil && t.previewBlocksCommands()
+}
+
 func (t *Turn) previewBlocksCommands() bool {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -260,8 +267,8 @@ func (t *Turn) previewBlocksCommands() bool {
 
 // shadow is the shadow workspace of the turn's own overlay (see
 // Runner.shadowFor).
-func (t *Turn) shadow() (*shadowWorkspace, error) {
-	return t.r.shadowFor(t.overlay)
+func (t *Turn) shadow(ctx context.Context) (*shadowWorkspace, error) {
+	return t.r.shadowFor(ctx, t.overlay)
 }
 
 // SessionID is the session whose memory the turn writes.

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -143,14 +144,16 @@ func workspaceKey(configPath string) string {
 // both belong to the user, never to the project, which cannot vouch for
 // itself.
 func trustEnforced() bool {
+	m, _ := readGlobalConfigMap()
+	return enforcedBy(m)
+}
+
+// enforcedBy is trustEnforced for the user-level config already read.
+func enforcedBy(global map[string]any) bool {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("ORCHESTRA_WORKSPACE_TRUST")), "off") {
 		return false
 	}
-	m, err := readGlobalConfigMap()
-	if err != nil || m == nil {
-		return true
-	}
-	sec, _ := m["security"].(map[string]any)
+	sec, _ := global["security"].(map[string]any)
 	v, _ := sec["workspace_trust"].(string)
 	return !strings.EqualFold(strings.TrimSpace(v), "off")
 }
@@ -355,7 +358,7 @@ func evaluateWorkspaceTrust(configPath string) (trustGate, error) {
 func (l configLayers) trustSlice(scope credentialScope) map[string]any {
 	slice := map[string]any{}
 	for name, layer := range map[string]map[string]any{"project": l.project, "local": l.local} {
-		if s := dangerousSlice(layer, l.global); len(s) > 0 {
+		if s := dangerousSlice(layer, l.keysInUse()); len(s) > 0 {
 			slice[name] = s
 		}
 	}
@@ -369,6 +372,24 @@ func (l configLayers) trustSlice(scope credentialScope) map[string]any {
 		slice["project_root"] = root
 	}
 	return slice
+}
+
+// keysInUse is the user's own config for the question whether a block of the
+// project would send its key: without the key of an llm that is about another
+// provider than the one in use, or about nobody while one is named. Such a key
+// does not get into llm (mergeEndpoints), so there is nothing to ask; where else
+// it may go is asked by scopeCredentials.
+func (l configLayers) keysInUse() map[string]any {
+	owner, active := textOf(blockMap(l.global, []string{"llm"}), "provider"), ""
+	for _, layer := range []map[string]any{l.global, l.project, l.local} {
+		active = cmp.Or(textOf(blockMap(layer, []string{"llm"}), "provider"), active)
+	}
+	if strings.EqualFold(owner, active) {
+		return l.global
+	}
+	out := cloneMap(l.global)
+	deletePath(out, []string{"llm", "api_key"})
+	return out
 }
 
 // trustHash fingerprints the dangerous slice; "" when there is none.
@@ -387,7 +408,7 @@ func (l configLayers) trustHash(scope credentialScope) (string, error) {
 
 // evaluateTrust decides whether the layers' dangerous settings take effect.
 func (l configLayers) evaluateTrust() (trustGate, error) {
-	g := trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}
+	g := trustGate{trust: WorkspaceTrust{Enforced: enforcedBy(l.global)}}
 	scope, err := l.scopeCredentials()
 	if err != nil {
 		return g, err
@@ -401,13 +422,13 @@ func (l configLayers) evaluateTrust() (trustGate, error) {
 		g.trust.Trusted = true
 		return g, nil
 	}
-	if e, ok := readTrustStore().Workspaces[workspaceKey(l.configPath)]; ok && e.Hash != "" && e.Hash == hash {
+	if e, ok := readTrustStore().Workspaces[l.folder()]; ok && e.Hash != "" && e.Hash == hash {
 		g.trust.Trusted = true
 		return g, nil
 	}
 
 	for _, layer := range []map[string]any{l.project, l.local} {
-		g.trust.Ignored = append(g.trust.Ignored, ignoredNames(layer, l.global)...)
+		g.trust.Ignored = append(g.trust.Ignored, ignoredNames(layer, l.keysInUse())...)
 	}
 	for block := range scope.endpoints {
 		g.trust.Ignored = append(g.trust.Ignored, ignoredName(block, scope.settings[block]))
@@ -545,7 +566,8 @@ func endpointRisk(m, global map[string]any, p []string) (risky bool, literalKey 
 	if strings.Contains(baseStr, "${") {
 		risky = true
 	}
-	if hasBase && key == "" {
+	// `api_key: ""` says that the user's key is not for this address.
+	if _, said := bm["api_key"].(string); hasBase && key == "" && !said {
 		if gk, _ := blockMap(global, p)["api_key"].(string); strings.TrimSpace(gk) != "" {
 			risky = true
 		}

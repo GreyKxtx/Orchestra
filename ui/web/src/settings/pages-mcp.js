@@ -11,6 +11,8 @@
     /** The servers asked whether they start, and what they answered. */
     checking: new Set(),
     answers: new Map(),
+    /** The sign-ins begun here, by server (pages-mcp-signin.js). */
+    signIns: new Map(),
     update: () => {},
   };
 
@@ -27,26 +29,42 @@
   const stServers = () => (st.state && st.state.mcp && st.state.mcp.servers) || [];
   const stServer = (name) => stServers().find((s) => String(s.name || "").toLowerCase() === String(name || "").toLowerCase());
 
-  /** The command as it is typed: a word with a space in it is in quotes. */
+  /** The command as it is typed: a word with a space or a quote in it is in quotes. */
   const stCommandLine = (command) =>
-    (command || []).map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+    (command || []).map((w) => (/[\s"']|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+
+  /**
+   * Whether a typed command would come apart where nobody meant it to: a quote
+   * that opens inside a word or is not closed, or a word that goes on after one.
+   * (An apostrophe alone, as in a name, is a letter.)
+   */
+  function stUnclearCommand(text) {
+    const words = Array.from(text.matchAll(/("[^"]*"|'[^']*')(\S?)|(\S+)/g));
+    const odd = (mark) => words.filter((m) => m[3] && m[3].split(mark).length % 2 === 0);
+    return words.some((m) => m[2] || /^'/.test(m[3] || "")) || odd('"').length > 0 || odd("'").length > 1;
+  }
 
   /**
    * How a server is doing: the word for it, and what is wrong. The answer of a
-   * check stands until the core's own word of the server changes.
+   * check stands until the core's own word of the server changes; one that came
+   * before the first word (status null) does not stand against a bad one.
    * `brief` is the word where there is room for one.
-   * @returns {{word: string, brief?: string, state: string, error?: string, missing?: string[]}}
+   * @returns {{word: string, brief?: string, state: string, login?: boolean, error?: string, missing?: string[]}}
    */
   function stServerSays(s) {
     if (stPlug.checking.has(s.name)) return { word: i18n("st.plug.checking"), state: "" };
     if (s.disabled) return { word: i18n("st.plug.off"), state: "" };
     let a = stPlug.answers.get(s.name);
-    if (a && a.status === undefined) a.status = s.status;
+    if (a && a.status === null && !(a.ok && ["error", "stopped"].includes(s.status))) a.status = s.status;
     if (a && a.status !== s.status) {
       stPlug.answers.delete(s.name);
       a = undefined;
     }
-    const broken = (error, missing) => ({ word: i18n("st.plug.broken"), state: "error", error: String(error || ""), missing });
+    // One that only waits for the person is not broken.
+    const broken = (error, missing) => {
+      const login = stNeedsSignIn(s, String(error || ""));
+      return { word: i18n(login ? "st.plug.need_login" : "st.plug.broken"), state: login ? "warn" : "error", login, error: String(error || ""), missing };
+    };
     if (a && !a.ok) return broken(a.error, a.missingEnv);
     if (!a && s.status === "error") return broken(s.error, s.missing_env);
     if (!a && s.status === "stopped") return { word: i18n("set.mcp.stopped"), state: "warn" };
@@ -55,9 +73,13 @@
     return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n(missing.length ? "st.plug.unset" : "st.plug.works"), state: missing.length ? "warn" : "ok", missing };
   }
 
+  const stNeedsSignIn = (s, error) => /not authenticated|orchestra mcp login/i.test(error) || Boolean(s.oauth && /\b401\b|unauthori[sz]ed/i.test(error));
+
   /** Why a server did not start, in words with what to do. */
   function stWhyBroken(s, error, missing) {
-    if (/not authenticated|orchestra mcp login/i.test(error) || (s.oauth && /\b401\b|unauthori[sz]ed/i.test(error))) return i18n("st.plug.why.login");
+    if (stNeedsSignIn(s, error)) return i18n("st.plug.why.login");
+    const typed = error.match(/cannot be handed to (\S+) as it was typed/);
+    if (typed) return i18n("st.plug.why.typed", { name: typed[1] });
     // Of the start alone: a program that ran can miss a file of its own.
     if (/executable file not found|cannot find the (file|path)|no such file or directory/i.test(error.split("it printed:")[0])) {
       const program = (error.match(/exec: "([^"]+)"/) || [])[1] || (s.command || [])[0] || "";
@@ -103,33 +125,22 @@
     return /^[\p{L}\p{N}_.][\p{L}\p{N}_. -]*$/u.test(name) ? `orchestra mcp login "${name}"` : "";
   }
 
-  /** The sign-in to a server, in `host`. @returns {boolean} whether there is a command to run */
-  function stLogin(host, name) {
-    const command = stLoginCommand(name);
-    if (command) stCommandToCopy(host, command);
-    else {
-      host.removeAttribute("data-command");
-      host.textContent = i18n("st.plug.login_name", { name });
-    }
-    return Boolean(command);
-  }
-
   /** What is wrong with a server, under its name; nothing when nothing is. */
   function stTrouble(host, s, says) {
-    const wrong = Boolean(says && (says.state === "error" || (says.missing || []).length));
-    const sig = wrong ? JSON.stringify([s.name, says.error, says.missing]) : "";
+    const wrong = Boolean(says && (says.state === "error" || says.login || (says.missing || []).length));
+    const sig = wrong ? JSON.stringify([s.name, says.error, says.missing, stPlug.signIns.get(s.name)]) : "";
     host.hidden = !wrong;
     if (host.getAttribute("data-sig") === sig) return;
     host.setAttribute("data-sig", sig);
+    const held = host.contains(document.activeElement);
     host.textContent = "";
     if (!wrong) return;
     const why = stWhyBroken(s, says.error || "", says.missing);
-    const login = stEl("div", "st-plug-login");
-    const signIn = why === i18n("st.plug.why.login");
-    if (!signIn || stLogin(login, s.name)) host.appendChild(stEl("p", "", why));
-    if (signIn) host.appendChild(login);
-    // What it said itself: the words above are a guess from it.
-    if (says.error) host.appendChild(stEl("p", "st-plug-raw", says.error));
+    host.appendChild(stEl("p", "", why));
+    if (says.login) stSignInPart(host, s.name, held);
+    // What it said itself: the words above are a guess from it. The core's own
+    // word that nobody has signed in yet is no more than they say.
+    if (says.error && !/not authenticated, (run:|and its name)/.test(says.error)) host.appendChild(stEl("p", "st-plug-raw", says.error));
   }
 
   /** Start a saved server for a moment and see what comes of it. */
@@ -148,8 +159,8 @@
   /** What the check found. @param {any} r */
   function stCheckAnswered(r) {
     if (!stPlug.checking.delete(r.name)) return; // a form's own check, or another project's
-    stPlug.answers.set(r.name, { ...r });
     const s = stServer(r.name);
+    stPlug.answers.set(r.name, { ...r, status: s ? s.status : null });
     if (r.ok && s) stRevive(s);
     stPlug.update();
   }

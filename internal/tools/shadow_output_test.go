@@ -35,11 +35,11 @@ func TestShadow_WhatGitIgnoresIsNotStaged(t *testing.T) {
 		"cmd/out/main.go":     "package main\n",
 		"dist/untouched.html": "<html>\n",
 	})
-	sh, err := r.shadowFor(r.overlayAt(ctx))
+	sh, err := r.shadowFor(context.Background(), r.overlayAt(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sh.sync(r.overlayAt(ctx)); err != nil {
+	if err := sh.sync(context.Background(), r.overlayAt(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	writeUnder(t, sh.Root(), map[string]string{
@@ -72,7 +72,7 @@ func TestShadow_WhatGitIgnoresIsNotStaged(t *testing.T) {
 		t.Errorf("a command that changed nothing is told: %q", note)
 	}
 	// The output stays for the commands after this one.
-	if err := sh.sync(r.overlayAt(ctx)); err != nil {
+	if err := sh.sync(context.Background(), r.overlayAt(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(sh.Root(), "dist", "new", "app.js")); string(data) != "built\n" {
@@ -91,11 +91,11 @@ func TestShadow_TheTurnsOwnGitignoreAndEditsCount(t *testing.T) {
 			t.Fatalf("stage %s: %v", path, err)
 		}
 	}
-	sh, err := r.shadowFor(r.overlayAt(ctx))
+	sh, err := r.shadowFor(context.Background(), r.overlayAt(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sh.sync(r.overlayAt(ctx)); err != nil {
+	if err := sh.sync(context.Background(), r.overlayAt(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	writeUnder(t, sh.Root(), map[string]string{"build/app.js": "built\n", ".env": "A=2\n"})
@@ -116,11 +116,11 @@ func TestShadow_AWriteInTheSameClockStepIsSeen(t *testing.T) {
 	r, root := newShadowRunner(t)
 	ctx := context.Background()
 	writeUnder(t, root, map[string]string{".gitignore": ".env\n", ".env": "A=1\n", "same.txt": "one\n", "kept.txt": "one\n"})
-	sh, err := r.shadowFor(r.overlayAt(ctx))
+	sh, err := r.shadowFor(context.Background(), r.overlayAt(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sh.sync(r.overlayAt(ctx)); err != nil {
+	if err := sh.sync(context.Background(), r.overlayAt(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	copied := sh.shadow["same.txt"].modTime
@@ -147,7 +147,7 @@ func TestShadow_TheNoteOnIgnoredFilesIsShort(t *testing.T) {
 	r, root := newShadowRunner(t)
 	ctx := context.Background()
 	writeUnder(t, root, map[string]string{".gitignore": "dist/\n"})
-	sh, err := r.shadowFor(r.overlayAt(ctx))
+	sh, err := r.shadowFor(context.Background(), r.overlayAt(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,14 +172,14 @@ func TestShadow_AFailureIsNotRemembered(t *testing.T) {
 	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(v, missing)
 	}
-	if _, err := r.shadowFor(r.overlayAt(ctx)); err == nil {
+	if _, err := r.shadowFor(context.Background(), r.overlayAt(ctx)); err == nil {
 		t.Fatal("a shadow was made in a directory that does not exist")
 	}
 	tmp := t.TempDir()
 	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(v, tmp)
 	}
-	if _, err := r.shadowFor(r.overlayAt(ctx)); err != nil {
+	if _, err := r.shadowFor(context.Background(), r.overlayAt(ctx)); err != nil {
 		t.Errorf("the temp directory is back, and the shadow is still refused: %v", err)
 	}
 	r.ClearStaged()
@@ -189,7 +189,7 @@ func TestShadow_AFailureIsNotRemembered(t *testing.T) {
 	shadowMaxFiles = 2
 	t.Cleanup(func() { shadowMaxFiles = prev })
 	writeUnder(t, root2, map[string]string{"b.txt": "b", "c.txt": "c"})
-	if _, err := r2.shadowFor(r2.overlayAt(ctx)); err == nil {
+	if _, err := r2.shadowFor(context.Background(), r2.overlayAt(ctx)); err == nil {
 		t.Fatal("a workspace past the limit was copied")
 	}
 	if left, _ := filepath.Glob(filepath.Join(tmp, "orchestra-shadow-*")); len(left) != 1 {
@@ -198,7 +198,7 @@ func TestShadow_AFailureIsNotRemembered(t *testing.T) {
 	if err := os.Remove(filepath.Join(root2, "c.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r2.shadowFor(r2.overlayAt(ctx)); err != nil {
+	if _, err := r2.shadowFor(context.Background(), r2.overlayAt(ctx)); err != nil {
 		t.Errorf("the workspace fits now, and is still refused: %v", err)
 	}
 }

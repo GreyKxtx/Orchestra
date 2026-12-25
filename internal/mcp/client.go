@@ -172,6 +172,9 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 	}
 	cmd.Dir = so.WorkDir
 	subproc.SetProcessGroup(cmd) // S2 consolidation; H13 rationale (audit ledger)
+	if err := subproc.KeepArguments(cmd); err != nil {
+		return nil, fmt.Errorf("mcp %q: start: %w", name, err)
+	}
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
