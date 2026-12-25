@@ -20,6 +20,8 @@
 package secretscan
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 	"slices"
 	"sort"
@@ -27,13 +29,30 @@ import (
 	"unicode/utf8"
 )
 
-// Match is one secret in a text. It says where and of what kind, never what:
-// a match goes into reports and logs.
+// Match is one secret in a text. It says where, of what kind and which one,
+// never what: a match goes into reports and logs.
 type Match struct {
 	Kind          string // "github", "private_key", "named", …
 	Line, EndLine int    // from 1
+	From, To      int    // the bytes of the text it stands in
 	Known         bool   // the form itself says it is a key, not only a name beside it
 	Example       bool   // a stand-in such as your-key-here
+	Random        bool   // it has 16 characters or more that no word is made of: nobody thought it up
+
+	// Name is what the value was given to, "" when there is no name beside it
+	// or it may hold a secret itself.
+	Name string
+	// Digest is the first 8 hexadecimal digits of the SHA-256 of the value: it
+	// tells one key from another of its kind. Only a key of a known form with
+	// minIssued characters or more behind its prefix has one, since a provider
+	// made it, and the id of a key, which is no secret. Anything else, a
+	// password or the claims of a token, may be guessed, and a digest would tell
+	// whoever tries words when one is right.
+	Digest string
+	// AWSSecret: the value has the form of the secret half of an AWS key, which
+	// no prefix gives away. Other random values have it too: it says something
+	// only beside an id.
+	AWSSecret bool
 }
 
 // Find is the secrets of text in the order they stand. The path only says how
@@ -55,11 +74,64 @@ func Find(path, text string) []Match {
 			Kind:    s.kind,
 			Line:    sort.SearchInts(ends, s.start) + 1,
 			EndLine: sort.SearchInts(ends, s.end-1) + 1,
+			From:    s.start,
+			To:      s.end,
 			Known:   s.known,
 			Example: s.example,
+			Random:  hasRandomTail(text[s.start:s.end]),
+			Name:    text[s.name[0]:s.name[1]],
 		}
+		value := text[s.form[0]:s.form[1]]
+		if s.issued() {
+			matches[i].Digest = digest(s.kind, value)
+		}
+		matches[i].AWSSecret = !s.known && reAWSSecret.MatchString(value) && !isHex(value)
 	}
 	return matches
+}
+
+// reLayout is what stands between the lines of a private key: the same key is
+// written with other line ends, indented, or in a string.
+var reLayout = regexp.MustCompile("(?:\\\\+[rnt]|[\\s\\\\\"'`+,;|>#*])+")
+
+// minIssued is the least a provider's prefix is followed by when nobody can
+// have thought it up.
+const minIssued = 24
+
+// issued says whether the value of a known form was made by a provider for
+// certain.
+func (s span) issued() bool {
+	switch {
+	case !s.known || s.example || s.kind == "jwt": // the claims of a token are words, and it may have no signature
+		return false
+	case s.kind == "aws_id":
+		return true
+	}
+	return s.form[1]-s.form[0]-s.prefix >= minIssued
+}
+
+var reAWSSecret = regexp.MustCompile(`^[A-Za-z0-9/+]{40}$`)
+
+func digest(kind, value string) string {
+	if kind == "private_key" {
+		value = reLayout.ReplaceAllString(value, "")
+	}
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:4])
+}
+
+// MaskKnown hides the keys of a known form and nothing else. It is for short
+// texts a person has to recognise, such as a path: a long random name is
+// usually no secret there.
+func MaskKnown(text string) string {
+	var known []span
+	for _, s := range appendEntra(appendPrefixed(appendPrivateKeys(nil, text), text), text) {
+		if s.known && !s.example {
+			known = append(known, s)
+		}
+	}
+	masked, _ := put(merge(leaveMarks(known, text)), text)
+	return masked
 }
 
 const (
@@ -72,7 +144,7 @@ const (
 // real key: it is no secret, and a reader of the code should see it.
 func Mask(path, text string) (masked string, hidden int) {
 	for {
-		next, marks := maskOnce(path, text)
+		next, marks := put(slices.DeleteFunc(scan(path, text), func(s span) bool { return s.example && !s.known }), text)
 		if marks == 0 {
 			return text, hidden
 		}
@@ -87,13 +159,11 @@ func Mask(path, text string) (masked string, hidden int) {
 	}
 }
 
-func maskOnce(path, text string) (masked string, hidden int) {
+// put is text with a mark in the place of every one of spans.
+func put(spans []span, text string) (masked string, hidden int) {
 	var b strings.Builder
 	last := 0
-	for _, s := range scan(path, text) {
-		if s.example && !s.known {
-			continue
-		}
+	for _, s := range spans {
 		b.WriteString(text[last:s.start])
 		b.WriteString(markOpen + s.kind + markClose)
 		for i := s.start; i < s.end; i++ {
@@ -120,6 +190,9 @@ type span struct {
 	start, end     int
 	kind           string
 	known, example bool
+	prefix         int    // how much of a known form is the same in every key
+	form           [2]int // the bytes of what gave it its kind, when others were joined to it
+	name           [2]int // where the name beside it stands; empty when there is none
 }
 
 // scan is the secrets of text, in order and apart from each other.
@@ -131,7 +204,24 @@ func scan(path, text string) []span {
 	found = appendURLPasswords(found, text)
 	found = appendNamed(found, path, text)
 	found = appendRandom(found, path, text)
-	return merge(leaveMarks(found, text))
+	return leaveNames(merge(leaveMarks(found, text)), text)
+}
+
+// maxName is the most characters of a name that is shown.
+const maxName = 64
+
+// leaveNames takes away the names that may be a secret: long ones, those that
+// look random, and those that are in part one of the secrets found.
+func leaveNames(found []span, text string) []span {
+	for i, s := range found {
+		from, to := s.name[0], s.name[1]
+		// The first secret that does not end before the name.
+		n := sort.Search(len(found), func(n int) bool { return found[n].end > from })
+		if to-from > maxName || n < len(found) && found[n].start < to || hasRandomTail(text[from:to]) {
+			found[i].name = [2]int{}
+		}
+	}
+	return found
 }
 
 var reMark = regexp.MustCompile(markOpen + `[a-z_]*` + markClose)
@@ -166,6 +256,7 @@ func merge(found []span) []span {
 	}
 	all := make([]ranked, len(found))
 	for i, s := range found {
+		s.form = [2]int{s.start, s.end}
 		all[i] = ranked{s, i}
 	}
 	slices.SortStableFunc(all, func(a, b ranked) int { return a.start - b.start })
@@ -185,6 +276,9 @@ func merge(found []span) []span {
 			best.example = into.example && s.example
 		}
 		best.start, best.end = into.start, max(into.end, s.end)
+		if best.name = into.name; best.name == [2]int{} {
+			best.name = s.name
+		}
 		*into = best
 	}
 	spans := make([]span, len(out))
@@ -599,11 +693,15 @@ func appendNamed(found []span, path, text string) []span {
 		}
 		end := start + len(strings.TrimRight(text[start:i], ".-"))
 		line.read(text, start)
+		before := len(found)
 		if spans, ok := quotedValue(lang, text, end, &line); ok {
 			found = append(found, spans...)
 		} else if from, to := bareValue(lang, text, &line, start, end); from < to {
 			found = appendValue(found, text, from, to, lang.references(0))
 			i = max(i, to) // a name inside a value is a part of it
+		}
+		for n := before; n < len(found); n++ {
+			found[n].name = [2]int{start, end}
 		}
 	}
 	return found

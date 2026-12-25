@@ -1,0 +1,3 @@
+api_key: your-key-here
+password: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+token: ${API_TOKEN}

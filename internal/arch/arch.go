@@ -74,6 +74,19 @@ const (
 	KindLayer = "layer_break"
 )
 
+// subOfKind is where the findings of this package stand in the catalogue of
+// checks. The reports and baselines of before it name the kind alone.
+var subOfKind = map[string]string{
+	KindCycle: "arch.cycles",
+	KindLayer: "arch.layers",
+	KindHub:   "arch.hubs",
+	KindHeavy: "clean.heavy",
+}
+
+// SubOfKind is the part of the catalogue a kind of this package belongs to, ""
+// for any other kind.
+func SubOfKind(kind string) string { return subOfKind[kind] }
+
 // Criteria of a project's state.
 const (
 	CriterionArch  = "arch"
@@ -86,6 +99,16 @@ const (
 	LevelHint    = "hint"
 )
 
+// How sure a finding is: a fact is there whoever looks, a suspicion may turn
+// out to be nothing.
+const (
+	CertaintyFact      = "fact"
+	CertaintySuspicion = "suspicion"
+)
+
+// SourceModel marks a finding a model made; one of a rule has no source.
+const SourceModel = "model"
+
 // Finding is one thing to look at.
 type Finding struct {
 	ID        string   `json:"id"` // stays while the thing itself stays, wherever its lines move
@@ -95,7 +118,11 @@ type Finding struct {
 	Status    string   `json:"status,omitempty"`
 	Subject   string   `json:"subject"`
 	Units     []string `json:"units,omitempty"`
-	Places    []Place  `json:"places,omitempty"`
+	// Places name every file the finding rests on, not only the one to look
+	// at: it is gone when all of them were looked at and it was not found. One
+	// without a file is the whole project. A cycle and a hub rest on all the
+	// code, whatever is named here.
+	Places []Place `json:"places,omitempty"`
 	// Circle is the shortest way round a cycle, the first unit repeated last.
 	Circle []string `json:"circle,omitempty"`
 	// Cut are the dependencies to break: the cheapest set found.
@@ -104,6 +131,14 @@ type Finding struct {
 	Out        int   `json:"out,omitempty"`
 	Lines      int   `json:"lines,omitempty"`
 	Complexity int   `json:"complexity,omitempty"`
+
+	Sub       string `json:"sub,omitempty"` // the part of the catalogue of checks it belongs to
+	Certainty string `json:"certainty,omitempty"`
+	Grave     bool   `json:"grave,omitempty"`   // one of it is as bad in a large project as in a small one
+	ByHand    bool   `json:"by_hand,omitempty"` // to be looked at by a person; counts for nothing
+	Note      string `json:"note,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Confirmed bool   `json:"confirmed,omitempty"` // a person says it is so: it counts as a fact
 }
 
 // Limits below which size is not worth a word. They come from a look at four
@@ -130,8 +165,9 @@ func Analyze(g Graph, r Rules) []Finding {
 	return out
 }
 
-// findingID names a finding by what it is about.
-func findingID(kind string, about ...string) string {
+// FindingID names a finding by what it is about. What a person accepted is
+// kept under it: another way to make it would bring all of that back.
+func FindingID(kind string, about ...string) string {
 	sum := sha256.Sum256([]byte(kind + "\x00" + strings.Join(about, "\x00")))
 	return kind + ":" + hex.EncodeToString(sum[:6])
 }
@@ -166,7 +202,7 @@ func hubs(g Graph) []Finding {
 			continue
 		}
 		found = append(found, Finding{
-			ID: findingID(KindHub, u.ID), Criterion: CriterionArch, Kind: KindHub, Level: LevelHint,
+			ID: FindingID(KindHub, u.ID), Criterion: CriterionArch, Kind: KindHub, Level: LevelHint,
 			Subject: u.ID, Units: []string{u.ID}, In: i, Out: o,
 		})
 	}
@@ -208,7 +244,7 @@ func heavyFuncs(funcs []Func) []Finding {
 			about = append(about, fmt.Sprint(seen[key]))
 		}
 		found = append(found, Finding{
-			ID: findingID(KindHeavy, about...), Criterion: CriterionLogic, Kind: KindHeavy, Level: LevelHint,
+			ID: FindingID(KindHeavy, about...), Criterion: CriterionLogic, Kind: KindHeavy, Level: LevelHint,
 			Subject: f.Name, Places: []Place{f.At}, Lines: f.Lines, Complexity: f.Complexity,
 		})
 	}
@@ -242,7 +278,7 @@ func layerBreaks(g Graph, layers []string) []Finding {
 	for k, deps := range pairs {
 		sortDeps(deps)
 		f := Finding{
-			ID: findingID(KindLayer, k[0], k[1]), Criterion: CriterionArch, Kind: KindLayer, Level: LevelProblem,
+			ID: FindingID(KindLayer, k[0], k[1]), Criterion: CriterionArch, Kind: KindLayer, Level: LevelProblem,
 			Subject: k[0] + " → " + k[1], Units: k[:], Cut: deps,
 		}
 		for _, d := range deps {
