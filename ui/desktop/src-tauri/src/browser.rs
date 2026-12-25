@@ -21,7 +21,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,7 +29,11 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::webview::WebviewBuilder;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewUrl, Window,
+};
+
+use crate::panel_data::{self, Can, Kind, PanelSettings};
 
 /// The panel's webview label.
 pub const LABEL: &str = "browser";
@@ -37,6 +41,10 @@ pub const LABEL: &str = "browser";
 /// The devtools webview's label: the browser's own developer tools, docked
 /// beside the page rather than opened in a window of their own.
 pub const DEVTOOLS: &str = "browser-devtools";
+
+/// The webview that stands in for a panel nobody has opened while its data
+/// are cleared.
+const CLEARER: &str = "browser-clear";
 
 /// The window that owns the chat, and so the one a pick is delivered to.
 const MAIN: &str = "main";
@@ -276,7 +284,24 @@ pub fn browser_open(
     rect: Rect,
     focus: Option<bool>,
 ) -> Result<(), String> {
-    let target = web_url(&url)?;
+    open_in(
+        &app,
+        &url,
+        rect,
+        focus.unwrap_or(true),
+        &panel_profile(&app),
+    )
+}
+
+/// `browser_open` with the profile's folder said.
+pub fn open_in(
+    app: &AppHandle,
+    url: &str,
+    rect: Rect,
+    focus: bool,
+    profile: &Path,
+) -> Result<(), String> {
+    let target = web_url(url)?;
     if let Some(webview) = app.get_webview(LABEL) {
         webview.navigate(target).map_err(|e| e.to_string())?;
         let _ = webview.set_bounds(tauri::Rect {
@@ -290,14 +315,20 @@ pub fn browser_open(
         .get_window(MAIN)
         .ok_or_else(|| "the main window is gone".to_string())?;
     // The panel is a browser: unlike the chat window, which is pinned to the
-    // core's origin, it must reach any site the user types. It is granted no
-    // capability, so the page it shows can invoke nothing.
+    // core's origin, it must reach any site the user types. The capabilities
+    // name the webview "main" and not the window of that name, which this one
+    // is in too, so the page it shows can invoke nothing.
     let handle = app.clone();
-    let builder = WebviewBuilder::new(LABEL, WebviewUrl::External(target))
-        .data_directory(panel_profile(&app))
-        .additional_browser_args(&panel_args())
+    // On Windows the panel starts empty and goes to its page once the settings
+    // hold: the first request has to carry the signal too.
+    let first = if cfg!(windows) {
+        Url::parse("about:blank").map_err(|e| e.to_string())?
+    } else {
+        target.clone()
+    };
+    let builder = profile_builder(LABEL, first, profile)
         .initialization_script(PICKER_JS)
-        .focused(focus.unwrap_or(true))
+        .focused(focus)
         .on_navigation(move |url| {
             if !may_navigate(url) {
                 return false;
@@ -311,10 +342,151 @@ pub fn browser_open(
             );
             true
         });
-    window
+    let webview = window
         .add_child(builder, rect.position(), rect.size())
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        if let Err(e) = follow_settings(&webview) {
+            // A page is not opened under settings that do not hold.
+            let _ = webview.close();
+            return Err(e);
+        }
+        webview.navigate(target).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    let _ = webview;
+    Ok(())
+}
+
+/// A webview on the panel's profile, with the arguments all of them share.
+fn profile_builder(label: &str, url: Url, profile: &Path) -> WebviewBuilder<tauri::Wry> {
+    WebviewBuilder::new(label, WebviewUrl::External(url))
+        .data_directory(profile.to_path_buf())
+        .additional_browser_args(&panel_args())
+}
+
+/// Puts the panel under the settings, and says what of them it cannot keep.
+#[cfg(windows)]
+fn follow_settings(webview: &Webview) -> Result<(), String> {
+    let app = webview.app_handle().clone();
+    on_engine(webview, move |platform| panel_data::attach(platform, app))
+}
+
+/// Runs `f` where the webview lives and waits for what it says.
+#[cfg(windows)]
+fn on_engine(
+    webview: &Webview,
+    f: impl FnOnce(&tauri::webview::PlatformWebview) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    let (tx, rx) = channel();
+    webview
+        .with_webview(move |platform| {
+            let _ = tx.send(f(&platform));
+        })
+        .map_err(|e| e.to_string())?;
+    rx.recv_timeout(ANSWER_WITHIN)
+        .map_err(|_| "the panel did not answer".to_string())?
+}
+
+/// What the page's settings say of the panel: the folder for its downloads
+/// ("" for the system's), whether to ask each time, and the privacy signal.
+/// The answer says what this platform can do, which is how the settings page
+/// knows its rows.
+#[tauri::command(async)]
+pub fn browser_configure(
+    app: AppHandle,
+    folder: String,
+    ask: bool,
+    gpc: bool,
+) -> Result<Can, String> {
+    let can = app.state::<PanelSettings>().set(&folder, ask, gpc);
+    #[cfg(windows)]
+    if let Some(webview) = app.get_webview(LABEL) {
+        on_engine(&webview, move |platform| {
+            panel_data::signal_privacy(platform, gpc)
+        })?;
+    }
+    Ok(can)
+}
+
+/// Clears what the panel has kept, all of it or the last `hours`.
+#[tauri::command(async)]
+pub fn browser_clear(app: AppHandle, kinds: Vec<String>, hours: Option<u32>) -> Result<(), String> {
+    clear_in(&app, &kinds, hours, &panel_profile(&app))
+}
+
+/// `browser_clear` with the profile's folder said.
+pub fn clear_in(
+    app: &AppHandle,
+    kinds: &[String],
+    hours: Option<u32>,
+    profile: &Path,
+) -> Result<(), String> {
+    let kinds = panel_data::kinds_of(kinds)?;
+    if hours == Some(0) {
+        return Err("no time was chosen to clear".into());
+    }
+    if let Some(webview) = app.get_webview(LABEL) {
+        return clear_through(&webview, kinds, hours, profile);
+    }
+    // One at a time: two would build the same webview.
+    static CLEARING: Mutex<()> = Mutex::new(());
+    let _one = CLEARING.lock().unwrap_or_else(|e| e.into_inner());
+    // Only a webview can reach its profile, and the panel has not been opened:
+    // an empty one stands in for it, out of sight.
+    let window: Window = app
+        .get_window(MAIN)
+        .ok_or_else(|| "the main window is gone".to_string())?;
+    let blank = Url::parse("about:blank").map_err(|e| e.to_string())?;
+    let builder = profile_builder(CLEARER, blank, profile).focused(false);
+    let webview = window
+        .add_child(
+            builder,
+            PhysicalPosition::new(0, 0),
+            PhysicalSize::new(1, 1),
+        )
+        .map_err(|e| e.to_string())?;
+    let _ = webview.hide();
+    let cleared = clear_through(&webview, kinds, hours, profile);
+    let _ = webview.close();
+    cleared
+}
+
+/// How long a profile may take to be cleared: one that was browsed for months
+/// is not done in the time of a screenshot.
+const CLEARED_WITHIN: Duration = Duration::from_secs(120);
+
+#[cfg(windows)]
+fn clear_through(
+    webview: &Webview,
+    kinds: Vec<Kind>,
+    hours: Option<u32>,
+    profile: &Path,
+) -> Result<(), String> {
+    let (tx, rx) = channel();
+    let failed = tx.clone();
+    let profile = profile.to_path_buf();
+    webview
+        .with_webview(move |platform| {
+            if let Err(e) = panel_data::clear(&platform, &kinds, hours, &profile, tx) {
+                let _ = failed.send(Err(e));
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    rx.recv_timeout(CLEARED_WITHIN)
+        .map_err(|_| "the browser did not say that it was done".to_string())?
+}
+
+#[cfg(not(windows))]
+fn clear_through(
+    _webview: &Webview,
+    _kinds: Vec<Kind>,
+    _hours: Option<u32>,
+    _profile: &Path,
+) -> Result<(), String> {
+    let _ = CLEARED_WITHIN;
+    Err("clearing the panel's data is a WebView2 interface, so this is Windows only".into())
 }
 
 /// Keeps the webview over its pane as the window resizes or the view changes.
@@ -571,9 +743,7 @@ pub fn browser_devtools(
         .ok_or_else(|| "the main window is gone".to_string())?;
     // The same profile and the same arguments as the panel: one WebView2
     // environment, which is also what lets this page speak to that one.
-    let builder = WebviewBuilder::new(DEVTOOLS, WebviewUrl::External(parsed))
-        .data_directory(panel_profile(&app))
-        .additional_browser_args(&panel_args())
+    let builder = profile_builder(DEVTOOLS, parsed, &panel_profile(&app))
         .initialization_script(devtools_boot(&theme, &palette));
     window
         .add_child(builder, rect.position(), rect.size())
@@ -702,17 +872,32 @@ fn call_devtools(
 #[tauri::command(async)]
 pub fn browser_external(url: String, exe: String) -> Result<(), String> {
     let target = web_url(&url)?;
-    let exe = exe.trim();
+    let exe = listed_exe(&exe, &installed_browsers())?;
     let mut command = if exe.is_empty() {
         default_opener()
     } else {
-        Command::new(exe)
+        Command::new(&exe)
     };
     command
         .arg(target.as_str())
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("could not open a browser: {e}"))
+}
+
+/// The program to open with, or "" for the system's. Only a browser this
+/// machine lists: the page names it, and what a page names must not become
+/// any program at all.
+fn listed_exe(asked: &str, installed: &[Browser]) -> Result<String, String> {
+    let asked = asked.trim();
+    if asked.is_empty() {
+        return Ok(String::new());
+    }
+    installed
+        .iter()
+        .find(|b| b.exe.eq_ignore_ascii_case(asked))
+        .map(|b| b.exe.clone())
+        .ok_or_else(|| format!("{asked}: this browser is not installed"))
 }
 
 #[cfg(windows)]
@@ -888,6 +1073,38 @@ mod tests {
             "C:\\Windows\\firefox.EXE"
         );
         assert_eq!(exe_from_command("   "), "");
+    }
+
+    // Panel, developer tools and page are webviews of one window: a grant by
+    // window reaches a local site that is shown in the panel.
+    #[test]
+    fn the_panels_page_is_granted_nothing() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+        let mut seen = 0;
+        for file in std::fs::read_dir(dir).unwrap().flatten() {
+            let text = std::fs::read_to_string(file.path()).unwrap();
+            let grant: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let name = file.file_name();
+            assert!(grant.get("windows").is_none(), "{name:?} grants by window");
+            assert_eq!(grant["webviews"], serde_json::json!([MAIN]), "{name:?}");
+            seen += 1;
+        }
+        assert_eq!(seen, 2);
+    }
+
+    #[test]
+    fn a_link_leaves_only_for_a_browser_that_is_installed() {
+        let installed = [Browser {
+            id: "x".into(),
+            name: "X".into(),
+            exe: "C:\\X\\x.exe".into(),
+        }];
+        assert_eq!(listed_exe(" ", &installed).unwrap(), "");
+        assert_eq!(
+            listed_exe("c:\\x\\X.EXE", &installed).unwrap(),
+            "C:\\X\\x.exe"
+        );
+        assert!(listed_exe("C:\\Windows\\System32\\cmd.exe", &installed).is_err());
     }
 
     #[test]
