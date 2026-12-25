@@ -250,6 +250,10 @@ func (f *migrationFolder) dialect() string {
 	votes := map[string]int{}
 	for _, m := range f.files {
 		for _, up := range m.up {
+			if up == [2]int{0, len(m.sql)} { // it is known since the file was read
+				votes[m.sqlFacts.dialect]++
+				continue
+			}
 			votes[dialectOf(m.sql[up[0]:up[1]])]++
 		}
 	}

@@ -134,7 +134,8 @@ func (s *schemaState) unsure(name sqlName) {
 		return
 	}
 	if t := s.table(name.text); t != nil {
-		t.partial(WhyDynamicDDL)
+		at := s.at(name.start, name.end)
+		t.partialAt(WhyDynamicDDL, &at)
 		return
 	}
 	if !s.loose { // else the one who makes it is still looked for
@@ -151,7 +152,8 @@ func (s *schemaState) hiddenIndex(c *cursor, verb string) {
 			tables, last := s.indexOwners(name.plain)
 			for i := range s.steps(len(tables)) {
 				if s.index(tables[i], last) >= 0 {
-					tables[i].partial(WhyDynamicDDL)
+					at := placeOf(c.toks, s.at)
+					tables[i].partialAt(WhyDynamicDDL, &at)
 				}
 			}
 		})

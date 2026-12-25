@@ -70,6 +70,7 @@ func TestRead_EveryChangeIsAppliedOrTold(t *testing.T) {
 		"two bases":                          {files{"s/s.go": inGo(a), "t.sql": a, "m/1.sql": add}, ".: a(id, x)? unplaced m/1.sql"},
 		"a field dropped elsewhere":          {files{"m/1.sql": a, "fix/a.sql": "ALTER TABLE a DROP COLUMN x;"}, "m: a(id, x)? unplaced fix/a.sql"},
 		"a table dropped elsewhere":          {files{"m/1.sql": a + "CREATE TABLE c (id INT);", "fix/a.sql": "DROP TABLE b, a;"}, "m: a(id, x)? unplaced fix/a.sql; c(id)"},
+		"an index of the one table":          {files{"m/1.sql": a + "CREATE INDEX i ON a (x);", "fix/a.sql": "DROP INDEX i;"}, "m: a(id, x)? unplaced fix/a.sql"},
 		"every table dropped elsewhere":      {files{"m/1.sql": a + "CREATE TABLE c (id INT);", "scripts/drop_all.sql": "BEGIN; DROP TABLE IF EXISTS c; DROP TABLE a; COMMIT;"}, "m: a(id, x); c(id)"},
 		"dropped and made again":             {files{"m/1.sql": a, "fix/a.sql": "DROP TABLE a; ALTER TABLE a ADD y INT;"}, "m: a(id, x)? unplaced fix/a.sql"},
 		"every table of one of two":          {files{"p/m/1.sql": a, "r/m/1.sql": a + "CREATE TABLE c (id INT);", "fix/a.sql": "DROP TABLE a;"}, "p/m: a(id, x) | r/m: a(id, x)? unplaced fix/a.sql; c(id)"},

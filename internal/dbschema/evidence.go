@@ -24,6 +24,7 @@ type stray struct {
 	words map[string]bool // in small letters, whatever they mean
 	index bool            // it speaks of an index or a key
 	any   bool            // whose names cannot all be told, or of too many words
+	on    bool            // it makes an index of a table that cannot be told
 }
 
 // maxStrayWords is how many different words of one text are kept.
@@ -59,7 +60,8 @@ var (
 	// cannot make a thing that is missing.
 	adds = regexp.MustCompile(`(?i)\b(?:create|alter|rename|add)\b`)
 	// anyTable is a statement with the name of its table put in, in a text of SQL.
-	anyTable = regexp.MustCompile(`(?i)\b(?:(?:create|alter|rename)\s+table|create\s+(?:unique\s+)?index\b[^;]{0,200}\son)\s+(?:if\s+(?:not\s+)?exists\s+|only\s+)*["\x60]?(?:'|%|` + hole + `)`)
+	// One that is made is none of those there are.
+	anyTable = regexp.MustCompile(`(?i)\b(?:(?:alter|rename)\s+table|create\s+(?:unique\s+)?index\b[^;]{0,200}\son)\s+(?:if\s+(?:not\s+)?exists\s+|only\s+)*["\x60]?(?:'|%|` + hole + `)`)
 	// calls is a procedure that is given something.
 	calls = regexp.MustCompile(`^\s+[\w.\[\]"]+\s*[('@]`)
 )
@@ -190,6 +192,13 @@ func straysIn(sql string, toks []token, at func(start, end int) Place) (out []st
 			}
 		}
 		if ok {
+			if index && verb == "CREATE" && slices.ContainsFunc(stmt, holed) {
+				if names := *c; !namesTable(&names, true) {
+					add(from, to)
+					out[len(out)-1].on = true
+				}
+				continue
+			}
 			if verb != "DROP" && slices.ContainsFunc(stmt, func(t token) bool { return t.kind == punct && t.text == "{" }) {
 				add(from, to) // a template puts in what stands there
 				last := &out[len(out)-1]
@@ -243,7 +252,15 @@ func namesTable(c *cursor, index bool) bool {
 	}
 	_ = c.take("IF", "NOT", "EXISTS") || c.take("IF", "EXISTS")
 	c.take("ONLY")
-	return isName(c.peek())
+	if !isName(c.peek()) {
+		return false
+	}
+	for isName(c.peek()) || c.at(0, ".") {
+		if hasHole(c.next().text) {
+			return false
+		}
+	}
+	return true
 }
 
 // knownThing reports whether what CREATE or ALTER is about is something that
@@ -378,7 +395,8 @@ type unread struct {
 
 // evidence is all that speaks against something being missing.
 type evidence struct {
-	all *unread // of any database
+	all   *unread // of any database
+	index *unread // the same, of indexes alone
 	// words is where each of them was seen first; indexed is those of texts
 	// that speak of an index.
 	words, indexed map[string]*Place
@@ -400,6 +418,9 @@ func (e *evidence) stray(s stray) {
 	if s.any {
 		e.lose(WhyDynamicDDL, s.at)
 	}
+	if s.on && e.index == nil {
+		e.index = &unread{WhyDynamicDDL, &s.at}
+	}
 	for w := range s.words {
 		if e.words[w] == nil {
 			e.words[w] = &s.at
@@ -407,6 +428,33 @@ func (e *evidence) stray(s stray) {
 		if s.index && e.indexed[w] == nil {
 			e.indexed[w] = &s.at
 		}
+	}
+}
+
+// unmatched keeps the words of a change of a table that nobody makes: it may
+// have another name by now.
+func (e *evidence) unmatched(t *Table) {
+	index := len(t.Key)+len(t.Indexes) > 0
+	add := func(names ...string) {
+		for _, name := range names {
+			eachWord(unquote(name), func(w string) bool {
+				if e.words[w] == nil {
+					e.words[w] = &t.At
+				}
+				if index && e.indexed[w] == nil {
+					e.indexed[w] = &t.At
+				}
+				return true
+			})
+		}
+	}
+	add(lastName(t.Name))
+	for _, c := range t.Columns {
+		add(c.Name)
+	}
+	add(t.Key...)
+	for _, x := range t.Indexes {
+		add(x.Columns...)
 	}
 }
 
@@ -494,7 +542,7 @@ func hasIndexOf(t *Table, columns []string) bool {
 // been seen, and says so at the tables. It puts the same questions as Judge.
 func (p *project) silence(dbs []Database) {
 	e := p.gather(dbs)
-	if e.all == nil && len(e.silent) == 0 && len(e.words) == 0 && len(e.others) == 0 && len(dbs) < 2 {
+	if e.all == nil && e.index == nil && len(e.silent) == 0 && len(e.words) == 0 && len(e.others) == 0 && len(dbs) < 2 {
 		return
 	}
 	type doubt struct {
@@ -519,13 +567,13 @@ func (p *project) silence(dbs []Database) {
 				why = e.about(i, t, nil, nil, func(other *Table) bool { return len(other.Key) > 0 })
 			case KindLinkNoIndex, KindFilterNoIndex:
 				columns := strings.Split(f.Column, ", ")
-				why = e.about(i, t, e.indexed, columns, func(other *Table) bool { return hasIndexOf(other, columns) })
+				why = cmp.Or(e.about(i, t, e.indexed, columns, func(other *Table) bool { return hasIndexOf(other, columns) }), e.index)
 			case KindDeadLink:
 				to, has := &Table{Name: f.Other}, func(*Table) bool { return true }
 				if own := j.tables[j.fold(f.Other)]; own != nil { // its fields are not unique there
 					to, has = own.Table, func(other *Table) bool { return len(other.Key)+len(other.Indexes) > 0 }
 				}
-				why = cmp.Or(e.about(i, to, nil, nil, has), e.about(i, t, nil, nil, func(*Table) bool { return false }))
+				why = cmp.Or(e.about(i, to, nil, nil, has), e.about(i, t, nil, nil, func(*Table) bool { return false }), e.index)
 			}
 			if why != nil {
 				doubts = append(doubts, doubt{t, *why})

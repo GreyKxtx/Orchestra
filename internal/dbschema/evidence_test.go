@@ -97,7 +97,7 @@ var hidings = map[string]struct {
 
 	"any table": {total: true, hide: func(c change) files {
 		return files{"g/g.go": goFileOf("const own = ~CREATE TABLE IF NOT EXISTS qzown (id INT PRIMARY KEY)~\n" +
-			"func ensure(q func(string), t string) { q(~ALTER TABLE ~ + t + ~ ADD COLUMN y INT~) }")}
+			"func ensure(q func(string), t string) { q(~" + strings.Replace(c.sql, " "+c.table, " ~ + t + ~", 1) + "~) }")}
 	}},
 	"any table, by a function": {total: true, hide: func(c change) files {
 		return files{"m/900.sql": "CREATE FUNCTION f(t text, x text) RETURNS void AS $$ BEGIN EXECUTE format('ALTER TABLE %I ADD ' || x, t); END $$ LANGUAGE plpgsql;"}
@@ -219,7 +219,7 @@ func TestRead_HiddenChangeMakesNoFinding(t *testing.T) {
 					t.Errorf("seed %d, %s, %s: a kept reader says %s, %v; a new one %s, %v", seed, name, kind, told(dbs), got, told(fresh), absent(fresh))
 				}
 				if name != "a table too much" && !slices.ContainsFunc(dbs, func(db Database) bool {
-					return !db.Whole || slices.ContainsFunc(db.Tables, func(t Table) bool { return t.Name == c.table && !t.Whole && (t.WhyAt != nil || t.Why == WhyDynamicDDL) })
+					return !db.Whole || slices.ContainsFunc(db.Tables, func(t Table) bool { return t.Name == c.table && !t.Whole && t.WhyAt != nil })
 				}) {
 					t.Errorf("seed %d, %s: %s is silenced, and nothing says why: %s", seed, name, want, told(dbs))
 				}
@@ -251,6 +251,7 @@ func TestRead_TrueFindingsStay(t *testing.T) {
 		"a query":            {"q/a.sql": "SELECT id FROM users WHERE id = 1;"},
 		"a routine":          {"m/4_f.sql": "-- +goose Up\n-- +goose StatementBegin\nCREATE FUNCTION touch() RETURNS trigger AS $$ BEGIN NEW.nick = now(); RETURN NEW; END $$ LANGUAGE plpgsql;\n-- +goose StatementEnd\n-- +goose Down\nDROP FUNCTION touch;\n"},
 		"a clean up":         {"fix/drop.sql": "DROP TABLE posts; DROP TABLE users;"},
+		"parts of a table":   {"m/4_p.sql": "-- +goose Up\n-- +goose StatementBegin\nCREATE FUNCTION part(n text) RETURNS void AS $$ BEGIN EXECUTE format('CREATE TABLE %I PARTITION OF log DEFAULT', n); END $$ LANGUAGE plpgsql;\n-- +goose StatementEnd\n-- +goose Down\nDROP FUNCTION part;\n"},
 		"a type":             {"m/4_t.sql": "-- +goose Up\nCREATE TYPE nick AS ENUM ('posts', 'users');\n-- +goose Down\nDROP TYPE nick;\n"},
 		"steps in Go":        {"g/g.go": goFileOf("func Down(q func(string)) { q(~ALTER TABLE users ADD COLUMN nick TEXT~) }")},
 		"a message":          {"g/g.go": goFileOf("func f(e func(string)) { e(~cannot find nick of users or posts~) }")},
@@ -282,6 +283,7 @@ func TestRead_EvidenceOfOtherForms(t *testing.T) {
 		"a template":               {"m/1.sql": a, "fix/a.sql": "ALTER TABLE {{ .T }} ADD y INT;"},
 		"piece by piece":           {"m/1.sql": a, "g/g.go": goFileOf("func f(q func(string)) { var b strings.Builder; b.WriteString(~ALTER TABLE ~); b.WriteString(~a~); b.WriteString(~ ADD y INT~); q(b.String()) }")},
 		"a list of words":          {"m/1.sql": a, "g/g.go": goFileOf("func f(q func(string)) { q(strings.Join([]string{~ALTER~, ~TABLE~, ~a~, ~ADD~, ~y~, ~INT~}, ~ ~)) }")},
+		"what became of a table":   {"m/1.sql": a, "m/2.sql": "ALTER TABLE a RENAME TO b;", "fix/a.sql": "ALTER TABLE a ADD y INT;", "q/b.go": goFileOf("const q = ~SELECT y FROM b WHERE id = 1~")},
 		"a step in Python":         {"m/1.sql": a, "alembic/v.py": "op.add_column('a', sa.Column('y', sa.Integer()))\n"},
 	} {
 		f["q/q.go"] = goFileOf("const q = ~SELECT y FROM a WHERE id = 1~")
@@ -358,5 +360,32 @@ func TestRead_TruncatedSaysNothingIsMissing(t *testing.T) {
 	in.Truncated = true
 	if got := absent(readAll(t, in)); len(got) > 0 {
 		t.Errorf("%v", got)
+	}
+}
+
+// A package with tables of its own that says more of one of the migrations: a
+// query that goes to the migrations is not to be judged by them alone.
+func TestRead_AnotherDescriptionOfTheTable(t *testing.T) {
+	f := files{
+		"m/1.sql": "CREATE TABLE a (id INT PRIMARY KEY, x INT); CREATE TABLE b (id INT PRIMARY KEY);",
+		"g/g.go":  goFileOf("const a = ~CREATE TABLE IF NOT EXISTS a (id INT PRIMARY KEY, x INT, y INT)~\nconst c = ~CREATE TABLE c (id INT PRIMARY KEY)~\nconst d = ~CREATE TABLE d (id INT PRIMARY KEY)~"),
+		"q/q.go":  goFileOf("const q = ~SELECT a.y FROM a JOIN b ON a.id = b.id~"),
+	}
+	dbs := readAll(t, f.input())
+	if got, want := told(dbs), "g: a(id, x, y); c(id); d(id) | m: a(id, x)? unplaced g/g.go; b(id)"; len(absent(dbs)) > 0 || got != want {
+		t.Errorf("%v; got %s, want %s", absent(dbs), got, want)
+	}
+}
+
+// The first reason a schema is not whole does not hide the others.
+func TestRead_AnyTableBesideAnotherReason(t *testing.T) {
+	const tables = "CREATE TABLE a (id INT PRIMARY KEY); CREATE TABLE b (id INT PRIMARY KEY, a_id INT REFERENCES a (id));"
+	f := files{"m/1.sql": tables, "schema.sql": tables + "CREATE TABLE c (id INT PRIMARY KEY);"}
+	if got := absent(readAll(t, f.input())); !slices.Equal(got, []string{"link_no_index b"}) {
+		t.Fatalf("with nothing hidden: %v", got)
+	}
+	f["g/g.go"] = goFileOf("func f(q func(string), t string) { q(~ALTER TABLE ~ + t + ~ ADD UNIQUE (a_id)~) }")
+	if dbs := readAll(t, f.input()); len(absent(dbs)) > 0 {
+		t.Errorf("%v; %s", absent(dbs), told(dbs))
 	}
 }

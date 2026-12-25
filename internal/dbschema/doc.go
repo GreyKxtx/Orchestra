@@ -64,7 +64,8 @@
 //   - Tables an ORM makes out of types, as gorm's AutoMigrate does, or out
 //     of a schema in a language of its own, are not seen.
 //   - Files that are neither SQL, nor Go, nor in another language of programs are
-//     not looked at: a change in a shell script or a document is not known.
+//     not looked at: a change in a shell script or a document is not known. Nor
+//     is one in another language when its file is too large or cannot be read.
 //   - The names in words are not told apart from other words: a routine that
 //     changes one table silences what is missing in another it only names.
 //   - DROP TABLE and DROP INDEX in another string or file of the source that

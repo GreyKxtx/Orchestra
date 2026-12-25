@@ -424,6 +424,7 @@ func (l *lookup) anyOf(s *source) {
 	if at == nil {
 		return
 	}
+	l.p.evidence.lose(WhyDynamicDDL, *at) // a schema tells its first reason only
 	told := false
 	for i := range l.dbs {
 		if len(l.dbs[i].Tables) > 0 {
@@ -452,6 +453,9 @@ func (l *lookup) place(left elsewhere, owner int) {
 			if !c.Whole {
 				at.table.doubtedBy(&c.Table)
 			}
+		}
+		if len(found) == 0 {
+			l.p.evidence.unmatched(&c.Table)
 		}
 		if len(found) == 0 && !c.ifThere && owner >= 0 && !isOwnTable(c.Name) {
 			l.dbs[owner].partialAt(WhyUnknownTable, &c.At)
@@ -485,6 +489,9 @@ func (l *lookup) place(left elsewhere, owner int) {
 func (l *lookup) clears(left elsewhere) elsewhere {
 	dropped := map[int]map[*Table]bool{}
 	for _, g := range left.gone {
+		if g.kind == goneIndex {
+			continue // its table stays
+		}
 		for _, at := range l.findDropped(g) {
 			if dropped[at.db] == nil {
 				dropped[at.db] = map[*Table]bool{}
@@ -492,22 +499,15 @@ func (l *lookup) clears(left elsewhere) elsewhere {
 			dropped[at.db][at.table] = true
 		}
 	}
-	all := func(db int) bool {
+	left.cleared = map[int]bool{}
+	for db, tables := range dropped {
+		all := true
 		for i := range l.dbs[db].Tables {
-			if t := &l.dbs[db].Tables[i]; !dropped[db][t] && !isOwnTable(t.Name) {
-				return false
-			}
+			t := &l.dbs[db].Tables[i]
+			all = all && (tables[t] || isOwnTable(t.Name))
 		}
-		return true
+		left.cleared[db] = all
 	}
-	cleared := map[int]bool{}
-	for db := range dropped {
-		cleared[db] = all(db)
-	}
-	left.gone = slices.DeleteFunc(slices.Clone(left.gone), func(g gone) bool {
-		return !slices.ContainsFunc(l.findDropped(g), func(at tableAt) bool { return !cleared[at.db] })
-	})
-	left.cleared = cleared
 	return left
 }
 
