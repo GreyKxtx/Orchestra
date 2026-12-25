@@ -375,14 +375,36 @@ func TestSearchKey_IsNotSavedPastFilesThatDoNotLoad(t *testing.T) {
 	}{{"brave", false}, {"tavily", true}} {
 		cfg := mustLoad(t, path)
 		writeSibling(t, path, LocalOverlayName, "exec:\n  timeout_s: soon\nweb:\n  search:\n    provider: "+tc.provider+"\n")
-		cfg.Web.Search.APIKey = madeUpKey
+		cfg.Web.Search.APIKey, cfg.LLM.APIKey = madeUpKey, "made-up-model-key"
 		before := readFile(t, path)
-		if err := SaveKeysOut(path, cfg); (err == nil) != tc.saved {
+		if err := SaveKeysOut(path, cfg); (err == nil) != tc.saved || err != nil && !strings.Contains(err.Error(), "web.search.provider") {
 			t.Errorf("%s in the overlay: %v", tc.provider, err)
 		}
 		if !tc.saved && (readFile(t, path) != before || envFile(t, path) != "") {
 			t.Error("a refused save changed a file")
 		}
 		writeSibling(t, path, LocalOverlayName, "")
+	}
+}
+
+// The same in two steps: a service tried without being saved, then another
+// setting of the block saved, which takes the service along.
+func TestSearchKey_AWaitingReferenceIsNotGivenAwayInTwoSteps(t *testing.T) {
+	enforceTrust(t)
+	path := searchProject(t, searchHead+"    provider: tavily\n    api_key: ${MADE_UP_TOKEN}\n")
+	tried, err := mustLoad(t, path).Edit(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tried.Web.Search.Provider = "brave"
+	tried.NotSaved(false)
+	next, err := tried.Edit(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.Web.Search.MaxResults = 7
+	before := readFile(t, path)
+	if err := SaveKeysOut(path, next); err == nil || readFile(t, path) != before {
+		t.Fatalf("err = %v, the project's file:\n%s", err, readFile(t, path))
 	}
 }

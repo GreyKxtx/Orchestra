@@ -157,6 +157,9 @@ func (f *saveForm) with(paths [][]yamlStep, from *saveForm) *saveForm {
 	out := *f
 	out.values, out.keys, out.homes = cloneMap(f.values), maps.Clone(f.keys), maps.Clone(f.homes)
 	for _, path := range paths {
+		if len(path) == 2 && path[0].key == "web" && path[1].key == "search" {
+			out.search = from.search
+		}
 		v, there := lookupPath(from.values, path)
 		var plain []string
 		for _, s := range path {

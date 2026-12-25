@@ -161,7 +161,7 @@ func (s savePlan) sameHomeUnseen(data []byte, fields []string, why error) (bool,
 		}
 		if field == searchKeyField {
 			if anotherSearch(s.next.search.Provider, searchProvider(global, project, local)) {
-				return false, nil
+				return false, searchElsewhere(s.path) // whichever key was asked about
 			}
 			continue
 		}

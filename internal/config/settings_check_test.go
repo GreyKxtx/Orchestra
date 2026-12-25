@@ -79,7 +79,7 @@ func TestCheckLSPServer_SaysWhatIsWrong(t *testing.T) {
 
 // A rule that decides nothing used to be passed over in silence, a deny too.
 // The project still opens.
-func TestWarnings_SayWhichRuleAndHookDoNotWork(t *testing.T) {
+func TestWarnings_SayWhichRuleDoesNotWork(t *testing.T) {
 	enforceTrust(t)
 	path := writeProject(t, keysHead+"permissions:\n  rules:\n    - {tool: bash, action: block}\n    - {tool: write, action: deny}\n")
 	got := strings.Join(mustLoad(t, path).Warnings(), "\n")
