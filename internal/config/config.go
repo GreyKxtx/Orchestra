@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	neturl "net/url"
 	"os"
@@ -636,6 +637,9 @@ type ProjectConfig struct {
 	// own is set in the config of a chat whose model the person chose
 	// (chat_helpers.go).
 	own *chatOwn
+	// alone: the blocks take no key from one another or from the user's file
+	// by their address (isolateAll).
+	alone bool
 	// userPatchDir is set when apply.patch_dir is the user's own, from
 	// ~/.orchestra/config.yml.
 	userPatchDir bool
@@ -660,6 +664,8 @@ type ProjectConfig struct {
 	// fileText is the project's file as this config knows it, savedAt what
 	// SavedAt gives.
 	fileText []byte
+	// blocks are its model settings while view tries what they give.
+	blocks map[string]any
 	// elsewhere are the texts of the other layers it was loaded over.
 	elsewhere map[string]string
 	// layers are the files it was loaded over: a save asks what they give
@@ -672,6 +678,9 @@ type ProjectConfig struct {
 	stand LLMConfig
 	// unnamed is the file whose llm gives nothing for want of a name.
 	unnamed string
+	// asks: the workspace is not trusted with these settings, or would not be
+	// with them (resolve).
+	asks    bool
 	savedAt time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
@@ -724,11 +733,20 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Soft inherit: many TUI flows write key only under llm: while providers:
 	// hold api_base/model for orchestra roles on the same endpoint.
 	inherits := sameAsMain || !noBase && NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
+	// What llm has from an entry that stands for the provider at another place
+	// is for that place.
+	if inherits && noKey && !noBase && !sameEndpoint(cfg.APIBase, c.LLM.APIBase) &&
+		!strings.EqualFold(c.ActiveEntry(), c.EntryName(c.LLM.Provider)) {
+		inherits = false
+	}
 	inheritsBase := sameAsMain
 	if c.ownEndpoint["providers."+name] {
 		// Only as a pair: llm's key with llm's address.
 		inheritsBase = sameAsMain && noKey && cfg.Auth == nil
 		inherits = sameEndpoint(cfg.APIBase, c.LLM.APIBase) || (noBase && inheritsBase)
+		if noBase && !inheritsBase {
+			cfg.APIBase = llmpkg.DefaultAddress(cfg.Provider, name)
+		}
 	}
 	if noKey && inherits {
 		cfg.APIKey = c.LLM.APIKey
@@ -753,8 +771,9 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Claude or GPT entry left at 4096 and 0.7 by inheritance cut long answers
 	// short and sent a temperature its reasoning models refuse.
 	hosted := llmpkg.IsHostedEndpoint(cfg.Provider, cfg.APIBase)
-	if cfg.MaxTokens <= 0 && c.LLM.MaxTokens > 0 && !hosted {
-		cfg.MaxTokens = c.LLM.MaxTokens
+	maxTokens, extra := c.lendable()
+	if cfg.MaxTokens <= 0 && maxTokens > 0 && !hosted {
+		cfg.MaxTokens = maxTokens
 	}
 	if cfg.Temperature == 0 && c.LLM.Temperature != 0 && !hosted {
 		cfg.Temperature = c.LLM.Temperature
@@ -765,8 +784,8 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if strings.TrimSpace(cfg.ToolChoice) == "" && strings.TrimSpace(c.LLM.ToolChoice) != "" {
 		cfg.ToolChoice = c.LLM.ToolChoice
 	}
-	if own := c.ownExtraBody(); len(cfg.ExtraBody) == 0 && len(own) > 0 && !c.extraHeld["providers."+name] {
-		cfg.ExtraBody = inheritedExtraBody(name, cfg, own)
+	if len(cfg.ExtraBody) == 0 && len(extra) > 0 && !c.extraHeld["providers."+name] {
+		cfg.ExtraBody = inheritedExtraBody(name, cfg, extra)
 	}
 	return cfg, true
 }
@@ -806,7 +825,22 @@ func (c *ProjectConfig) LLMRegistry() llmpkg.ProviderRegistry {
 	if c == nil {
 		return llmpkg.ProviderRegistry{}
 	}
-	return llmpkg.NewProviderRegistry(c.LLM, c.Providers)
+	named := maps.Clone(c.Providers)
+	for name, p := range c.Providers {
+		if !c.ownEndpoint["providers."+name] || strings.TrimSpace(p.APIBase) != "" {
+			continue
+		}
+		// The registry gives an entry without an address that of llm. One that
+		// has a credential may not have it there (keepToOwnEndpoint).
+		if p.APIKey == "" && p.Auth == nil && p.TokenSource == nil && len(p.ExtraBody) == 0 {
+			continue
+		}
+		if p.APIBase = llmpkg.DefaultAddress(p.Provider, name); p.APIBase == "" {
+			p.APIKey, p.Auth, p.TokenSource, p.ExtraBody = "", nil, nil, nil
+		}
+		named[name] = p
+	}
+	return llmpkg.NewProviderRegistry(c.LLM, named)
 }
 
 // ResolvedEmbed returns embed settings with credentials inherited from the
@@ -890,14 +924,7 @@ func (c *ProjectConfig) EffectiveMaxPromptBytes() int {
 	if c == nil {
 		return 0
 	}
-	kb := c.Limits.ContextKB
-	if kb <= 0 && c.ContextLimit > 0 {
-		kb = c.ContextLimit
-	}
-	if kb <= 0 {
-		kb = 128
-	}
-	bytes := kb * 1024
+	bytes := c.PromptBytesWithoutWindow()
 	bpt := c.Agent.ResolvedBytesPerContextToken()
 	if bpt <= 0 {
 		bpt = bytesPerContextToken
@@ -919,6 +946,22 @@ func (c *ProjectConfig) EffectiveMaxPromptBytes() int {
 		}
 	}
 	return bytes
+}
+
+// PromptBytesWithoutWindow is the agent's history budget for a model whose
+// window nobody knows: limits.context_kb.
+func (c *ProjectConfig) PromptBytesWithoutWindow() int {
+	if c == nil {
+		return 0
+	}
+	kb := c.Limits.ContextKB
+	if kb <= 0 && c.ContextLimit > 0 {
+		kb = c.ContextLimit
+	}
+	if kb <= 0 {
+		kb = 128
+	}
+	return kb * 1024
 }
 
 // EffectiveCompactThresholdPct resolves the compaction trigger percent,
@@ -1166,6 +1209,9 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 
 	cfg.fileText, cfg.layers = layers.projectData, layers
 	cfg.elsewhere = elsewhereTexts(layers)
+	if layers.asked {
+		return &cfg, nil
+	}
 	if cfg.base, err = cfg.form(path); err != nil {
 		return nil, err
 	}
@@ -1181,7 +1227,8 @@ func (c *ProjectConfig) Trust() WorkspaceTrust {
 	return c.trust
 }
 
-// CheckSave says why the file Save would write at path for cfg would not load;
+// CheckSave says why SaveKeysOut would refuse to write cfg at path, or why the
+// file it would write would not load;
 // nil when it would, and when the fault was there without the change: it is not
 // the save's. A reason that comes from another layer names it. Nothing is
 // written.
@@ -1190,15 +1237,15 @@ func CheckSave(path string, cfg *ProjectConfig) error {
 	if err != nil {
 		return err
 	}
-	// Rendering may record on the config what it was asked to write.
+	// Rendering records on the config what it was asked to write.
 	cfg = cfg.Clone()
-	cfg.configDir = filepath.Dir(path)
-	data, err := planSave(path, existing, cfg)
+	now := readFiles(path)
+	data, _, err := planKeysOut(path, existing, now, cfg)
 	if err != nil {
 		return err
 	}
-	layers, err := readLayers(path)
-	if err != nil {
+	layers := now.layers
+	if now.err != nil {
 		return nil
 	}
 	after := loadFaults(path, layers, data, "")
@@ -1248,7 +1295,7 @@ func firstNewFault(was, now []error) error {
 // loadFaults is everything Load would refuse the layers for; see loadLayers
 // for next and without. One a layer cannot be read over is the only one seen.
 func loadFaults(path string, layers configLayers, next []byte, without string) []error {
-	layers.unchecked = true
+	layers.unchecked, layers.asked = true, true
 	cfg, err := loadLayers(path, layers, next, without)
 	if err != nil {
 		return []error{err}
@@ -1279,10 +1326,11 @@ func loadFaults(path string, layers configLayers, next []byte, without string) [
 //
 // A file that does not parse is left alone, and the save is an error: somebody
 // is in the middle of editing it.
-func Save(path string, cfg *ProjectConfig) error { return save(path, cfg, nil) }
+func Save(path string, cfg *ProjectConfig) error { return save(path, cfg, false) }
 
-// save is Save; refuse, if any, has the last word on what is to be written.
-func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) error) error {
+// save is Save, or SaveKeysOut with keysOut. It is refused before anything is
+// written, the keys included, or not at all.
+func save(path string, cfg *ProjectConfig, keysOut bool) error {
 	// Ensure directory exists
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -1300,20 +1348,28 @@ func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) er
 		return err
 	}
 
-	before, layersErr := readLayers(path)
+	now := readFiles(path)
+	before := now.layers
 	// The layers are vouched for only as the change was made over them: bytes
 	// that came between the two reads are nobody's word.
-	vouch := layersErr == nil && bytes.Equal(before.projectData, existing) && before.savedByUser(cfg)
+	vouch := now.err == nil && bytes.Equal(before.projectData, existing) && before.savedByUser(cfg)
 
-	data, err := planSave(path, existing, cfg)
-	if err == nil && refuse != nil {
-		err = refuse(existing, data)
-	}
-	if err == nil && layersErr == nil && !cfg.savesWhole(path, existing) {
-		err = copiedSecret(existing, data, joined(cfg.elsewhere, elsewhereTexts(before)), true)
+	var data []byte
+	var vars []envVar
+	refs := cfg.envRefs
+	if keysOut {
+		data, vars, err = planKeysOut(path, existing, now, cfg)
+	} else {
+		data, err = planSave(path, existing, now, cfg)
 	}
 	if err != nil {
 		return err
+	}
+	for _, v := range vars {
+		if err := UpsertEnvVar(cfg.envFileDir(), v.name, v.key); err != nil {
+			cfg.envRefs = refs
+			return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
+		}
 	}
 
 	// fsutil's write retries the rename: on Windows it fails for a moment

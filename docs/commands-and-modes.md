@@ -78,7 +78,7 @@ Ollama, vLLM), `llm.api_base` берётся из него, а его модел
 | `--pipeline-attempts N` | Лимит циклов Coder ↔ Critic |
 | `--trace-id <id>` | Префетч runtime-evidence из CKG для пайплайна |
 | `--allow-exec` | Разрешить `bash` / `exec.run` (по умолчанию запрещён) |
-| `--git-strict` | Падать если репозиторий грязный |
+| `--git-strict` | Падать если репозиторий грязный или git не дал ответа о нём |
 | `--git-commit` | Создать коммит после применения (нужен `--apply`) |
 | `--debug` | Метрики и подробные логи |
 | `--stream` | Стримить токены в stdout (в pipe/CI); в TTY — на stderr |

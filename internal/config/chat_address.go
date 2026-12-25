@@ -137,7 +137,7 @@ func (l configLayers) providerAddresses() (map[string]string, error) {
 // llm's. "" when there is none.
 func (c *ProjectConfig) switchAddress(name string) string {
 	entry, there := c.Providers[c.EntryName(name)]
-	if there && strings.TrimSpace(entry.APIBase) == "" && !strings.EqualFold(name, strings.TrimSpace(c.LLM.Provider)) {
+	if there && strings.TrimSpace(entry.APIBase) == "" && !strings.EqualFold(name, c.ActiveEntry()) {
 		if at := llmpkg.DefaultAddress(entry.Provider, name); at != "" {
 			return scopedBase(at, name)
 		}

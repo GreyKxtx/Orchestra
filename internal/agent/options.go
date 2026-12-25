@@ -191,6 +191,10 @@ type Options struct {
 	// agent is sized to its model (app.FitWindow): what the user or the RPC
 	// caller asked for by name. 0 means nobody did, and the window decides.
 	MaxPromptBytesCeiling int
+	// WindowlessPromptBytes is MaxPromptBytes for a model whose window nobody
+	// knows. The agent begins from it again when its provider's fallback, another
+	// model, takes over. 0 keeps MaxPromptBytes.
+	WindowlessPromptBytes int
 
 	// Apply controls whether to write changes to disk.
 	// If false, the agent will run fs.apply_ops in dry-run mode and return diffs.
@@ -423,6 +427,9 @@ type Options struct {
 	// exceeds this percentage of MaxPromptBytes. 0 = disabled. Recommended: 60.
 	// Compaction failure is non-fatal: logs a warning and continues without compacting.
 	CompactThresholdPct int
+	// CompactThresholdAuto: nobody chose CompactThresholdPct, it was derived
+	// from the model's window (config.AutoCompactThresholdPct).
+	CompactThresholdAuto bool
 
 	// ForceCompactOnce forces one compaction at the start of Run regardless of threshold.
 	ForceCompactOnce bool
@@ -792,6 +799,10 @@ type Agent struct {
 	// llmInfraErr is set when an LLM call fails at connect (unreachable).
 	// Compaction must not issue another LLM request after this.
 	llmInfraErr error
+
+	// onStandby: the agent has been sized to the fallback of its provider
+	// (followSwitch).
+	onStandby bool
 
 	// contextPressureWarned is set after emitting a soft approaching-threshold
 	// notice once this Run (avoid per-step spam).

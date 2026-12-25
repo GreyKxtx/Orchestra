@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,11 @@ func TestMain(m *testing.M) {
 	if said := os.Getenv("ORCH_TEST_MCP_SAYS"); said != "" {
 		fmt.Fprint(os.Stderr, said)
 		os.Exit(1)
+	}
+	if to := os.Getenv("ORCH_TEST_ARGS_TO"); to != "" {
+		data, _ := json.Marshal(os.Args[slices.Index(os.Args, "--")+1:])
+		_ = os.WriteFile(to, data, 0o600)
+		os.Exit(0)
 	}
 	if os.Getenv("ORCH_TEST_MCP_SERVER") == "1" {
 		runFakeMCPServer()

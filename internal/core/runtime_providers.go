@@ -33,7 +33,7 @@ func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvi
 	if params.IncludeSecrets != nil {
 		includeSecrets = *params.IncludeSecrets
 	}
-	active := strings.TrimSpace(c.cfg.LLM.Provider)
+	active := c.cfg.ActiveEntry()
 	if active == "" {
 		// A config may name no provider at all and still work: llm.api_base
 		// and llm.model are enough for the agent, and `orchestra init` writes
@@ -78,7 +78,7 @@ func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvi
 			Active:       strings.EqualFold(key, active),
 			Ready:        ready,
 			Configured:   configured,
-			APIKeySet:    strings.TrimSpace(llmCfg.APIKey) != "",
+			APIKeySet:    config.HasKey(llmCfg),
 			NeedsKey:     llm.KeyRequired(cat, displayBase),
 			Named:        named,
 			Custom:       custom,
@@ -224,7 +224,7 @@ func providerSavedInConfig(c *config.ProjectConfig, key string, cat llm.CatalogE
 	if _, ok := c.FindProvider(key); ok {
 		return true
 	}
-	if cat.NeedsKey && strings.TrimSpace(llmCfg.APIKey) != "" {
+	if cat.NeedsKey && config.HasKey(llmCfg) {
 		return true
 	}
 	if cat.Local {

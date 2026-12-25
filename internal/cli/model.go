@@ -62,7 +62,7 @@ func runModelSelect(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Получаю список моделей из %s...\n", cfg.LLM.APIBase)
-	models, err := fetchModels(cfg.LLM.APIBase, cfg.LLM.APIKey)
+	models, err := fetchModels(cfg.LLM)
 	if err != nil {
 		return fmt.Errorf("не удалось получить список моделей: %w (проверь что LM Studio запущен и API включён)", err)
 	}

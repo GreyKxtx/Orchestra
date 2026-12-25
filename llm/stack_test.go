@@ -49,8 +49,13 @@ func TestStackHelpers_SeeThroughDecorators(t *testing.T) {
 	if LoggerOf(stack) != logger {
 		t.Fatal("LoggerOf does not reach the Anthropic client under the router and the fallback")
 	}
-	if got := ContextTokensOf(stack); got != 4096 {
-		t.Fatalf("ContextTokensOf = %d: the fallback reports its providers' window", got)
+	if got := ContextTokensOf(stack); got != 200000 {
+		t.Fatalf("ContextTokensOf = %d: the fallback reports the window of the provider that answers", got)
+	}
+	standby := NewFallbackClient(&scriptedClient{err: unreachable()}, "local", openai, "standby")
+	standby.markSwitched(context.Background(), unreachable())
+	if got := ContextTokensOf(&RouterClient{Main: standby}); got != 4096 {
+		t.Fatalf("ContextTokensOf = %d once the standby answers", got)
 	}
 	if _, ok, _ := DiscoverLimits(context.Background(), primary); ok {
 		t.Fatal("an Anthropic client has no limits endpoint to ask")

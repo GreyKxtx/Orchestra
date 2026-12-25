@@ -62,7 +62,9 @@ func ModelFor(cfg *config.ProjectConfig, own llm.Client, want Named, logger *llm
 			return Model{}, fmt.Errorf("provider %q not found in providers: section", provider)
 		}
 		p, err := project.ResolveProvider(provider)
-		if err != nil {
+		// An address that the project gives the provider is none before the
+		// project is trusted: MayHelp says no to that too.
+		if trust := project.Trust(); err != nil && (own == nil || !trust.Enforced || trust.Trusted || cfg.MayHelp(provider, "", want.By)) {
 			return Model{}, err
 		}
 		llmCfg = p
@@ -80,7 +82,7 @@ func ModelFor(cfg *config.ProjectConfig, own llm.Client, want Named, logger *llm
 	}
 	// Fail fast with an actionable message instead of letting the request
 	// bounce off the gateway as an opaque 401 ("User not found").
-	if cat, ok := llm.FindCatalogProvider(provider); ok && llm.KeyRequired(cat, llmCfg.APIBase) && strings.TrimSpace(llmCfg.APIKey) == "" {
+	if cat, ok := llm.FindCatalogProvider(provider); ok && llm.KeyRequired(cat, llmCfg.APIBase) && !config.HasKey(llmCfg) {
 		return Model{}, fmt.Errorf(
 			"provider %q has no api_key configured — add it in Settings → Providers (or providers.%s.api_key in .orchestra.yml)",
 			provider, provider)
@@ -130,7 +132,14 @@ func Registry(cfg *config.ProjectConfig) llm.ProviderRegistry {
 		if !ok { // the provider the chat has left, which llm: alone had
 			p, _ = cfg.FindProvider(name)
 		}
-		named[name] = p
+		if strings.TrimSpace(p.APIBase) == "" {
+			p, _ = project.LLMRegistry().FindProvider(name)
+		}
+		// The registry gives one without an address that of llm:, here the chat's
+		// provider's. No key of another one goes there.
+		if strings.TrimSpace(p.APIBase) != "" {
+			named[name] = p
+		}
 	}
 	return llm.NewProviderRegistry(cfg.LLM, named)
 }

@@ -219,6 +219,9 @@ func (c *ProjectConfig) form(path string) (*saveForm, error) {
 	out.nameAddresses()
 	out.dropKeptDenies()
 	out.ProjectRoot = c.rootSpelledFor(path)
+	if c.loaded {
+		out.Providers = nil // they come from view below
+	}
 	data, err := yaml.Marshal(&out)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal config: %w", err)
@@ -299,7 +302,7 @@ func (c *ProjectConfig) nameAddresses() {
 
 // samePlace reports whether two paths name one config file.
 func samePlace(a, b string) bool {
-	return filepath.Base(a) == filepath.Base(b) && sameRootPath(workspaceKey(a), workspaceKey(b))
+	return a == b || filepath.Base(a) == filepath.Base(b) && sameRootPath(workspaceKey(a), workspaceKey(b))
 }
 
 // SavedAt is the time of the file as the last save left it. ok is false when

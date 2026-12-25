@@ -34,7 +34,10 @@ type Settings struct {
 	MaxPromptBytes int
 	// MaxPromptBytesCeiling: see agent.Options and promptCeiling.
 	MaxPromptBytesCeiling int
+	// WindowlessPromptBytes: see agent.Options.
+	WindowlessPromptBytes int
 	CompactThresholdPct   int
+	CompactThresholdAuto  bool
 	ModelContextTokens    int
 	CompletionMaxTokens   int
 	BytesPerContextToken  int
@@ -65,26 +68,28 @@ func SettingsFrom(cfg *config.ProjectConfig) Settings {
 		return Settings{}
 	}
 	s := Settings{
-		MaxSteps:             cfg.Agent.MaxSteps,
-		MaxInvalidRetries:    cfg.Agent.MaxInvalidRetries,
-		MaxDeniedRepeats:     cfg.Agent.MaxDeniedRepeats,
-		MaxToolErrors:        cfg.Agent.MaxToolErrors,
-		MaxFinalFailures:     cfg.Agent.MaxFinalFailures,
-		MaxPromptBytes:       cfg.EffectiveMaxPromptBytes(),
-		CompactThresholdPct:  cfg.EffectiveCompactThresholdPct(),
-		ModelContextTokens:   int(cfg.EffectiveNumCtx()),
-		CompletionMaxTokens:  cfg.LLM.MaxTokens,
-		BytesPerContextToken: cfg.Agent.ResolvedBytesPerContextToken(),
-		LLMStepTimeout:       time.Duration(cfg.LLM.TimeoutS) * time.Second,
-		ChildTimeoutMS:       cfg.Agent.ResolvedChildTimeoutMS(),
-		PromptFamily:         promptpkg.ResolvePromptFamily(cfg.LLM.PromptFamily, cfg.LLM.Model),
-		PermissionRules:      cfg.Permissions.Rules,
-		ExecAllow:            cfg.Exec.Allow,
-		ExecDeny:             cfg.Exec.Deny,
-		HumanGates:           cfg.Orchestra.RequiredGates(),
-		StateMaxBytes:        cfg.Orchestra.ResolvedStateMaxBytes(),
-		PhaseEnforcement:     cfg.Orchestra.ResolvedPhaseEnforcement(),
-		cfg:                  cfg,
+		MaxSteps:              cfg.Agent.MaxSteps,
+		MaxInvalidRetries:     cfg.Agent.MaxInvalidRetries,
+		MaxDeniedRepeats:      cfg.Agent.MaxDeniedRepeats,
+		MaxToolErrors:         cfg.Agent.MaxToolErrors,
+		MaxFinalFailures:      cfg.Agent.MaxFinalFailures,
+		MaxPromptBytes:        cfg.EffectiveMaxPromptBytes(),
+		WindowlessPromptBytes: cfg.PromptBytesWithoutWindow(),
+		CompactThresholdPct:   cfg.EffectiveCompactThresholdPct(),
+		CompactThresholdAuto:  cfg.Agent.CompactThresholdPct == 0,
+		ModelContextTokens:    int(cfg.EffectiveNumCtx()),
+		CompletionMaxTokens:   cfg.LLM.MaxTokens,
+		BytesPerContextToken:  cfg.Agent.ResolvedBytesPerContextToken(),
+		LLMStepTimeout:        time.Duration(cfg.LLM.TimeoutS) * time.Second,
+		ChildTimeoutMS:        cfg.Agent.ResolvedChildTimeoutMS(),
+		PromptFamily:          promptpkg.ResolvePromptFamily(cfg.LLM.PromptFamily, cfg.LLM.Model),
+		PermissionRules:       cfg.Permissions.Rules,
+		ExecAllow:             cfg.Exec.Allow,
+		ExecDeny:              cfg.Exec.Deny,
+		HumanGates:            cfg.Orchestra.RequiredGates(),
+		StateMaxBytes:         cfg.Orchestra.ResolvedStateMaxBytes(),
+		PhaseEnforcement:      cfg.Orchestra.ResolvedPhaseEnforcement(),
+		cfg:                   cfg,
 	}
 	s.CapPromptBytes(promptCeiling(cfg))
 	return s
@@ -103,7 +108,9 @@ func (s Settings) limits() agent.Options {
 		MaxFinalFailures:      s.MaxFinalFailures,
 		MaxPromptBytes:        s.MaxPromptBytes,
 		MaxPromptBytesCeiling: s.MaxPromptBytesCeiling,
+		WindowlessPromptBytes: s.WindowlessPromptBytes,
 		CompactThresholdPct:   s.CompactThresholdPct,
+		CompactThresholdAuto:  s.CompactThresholdAuto,
 		ModelContextTokens:    s.ModelContextTokens,
 		CompletionMaxTokens:   s.CompletionMaxTokens,
 		BytesPerContextToken:  s.BytesPerContextToken,

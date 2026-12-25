@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	configpkg "github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -31,6 +32,58 @@ func (a *Agent) syncModelContextFromClient() {
 		a.logf("model context window: %d (server) overrides %d (config)", n, a.opts.ModelContextTokens)
 		a.opts.ModelContextTokens = n
 	}
+}
+
+// FitWindow sizes the options to a model with a window of w tokens, and a
+// history budget that fills it. The budget only grows, up to its ceiling. An
+// unknown window (0) leaves the options as they are.
+func (o *Options) FitWindow(w int) {
+	if w <= 0 {
+		return
+	}
+	o.ModelContextTokens = w
+	reserve := o.CompletionMaxTokens
+	if reserve <= 0 {
+		reserve = 4096
+	}
+	bpt := o.BytesPerContextToken
+	if bpt <= 0 {
+		bpt = 4
+	}
+	b := max(w-reserve-2048, w/4) * bpt
+	if ceiling := o.MaxPromptBytesCeiling; ceiling > 0 {
+		b = min(b, ceiling)
+	}
+	o.MaxPromptBytes = max(o.MaxPromptBytes, b)
+}
+
+// followSwitch sizes the agent to the fallback of its provider once that one
+// answers, and reports whether it did so now. A client does not go back within
+// its life; the next one begins on its own provider and is sized to that.
+func (a *Agent) followSwitch() bool {
+	if a == nil || a.onStandby {
+		return false
+	}
+	if _, _, moved := llm.FallbackInUse(a.llm); !moved {
+		return false
+	}
+	a.onStandby = true
+	was := a.opts.ModelContextTokens
+	if n := a.opts.WindowlessPromptBytes; n > 0 {
+		a.opts.MaxPromptBytes = n
+	}
+	// What was known of the window was the other model's.
+	a.opts.ModelContextTokens = 0
+	a.opts.FitWindow(llm.ContextTokensOf(a.llm))
+	if a.opts.CompactThresholdAuto {
+		a.opts.CompactThresholdPct = configpkg.AutoCompactThresholdPct(a.opts.ModelContextTokens)
+	}
+	a.compactionStuckAt = 0
+	if a.loop != nil {
+		a.loop.cb.SetContextWindow(a.opts.ModelContextTokens)
+	}
+	a.logf("the fallback answers: model context window %d, was %d", a.opts.ModelContextTokens, was)
+	return true
 }
 
 // recoverFromOverflow handles a provider context-window rejection the way

@@ -43,13 +43,17 @@ const (
 	MethodWorkspaceTrustStatus = "workspace.trust_status"
 	MethodWorkspaceTrust       = "workspace.trust"
 
-	MethodMCPList        = "mcp.list"
-	MethodMCPPrompts     = "mcp.prompts"
-	MethodMCPPromptGet   = "mcp.prompt.get"
-	MethodMCPUpsert      = "mcp.upsert"
-	MethodMCPDelete      = "mcp.delete"
-	MethodMCPSetDisabled = "mcp.set_disabled"
-	MethodMCPTest        = "mcp.test"
+	MethodMCPList         = "mcp.list"
+	MethodMCPPrompts      = "mcp.prompts"
+	MethodMCPPromptGet    = "mcp.prompt.get"
+	MethodMCPUpsert       = "mcp.upsert"
+	MethodMCPDelete       = "mcp.delete"
+	MethodMCPSetDisabled  = "mcp.set_disabled"
+	MethodMCPTest         = "mcp.test"
+	MethodMCPSignIn       = "mcp.sign_in"
+	MethodMCPSignInWait   = "mcp.sign_in_wait"
+	MethodMCPSignInCancel = "mcp.sign_in_cancel"
+	MethodMCPSearch       = "mcp.search"
 
 	MethodAgentsList   = "agents.list"
 	MethodAgentsUpsert = "agents.upsert"
@@ -112,6 +116,7 @@ var methods = []string{
 	MethodRuntimeConfigureLLM, MethodRuntimeGetOrchestra, MethodRuntimeConfigureOrchestra, MethodRuntimeGetSystemPrompt, MethodRuntimeSetSystemPrompt,
 	MethodWorkspaceTrustStatus, MethodWorkspaceTrust,
 	MethodMCPList, MethodMCPPrompts, MethodMCPPromptGet, MethodMCPUpsert, MethodMCPDelete, MethodMCPSetDisabled, MethodMCPTest,
+	MethodMCPSignIn, MethodMCPSignInWait, MethodMCPSignInCancel, MethodMCPSearch,
 	MethodAgentsList, MethodAgentsUpsert, MethodAgentsDelete,
 	MethodIndexStatus, MethodIndexConfigure, MethodIndexRebuild, MethodIndexEmbed, MethodIndexGraph, MethodIndexOutline, MethodIndexSearch,
 	MethodProjectCheck, MethodProjectAccept,

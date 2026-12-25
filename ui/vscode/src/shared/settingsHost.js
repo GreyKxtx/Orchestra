@@ -57,7 +57,8 @@ function namesIn(v) {
 
 /** @param {unknown} v a command line @returns {string[]} */
 function commandIn(v) {
-  return Array.from(String(v ?? "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g), (m) => m[1] ?? m[2] ?? m[3]).filter(Boolean);
+  if (Array.isArray(v)) return v.map(String); // words already
+  return Array.from(String(v ?? "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g), (m) => m[1] ?? m[2] ?? m[3]);
 }
 
 /** @param {unknown} v NAME=value lines @returns {Record<string, string> | undefined} */
@@ -348,7 +349,7 @@ const SETTINGS_ACTIONS = {
         // How a remote server is reached; left out, the core keeps what it has.
         url: textIn(msg.url),
         bearer_token_env: textIn(msg.bearer_token_env),
-        oauth: msg.oauth ? true : undefined,
+        oauth: typeof msg.oauth === "boolean" ? msg.oauth : undefined,
         env: envIn(msg.env),
         disabled: Boolean(msg.disabled),
         call_timeout_s: countIn(msg.call_timeout_s),
@@ -383,6 +384,37 @@ const SETTINGS_ACTIONS = {
       .catch((/** @type {any} */ err) => ({ ok: false, error: String(err?.message || err) }));
     // The form waits for an answer about the server it has asked for.
     host.page.post({ type: "mcpTestResult", result: { ...result, name: server.name } });
+    return false;
+  },
+
+  // The panel opens the page: it knows whether somebody pressed for it. How the
+  // sign-in ended follows in a message of its own.
+  async signInMCP(host, msg, core) {
+    const name = String(msg.name || "").trim();
+    const { id, url, ...ended } = await core.signInMCP(name);
+    // The press is named: the panel may have cancelled it, and pressed again.
+    /** @param {Record<string, unknown>} how */
+    const tell = (how) => host.page.post({ type: "mcpSignIn", name, rid: msg.rid, id, ...how });
+    if (ended.state) {
+      tell(ended);
+      return false;
+    }
+    tell({ state: "waiting", url });
+    core
+      .waitSignInMCP(id)
+      .catch((/** @type {any} */ err) => ({ state: "failed", error: String(err?.message || err) }))
+      .then(tell);
+    return false;
+  },
+
+  async cancelSignInMCP(_host, msg, core) {
+    await core.cancelSignInMCP(String(msg.id || ""), String(msg.name || "").trim());
+    return false;
+  },
+
+  async searchRegistry(host, msg, core) {
+    const result = await core.searchMCP(String(msg.query || "").trim());
+    host.page.post({ type: "mcpSearchResult", seq: msg.seq, result });
     return false;
   },
 };

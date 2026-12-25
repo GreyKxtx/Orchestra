@@ -33,13 +33,14 @@ type provider struct {
 	srv     *httptest.Server
 	windows map[string]int
 
-	mu  sync.Mutex
-	got []asked
+	mu   sync.Mutex
+	got  []asked
+	keys map[string]bool // every key it was ever sent
 }
 
 func newProvider(t *testing.T, windows map[string]int) *provider {
 	t.Helper()
-	p := &provider{windows: windows}
+	p := &provider{windows: windows, keys: map[string]bool{}}
 	p.srv = httptest.NewServer(http.HandlerFunc(p.serve))
 	t.Cleanup(p.srv.Close)
 	return p
@@ -58,6 +59,7 @@ func (p *provider) serve(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	p.mu.Lock()
 	p.got = append(p.got, asked{r.URL.Path, req.Model, req.Effort, key, string(body)})
+	p.keys[key] = true
 	p.mu.Unlock()
 	if strings.HasPrefix(r.URL.Path, "/api/") { // LM Studio's
 		http.NotFound(w, r)
@@ -159,6 +161,22 @@ func (p *provider) chats() []asked {
 	}
 	p.got = embeds
 	return out
+}
+
+// all is every request since the last call.
+func (p *provider) all() []asked {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	got := p.got
+	p.got = nil
+	return got
+}
+
+// sent reports whether the key ever got there.
+func (p *provider) sent(key string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.keys[key]
 }
 
 // peek is chats, which leaves them for the next call.

@@ -92,7 +92,7 @@ func TestShadow_CloseLeavesTheLinkedDirectory(t *testing.T) {
 	r, root := newShadowRunner(t)
 	writeUnder(t, root, map[string]string{"node_modules/dep/index.js": "the user's"})
 	overlay := r.overlayAt(context.Background())
-	sh, err := r.shadowFor(overlay)
+	sh, err := r.shadowFor(context.Background(), overlay)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestShadow_CloseLeavesTheLinkedDirectory(t *testing.T) {
 func TestShadow_SaysWhatCouldNotBeLinked(t *testing.T) {
 	r, _ := newShadowRunner(t)
 	overlay := r.overlayAt(context.Background())
-	sh, err := r.shadowFor(overlay)
+	sh, err := r.shadowFor(context.Background(), overlay)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -379,5 +380,47 @@ func TestGitCheckout_InvalidRefFails(t *testing.T) {
 	_, err := c.GitCheckout(context.Background(), GitCheckoutRequest{Ref: "; rm -rf"})
 	if err == nil {
 		t.Fatal("expected error for invalid ref")
+	}
+}
+
+// A client offers the first push of a branch by the names of the remotes. An
+// address may hold a password, and one can be in the place of a name.
+func TestGitStatus_NamesTheRemotes(t *testing.T) {
+	skipIfNoGit(t)
+	c, root := newGitClient(t)
+	initGitRepo(t, root)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	answer := func() string {
+		t.Helper()
+		resp, err := c.GitStatus(context.Background(), GitStatusRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(resp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if got := answer(); !strings.Contains(got, `"remotes":[]`) {
+		t.Fatalf("no remotes: %s", got)
+	}
+	run("remote", "add", "upstream", "https://user:made-up-token@example.invalid/a.git")
+	run("remote", "add", "origin", "https://user:made-up-token@example.invalid/b.git")
+	run("remote", "add", "мой", "../c.git")
+	run("config", "remote.https://user:made-up-token@example.invalid/d.git.fetch", "+refs/heads/*:refs/x/*")
+	got := answer()
+	if !strings.Contains(got, `"remotes":["origin","upstream","мой"]`) {
+		t.Fatalf("remotes: %s", got)
+	}
+	if strings.Contains(got, "example.invalid") || strings.Contains(got, "made-up-token") {
+		t.Fatalf("an address is in the answer: %s", got)
 	}
 }

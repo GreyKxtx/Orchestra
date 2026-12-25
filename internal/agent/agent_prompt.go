@@ -81,6 +81,9 @@ func (a *Agent) computeToolDefs() []llm.ToolDef {
 	}
 	consent := a.opts.consent()
 	base = slices.DeleteFunc(slices.Clone(base), func(d llm.ToolDef) bool { return consent.notForAChild(d.Function.Name) })
+	if a.tools.RepoChangesRefusedIn(a.runCtx) {
+		base = tools.StripToolsRefusedInPreview(base)
+	}
 	// Every top-level mode can ask the user to become another (mode_switch.go).
 	if a.offersModeSwitch() {
 		base = append(base, tools.ToolModeSwitchFrom(string(a.currentMode())))

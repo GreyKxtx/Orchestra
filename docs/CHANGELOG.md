@@ -30,13 +30,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A question nobody waits for is taken back.** The core sends `$/cancelRequest` with the id of its request when the turn or the subagent that asked has ended.
 - **An `ask` rule asks once.** After your yes to it, the same call is not asked about again as a command or a web request.
 
+### Added — the names of the remotes (2026-12)
+
+- **`git.status` answers `remotes`**, the names of the repository's remotes, sorted, so that a client can offer the first push of a new branch. No address is in the answer: one may hold a password.
+
 ### Added — a model for every chat (2026-12)
 
 - **A chat can have its own provider, model and reasoning effort.** `session.message` takes `provider`, `model` and `reasoning_effort`, and the chat keeps them, also after a restart. The config is not changed, and a chat that has chosen nothing follows the project's model.
 - **Two chats work at once on two models.** The context window, the compaction and the subagents of each go by its own.
 - **A provider that is gone is named.** The message is refused with the reason; no other provider is asked instead.
 - **The list of models says what is known of each**: a name, the price, images, tools, reasoning, and whether it runs locally. What is not known is left out.
-- **A switch to the fallback provider is said in the chat's events** (`provider_switched`), once in every chat it concerns. Choosing the provider again asks it again, and says it again if it is still down.
+- **A switch to the fallback provider is said in the chat's events** (`provider_switched`), once in every chat it concerns. Choosing the provider again asks it again, and says it again if it is still down. From the switch on, the chat is measured and compacted by the window of the model that answers, and the notice stays in the chat after a reload.
+- **The window a server reported for the project's model is not lent to another provider.** Only a `num_ctx` you wrote under `llm:` is.
 - **A project's file cannot quietly move a provider you chose for a chat.** If it gives the name another address than your own settings do, the message is refused until you trust the project or choose another provider. Run `orchestra trust` once in a project whose providers you wrote into its file by hand, or trusted before this version. If the project moves the provider after you chose it, choose it again to accept the new address.
 - **Nor can it send such a chat to others.** A fallback, a fast model, or the model of an agent, a skill or a tier that only an untrusted project names or addresses does not get the chat's text. The chat's own model does the work, and the chat is told once; with the provider down, the message is refused instead of going to the fallback. The same goes for the project's embedding service (`embed`): until you trust the project, `semantic_search` and `memory_search` in such a chat go by words and say so. A project trusted before this version needs `orchestra trust` once more for that.
 - **The effort `xhigh` works with Claude models up to 4.6**, and the thinking budget stays within what the model can put out.
@@ -53,7 +58,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed — workspace trust, API keys and what a command may do (2026-12)
 
 - **A cloned repository cannot trust itself.** `orchestra init` vouches only for the config it writes, not for an `.mcp.json` or `.orchestra.local.yml` that was already there; saving a setting vouches for that change alone, not for what a pull or an agent put on disk meanwhile; a YAML key that is not text is an error instead of a way past the check.
-- **Your API key goes only where you configured it.** A project that names its own endpoint no longer receives the key from `~/.orchestra/config.yml` before you trust it, through `llm`, `embed` or any provider.
+- **Your API key goes only where you configured it.** A project that names its own endpoint no longer receives the key from `~/.orchestra/config.yml` before you trust it, through `llm`, `embed` or any provider. The same holds for embeddings, `llm.router`, the model list and the credits of a provider: an entry of yours without an address goes to the provider's default one until you trust the project. The terminal takes a key only together with the address it is stored for, at its start and in its dialogs; a dialog says that a key is saved and does not hold it, and asks for the key again when you change the address. The settings panel in VS Code sends a key only when you typed one, and a late answer does not undo what you are typing.
 - **Switching providers keeps every key.** Choosing Anthropic in a project on OpenAI wrote the Anthropic key over the OpenAI one and could send it to OpenAI. Each provider now has its own variable, and one your shell already sets is not fought over.
 - **Saving a setting writes that setting.** The rest of `.orchestra.yml` stays byte for byte, with what you edited by hand while Orchestra was running, and nothing from `.orchestra.local.yml` or your own config is copied into it. `orchestra model` does the same. A file that does not parse is left alone, and you are told why.
 - **A provider goes to its own address.** Choosing a provider that has no address no longer sends its key to the one you were using: it goes to its default address, or you are told that the address is missing. A project you have not trusted no longer gets the `extra_body` of your own config for a server it names itself, and may ask for trust where a text in it would go there.
@@ -64,13 +69,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - **A login (`orchestra auth login`) is for the provider it was made for**, also where two providers use one OAuth client. The logins stored until now do not say whose they are: log in once more, the message names the command.
   - Choosing a provider no longer changes the `model` of its entry under `providers`, and a switch and back keeps the `provider` and the address the project's own file states. A choice that cannot be saved is not in effect either.
   - An address typed over the one `.orchestra.local.yml` has for the provider is saved. Leaving that provider is then refused with the name of the line, since the address could not be kept.
+    Its key goes with it, by way of `.orchestra.env`.
+  - A save that is refused leaves everything as it was: the files, the settings in effect and the connection to the model.
+  - An entry under another name for the same provider (`provider:` in it) is shown as the one in use, and you can go back from it to the provider itself. It can also be chosen when its key is a `${NAME}` and your own `llm` has the provider's key, before the project is trusted too.
+    While it is in use, its key is not lent to the provider's own entry at another address.
+  - Where the project gives a provider an address of its own, a key typed for another provider stays with that one after you switch back, before and after the trust question. If the provider had no key at that address, a switch away and back leaves it without one.
+  - A provider, an address or a key written as a number, `true` or a date is read as text everywhere, by the trust question too.
+  - Saving with a long list of providers takes less than half the time.
+  - An `extra_body` that nobody gets, because a text in it may be a secret and the `llm` it is in names no provider, is said at the start with the file and the setting. A time like `24h` or `1h30m` is no secret.
+  - The question whether to trust a project does not ask about a key that would not be sent. **For projects trusted before:** where the project uses another provider than your own config, the question may come once more.
   - `key: null` in `extra_body` is sent as `null`. Taking out a key that another file sets is refused with the name of that file.
   - The trust question names `extra_body` when it is about a text in there, and a plain word such as `reasoning_effort: high` no longer causes one.
+- **No MCP server starts in a project you have not trusted**, whichever way it is asked for: added, turned on or tried. The answer says how to trust the project. A server can be saved turned off meanwhile.
+- **Sign in to an MCP server from the window.** The plugins page has a Sign in button where a server waits for one: it opens the page in your browser, says how it went, and starts the server. `orchestra mcp login` does the same in a terminal. A sign-in can be turned off in the server's form.
+  - A stored sign-in belongs to the address it was made for and is sent to no other. **One stored earlier has no address: sign in once more.**
+- **Search the public MCP registry** from the plugins page. The registry is sent the text you typed, when you press Search, and nothing else. A server found there is added like one from the list: you see the whole command or the address first. What cannot be added from there says why. Only a command with one exact version and plain characters can be, and you name the variable a key is in yourself.
+- **On Windows the arguments of an MCP server run through `npx` reach it as they are typed**, or the server does not start and the page says which cannot. A closing remote server is given two seconds to say goodbye.
+- **A server that is down is shown as down**, also when a check of it answered first.
 - **The shell switch is yours, not the project's.** The TUI keeps it in your own directory; `ui.allow_exec: true` in a repository needs trust. A project can no longer lift your `exec.deny` or your permission rules.
 - **After reading a web page or an issue, the agent asks a person.** Commands, pushes and pull requests then carry `kind: "taint"`, which auto mode does not answer, and the question shows the whole command.
 - **Nothing the model writes runs by itself.** File tools and final patches stay out of `.git`; looking at a repository's status or diff starts no program its config names, its filters included (your own, such as Git LFS, still run; changes inside a submodule are not looked for); `tsc` after a worker needs consent to run commands.
+- **The git and GitHub tools and gopls need git 2.31 or newer**, and say so when it is older. `orchestra apply --git-strict` refuses to start when git gives no answer about the repository.
 - **`project_root` and `apply.patch_dir` stay in the project.** A root outside the config's folder needs trust. Patches are exported inside the project unless you name another place, and pruning deletes only its own exports.
 - **The command allowlist reads a line as its shell does**, on cmd.exe too; what it cannot follow, such as `$'…'`, it refuses.
+- **A preview in a chat does not work on your repository.** Until you let a turn apply its changes, its git and GitHub tools only read, whether or not commands run in a copy of the project. Git started in that copy no longer finds a repository of the project, in linked worktrees, submodules and dependency folders too. The copy is no sandbox (`docs/security.md`).
 - **Commands run without your tokens.** `GITHUB_TOKEN`, `GH_TOKEN`, `NPM_TOKEN` and other `…_TOKEN` variables are removed like API keys; name the ones you need in `exec.env_passthrough`. The git and GitHub tools keep them.
 - **`.orchestra.env` stays unread** under any spelling, through a link, and by `grep`.
 - **A permission rule holds however the model spells it:** a command with its arguments apart, `./config/x`, another case on Windows and macOS, a link or a short name (`PRIVAT~1`), or a patch in the final answer.

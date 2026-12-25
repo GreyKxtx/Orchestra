@@ -12,7 +12,7 @@ import (
 
 func TestTokenSourceFor_NoStoredTokenIsActionable(t *testing.T) {
 	isolateHome(t)
-	_, err := TokenSourceFor(context.Background(), "linear")
+	_, err := TokenSourceFor(context.Background(), "linear", "https://mcp.example.com/mcp")
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -24,6 +24,7 @@ func TestTokenSourceFor_NoStoredTokenIsActionable(t *testing.T) {
 func TestTokenSourceFor_ReturnsStoredTokenUnchangedWhenNotExpired(t *testing.T) {
 	isolateHome(t)
 	if err := SaveToken("linear", Token{
+		Server:      "https://mcp.example.com/mcp",
 		TokenURL:    "https://auth.example.com/token",
 		AccessToken: "still-good",
 		Expiry:      time.Now().Add(time.Hour),
@@ -31,7 +32,7 @@ func TestTokenSourceFor_ReturnsStoredTokenUnchangedWhenNotExpired(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	ts, err := TokenSourceFor(context.Background(), "linear")
+	ts, err := TokenSourceFor(context.Background(), "linear", "https://mcp.example.com/mcp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +64,7 @@ func TestTokenSourceFor_RefreshesExpiredTokenAndPersists(t *testing.T) {
 	// handleRefreshTokenGrant), since that's what a real authorization
 	// server would have originally issued alongside this access token.
 	if err := SaveToken("linear", Token{
+		Server:       "https://mcp.example.com/mcp",
 		TokenURL:     authServer.URL() + "/token",
 		ClientID:     "test-client",
 		ClientSecret: "test-secret",
@@ -73,7 +75,7 @@ func TestTokenSourceFor_RefreshesExpiredTokenAndPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ts, err := TokenSourceFor(context.Background(), "linear")
+	ts, err := TokenSourceFor(context.Background(), "linear", "https://mcp.example.com/mcp")
 	if err != nil {
 		t.Fatal(err)
 	}

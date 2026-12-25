@@ -41,10 +41,10 @@ func anthropicChoice(key string) view.SettingsDialogResult {
 }
 
 // The settings dialog for one provider offered the active one's key, and
-// Enter saved it as the new provider's.
+// Enter saved it as the new provider's. It says whether one is saved, and has none.
 func TestSettingsDialogDoesNotOfferAnotherProvidersKey(t *testing.T) {
 	_, path := openAIStore(t)
-	for provider, want := range map[string]string{"anthropic": "", "openai": "sk-openai"} {
+	for provider, saved := range map[string]bool{"anthropic": false, "openai": true} {
 		a := &App{cfg: Config{ConfigPath: path}}
 		a.pushDialog(view.NewModelDialog(view.ProviderEntry{Key: provider}, false))
 		a.handleModelDialog(view.ModelDialogMsg{Model: view.ModelEntry{ID: "m"}})
@@ -53,8 +53,8 @@ func TestSettingsDialogDoesNotOfferAnotherProvidersKey(t *testing.T) {
 		if !ok {
 			t.Fatal("Enter did not save the settings")
 		}
-		if m.Result.APIKey != want {
-			t.Errorf("%s: the dialog offers %q, want %q", provider, m.Result.APIKey, want)
+		if shown := strings.Contains(a.topDialog().Render(100, 40), "(saved)"); m.Result.APIKey != "" || shown != saved {
+			t.Errorf("%s: the dialog has the key %q, says that one is saved: %v", provider, m.Result.APIKey, shown)
 		}
 	}
 }

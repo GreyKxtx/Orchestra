@@ -199,14 +199,15 @@ var helperPaths = [][]string{
 // both are here.
 func helpersIn(m map[string]any) []namedHelper {
 	var out []namedHelper
-	add := func(setting, name string) {
+	add := func(setting string, block map[string]any, key string) {
+		name, _ := scalarText(block[key]) // the loader reads a number as a name too
 		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
 			out = append(out, namedHelper{strings.ToLower(setting), name})
 		}
 	}
 	for _, pat := range helperPaths {
 		for _, p := range expandPath(m, pat) {
-			add(strings.Join(p, "."), textOf(blockMap(m, p[:len(p)-1]), p[len(p)-1]))
+			add(strings.Join(p, "."), blockMap(m, p[:len(p)-1]), p[len(p)-1])
 		}
 	}
 	for _, list := range [][]string{{"orchestra", "tiers"}, {"agents"}} {
@@ -218,13 +219,13 @@ func helpersIn(m map[string]any) []namedHelper {
 			if which == "" {
 				which = fmt.Sprint(i)
 			}
-			add(strings.Join(list, ".")+"."+which, textOf(entry, "provider"))
+			add(strings.Join(list, ".")+"."+which, entry, "provider")
 		}
 	}
 	// This one helps by its name alone.
 	entries := blockMap(m, []string{"providers"})
 	if _, there := entries[nameIn(entries, "fast")]; there {
-		add("providers.fast", "fast")
+		out = append(out, namedHelper{"providers.fast", "fast"})
 	}
 	return out
 }

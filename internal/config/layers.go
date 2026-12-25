@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -22,6 +24,21 @@ type configLayers struct {
 	mcpJSON                []byte
 	// unchecked reads the settings without asking whether they are valid.
 	unchecked bool
+	// asked reads them for a question alone: nothing will be saved from them.
+	asked bool
+	// folder is workspaceKey of configPath, worked out once.
+	folder func() string
+}
+
+// filesNow are the files a save is made over, read once for all it asks of them.
+type filesNow struct {
+	layers configLayers
+	err    error // why they do not read
+}
+
+func readFiles(path string) filesNow {
+	l, err := readLayers(path)
+	return filesNow{l, err}
 }
 
 // usersFile is what the user's own config is called in a reason.
@@ -63,7 +80,7 @@ func loadUnchecked(path string) (*ProjectConfig, error) {
 
 // readLayers reads the files Load layers. One that does not exist is empty.
 func readLayers(configPath string) (configLayers, error) {
-	l := configLayers{configPath: configPath}
+	l := configLayers{configPath: configPath, folder: sync.OnceValue(func() string { return workspaceKey(configPath) })}
 	var err error
 	if l.projectData, l.project, err = readLayer(configPath); err != nil {
 		return l, err
@@ -130,7 +147,40 @@ func parseLayer(name string, data []byte) (map[string]any, error) {
 	if err := doc.Decode(&m); err != nil {
 		return nil, fmt.Errorf("failed to parse %s: %w", name, err)
 	}
+	if err := textSettings(m); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", name, err)
+	}
 	return m, nil
+}
+
+// textSettings turns the settings that are a provider, an address or a key into
+// the text the settings struct reads them as: `api_key: 0` is the key "0". Whoever
+// asks a layer for them asks for a text and would take a number for none. A list
+// or a mapping there is no config, trusted or not: the error names the setting.
+func textSettings(m map[string]any) error {
+	for _, pat := range append([][]string{{"web", "search"}}, endpointBlocks...) {
+		for _, p := range expandPath(m, pat) {
+			block := blockMap(m, p)
+			for _, k := range []string{"provider", "api_base", "api_key"} {
+				switch v := block[k].(type) {
+				case nil, string:
+				case []any, map[string]any:
+					return fmt.Errorf("%s.%s takes a text, not a list or a mapping", strings.Join(p, "."), k)
+				default:
+					if text, ok := scalarText(v); ok {
+						block[k] = text
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// scalarText is v, a number, a yes or a date, as a text setting would read it.
+func scalarText(v any) (text string, ok bool) {
+	data, err := yaml.Marshal(v)
+	return text, err == nil && yaml.Unmarshal(data, &text) == nil
 }
 
 // checkTextKeys walks the document as written. An alias is not followed: what

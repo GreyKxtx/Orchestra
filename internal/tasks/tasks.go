@@ -940,7 +940,7 @@ func (r *TaskRunner) newChildRun(ctx context.Context, taskID string, req agent.S
 	childTools := r.childToolsForTarget(target, scope, r.offeredCaps(ctx))
 	c.opts = app.ChildOptions(r.child.Settings, func(o *agent.Options) {
 		o.MaxSteps = maxSteps
-		o.MaxPromptBytes = maxPrompt
+		o.MaxPromptBytes, o.WindowlessPromptBytes = maxPrompt, maxPrompt
 		o.CompactThresholdPct = r.child.CompactThresholdPct
 		o.ModelContextTokens = r.child.ModelContextTokens
 		o.CompletionMaxTokens = r.child.CompletionMaxTokens

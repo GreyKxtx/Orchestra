@@ -154,3 +154,20 @@ func TestMayHelp_TheNameOfAnAgent(t *testing.T) {
 		})
 	}
 }
+
+// A provider's name may look like a number, and an agent may name it as one.
+func TestMayHelp_ANameThatIsNoText(t *testing.T) {
+	const five = "providers:\n  \"5\": {api_base: \"http://127.0.0.1:4/v1\", model: m}\n"
+	path := helperProject(t, five)
+	trusted(t, path)
+	was, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(was, "agents:\n  - {name: one, system_prompt: s, provider: 5}\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if mayHelp(t, path, "5", ByConfig) {
+		t.Fatal("nobody has vouched for the agent a pull brought")
+	}
+}

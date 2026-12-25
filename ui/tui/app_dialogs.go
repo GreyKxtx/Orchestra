@@ -44,12 +44,12 @@ func (a *App) handleProviderDialog(m view.ProviderDialogMsg) (tea.Model, tea.Cmd
 // letting the user pick a model.
 func (a *App) handleEndpointDialog(m view.EndpointDialogMsg) (tea.Model, tea.Cmd) {
 	if m.Cancel {
-		a.pendingAPIKey = ""
+		a.typed = typedKey{}
 		a.popDialog()
 		return a, nil
 	}
 	p := m.Result.Provider
-	a.pendingAPIKey = m.Result.APIKey
+	a.typed = typedKey{provider: p.Key, base: p.Endpoint, key: strings.TrimSpace(m.Result.APIKey)}
 	if a.orchFlow {
 		a.orchPendingP = p
 		a.orchPending = p.Key
@@ -73,10 +73,10 @@ func (a *App) handleModelDialog(m view.ModelDialogMsg) (tea.Model, tea.Cmd) {
 	}
 	me := m.Model
 	if a.orchFlow {
-		a.applyOrchestraRoleChoice(a.orchPending, a.orchPendingP, me.ID, a.pendingAPIKey)
+		a.applyOrchestraRoleChoice(a.orchPending, a.orchPendingP, me.ID, a.typed.at(a.orchPendingP))
 		a.popUntilOrchestra()
 		a.orchPending = ""
-		a.pendingAPIKey = ""
+		a.typed = typedKey{}
 		return a, nil
 	}
 	// Find the underlying ModelDialog to learn which provider we picked.
@@ -85,11 +85,8 @@ func (a *App) handleModelDialog(m view.ModelDialogMsg) (tea.Model, tea.Cmd) {
 		provider = md.Provider()
 	}
 	sd := view.NewSettingsDialog(provider, me)
-	apiKey := a.pendingAPIKey
-	if apiKey == "" {
-		// This provider's or none: another one's key would be saved as its.
-		apiKey = a.loadProviderAPIKey(provider.Key)
-	}
+	// This provider's or none: another one's key would be saved as its.
+	hasKey := a.typed.at(provider) != "" || config.HasKey(a.storedEndpoint(provider))
 	// Hydrate with an existing preset for this model id, if any.
 	if a.cfg.ConfigPath != "" {
 		if cfg, err := config.Load(a.cfg.ConfigPath); err == nil && cfg != nil {
@@ -99,19 +96,19 @@ func (a *App) handleModelDialog(m view.ModelDialogMsg) (tea.Model, tea.Cmd) {
 				if preset.EnableThinking != nil {
 					thinking = *preset.EnableThinking
 				}
-				sd.SetInitial(preset.Temperature, preset.MaxTokens, preset.NumCtx, timeoutS, thinking, apiKey)
+				sd.SetInitial(preset.Temperature, preset.MaxTokens, preset.NumCtx, timeoutS, thinking, hasKey)
 			} else if cfg.LLM.Model == me.ID {
-				sd.SetInitial(cfg.LLM.Temperature, cfg.LLM.MaxTokens, cfg.EffectiveNumCtx(), timeoutS, false, apiKey)
+				sd.SetInitial(cfg.LLM.Temperature, cfg.LLM.MaxTokens, cfg.EffectiveNumCtx(), timeoutS, false, hasKey)
 			} else {
-				sd.SetInitial(0, 0, 0, timeoutS, false, apiKey)
+				sd.SetInitial(0, 0, 0, timeoutS, false, hasKey)
 			}
 		} else {
-			sd.SetInitial(0, 0, 0, 0, false, apiKey)
+			sd.SetInitial(0, 0, 0, 0, false, hasKey)
 		}
 	} else {
-		sd.SetInitial(0, 0, 0, 0, false, apiKey)
+		sd.SetInitial(0, 0, 0, 0, false, hasKey)
 	}
-	// Keep pendingAPIKey until settings save — merge if Settings field empty.
+	// Keep the typed key until settings save — merge if Settings field empty.
 	a.pushDialog(sd)
 	return a, nil
 }
@@ -119,15 +116,15 @@ func (a *App) handleModelDialog(m view.ModelDialogMsg) (tea.Model, tea.Cmd) {
 // handleSettingsDialog — tuning saved: persist to .orchestra.yml.
 func (a *App) handleSettingsDialog(m view.SettingsDialogMsg) (tea.Model, tea.Cmd) {
 	if m.Cancel {
-		a.pendingAPIKey = ""
+		a.typed = typedKey{}
 		a.popDialog()
 		return a, nil
 	}
 	r := m.Result
 	if strings.TrimSpace(r.APIKey) == "" {
-		r.APIKey = strings.TrimSpace(a.pendingAPIKey)
+		r.APIKey = a.typed.at(r.Provider)
 	}
-	a.pendingAPIKey = ""
+	a.typed = typedKey{}
 	a.dialogStack = nil
 	a.closeCommandModal()
 	return a, a.persistSettingsCmd(r)
@@ -283,25 +280,14 @@ func (a *App) providerReadyMap() map[string]bool {
 	if err != nil || cfg == nil {
 		return ready
 	}
-	mark := func(key, apiBase, apiKey string, needsKey bool) {
+	mark := func(key string, needsKey bool) {
 		key = strings.TrimSpace(key)
-		if key == "" {
-			return
+		if l, ok := cfg.EndpointOf(key); key != "" && ok && (!needsKey || config.HasKey(l)) {
+			ready[key] = true
 		}
-		if strings.TrimSpace(apiBase) == "" {
-			return
-		}
-		if needsKey && strings.TrimSpace(apiKey) == "" {
-			return
-		}
-		ready[key] = true
 	}
 	if entry, ok := view.FindProviderByKey(cfg.LLM.Provider); ok {
-		base := cfg.LLM.APIBase
-		if base == "" {
-			base = entry.Endpoint
-		}
-		mark(cfg.LLM.Provider, base, cfg.LLM.APIKey, entry.NeedsKey)
+		mark(cfg.LLM.Provider, entry.NeedsKey)
 	} else if cfg.LLM.Provider != "" && strings.TrimSpace(cfg.LLM.APIBase) != "" {
 		ready[cfg.LLM.Provider] = true
 	}
@@ -314,13 +300,7 @@ func (a *App) providerReadyMap() map[string]bool {
 				needs = cat.NeedsKey
 			}
 		}
-		base := pcfg.APIBase
-		if base == "" {
-			if cat, ok := view.FindProviderByKey(name); ok {
-				base = cat.Endpoint
-			}
-		}
-		mark(name, base, pcfg.APIKey, needs)
+		mark(name, needs)
 	}
 	return ready
 }
@@ -333,70 +313,67 @@ func (a *App) hydrateProviderEndpoint(p view.ProviderEntry) view.ProviderEntry {
 	if err != nil || cfg == nil {
 		return p
 	}
-	if cfg.LLM.Provider == p.Key && cfg.LLM.APIBase != "" {
-		p.Endpoint = view.NormalizeEndpoint(cfg.LLM.APIBase)
-	}
-	if pc, ok := cfg.Providers[p.Key]; ok && pc.APIBase != "" {
-		p.Endpoint = view.NormalizeEndpoint(pc.APIBase)
+	if l, ok := cfg.EndpointOf(p.Key); ok && p.Key != "" {
+		p.Endpoint = view.NormalizeEndpoint(l.APIBase)
 	}
 	return p
 }
 
-// newEndpointDialog opens URL+API-key editor with values from disk / orchestra Named.
+// typedKey is a key typed in a dialog, for the provider and the address it was
+// typed for.
+type typedKey struct{ provider, base, key string }
+
+func (k typedKey) at(p view.ProviderEntry) string {
+	if k.provider != p.Key || view.NormalizeEndpoint(k.base) != view.NormalizeEndpoint(p.Endpoint) {
+		return ""
+	}
+	return k.key
+}
+
+// storedEndpoint is the provider at the entry's address with the credential the
+// files have for it there, if they have one.
+func (a *App) storedEndpoint(p view.ProviderEntry) config.LLMConfig {
+	base := view.NormalizeEndpoint(p.Endpoint)
+	if a.cfg.ConfigPath != "" {
+		if cfg, err := config.Load(a.cfg.ConfigPath); err == nil && cfg != nil {
+			return cfg.EndpointAt(p.Key, base)
+		}
+	}
+	return config.LLMConfig{Provider: p.Key, APIBase: base}
+}
+
+// newEndpointDialog opens URL+API-key editor with the address from disk /
+// orchestra Named. A stored key is not shown, only that there is one.
 func (a *App) newEndpointDialog(p view.ProviderEntry) *view.EndpointDialog {
-	key := a.loadProviderAPIKey(p.Key)
+	saved := false
 	if a.orchFlow {
 		if od := a.findOrchestraDialog(); od != nil {
 			if n, ok := od.Ctx().Named[p.Key]; ok {
 				if strings.TrimSpace(n.APIBase) != "" {
 					p.Endpoint = view.NormalizeEndpoint(n.APIBase)
 				}
-				if strings.TrimSpace(n.APIKey) != "" {
-					key = strings.TrimSpace(n.APIKey)
+				if n.APIKey != "" && a.typed.key == "" { // typed for another role
+					a.typed = typedKey{provider: p.Key, base: p.Endpoint, key: n.APIKey}
 				}
 			}
 		}
 	}
-	return view.NewEndpointDialog(p, p.Endpoint, key)
+	saved = a.typed.at(p) != "" || config.HasKey(a.storedEndpoint(p))
+	return view.NewEndpointDialog(p, p.Endpoint, saved)
 }
 
 // pushModelDialog opens model selection and fetches model lists from the API.
 func (a *App) pushModelDialog(p view.ProviderEntry) tea.Cmd {
-	apiKey := strings.TrimSpace(a.pendingAPIKey)
-	if apiKey == "" {
-		apiKey = a.loadProviderAPIKey(p.Key)
+	l := a.storedEndpoint(p)
+	if typed := a.typed.at(p); typed != "" {
+		config.SetKey(&l, typed)
 	}
-	fetchRemote := p.Local || p.Key == "custom" || p.EndpointEditable || (p.NeedsKey && apiKey != "")
+	fetchRemote := p.Local || p.Key == "custom" || p.EndpointEditable || (p.NeedsKey && config.HasKey(l))
 	a.pushDialog(view.NewModelDialog(p, fetchRemote))
 	if fetchRemote {
-		return view.FetchModelsCmd(p.Key, p.Endpoint, apiKey)
+		return view.FetchModelsCmd(p.Key, l)
 	}
 	return nil
-}
-
-// loadProviderAPIKey returns providers[key].api_key, or llm.api_key when key
-// matches the active provider / is empty.
-func (a *App) loadProviderAPIKey(providerKey string) string {
-	if a.cfg.ConfigPath == "" {
-		return ""
-	}
-	cfg, err := config.Load(a.cfg.ConfigPath)
-	if err != nil || cfg == nil {
-		return ""
-	}
-	providerKey = strings.TrimSpace(providerKey)
-	if providerKey != "" {
-		if pc, ok := cfg.Providers[providerKey]; ok {
-			if k := strings.TrimSpace(pc.APIKey); k != "" {
-				return k
-			}
-		}
-		if cfg.LLM.Provider == providerKey {
-			return strings.TrimSpace(cfg.LLM.APIKey)
-		}
-		return ""
-	}
-	return strings.TrimSpace(cfg.LLM.APIKey)
 }
 
 // openModelDialogForCurrentProvider is the /model entry point: push a
@@ -458,6 +435,9 @@ func (a *App) persistSettingsCmd(r view.SettingsDialogResult) tea.Cmd {
 // switchProvider makes the provider the one in use, at the address base if one
 // was given, with its own credentials.
 func switchProvider(cfg *config.ProjectConfig, name, base string) error {
+	if strings.EqualFold(name, strings.TrimSpace(cfg.LLM.Provider)) && base == view.NormalizeEndpoint(cfg.LLM.APIBase) {
+		return nil // the one in use, whichever entry it was chosen by
+	}
 	if own, _ := cfg.FindProvider(name); base != "" && view.NormalizeEndpoint(own.APIBase) != base &&
 		!strings.EqualFold(name, strings.TrimSpace(cfg.LLM.Provider)) {
 		if cfg.Providers == nil {
@@ -521,15 +501,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 		if cfg.Providers == nil {
 			cfg.Providers = map[string]config.LLMConfig{}
 		}
-		pc := cfg.Providers[key]
-		if pc.Provider == "" {
-			pc.Provider = key
-		}
-		pc.APIBase = cfg.LLM.APIBase
-		if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && (pc.Auth == nil || strings.TrimSpace(r.APIKey) != "") {
-			pc.APIKey = k
-		}
-		pc.Model = cfg.MirroredModel(key)
+		pc := cfg.MirrorLLM(key, strings.TrimSpace(r.APIKey) != "")
 		pc.MaxTokens = cfg.LLM.MaxTokens
 		pc.Temperature = cfg.LLM.Temperature
 		pc.ToolChoice = cfg.LLM.ToolChoice
@@ -592,30 +564,23 @@ func (a *App) applySavedSettings(m settingsSavedMsg) tea.Cmd {
 	}
 	a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: msg})
 	a.chat.SetMessages(a.session.Messages)
-	return tea.Batch(a.respawnRPCCmd(), a.probeLLMCmd("settings", m.provider, a.loadProviderAPIKey(m.provider.Key), m.model.ID))
+	return tea.Batch(a.respawnRPCCmd(), a.probeLLMCmd("settings", m.provider, "", m.model.ID))
 }
 
 // probeStartupCmd soft-checks the configured LLM after TUI connects to core.
 func (a *App) probeStartupCmd() tea.Cmd {
-	p := a.currentProvider()
-	key := a.loadProviderAPIKey(p.Key)
-	model := a.cfg.Model
-	return a.probeLLMCmd("startup", p, key, model)
+	return a.probeLLMCmd("startup", a.currentProvider(), "", a.cfg.Model)
 }
 
-func (a *App) probeLLMCmd(phase string, p view.ProviderEntry, apiKey, model string) tea.Cmd {
+// probeLLMCmd asks the provider at the entry's address, with the key typed for it
+// or else the one stored for that very address.
+func (a *App) probeLLMCmd(phase string, p view.ProviderEntry, typed, model string) tea.Cmd {
 	return func() tea.Msg {
-		cfg := config.LLMConfig{
-			Provider:  p.Key,
-			APIBase:   view.NormalizeEndpoint(p.Endpoint),
-			APIKey:    strings.TrimSpace(apiKey),
-			Model:     strings.TrimSpace(model),
-			MaxTokens: 32,
-			TimeoutS:  25,
+		cfg := a.storedEndpoint(p)
+		if typed != "" {
+			config.SetKey(&cfg, typed)
 		}
-		if cfg.APIKey == "" {
-			cfg.APIKey = a.loadProviderAPIKey(p.Key)
-		}
+		cfg.Model, cfg.MaxTokens, cfg.TimeoutS = strings.TrimSpace(model), 32, 25
 		kind := llm.ProbeModels
 		if phase == "settings" || phase == "startup" {
 			kind = llm.ProbeChat
@@ -626,7 +591,7 @@ func (a *App) probeLLMCmd(phase string, p view.ProviderEntry, apiKey, model stri
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		res := llm.Probe(ctx, cfg, kind)
-		return llmProbeMsg{phase: phase, provider: p, apiKey: apiKey, result: res}
+		return llmProbeMsg{phase: phase, provider: p, result: res}
 	}
 }
 
@@ -805,7 +770,7 @@ func (a *App) openOrchestraDialog() {
 			mainEntry, _ := view.FindProviderByKey(cfg.LLM.Provider)
 			ctx.MainProvider = cfg.LLM.Provider
 			ctx.MainAPIBase = cfg.LLM.APIBase
-			ctx.MainAPIKey = cfg.LLM.APIKey
+			ctx.MainKeySet = config.HasKey(cfg.LLM)
 			ctx.MainModel = cfg.LLM.Model
 			ctx.MainNeedsKey = mainEntry.NeedsKey
 			ctx.FastProvider = strings.TrimSpace(cfg.LLM.Router.FastProvider)
@@ -822,10 +787,11 @@ func (a *App) openOrchestraDialog() {
 						label = cat.Name
 					}
 				}
+				l, _ := cfg.EndpointOf(name)
 				ctx.Named[name] = view.OrchestraNamedProvider{
 					Key:        name,
-					APIBase:    pcfg.APIBase,
-					APIKey:     pcfg.APIKey,
+					APIBase:    l.APIBase,
+					KeySet:     config.HasKey(l),
 					Model:      pcfg.Model,
 					NeedsKey:   needs,
 					Label:      label,
@@ -849,7 +815,7 @@ func (a *App) openOrchestraDialog() {
 					if cfg.LLM.APIBase != "" {
 						n.APIBase = cfg.LLM.APIBase
 					}
-					n.APIKey = cfg.LLM.APIKey
+					n.KeySet = config.HasKey(cfg.LLM)
 					n.Model = cfg.LLM.Model
 				}
 				ctx.Named[cat.Key] = n
@@ -921,11 +887,17 @@ func applyOrchestraResult(cfg *config.ProjectConfig, r view.OrchestraDialogResul
 		if pc.Provider == "" {
 			pc.Provider = name
 		}
-		if base := strings.TrimSpace(n.APIBase); base != "" {
-			pc.APIBase = view.NormalizeEndpoint(base)
+		// Only one that was typed: the address the provider has now may be llm's
+		// and the key of the entry for another.
+		base := view.NormalizeEndpoint(n.APIBase)
+		if now, ok := cfg.EndpointOf(name); base != "" && (!ok || base != view.NormalizeEndpoint(now.APIBase)) {
+			pc.APIBase = base
 		}
 		if k := strings.TrimSpace(n.APIKey); k != "" {
 			pc.APIKey = k
+			if pc.APIBase == "" {
+				pc.APIBase = base // typed for it
+			}
 		}
 		if m := strings.TrimSpace(n.Model); m != "" {
 			pc.Model = m
@@ -983,7 +955,7 @@ func (a *App) clearOrchFlow() {
 	a.orchRoleIdx = -1
 	a.orchPending = ""
 	a.orchPendingP = view.ProviderEntry{}
-	a.pendingAPIKey = ""
+	a.typed = typedKey{}
 }
 
 func (a *App) findOrchestraDialog() *view.OrchestraDialog {

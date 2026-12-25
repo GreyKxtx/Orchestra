@@ -2,6 +2,7 @@ package execpolicy
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -54,6 +55,24 @@ func ScrubEnv(env []string, keep []string) []string {
 		out = append(out, kv)
 	}
 	return out
+}
+
+// gitRepositoryNames are the variables that tell git which repository to work
+// on, or which parts of one, in place of the one around its folder.
+var gitRepositoryNames = map[string]bool{
+	"GIT_DIR": true, "GIT_WORK_TREE": true, "GIT_IMPLICIT_WORK_TREE": true, "GIT_COMMON_DIR": true,
+	"GIT_INDEX_FILE": true, "GIT_PREFIX": true, "GIT_NAMESPACE": true,
+	"GIT_OBJECT_DIRECTORY": true, "GIT_ALTERNATE_OBJECT_DIRECTORIES": true, "GIT_QUARANTINE_PATH": true,
+	"GIT_SHALLOW_FILE": true, "GIT_GRAFT_FILE": true, "GIT_CONFIG": true,
+}
+
+// WithoutGitRepository returns env without the variables that name a
+// repository, for a command that runs in a copy of the project.
+func WithoutGitRepository(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return gitRepositoryNames[envKey(name)]
+	})
 }
 
 // envKey compares names the way the platform does: case-insensitively on

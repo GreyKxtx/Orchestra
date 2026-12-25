@@ -31,12 +31,24 @@ func (a *Agent) compactHistory(ctx context.Context, userQuery string, hist []llm
 	if a.llmInfraErr != nil {
 		return nil, fmt.Errorf("compaction skipped: %w", a.llmInfraErr)
 	}
+	a.followSwitch()
 	// Compaction is the one moment the agent throws history away. A hook that
 	// archives the transcript has to hear about it before that happens; it
 	// cannot stop it, because the alternative to compacting is a prompt that
 	// no longer fits.
 	a.firePreCompactHook(ctx, hist)
 
+	compacted, err := a.summarize(ctx, userQuery, hist)
+	if a.followSwitch() && err != nil && llm.IsContextOverflowError(err) {
+		// The request was made for the provider that went silent, and is too
+		// long for its fallback.
+		return a.summarize(ctx, userQuery, hist)
+	}
+	return compacted, err
+}
+
+// summarize is compactHistory's request and what comes of it.
+func (a *Agent) summarize(ctx context.Context, userQuery string, hist []llm.Message) ([]llm.Message, error) {
 	family := a.opts.PromptFamily
 	sysprompt := promptpkg.BuildSystemPromptForMode(string(ModeCompaction), family)
 
@@ -347,6 +359,9 @@ func (a *Agent) compactionCorpusBudget() int {
 	bpt := a.bytesPerToken()
 	budget := a.opts.MaxPromptBytes
 	ctxTok := a.opts.CompactionContextTokens
+	if _, _, moved := llm.FallbackInUse(a.opts.CompactionClient); moved {
+		ctxTok = llm.ContextTokensOf(a.opts.CompactionClient)
+	}
 	if ctxTok <= 0 {
 		ctxTok = a.opts.ModelContextTokens
 	}

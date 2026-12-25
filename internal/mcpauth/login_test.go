@@ -18,7 +18,7 @@ import (
 // HTTP server that requires a bearer token minted by authServer, wired
 // exactly the way a real hosted MCP server advertises OAuth: a 401 with a
 // WWW-Authenticate header pointing at RFC 9728 protected-resource metadata.
-func newFakeOAuthProtectedMCPServer(t *testing.T, authServer *oauthtest.FakeAuthorizationServer) (serverURL string) {
+func newFakeOAuthProtectedMCPServer(t *testing.T, authServer *oauthtest.FakeAuthorizationServer, over ...func(http.Handler) http.Handler) (serverURL string) {
 	t.Helper()
 	mcpSrv := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fake-remote", Version: "1.0.0"}, nil)
 	mcpHandler := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return mcpSrv }, nil)
@@ -31,7 +31,11 @@ func newFakeOAuthProtectedMCPServer(t *testing.T, authServer *oauthtest.FakeAuth
 	}
 
 	mux := http.NewServeMux()
-	ts := httptest.NewServer(mux)
+	front := http.Handler(mux)
+	for _, o := range over {
+		front = o(front)
+	}
+	ts := httptest.NewServer(front)
 	t.Cleanup(ts.Close)
 
 	resourceURL := ts.URL + "/mcp"

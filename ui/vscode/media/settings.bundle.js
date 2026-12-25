@@ -1868,6 +1868,7 @@
       "st.mcp.env_add": "Add a variable",
       "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_twice": "{name} is given twice. Keep one of them.",
+      "st.mcp.command_quotes": "The quotes in the command are not clear. Put the whole argument in quotes: \"--root=my dir\".",
       "st.mcp.env_hint": "Values are written to .orchestra.yml as typed. For a key write ${NAME}: it is then taken from this computer’s environment variable NAME.",
       "st.mcp.env_bare": "The value of {name} will be written to .orchestra.yml as it is typed, for anyone who reads the file. Keep a key in an environment variable and write ${NAME} here.",
       "st.mcp.env_remove": "Remove",
@@ -1894,8 +1895,9 @@
       "st.plug.own_both": "Give a variable with the token or a sign-in in the browser, not both.",
       "st.plug.bearer": "Variable with the token",
       "st.plug.oauth": "Sign-in in the browser",
-      "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, the command to sign in is shown.",
-      "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, the command to sign in is shown.",
+      "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, you can sign in.",
+      "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, you can sign in.",
+      "st.plug.oauth_on": "Turn off if the server no longer wants a sign-in. What you signed in with stays on this computer.",
       "st.plug.renamed": "A second server will be saved under this name; {name} stays as it is.",
       "st.plug.renamed_far": "Headers written for it in .orchestra.yml are not taken along.",
       "st.plug.group.popular": "Popular",
@@ -1918,6 +1920,7 @@
       "st.plug.works_n": "Works, {n} tools",
       "st.plug.off": "Off",
       "st.plug.broken": "Does not start",
+      "st.plug.need_login": "Sign-in needed",
       "st.plug.actions": "Actions: {name}",
       "st.plug.edit": "Edit",
       "st.plug.to_server": "Show in the list",
@@ -1942,19 +1945,19 @@
       "st.plug.var_form": "This is not the name of a variable: it has only Latin letters, digits and _, and does not begin with a digit.",
       "st.plug.setting_hint": "Written to .orchestra.yml as it is typed.",
       "st.plug.setting_missing": "Fill this in.",
-      "st.plug.sign_in": "It needs a sign-in in the browser. After adding, run this in the project’s folder, then press Check:",
+      "st.plug.sign_in": "It needs a sign-in in the browser: once it is added, a button for it appears here.",
       "st.plug.name_missing": "Give the server a name.",
       "st.plug.name_colon": "A name cannot have a colon.",
       "st.plug.name_taken": "The name {name} is taken by another server of this project.",
       "st.plug.taken_hint": "Another server of this project is called {name}; it stays as it is.",
       "st.plug.untrusted": "This folder is not trusted: its servers do not run, and none can be added.",
       "st.plug.go_trust": "Open Trust",
-      "st.plug.login_name": "This server needs a sign-in, which is a command, and a terminal would misread the name “{name}”. Save the server under another name: letters, digits, dots, dashes and spaces.",
       "st.plug.copy": "Copy",
       "st.plug.copied": "Copied",
       "st.plug.copy_failed": "Could not copy",
       "st.plug.why.missing": "The variable {name} is not set. Set it and restart Orchestra.",
-      "st.plug.why.login": "Sign in first: run this in the project’s folder, then press Check.",
+      "st.plug.why.login": "Sign in first: this server lets you in through your account.",
+      "st.plug.why.typed": "On Windows one of its arguments cannot be given to {name} as it is typed: it has the name of a variable between two % signs, or a sign beside a quote. Change the command.",
       "st.plug.why.node": "Node.js is not found. Install it from nodejs.org and restart Orchestra.",
       "st.plug.why.uv": "uv is not found. Install it from docs.astral.sh/uv and restart Orchestra.",
       "st.plug.why.program": "The program {name} is not found. Install it or correct the command.",
@@ -1965,6 +1968,46 @@
       "st.plug.why.slow": "It did not start in time. The first start may still be downloading the package: wait a little and press Check.",
       "st.plug.why.silent": "The server did not answer in time. Press Check to try again.",
       "st.plug.why.other": "The server did not start. This is what it said:",
+      "st.plug.login.go": "Sign in",
+      "st.plug.login.start": "Asking the server where to sign in…",
+      "st.plug.login.wait": "Waiting for you in the browser. Come back here once you have signed in.",
+      "st.plug.login.again": "Open the page again",
+      "st.plug.login.cancel": "Cancel",
+      "st.plug.login.failed": "Not signed in: {detail}",
+      "st.plug.login.cancelled": "The sign-in was cancelled.",
+      "st.plug.login.why.timeout": "nobody signed in within five minutes",
+      "st.plug.login.why.no_page": "the server did not say in time where to sign in",
+      "st.plug.login.why.bad_page": "the server gave no web address to sign in at",
+      "st.plug.login.why.refused": "the sign-in page refused ({detail})",
+      "st.plug.login.why.no_token": "the sign-in server gave no token ({detail})",
+      "st.plug.login.why.again": "the server asks to sign in once more",
+      "st.plug.login.why.not_asked": "the server does not ask for it: it works without a sign-in",
+      "st.plug.login.why.not_saved": "the sign-in could not be stored ({detail})",
+      "st.plug.login.why.no_sign_in": "no sign-in in the browser is set up for this server",
+      "st.plug.login.why.no_secret": "a variable is not set where Orchestra runs ({detail})",
+      "st.plug.login.why.closing": "Orchestra is closing",
+      "st.plug.login.why.server": "the server could not be reached or refused ({detail})",
+      "st.plug.login.or": "Or run this in the project’s folder and press Check:",
+      "st.plug.reg.title": "Public registry",
+      "st.plug.reg.name": "Name of a server",
+      "st.plug.reg.hint": "Looks for this text in the names of servers at registry.modelcontextprotocol.io. Only the text is sent, and only when you press Search. Anybody can publish there.",
+      "st.plug.reg.go": "Search",
+      "st.plug.reg.busy": "Searching…",
+      "st.plug.reg.none": "The registry has nothing named “{q}”.",
+      "st.plug.reg.more": "These are not all: a longer name narrows them down.",
+      "st.plug.reg.failed": "The search did not work: {detail}",
+      "st.plug.reg.problem.offline": "The registry cannot be reached. Check the connection and search again.",
+      "st.plug.reg.problem.slow": "The registry did not answer in time. Try again a little later.",
+      "st.plug.reg.problem.refused": "The registry answered with an error. Try again later.",
+      "st.plug.reg.problem.unreadable": "The registry’s answer could not be read.",
+      "st.plug.reg.note": "From the public registry: {id} {version}. Anybody can publish there, and Orchestra has not checked it.",
+      "st.plug.reg.care": "Add it only if you know who made it.",
+      "st.plug.reg.optional": "It can also be given these variables: {names}. They are set in its form once it is added.",
+      "st.plug.reg.blocked.package": "Orchestra cannot run it: it is neither an npm or PyPI package nor a server at an address.",
+      "st.plug.reg.blocked.arguments": "It cannot be added from here: something in its command or address has to be filled in. See its page and add it as your own server.",
+      "st.plug.reg.blocked.version": "It is not added from here: it does not name one exact version, so something else could run tomorrow.",
+      "st.plug.reg.blocked.characters": "It is not added from here: its command has characters that a command line could read in its own way.",
+      "st.plug.reg.blocked.unsafe": "It is not added from here: what it asks to run is not safe to take as it is.",
 
       // One search over everything, the keys, and what a chat out of sight says.
       "sr.everything": "Search everything",
@@ -3996,6 +4039,7 @@
       "st.mcp.env_add": "Добавить переменную",
       "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_twice": "{name} указана дважды. Оставьте одну.",
+      "st.mcp.command_quotes": "Кавычки в команде расставлены неоднозначно. Возьмите аргумент в кавычки целиком: \"--root=my dir\".",
       "st.mcp.env_hint": "Значения записываются в .orchestra.yml как есть. Для ключа напишите ${NAME}: он будет взят из переменной окружения NAME на этом компьютере.",
       "st.mcp.env_bare": "Значение {name} попадёт в .orchestra.yml как есть, и его увидит любой, кто откроет файл. Храните ключ в переменной окружения, а здесь напишите ${NAME}.",
       "st.mcp.env_remove": "Убрать",
@@ -4022,8 +4066,9 @@
       "st.plug.own_both": "Укажите переменную с токеном или вход в браузере, но не то и другое.",
       "st.plug.bearer": "Переменная с токеном",
       "st.plug.oauth": "Вход в браузере",
-      "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. После сохранения появится команда для входа.",
-      "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а после сохранения появится команда для входа.",
+      "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. Войти можно будет после сохранения.",
+      "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а войти можно будет после сохранения.",
+      "st.plug.oauth_on": "Выключите, если серверу вход больше не нужен. Сохранённый вход останется на этом компьютере.",
       "st.plug.renamed": "Под этим именем сохранится второй сервер, а {name} останется как есть.",
       "st.plug.renamed_far": "Заголовки, заданные для него в .orchestra.yml, не перенесутся.",
       "st.plug.group.popular": "Популярное",
@@ -4046,6 +4091,7 @@
       "st.plug.works_n": "Работает, инструментов: {n}",
       "st.plug.off": "Выключен",
       "st.plug.broken": "Не запускается",
+      "st.plug.need_login": "Нужен вход",
       "st.plug.actions": "Действия: {name}",
       "st.plug.edit": "Изменить",
       "st.plug.to_server": "Показать в списке",
@@ -4070,19 +4116,19 @@
       "st.plug.var_form": "Это не имя переменной: в нём бывают только латинские буквы, цифры и _, и начинается оно не с цифры.",
       "st.plug.setting_hint": "Записывается в .orchestra.yml как есть.",
       "st.plug.setting_missing": "Заполните это поле.",
-      "st.plug.sign_in": "Нужен вход в браузере. После добавления выполните в папке проекта эту команду и нажмите «Проверить»:",
+      "st.plug.sign_in": "Нужен вход в браузере: после добавления здесь появится кнопка для входа.",
       "st.plug.name_missing": "Дайте серверу имя.",
       "st.plug.name_colon": "В имени не может быть двоеточия.",
       "st.plug.name_taken": "Имя {name} уже занято другим сервером проекта.",
       "st.plug.taken_hint": "В проекте уже есть другой сервер с именем {name}, он останется как есть.",
       "st.plug.untrusted": "Эта папка не доверенная: её серверы не запускаются, и добавить новый нельзя.",
       "st.plug.go_trust": "Открыть «Доверие»",
-      "st.plug.login_name": "Серверу нужен вход, он выполняется командой, а имя «{name}» терминал поймёт неверно. Сохраните сервер под другим именем: буквы, цифры, точки, дефисы и пробелы.",
       "st.plug.copy": "Копировать",
       "st.plug.copied": "Скопировано",
       "st.plug.copy_failed": "Не удалось скопировать",
       "st.plug.why.missing": "Переменная {name} не задана. Задайте её и перезапустите Orchestra.",
-      "st.plug.why.login": "Сначала войдите: выполните это в папке проекта, затем нажмите «Проверить».",
+      "st.plug.why.login": "Сначала войдите: сервер впускает через вашу учётную запись.",
+      "st.plug.why.typed": "В Windows один из аргументов нельзя передать {name} так, как он написан: в нём имя переменной между двумя знаками % или знак рядом с кавычкой. Измените команду.",
       "st.plug.why.node": "Node.js не найден. Установите его с nodejs.org и перезапустите Orchestra.",
       "st.plug.why.uv": "uv не найден. Установите его с docs.astral.sh/uv и перезапустите Orchestra.",
       "st.plug.why.program": "Программа {name} не найдена. Установите её или исправьте команду.",
@@ -4093,6 +4139,46 @@
       "st.plug.why.slow": "Не успел запуститься. При первом запуске пакет мог ещё скачиваться: подождите немного и нажмите «Проверить».",
       "st.plug.why.silent": "Сервер не ответил вовремя. Нажмите «Проверить», чтобы попробовать снова.",
       "st.plug.why.other": "Сервер не запустился. Вот что он сообщил:",
+      "st.plug.login.go": "Войти",
+      "st.plug.login.start": "Узнаю у сервера, где войти…",
+      "st.plug.login.wait": "Жду вас в браузере. Когда войдёте, вернитесь сюда.",
+      "st.plug.login.again": "Открыть страницу ещё раз",
+      "st.plug.login.cancel": "Отменить",
+      "st.plug.login.failed": "Войти не удалось: {detail}",
+      "st.plug.login.cancelled": "Вход отменён.",
+      "st.plug.login.why.timeout": "за пять минут никто не вошёл",
+      "st.plug.login.why.no_page": "сервер не сказал вовремя, где входить",
+      "st.plug.login.why.bad_page": "сервер не дал веб-адреса для входа",
+      "st.plug.login.why.refused": "страница входа отказала ({detail})",
+      "st.plug.login.why.no_token": "сервер входа не выдал токен ({detail})",
+      "st.plug.login.why.again": "сервер просит войти ещё раз",
+      "st.plug.login.why.not_asked": "сервер об этом не просит: он работает без входа",
+      "st.plug.login.why.not_saved": "вход не удалось сохранить ({detail})",
+      "st.plug.login.why.no_sign_in": "для этого сервера вход в браузере не настроен",
+      "st.plug.login.why.no_secret": "не задана переменная там, где работает Orchestra ({detail})",
+      "st.plug.login.why.closing": "Orchestra закрывается",
+      "st.plug.login.why.server": "сервер недоступен или отказал ({detail})",
+      "st.plug.login.or": "Или выполните в папке проекта эту команду и нажмите «Проверить»:",
+      "st.plug.reg.title": "Общий каталог",
+      "st.plug.reg.name": "Имя сервера",
+      "st.plug.reg.hint": "Ищет этот текст в именах серверов на registry.modelcontextprotocol.io. Отправляется только текст и только по кнопке «Искать». Публиковать там может кто угодно.",
+      "st.plug.reg.go": "Искать",
+      "st.plug.reg.busy": "Ищу…",
+      "st.plug.reg.none": "В каталоге нет серверов с именем «{q}».",
+      "st.plug.reg.more": "Показаны не все: уточните имя.",
+      "st.plug.reg.failed": "Поиск не удался: {detail}",
+      "st.plug.reg.problem.offline": "Каталог недоступен. Проверьте подключение и повторите поиск.",
+      "st.plug.reg.problem.slow": "Каталог не ответил вовремя. Попробуйте чуть позже.",
+      "st.plug.reg.problem.refused": "Каталог ответил ошибкой. Попробуйте позже.",
+      "st.plug.reg.problem.unreadable": "Ответ каталога не удалось прочитать.",
+      "st.plug.reg.note": "Из общего каталога: {id} {version}. Публиковать там может кто угодно, Orchestra этот сервер не проверяла.",
+      "st.plug.reg.care": "Добавляйте, только если знаете, кто его сделал.",
+      "st.plug.reg.optional": "Ему можно задать ещё переменные: {names}. Они задаются в его форме после добавления.",
+      "st.plug.reg.blocked.package": "Orchestra не может его запустить: это не пакет npm или PyPI и не сервер по адресу.",
+      "st.plug.reg.blocked.arguments": "Отсюда его не добавить: в его команде или адресе нужно что-то заполнить. Посмотрите его сайт и добавьте как свой сервер.",
+      "st.plug.reg.blocked.version": "Отсюда он не добавляется: у него не указана одна точная версия, и завтра могло бы запуститься другое.",
+      "st.plug.reg.blocked.characters": "Отсюда он не добавляется: в его команде есть знаки, которые командная строка может понять по-своему.",
+      "st.plug.reg.blocked.unsafe": "Отсюда он не добавляется: то, что он просит запустить, небезопасно брать как есть.",
 
       // Один поиск по всему, сочетания и что говорит чат, которого не видно.
       "sr.everything": "Поиск по всему",
@@ -4996,7 +5082,7 @@
     return {
       provider: selectedProviderKey || input("provider")?.value || "",
       apiBase: input("apiBase")?.value || "",
-      apiKey: input("apiKey")?.value || "",
+      apiKey: typedKey(),
       model: selectedModelId || input("model")?.value || "",
       promptFamily: input("promptFamily")?.value || "",
       temperature: input("temperature") ? Number(input("temperature").value) : undefined,
@@ -5031,10 +5117,17 @@
     return (input("apiBase")?.value || "") !== credsShown.base || (input("apiKey")?.value || "") !== credsShown.key;
   }
 
+  /** The key to send: the stored one is shown, and the core has it with its address. */
+  function typedKey() {
+    const key = input("apiKey")?.value || "";
+    return key === credsShown.key ? "" : key;
+  }
+
   /** @param {any} p @param {{ force?: boolean }} [opts] */
   function populateProviderCreds(p, opts) {
     if (!p) return;
     const force = Boolean(opts?.force);
+    if (!force && credsTyped()) return;
     if (input("apiBase")) {
       const base = p.api_base || "";
       if (force || p.custom || !input("apiBase").value) {
@@ -5061,9 +5154,6 @@
     // One in use at an address of its own needs no key, and still has an address.
     const show = p.custom || p.needs_key || p.named || p.category === "Local" || p.active || p.configured;
     cred.classList.toggle("hidden", !show);
-    if (input("apiBase") && (!input("apiBase").value || p.custom)) {
-      input("apiBase").value = p.api_base || "";
-    }
     populateProviderCreds(p);
     const keyHint = el("keyHint");
     if (keyHint) {
@@ -5316,7 +5406,7 @@
       type: "refreshModels",
       provider: selectedProviderKey || "",
       apiBase: input("apiBase")?.value || "",
-      apiKey: input("apiKey")?.value || "",
+      apiKey: typedKey(),
     });
   });
 

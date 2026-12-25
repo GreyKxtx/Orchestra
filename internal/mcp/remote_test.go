@@ -92,6 +92,7 @@ func TestStartRemote_SendsOAuthBearerFromStoredToken(t *testing.T) {
 	isolateHome(t)
 	endpoint, authHeader := startTestMCPServer(t)
 	if err := mcpauth.SaveToken("test", mcpauth.Token{
+		Server:      endpoint,
 		TokenURL:    "https://auth.example.com/token", // unused: this token is not expired
 		AccessToken: "oauth-token-xyz",
 		Expiry:      time.Now().Add(time.Hour),

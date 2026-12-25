@@ -195,7 +195,7 @@ func TestCopiedSecret_AdvisesWhatWorks(t *testing.T) {
 		"providers: {gate: {api_key: made-up-token}}\n":           true,
 		"embed: {api_base: \"https://u:made-up@h.example/v1\"}\n": true,
 	} {
-		err := copiedSecret(nil, []byte(text), elsewhere, true)
+		err := copiedSecret(nil, []byte(text), elsewhere)
 		if err == nil || strings.Contains(err.Error(), "${") != variable || strings.Contains(err.Error(), "made-up") {
 			t.Errorf("%s: %v", text, err)
 		}
