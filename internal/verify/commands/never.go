@@ -26,7 +26,9 @@ type step struct {
 // never takes down a row. All it names is off the list, but for one thing: of
 // several commands one may test or build before the others ship, and a script
 // named as a check stays one there. So does a check of the table in known.go
-// that leaves nothing behind.
+// that leaves nothing behind, also when it is all the row has: it ships and
+// serves nothing, whoever runs it and whenever, so taking it off would only
+// lose a check.
 func (t *tree) never(row []string) {
 	lines := make([][]step, len(row))
 	count := 0

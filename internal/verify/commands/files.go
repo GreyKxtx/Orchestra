@@ -62,8 +62,8 @@ func (in *inspection) shadowed(at place, program string) {
 	}
 }
 
-// alike are the files and folders of a folder named as a program: as it is, or
-// with one ending.
+// alike are the files of a folder named as a program: as it is, or with one
+// ending.
 func (in *inspection) alike(dir, program string) []string {
 	names, ok := in.t.list(dir)
 	if !ok {
@@ -75,7 +75,7 @@ func (in *inspection) alike(dir, program string) []string {
 // listing is what stands in a folder, read once.
 type listing struct {
 	names []string
-	// alike are the names by the program they may be taken for, in small
+	// alike are the files by the program they may be taken for, in small
 	// letters: as they are, and without one ending.
 	alike map[string][]string
 	// choose are the ones that may choose the version of a tool.
@@ -106,6 +106,9 @@ func (t *tree) list(dir string) (listing, bool) {
 		l.names = append(l.names, name)
 		if choosesVersion(lower) {
 			l.choose = append(l.choose, name)
+		}
+		if e.IsDir() {
+			continue // it does not run
 		}
 		l.alike[lower] = append(l.alike[lower], name)
 		if program := strings.TrimSuffix(lower, path.Ext(lower)); program != lower && !ownNames[lower] {

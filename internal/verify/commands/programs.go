@@ -143,6 +143,8 @@ func (in *inspection) program(at place, program string, args, bases []string) {
 			return
 		}
 		in.goPins(at)
+	case name == "golangci-lint":
+		in.goPins(at) // it starts go
 	case interpreters[name]:
 		in.c.Hidden = true
 		if i := slices.Index(args, "-m"); i >= 0 && i+1 < len(args) { // python -m pip install

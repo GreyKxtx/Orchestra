@@ -207,7 +207,9 @@ func (t *tree) detect() List {
 			case !t.builtHere(dir):
 				t.leave(dir, Note{Outside, "go.work"})
 			default:
-				add(Build, parserGo, "go", "build", "./...")
+				// go writes nothing for the null device, whatever the pattern
+				// matches; without it a module of one program gets a file.
+				add(Build, parserGo, "go", "build", noStamp, "-o", os.DevNull, "./...")
 				add(Vet, parserGo, "go", "vet", "./...")
 				add(Test, parserGoTest, "go", "test", "-json", "./...")
 				add(Cover, "", "go", "test", "-coverprofile="+coverFile, "./...")

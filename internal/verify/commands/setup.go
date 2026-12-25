@@ -169,7 +169,7 @@ var versionFiles = []struct {
 	calm *regexp.Regexp
 }{
 	{regexp.MustCompile(`^\.tool-versions$`), nil, regexp.MustCompile(`^([\w-]+([ \t]+(v?[0-9][\w.+-]*|latest|system))+([ \t]*#.*)?|#.*)$`)},
-	{regexp.MustCompile(`^\.?mise(\.[^.]+)*\.toml$`), nil, tomlVersions},
+	{miseRe, nil, tomlVersions},
 	{regexp.MustCompile(`^\.prototools$`), nil, tomlVersions},
 	{regexp.MustCompile(`^\.(nvmrc|node-version|n-node-version)$`), ofNode, regexp.MustCompile(`^(v?[0-9][\w.+-]*|lts/[\w*-]+|node|stable|latest|lts|#.*)$`)},
 	{regexp.MustCompile(`^\.go-version$`), set("go", "golangci-lint"), aVersion},
@@ -177,6 +177,7 @@ var versionFiles = []struct {
 }
 
 var (
+	miseRe       = regexp.MustCompile(`^\.?mise(\.[^.]+)*\.toml$`)
 	aVersion     = regexp.MustCompile(`^(v?[0-9][\w.+-]*|#.*)$`)
 	tomlVersions = regexp.MustCompile(`^(\[tools\]|[\w-]+ *= *"(v?[0-9][\w.+-]*|latest|lts)"|#.*)$`)
 	ofNode       = set("node", "npm", "pnpm", "yarn", "yarnpkg", "bun", "tsc", "vue-tsc", "jest", "vitest", "mocha", "eslint", "vite", "webpack")
@@ -220,7 +221,7 @@ func (in *inspection) versions(dir, program string) {
 				}
 			}
 			if lower == ".config" {
-				in.setting(dir, path.Join(dir, name, "mise.toml"), tomlVersions)
+				in.miseIn(path.Join(dir, name))
 			}
 			for _, folder := range miseFolders {
 				if first, _, _ := strings.Cut(folder, "/"); first == lower {
@@ -234,8 +235,21 @@ func (in *inspection) versions(dir, program string) {
 	}
 }
 
+// miseIn reads mise.toml and its variants in a folder .config.
+func (in *inspection) miseIn(dir string) {
+	l, ok := in.t.list(dir)
+	if !ok {
+		in.doubt(OverLimit, "names of files")
+	}
+	for _, name := range l.choose {
+		if miseRe.MatchString(strings.ToLower(name)) {
+			in.setting(dir, path.Join(dir, name), tomlVersions)
+		}
+	}
+}
+
 // miseFolder is a doubt when it holds settings. plain: its name may be of
-// anything, and only the one file makes it that.
+// anything, and only the files of mise make it that.
 func (in *inspection) miseFolder(dir string, plain bool) {
 	l, ok := in.t.list(dir)
 	is := !ok || len(l.names) > 0 && !plain
@@ -243,6 +257,13 @@ func (in *inspection) miseFolder(dir string, plain bool) {
 		if strings.HasSuffix(name, ".toml") && strings.HasPrefix(name, "config.") {
 			in.addIfThere(path.Join(dir, name))
 			is = true
+		}
+		if name == "conf.d" {
+			is = true
+			more, _ := in.t.list(path.Join(dir, name))
+			for _, n := range more.names {
+				in.addIfThere(path.Join(dir, name, n))
+			}
 		}
 	}
 	if is {

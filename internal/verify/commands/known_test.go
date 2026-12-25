@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -163,7 +165,7 @@ func TestCommand_IsUnsure(t *testing.T) {
 		// An option without its value, one that names a file, words.
 		"jest -t --globalSetup=x": UnknownOption, "jest -t": UnknownOption, "jest --config conf/jest.json": UnknownOption, "jest --ci=x": UnknownOption, "jest src": UnknownOption, "pytest ../other": UnknownOption, "vite build ../other": UnknownOption,
 		"tsc @args.txt": UnknownOption, "tsc -p conf": UnknownOption, "eslint .": UnknownOption, "npm run odd": UnknownOption, "go test ../other/...": UnknownOption, "go test ./gone": UnknownOption, "go vet example.com/y": UnknownOption, "go test all": UnknownOption,
-		"go test -exec ./x ./...": UnknownOption, "go build -o x ./...": UnknownOption, "go test -coverprofile=go.mod ./...": UnknownOption, "go run ./web": UnknownProgram, "go generate ./...": UnknownProgram,
+		"go test -exec ./x ./...": UnknownOption, "go build -buildvcs=false -o x ./...": UnknownOption, "go build -buildvcs=false -o nul.exe ./...": UnknownOption, "go build ./...": UnknownOption, "go build -race ./...": UnknownOption, "go build -buildvcs=true ./...": UnknownOption, "go build -buildvcs=false -buildvcs=auto ./...": UnknownOption, "go build -buildvcs false ./...": UnknownOption, "go test -coverprofile=go.mod ./...": UnknownOption, "go run ./web": UnknownProgram, "go generate ./...": UnknownProgram,
 		"npm run unit -- --silent": UnknownOption, "npm run -s unit": UnknownOption, "npm --cwd web test": UnknownProgram, "yarn t": UnknownProgram, "npm t": UnknownProgram, "cd ../other && jest": UnknownOption, "cd && jest": UnknownOption,
 	} {
 		c := one(t, root, line)
@@ -223,6 +225,9 @@ func knownForms(t *testing.T) map[string][]Command {
 				after = []string{"web"}
 			}
 			add := func(options ...string) {
+				if f.needs != "" && !slices.Contains(options, f.needs) {
+					options = append([]string{f.needs}, options...)
+				}
 				out[program] = append(out[program], Command{Kind: Test, Program: program, Args: slices.Concat(before, options, after)})
 				if f.late {
 					out[program] = append(out[program], Command{Kind: Test, Program: program, Args: slices.Concat(before, after, options)})
@@ -233,11 +238,11 @@ func knownForms(t *testing.T) map[string][]Command {
 				add(flag)
 			}
 			for flag, rule := range f.takes {
-				i := slices.IndexFunc([]string{"5", "5m", "5x", "on", "set", "short", "none", "ts", coverFile, "./..."}, rule.MatchString)
+				i := slices.IndexFunc([]string{"5", "5m", "5x", "on", "set", "short", "none", "ts", coverFile, "./...", os.DevNull}, rule.MatchString)
 				if i < 0 {
 					t.Fatalf("%s %s: no value of this test fits its rule", program, flag)
 				}
-				value := []string{"5", "5m", "5x", "on", "set", "short", "none", "ts", coverFile, "./..."}[i]
+				value := []string{"5", "5m", "5x", "on", "set", "short", "none", "ts", coverFile, "./...", os.DevNull}[i]
 				add(flag, value)
 				add(flag + "=" + value)
 			}
@@ -356,11 +361,17 @@ func TestCommand_NothingRunsInThePlaceOfAListedProgram(t *testing.T) {
 			}
 		}
 		is("nothing", fs(), false)
-		for _, name := range []string{program + ".py", "node.bat", program + ".zz", program, strings.ToUpper(program) + ".PyW", program + ".py/x"} {
+		for _, name := range []string{program + ".py", "node.bat", program + ".zz", program, strings.ToUpper(program) + ".PyW"} {
 			with := fs()
 			with[name] = ""
 			// The tools of the packages are started by node.
 			is(name, with, name != "node.bat" || fromPackages[program] || program == "npm")
+		}
+	}
+	// A folder does not run.
+	for _, name := range []string{"jest/x", "jest.py/x", "node.exe/x", "npm/x"} {
+		if c := one(t, project(t, files{"package.json": pkg("test", "jest"), name: ""}), "npm test"); c.Unsure() {
+			t.Errorf("%s: %v", name, c.Doubts)
 		}
 	}
 	// A script finds the programs of the packages first, from its folder up.
@@ -442,18 +453,68 @@ func TestCommand_AFileThatChoosesTheVersionOfATool(t *testing.T) {
 	}{
 		{".tool-versions", "# ours\nnodejs 22.1.0 20.0.0\ngolang 1.26 # x\n", true}, {".tool-versions", "nodejs path:./x\n", false}, {".tool-versions", "nodejs ref:main\n", false},
 		{"mise.toml", "[tools]\nnode = \"22\"\n", true}, {"mise.toml", "[tools]\nnode = \"path:./x\"\n", false}, {"mise.toml", "[env]\n_.path = \"./x\"\n", false}, {".mise.local.toml", "[env]\n", false},
-		{".config/mise.toml", "[env]\n", false}, {".config/mise/config.toml", "", false}, {"mise/config.toml", "", false}, {"mise/x.go", "", true}, {".mise/config.toml", "", false},
+		{".config/mise.toml", "[env]\n", false}, {".config/mise/config.toml", "", false}, {"mise/config.toml", "", false}, {"mise/x.go", "", true}, {"mise/conf.d/x.toml", "", false}, {".config/mise/conf.d/x.toml", "", false}, {".config/mise.dev.toml", "[env]\n", false}, {".config/mise.dev.toml", "[tools]\nnode = \"22\"\n", true}, {".config/other.toml", "[env]\n", true}, {".mise/config.toml", "", false},
 		{".nvmrc", "v22.1.0\n", true}, {".nvmrc", "lts/jod\n", true}, {".nvmrc", "./x\n", false}, {".node-version", "22\n", true}, {".node-version", "../x\n", false}, {".prototools", "node = \"22\"\n", true}, {".prototools", "[plugins]\nx = \"file://./x\"\n", false},
 	} {
 		fs := files{"package.json": "{}", "web/package.json": pkg("test", "jest"), tc.file: tc.text}
 		c := one(t, project(t, fs), "cd web && npm test")
-		if c.Unsure() == tc.known || !strings.HasPrefix(tc.file, "mise/x") && !slices.ContainsFunc(c.Files, func(f File) bool { return f.Path == tc.file }) {
+		if c.Unsure() == tc.known || !strings.HasPrefix(tc.file, "mise/x") && tc.file != ".config/other.toml" && !slices.ContainsFunc(c.Files, func(f File) bool { return f.Path == tc.file }) {
 			t.Errorf("%s %q: %v, %v", tc.file, tc.text, c.Doubts, c.Files)
 		}
 	}
 	for file, unsure := range map[string]bool{".go-version": true, ".nvmrc": false, ".tool-versions": true} {
 		if c := one(t, project(t, files{"go.mod": goMod, file: "x ./y"}), "go vet"); c.Unsure() != unsure {
 			t.Errorf("go with %s: %v", file, c.Doubts)
+		}
+	}
+}
+
+// golangci-lint starts go, which hands over to the version it is told.
+func TestKey_ALinterHasTheToolchainOfGo(t *testing.T) {
+	root := project(t, files{"go.mod": goMod})
+	before := one(t, root, "golangci-lint run")
+	write(t, root, "go.mod", goMod+"toolchain go1.99.0\n")
+	after := one(t, root, "golangci-lint run")
+	if before.Unsure() || after.Unsure() || Key([]Command{before}) == Key([]Command{after}) {
+		t.Errorf("%+v, %+v", before, after)
+	}
+}
+
+// The build leaves no file, whether the module has no program, one or two.
+func TestDetect_TheBuildLeavesNothingBehind(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go here")
+	}
+	for name, fs := range map[string]files{
+		"none": {"a/a.go": "package a\n"}, "one": {"main.go": "package main\n\nfunc main() {}\n"}, "two": {"a/main.go": "package main\n\nfunc main() {}\n", "b/main.go": "package main\n\nfunc main() {}\n"},
+	} {
+		fs["go.mod"] = "module example.com/x\n\ngo 1.21\n"
+		root := project(t, fs)
+		c := detect(t, root)[0]
+		run := func() ([]byte, error) {
+			cmd := exec.Command(c.Program, c.Args...)
+			cmd.Dir = root
+			cmd.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local", "GOFLAGS=", "GOWORK=off")
+			return cmd.CombinedOutput()
+		}
+		if out, err := run(); err != nil || c.Kind != Build {
+			t.Fatalf("%s: %v\n%s", name, err, out)
+		}
+		var found []string
+		err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				rel, _ := filepath.Rel(root, p)
+				found = append(found, filepath.ToSlash(rel))
+			}
+			return err
+		})
+		if err != nil || len(found) != len(fs) {
+			t.Errorf("%s: %v, %v", name, found, err)
+		}
+		// It still builds: what is broken is said.
+		write(t, root, "a/broken.go", "package a\n\nvar x int = \"\"\n")
+		if out, err := run(); err == nil {
+			t.Errorf("%s: a broken package passes: %s", name, out)
 		}
 	}
 }
@@ -509,7 +570,7 @@ func TestCommand_TheTypeCheckOfDetect(t *testing.T) {
 func TestWithDoc_AListedCheckInTheRowForProductionStays(t *testing.T) {
 	fs := files{"go.mod": goMod, "web/x": "", "tsconfig.json": "{}", "node_modules/typescript/bin/tsc": ""}
 	for tests, prod := range map[string]string{
-		"go test ./...": "go test ./... && ./ship.sh", "go vet ./...": "go vet ./...\n./ship.sh", "go test   ./...": "CI=1 go test ./... && go test ./... && ./ship.sh", "go build -tags x ./...": "go build -tags x ./... && ./ship.sh",
+		"go test ./...": "go test ./... && ./ship.sh", "go vet ./...": "go vet ./...\n./ship.sh", "go test   ./...": "CI=1 go test ./... && go test ./... && ./ship.sh", goBuild: goBuild + " && ./ship.sh",
 		"tsc --noEmit": "tsc --noEmit && ./ship.sh", "cd web && go test ./...": "cd web && go test ./... && ./ship.sh", "pytest -q": "pytest -q | tee log", "eslint": "eslint", "ruff format --check": "ruff format --check && ./ship.sh",
 	} {
 		got := allWithDoc(t, project(t, fs), map[string]string{"prod": prod, "test": tests})
@@ -523,13 +584,13 @@ func TestWithDoc_AListedCheckInTheRowForProductionStays(t *testing.T) {
 			t.Errorf("%s is offered", prod)
 		}
 	}
-	got := allWithDoc(t, project(t, fs), map[string]string{"prod": "go build ./... && node node_modules/typescript/bin/tsc --noEmit && ./ship.sh x"})
-	same(t, "found", told(got.Commands)[:3], []string{"build: go build ./...", "vet: go vet ./...", "types: node node_modules/typescript/bin/tsc --noEmit"})
-	if len(got.LeftOut) != 2 || got.LeftOut[0].Text != "node node_modules/typescript/bin/tsc --noEmit && ./ship.sh x" || got.LeftOut[1].Text != "go build ./... && ./ship.sh x" {
+	got := allWithDoc(t, project(t, fs), map[string]string{"prod": goBuild + " && node node_modules/typescript/bin/tsc --noEmit && ./ship.sh x"})
+	same(t, "found", told(got.Commands)[:3], []string{"build: " + goBuild, "vet: go vet ./...", "types: node node_modules/typescript/bin/tsc --noEmit"})
+	if len(got.LeftOut) != 2 || got.LeftOut[0].Text != "node node_modules/typescript/bin/tsc --noEmit && ./ship.sh x" || got.LeftOut[1].Text != goBuild+" && ./ship.sh x" {
 		t.Errorf("%+v", got.LeftOut)
 	}
 	// What is built is what ships.
-	for _, line := range []string{"go build ./web", "go build .", "go build", "tsc", "vite build", "webpack"} {
+	for _, line := range []string{"go build ./web", "go build .", "go build", "go build ./...", "go build -buildvcs=false ./...", "tsc", "vite build", "webpack"} {
 		if got := allWithDoc(t, project(t, fs), map[string]string{"prod": line + " && ./ship.sh", "test": line}); slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Kind == Test }) {
 			t.Errorf("%s is offered", line)
 		}
@@ -567,7 +628,7 @@ func TestResolve_AWrittenRowIsNeverABuildFilesCommand(t *testing.T) {
 		"a fence": "Tests:\n\n```\nmake e2e\n```\n", "a sentence": "- Tests: none, never run them\n", "plain words": "- Tests: make e2e\n",
 	} {
 		got := list(Resolve(context.Background(), project(t, files{"go.mod": goMod, "ORCHESTRA.md": "# X\n\n## Commands\n\n" + rows})))(t)
-		same(t, name, told(got.Commands), []string{"build: go build ./...", "vet: go vet ./..."})
+		same(t, name, told(got.Commands), []string{"build: " + goBuild, "vet: go vet ./..."})
 		same(t, name, left(got), []string{`test in "": no_command`, `cover in "": no_command`})
 	}
 	got := list(Resolve(context.Background(), project(t, files{"go.mod": goMod, "ORCHESTRA.md": "# X\n\n## Commands\n\n- Check: by eye\n"})))(t)

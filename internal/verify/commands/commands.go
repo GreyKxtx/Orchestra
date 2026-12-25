@@ -16,7 +16,10 @@
 // Whoever runs a command sets NoDefaultCurrentDirectoryInExePath=1 in its
 // environment: without it Windows looks for a program in the project's folder
 // before anywhere else. A file that would be found so is a doubt here, but it
-// may come after the list was made.
+// may come after the list was made. It also gives git the safe settings of
+// internal/git (SafeEnv), without the secrets that environment may have: go and
+// other tools ask git for the state of the project, and git starts what the
+// project's own .git/config names.
 package commands
 
 import (

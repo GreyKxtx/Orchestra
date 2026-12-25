@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -20,7 +21,8 @@ import (
 // form is one way to call a program.
 type form struct {
 	sub   string                    // the first word, when it is a command of the program's own
-	flags map[string]bool           // options without a value
+	flags map[string]bool           // options without a value, or with this very one
+	needs string                    // one of them, without which it is not listed
 	takes map[string]*regexp.Regexp // options with one, and what it may be; nil: it is known to take one, no more
 	rest  rest                      // the other words
 	late  bool                      // options may stand behind them too
@@ -47,6 +49,7 @@ var (
 	aName    = regexp.MustCompile(`^(\.|[\p{L}\p{N}_][\p{L}\p{N}_.,+-]*(/[\p{L}\p{N}_][\p{L}\p{N}_.,+-]*)*)$`) // of tests
 	shuffles = regexp.MustCompile(`^(on|off|[0-9]+)$`)
 	covers   = regexp.MustCompile(`^(set|count|atomic)$`)
+	nowhere  = regexp.MustCompile(`^` + regexp.QuoteMeta(os.DevNull) + `$`)
 	theFile  = regexp.MustCompile(`^` + regexp.QuoteMeta(coverFile) + `$`)
 	allOfIt  = regexp.MustCompile(`^\./\.\.\.$`)
 	traces   = regexp.MustCompile(`^(auto|long|short|line|native|no)$`)
@@ -72,7 +75,9 @@ var (
 	forms = map[string][]form{
 		"cd": {{rest: someFolder}},
 		"go": {
-			{sub: "build", rest: someGo, flags: set("-v", "-x", "-race", "-trimpath", "-a", "-n"), takes: values{"-p": number, "-tags": names}},
+			// Without it go asks git for the state of the repository, and git
+			// starts the programs the project's own .git/config names.
+			{sub: "build", rest: someGo, needs: noStamp, flags: set(noStamp, "-v", "-x", "-race", "-trimpath", "-a", "-n"), takes: values{"-p": number, "-tags": names, "-o": nowhere}},
 			{sub: "vet", rest: someGo, flags: set("-v", "-json"), takes: values{"-p": number, "-tags": names}},
 			goTest,
 		},
@@ -100,6 +105,9 @@ var (
 // that shows that nothing else runs. "bun test" is a program of its own,
 // whatever the scripts are called.
 var askedForms = map[string][]form{"pnpm": {run, ownTest}, "yarn": {run, ownTest}, "bun": {run}}
+
+// noStamp keeps go build from writing the state of the repository into programs.
+const noStamp = "-buildvcs=false"
 
 // fromPackages are the programs of the table that node_modules has; the others
 // are of the system, and one of node_modules would run in their place.
@@ -169,6 +177,9 @@ func (in *inspection) matches(at place, all []form, words []string) (Note, bool)
 		}
 		if word, ok := in.fits(at, f, args); !ok {
 			return Note{UnknownOption, strings.Join(strings.Fields(name+" "+f.sub+" "+word), " ")}, false
+		}
+		if f.needs != "" && !slices.Contains(args, f.needs) {
+			return Note{UnknownOption, name + " " + f.sub + " without " + f.needs}, false
 		}
 		if f.rest == aScript || f.rest == itsScript {
 			return in.isScript(at, words[len(words)-1])
@@ -253,12 +264,9 @@ func noEffect(words []string) bool {
 	}
 	switch words[0] {
 	case "go":
-		if words[1] != "build" {
-			return true
-		}
-		// One program by its folder is built into a file.
-		one := func(w string) bool { return strings.HasPrefix(w, ".") && !strings.HasSuffix(w, "/...") }
-		return strings.HasSuffix(words[len(words)-1], "/...") && !slices.ContainsFunc(words, one)
+		// A build of one program is written into the folder, and whether there
+		// is one is not known here.
+		return words[1] != "build" || has(os.DevNull, "-o="+os.DevNull)
 	case "tsc", "vue-tsc", "node":
 		return has("--noEmit")
 	case "jest", "vitest", "mocha", "pytest":

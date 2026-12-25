@@ -99,6 +99,9 @@ func same(t testing.TB, what string, got, want []string) {
 	}
 }
 
+// goBuild is the build Detect makes.
+const goBuild = "go build -buildvcs=false -o " + os.DevNull + " ./..."
+
 const goMod = "module example.com/x\n\ngo 1.26.0\n"
 
 func TestDetect_GoModulesAndScripts(t *testing.T) {
@@ -111,7 +114,7 @@ func TestDetect_GoModulesAndScripts(t *testing.T) {
 	})
 	list := detect(t, root)
 	same(t, "commands", told(list), []string{
-		"build: go build ./...", "build in 1/2/3/4: go build ./...", "build in tools: go build ./...", "build in web: yarn run build",
+		"build: " + goBuild, "build in 1/2/3/4: " + goBuild, "build in tools: " + goBuild, "build in web: yarn run build",
 		"vet: go vet ./...", "vet in 1/2/3/4: go vet ./...", "vet in tools: go vet ./...",
 		"types in web: node node_modules/typescript/bin/tsc --noEmit",
 		"test: go test -json ./...", "test in 1/2/3/4: go test -json ./...", "test in tools: go test -json ./...", "test in web: yarn run test",
@@ -557,7 +560,7 @@ func TestResolve_JoinsTheDocument(t *testing.T) {
 	got := list(Resolve(context.Background(), root))(t).Commands
 	// Only the document's own rows: what it takes from the build files is
 	// found here with its parser.
-	same(t, "commands", told(got), []string{"build: go build ./...", "vet: go vet ./...",
+	same(t, "commands", told(got), []string{"build: " + goBuild, "vet: go vet ./...",
 		"test: go test -short ./...", "test: make e2e", "cover: go test -short -coverprofile={cover} ./..."})
 }
 
