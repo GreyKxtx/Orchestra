@@ -183,7 +183,10 @@ func (c *Core) changeMCP(ctx context.Context, persist *bool, edit func(cfg *conf
 		return false, nil, err
 	}
 	defer release()
-	e := c.newConfigEdit()
+	e, err := c.newConfigEdit()
+	if err != nil {
+		return false, nil, err
+	}
 	if err := edit(e.cfg); err != nil {
 		return false, nil, err
 	}

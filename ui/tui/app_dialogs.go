@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -444,8 +446,7 @@ func (a *App) persistSettingsCmd(r view.SettingsDialogResult) tea.Cmd {
 	store := a.cfgStore
 	return func() tea.Msg {
 		err := store.Mutate(func(cfg *config.ProjectConfig) error {
-			applySettingsResult(cfg, r)
-			return nil
+			return applySettingsResult(cfg, r)
 		})
 		if err != nil {
 			return settingsSavedMsg{err: err}
@@ -454,17 +455,49 @@ func (a *App) persistSettingsCmd(r view.SettingsDialogResult) tea.Cmd {
 	}
 }
 
+// switchProvider makes the provider the one in use, at the address base if one
+// was given, with its own credentials.
+func switchProvider(cfg *config.ProjectConfig, name, base string) error {
+	if own, _ := cfg.FindProvider(name); base != "" && view.NormalizeEndpoint(own.APIBase) != base &&
+		!strings.EqualFold(name, strings.TrimSpace(cfg.LLM.Provider)) {
+		if cfg.Providers == nil {
+			cfg.Providers = map[string]config.LLMConfig{}
+		}
+		pc := cfg.Providers[name]
+		pc.Provider, pc.APIBase = cmp.Or(pc.Provider, name), base
+		cfg.Providers[name] = pc
+	}
+	if err := cfg.SwitchTo(name); err != nil {
+		return err
+	}
+	if base != "" && view.NormalizeEndpoint(cfg.LLM.APIBase) != base {
+		cfg.LLM.APIBase = base
+	}
+	return nil
+}
+
+// setThinking puts the flag into an extra_body. What else is among the
+// template's arguments is not the dialog's.
+func setThinking(extra map[string]any, on bool) {
+	had, _ := extra["chat_template_kwargs"].(map[string]any)
+	kwargs := maps.Clone(had)
+	if kwargs == nil {
+		kwargs = map[string]any{}
+	}
+	kwargs["enable_thinking"] = on
+	extra["chat_template_kwargs"] = kwargs
+}
+
 // applySettingsResult writes the settings-dialog result into cfg (main LLM
 // block, providers mirror, per-model preset).
-func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult) {
-	next := config.LLMConfig{Provider: r.Provider.Key, APIBase: view.NormalizeEndpoint(r.Provider.Endpoint)}
-	if config.AnotherService(cfg.LLM, next) {
-		// The credentials of the provider being left stay with it.
-		cfg.KeepLeftProvider()
-		entry := cfg.Providers[r.Provider.Key]
-		cfg.LLM.APIKey, cfg.LLM.Auth, cfg.LLM.TokenSource = entry.APIKey, entry.Auth, entry.TokenSource
+func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult) error {
+	name, base := strings.TrimSpace(r.Provider.Key), view.NormalizeEndpoint(r.Provider.Endpoint)
+	// An entry for another address than the one llm keeps is not llm's.
+	elsewhere := strings.EqualFold(name, strings.TrimSpace(cfg.LLM.Provider)) &&
+		view.NormalizeEndpoint(cfg.LLM.APIBase) == base && cfg.EntryElsewhere(name)
+	if err := switchProvider(cfg, name, base); err != nil {
+		return err
 	}
-	cfg.LLM.Provider, cfg.LLM.APIBase = next.Provider, next.APIBase
 	// Always persist non-empty API key (incl. local/vLLM/ngrok). Never wipe an
 	// existing key with an empty field from the settings dialog.
 	if k := strings.TrimSpace(r.APIKey); k != "" {
@@ -482,9 +515,9 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 	cfg.LLM.ExtraBody["num_ctx"] = r.NumCtx
 	// Always persist an explicit thinking flag. Qwen3 defaults to thinking-on;
 	// deleting the key leaves empty assistant content with no tool calls.
-	cfg.LLM.ExtraBody["chat_template_kwargs"] = map[string]any{"enable_thinking": r.EnableThinking}
+	setThinking(cfg.LLM.ExtraBody, r.EnableThinking)
 	// Mirror into providers: so named lookups (orchestra / router) keep the key.
-	if key := strings.TrimSpace(r.Provider.Key); key != "" {
+	if key := name; key != "" && !elsewhere {
 		if cfg.Providers == nil {
 			cfg.Providers = map[string]config.LLMConfig{}
 		}
@@ -493,10 +526,10 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 			pc.Provider = key
 		}
 		pc.APIBase = cfg.LLM.APIBase
-		if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" {
+		if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && (pc.Auth == nil || strings.TrimSpace(r.APIKey) != "") {
 			pc.APIKey = k
 		}
-		pc.Model = cfg.LLM.Model
+		pc.Model = cfg.MirroredModel(key)
 		pc.MaxTokens = cfg.LLM.MaxTokens
 		pc.Temperature = cfg.LLM.Temperature
 		pc.ToolChoice = cfg.LLM.ToolChoice
@@ -507,7 +540,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 			pc.ExtraBody = map[string]any{}
 		}
 		pc.ExtraBody["num_ctx"] = r.NumCtx
-		pc.ExtraBody["chat_template_kwargs"] = map[string]any{"enable_thinking": r.EnableThinking}
+		setThinking(pc.ExtraBody, r.EnableThinking)
 		cfg.Providers[key] = pc
 	}
 	if cfg.LLM.ModelPresets == nil {
@@ -522,6 +555,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 		NumCtx:         r.NumCtx,
 		EnableThinking: &thinkingVal,
 	}
+	return nil
 }
 
 // applySavedSettings updates in-memory state after a successful settings save

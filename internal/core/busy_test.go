@@ -97,7 +97,10 @@ func TestBusy_CountsAMessageInItsPromptHook(t *testing.T) {
 	}
 	// Set on the published config: a project's hooks need a trusted workspace.
 	t.Setenv("ORCH_CORE_HOOK_MODE", "slow")
-	edit := c.newConfigEdit()
+	edit, err := c.newConfigEdit()
+	if err != nil {
+		t.Fatal(err)
+	}
 	edit.cfg.Hooks = config.HooksConfig{Enabled: true, TimeoutMS: 20000,
 		UserPromptSubmit: config.HookList{{Command: []string{os.Args[0], "-test.run=TestCoreHookHelperProcess"}}}}
 	edit.publish()

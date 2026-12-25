@@ -51,7 +51,7 @@ func runDemo(cmd *cobra.Command, args []string) error {
 
 	// Create .orchestra.yml
 	cfg := config.DefaultConfig(tmpDir)
-	cfg.LLM.APIBase = "http://localhost:8000/v1"
+	cfg.LLM.Provider, cfg.LLM.APIBase = "vllm", "http://localhost:8000/v1"
 	cfg.LLM.Model = "demo-model"
 	cfg.ContextLimit = 50
 	cfg.Limits.ContextKB = 50

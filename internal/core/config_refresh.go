@@ -22,10 +22,14 @@ func (c *Core) noteConfigMTime() {
 		return
 	}
 	if st, err := os.Stat(path); err == nil {
-		c.cfgMu.Lock()
-		c.cfgMTime = st.ModTime()
-		c.cfgMu.Unlock()
+		c.setConfigMTime(st.ModTime())
 	}
+}
+
+func (c *Core) setConfigMTime(at time.Time) {
+	c.cfgMu.Lock()
+	c.cfgMTime = at
+	c.cfgMu.Unlock()
 }
 
 func (c *Core) knownConfigMTime() time.Time {

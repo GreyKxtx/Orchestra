@@ -207,7 +207,7 @@ func TestValidateAgents(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := baseValid()
 			cfg.Agents = tc.agents
-			err := cfg.validateAgents()
+			err := cfg.ValidateAgentsOnly()
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Errorf("unexpected error: %v", err)

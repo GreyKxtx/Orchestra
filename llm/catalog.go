@@ -50,6 +50,20 @@ func FindCatalogProvider(key string) (CatalogEntry, bool) {
 	return CatalogEntry{}, false
 }
 
+// ProviderAt names the provider whose server is at the address, "custom" for
+// one the catalogue does not know: an llm without a name belongs to nobody.
+func ProviderAt(apiBase string) string {
+	trim := func(s string) string {
+		return strings.ToLower(strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(s), "/"), "/v1"))
+	}
+	for _, p := range ProviderCatalog {
+		if p.DefaultAPIBase != "" && trim(p.DefaultAPIBase) == trim(apiBase) {
+			return p.Key
+		}
+	}
+	return "custom"
+}
+
 // IsKnownCloudEndpoint reports whether apiBase is the endpoint of a hosted
 // provider Orchestra ships in ProviderCatalog.
 //
