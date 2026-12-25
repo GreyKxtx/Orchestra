@@ -574,7 +574,6 @@
       "feed.failed.other": "{n} failed",
       "feed.skipped.one": "{n} not run",
       "feed.skipped.other": "{n} not run",
-      "feed.stopped.one": "{n} stopped",
       "feed.stopped.other": "{n} stopped",
       "feed.latest": "To the latest",
       "tool.running": "running",
@@ -2194,10 +2193,7 @@
       "feed.skipped.few": "{n} не выполнены",
       "feed.skipped.many": "{n} не выполнены",
       "feed.skipped.other": "{n} не выполнены",
-      "feed.stopped.one": "{n} остановлена",
-      "feed.stopped.few": "{n} остановлены",
-      "feed.stopped.many": "{n} остановлены",
-      "feed.stopped.other": "{n} остановлены",
+      "feed.stopped.other": "остановлено: {n}",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
       "tool.waits": "ждёт разрешения",
@@ -8305,14 +8301,14 @@
       upsertSubagentTask(taskId, patch);
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
-      // ended well did not: "timeout", "cancelled" and whatever comes later.
-      // The person's stop is neither: it says no reason of its own.
-      const halted = msg.status === "cancelled" && /context canceled/.test(String(msg.error || ""));
-      const st = halted ? "stopped" : msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
+      // ended well did not: "timeout" and whatever comes later.
+      // Cancelled is neither: the turn was stopped, or the task was not needed.
+      const why = String(msg.error || "");
+      const st = msg.status === "cancelled" && !/deadline exceeded/.test(why) ? "stopped" : msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
-      if (st !== "done" && !halted) {
-        patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
+      if (st !== "done") {
+        patch.error = String((/^context canceled$/.test(why) ? "" : why) || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
       const playbookHint = String(msg.playbookPromoteSuggestion || "").trim();
@@ -11496,7 +11492,7 @@
           ? sec(i18n(status === "waiting" ? "subagents.sec.waits_on" : "subagents.sec.now"), `<div class="sa-now"><span></span><p>${escapeAttr(live.now)}</p></div>`)
           : "") +
         (status === "error" && sa.error ? sec(i18n("subagents.sec.error"), `<div class="sa-err">${escapeAttr(sa.error)}</div>`) : "") +
-        (status === "incomplete" && sa.error ? sec(i18n("subagents.sec.incomplete"), `<p>${escapeAttr(sa.error)}</p>`) : "") +
+        ((status === "incomplete" || status === "stopped") && sa.error ? sec(i18n("subagents.sec.incomplete"), `<p>${escapeAttr(sa.error)}</p>`) : "") +
         ((status === "done" || status === "incomplete") && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
         (files.length
           ? sec(
@@ -11998,6 +11994,7 @@
     // that gave up says nothing bad about the agent.
     const ofAgent = name === "task" || name === "task_wait";
     if (ofAgent && status === "incomplete") return { status, error };
+    if (ofAgent && status === "cancelled") return { status: "stopped", error: error === "context canceled" ? "" : error };
     const well = !status || status === "done" || status === "still_running" || !ofAgent;
     if (error || outcome === "failed" || !well) return { status: "error", error: error || status || res };
     return { status: "done", error: "" };

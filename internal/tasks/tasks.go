@@ -1310,8 +1310,11 @@ func classifyChildRunErr(ctx context.Context, runErr error) (status, errMsg stri
 		errors.Is(cause, ErrCauseShutdown),
 		errors.Is(cause, ErrCauseTurnBudget):
 		return "cancelled", cause.Error()
+	case errors.Is(cause, context.Canceled):
+		// The turn it worked for was stopped.
+		return "cancelled", errMsg
 	default:
-		// Plain deadline (task timeout / lead brief cap) or parent turn end.
+		// Plain deadline (task timeout / lead brief cap).
 		return "timeout", errMsg
 	}
 }
@@ -1403,7 +1406,11 @@ func (r *TaskRunner) collect(entry *taskEntry) *agent.SubtaskResult {
 // abandon cancels a task its waiter gave up on and returns what it ended with.
 func (r *TaskRunner) abandon(entry *taskEntry, why error) *agent.SubtaskResult {
 	taskID := entry.id
-	entry.cancel(ErrCauseWaitAbandoned)
+	cause := ErrCauseWaitAbandoned
+	if errors.Is(why, context.Canceled) {
+		cause = context.Canceled // the waiter's turn was stopped
+	}
+	entry.cancel(cause)
 	// Wait for the child goroutine to exit before returning so callers
 	// (and t.TempDir cleanup on Windows) do not race with late writes
 	// under .orchestra/. Bounded (resilience audit P5): a tool stuck in

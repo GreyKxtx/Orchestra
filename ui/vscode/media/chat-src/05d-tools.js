@@ -1503,7 +1503,7 @@
           ? sec(i18n(status === "waiting" ? "subagents.sec.waits_on" : "subagents.sec.now"), `<div class="sa-now"><span></span><p>${escapeAttr(live.now)}</p></div>`)
           : "") +
         (status === "error" && sa.error ? sec(i18n("subagents.sec.error"), `<div class="sa-err">${escapeAttr(sa.error)}</div>`) : "") +
-        (status === "incomplete" && sa.error ? sec(i18n("subagents.sec.incomplete"), `<p>${escapeAttr(sa.error)}</p>`) : "") +
+        ((status === "incomplete" || status === "stopped") && sa.error ? sec(i18n("subagents.sec.incomplete"), `<p>${escapeAttr(sa.error)}</p>`) : "") +
         ((status === "done" || status === "incomplete") && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
         (files.length
           ? sec(
@@ -2005,6 +2005,7 @@
     // that gave up says nothing bad about the agent.
     const ofAgent = name === "task" || name === "task_wait";
     if (ofAgent && status === "incomplete") return { status, error };
+    if (ofAgent && status === "cancelled") return { status: "stopped", error: error === "context canceled" ? "" : error };
     const well = !status || status === "done" || status === "still_running" || !ofAgent;
     if (error || outcome === "failed" || !well) return { status: "error", error: error || status || res };
     return { status: "done", error: "" };

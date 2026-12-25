@@ -715,11 +715,20 @@ test("a call the person stopped is said to be stopped: quiet, not failed, live a
       assert.equal(row.querySelector(".tool-body").classList.contains("hidden"), true, at + ": opened by itself");
       assert.doesNotMatch(row.textContent, /context canceled|interrupted|error/, at);
       if (printed) assert.equal(partOf(log, id, "tool-body-pre"), printed, at);
-      assert.match(wordsOf(row.closest(".tool-trace")), /остановлен/, at);
+      assert.match(wordsOf(row.closest(".tool-trace")), /остановлено: \d/i, at);
       assert.doesNotMatch(wordsOf(row.closest(".tool-trace")), /не уда/, at);
     }
     b.post({ type: "clearMessages" });
   }
+});
+
+test("a helper that ran out of time failed, whatever its status is called", async () => {
+  const { b } = await page();
+  const id = call(b, "skill_invoke", { skill: "x" }, null);
+  b.post({ type: "childLifecycle", phase: "started", taskId: "k1", parentToolCallId: id, subagentType: "skill:x", content: "look" });
+  b.post({ type: "childLifecycle", phase: "done", taskId: "k1", status: "cancelled", error: "context deadline exceeded" });
+  b.elementById("view-subagents-btn").click();
+  assert.match(b.elementById("subagents-head").textContent, /1 failed/);
 });
 
 test("a helper that the person's stop ended did not fail", async () => {

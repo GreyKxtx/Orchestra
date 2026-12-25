@@ -67,7 +67,7 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
     b.post({ type: "childLifecycle", phase: "done", taskId, status, ...rest });
   };
   child("task_1", "incomplete", { error: "stopped at the step limit (24)", result: "two of three files edited" });
-  child("task_2", "cancelled", {});
+  child("task_2", "cancelled", { error: "cancelled: explicit task_cancel" });
   child("task_3", "some_new_status", { error: "why it ended" });
   child("task_4", "done", { result: "all edited" });
   await tick();
@@ -94,7 +94,8 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   };
   assert.match(card("task_1").className, /status-incomplete/, "an unfinished subagent has no look of its own");
   assert.match(card("task_1").innerHTML, /unfinished/, "the block does not say that it did not finish");
-  assert.match(card("task_2").className, /status-error/, "a cancelled subagent is drawn as done");
+  assert.match(card("task_2").className, /status-stopped/, "a cancelled subagent is drawn as done, or as failed");
+  assert.match(card("task_2").innerHTML, /stopped/);
   assert.match(card("task_3").className, /status-error/, "a status the page does not know is drawn as done");
   assert.match(card("task_4").className, /status-done/);
 
@@ -104,9 +105,9 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   };
   assert.match(read("task_1"), /stopped at the step limit \(24\)/, "the card does not say why it stopped");
   assert.match(read("task_1"), /two of three files edited/, "the card lost what it had done");
-  assert.match(read("task_2"), /cancelled/, "the card does not say that it was cancelled");
+  assert.match(read("task_2"), /Why it stopped[^]*explicit task_cancel/, "the card does not say that it was cancelled");
   assert.match(read("task_3"), /why it ended/);
-  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 2 failed/, "the summary counts it wrong");
+  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 1 stopped · 1 failed/, "the summary counts it wrong");
 });
 
 // A call that no child answered for has only its result to go by. It was drawn
@@ -138,7 +139,7 @@ test("a subagent call with no child of its own ends as its result says", async (
   call("c8", "task_wait", JSON.stringify({ task_id: "task_8", status: "still_running" }));
   await tick();
   b.elementById("view-subagents-btn").click();
-  assert.match(head(), /3 done · 2 unfinished · 3 failed/, "the summary counts them wrong: " + head());
+  assert.match(head(), /3 done · 2 unfinished · 1 stopped · 2 failed/, "the summary counts them wrong: " + head());
 });
 
 test("a subagent's own calls fill its card: what it is doing and its files", async () => {
