@@ -54,6 +54,7 @@ func walk(ctx context.Context, n *sitter.Node, visit func(*sitter.Node)) error {
 	c := sitter.NewTreeCursor(n)
 	defer c.Close()
 	for {
+		tick()
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -79,6 +80,7 @@ func kids(n *sitter.Node) []*sitter.Node {
 	defer c.Close()
 	var out []*sitter.Node
 	for ok := c.GoToFirstChild(); ok; ok = c.GoToNextSibling() {
+		tick()
 		if k := c.CurrentNode(); k.IsNamed() && k.Type() != "comment" {
 			out = append(out, k)
 		}
@@ -352,6 +354,7 @@ func (w *webFile) imported(local, name, from string, types bool) {
 func (w *webFile) names(n *sitter.Node) []string {
 	var out []string
 	for range 6 {
+		tick()
 		if n == nil {
 			return nil
 		}
@@ -418,6 +421,7 @@ func (w *webFile) modelCalls() []*sitter.Node {
 func (w *webFile) ending(n *sitter.Node) string {
 	var parts []string
 	for range 3 {
+		tick()
 		if n == nil {
 			break
 		}
@@ -475,6 +479,7 @@ func (c *collector) moduleFile(file, from string) string {
 }
 
 func (w *webFile) piece(n *sitter.Node, name string) piece {
+	tick()
 	at := nodePlace(w.src.Path, n)
 	last := w.src.lines()
 	p := piece{file: w.src.Path, line: min(at.Line, last), end: min(at.EndLine, last), name: name}
@@ -490,7 +495,7 @@ func (w *webFile) funcAt(n *sitter.Node) string { return w.piece(n, "").owner.fq
 func (w *webFile) declarations() {
 	f := w.facts
 	for name, value := range w.decls {
-		w.index.work.Add(1)
+		tick()
 		if value == nil || w.many[name] {
 			continue
 		}
@@ -602,6 +607,7 @@ func (w *webFile) key(pair *sitter.Node) string {
 
 // written reads a name that is put together from literals and constants.
 func (w *webFile) written(n *sitter.Node, depth int) written {
+	tick()
 	loose := written{loose: true}
 	if n == nil || depth > 4*maxDepth || n.EndByte()-n.StartByte() > 4*maxNameBytes {
 		return loose
@@ -659,6 +665,7 @@ var reRequestParam = regexp.MustCompile(`^_?(req|request|res|reply|ctx|c|context
 
 // handler reads what is given as a handler.
 func (w *webFile) handler(n *sitter.Node, depth int) webHandler {
+	tick()
 	if n == nil || depth > maxDepth/2 {
 		return webHandler{}
 	}
@@ -748,6 +755,7 @@ var (
 // app.route("/x").get(a).post(b).
 func (w *webFile) below(n *sitter.Node, name string) *sitter.Node {
 	for range maxDepth {
+		tick()
 		if n == nil || n.Type() != "call_expression" {
 			return nil
 		}
@@ -797,6 +805,7 @@ func (w *webFile) handlers(nodes []*sitter.Node) []webHandler {
 // routes reads the registrations that are calls.
 func (w *webFile) routes() {
 	for _, n := range w.calls {
+		tick()
 		if w.ctx.Err() != nil {
 			return
 		}
@@ -1149,6 +1158,7 @@ func (w *webFile) models() {
 func (w *webFile) usersOf(n *sitter.Node) []piece {
 	var name string
 	for decl, value := range w.decls {
+		tick()
 		if value != nil && !w.many[decl] && w.outside[decl] && value.StartByte() <= n.StartByte() && n.EndByte() <= value.EndByte() {
 			name = decl
 		}
@@ -1181,6 +1191,7 @@ func (w *webFile) usersOf(n *sitter.Node) []piece {
 func (code *webCode) constant(key string) (joined, bool) {
 	file, name, _ := strings.Cut(key, "\x00")
 	for range maxDepth {
+		tick()
 		f := code.files[file]
 		if f == nil {
 			return joined{}, false
@@ -1210,6 +1221,7 @@ func (code *webCode) constant(key string) (joined, bool) {
 
 // find is the function a path of names leads to from a file.
 func (c *collector) find(file string, names []string, depth int) (s settled, ok bool) {
+	tick()
 	f := c.web.files[file]
 	if f == nil || len(names) == 0 || depth > maxDepth/2 {
 		return s, false
@@ -1277,6 +1289,7 @@ func (c *collector) scriptFunction(file, name string) (settled, bool) {
 
 // settleWeb is settle for the scripts.
 func (c *collector) settleWeb(file string, h webHandler, depth int) (s settled, ok bool) {
+	tick()
 	if depth == 0 {
 		c.steps = 2 * maxHandlerSteps
 	}
@@ -1354,6 +1367,7 @@ func (c *collector) finishWeb() error {
 	}
 	messages := map[string][]handled{}
 	for _, e := range code.pending {
+		tick()
 		if err := c.ctx.Err(); err != nil {
 			return err
 		}
@@ -1418,6 +1432,7 @@ func (c *collector) finishWeb() error {
 			o.through = append([]piece{registration}, o.through...)
 		}
 		for i, b := range behind {
+			tick()
 			if i == maxBehind {
 				o.missing = append(o.missing, "more of what stands before "+shown(name))
 				break
@@ -1440,6 +1455,7 @@ func (c *collector) finishWeb() error {
 		}
 	}
 	for _, sw := range code.switches {
+		tick()
 		if err := c.ctx.Err(); err != nil {
 			return err
 		}
@@ -1447,6 +1463,7 @@ func (c *collector) finishWeb() error {
 		best := -1
 		in := messages[sw.at.file]
 		for i, h := range in {
+			tick()
 			if h.covers(sw.at) && (best < 0 || h.end-h.line < in[best].end-in[best].line) {
 				best = i
 			}

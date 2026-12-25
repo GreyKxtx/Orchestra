@@ -42,11 +42,7 @@ type index struct {
 
 	modelsAt lineNumbers // the calls to a model
 
-	ctx context.Context // of Take, and nobody's after it
-	// work counts what was done, for the tests: they see by it, and not by the
-	// clock, that it goes by the length of a project and not by its square.
-	work atomic.Int64
-
+	ctx     context.Context // of Take, and nobody's after it
 	mu      sync.Mutex
 	called  map[piece]*callees
 	leads   map[leadKey]bool
@@ -143,9 +139,16 @@ type step struct {
 
 func isFunc(kind string) bool { return kind == "func" || kind == "method" }
 
-// step is one unit of work, and the place to stop at.
+// work counts what was done, for the tests: they see by it, and not by the
+// clock, that it goes by the length of a project and not by its square.
+var work atomic.Int64
+
+// tick is one unit of it. Every loop over a stranger's text has one.
+func tick() { work.Add(1) }
+
+// step is a unit of work that asks whether to go on.
 func (x *index) step() error {
-	x.work.Add(1)
+	tick()
 	return x.ctx.Err()
 }
 
@@ -341,7 +344,7 @@ func (x *index) nearTo(src *source) []string {
 	near := []string{own}
 	add := func(places []string) {
 		for _, p := range places {
-			if x.work.Add(1); len(near) < maxLook && !slices.Contains(near, p) {
+			if tick(); len(near) < maxLook && !slices.Contains(near, p) {
 				near = append(near, p)
 			}
 		}
@@ -397,7 +400,7 @@ func (x *index) reach(ctx context.Context, starts []piece, how reached) (out []s
 		}
 		out[i].known = c
 		for _, to := range c.to {
-			x.work.Add(1)
+			tick()
 			switch {
 			case how.sure && !to.sure || at[to.piece]:
 			case s.depth >= how.steps:
@@ -428,7 +431,7 @@ func (x *index) leadsToModel(ctx context.Context, p piece, left int8) (bool, err
 			return false, err
 		}
 		for _, to := range c.to {
-			x.work.Add(1)
+			tick()
 			if leads, err = x.leadsToModel(ctx, to.piece, left-1); leads || err != nil {
 				break
 			}

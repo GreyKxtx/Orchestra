@@ -67,7 +67,7 @@ func (u *goUses) pass(exprs ...ast.Expr) {
 }
 
 func (u *goUses) visit(n ast.Node) {
-	u.index.work.Add(1)
+	tick()
 	switch n := n.(type) {
 	case *ast.CallExpr:
 		f, picked := bare(n.Fun), false
@@ -85,6 +85,11 @@ func (u *goUses) visit(n ast.Node) {
 		u.called[f], u.picked[f] = true, picked
 		u.pass(n.Args...)
 	case *ast.CompositeLit:
+		if n.Type != nil {
+			if t := u.typeName(n.Type); t != "" {
+				u.goCode.concrete[t] = true
+			}
+		}
 		_, plain := n.Type.(*ast.MapType)
 		if a, ok := n.Type.(*ast.ArrayType); ok || a != nil {
 			plain = true
@@ -100,6 +105,10 @@ func (u *goUses) visit(n ast.Node) {
 		}
 	case *ast.AssignStmt:
 		u.pass(n.Rhs...)
+	case *ast.StarExpr:
+		if t := u.typeName(n.X); t != "" {
+			u.goCode.concrete[t] = true
+		}
 	case *ast.ValueSpec:
 		u.pass(n.Values...)
 		for _, name := range n.Names {
@@ -213,9 +222,7 @@ func (l *lookup) goUse(u *use) {
 		}
 	case declared:
 		l.code(v.place, true)
-		if code.changed[full] {
-			l.unsure(u.name)
-		}
+		l.changes(u.name, code.changed[full])
 	case code.types[full]:
 	case pkg == c.goPackage(l.src.Path):
 		if types.Universe.Lookup(u.name) == nil {
@@ -251,8 +258,10 @@ func (l *lookup) goMember(u *use) {
 		}
 		if methods, ok := code.interfaces[plain]; ok {
 			keep = func(key bodyKey) bool { return c.implements(key, methods) }
-		} else if typ != plain && c.outside(packageOf(plain)) {
-			return // a pointer is to no interface: the method is of that module
+		} else if (typ != plain || code.concrete[plain]) && c.outside(packageOf(plain)) {
+			return // it is no interface: the method is of that module
+		} else if !code.types[plain] && types.Universe.Lookup(lastName(plain)) != nil && packageOf(plain) == c.goPackage(l.src.Path) {
+			return // a word of the language: an error says what it is
 		}
 	}
 	callable, field := code.fieldNames[u.name]
@@ -311,7 +320,7 @@ func (c *collector) implements(key bodyKey, methods []string) bool {
 		return true // it may get them, or give them, by embedding
 	}
 	return !slices.ContainsFunc(methods[:min(len(methods), maxLook)], func(m string) bool {
-		c.index.work.Add(1)
+		tick()
 		return len(c.index.in[typ+"."+m]) == 0
 	})
 }

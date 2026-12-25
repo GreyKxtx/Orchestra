@@ -285,7 +285,7 @@ func (x *index) ordered(ctx context.Context, steps []step, handlers int) ([]piec
 				continue
 			}
 			for _, to := range steps[i].known.to {
-				x.work.Add(1)
+				tick()
 				if j, in := at[to.piece]; in && first[j] {
 					first[i] = true
 					break

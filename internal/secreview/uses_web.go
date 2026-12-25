@@ -18,7 +18,7 @@ type webTop struct {
 	// plain: to make one of the class runs nothing of the project but its
 	// constructor.
 	plain   bool
-	changed bool
+	changed []piece // where it is given something else
 }
 
 // webDecl is a name as one scope has it.
@@ -27,6 +27,7 @@ type webDecl struct {
 	given     bool
 	outside   bool // of every function and block
 	changed   bool
+	at        []piece
 }
 
 type webScope struct {
@@ -89,7 +90,7 @@ func (w *webFile) noteUses() error {
 		}
 	}
 	err := walkInto(w.ctx, root, func(n *sitter.Node) bool {
-		w.index.work.Add(1)
+		tick()
 		kind := n.Type()
 		if slices.Contains(typesOnly, kind) {
 			return false
@@ -110,7 +111,7 @@ func (w *webFile) noteUses() error {
 	open = nil
 	next := map[uint32]int{}
 	err = walkInto(w.ctx, root, func(n *sitter.Node) bool {
-		w.index.work.Add(1)
+		tick()
 		kind := n.Type()
 		if slices.Contains(typesOnly, kind) {
 			return false
@@ -138,7 +139,7 @@ func (w *webFile) noteUses() error {
 	if len(u.scopes[root.StartByte()]) > 0 {
 		for name, d := range u.scopes[root.StartByte()][0].names {
 			t := w.facts.tops[name]
-			t.line, t.end, t.changed = d.line, d.end, d.changed
+			t.line, t.end, t.changed = d.line, d.end, d.at
 			w.facts.tops[name] = t
 		}
 	}
@@ -212,7 +213,7 @@ func (u *webUses) bind(s *webScope, pattern, decl *sitter.Node, given, outside b
 	for len(left) > 0 {
 		n := left[len(left)-1]
 		left = left[:len(left)-1]
-		u.index.work.Add(1)
+		tick()
 		switch n.Type() {
 		case "identifier", "type_identifier", "shorthand_property_identifier_pattern":
 			name := u.word(n)
@@ -348,9 +349,9 @@ func (u *webUses) visit(n *sitter.Node, kind string) {
 		if l != nil && l.Type() == "member_expression" && holds(r) {
 			u.web.members[u.word(l.ChildByFieldName("property"))] = true
 		}
-		u.change(l)
+		u.change(l, n)
 	case "update_expression":
-		u.change(u.inner(n.ChildByFieldName("argument")))
+		u.change(u.inner(n.ChildByFieldName("argument")), n)
 	case "return_statement", "array", "jsx_expression":
 		for _, k := range kids(n) {
 			u.pass(k)
@@ -419,13 +420,19 @@ func (u *webUses) pathOf(names []string) []string {
 	return names
 }
 
-func (u *webUses) change(n *sitter.Node) {
+func (u *webUses) change(n, by *sitter.Node) {
+	for n != nil && n.Type() == "subscript_expression" { // allowed["x"] = true
+		n = u.inner(n.ChildByFieldName("object"))
+	}
 	if n == nil {
 		return
 	}
 	if n.Type() == "identifier" {
 		if in := u.names[u.word(n)]; len(in) > 0 {
-			in[len(in)-1].changed = true
+			d := in[len(in)-1]
+			if d.changed = true; d.outside && len(d.at) <= maxGuesses {
+				d.at = append(d.at, u.piece(by, u.word(n)+" is given something"))
+			}
 		} else {
 			u.web.shared[u.word(n)] = true
 		}
@@ -541,7 +548,8 @@ func (l *lookup) webUse(u *use) {
 			return
 		}
 		l.code(p, true)
-		if top.changed || u.kind == useNew {
+		l.changes(u.name, top.changed)
+		if u.kind == useNew {
 			l.unsure(u.name)
 		}
 	case in != file:
@@ -580,9 +588,7 @@ func (l *lookup) webMember(u *use) {
 				if known = true; !t.class {
 					l.code(piece{file: in, line: t.line, end: t.end, name: name}, true)
 				}
-				if t.changed {
-					l.unsure(u.name)
-				}
+				l.changes(u.name, t.changed)
 				if i == len(names) {
 					return
 				}

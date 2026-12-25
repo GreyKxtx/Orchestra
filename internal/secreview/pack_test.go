@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/ckg"
@@ -348,40 +347,135 @@ func TestPack_SeveralAtOnce(t *testing.T) {
 	}
 }
 
-// Many entries of one project cost what they send, not the project each.
-func TestPack_TimeGoesByTheEntries(t *testing.T) {
-	best := func(n int) time.Duration {
-		var b strings.Builder
-		b.WriteString("package a\nimport \"net/http\"\n")
-		f := Facts{}
-		for i := range n {
-			fmt.Fprintf(&b, "func r%d() { http.HandleFunc(\"/%d\", h%d) }\nfunc h%d(w http.ResponseWriter, r *http.Request) { password := \"\" }\n", i, i, i, i)
-			for j, name := range []string{"r", "h"} {
-				name += fmt.Sprint(i)
-				f.Symbols = append(f.Symbols, ckg.SymbolSpan{FQN: "a." + name, Name: name, Kind: "func", File: "a.go", Language: "go", Line: 3 + 2*i + j, EndLine: 3 + 2*i + j})
+// madeUp are the facts of one Go file per folder. A line that begins with func
+// is a function of its own.
+func madeUp(files map[string]string) (f Facts) {
+	for name, text := range files {
+		pkg := dirOf(name)
+		f.Files = append(f.Files, File{Path: name, Language: "go", Text: text})
+		for i, line := range strings.Split(text, "\n") {
+			rest, ok := strings.CutPrefix(line, "func ")
+			if !ok {
+				continue
 			}
+			kind := "func"
+			if recv, method, ok := strings.Cut(rest, ") "); ok && strings.HasPrefix(rest, "(") {
+				kind, rest = "method", recv[1:]+"."+method
+			}
+			short, _, _ := strings.Cut(rest, "(")
+			f.Symbols = append(f.Symbols, ckg.SymbolSpan{FQN: pkg + "." + short, Name: short, Kind: kind, File: name, Language: "go", Line: i + 1, EndLine: i + 1})
 		}
-		f.Files = []File{{Path: "a.go", Language: "go", Text: b.String()}}
-		least := time.Hour
-		for range 3 {
-			inv := take(t, f)
-			if len(inv.Entries) != n {
-				t.Fatalf("%d entries", len(inv.Entries))
-			}
-			start := time.Now()
-			for _, e := range inv.Entries {
-				if _, err := packer(t, f, inv).Pack(context.Background(), e, 2000); err != nil {
-					t.Fatal(err)
-				}
-			}
-			least = min(least, time.Since(start))
-		}
-		return least
 	}
-	once, four := best(200), best(800)
-	t.Logf("%v, four times the entries %v", once, four)
-	if four > 9*once+50*time.Millisecond {
-		t.Errorf("%v for 200 entries, %v for 800", once, four)
+	slices.SortFunc(f.Files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortStableFunc(f.Symbols, func(a, b ckg.SymbolSpan) int { return strings.Compare(a.File, b.File) })
+	return f
+}
+
+// What is worked out for one entry is there for the others, and a name many
+// functions have costs no more than one that few have.
+func TestPack_WorkGoesByTheSize(t *testing.T) {
+	lines := func(n int, line string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.ReplaceAll(line, "$", fmt.Sprint(i)))
+		}
+		return b.String()
+	}
+	const server = "package a\nimport \"net/http\"\n"
+	for name, c := range map[string]struct {
+		size  int
+		files func(n int) map[string]string
+		all   bool // the packets of all entries are made
+	}{
+		"many entries": {200, func(n int) map[string]string {
+			return map[string]string{"a/a.go": server + lines(n, "func r$() { http.HandleFunc(\"/$\", h$) }\nfunc h$(w http.ResponseWriter, r *http.Request) { password := \"\" }\n")}
+		}, true},
+		"many methods of one name far away, called by many": {500, func(n int) map[string]string {
+			return map[string]string{
+				"a/a.go": server + "func routes() { http.HandleFunc(\"/x\", h) }\nfunc h(w http.ResponseWriter, r *http.Request) { " + lines(n, "f$(); ") + "}\n" + lines(n, "func f$() { v.X() }\n"),
+				"b/b.go": "package b\n" + lines(n, "type T$ struct{}\nfunc (T$) X() {}\n")}
+		}, false},
+		"the same through an interface": {500, func(n int) map[string]string {
+			return map[string]string{
+				"a/a.go": server + "type I interface{ X(); Y() }\nvar v I\nfunc routes() { http.HandleFunc(\"/x\", h) }\nfunc h(w http.ResponseWriter, r *http.Request) { " + lines(n, "f$(); ") + "}\n" + lines(n, "func f$() { v.X() }\n"),
+				"b/b.go": "package b\n" + lines(n, "type T$ struct{}\nfunc (T$) X() {}\n")}
+		}, false},
+		"many entries through one function to many, and a model": {200, func(n int) map[string]string {
+			return map[string]string{"a/a.go": server + "func routes() {\n" + lines(n, "http.HandleFunc(\"/$\", h$)\n") + "}\n" + lines(n, "func h$(w http.ResponseWriter, r *http.Request) { one() }\nfunc f$() {}\n") +
+				"func one() { " + lines(n, "f$(); ") + "}\n",
+				"m/m.go": "package m\nfunc ask() { post(\"https://api.openai.com\") }\n"}
+		}, false},
+		"many imports, many calls": {300, func(n int) map[string]string {
+			files := map[string]string{"a/a.go": "package a\nimport \"net/http\"\n" + lines(n, "import \"p$\"\n") +
+				"func routes() { http.HandleFunc(\"/x\", h) }\nfunc h(w http.ResponseWriter, r *http.Request) { " + lines(n, "v.X$(); ") + "}\n"}
+			for i := range n {
+				files[fmt.Sprintf("p%d/p.go", i)] = strings.ReplaceAll("package p$\ntype T struct{}\nfunc (T) X$() {}\n", "$", fmt.Sprint(i))
+			}
+			return files
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workGoesByTheSize(t, c.size, func(n int) {
+				f := madeUp(c.files(n))
+				inv := take(t, f)
+				if len(inv.Entries) == 0 {
+					t.Fatal("no entries")
+				}
+				pk := packer(t, f, inv)
+				for _, e := range inv.Entries {
+					if _, err := pk.Pack(context.Background(), e, 2000); err != nil {
+						t.Fatal(err)
+					}
+					if !c.all {
+						break
+					}
+				}
+			})
+		})
+	}
+}
+
+// The code of one entry ends somewhere, and what is beyond is told.
+func TestPack_TooManyPieces(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("package a\nimport \"net/http\"\nfunc routes() { http.HandleFunc(\"/x\", h) }\nfunc h(w http.ResponseWriter, r *http.Request) { ")
+	for i := range 2 * maxReach {
+		fmt.Fprintf(&b, "f%d(); ", i)
+	}
+	b.WriteString("}\n")
+	for i := range 2 * maxReach {
+		fmt.Fprintf(&b, "func f%d() {}\n", i)
+	}
+	f := madeUp(map[string]string{"a/a.go": b.String()})
+	if p := packOf(t, f, "/x", 1_000_000); p.Whole() || len(p.Parts) != maxReach || len(p.Left) == 0 {
+		t.Errorf("%d parts, left %v", len(p.Parts), p.Left)
+	}
+}
+
+func TestPack_Stops(t *testing.T) {
+	f := factsOf(t, packProject)
+	inv := take(t, f)
+	pk := packer(t, f, inv)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := pk.Pack(ctx, inv.Entries[0], 4000); err == nil {
+		t.Error("a packet is made for nobody")
+	}
+	if _, err := NewPacker(ctx, f, nil); err == nil {
+		t.Error("an index is made for nobody")
+	}
+	if p, err := pk.Pack(context.Background(), inv.Entries[0], 4000); err != nil || len(p.Parts) == 0 {
+		t.Errorf("after one that was stopped: %v", err)
+	}
+	// The facts alone are enough, and make the same packet.
+	alone, err := NewPacker(context.Background(), f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := alone.Pack(context.Background(), inv.Entries[0], 4000)
+	b, _ := pk.Pack(context.Background(), inv.Entries[0], 4000)
+	if !reflect.DeepEqual(a, b) {
+		t.Error("two packets of one entry")
 	}
 }
 

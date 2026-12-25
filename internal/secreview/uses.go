@@ -185,6 +185,18 @@ func (l *lookup) function(bodies []piece) bool {
 	return len(bodies) > 0
 }
 
+// changes adds the places where a variable is given something else, or tells
+// that there are more than a few.
+func (l *lookup) changes(name string, at []piece) {
+	if len(at) > maxGuesses {
+		l.unsure(name)
+		at = at[:maxGuesses]
+	}
+	for _, p := range at {
+		l.code(p, true)
+	}
+}
+
 func (l *lookup) unsure(name string) {
 	if !l.told[name] {
 		l.told[name] = true

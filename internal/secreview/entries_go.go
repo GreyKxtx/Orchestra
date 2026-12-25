@@ -22,7 +22,7 @@ import (
 // goCode is what is known of the project's Go declarations, by full name.
 type goCode struct {
 	values   map[string]goValue  // package variables and constants
-	results  map[string]string   // the type of a function's first result
+	results  map[string][]string // the types of a function's results
 	fields   map[string]string   // the type of T.field
 	embeds   map[string][]string // the types embedded in T
 	web      map[string]bool     // functions that take what a web server gives a handler
@@ -30,8 +30,8 @@ type goCode struct {
 	uses     map[string][]goHandler
 	pending  []goEntry
 	services []goService
-	handlers map[string]bool // functions that take a request and nothing else
-	changed  map[string]bool // package variables that are assigned to
+	handlers map[string]bool    // functions that take a request and nothing else
+	changed  map[string][]piece // package variables that are assigned to, and where
 	models   []goModel
 
 	types      map[string]bool
@@ -39,13 +39,16 @@ type goCode struct {
 	fieldNames map[string]bool            // the same by the name alone
 	interfaces map[string][]string        // the methods an interface names itself
 	embedded   map[string]bool            // types that others embed
+	concrete   map[string]bool            // types somebody makes one of, or points to: they are no interfaces
+	under      map[string]string          // what a type is made of, when it is a list or a map
 	imports    map[string]map[string]bool // the packages the files of a folder import
 }
 
 func newGoCode() *goCode {
-	return &goCode{values: map[string]goValue{}, results: map[string]string{}, fields: map[string]string{}, embeds: map[string][]string{},
-		web: map[string]bool{}, input: map[string]bool{}, uses: map[string][]goHandler{}, handlers: map[string]bool{}, changed: map[string]bool{},
-		types: map[string]bool{}, has: map[string]bool{}, fieldNames: map[string]bool{}, interfaces: map[string][]string{}, embedded: map[string]bool{}, imports: map[string]map[string]bool{}}
+	return &goCode{values: map[string]goValue{}, results: map[string][]string{}, fields: map[string]string{}, embeds: map[string][]string{},
+		web: map[string]bool{}, input: map[string]bool{}, uses: map[string][]goHandler{}, handlers: map[string]bool{}, changed: map[string][]piece{},
+		types: map[string]bool{}, has: map[string]bool{}, fieldNames: map[string]bool{}, interfaces: map[string][]string{}, embedded: map[string]bool{},
+		concrete: map[string]bool{}, under: map[string]string{}, imports: map[string]map[string]bool{}}
 }
 
 type goValue struct {
@@ -220,6 +223,7 @@ func (g *goFile) each(n ast.Node, visit func(ast.Node)) {
 func eachGo(stop func() error, n ast.Node, visit func(ast.Node)) {
 	stopped := false
 	ast.Inspect(n, func(n ast.Node) bool {
+		tick()
 		if stopped = stopped || stop() != nil; stopped {
 			return false
 		}
@@ -314,8 +318,15 @@ func (g *goFile) declare(d ast.Decl) {
 	switch d := d.(type) {
 	case *ast.FuncDecl:
 		g.enter(d)
-		if d.Type.Results != nil && len(d.Type.Results.List) > 0 {
-			code.results[g.fn] = g.typeOf(d.Type.Results.List[0].Type)
+		if d.Type.Results != nil {
+			var types []string
+			for _, r := range d.Type.Results.List[:min(len(d.Type.Results.List), maxDepth)] {
+				of := g.typeOf(r.Type)
+				for range min(max(len(r.Names), 1), maxDepth) {
+					types = append(types, of)
+				}
+			}
+			code.results[g.fn] = types
 		}
 		web, input := g.takes(d.Type)
 		code.web[g.fn], code.input[g.fn] = web, input
@@ -357,6 +368,9 @@ func (g *goFile) declare(d ast.Decl) {
 				}
 				st, ok := s.Type.(*ast.StructType)
 				if !ok {
+					if of := g.typeOf(s.Type); strings.HasPrefix(of, "[]") {
+						code.under[t] = of
+					}
 					continue
 				}
 				for _, f := range st.Fields.List {
@@ -379,19 +393,40 @@ func (g *goFile) declare(d ast.Decl) {
 	}
 }
 
-// typeOf is typeName with a star before a type that is a pointer.
+// typeOf is typeName with a star before a type that is a pointer, and with []
+// before that of what a list or a map has.
 func (g *goFile) typeOf(e ast.Expr) string {
-	name := g.typeName(e)
-	if _, ok := e.(*ast.StarExpr); ok && name != "" {
-		return "*" + name
+	lists := ""
+	for range maxDepth {
+		tick()
+		switch t := e.(type) {
+		case *ast.ArrayType:
+			e, lists = t.Elt, lists+"[]"
+			continue
+		case *ast.MapType:
+			e, lists = t.Value, lists+"[]"
+			continue
+		case *ast.Ellipsis:
+			e, lists = t.Elt, lists+"[]"
+			continue
+		}
+		break
 	}
-	return name
+	name := g.typeName(e)
+	if name == "" {
+		return ""
+	}
+	if _, ok := e.(*ast.StarExpr); ok {
+		name = "*" + name
+	}
+	return lists + name
 }
 
 // typeName is the full name of a type, behind a pointer or not; "" for one
 // that has no name.
 func (g *goFile) typeName(e ast.Expr) string {
 	for range maxDepth {
+		tick()
 		switch t := e.(type) {
 		case *ast.ParenExpr:
 			e = t.X
@@ -459,6 +494,7 @@ func (g *goFile) isHandler(t *ast.FuncType) bool {
 
 // ref follows a value to a declared name.
 func (g *goFile) ref(e ast.Expr, depth int) goRef {
+	tick()
 	if depth > maxDepth {
 		return goRef{}
 	}
@@ -473,9 +509,18 @@ func (g *goFile) ref(e ast.Expr, depth int) goRef {
 		}
 	case *ast.CompositeLit:
 		if e.Type != nil {
+			if of := g.typeOf(e.Type); strings.HasPrefix(of, "[]") {
+				return goRef{base: of, typed: true}
+			}
 			return goRef{typed: true}.of("*" + g.typeName(e.Type))
 		}
-	case *ast.IndexExpr: // a function with its type arguments
+	case *ast.TypeAssertExpr:
+		if e.Type != nil {
+			return goRef{base: g.typeOf(e.Type), typed: true}
+		}
+	case *ast.IndexExpr: // one of a list, or a function with its type arguments
+		return g.ref(e.X, depth+1).then("[]")
+	case *ast.SliceExpr:
 		return g.ref(e.X, depth+1)
 	case *ast.Ident:
 		return g.identRef(e, depth)
@@ -526,6 +571,21 @@ func (g *goFile) identRef(e *ast.Ident, depth int) goRef {
 	} else if v != nil {
 		return g.ref(v, depth+1)
 	}
+	a, ok := e.Obj.Decl.(*ast.AssignStmt)
+	if !ok || g.changed[e.Obj] || len(a.Rhs) != 1 || len(a.Lhs) > maxDepth {
+		return goRef{}
+	}
+	i := slices.IndexFunc(a.Lhs, func(l ast.Expr) bool { id, ok := l.(*ast.Ident); return ok && id.Obj == e.Obj })
+	switch v := a.Rhs[0].(type) {
+	case *ast.UnaryExpr:
+		if v.Op == token.RANGE && i == 1 {
+			return g.ref(v.X, depth+1).then("[]")
+		}
+	case *ast.CallExpr: // the second of its results
+		if i > 0 {
+			return g.ref(v.Fun, depth+1).then("()" + strconv.Itoa(i))
+		}
+	}
 	return goRef{}
 }
 
@@ -544,7 +604,13 @@ func (g *goFile) isPackageLevel(id *ast.Ident) bool {
 // local is what a local variable was given, or the type it was declared with.
 // Nothing for one that is given something else later.
 func (g *goFile) local(e *ast.Ident) (value, typ ast.Expr) {
-	if e.Obj == nil || g.changed[e.Obj] {
+	if e.Obj == nil {
+		return nil, nil
+	}
+	if g.changed[e.Obj] {
+		if d, ok := e.Obj.Decl.(*ast.ValueSpec); ok {
+			return nil, d.Type // it keeps that
+		}
 		return nil, nil
 	}
 	switch d := e.Obj.Decl.(type) {
@@ -553,7 +619,11 @@ func (g *goFile) local(e *ast.Ident) (value, typ ast.Expr) {
 			return nil, nil
 		}
 		for i, l := range d.Lhs {
+			tick()
 			if id, ok := l.(*ast.Ident); ok && id.Obj == e.Obj && (len(d.Rhs) == len(d.Lhs) || i == 0) {
+				if u, ok := d.Rhs[i].(*ast.UnaryExpr); ok && u.Op == token.RANGE {
+					return nil, nil // the number of one, or its key
+				}
 				return d.Rhs[i], nil
 			}
 		}
@@ -562,6 +632,7 @@ func (g *goFile) local(e *ast.Ident) (value, typ ast.Expr) {
 			return nil, d.Type
 		}
 		for i, n := range d.Names[:min(len(d.Names), maxDepth)] {
+			tick()
 			if n.Obj == e.Obj && len(d.Values) == len(d.Names) {
 				return d.Values[i], nil
 			}
@@ -572,6 +643,7 @@ func (g *goFile) local(e *ast.Ident) (value, typ ast.Expr) {
 
 // text reads a name that is put together from literals and constants.
 func (g *goFile) text(e ast.Expr, depth int) written {
+	tick()
 	if depth == 0 {
 		g.words = maxTextSteps
 	}
@@ -632,6 +704,7 @@ func (n written) plus(more written) written {
 
 // handler reads what is given as a handler.
 func (g *goFile) handler(e ast.Expr, depth int) goHandler {
+	tick()
 	h := goHandler{}
 	if depth == 0 {
 		g.steps = maxHandlerSteps
@@ -682,6 +755,7 @@ func (g *goFile) handler(e ast.Expr, depth int) goHandler {
 // field or a variable of it, from another.
 func (g *goFile) router(e ast.Expr) string {
 	for range maxDepth {
+		tick()
 		p, ok := e.(*ast.ParenExpr)
 		if !ok {
 			break
@@ -706,6 +780,7 @@ func (g *goFile) router(e ast.Expr) string {
 // behind, and what is known of the types of these.
 func (g *goFile) under(e ast.Expr) (prefix written, behind []goHandler, routers, types []string) {
 	for range maxDepth {
+		tick()
 		types = append(types, g.ref(e, 0).String())
 		if key := g.router(e); key != "" {
 			routers = append(routers, key)
@@ -775,17 +850,32 @@ func (g *goFile) noteChange(n ast.Node) {
 	if !ok || a.Tok == token.DEFINE {
 		return
 	}
+	change := func(name string) {
+		if had := g.goCode.changed[name]; len(had) <= maxGuesses {
+			g.goCode.changed[name] = append(had, g.piece(a, lastName(name)+" is given something"))
+		}
+	}
 	for _, l := range a.Lhs {
+		for { // allowed["x"] = true
+			i, ok := l.(*ast.IndexExpr)
+			if !ok {
+				break
+			}
+			if id, ok := i.X.(*ast.Ident); ok && id.Obj != nil && !g.isPackageLevel(id) {
+				break
+			}
+			l = i.X
+		}
 		switch l := l.(type) {
 		case *ast.Ident:
 			if l.Obj != nil && !g.isPackageLevel(l) {
 				g.changed[l.Obj] = true
 			} else {
-				g.goCode.changed[g.pkg+"."+l.Name] = true
+				change(g.pkg + "." + l.Name)
 			}
 		case *ast.SelectorExpr:
 			if x, ok := l.X.(*ast.Ident); ok && x.Obj == nil && g.imports[x.Name] != "" {
-				g.goCode.changed[g.imports[x.Name]+"."+l.Sel.Name] = true
+				change(g.imports[x.Name] + "." + l.Sel.Name)
 			}
 		}
 	}
@@ -1161,6 +1251,7 @@ func (g *goFile) usersOf(tree *ast.File, in ast.Decl, at ast.Node) []piece {
 	var name string
 	if gen, ok := in.(*ast.GenDecl); ok {
 		for _, s := range gen.Specs {
+			tick()
 			if v, ok := s.(*ast.ValueSpec); ok && v.Pos() <= at.Pos() && at.End() <= v.End() && len(v.Names) == 1 {
 				name = v.Names[0].Name
 			}
@@ -1205,6 +1296,7 @@ func textOf(n written, constant func(name string) (joined, bool)) (joined, bool)
 	}
 	var raw, open strings.Builder
 	for _, p := range n.parts {
+		tick()
 		s := joined{p.text, p.open()}
 		if p.constant != "" {
 			var ok bool
@@ -1241,6 +1333,7 @@ func (code *goCode) constant(name string) (joined, bool) {
 func (c *collector) resolve(r goRef) (fn, typ string) {
 	code := c.goCode
 	for range maxDepth {
+		tick()
 		if r.base == "" {
 			return "", ""
 		}
@@ -1253,7 +1346,7 @@ func (c *collector) resolve(r goRef) (fn, typ string) {
 			break
 		}
 		v, ok := code.values[r.base]
-		if code.changed[r.base] {
+		if len(code.changed[r.base]) > 0 && !v.ref.typed { // it keeps its type
 			return "", ""
 		}
 		if !ok { // of another module, or the name of a type
@@ -1266,10 +1359,25 @@ func (c *collector) resolve(r goRef) (fn, typ string) {
 		}
 	}
 	for _, op := range r.ops {
+		tick()
 		switch {
-		case op == "()" && fn != "":
-			fn, typ = "", code.results[fn]
+		case strings.HasPrefix(op, "()") && fn != "":
+			i, _ := strconv.Atoi(op[2:])
+			if of := code.results[fn]; i < len(of) {
+				fn, typ = "", of[i]
+			} else {
+				return "", ""
+			}
 		case op == "()": // T(x) has the type T
+		case op == "[]" && fn != "": // its type arguments
+		case op == "[]":
+			if of := code.under[typ]; of != "" {
+				typ = of
+			}
+			var list bool
+			if typ, list = strings.CutPrefix(typ, "[]"); !list {
+				return "", ""
+			}
 		case typ != "":
 			fn, typ = c.member(typ, op, 0)
 		default:
@@ -1281,6 +1389,7 @@ func (c *collector) resolve(r goRef) (fn, typ string) {
 
 // member is a method or the type of a field, its own or of what is embedded.
 func (c *collector) member(typ, name string, depth int) (fn, of string) {
+	tick()
 	typ = strings.TrimPrefix(typ, "*")
 	if full := typ + "." + name; len(c.index.in[full]) > 0 {
 		return full, ""
@@ -1311,6 +1420,7 @@ type settled struct {
 // that is a function, with the called one around it, or else what is called:
 // it makes the handler.
 func (c *collector) settle(h goHandler) (s settled, ok bool) {
+	tick()
 	if h.call {
 		around, has := c.settle(goHandler{lit: h.lit, ref: h.ref, web: h.web, input: h.input, written: h.written})
 		for _, a := range slices.Backward(h.args) {
@@ -1369,6 +1479,7 @@ func (c *collector) finishGo() error {
 	code := c.goCode
 	registered := map[string]bool{}
 	for _, e := range code.pending {
+		tick()
 		if err := c.ctx.Err(); err != nil {
 			return err
 		}
@@ -1424,6 +1535,7 @@ func (c *collector) finishGo() error {
 			behind = append(slices.Clip(behind), code.uses[r][:min(len(code.uses[r]), maxBehind+1)]...)
 		}
 		for i, b := range behind {
+			tick()
 			if i == maxBehind {
 				o.missing = append(o.missing, "more of what stands before "+shown(name))
 				break
@@ -1503,6 +1615,7 @@ func (c *collector) finishServices(registered map[string]bool) {
 			methods = map[string][]string{}
 			had := map[string]bool{}
 			for _, sym := range c.index.facts.Symbols {
+				tick()
 				if !had[sym.FQN] && sym.Kind == "method" && sym.Language == "go" && unicode.IsUpper([]rune(lastName(sym.FQN) + " ")[0]) {
 					t := sym.FQN[:strings.LastIndexByte(sym.FQN, '.')]
 					had[sym.FQN] = true

@@ -644,8 +644,8 @@ func TestTake_StopsInsideAFile(t *testing.T) {
 	}
 }
 
-// Twice the text takes about twice the time, whatever its shape.
-func TestTake_TimeGoesByTheLength(t *testing.T) {
+// Twice the text takes about twice the work, whatever its shape.
+func TestTake_WorkGoesByTheLength(t *testing.T) {
 	repeat := func(head, line, tail string) func(int) string {
 		return func(n int) string { return head + strings.Repeat(line, n) + tail }
 	}
@@ -690,30 +690,45 @@ func TestTake_TimeGoesByTheLength(t *testing.T) {
 		{"go wrappers of names", "a.go", 600, repeat("package a\nimport \"net/http\"\nfunc f() { a := w(x)\nb := w(a, a, a, a, a, a, a)\nc := w(b, b, b, b, b, b, b)\nd := w(c, c, c, c, c, c)\n", "http.HandleFunc(\"/x\", w(d, d, d, d, d))\n", "}")},
 		{"wrappers of names", "a.js", 600, repeat("const app = express(), a = w(b, b, b, b, b, b), b = w(a, a, a, a, a, a)\n", "app.get('/x', a, a, a, a, b)\n", "")},
 		{"messages", "a.js", 1500, repeat("", "onMessage(m => { switch (m.type) { case 'x': a() } })\n", "")},
-		{"go nested", "a.go", 1500, nest("package a\nfunc f() ", "{ r.Route(\"/x\", func(r chi.Router) ", "})}", "")},
+		{"go nested", "a.go", 200, nest("package a\nfunc f() { ", "r.Route(\"/x\", func(r chi.Router) { ", "})", " }")},
 		{"go chain", "a.go", 1500, repeat("package a\nfunc f() { r", ".Group(\"/x\").Methods(\"GET\")", " }")},
 		{"go constants", "a.go", 4000, repeat("package a\n", "const a = a + a + b\n", "")},
 		{"go wide assignment", "a.go", 4000, repeat("package a\nfunc f() { ", "a, ", "a := g()\n http.HandleFunc(\"/x\", a) }")},
+		{"names of the function around", "a.js", 1000, nest("", "function f(a) { let b = a; app.get('/x', (req, res) => { b(req); c(a)\n", "}) }\n", "")},
+		{"names given and changed", "a.js", 1500, repeat("let a\n", "a = b; function f(a) { a = c }; a[1] = f\n", "")},
+		{"go ranges", "a.go", 1500, repeat("package a\nfunc f() {\nx := g()\n", "for _, x := range x.y { x.z(x) }\nx, y := x.f()\n", "}")},
 		{"go commands", "a.go", 4000, repeat("package a\nfunc f() {\n", "c := &x.Command{Use: \"a\"}; c.Run = g\n", "}")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			best := func(n int) time.Duration {
-				text := c.text(n)
-				f := Facts{Files: []File{{Path: c.file, Language: ckg.LanguageFromExt(path.Ext(c.file)), Text: text}}}
-				least := time.Hour
-				for range 2 {
-					start := time.Now()
-					take(t, f)
-					least = min(least, time.Since(start))
+			workGoesByTheSize(t, c.size, func(n int) {
+				f := Facts{Files: []File{{Path: c.file, Language: ckg.LanguageFromExt(path.Ext(c.file)), Text: c.text(n)}}}
+				inv := take(t, f)
+				if len(inv.Entries) > 0 {
+					if _, err := packer(t, f, inv).Pack(context.Background(), inv.Entries[0], 4000); err != nil {
+						t.Fatal(err)
+					}
 				}
-				return least
-			}
-			once, four := best(c.size), best(4*c.size)
-			t.Logf("%v, four times the text %v", once, four)
-			if four > 9*once+50*time.Millisecond {
-				t.Errorf("%v for %d, %v for four times as much", once, c.size, four)
-			}
+			})
 		})
+	}
+}
+
+// workGoesByTheSize says when four times as much takes far more than four
+// times the work. It goes by the count and not by the clock.
+func workGoesByTheSize(t *testing.T, size int, run func(n int)) {
+	t.Helper()
+	count := func(n int) int64 {
+		before := work.Load()
+		run(n)
+		return work.Load() - before
+	}
+	once, four := count(size), count(4*size)
+	t.Logf("%d steps, for four times as much %d", once, four)
+	if four > 5*once+1000 {
+		t.Errorf("%d steps for %d, %d for four times as much", once, size, four)
+	}
+	if once < int64(size) {
+		t.Errorf("%d steps for %d: they are not counted", once, size)
 	}
 }
 
@@ -745,6 +760,18 @@ func TestTrial(t *testing.T) {
 		len(f.Files), time.Since(start), len(inv.Entries), kinds, unknown, prompt, sinks, inv.Unread, len(inv.Loose))
 	pk := packer(t, f, inv)
 	told := map[string]int{}
+	defer func() { // TEMPORARY
+		var ks []string
+		for k := range told {
+			ks = append(ks, k)
+		}
+		slices.SortFunc(ks, func(a, b string) int { return told[b] - told[a] })
+		var b strings.Builder
+		for _, k := range ks {
+			fmt.Fprintf(&b, "%d %s\n", told[k], k)
+		}
+		os.WriteFile(os.Getenv("ORCH_TRIAL_OUT"), []byte(b.String()), 0o644)
+	}()
 	for _, budget := range []int{2000, 10000, 24000} {
 		start, whole, tooLarge, unknown, deeper := time.Now(), 0, 0, 0, 0
 		for _, e := range inv.Entries {
@@ -772,23 +799,36 @@ func TestTrial(t *testing.T) {
 	}
 }
 
+// trialFacts has the files of every folder the graph knows code in.
 func trialFacts(t *testing.T, root string) Facts {
 	f := graphFacts(t, root)
-	had := map[string]bool{}
+	folders := map[string]bool{}
 	for _, s := range f.Symbols {
-		if had[s.File] {
-			continue
+		for dir := dirOf(s.File); !folders[dir]; dir = dirOf(dir) {
+			folders[dir] = true
 		}
-		had[s.File] = true
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(s.File)))
+	}
+	for dir := range folders {
+		entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
 		if err != nil {
-			continue
+			t.Fatal(err)
 		}
-		slashed := "/" + strings.ToLower(s.File)
-		test := strings.HasSuffix(slashed, "_test.go") || strings.Contains(slashed, ".test.") || strings.Contains(slashed, "/tests/") || strings.Contains(slashed, "/test/") || strings.Contains(slashed, "/testdata/")
-		head := string(data[:min(len(data), 2048)])
-		f.Files = append(f.Files, File{Path: s.File, Language: s.Language, Text: string(data), Test: test,
-			Generated: strings.Contains(slashed, ".bundle.") || strings.Contains(slashed, ".generated.") || strings.Contains(slashed, ".min.") || strings.Contains(head, "DO NOT EDIT")})
+		for _, e := range entries {
+			name := path.Join(dir, e.Name())
+			lang := ckg.LanguageFromExt(path.Ext(name))
+			if e.IsDir() || lang == "" && e.Name() != "package.json" {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+			if err != nil {
+				continue
+			}
+			slashed := "/" + strings.ToLower(name)
+			test := strings.HasSuffix(slashed, "_test.go") || strings.Contains(slashed, ".test.") || strings.Contains(slashed, "/tests/") || strings.Contains(slashed, "/test/") || strings.Contains(slashed, "/testdata/")
+			head := string(data[:min(len(data), 2048)])
+			f.Files = append(f.Files, File{Path: name, Language: lang, Text: string(data), Test: test,
+				Generated: strings.Contains(slashed, ".bundle.") || strings.Contains(slashed, ".generated.") || strings.Contains(slashed, ".min.") || strings.Contains(head, "DO NOT EDIT")})
+		}
 	}
 	return f
 }
