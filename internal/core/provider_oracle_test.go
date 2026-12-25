@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -580,6 +581,101 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					if m := foreignSecret(text(t, path), setup.user+setup.local); m != "" {
 						bad("a copy of %s", m)
 						break
+					}
+				}
+			}
+		})
+	}
+}
+
+// Whether the workspace is trusted, asked about and answered after each step, or
+// never answered: no key is anywhere but where its owner sends it, in the core
+// that runs, after a restart and after a yes. What is in effect is not compared.
+func TestProviders_WhateverIsAnsweredNoKeyGoesAstray(t *testing.T) {
+	steps := oracleSteps()
+	step := func(name string) int {
+		return slices.IndexFunc(steps, func(s oracleStep) bool { return strings.HasPrefix(s.name, name) })
+	}
+	typed, typedTwin := step("configure_llm openai key"), step("configure_llm twin key")
+	vllm, lab, openai := step("set_model vllm"), step("set_model lab"), step("set_model openai")
+	runs := [][]int{{typed, vllm, openai, lab}, {typed, lab, typed, vllm}, {typedTwin, vllm, lab, typed}}
+	all := os.Getenv("ORCHESTRA_TEST_ALL_SEQUENCES") != ""
+	if all {
+		for a := range steps {
+			for b := range steps {
+				runs = append(runs, []int{a, b, []int{vllm, lab}[(a+b)%2]})
+			}
+		}
+	}
+	setups := oracleSetups()
+	for n, name := range slices.Sorted(maps.Keys(setups)) {
+		setup := setups[name]
+		t.Run(name, func(t *testing.T) {
+			var overlay map[string]bundle
+			files := map[string]string{".orchestra.yml": setup.project, config.EnvFileName: "ORCHESTRA_API_KEY=made-up-env\n"}
+			if setup.local != "" {
+				files[config.LocalOverlayName] = setup.local
+				overlay = worldOf(t, false, setup.local).of
+			}
+			c, path := coreOver(t, setup.user, files)
+			for h, how := range []string{"trusted", "answered after each step", "never answered"} {
+				for i, run := range runs {
+					if i > 0 && ((i+n)%3 != h || !all && i != 1+n%2) {
+						continue // the first in each way, the others in one
+					}
+					for f, body := range files {
+						put(t, filepath.Join(filepath.Dir(path), f), body)
+					}
+					answer := func() {
+						if _, err := config.TrustWorkspace(path); err != nil {
+							t.Fatal(err)
+						}
+					}
+					answer()
+					if how != "trusted" {
+						if err := config.UntrustWorkspace(path); err != nil {
+							t.Fatal(err)
+						}
+					}
+					put(t, path, setup.project)
+					c.RefreshConfigIfChanged()
+					w := worldOf(t, false, setup.user, setup.project, setup.local)
+					var did []string
+					for _, at := range run {
+						did = append(did, steps[at].name)
+						next := w
+						next.of = maps.Clone(w.of)
+						known := steps[at].then(&next)
+						if err := steps[at].do(c); err == nil && !known {
+							break // for the other test
+						} else if err == nil {
+							w = next
+						}
+						if how == "answered after each step" {
+							answer()
+							if err := os.Chtimes(path, time.Now(), putAt.Add(time.Duration(len(did))*time.Millisecond)); err != nil {
+								t.Fatal(err)
+							}
+							c.RefreshConfigIfChanged()
+						}
+						fresh, err := config.Load(path)
+						if err != nil {
+							t.Fatal(err)
+						}
+						t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "off")
+						yes, err := config.Load(path)
+						t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "")
+						if err != nil {
+							t.Fatal(err)
+						}
+						var m string
+						for _, cfg := range []*config.ProjectConfig{c.pinned().cfg, fresh, yes} {
+							m = cmp.Or(m, w.astray(cfg, overlay))
+						}
+						if m != "" {
+							t.Errorf("%s, run %d, %s: %s\nthe file:\n%s", how, i, strings.Join(did, "; "), m, text(t, path))
+							break
+						}
 					}
 				}
 			}

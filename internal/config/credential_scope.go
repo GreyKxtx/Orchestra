@@ -196,6 +196,8 @@ type isolation struct {
 	ownKeyOnly bool
 	key        string
 	extra      map[string]any // extra_body of that layer
+	// alone: no block takes a key by its address either (takeKeysForAddress).
+	alone bool
 	// usersAddress: the block goes where the user's file sends it, with the
 	// extra_body it has.
 	usersAddress bool
@@ -304,7 +306,7 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 		if len(left) == 0 {
 			break
 		}
-		if tries > 2*len(reduced.Providers)+4 {
+		if tries > isolateTries(len(reduced.Providers)) {
 			// Not known to be needed. The project opens all the same, so that it
 			// can be asked about.
 			s.isolated = l.isolateAll(reduced)
@@ -320,6 +322,10 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	return s, nil
 }
 
+// isolateTries is how often scopeCredentials isolates before it holds back all:
+// each time at least one more block loses something, and it can lose twice.
+var isolateTries = func(providers int) int { return 2*providers + 4 }
+
 // isolateAll leaves every block of c with the literal key and the extra_body of
 // the workspace's file that sets its address, and with no other credential.
 func (l configLayers) isolateAll(c *ProjectConfig) map[string]isolation {
@@ -330,7 +336,7 @@ func (l configLayers) isolateAll(c *ProjectConfig) map[string]isolation {
 	}
 	for _, block := range blocks {
 		key, extra, _ := l.addressedKey(block)
-		out[block] = isolation{ownKeyOnly: true, key: key, extra: extra}
+		out[block] = isolation{ownKeyOnly: true, alone: true, key: key, extra: extra}
 	}
 	return out
 }
@@ -435,6 +441,7 @@ func (c *ProjectConfig) isolateCredentials(isolated map[string]isolation) {
 	for block, iso := range isolated {
 		c.keepToOwnEndpoint(block)
 		c.holdExtraBody(block)
+		c.alone = c.alone || iso.alone
 		if !iso.ownKeyOnly {
 			continue
 		}

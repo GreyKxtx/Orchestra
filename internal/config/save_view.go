@@ -137,7 +137,7 @@ func (c *ProjectConfig) fileBlocks() map[string]any {
 		return cloneMap(c.blocks)
 	}
 	file, _ := decodeYAMLMap(c.fileText)
-	textSettings(file)
+	_ = textSettings(file) // it was loaded: there is none it refuses
 	out := map[string]any{}
 	for _, k := range []string{"llm", "embed", "providers"} {
 		if v, ok := file[k]; ok {
@@ -274,7 +274,7 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 	if err != nil {
 		return view, err
 	}
-	var failed error
+	var beyond [][]string      // what no line here can give
 	tried := map[string]bool{} // in vain
 	for tries := 0; tries < 1000; tries++ {
 		i := slices.IndexFunc(open, func(p []string) bool { return !tried[strings.Join(p, "\x00")] })
@@ -312,12 +312,11 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 				continue
 			}
 		}
-		if failed == nil {
-			failed = c.outOfReach(at)
-		}
+		beyond = append(beyond, at)
 	}
 	// A credential was written where it was missing at the time. What was said
 	// after it can have made the line needless.
+	file := c.fileBlocks()
 	for _, pat := range endpointBlocks {
 		for _, p := range expandPath(view, pat) {
 			fields := [][]string{{"auth"}, {"api_key"}}
@@ -327,7 +326,7 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 			for _, field := range fields {
 				at := append(slices.Clone(p), field...)
 				line, _ := getPath(view, at)
-				was, _ := getPath(c.fileBlocks(), at)
+				was, _ := getPath(file, at)
 				// What the overlay has over it is for the save to say.
 				if _, owned := getPath(c.layers.local, at); owned || isZero(line) || sameYAML(line, was) {
 					continue
@@ -342,7 +341,12 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 			}
 		}
 	}
-	return view, failed
+	for _, at := range beyond {
+		if slices.ContainsFunc(open, func(p []string) bool { return slices.Equal(p, at) }) {
+			return view, c.outOfReach(at)
+		}
+	}
+	return view, nil
 }
 
 // waiting tells of a credential that is not in effect whether that is for want

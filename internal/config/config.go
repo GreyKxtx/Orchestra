@@ -630,6 +630,9 @@ type ProjectConfig struct {
 	// extraHeld are the blocks an untrusted workspace has isolated or sends
 	// to an address of its own: they borrow no extra_body either.
 	extraHeld map[string]bool
+	// alone: the blocks take no key from one another or from the user's file
+	// by their address (isolateAll).
+	alone bool
 	// userPatchDir is set when apply.patch_dir is the user's own, from
 	// ~/.orchestra/config.yml.
 	userPatchDir bool

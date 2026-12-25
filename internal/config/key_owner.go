@@ -156,6 +156,9 @@ func (c *ProjectConfig) dropInheritedKeys() {
 // provider the user has a key for would have to keep a copy of the key.
 // Keys that disagree give none.
 func (c *ProjectConfig) takeKeysForAddress() {
+	if c.alone {
+		return
+	}
 	_ = c.eachKeyField(func(f keyField) error {
 		if f.base == "" || strings.TrimSpace(*f.value) != "" || !c.lacksCredential(f) {
 			return nil
