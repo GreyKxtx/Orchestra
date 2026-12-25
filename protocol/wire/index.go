@@ -1,6 +1,6 @@
 package wire
 
-// index.status, index.configure, index.rebuild, index.embed, index.graph, index.outline. The results that carry config or CKG types stay in internal/core.
+// index.status, index.configure, index.rebuild, index.embed, index.graph, index.outline, index.search. The results that carry config or CKG types stay in internal/core.
 
 // IndexStatusParams is empty (reserved).
 type IndexStatusParams struct{}
@@ -76,4 +76,30 @@ type IndexOutlineParams struct {
 	Path string `json:"path"`
 	// Preview off returns the symbol list without reading the file.
 	Preview *bool `json:"preview,omitempty"`
+	// Symbol, a symbol's fqn in this file, narrows the answer to it and gives
+	// its whole text in preview (v29).
+	Symbol string `json:"symbol,omitempty"`
+}
+
+// IndexSearchParams looks functions and types up by part of their name (v29).
+type IndexSearchParams struct {
+	Query string `json:"query"`
+	// Limit is at most 50, which is also what 0 means.
+	Limit int `json:"limit,omitempty"`
+}
+
+// IndexSymbolHit is one symbol index.search found; line is 1-based.
+type IndexSymbolHit struct {
+	Name string `json:"name"`
+	FQN  string `json:"fqn"`
+	Kind string `json:"kind"`
+	Path string `json:"path"`
+	Line int    `json:"line"`
+}
+
+// IndexSearchResult is what index.search found, the best match first.
+// Available is false when the workspace has no graph store.
+type IndexSearchResult struct {
+	Available bool             `json:"available"`
+	Symbols   []IndexSymbolHit `json:"symbols"`
 }

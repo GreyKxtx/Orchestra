@@ -1114,6 +1114,13 @@
 
         let currentSourceNode = null;
 
+        // What the core calls a node's facts, as this page says them.
+        const META_LABELS = {
+            name: "Имя", fqn: "FQN", file: "Файл", language: "Язык", path: "Путь",
+            line_start: "Строки", symbols: "Символов внутри", files: "Файлов внутри",
+            calls_out: "Вызовов (исходящих)", calls_in: "Вызовов (входящих)",
+        };
+
         function showPanel(node) {
             const panel = document.getElementById("sidebar-right");
             document.getElementById("panel-title").textContent = node.name;
@@ -1128,11 +1135,13 @@
             if (node.meta) {
                 for (const [key, val] of Object.entries(node.meta)) {
                     if (val === null || val === undefined || val === 0) continue;
+                    // The last line is shown beside the first.
+                    if (key === "line_end") continue;
                     const tr = document.createElement("tr");
                     const tdKey = document.createElement("td");
-                    tdKey.textContent = key;
+                    tdKey.textContent = META_LABELS[key] || key;
                     const tdVal = document.createElement("td");
-                    tdVal.textContent = Array.isArray(val) ? val.join(", ") : val;
+                    tdVal.textContent = key === "line_start" ? `${val}-${node.meta.line_end}` : Array.isArray(val) ? val.join(", ") : val;
                     tr.appendChild(tdKey);
                     tr.appendChild(tdVal);
                     tbody.appendChild(tr);
@@ -1168,7 +1177,7 @@
             srcBlock.textContent = "";
             currentSourceNode = null;
 
-            if (node.meta && node.meta["Файл"] && node.meta["Строки"]) {
+            if (node.meta && node.meta.file && node.meta.line_start) {
                 srcToggle.style.display = "block";
                 srcToggle.textContent = "▶ Показать исходный код";
                 currentSourceNode = node;
@@ -1190,9 +1199,7 @@
             }
 
             if (!currentSourceNode) return;
-            const lines = currentSourceNode.meta["Строки"];
-            const file = currentSourceNode.meta["Файл"];
-            const [start, end] = lines.split("-");
+            const { file, line_start: start, line_end: end } = currentSourceNode.meta;
 
             srcToggle.textContent = "⏳ Загрузка...";
             fetch(`/api/source?file=${encodeURIComponent(file)}&start=${start}&end=${end}`)

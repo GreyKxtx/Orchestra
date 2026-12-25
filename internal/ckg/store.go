@@ -50,6 +50,10 @@ type Store struct {
 	embedMu    sync.Mutex
 	embedIdx   *embedIndex
 	embedLoads atomic.Int64
+
+	// What FileSizes read last, by path. A published map is never changed.
+	sizeMu sync.Mutex
+	sizes  map[string]sizedFile
 }
 
 // SetChangeFeed gives the scanner a source of changed paths (a Watcher);

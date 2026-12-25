@@ -2910,6 +2910,7 @@
       "index.graph",
       "index.outline",
       "index.rebuild",
+      "index.search",
       "index.status",
       "initialize",
       "lesson.rule_respond",
@@ -24121,10 +24122,7 @@
   /** @param {any} n */
   function graphSymbolCount(n) {
     const m = n && n.meta ? n.meta : {};
-    for (const k of Object.keys(m)) {
-      if (/символ|symbol/i.test(k) && typeof m[k] === "number") return m[k];
-    }
-    return 0;
+    return typeof m.symbols === "number" ? m.symbols : 0;
   }
 
   /** @param {string} id */

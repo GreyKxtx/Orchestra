@@ -97,6 +97,11 @@ const (
 	//      skill.invoke and workflow.run take access too.
 	//      $/cancelRequest comes from the core too: nobody waits any more for
 	//      the answer to a request it made.
+	//      The project map: index.graph gives folder_links, other_files and
+	//      each file node's lines, bytes and language, and its meta keys are
+	//      English words; index.outline takes a symbol and returns its whole
+	//      text, and a symbol has complexity; index.search finds functions and
+	//      types by name.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

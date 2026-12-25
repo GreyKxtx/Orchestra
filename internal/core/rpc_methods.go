@@ -225,6 +225,9 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodIndexOutline: serve(func(ctx context.Context, h *RPCHandler, p IndexOutlineParams) (any, error) {
 		return h.core.IndexOutline(ctx, p)
 	}),
+	wire.MethodIndexSearch: serve(func(ctx context.Context, h *RPCHandler, p IndexSearchParams) (any, error) {
+		return h.core.IndexSearch(ctx, p)
+	}),
 
 	wire.MethodProjectCheck: serve(func(ctx context.Context, h *RPCHandler, p ProjectCheckParams) (any, error) {
 		return h.core.ProjectCheck(ctx, p)

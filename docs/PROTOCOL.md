@@ -18,7 +18,7 @@
 
 ### История ProtocolVersion
 
-- **v29** (2026-12-24): рабочее место в окне приложения. Клиенту v28 ничего менять не нужно: всё ниже — новые методы и дополнительные поля.
+- **v29** (2026-12-24): рабочее место в окне приложения. Клиенту v28 менять нужно одно, если он читал `meta` у узлов `index.graph`: ключи там переименованы (см. ниже). Остальное — новые методы и дополнительные поля.
   - `project.check`: в отчёте появились `categories` (восемь оценок из 10), `total`, `checked`, `size` и `shape`. `criteria` и остальные поля прежние.
   - `session.set_meta` меняет название чата, закрепляет его и убирает в архив, в том числе во время хода. Закреплённые и архивные чаты `retention.*` не удаляет.
   - `session.list`: у чата появились `pinned`, `archived`, `status` (`idle` | `running` | `waiting` | `interrupted`) и `has_pending`.
@@ -26,6 +26,7 @@
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает. Уровень действует и на подагентов, скиллы и проверки хода, а `resume` продолжает ход на более строгом из двух уровней — записанном и присланном; без присланного ход с уровнем идёт на `ask`. `apply` и `patch_path` присылает сам запрос с `resume`. Тот же `access` принимают `skill.invoke` и `workflow.run`. `permission/request` называет подагента, который спрашивает: `agent` и `task_id`.
+  - Данные карты проекта: `index.graph` на уровне `file` даёт `folder_links`, `other_files`, `other_truncated` и у узла файла `lines`, `bytes`, `language`; ключи `meta` — английские слова вместо русских надписей, клиент переводит их сам. `index.outline` принимает `symbol` и отдаёт текст этого символа целиком, у функций есть `complexity`. Новый метод `index.search`.
   - `$/cancelRequest` приходит и от core: на запрос, который он задал клиенту (`permission/request`, `question/ask`, `browser/call`), ответа больше не ждут, и вопрос можно убрать с экрана.
   - `agent/event`: новый тип `tool_call_ready`; поле `target` у него и у `tool_call_completed`; у `tool_call_completed` ещё `exit_code`, `duration_ms`, `attachments`. `exec/output_chunk` называет свой вызов (`tool_call_id`). `session.trajectory` принимает `turn_id`. `attachments.get` отдаёт картинку из `.orchestra/attachments`; снимки браузера теперь сохраняются туда.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
@@ -1115,6 +1116,11 @@ Response `result`:
 - `nodes` (array of `{id, group, name, meta}`) — на уровне `file` группы `folder` и `file`; на уровне `symbol` ещё `func`, `method`, `struct`, `interface`, `test`. `id` файла и папки — путь от корня с прямыми слэшами; `id` символа — его FQN.
 - `links` (array of `{source, target, relation, weight?}`) — на уровне `file`: `in_folder` (файл или папка → родительская папка) и отношения между файлами (`calls`, `uses`, …) с `weight` — числом символьных связей, которые они заменяют; на уровне `symbol`: `in_file` и отношения между символами без `weight`.
 - `stats` (object) — счётчики индекса: `available`, `files`, `nodes`, `edges`, `embeddings`, `missing_embeddings`, `funcs`, `types`, `packages`, `tests`, `langs` (`{язык: файлов}`). Тот же набор, что у `index.status`, без `db_path`.
+- `meta` узла (ключи v29+): у файла `file`, `language`, `symbols`; у папки `path`, `files`; у символа `name`, `fqn`, `file`, `line_start`, `line_end`, у функций и методов ещё `calls_out`, `calls_in`.
+- У узла `file` (v29+): `lines`, `bytes` — по файлу на диске сейчас (последняя строка без перевода строки тоже строка; пустой файл — `0`), `language`. Если файла на диске уже нет, `lines` и `bytes` отсутствуют.
+- `folder_links` (v29+; array of `{source, target, weight}`) — импорты между папками; `"."` — корень, узла папки у него нет. `weight` — число разных пар «файл → то, что он импортирует там». Ссылок папки на себя нет, `testdata` и `vendor` не считаются. Связи есть только у языков, импорты которых читаются (Go, Python, JavaScript, TypeScript): Go-импорт называет пакет, поэтому суммой связей файлов это не получить.
+- `other_files` (v29+; array of `{path, bytes}`) — файлы проекта, у которых нет узла `file`: документы, настройки, данные, код крупнее 512 КБ, `testdata`. Только имена и размеры. Исключённое `exclude_dirs` и ignore-файлами (`.gitignore`, `.orchestraignore`), `.git`, `.orchestra`, `node_modules` и файлы с ключами (`.orchestra.env`, `.orchestra.local.yml`) не входят; ссылки не проходятся. Сначала файлы верхних папок. Не больше 20 000; `other_truncated` — были ещё.
+- На уровне `symbol` и без графа `folder_links` и `other_files` — `[]`.
 
 Пример:
 
@@ -1133,6 +1139,7 @@ Response `result`:
 `params`:
 
 - `path` (string) — путь файла от корня рабочего пространства с прямыми слэшами (`id` узла-файла из `index.graph`). Путь наружу рабочего пространства отклоняется (`PathTraversal`).
+- `symbol` (string, optional; v29+) — `fqn` символа этого файла. В ответе только он, и `preview` — весь его текст, не больше 256 КБ (обрезается по границе символа UTF-8, тогда `truncated: true`). Нет такого символа в проиндексированном файле — `InvalidParams`; файла нет в графе — пустой ответ, как без `symbol`.
 - `preview` (bool, optional) — `false` возвращает список символов, не читая файл.
 
 Response `result`:
@@ -1140,7 +1147,7 @@ Response `result`:
 - `available` (bool) — файл есть в графе.
 - `path`, `language` (string)
 - `lines`, `bytes` (int) — размер файла; `0`, если файл не прочитан (нет на диске, каталог, больше 2 МБ).
-- `symbols` (array of `{name, fqn, kind, line_start, line_end, calls_out, calls_in, links?, preview?, truncated?}`) — по возрастанию `line_start`. `preview` — не больше 40 строк символа, суммарно не больше 2000 строк на ответ; `truncated` — превью обрывается раньше `line_end`.
+- `symbols` (array of `{name, fqn, kind, line_start, line_end, calls_out, calls_in, complexity?, links?, preview?, truncated?}`) — по возрастанию `line_start`. `complexity` (v29+) — число ветвлений функции или метода (`0` — их нет); поля нет у остальных символов и там, где ветвления не считаются. `preview` — не больше 40 строк символа, суммарно не больше 2000 строк на ответ; `truncated` — превью обрывается раньше `line_end`.
 - `links` (array of `{relation, dir, name, path, line}`, optional) — связи символа страницы и стилей (`kind`: `element`, `style`, функции скрипта страницы): `relation` — `styled_by` (элемент → правило CSS) или `uses` (функция → элемент); `dir` — `out`, если символ источник, `in` — если цель; `name`, `path`, `line` — другой конец. Не больше 30 на символ.
 
 Пример:
@@ -1150,7 +1157,25 @@ Response `result`:
 ```
 
 ```json
-{"result": {"available": true, "path": "internal/core/core.go", "language": "go", "lines": 412, "bytes": 11238, "symbols": [{"name": "New", "fqn": "internal/core.New", "kind": "func", "line_start": 61, "line_end": 140, "calls_out": 18, "calls_in": 4, "preview": "func New(cfg *config.ProjectConfig) (*Core, error) {", "truncated": true}]}}
+{"result": {"available": true, "path": "internal/core/core.go", "language": "go", "lines": 412, "bytes": 11238, "symbols": [{"name": "New", "fqn": "internal/core.New", "kind": "func", "line_start": 61, "line_end": 140, "calls_out": 18, "calls_in": 4, "complexity": 9, "preview": "func New(cfg *config.ProjectConfig) (*Core, error) {", "truncated": true}]}}
+```
+
+### `index.search`
+
+Функции и типы проекта по части имени (v29+). Читается из графа; ничего не индексирует.
+
+`params`:
+
+- `query` (string) — часть имени. Регистр не важен, в том числе у кириллицы; все знаки, включая `%`, `_` и `\`, означают сами себя. Пустая строка или пробелы — пустой ответ.
+- `limit` (int, optional) — не больше 50; `0` или нет поля — 50.
+
+Response `result`:
+
+- `available` (bool) — есть граф кода.
+- `symbols` (array of `{name, fqn, kind, path, line}`, `[]` когда ничего нет) — сначала имя, равное запросу, потом начинающиеся с него, потом содержащие его; у метода учитывается и его имя без типа. `kind`: `func`, `method`, `struct`, `interface`, `type`. `testdata` и `vendor` не входят.
+
+```json
+{"method": "index.search", "params": {"query": "reload", "limit": 20}}
 ```
 
 ### `project.check`

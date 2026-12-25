@@ -621,6 +621,10 @@
         "preview": {
           "description": "Preview off returns the symbol list without reading the file.",
           "type": "boolean"
+        },
+        "symbol": {
+          "description": "Symbol, a symbol's fqn in this file, narrows the answer to it and gives\nits whole text in preview (v29).",
+          "type": "string"
         }
       },
       "required": [
@@ -645,9 +649,72 @@
       ],
       "type": "object"
     },
+    "IndexSearchParams": {
+      "description": "IndexSearchParams looks functions and types up by part of their name (v29).",
+      "properties": {
+        "limit": {
+          "description": "Limit is at most 50, which is also what 0 means.",
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "IndexSearchResult": {
+      "description": "IndexSearchResult is what index.search found, the best match first.\nAvailable is false when the workspace has no graph store.",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "symbols": {
+          "items": {
+            "$ref": "#/$defs/IndexSymbolHit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "available",
+        "symbols"
+      ],
+      "type": "object"
+    },
     "IndexStatusParams": {
       "description": "IndexStatusParams is empty (reserved).",
       "properties": {},
+      "type": "object"
+    },
+    "IndexSymbolHit": {
+      "description": "IndexSymbolHit is one symbol index.search found; line is 1-based.",
+      "properties": {
+        "fqn": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "fqn",
+        "kind",
+        "path",
+        "line"
+      ],
       "type": "object"
     },
     "InitializeParams": {
@@ -2991,6 +3058,7 @@
       "index.graph",
       "index.outline",
       "index.rebuild",
+      "index.search",
       "index.status",
       "initialize",
       "lesson.rule_respond",
@@ -3117,6 +3185,14 @@
         },
         "result": {
           "$ref": "#/$defs/IndexRebuildResult"
+        }
+      },
+      "index.search": {
+        "params": {
+          "$ref": "#/$defs/IndexSearchParams"
+        },
+        "result": {
+          "$ref": "#/$defs/IndexSearchResult"
         }
       },
       "index.status": {
