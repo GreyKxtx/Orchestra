@@ -316,7 +316,11 @@
     return true;
   }
 
-  /** A button that asks once more, in place, before it does what it says. */
+  /**
+   * A button that asks once more, in place, before it does what it says.
+   * `question` may be a function: asked when the button is pressed. `back` takes
+   * the question away unanswered.
+   */
   function stConfirm(label, question, onYes) {
     const node = stEl("span", "st-confirm");
     let release = () => {};
@@ -333,11 +337,11 @@
       }, "danger");
       yes.setAttribute("data-yes", "");
       const no = stButton(i18n("start.cancel"), () => (back(), button.focus()));
-      node.append(stEl("span", "", question), yes, no);
+      node.append(stEl("span", "", typeof question === "function" ? question() : question), yes, no);
       release = stCloser(() => (back(), button.focus()), node);
       // On the way back: the key that asked the question can still be down.
       no.focus();
     }, "danger");
     node.appendChild(button);
-    return { node, button };
+    return { node, button, back };
   }

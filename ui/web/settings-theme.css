@@ -844,6 +844,72 @@ textarea.st-input {
   overflow-wrap: anywhere;
 }
 
+/* ---- the browser -------------------------------------------------------- */
+
+.st-br-kind {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.st-br-kind > .st-row-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.st-actions.st-br-go {
+  justify-content: flex-start;
+  padding: 0;
+}
+
+.st-br-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+}
+
+.st-br-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-br-bar > .st-input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.st-br-visit {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.st-br-visit > .st-pick {
+  flex: 1;
+  min-width: 0;
+}
+
+.st-br-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inside: the list scrolls, and would cut a ring drawn around them. */
+.st-br-visit > :focus-visible {
+  outline-offset: -2px;
+}
+
+.st-br-away {
+  margin: var(--sp-3) 0 0;
+  padding-left: var(--sp-5);
+}
+
 /* ---- narrow ------------------------------------------------------------- */
 
 @media (max-width: 760px) {

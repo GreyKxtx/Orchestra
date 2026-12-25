@@ -11,4 +11,5 @@
     indexPage,
     trustPage,
     appearancePage,
+    browserPage,
   ]);

@@ -351,6 +351,7 @@
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
+    if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
@@ -1187,6 +1188,7 @@
       noteResumable(st, started);
       st.ready = true;
       if (projectId === currentProjectId) {
+        if (!sessionId) browserSettings.startChat();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }
