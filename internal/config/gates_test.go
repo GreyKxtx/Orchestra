@@ -82,13 +82,13 @@ func TestValidateOrchestraGates(t *testing.T) {
 		c.Orchestra.Gates = gates
 		return c
 	}
-	if err := base(map[string]string{GateGitPush: "required"}).validateOrchestra(); err != nil {
+	if err := firstFault(base(map[string]string{GateGitPush: "required"}).validateOrchestra()); err != nil {
 		t.Fatalf("valid gates rejected: %v", err)
 	}
-	if err := base(map[string]string{"deploy": "required"}).validateOrchestra(); err == nil {
+	if err := firstFault(base(map[string]string{"deploy": "required"}).validateOrchestra()); err == nil {
 		t.Fatal("unknown gate key must be rejected")
 	}
-	if err := base(map[string]string{GateGitCommit: "maybe"}).validateOrchestra(); err == nil {
+	if err := firstFault(base(map[string]string{GateGitCommit: "maybe"}).validateOrchestra()); err == nil {
 		t.Fatal("invalid gate value must be rejected")
 	}
 }

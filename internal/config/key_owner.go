@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -231,11 +232,29 @@ func (c *ProjectConfig) MoveKeysToEnvFile() error {
 	if c == nil || c.envFileDir() == "" {
 		return nil
 	}
+	// By the same comparison as the save's: a key that has not changed itself
+	// is written too when it was found in another file until now.
+	stays := func(keyField) bool { return false }
+	if c.base != nil {
+		next, err := c.form(c.base.path)
+		if err != nil {
+			return err
+		}
+		was := c.startOf(next)
+		stays = func(f keyField) bool {
+			before, _ := getPath(was.values, keyPath(f.name))
+			after, _ := getPath(next.values, keyPath(f.name))
+			return was.keys[f.name] == *f.value && reflect.DeepEqual(before, after)
+		}
+	}
 	stored := maps.Clone(c.envRefs) // before this call adds to them
 	return c.eachKeyField(func(f keyField) error {
 		key := strings.TrimSpace(*f.value)
 		if key == "" || strings.Contains(key, "${") {
 			return nil
+		}
+		if stays(f) {
+			return nil // not this change's: it stays where the person has it
 		}
 		if ref, ok := c.envRefs[f.name]; ok && ref.resolved == *f.value {
 			return nil // untouched
@@ -368,7 +387,10 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 	// Before a key goes anywhere: Save would refuse too late. Under the lock,
 	// for a file another save is replacing cannot be read for a moment.
 	unlock := acquireFileLock(path)
-	_, err := readSavable(path)
+	existing, err := readSavable(path)
+	if err == nil {
+		_, err = planSave(path, existing, cfg.Clone())
+	}
 	unlock()
 	if err != nil {
 		return err
@@ -377,5 +399,27 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 	if err := cfg.MoveKeysToEnvFile(); err != nil {
 		return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
 	}
-	return Save(path, cfg)
+	return save(path, cfg, noNewLiteralKey)
+}
+
+// noNewLiteralKey refuses a file with an API key spelled out in it that was not
+// there before. MoveKeysToEnvFile leaves none; this is what holds it to that.
+func noNewLiteralKey(existing, data []byte) error {
+	was, err := decodeYAMLMap(existing)
+	if err != nil {
+		return err
+	}
+	now, err := decodeYAMLMap(data)
+	if err != nil {
+		return err
+	}
+	for _, pat := range endpointBlocks {
+		for _, p := range expandPath(now, pat) {
+			key, _ := blockMap(now, p)["api_key"].(string)
+			if old, _ := blockMap(was, p)["api_key"].(string); strings.TrimSpace(key) != "" && key != old && !strings.Contains(key, "${") {
+				return fmt.Errorf("config not saved: %s.api_key would be spelled out in it", strings.Join(p, "."))
+			}
+		}
+	}
+	return nil
 }

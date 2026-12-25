@@ -38,12 +38,12 @@ func (l *configLayers) drop(name string) {
 	}
 }
 
-// reasonLine is where in a file the parser met a fault: a save that adds a key
-// above it moves it, and it is the same fault.
-var reasonLine = regexp.MustCompile(`line \d+: `)
+// reasonPlace is where in a file or a list a fault was met: a save that adds a
+// key or an entry above it moves it, and it is the same fault.
+var reasonPlace = regexp.MustCompile(`line \d+: |\[\d+\]`)
 
 func sameReason(a, b error) bool {
-	return reasonLine.ReplaceAllString(a.Error(), "") == reasonLine.ReplaceAllString(b.Error(), "")
+	return reasonPlace.ReplaceAllString(a.Error(), "") == reasonPlace.ReplaceAllString(b.Error(), "")
 }
 
 // loadUnchecked is Load for what a save compares with: the file as it reads,

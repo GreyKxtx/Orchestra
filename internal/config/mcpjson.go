@@ -114,57 +114,77 @@ func MergeMCPServers(own, fromMCPJSON []MCPServerConfig) []MCPServerConfig {
 // loaded names the servers the config got from .mcp.json when it was loaded:
 // the file may have changed since, and they are still not this one's.
 func maskMCPJSONServers(configPath string, data []byte, loaded map[string]bool) ([]byte, error) {
-	jsonOwned := make(map[string]bool, len(loaded))
-	for name := range loaded {
-		jsonOwned[name] = true
+	var disk, doc map[string]any
+	if raw, err := os.ReadFile(configPath); err == nil {
+		_ = yaml.Unmarshal(raw, &disk)
 	}
-	if fromJSON, err := LoadMCPJSON(filepath.Dir(configPath)); err == nil {
-		for _, s := range fromJSON {
-			jsonOwned[s.Name] = true
-		}
-	}
-	if len(jsonOwned) == 0 {
+	foreign := mcpJSONOwned(configPath, disk, loaded)
+	if len(foreign) == 0 {
 		return data, nil
 	}
-
-	explicit := map[string]bool{}
-	for _, s := range ownMCPServers(configPath) {
-		explicit[s.Name] = true
-	}
-
-	var doc map[string]any
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return data, nil // best-effort, matches maskGlobalConfig/maskLocalOverlay
 	}
-	mcpSection, _ := doc["mcp"].(map[string]any)
-	if mcpSection == nil {
-		return data, nil
-	}
-	servers, _ := mcpSection["servers"].([]any)
-	if servers == nil {
-		return data, nil
-	}
-	kept := make([]any, 0, len(servers))
-	for _, entry := range servers {
-		if m, ok := entry.(map[string]any); ok {
-			name, _ := m["name"].(string)
-			if jsonOwned[name] && !explicit[name] {
-				continue
-			}
-		}
-		kept = append(kept, entry)
-	}
-	if len(kept) == 0 {
-		delete(mcpSection, "servers")
-		if len(mcpSection) == 0 {
-			delete(doc, "mcp")
-		}
-	} else {
-		mcpSection["servers"] = kept
-	}
+	dropServers(doc, foreign)
 	out, err := yaml.Marshal(doc)
 	if err != nil {
 		return data, nil
 	}
 	return out, nil
+}
+
+// mcpJSONOwned names the servers of .mcp.json, as it is now and as it was when
+// a config was loaded, that disk, the project's own file, does not list.
+func mcpJSONOwned(configPath string, disk map[string]any, loaded ...map[string]bool) map[string]bool {
+	owned := map[string]bool{}
+	for _, names := range loaded {
+		for name := range names {
+			owned[name] = true
+		}
+	}
+	if fromJSON, err := LoadMCPJSON(filepath.Dir(configPath)); err == nil {
+		for _, s := range fromJSON {
+			owned[s.Name] = true
+		}
+	}
+	for _, entry := range serverEntries(disk) {
+		if m, ok := entry.(map[string]any); ok {
+			name, _ := m["name"].(string)
+			delete(owned, name)
+		}
+	}
+	return owned
+}
+
+func serverEntries(m map[string]any) []any {
+	v, _ := getPath(m, []string{"mcp", "servers"})
+	list, _ := v.([]any)
+	return list
+}
+
+// dropServers takes the named entries out of mcp.servers, and the list with
+// the last of them.
+func dropServers(m map[string]any, names map[string]bool) {
+	servers := serverEntries(m)
+	if servers == nil {
+		return
+	}
+	kept := make([]any, 0, len(servers))
+	for _, entry := range servers {
+		if s, ok := entry.(map[string]any); ok {
+			if name, _ := s["name"].(string); names[name] {
+				continue
+			}
+		}
+		kept = append(kept, entry)
+	}
+	mcp := m["mcp"].(map[string]any)
+	if len(kept) > 0 {
+		mcp["servers"] = kept
+		return
+	}
+	delete(mcp, "servers")
+	if len(mcp) == 0 {
+		delete(m, "mcp")
+	}
 }

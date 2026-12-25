@@ -352,10 +352,8 @@ func TestAProviderAddedWhileRunningCanBeTakenUp(t *testing.T) {
 	}
 }
 
-// A refused save of the prompt's family takes the override file with it. The
-// refusal: another program rewrote the file with a tier the overlay names and a
-// fault of its own, so the edit starts from the core's older copy, and saving it
-// would take the tier away.
+// A refused save of the prompt's family takes the override file with it: the
+// person is in the middle of editing the config, and it does not parse.
 func TestARefusedPromptSaveLeavesTheOverrideAlone(t *testing.T) {
 	c, path := coreWithTiers(t, "complex", "complex", "focused")
 	root := filepath.Dir(path)
@@ -368,20 +366,8 @@ func TestARefusedPromptSaveLeavesTheOverrideAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirs, err := config.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	theirs.Orchestra.Tiers = append(theirs.Orchestra.Tiers, config.OrchestraTier{Name: "micro"})
-	theirs.Agents = []config.AgentDefinition{{Name: "twin"}, {Name: "twin"}}
-	if err := config.Save(path, theirs); err != nil {
-		t.Fatal(err)
-	}
-	later := time.Now().Add(time.Minute)
-	if err := os.Chtimes(path, later, later); err != nil {
-		t.Fatal(err)
-	}
-	writeLayer(t, filepath.Join(root, config.LocalOverlayName), "orchestra:\n  default_tier: micro\n")
+	broken := "project_root: .\nllm: [\n"
+	writeLayer(t, path, broken)
 	other := "something else"
 	for name, params := range map[string]core.RuntimeSetSystemPromptParams{
 		"content": {Content: &other, PromptFamily: &family},
@@ -393,6 +379,9 @@ func TestARefusedPromptSaveLeavesTheOverrideAlone(t *testing.T) {
 		after, err := os.ReadFile(override)
 		if err != nil || string(after) != string(before) {
 			t.Fatalf("%s: the override changed to %q (%v)", name, after, err)
+		}
+		if after, err := os.ReadFile(path); err != nil || string(after) != broken {
+			t.Fatalf("%s: the config changed to %q (%v)", name, after, err)
 		}
 	}
 }
