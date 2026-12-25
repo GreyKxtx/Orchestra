@@ -1400,6 +1400,10 @@ textarea.st-input {
   color: var(--destructive);
 }
 
+.st-env-bare {
+  color: var(--warning);
+}
+
 .st-env > .st-btn {
   align-self: flex-start;
 }

@@ -68,9 +68,10 @@
    */
   function stBadVariable(text) {
     if (!text) return i18n("st.plug.var_missing");
-    const long = text.length >= 16 && /\d/.test(text) && !text.includes("_");
-    if (/^[A-Z][A-Z0-9_]*$/.test(text) && !long) return "";
-    return i18n("st.plug.var_key");
+    // The marks of a key: how the known ones begin, or a part no word is as long as.
+    const known = /^(gh[pousr]_|github_pat_|(sk|pk|rk)(-|_live_|_test_)|AKIA|AIza)/.test(text);
+    if (known || text.split("_").some((part) => part.length >= 20 || (part.length >= 16 && /\d/.test(part)))) return i18n("st.plug.var_key");
+    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(text) ? "" : i18n("st.plug.var_form");
   }
 
   /** The drawing of an entry in one colour, or the first letter of its name. */
@@ -238,10 +239,8 @@
     called.box.hidden = !taken;
 
     const login = stEl("div", "st-plug-login");
-    if (e.oauth) {
-      form.appendChild(stEl("p", "st-row-hint", i18n("st.plug.sign_in")));
-      form.appendChild(login);
-    }
+    const loginHint = stEl("p", "st-row-hint", i18n("st.plug.sign_in"));
+    if (e.oauth) form.append(loginHint, login);
 
     const actions = stActions(node);
     const add = stButton(i18n("st.plug.add_this"), () => {
@@ -289,7 +288,7 @@
       check.disabled = !stTrusted() || Boolean(s && s.disabled);
       add.disabled = sending || !ready();
       for (const f of fields) f.show();
-      if (e.oauth) stCommandToCopy(login, "orchestra mcp login " + (called.value() || stEntryName(e)));
+      if (e.oauth) loginHint.hidden = !stLogin(login, called.value() || stEntryName(e));
     }
     update();
     return { node, update, focus: () => title.focus() };

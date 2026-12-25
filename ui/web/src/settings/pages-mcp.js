@@ -48,11 +48,11 @@
     }
     const broken = (error, missing) => ({ word: i18n("st.plug.broken"), state: "error", error: String(error || ""), missing });
     if (a && !a.ok) return broken(a.error, a.missingEnv);
-    if (!a && s.status === "error") return broken(s.error);
+    if (!a && s.status === "error") return broken(s.error, s.missing_env);
     if (!a && s.status === "stopped") return { word: i18n("set.mcp.stopped"), state: "warn" };
     const n = s.status === "running" ? Number(s.tool_count) || 0 : ((a && a.tools) || []).length;
-    const missing = (a && a.missingEnv) || [];
-    return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n("st.plug.works"), state: missing.length ? "warn" : "ok", missing };
+    const missing = (a ? a.missingEnv : s.missing_env) || [];
+    return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n(missing.length ? "st.plug.unset" : "st.plug.works"), state: missing.length ? "warn" : "ok", missing };
   }
 
   /** Why a server did not start, in words with what to do. */
@@ -93,6 +93,27 @@
     host.append(stEl("code", "", command), copy);
   }
 
+  /**
+   * The command that signs in to a server, for any terminal: a name of plain
+   * characters as it is, one with spaces or other letters in double quotes. Any
+   * other has something a shell takes for its own, quoted or not: no command.
+   */
+  function stLoginCommand(name) {
+    if (/^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(name)) return "orchestra mcp login " + name;
+    return /^[\p{L}\p{N}_.][\p{L}\p{N}_. -]*$/u.test(name) ? `orchestra mcp login "${name}"` : "";
+  }
+
+  /** The sign-in to a server, in `host`. @returns {boolean} whether there is a command to run */
+  function stLogin(host, name) {
+    const command = stLoginCommand(name);
+    if (command) stCommandToCopy(host, command);
+    else {
+      host.removeAttribute("data-command");
+      host.textContent = i18n("st.plug.login_name", { name });
+    }
+    return Boolean(command);
+  }
+
   /** What is wrong with a server, under its name; nothing when nothing is. */
   function stTrouble(host, s, says) {
     const wrong = Boolean(says && (says.state === "error" || (says.missing || []).length));
@@ -103,12 +124,10 @@
     host.textContent = "";
     if (!wrong) return;
     const why = stWhyBroken(s, says.error || "", says.missing);
-    host.appendChild(stEl("p", "", why));
-    if (why === i18n("st.plug.why.login")) {
-      const login = stEl("div", "st-plug-login");
-      stCommandToCopy(login, "orchestra mcp login " + s.name);
-      host.appendChild(login);
-    }
+    const login = stEl("div", "st-plug-login");
+    const signIn = why === i18n("st.plug.why.login");
+    if (!signIn || stLogin(login, s.name)) host.appendChild(stEl("p", "", why));
+    if (signIn) host.appendChild(login);
     // What it said itself: the words above are a guess from it.
     if (says.error) host.appendChild(stEl("p", "st-plug-raw", says.error));
   }
@@ -130,6 +149,8 @@
   function stCheckAnswered(r) {
     if (!stPlug.checking.delete(r.name)) return; // a form's own check, or another project's
     stPlug.answers.set(r.name, { ...r });
+    const s = stServer(r.name);
+    if (r.ok && s) stRevive(s);
     stPlug.update();
   }
 
@@ -138,9 +159,7 @@
    * package that was still downloading, a sign-in made meanwhile.
    */
   function stRevive(s) {
-    const a = stPlug.answers.get(s.name);
-    if (!a || !a.ok || a.revived || s.disabled || !["error", "stopped"].includes(s.status) || !stTrusted()) return;
-    a.revived = true;
+    if (s.disabled || !["error", "stopped"].includes(s.status) || !stTrusted()) return;
     const over = () => {
       stPlug.answers.delete(s.name);
       stPlug.update();
@@ -220,7 +239,6 @@
     item.stRefresh = () => {
       const s = stServer(name);
       if (!s) return;
-      stRevive(s);
       const e = stEntryOf(s);
       const sig = e ? stEntryId(e) : "";
       if (drawn !== sig) {

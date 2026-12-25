@@ -19,6 +19,15 @@
   const stEnvNamed = (env) => Object.fromEntries(Object.entries(env).map(([name, value]) => [name.trim(), value]));
 
   /**
+   * Whether a value would put a secret into the project's file: it stands under
+   * the name of one, or has a password in an address, and names no variable.
+   */
+  function stBareSecret(name, value) {
+    if (!value || /\$\{\w+\}|^\$\w+$/.test(value)) return false;
+    return /((key|secret|passw(or)?d|pwd)s?|token)(_|$)/i.test(name.trim()) || /:\/\/[^/\s:@]*:[^\s@]+@/.test(value);
+  }
+
+  /**
    * The variables as a row each, the value covered until it is asked for. A
    * value that was not typed over goes back exactly as it came, whatever a
    * field would make of it; one of several lines is edited in a text area.
@@ -53,6 +62,13 @@
       }
       return found;
     }
+    /** Warns at a row of a key that would be saved in the clear; it is saved all the same. */
+    function warn(row) {
+      const name = nameOf(row).trim();
+      const bare = stBareSecret(name, valueOf(row));
+      row.stBare.textContent = bare ? i18n("st.mcp.env_bare", { name }) : "";
+      row.stBare.hidden = !bare;
+    }
     const recheck = () => {
       if (Array.from(rows.children).some((row) => !row.stWhy.hidden)) repeated();
     };
@@ -78,7 +94,11 @@
       row.stName.addEventListener("input", () => {
         row.stTyped = true;
         recheck();
+        warn(row);
       });
+      row.stBare = stEl("p", "st-why st-env-why st-env-bare");
+      row.stBare.setAttribute("data-env-bare", "");
+      row.stBare.setAttribute("role", "status");
       row.stWhy = stEl("p", "st-why st-env-why");
       row.stWhy.setAttribute("data-env-why", "");
       row.stWhy.setAttribute("role", "alert");
@@ -86,7 +106,10 @@
       row.stValue = several
         ? field("textarea", "", value, "data-env-value", i18n("st.mcp.env_value"))
         : field("input", "password", value, "data-env-value", i18n("st.mcp.env_value"));
-      row.stValue.addEventListener("input", () => (row.stRaw = null));
+      row.stValue.addEventListener("input", () => {
+        row.stRaw = null;
+        warn(row);
+      });
       // Several lines have no covered field of their own: a line stands for them.
       let cover = null;
       const count = () => (cover.textContent = "•••••• · " + i18n("st.mcp.env_lines", { n: lines() }));
@@ -122,7 +145,8 @@
       remove.setAttribute("data-env-remove", "");
       row.append(row.stName, row.stValue);
       if (cover) row.append(cover);
-      row.append(show, remove, row.stWhy);
+      row.append(show, remove, row.stWhy, row.stBare);
+      warn(row);
       rows.appendChild(row);
       return row;
     }
@@ -166,7 +190,7 @@
   function stServerForm(body, name, onAdded) {
     const id = name || "+new";
     const now = () => stServer(name) || { name: "", command: [], env: {}, allowed_tools: [] };
-    stSetting(body, { key: "mcpName:" + id, name: i18n("set.mcp.name"), type: "text", placeholder: "filesystem", read: () => now().name });
+    const called = stSetting(body, { key: "mcpName:" + id, name: i18n("set.mcp.name"), type: "text", placeholder: "filesystem", read: () => now().name });
     const url = now().url;
     if (url) stRow(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: url });
     if (now().bearer_token_env) stRow(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: now().bearer_token_env });
@@ -177,7 +201,10 @@
       url: stSetting(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: i18n("st.plug.own_url"), type: "text", placeholder: "https://…/mcp", read: () => "" }),
       bearer: stSetting(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: i18n("st.plug.var_hint"), type: "text", placeholder: i18n("st.plug.var_ph"), read: () => "" }),
     };
-    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), wide: true,
+    // Nothing takes a sign-in back but another address, so a server that has one shows no switch.
+    const signIn = name && !url ? null : stSetting(body, { key: "mcpOauth:" + id, name: i18n("st.plug.oauth"),
+      hint: i18n(name ? "st.plug.oauth_far" : "st.plug.oauth_hint"), type: "switch", read: () => Boolean(now().oauth) });
+    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), hint: i18n("st.mcp.env_hint"), wide: true,
       make: () => stEnvEditor(() => st.drafts.set("mcpEnv:" + id, env.input.value)), read: () => stEnvText(now().env) });
 
     const tools = stRow(body, { key: "mcpTools:" + id, name: i18n("set.mcp.tools"), hint: i18n("set.mcp.tools_hint"), wide: true });
@@ -236,8 +263,16 @@
       return known && on.length === all.length ? [] : on;
     }
 
+    /** Another name is another server to the core: say so before it is saved. */
+    function sayRenamed() {
+      const renamed = Boolean(name) && ![name, ""].includes(called.input.value.trim());
+      called.hint.textContent = renamed ? i18n("st.plug.renamed", { name }) + (url ? " " + i18n("st.plug.renamed_far") : "") : "";
+      called.hint.hidden = !renamed;
+    }
+    called.input.addEventListener("input", sayRenamed);
+
     const payload = () => ({
-      name: (st.fields.get("mcpName:" + id).control.value || "").trim(),
+      name: called.input.value.trim(),
       command: command.input.value,
       env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
@@ -246,8 +281,9 @@
     const address = () => {
       if (command.input.value.trim()) return {};
       // How it is opened goes too: under a new name the core has none of it.
-      if (!far) return { url: now().url, bearer_token_env: now().bearer_token_env || undefined, oauth: now().oauth || undefined };
-      return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined };
+      const oauth = Boolean(signIn && signIn.input.checked) || undefined;
+      if (!far) return { url: now().url, bearer_token_env: (!oauth && now().bearer_token_env) || undefined, oauth };
+      return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined, oauth };
     };
     /** Why this form cannot be saved, or "". */
     function bad(p, at) {
@@ -257,7 +293,8 @@
         if (reason) return reason;
       }
       if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
-      return far && at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
+      if (!far || !at.bearer_token_env) return "";
+      return at.oauth ? i18n("st.plug.own_both") : stBadVariable(at.bearer_token_env);
     }
 
     const actions = stActions(body);
@@ -312,7 +349,11 @@
 
     return {
       status: actions.status,
-      show: showTools,
+      show() {
+        if (signIn) signIn.row.hidden = Boolean(now().oauth);
+        sayRenamed();
+        showTools();
+      },
       answer(r) {
         if (!asked || r.name !== asked) return; // of another form
         asked = "";
@@ -335,4 +376,4 @@
     };
   }
 
-  const ST_SERVER_FIELDS = ["mcpName:", "mcpCommand:", "mcpEnv:", "mcpUrl:", "mcpBearer:"];
+  const ST_SERVER_FIELDS = ["mcpName:", "mcpCommand:", "mcpEnv:", "mcpUrl:", "mcpBearer:", "mcpOauth:"];

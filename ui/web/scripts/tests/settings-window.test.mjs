@@ -583,6 +583,25 @@ test("a save from the page is answered with how it went", async () => {
   assert.equal(s.posted.find((m) => m.type === "error"), undefined, "said twice");
 });
 
+test("a server from the page reaches the core with its address, and a check comes back with what is missing", async () => {
+  const s = await inChat({ "mcp.test": { ok: true, name: "far", tools: ["t"], elapsed: "1s", missing_env: ["FAR_TOKEN"] } });
+  const params = (method) => plain(s.b.sent.filter((m) => m.method === method).at(-1).params);
+  const far = { url: "https://far.example/mcp", env: {}, disabled: false, call_timeout_s: 0, allowed_tools: [] };
+  s.b.postFromFrame("settings-frame", { type: "upsertMCP", rid: 1, name: "far", command: "", bearer_token_env: "FAR_TOKEN", ...far });
+  await s.answer();
+  const token = params("mcp.upsert");
+  assert.equal(token.persist, true);
+  assert.deepEqual([token.server.name, token.server.url, token.server.bearer_token_env, token.server.oauth], ["far", far.url, "FAR_TOKEN", undefined]);
+  s.b.postFromFrame("settings-frame", { type: "upsertMCP", rid: 2, name: "far", command: "", oauth: true, ...far });
+  await s.answer();
+  const signIn = params("mcp.upsert").server;
+  assert.deepEqual([signIn.oauth, "bearer_token_env" in signIn], [true, false]);
+  s.b.postFromFrame("settings-frame", { type: "testMCP", rid: 3, name: "far" });
+  await s.answer();
+  assert.deepEqual(params("mcp.test"), { name: "far" });
+  assert.deepEqual(s.posted.find((m) => m.type === "mcpTestResult").result.missingEnv, ["FAR_TOKEN"]);
+});
+
 test("trust from the settings page is the core's workspace.trust", async () => {
   const s = await inChat({ "workspace.trust": { trusted: true } });
   s.b.postFromFrame("settings-frame", { type: "trust", rid: 3 });

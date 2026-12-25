@@ -16,7 +16,7 @@ export type McpCatalogEntry = {
   icon?: string;
   tags: string[];
   version?: string;
-  /** false for remote-only servers — Orchestra currently supports stdio only. */
+  /** false for a server reached by its address: this panel cannot add one yet. */
   installable: boolean;
   source: "registry" | "local";
   /** The rest is the bundled catalogue's alone, for the web client's plugins page. */

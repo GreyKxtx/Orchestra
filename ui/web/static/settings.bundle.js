@@ -1565,12 +1565,12 @@
       "set.mcp.kind_remote": "remote",
       "set.mcp.kind_featured": "featured",
       "set.mcp.remote_only": "remote only",
-      "set.mcp.remote_only_title": "Orchestra currently installs stdio MCP servers",
+      "set.mcp.remote_only_title": "This panel cannot add servers by address yet. Use the Orchestra window or .orchestra.yml.",
       "set.mcp.install": "Install",
       "set.mcp.install_env": "Install…",
       "set.mcp.docs": "Docs",
       "set.mcp.remote_not_supported":
-        "This registry entry is remote-only — stdio install not available yet.",
+        "This server is reached by its address, and this panel cannot add such servers yet. Use the Orchestra window or .orchestra.yml.",
       "set.mcp.fill_env": "Fill required env for {name}, then Done.",
       "set.mcp.installing": "Installing {name}…",
       "set.mcp.none_installed": "No MCP servers installed — browse the catalog to add some",
@@ -1650,6 +1650,8 @@
       "st.mcp.env_add": "Add a variable",
       "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_twice": "{name} is given twice. Keep one of them.",
+      "st.mcp.env_hint": "Values are written to .orchestra.yml as typed. For a key write ${NAME}: it is then taken from this computer’s environment variable NAME.",
+      "st.mcp.env_bare": "The value of {name} will be written to .orchestra.yml as it is typed, for anyone who reads the file. Keep a key in an environment variable and write ${NAME} here.",
       "st.mcp.env_remove": "Remove",
       "st.index.graph": "Code graph",
       "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
@@ -1671,7 +1673,13 @@
       "st.plug.own_url": "Instead of a command, for a server that runs elsewhere.",
       "st.plug.own_missing": "Give a command or an address.",
       "st.plug.own_save_first": "A server at an address is checked once it is saved.",
+      "st.plug.own_both": "Give a variable with the token or a sign-in in the browser, not both.",
       "st.plug.bearer": "Variable with the token",
+      "st.plug.oauth": "Sign-in in the browser",
+      "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, the command to sign in is shown.",
+      "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, the command to sign in is shown.",
+      "st.plug.renamed": "A second server will be saved under this name; {name} stays as it is.",
+      "st.plug.renamed_far": "Headers written for it in .orchestra.yml are not taken along.",
       "st.plug.group.popular": "Popular",
       "st.plug.group.dev": "Development",
       "st.plug.group.data": "Databases",
@@ -1686,6 +1694,7 @@
       "st.plug.not_added": "Not added: {detail}",
       "st.plug.checking": "Checking…",
       "st.plug.works": "Works",
+      "st.plug.unset": "Variable not set",
       "st.plug.no_tools": "The tools are shown once the server has been checked.",
       "st.plug.works_one": "Works, 1 tool",
       "st.plug.works_n": "Works, {n} tools",
@@ -1711,7 +1720,8 @@
       "st.plug.var_usual": "Use {name}",
       "st.plug.var_hint": "The key itself stays in an environment variable of this computer; only the variable’s name is written to .orchestra.yml. Set the variable before Orchestra starts.",
       "st.plug.var_missing": "Name the variable that holds the key.",
-      "st.plug.var_key": "This looks like the key itself. Give the name of the variable that holds it: capital letters, digits and _.",
+      "st.plug.var_key": "This looks like the key itself. Give the name of the variable that holds it.",
+      "st.plug.var_form": "This is not the name of a variable: it has only Latin letters, digits and _, and does not begin with a digit.",
       "st.plug.setting_hint": "Written to .orchestra.yml as it is typed.",
       "st.plug.setting_missing": "Fill this in.",
       "st.plug.sign_in": "It needs a sign-in in the browser. After adding, run this in the project’s folder, then press Check:",
@@ -1721,6 +1731,7 @@
       "st.plug.taken_hint": "Another server of this project is called {name}; it stays as it is.",
       "st.plug.untrusted": "This folder is not trusted: its servers do not run, and none can be added.",
       "st.plug.go_trust": "Open Trust",
+      "st.plug.login_name": "This server needs a sign-in, which is a command, and a terminal would misread the name “{name}”. Save the server under another name: letters, digits, dots, dashes and spaces.",
       "st.plug.copy": "Copy",
       "st.plug.copied": "Copied",
       "st.plug.copy_failed": "Could not copy",
@@ -3370,12 +3381,12 @@
       "set.mcp.kind_remote": "удалённый",
       "set.mcp.kind_featured": "избранный",
       "set.mcp.remote_only": "только удалённый",
-      "set.mcp.remote_only_title": "Orchestra пока ставит только stdio-серверы MCP",
+      "set.mcp.remote_only_title": "Эта панель пока не добавляет серверы по адресу. Добавьте его в окне Orchestra или в .orchestra.yml.",
       "set.mcp.install": "Установить",
       "set.mcp.install_env": "Установить…",
       "set.mcp.docs": "Документация",
       "set.mcp.remote_not_supported":
-        "Эта запись реестра только удалённая — установки stdio пока нет.",
+        "Этот сервер подключается по адресу, а эта панель пока таких не добавляет. Добавьте его в окне Orchestra или в .orchestra.yml.",
       "set.mcp.fill_env": "Заполните обязательные переменные для {name} и нажмите «Готово».",
       "set.mcp.installing": "Устанавливаю {name}…",
       "set.mcp.none_installed": "Серверов MCP не установлено — добавьте их из каталога",
@@ -3455,6 +3466,8 @@
       "st.mcp.env_add": "Добавить переменную",
       "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_twice": "{name} указана дважды. Оставьте одну.",
+      "st.mcp.env_hint": "Значения записываются в .orchestra.yml как есть. Для ключа напишите ${NAME}: он будет взят из переменной окружения NAME на этом компьютере.",
+      "st.mcp.env_bare": "Значение {name} попадёт в .orchestra.yml как есть, и его увидит любой, кто откроет файл. Храните ключ в переменной окружения, а здесь напишите ${NAME}.",
       "st.mcp.env_remove": "Убрать",
       "st.index.graph": "Граф кода",
       "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
@@ -3476,7 +3489,13 @@
       "st.plug.own_url": "Вместо команды, если сервер работает в другом месте.",
       "st.plug.own_missing": "Укажите команду или адрес.",
       "st.plug.own_save_first": "Сервер по адресу проверяется после сохранения.",
+      "st.plug.own_both": "Укажите переменную с токеном или вход в браузере, но не то и другое.",
       "st.plug.bearer": "Переменная с токеном",
+      "st.plug.oauth": "Вход в браузере",
+      "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. После сохранения появится команда для входа.",
+      "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а после сохранения появится команда для входа.",
+      "st.plug.renamed": "Под этим именем сохранится второй сервер, а {name} останется как есть.",
+      "st.plug.renamed_far": "Заголовки, заданные для него в .orchestra.yml, не перенесутся.",
       "st.plug.group.popular": "Популярное",
       "st.plug.group.dev": "Разработка",
       "st.plug.group.data": "Базы данных",
@@ -3491,6 +3510,7 @@
       "st.plug.not_added": "Не добавлено: {detail}",
       "st.plug.checking": "Проверяю…",
       "st.plug.works": "Работает",
+      "st.plug.unset": "Не задана переменная",
       "st.plug.no_tools": "Инструменты появятся после проверки сервера.",
       "st.plug.works_one": "Работает, 1 инструмент",
       "st.plug.works_n": "Работает, инструментов: {n}",
@@ -3516,7 +3536,8 @@
       "st.plug.var_usual": "Взять {name}",
       "st.plug.var_hint": "Сам ключ остаётся в переменной окружения на этом компьютере, в .orchestra.yml пишется только её имя. Задайте переменную до запуска Orchestra.",
       "st.plug.var_missing": "Назовите переменную, в которой лежит ключ.",
-      "st.plug.var_key": "Похоже на сам ключ. Укажите имя переменной, в которой он лежит: заглавные латинские буквы, цифры и _.",
+      "st.plug.var_key": "Похоже на сам ключ. Укажите имя переменной, в которой он лежит.",
+      "st.plug.var_form": "Это не имя переменной: в нём бывают только латинские буквы, цифры и _, и начинается оно не с цифры.",
       "st.plug.setting_hint": "Записывается в .orchestra.yml как есть.",
       "st.plug.setting_missing": "Заполните это поле.",
       "st.plug.sign_in": "Нужен вход в браузере. После добавления выполните в папке проекта эту команду и нажмите «Проверить»:",
@@ -3526,6 +3547,7 @@
       "st.plug.taken_hint": "В проекте уже есть другой сервер с именем {name}, он останется как есть.",
       "st.plug.untrusted": "Эта папка не доверенная: её серверы не запускаются, и добавить новый нельзя.",
       "st.plug.go_trust": "Открыть «Доверие»",
+      "st.plug.login_name": "Серверу нужен вход, он выполняется командой, а имя «{name}» терминал поймёт неверно. Сохраните сервер под другим именем: буквы, цифры, точки, дефисы и пробелы.",
       "st.plug.copy": "Копировать",
       "st.plug.copied": "Скопировано",
       "st.plug.copy_failed": "Не удалось скопировать",
@@ -6060,9 +6082,10 @@
    */
   function stBadVariable(text) {
     if (!text) return i18n("st.plug.var_missing");
-    const long = text.length >= 16 && /\d/.test(text) && !text.includes("_");
-    if (/^[A-Z][A-Z0-9_]*$/.test(text) && !long) return "";
-    return i18n("st.plug.var_key");
+    // The marks of a key: how the known ones begin, or a part no word is as long as.
+    const known = /^(gh[pousr]_|github_pat_|(sk|pk|rk)(-|_live_|_test_)|AKIA|AIza)/.test(text);
+    if (known || text.split("_").some((part) => part.length >= 20 || (part.length >= 16 && /\d/.test(part)))) return i18n("st.plug.var_key");
+    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(text) ? "" : i18n("st.plug.var_form");
   }
 
   /** The drawing of an entry in one colour, or the first letter of its name. */
@@ -6230,10 +6253,8 @@
     called.box.hidden = !taken;
 
     const login = stEl("div", "st-plug-login");
-    if (e.oauth) {
-      form.appendChild(stEl("p", "st-row-hint", i18n("st.plug.sign_in")));
-      form.appendChild(login);
-    }
+    const loginHint = stEl("p", "st-row-hint", i18n("st.plug.sign_in"));
+    if (e.oauth) form.append(loginHint, login);
 
     const actions = stActions(node);
     const add = stButton(i18n("st.plug.add_this"), () => {
@@ -6281,7 +6302,7 @@
       check.disabled = !stTrusted() || Boolean(s && s.disabled);
       add.disabled = sending || !ready();
       for (const f of fields) f.show();
-      if (e.oauth) stCommandToCopy(login, "orchestra mcp login " + (called.value() || stEntryName(e)));
+      if (e.oauth) loginHint.hidden = !stLogin(login, called.value() || stEntryName(e));
     }
     update();
     return { node, update, focus: () => title.focus() };
@@ -6424,6 +6445,15 @@
   const stEnvNamed = (env) => Object.fromEntries(Object.entries(env).map(([name, value]) => [name.trim(), value]));
 
   /**
+   * Whether a value would put a secret into the project's file: it stands under
+   * the name of one, or has a password in an address, and names no variable.
+   */
+  function stBareSecret(name, value) {
+    if (!value || /\$\{\w+\}|^\$\w+$/.test(value)) return false;
+    return /((key|secret|passw(or)?d|pwd)s?|token)(_|$)/i.test(name.trim()) || /:\/\/[^/\s:@]*:[^\s@]+@/.test(value);
+  }
+
+  /**
    * The variables as a row each, the value covered until it is asked for. A
    * value that was not typed over goes back exactly as it came, whatever a
    * field would make of it; one of several lines is edited in a text area.
@@ -6458,6 +6488,13 @@
       }
       return found;
     }
+    /** Warns at a row of a key that would be saved in the clear; it is saved all the same. */
+    function warn(row) {
+      const name = nameOf(row).trim();
+      const bare = stBareSecret(name, valueOf(row));
+      row.stBare.textContent = bare ? i18n("st.mcp.env_bare", { name }) : "";
+      row.stBare.hidden = !bare;
+    }
     const recheck = () => {
       if (Array.from(rows.children).some((row) => !row.stWhy.hidden)) repeated();
     };
@@ -6483,7 +6520,11 @@
       row.stName.addEventListener("input", () => {
         row.stTyped = true;
         recheck();
+        warn(row);
       });
+      row.stBare = stEl("p", "st-why st-env-why st-env-bare");
+      row.stBare.setAttribute("data-env-bare", "");
+      row.stBare.setAttribute("role", "status");
       row.stWhy = stEl("p", "st-why st-env-why");
       row.stWhy.setAttribute("data-env-why", "");
       row.stWhy.setAttribute("role", "alert");
@@ -6491,7 +6532,10 @@
       row.stValue = several
         ? field("textarea", "", value, "data-env-value", i18n("st.mcp.env_value"))
         : field("input", "password", value, "data-env-value", i18n("st.mcp.env_value"));
-      row.stValue.addEventListener("input", () => (row.stRaw = null));
+      row.stValue.addEventListener("input", () => {
+        row.stRaw = null;
+        warn(row);
+      });
       // Several lines have no covered field of their own: a line stands for them.
       let cover = null;
       const count = () => (cover.textContent = "•••••• · " + i18n("st.mcp.env_lines", { n: lines() }));
@@ -6527,7 +6571,8 @@
       remove.setAttribute("data-env-remove", "");
       row.append(row.stName, row.stValue);
       if (cover) row.append(cover);
-      row.append(show, remove, row.stWhy);
+      row.append(show, remove, row.stWhy, row.stBare);
+      warn(row);
       rows.appendChild(row);
       return row;
     }
@@ -6571,7 +6616,7 @@
   function stServerForm(body, name, onAdded) {
     const id = name || "+new";
     const now = () => stServer(name) || { name: "", command: [], env: {}, allowed_tools: [] };
-    stSetting(body, { key: "mcpName:" + id, name: i18n("set.mcp.name"), type: "text", placeholder: "filesystem", read: () => now().name });
+    const called = stSetting(body, { key: "mcpName:" + id, name: i18n("set.mcp.name"), type: "text", placeholder: "filesystem", read: () => now().name });
     const url = now().url;
     if (url) stRow(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: url });
     if (now().bearer_token_env) stRow(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: now().bearer_token_env });
@@ -6582,7 +6627,10 @@
       url: stSetting(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: i18n("st.plug.own_url"), type: "text", placeholder: "https://…/mcp", read: () => "" }),
       bearer: stSetting(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: i18n("st.plug.var_hint"), type: "text", placeholder: i18n("st.plug.var_ph"), read: () => "" }),
     };
-    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), wide: true,
+    // Nothing takes a sign-in back but another address, so a server that has one shows no switch.
+    const signIn = name && !url ? null : stSetting(body, { key: "mcpOauth:" + id, name: i18n("st.plug.oauth"),
+      hint: i18n(name ? "st.plug.oauth_far" : "st.plug.oauth_hint"), type: "switch", read: () => Boolean(now().oauth) });
+    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), hint: i18n("st.mcp.env_hint"), wide: true,
       make: () => stEnvEditor(() => st.drafts.set("mcpEnv:" + id, env.input.value)), read: () => stEnvText(now().env) });
 
     const tools = stRow(body, { key: "mcpTools:" + id, name: i18n("set.mcp.tools"), hint: i18n("set.mcp.tools_hint"), wide: true });
@@ -6641,8 +6689,16 @@
       return known && on.length === all.length ? [] : on;
     }
 
+    /** Another name is another server to the core: say so before it is saved. */
+    function sayRenamed() {
+      const renamed = Boolean(name) && ![name, ""].includes(called.input.value.trim());
+      called.hint.textContent = renamed ? i18n("st.plug.renamed", { name }) + (url ? " " + i18n("st.plug.renamed_far") : "") : "";
+      called.hint.hidden = !renamed;
+    }
+    called.input.addEventListener("input", sayRenamed);
+
     const payload = () => ({
-      name: (st.fields.get("mcpName:" + id).control.value || "").trim(),
+      name: called.input.value.trim(),
       command: command.input.value,
       env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
@@ -6651,8 +6707,9 @@
     const address = () => {
       if (command.input.value.trim()) return {};
       // How it is opened goes too: under a new name the core has none of it.
-      if (!far) return { url: now().url, bearer_token_env: now().bearer_token_env || undefined, oauth: now().oauth || undefined };
-      return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined };
+      const oauth = Boolean(signIn && signIn.input.checked) || undefined;
+      if (!far) return { url: now().url, bearer_token_env: (!oauth && now().bearer_token_env) || undefined, oauth };
+      return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined, oauth };
     };
     /** Why this form cannot be saved, or "". */
     function bad(p, at) {
@@ -6662,7 +6719,8 @@
         if (reason) return reason;
       }
       if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
-      return far && at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
+      if (!far || !at.bearer_token_env) return "";
+      return at.oauth ? i18n("st.plug.own_both") : stBadVariable(at.bearer_token_env);
     }
 
     const actions = stActions(body);
@@ -6717,7 +6775,11 @@
 
     return {
       status: actions.status,
-      show: showTools,
+      show() {
+        if (signIn) signIn.row.hidden = Boolean(now().oauth);
+        sayRenamed();
+        showTools();
+      },
       answer(r) {
         if (!asked || r.name !== asked) return; // of another form
         asked = "";
@@ -6740,7 +6802,7 @@
     };
   }
 
-  const ST_SERVER_FIELDS = ["mcpName:", "mcpCommand:", "mcpEnv:", "mcpUrl:", "mcpBearer:"];
+  const ST_SERVER_FIELDS = ["mcpName:", "mcpCommand:", "mcpEnv:", "mcpUrl:", "mcpBearer:", "mcpOauth:"];
   // The marks of the catalogue's publishers, on a 24×24 grid in one colour.
   //
   // From Simple Icons 16.41.0 (https://simpleicons.org), which gives its
@@ -7058,11 +7120,11 @@
     }
     const broken = (error, missing) => ({ word: i18n("st.plug.broken"), state: "error", error: String(error || ""), missing });
     if (a && !a.ok) return broken(a.error, a.missingEnv);
-    if (!a && s.status === "error") return broken(s.error);
+    if (!a && s.status === "error") return broken(s.error, s.missing_env);
     if (!a && s.status === "stopped") return { word: i18n("set.mcp.stopped"), state: "warn" };
     const n = s.status === "running" ? Number(s.tool_count) || 0 : ((a && a.tools) || []).length;
-    const missing = (a && a.missingEnv) || [];
-    return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n("st.plug.works"), state: missing.length ? "warn" : "ok", missing };
+    const missing = (a ? a.missingEnv : s.missing_env) || [];
+    return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n(missing.length ? "st.plug.unset" : "st.plug.works"), state: missing.length ? "warn" : "ok", missing };
   }
 
   /** Why a server did not start, in words with what to do. */
@@ -7103,6 +7165,27 @@
     host.append(stEl("code", "", command), copy);
   }
 
+  /**
+   * The command that signs in to a server, for any terminal: a name of plain
+   * characters as it is, one with spaces or other letters in double quotes. Any
+   * other has something a shell takes for its own, quoted or not: no command.
+   */
+  function stLoginCommand(name) {
+    if (/^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(name)) return "orchestra mcp login " + name;
+    return /^[\p{L}\p{N}_.][\p{L}\p{N}_. -]*$/u.test(name) ? `orchestra mcp login "${name}"` : "";
+  }
+
+  /** The sign-in to a server, in `host`. @returns {boolean} whether there is a command to run */
+  function stLogin(host, name) {
+    const command = stLoginCommand(name);
+    if (command) stCommandToCopy(host, command);
+    else {
+      host.removeAttribute("data-command");
+      host.textContent = i18n("st.plug.login_name", { name });
+    }
+    return Boolean(command);
+  }
+
   /** What is wrong with a server, under its name; nothing when nothing is. */
   function stTrouble(host, s, says) {
     const wrong = Boolean(says && (says.state === "error" || (says.missing || []).length));
@@ -7113,12 +7196,10 @@
     host.textContent = "";
     if (!wrong) return;
     const why = stWhyBroken(s, says.error || "", says.missing);
-    host.appendChild(stEl("p", "", why));
-    if (why === i18n("st.plug.why.login")) {
-      const login = stEl("div", "st-plug-login");
-      stCommandToCopy(login, "orchestra mcp login " + s.name);
-      host.appendChild(login);
-    }
+    const login = stEl("div", "st-plug-login");
+    const signIn = why === i18n("st.plug.why.login");
+    if (!signIn || stLogin(login, s.name)) host.appendChild(stEl("p", "", why));
+    if (signIn) host.appendChild(login);
     // What it said itself: the words above are a guess from it.
     if (says.error) host.appendChild(stEl("p", "st-plug-raw", says.error));
   }
@@ -7140,6 +7221,8 @@
   function stCheckAnswered(r) {
     if (!stPlug.checking.delete(r.name)) return; // a form's own check, or another project's
     stPlug.answers.set(r.name, { ...r });
+    const s = stServer(r.name);
+    if (r.ok && s) stRevive(s);
     stPlug.update();
   }
 
@@ -7148,9 +7231,7 @@
    * package that was still downloading, a sign-in made meanwhile.
    */
   function stRevive(s) {
-    const a = stPlug.answers.get(s.name);
-    if (!a || !a.ok || a.revived || s.disabled || !["error", "stopped"].includes(s.status) || !stTrusted()) return;
-    a.revived = true;
+    if (s.disabled || !["error", "stopped"].includes(s.status) || !stTrusted()) return;
     const over = () => {
       stPlug.answers.delete(s.name);
       stPlug.update();
@@ -7230,7 +7311,6 @@
     item.stRefresh = () => {
       const s = stServer(name);
       if (!s) return;
-      stRevive(s);
       const e = stEntryOf(s);
       const sig = e ? stEntryId(e) : "";
       if (drawn !== sig) {

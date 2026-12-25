@@ -95,6 +95,19 @@ test("an entry with keys is not added without them", () => {
     assert.equal(add.disabled, true, pasted);
   }
   assert.match(view.textContent, /looks like the key itself/);
+  // A name in the wrong form is not called a key, and one in small letters is a name.
+  w.type(key, "MY TOKEN");
+  assert.equal(add.disabled, true);
+  assert.doesNotMatch(view.textContent, /looks like the key itself/);
+  assert.match(view.textContent, /letters, digits and _/);
+  for (const pasted of ["ghp_abcdefghijklmnop", "github_pat_11ABC", "sk_live_abc", "npm_a1B2c3D4e5F6g7H8i9J0", "abcdefghijklmnopqrstuvwxyz"]) {
+    w.type(key, pasted);
+    assert.match(view.textContent, /looks like the key itself/, pasted);
+  }
+  for (const name of ["github_token", "_TOKEN", "npm_token", "Token2"]) {
+    w.type(key, name);
+    assert.equal(add.disabled, false, name);
+  }
   assert.match(view.textContent, /\.orchestra\.yml/, "where it is kept");
   w.type(key, "HUB_TOKEN");
   assert.equal(add.disabled, false);
@@ -200,6 +213,13 @@ test("a server that answers its check is started again", () => {
   assert.deepEqual(again().map((m) => [m.name, m.disabled]), [["files", false]]);
   w.send(state({ mcp: { servers: [down] } }));
   assert.equal(again().length, 1, "once, not on every state");
+  // The state that comes later is only drawn: it saves nothing.
+  const late = onPage({ mcp: { servers: [FILES] } });
+  late.menu("files");
+  late.press('[role="menu"] [data-act="testMCP"]');
+  late.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x"], elapsed: "1s" } });
+  late.send(state({ mcp: { servers: [{ ...FILES, status: "stopped" }] } }));
+  assert.equal(late.last("setMCPDisabled"), undefined);
 });
 
 test("search finds by name and by purpose, in both languages", () => {
@@ -444,4 +464,123 @@ test("another project knows nothing of a question or a check of this one", () =>
   w.send(host());
   assert.equal(w.seen("[data-plugin-view]").length, 0);
   assert.doesNotMatch(w.row("server:gh").textContent, /Checking/);
+});
+
+/** The form of a server that is not there yet. */
+function newForm() {
+  const w = onPage();
+  w.press('[data-act="addMenu"]');
+  w.press('[data-act="ownServer"]');
+  w.form = () => w.row("server:+new");
+  w.save = () => w.form().querySelector('[data-act="upsertMCP"]').click();
+  return w;
+}
+
+test("the form says where the values of variables go, and warns of a key among them", () => {
+  const w = newForm();
+  const row = w.row("mcpEnv:+new");
+  assert.match(row.textContent, /written to \.orchestra\.yml/);
+  assert.match(row.textContent, /\$\{NAME\}/);
+  w.type(w.field("mcpName:+new"), "own");
+  w.type(w.field("mcpCommand:+new"), "npx own");
+  row.querySelector("[data-env-add]").click();
+  const name = row.querySelector("[data-env-name]");
+  const value = row.querySelector("[data-env-value]");
+  const warning = () => {
+    const n = row.querySelector("[data-env-bare]");
+    return n.hidden ? "" : n.textContent;
+  };
+  const says = (n, v) => (w.type(name, n), w.type(value, v), warning());
+  for (const n of ["SERVICE_API_KEY", "github_token", "CLIENT_SECRET", "PGPASSWORD", "API_KEYS"]) assert.match(says(n, "abc"), /as it is typed.*\$\{/, n);
+  assert.match(says("DATABASE_URL", "postgres://me:pass@db.example/x"), /as it is typed/, "a password in an address");
+  for (const [n, v] of [["API_KEY", ""], ["API_KEY", "${API_KEY}"], ["API_KEY", "$API_KEY"], ["AUTH_TOKEN", "Bearer ${API_KEY}"], ["LEVEL", "debug"], ["MAX_TOKENS", "4096"], ["DATABASE_URL", "postgres://me:${PW}@db.example/x"]]) {
+    assert.equal(says(n, v), "", n + "=" + v);
+  }
+  // A warning, not a refusal.
+  assert.match(says("API_KEY", "abc"), /API_KEY/);
+  w.save();
+  assert.deepEqual(w.last("upsertMCP").env, { API_KEY: "abc" });
+  // What is saved already is said when the form is opened.
+  const old = onPage({ mcp: { servers: [{ ...GH, env: { API_KEY: "abc" } }] } });
+  old.open("server:gh");
+  assert.equal(old.row("mcpEnv:gh").querySelector("[data-env-bare]").hidden, false);
+});
+
+test("a command to copy is one a terminal takes as it is meant", () => {
+  const login = (name) => {
+    const far = { name, url: "https://far.example/mcp", oauth: true, status: "error", tools: [], tool_count: 0, error: "not authenticated" };
+    const row = onPage({ mcp: { servers: [far] } }).all("[data-row]").find((n) => n.getAttribute("data-row") === "server:" + name);
+    return { command: row.querySelector("code")?.textContent, copy: row.querySelectorAll("[data-copy]").length, text: row.textContent };
+  };
+  assert.equal(login("my.far-1_x").command, "orchestra mcp login my.far-1_x");
+  assert.equal(login("My Linear").command, 'orchestra mcp login "My Linear"');
+  assert.equal(login("Мой сервер").command, 'orchestra mcp login "Мой сервер"');
+  for (const name of ["a & calc", "a;b", "$(x)", "a`b", 'a"b', "%PATH%", "a!b", "-rf", "a b\\", "a\nb"]) {
+    const said = login(name);
+    assert.deepEqual([said.command, said.copy], [undefined, 0], name);
+    assert.match(said.text, /another name/, name);
+  }
+  // On the page of an entry too, whose name is typed there.
+  const w = onPage({ mcp: { servers: [GH, { name: "wiki", command: ["mine"], status: "running", tools: [], tool_count: 0 }] } });
+  w.view("wiki");
+  w.type(w.one("[data-plugin-name]"), "a & calc");
+  assert.equal(w.one("[data-plugin-view]").querySelectorAll("[data-copy]").length, 0);
+  w.type(w.one("[data-plugin-name]"), "my wiki");
+  assert.match(w.one("[data-plugin-view]").textContent, /orchestra mcp login "my wiki"/);
+});
+
+test("an own server that wants a sign-in in the browser is saved with one", () => {
+  const w = newForm();
+  w.type(w.field("mcpName:+new"), "own");
+  w.type(w.field("mcpUrl:+new"), "https://own.example/mcp");
+  w.type(w.field("mcpBearer:+new"), "OWN_TOKEN");
+  w.change(w.field("mcpOauth:+new"), true);
+  w.save();
+  assert.equal(w.last("upsertMCP"), undefined, "a token or a sign-in, not both");
+  assert.match(w.form().textContent, /not both/);
+  w.type(w.field("mcpBearer:+new"), "");
+  w.save();
+  const sent = w.last("upsertMCP");
+  assert.deepEqual([sent.url, sent.oauth, sent.bearer_token_env], ["https://own.example/mcp", true, undefined]);
+  // A server that is here already and turned out to want one.
+  const far = { name: "far", url: "https://far.example/mcp", bearer_token_env: "FAR_TOKEN", status: "error", tools: [], tool_count: 0, error: "Unauthorized" };
+  const old = onPage({ mcp: { servers: [far] } });
+  old.open("server:far");
+  old.change(old.field("mcpOauth:far"), true);
+  old.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.deepEqual([old.last("upsertMCP").oauth, old.last("upsertMCP").bearer_token_env], [true, undefined]);
+  old.settle("upsertMCP");
+  old.send(state({ mcp: { servers: [{ ...far, bearer_token_env: undefined, oauth: true }] } }));
+  assert.equal(old.row("mcpOauth:far").hidden, true, "the core has no way back, so there is no switch for one");
+  // One that is started by a command has no sign-in.
+  const here = onPage();
+  here.open("server:gh");
+  assert.equal(here.all('[data-row="mcpOauth:gh"]').length, 0);
+});
+
+test("a server without its key does not read plain Works after a reload", () => {
+  const w = onPage({ mcp: { servers: [{ ...FILES, missing_env: ["HUB_TOKEN"] }] } });
+  assert.match(w.row("server:files").textContent, /Works.*HUB_TOKEN is not set/);
+  assert.match(w.seen('[data-row="catalog:files"]')[0].textContent, /Variable not set/);
+  const down = onPage({ mcp: { servers: [{ ...FILES, status: "error", error: "mcp server exited", missing_env: ["HUB_TOKEN"] }] } });
+  assert.match(down.row("server:files").textContent, /Does not start.*HUB_TOKEN is not set/);
+  // One that was set since is no longer said, whatever an earlier check found.
+  assert.doesNotMatch(onPage({ mcp: { servers: [FILES] } }).row("server:files").textContent, /not set/);
+});
+
+test("a changed name says that it makes a second server", () => {
+  const far = { name: "far", url: "https://far.example/mcp", status: "running", tools: ["t"], tool_count: 1 };
+  const w = onPage({ mcp: { servers: [GH, far] } });
+  const hint = (name) => w.row("mcpName:" + name).querySelector(".st-row-hint");
+  w.open("server:gh");
+  assert.equal(hint("gh").hidden, true);
+  w.type(w.field("mcpName:gh"), "other");
+  assert.equal(hint("gh").hidden, false);
+  assert.match(hint("gh").textContent, /second server.*gh stays/);
+  assert.doesNotMatch(hint("gh").textContent, /headers/i, "a command has none");
+  w.type(w.field("mcpName:gh"), "gh ");
+  assert.equal(hint("gh").hidden, true);
+  w.open("server:far");
+  w.type(w.field("mcpName:far"), "farther");
+  assert.match(hint("far").textContent, /headers/i);
 });
