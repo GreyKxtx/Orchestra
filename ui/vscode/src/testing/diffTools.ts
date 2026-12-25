@@ -55,3 +55,7 @@ export const diffRows = (before: string, after: string): Array<{ type: string; l
   call("alignDiffLines", before, after);
 
 export const callOutcome = (result: string): string => call("toolCallOutcome", result);
+
+/** The changed places of a replaced line, old and new. */
+export const wordMarks = (left: string, right: string): { left: [number, number][]; right: [number, number][] } | null =>
+  call("diffWords", left, right);
