@@ -14,14 +14,16 @@ import (
 )
 
 // The words of a file as they are compared. A name is only a name and a value
-// only a value; any other word is a number made of it. Bit 15 is set for the
-// words of letters.
+// only a value; any other word is a number made of it. The highest bit is set
+// for the words of letters. The prints of the repeats are made of these: a
+// change here gives every repeat another one.
 const (
-	wordBreak  uint16 = iota // where text was left out: never equal to anything
+	wordBreak  uint32 = iota // where text was left out: never equal to anything
 	wordName                 // of a variable, a function, a type
 	wordValue                // a number, a string, true, nil
 	wordKey                  // what a colon or an arrow gives a value to
 	firstOther = 16
+	letters    = uint32(1) << 31
 )
 
 var (
@@ -30,13 +32,12 @@ var (
 	wordArrow = wordOf("=>")
 )
 
-func wordOf(text string) uint16 {
+func wordOf(text string) uint32 {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(text))
-	sum := h.Sum32()
-	w := uint16(sum^sum>>15)&0x7fff | firstOther
+	w := h.Sum32()&^letters | firstOther
 	if c := text[0]; c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' {
-		w |= 0x8000
+		w |= letters
 	}
 	return w
 }
@@ -50,7 +51,7 @@ type grammar struct {
 
 type kind struct {
 	what  what
-	word  uint16 // of a leaf
+	word  uint32 // of a leaf
 	named bool   // a bracket is not
 }
 
@@ -246,7 +247,7 @@ func (w *walker) enter(n *sitter.Node) bool {
 	return inside
 }
 
-func (w *walker) add(word uint16, line int32) {
+func (w *walker) add(word uint32, line int32) {
 	f := w.f
 	if last := len(f.words) - 1; last >= 0 && (word == wordColon || word == wordArrow) && (f.words[last] == wordName || f.words[last] == wordValue) {
 		f.words[last] = wordKey

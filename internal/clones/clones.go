@@ -41,7 +41,7 @@ type Facts struct {
 	// Unread says why the file was not looked at, "" when it was.
 	Unread string
 
-	words  []uint16
+	words  []uint32
 	rows   []row
 	items  []item
 	prints []print
@@ -94,7 +94,7 @@ func Collect(f File) Facts {
 
 // fingerprints hashes every window of words and keeps some of the hashes
 // (winnowing: the least of each run of them).
-func fingerprints(words []uint16, family uint64) []print {
+func fingerprints(words []uint32, family uint64) []print {
 	const base = 0x9e3779b97f4a7c15
 	out := uint64(1) // base to the power of window-1
 	for range window - 1 {
@@ -162,8 +162,8 @@ func Join(ctx context.Context, all []Facts) (found []Clone, partial bool, err er
 	slices.SortStableFunc(files, func(a, b *Facts) int { return strings.Compare(a.Path, b.Path) })
 	j := joining{files: files, seen: map[uint64]int32{}, clones: map[string]*Clone{}, partial: partial}
 	groups := j.groups()
-	for i, group := range groups {
-		if i%256 == 0 && ctx.Err() != nil {
+	for _, group := range groups {
+		if ctx.Err() != nil {
 			return nil, false, ctx.Err()
 		}
 		if j.compared > mostCompared {
@@ -235,7 +235,7 @@ func (j *joining) apart(group []place) []place {
 }
 
 // words are those of the file from the place on.
-func (j *joining) words(p place) []uint16 { return j.files[p.file].words[p.at:] }
+func (j *joining) words(p place) []uint32 { return j.files[p.file].words[p.at:] }
 
 // extend follows the same text in all places to both sides, and takes what is
 // whole statements of it.
@@ -256,7 +256,7 @@ func (j *joining) extend(group []place) {
 	}
 	same := func(by int32) bool {
 		j.compared += len(group)
-		var word uint16
+		var word uint32
 		for i, p := range group {
 			f := j.files[p.file]
 			at := p.at + by
@@ -358,14 +358,14 @@ func (p Piece) overlaps(q Piece) bool {
 
 // isData reports a table or a dictionary. Its keys and its marks count for
 // neither side.
-func isData(words []uint16) bool {
+func isData(words []uint32) bool {
 	value, all := 0, 0
 	for _, w := range words {
 		switch {
 		case w == wordValue:
 			value++
 			all++
-		case w == wordName || w >= 0x8000:
+		case w == wordName || w >= letters:
 			all++
 		}
 	}
