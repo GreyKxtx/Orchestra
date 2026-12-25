@@ -106,16 +106,14 @@ func RenameInFile(ctx context.Context, path string, src []byte, oldName, newName
 	var sites []int
 	var skipped []int
 
-	var walk func(n *sitter.Node, literal bool)
-	walk = func(n *sitter.Node, literal bool) {
-		if n == nil {
-			return
-		}
-		// Recurse first so nested identifiers are seen.
-		count, inner := int(n.NamedChildCount()), inLiteral(n, literal)
-		for i := 0; i < count; i++ {
-			walk(n.NamedChild(i), inner)
-		}
+	in := []bool{false} // whether the nodes around are in a literal
+	read := treeparse.Read(ctx, treeparse.ReadLimit)
+	read.Walk(root, func(n, _ *sitter.Node) bool {
+		in = append(in, inLiteral(n, in[len(in)-1]))
+		return true
+	}, func(n *sitter.Node) { // a node after those in it
+		in = in[:len(in)-1]
+		literal := in[len(in)-1]
 		if !isIdentifierNode(n) {
 			return
 		}
@@ -128,8 +126,10 @@ func RenameInFile(ctx context.Context, path string, src []byte, oldName, newName
 		}
 		hits = append(hits, hit{n.StartByte(), n.EndByte()})
 		sites = append(sites, int(n.StartPoint().Row)+1)
+	})
+	if err := read.Err(); err != nil {
+		return nil, fmt.Errorf("astedit: read %s: %w", path, err)
 	}
-	walk(root, false)
 
 	if len(hits) == 0 {
 		return &RenameResult{NewContent: src, Skipped: dedupInts(skipped)}, nil

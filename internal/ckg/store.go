@@ -55,9 +55,6 @@ type Store struct {
 	sizeMu sync.Mutex
 	sizes  map[string]sizedFile
 
-	// refused holds the texts the parser refused (refused.go).
-	refused refusals
-
 	// unread are the paths of the tree the last passes could not read or
 	// parse, with the reason (unread.go).
 	unreadMu sync.Mutex

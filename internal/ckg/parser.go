@@ -81,6 +81,8 @@ type fileCtx struct {
 	filePath   string
 	src        []byte
 	lang       *sitter.Language
+	read       *treeparse.Reader                  // bounds what is done with the file's tree
+	matches    map[string][][]sitter.QueryCapture // what each query found, once they ran
 }
 
 // containerDef represents a named block (class/struct/impl/interface/enum/trait)
@@ -89,6 +91,7 @@ type containerDef struct {
 	name     string
 	kind     string
 	def      *sitter.Node
+	at       span
 	emitNode bool // if false, only used for method-to-container association
 }
 
@@ -148,11 +151,11 @@ func ParseFile(ctx context.Context, modulePath, rootDir, filePath string) ([]Nod
 		return nil, nil, "", err
 	}
 	key := refusalKey(strings.ToLower(filepath.Ext(filePath)), src)
-	if err := refused.get(key); err != nil {
+	if err := refused.getRead(key); err != nil {
 		return nil, nil, "", err
 	}
 	nodes, edges, pkgName, err := ParseSource(ctx, modulePath, rootDir, filePath, src)
-	refused.note(key, err)
+	refused.noteRead(key, err)
 	return nodes, edges, pkgName, err
 }
 
@@ -164,8 +167,23 @@ func ParseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 	return f.nodes, f.edges, f.pkgName, err
 }
 
-// parseSource is ParseSource with everything the graph keeps of a file.
-func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src []byte) (f parsedFile, err error) {
+// readLimit is treeparse.ReadLimit, but for tests.
+var readLimit = treeparse.ReadLimit
+
+// parseSource is ParseSource with everything the graph keeps of a file: all of
+// it, or an error.
+func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src []byte) (parsedFile, error) {
+	f, err := parseText(ctx, modulePath, rootDir, filePath, src)
+	if err == nil {
+		err = ctx.Err() // what a file links to is left out when it cannot be read
+	}
+	if err != nil {
+		return parsedFile{}, err
+	}
+	return f, nil
+}
+
+func parseText(ctx context.Context, modulePath, rootDir, filePath string, src []byte) (f parsedFile, err error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	switch ext {
 	case ".html", ".htm":
@@ -193,6 +211,7 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 		filePath:   filePath,
 		src:        src,
 		lang:       lang,
+		read:       treeparse.Read(ctx, readLimit),
 	}
 	root := tree.RootNode()
 
@@ -205,6 +224,9 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 	// A component's className and the stylesheets it imports (web_jsx.go).
 	if err == nil && isJSXHost(ext) {
 		styles := gatherJSXStyles(fc, root)
+		if err := fc.read.Err(); err != nil {
+			return f, err
+		}
 		tree.Close() // before the stylesheets are parsed
 		nodes, edges := styles.links(ctx, filePkgFQN(fc, ""))
 		f.nodes, f.edges = append(f.nodes, nodes...), append(f.edges, edges...)
@@ -231,7 +253,7 @@ func parseGoFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, error)
 		LineEnd:   1,
 	})
 
-	ctypes := complexityTypesFor(".go")
+	defs := []*sitter.Node{nil} // of the nodes
 	for _, spec := range defQueriesFor(".go") {
 		fc.each(root, spec.q, func(captured map[string]*sitter.Node) {
 			def, name := captured["def"], captured["name"].Content(fc.src)
@@ -245,12 +267,13 @@ func parseGoFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, error)
 			if recvType != "" {
 				shortName = recvType + "." + name
 			}
-			n := newNode(GoFQN(fc.modulePath, fc.rootDir, fc.filePath, recvType, name), shortName, inferGoKind(def), def)
+			n := fc.newNode(GoFQN(fc.modulePath, fc.rootDir, fc.filePath, recvType, name), shortName, inferGoKind(def), def)
 			n.Package = pkgName
-			n.Complexity = countComplexity(def, ctypes)
-			nodes = append(nodes, n)
+			nodes, defs = append(nodes, n), append(defs, def)
 		})
 	}
+	fc.addComplexity(root, nodes, defs)
+	symbols := newSpans(nodeSpans(nodes))
 
 	// Import edges (package → imported path).
 	for alias, importPath := range importMap {
@@ -278,18 +301,18 @@ func parseGoFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, error)
 			if operand == "" && goBuiltins[calledName] {
 				return
 			}
-			sourceFQN := findEnclosingFQN(nodes, captured["call"])
+			sourceFQN := fqnAround(symbols, nodes, captured["call"])
 			if sourceFQN == "" {
 				return
 			}
 			tgt, ext := qualifyGoRef(calledName, operand, importMap, pkgFQN, local, fc.modulePath)
-			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: tgt, Relation: "calls", IsExternal: ext})
+			edges = fc.addEdge(edges, Edge{SourceFQN: sourceFQN, TargetFQN: tgt, Relation: "calls", IsExternal: ext})
 		})
 	}
 
-	edges = append(edges, scanGoInstantiates(fc, root, nodes, importMap, pkgFQN, local)...)
+	edges = append(edges, scanGoInstantiates(fc, root, nodes, symbols, importMap, pkgFQN, local)...)
 
-	return nodes, edges, pkgName, nil
+	return nodes, edges, pkgName, fc.read.Err()
 }
 
 // ---- Generic polyglot parsing ----
@@ -316,22 +339,26 @@ func parseGenericFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, e
 
 	// Scan class/struct/impl/interface/enum/trait containers.
 	containers := scanContainersFor(fc, root)
+	around := newSpans(containerSpans(containers))
 
 	// Emit container nodes (struct, interface, type).
 	for _, c := range containers {
 		if c.emitNode {
-			nodes = append(nodes, newNode(fileSymFQN(fc, pkgDecl, "", c.name), c.name, c.kind, c.def))
+			nodes = append(nodes, fc.newNode(fileSymFQN(fc, pkgDecl, "", c.name), c.name, c.kind, c.def))
 		}
 	}
 
 	// Scan function/method definitions.
-	ctypes := complexityTypesFor(fc.ext)
-	defined := map[uint32]bool{} // where the definitions' own names are
+	defs := make([]*sitter.Node, len(nodes)) // of the nodes; a container has none
+	defined := map[uint32]bool{}             // where the definitions' own names are
 	for _, spec := range defQueriesFor(fc.ext) {
 		fc.each(root, spec.q, func(captured map[string]*sitter.Node) {
 			def, name := captured["def"], captured["name"].Content(fc.src)
 			defined[captured["name"].StartByte()] = true
-			container := findContainerAt(containers, def)
+			container := ""
+			if i := around.holding(fc.read, spanOf(def)); i >= 0 {
+				container = containers[i].name
+			}
 			if c := captured["container"]; c != nil {
 				container = c.Content(fc.src)
 			}
@@ -340,11 +367,12 @@ func parseGenericFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, e
 				shortName = container + "." + name
 				kind = "method"
 			}
-			n := newNode(fileSymFQN(fc, pkgDecl, container, name), shortName, kind, def)
-			n.Complexity = countComplexity(def, ctypes)
-			nodes = append(nodes, n)
+			nodes = append(nodes, fc.newNode(fileSymFQN(fc, pkgDecl, container, name), shortName, kind, def))
+			defs = append(defs, def)
 		})
 	}
+	fc.addComplexity(root, nodes, defs)
+	symbols := newSpans(nodeSpans(nodes))
 
 	// Import edges.
 	aliases := map[string]string{} // Elixir: the last segment of an imported module → its name
@@ -354,7 +382,7 @@ func parseGenericFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, e
 			if target == "" {
 				return
 			}
-			edges = append(edges, Edge{SourceFQN: pkgFQN, TargetFQN: target, Relation: "imports"})
+			edges = fc.addEdge(edges, Edge{SourceFQN: pkgFQN, TargetFQN: target, Relation: "imports"})
 			aliases[lastDotSegment(target)] = target
 		})
 	}
@@ -365,7 +393,7 @@ func parseGenericFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, e
 			if defined[captured["called_name"].StartByte()] {
 				return // the head of an Elixir definition reads as a call
 			}
-			sourceFQN := findEnclosingFQN(nodes, captured["call"])
+			sourceFQN := fqnAround(symbols, nodes, captured["call"])
 			if sourceFQN == "" {
 				return
 			}
@@ -380,11 +408,11 @@ func parseGenericFile(fc *fileCtx, root *sitter.Node) ([]Node, []Edge, string, e
 				}
 				target = first + "." + target
 			}
-			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: target, Relation: "calls"})
+			edges = fc.addEdge(edges, Edge{SourceFQN: sourceFQN, TargetFQN: target, Relation: "calls"})
 		})
 	}
 
-	return nodes, edges, pkgDecl, nil
+	return nodes, edges, pkgDecl, fc.read.Err()
 }
 
 // ---- Helpers ----
@@ -470,19 +498,20 @@ func fileSymFQN(fc *fileCtx, pkgDecl, container, symbol string) string {
 // scanContainersFor runs container queries and returns all class/struct/impl/etc. blocks.
 func scanContainersFor(fc *fileCtx, root *sitter.Node) []containerDef {
 	var result []containerDef
-	seen := map[[2]uint32]bool{}
+	seen := map[span]bool{}
 	for _, spec := range containerQueriesFor(fc.ext) {
 		fc.each(root, spec.q, func(captured map[string]*sitter.Node) {
 			def := captured["def"]
-			span := [2]uint32{def.StartByte(), def.EndByte()}
-			if seen[span] {
+			at := spanOf(def)
+			if seen[at] {
 				return // the more particular query before this one had it
 			}
-			seen[span] = true
+			seen[at] = true
 			result = append(result, containerDef{
 				name:     captured["name"].Content(fc.src),
 				kind:     spec.kind,
 				def:      def,
+				at:       at,
 				emitNode: spec.emitNode,
 			})
 		})
@@ -490,18 +519,24 @@ func scanContainersFor(fc *fileCtx, root *sitter.Node) []containerDef {
 	return result
 }
 
-// findContainerAt returns the name of the innermost container around def, or "".
-func findContainerAt(containers []containerDef, def *sitter.Node) string {
-	best, bestStart := "", -1
-	for _, c := range containers {
-		if start := int(c.def.StartByte()); start <= int(def.StartByte()) && def.EndByte() <= c.def.EndByte() && start > bestStart {
-			best, bestStart = c.name, start
-		}
+func containerSpans(containers []containerDef) []span {
+	out := make([]span, len(containers))
+	for i, c := range containers {
+		out[i] = c.at
 	}
-	return best
+	return out
 }
 
-func newNode(fqn, shortName, kind string, def *sitter.Node) Node {
+func nodeSpans(nodes []Node) []span {
+	out := make([]span, len(nodes))
+	for i, n := range nodes {
+		out[i] = span{n.start, n.end}
+	}
+	return out
+}
+
+func (fc *fileCtx) newNode(fqn, shortName, kind string, def *sitter.Node) Node {
+	fc.read.Keep(len(fqn) + len(shortName) + nodeSize)
 	return Node{
 		FQN:       fqn,
 		ShortName: shortName,
@@ -513,23 +548,29 @@ func newNode(fqn, shortName, kind string, def *sitter.Node) Node {
 	}
 }
 
-// findEnclosingFQN returns the FQN of the innermost symbol around at, or "":
-// a call in a method is the method's, not its class's.
-func findEnclosingFQN(nodes []Node, at *sitter.Node) string {
-	best := -1
-	pos := at.StartByte()
-	for i, n := range nodes {
-		if pos < n.start || pos >= n.end {
-			continue
-		}
-		if best < 0 || n.end-n.start <= nodes[best].end-nodes[best].start {
-			best = i
-		}
+// nodeSize is about what a node or an edge takes beside its names.
+const nodeSize = 128
+
+func (fc *fileCtx) addEdge(edges []Edge, e Edge) []Edge {
+	fc.read.Keep(len(e.TargetFQN) + nodeSize)
+	return append(edges, e)
+}
+
+// addComplexity counts the decision nodes in the definitions of the nodes.
+func (fc *fileCtx) addComplexity(root *sitter.Node, nodes []Node, defs []*sitter.Node) {
+	counts := complexities(fc.read, root, complexityTypesFor(fc.ext), defs)
+	for i, d := range defs {
+		nodes[i].Complexity = counts[d]
 	}
-	if best < 0 {
-		return ""
+}
+
+// fqnAround returns the FQN of the innermost of the nodes around at, or "": a
+// call in a method is the method's, not its class's. symbols are their spans.
+func fqnAround(symbols *spans, nodes []Node, at *sitter.Node) string {
+	if i := symbols.around(at.StartByte()); i >= 0 {
+		return nodes[i].FQN
 	}
-	return nodes[best].FQN
+	return ""
 }
 
 // importTarget is what an import names, as the graph would name it: without
@@ -703,20 +744,6 @@ func complexityTypesFor(ext string) map[string]bool {
 	return nil
 }
 
-// countComplexity counts the decision nodes in a definition whose type is in kinds.
-func countComplexity(def *sitter.Node, kinds map[string]bool) int {
-	if len(kinds) == 0 {
-		return 0
-	}
-	count := 0
-	walkTree(def, func(n *sitter.Node) {
-		if kinds[n.Type()] {
-			count++
-		}
-	})
-	return count
-}
-
 // ---- Go-specific helpers ----
 
 func inferGoKind(defNode *sitter.Node) string {
@@ -859,11 +886,11 @@ func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string
 	return name, false
 }
 
-func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, imports map[string]string, pkgFQN string, local map[string]string) []Edge {
+func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, symbols *spans, imports map[string]string, pkgFQN string, local map[string]string) []Edge {
 	var edges []Edge
 	for _, q := range goInstantiateQueries {
 		fc.each(root, q, func(captured map[string]*sitter.Node) {
-			src := findEnclosingFQN(nodes, captured["lit"])
+			src := fqnAround(symbols, nodes, captured["lit"])
 			if src == "" {
 				return
 			}
@@ -872,7 +899,7 @@ func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, imports ma
 				pkg = p.Content(fc.src)
 			}
 			tgt, ext := qualifyGoRef(captured["type"].Content(fc.src), pkg, imports, pkgFQN, local, fc.modulePath)
-			edges = append(edges, Edge{SourceFQN: src, TargetFQN: tgt, Relation: "instantiates", IsExternal: ext})
+			edges = fc.addEdge(edges, Edge{SourceFQN: src, TargetFQN: tgt, Relation: "instantiates", IsExternal: ext})
 		})
 	}
 	return edges

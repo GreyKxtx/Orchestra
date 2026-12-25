@@ -24,6 +24,11 @@ bool ts_parser_too_complex(const TSParser *self);
 // What a parse may take, counted and not timed; 0 is no bound.
 void ts_parser_set_max_work(TSParser *self, uint64_t work);
 
+// After so many steps ts_query_cursor_next_match answers false before its end;
+// ts_query_cursor_take_pause tells that from the end, and the next call goes on.
+void ts_query_cursor_set_pause(TSQueryCursor *self, uint32_t steps);
+bool ts_query_cursor_take_pause(TSQueryCursor *self);
+
 // What the last parse took, in the same count.
 uint64_t ts_parser_work(const TSParser *self);
 

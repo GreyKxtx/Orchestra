@@ -86,19 +86,19 @@ func cssRules(ctx context.Context, rel string, src []byte, lineOffset int) ([]cs
 	defer tree.Close()
 	var out []cssRule
 	seen := map[string]int{}
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
+	read := treeparse.Read(ctx, readLimit)
+	read.Walk(tree.RootNode(), func(n, _ *sitter.Node) bool {
 		switch n.Type() {
 		case "keyframes_statement":
-			return // "from" / "50%" select no element
+			return false // "from" / "50%" select no element
 		case "rule_set":
 			sel := n.NamedChild(0)
 			if sel == nil || sel.Type() != "selectors" {
-				return
+				return false
 			}
 			text := strings.Join(strings.Fields(sel.Content(src)), " ")
 			if text == "" {
-				return
+				return false
 			}
 			seen[text]++
 			fqn := rel + "::css " + text
@@ -112,13 +112,13 @@ func cssRules(ctx context.Context, rel string, src []byte, lineOffset int) ([]cs
 				lineEnd:   int(n.EndPoint().Row) + 1 + lineOffset,
 				targets:   selectorTargets(text),
 			})
-			return
+			return false
 		}
-		for i := 0; i < int(n.NamedChildCount()); i++ {
-			walk(n.NamedChild(i))
-		}
+		return true
+	}, nil)
+	if err := read.Err(); err != nil {
+		return nil, err
 	}
-	walk(tree.RootNode())
 	return out, nil
 }
 
@@ -207,11 +207,13 @@ type htmlPage struct {
 	stylesheets []string
 }
 
-// attrs reads a start tag's attributes, names lower-cased.
-func attrs(tag *sitter.Node, src []byte) map[string]string {
-	out := map[string]string{}
-	for i := 0; i < int(tag.NamedChildCount()); i++ {
-		a := tag.NamedChild(i)
+// readTag reads a start tag: its name and its attributes, names lower-cased.
+func readTag(read *treeparse.Reader, tag *sitter.Node, src []byte) (tagName string, out map[string]string) {
+	out = map[string]string{}
+	for _, a := range read.Children(tag) {
+		if a.Type() == "tag_name" {
+			tagName = strings.ToLower(a.Content(src))
+		}
 		if a.Type() != "attribute" {
 			continue
 		}
@@ -231,7 +233,7 @@ func attrs(tag *sitter.Node, src []byte) map[string]string {
 			out[name] = value
 		}
 	}
-	return out
+	return tagName, out
 }
 
 // isCodeScript reports a <script> type that holds JavaScript, not data or a
@@ -244,22 +246,20 @@ func isCodeScript(typ string) bool {
 	return false
 }
 
-func gatherPage(root *sitter.Node, src []byte) htmlPage {
+func gatherPage(read *treeparse.Reader, root *sitter.Node, src []byte) htmlPage {
 	p := htmlPage{lines: int(root.EndPoint().Row) + 1}
 	inline := func(n *sitter.Node) inlineText {
 		return inlineText{src: []byte(n.Content(src)), row: int(n.StartPoint().Row)}
 	}
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
+	read.Walk(root, func(n, parent *sitter.Node) bool {
 		switch n.Type() {
 		case "script_element", "style_element":
 			var a map[string]string
 			var body *sitter.Node
-			for i := 0; i < int(n.NamedChildCount()); i++ {
-				c := n.NamedChild(i)
+			for _, c := range read.Children(n) {
 				switch c.Type() {
 				case "start_tag":
-					a = attrs(c, src)
+					_, a = readTag(read, c, src)
 				case "raw_text":
 					body = c
 				}
@@ -268,32 +268,26 @@ func gatherPage(root *sitter.Node, src []byte) htmlPage {
 				if body != nil {
 					p.styles = append(p.styles, inline(body))
 				}
-				return
+				return false
 			}
 			if s := strings.TrimSpace(a["src"]); s != "" {
 				p.scriptSrcs = append(p.scriptSrcs, s)
-				return
+				return false
 			}
 			if body != nil && isCodeScript(a["type"]) {
 				p.scripts = append(p.scripts, inline(body))
 			}
-			return
+			return false
 		case "start_tag", "self_closing_tag":
-			a := attrs(n, src)
-			tag := ""
-			for i := 0; i < int(n.NamedChildCount()); i++ {
-				if c := n.NamedChild(i); c.Type() == "tag_name" {
-					tag = strings.ToLower(c.Content(src))
-				}
-			}
+			tag, a := readTag(read, n, src)
 			if tag == "link" && strings.Contains(" "+strings.ToLower(a["rel"])+" ", " stylesheet ") {
 				if h := strings.TrimSpace(a["href"]); h != "" {
 					p.stylesheets = append(p.stylesheets, h)
 				}
 			}
 			el := n
-			if n.Type() == "start_tag" && n.Parent() != nil {
-				el = n.Parent()
+			if n.Type() == "start_tag" && parent != nil {
+				el = parent
 			}
 			p.elements = append(p.elements, htmlElement{
 				tag:       tag,
@@ -303,11 +297,8 @@ func gatherPage(root *sitter.Node, src []byte) htmlPage {
 				lineEnd:   int(el.EndPoint().Row) + 1,
 			})
 		}
-		for i := 0; i < int(n.NamedChildCount()); i++ {
-			walk(n.NamedChild(i))
-		}
-	}
-	walk(root)
+		return true
+	}, nil)
 	return p
 }
 
@@ -351,7 +342,12 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 	if err != nil {
 		return nil, nil, "", err
 	}
-	page := gatherPage(tree.RootNode(), src)
+	defer tree.Close()
+	read := treeparse.Read(ctx, readLimit)
+	page := gatherPage(read, tree.RootNode(), src)
+	if err := read.Err(); err != nil {
+		return nil, nil, "", err
+	}
 	tree.Close() // before what the page holds and links is parsed
 
 	rel := webRelPath(rootDir, filePath)
@@ -476,7 +472,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 	root := tree.RootNode()
 	// ext ".js" picks the JavaScript queries; filePath keeps the page's name
 	// in every FQN.
-	fc := &fileCtx{ext: ".js", rootDir: rootDir, filePath: filePath, src: src, lang: lang}
+	fc := &fileCtx{ext: ".js", rootDir: rootDir, filePath: filePath, src: src, lang: lang, read: treeparse.Read(ctx, readLimit)}
 	all, edges, _, err := parseGenericFile(fc, root)
 	if err != nil {
 		return nil, nil, err
@@ -492,7 +488,9 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 	// DOM lookups, on the script's own lines before they move. bound maps a
 	// variable holding a looked-up element to that element's FQNs.
 	bound := map[string][]string{}
-	walkTree(root, func(n *sitter.Node) {
+	isBound := map[[2]string]bool{}
+	symbols := newSpans(nodeSpans(nodes))
+	fc.walkTree(root, func(n, parent *sitter.Node) {
 		if n.Type() != "call_expression" {
 			return
 		}
@@ -530,7 +528,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 				}
 			}
 		}
-		source := findEnclosingFQN(nodes, n)
+		source := fqnAround(symbols, nodes, n)
 		if source == "" {
 			source = rel
 		}
@@ -538,14 +536,20 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 		for _, name := range names {
 			if _, ok := elems[rel+"::"+name]; ok {
 				found = append(found, rel+"::"+name)
-				edges = append(edges, Edge{SourceFQN: source, TargetFQN: rel + "::" + name, Relation: "uses"})
+				edges = fc.addEdge(edges, Edge{SourceFQN: source, TargetFQN: rel + "::" + name, Relation: "uses"})
 			}
 		}
 		// const canvas = document.getElementById('canvas'): the variable
 		// stands for the element from here on.
-		if decl := n.Parent(); len(found) > 0 && decl != nil && decl.Type() == "variable_declarator" {
-			if name := decl.ChildByFieldName("name"); name != nil && name.Type() == "identifier" {
-				bound[name.Content(src)] = append(bound[name.Content(src)], found...)
+		if len(found) > 0 && parent != nil && parent.Type() == "variable_declarator" {
+			if name := parent.ChildByFieldName("name"); name != nil && name.Type() == "identifier" {
+				variable := name.Content(src)
+				for _, f := range found {
+					if key := [2]string{variable, f}; !isBound[key] {
+						isBound[key] = true
+						bound[variable] = append(bound[variable], f)
+					}
+				}
 			}
 		}
 	})
@@ -553,28 +557,38 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 	// A function that uses such a variable reaches its element. Shadowing is
 	// not tracked: a local of the same name links too, which a page rarely has.
 	if len(bound) > 0 {
-		walkTree(root, func(n *sitter.Node) {
+		linked := map[[2]string]bool{} // a function and a variable
+		fc.walkTree(root, func(n, parent *sitter.Node) {
 			if n.Type() != "identifier" {
 				return
 			}
-			targets, ok := bound[n.Content(src)]
+			variable := n.Content(src)
+			targets, ok := bound[variable]
 			if !ok {
 				return
 			}
-			if p := n.Parent(); p != nil && p.Type() == "variable_declarator" && p.ChildByFieldName("name") == n {
-				return // the declaration itself
+			if parent != nil && parent.Type() == "variable_declarator" {
+				if name := parent.ChildByFieldName("name"); name != nil && name.Equal(n) {
+					return // the declaration itself
+				}
 			}
-			source := findEnclosingFQN(nodes, n)
-			if source == "" {
+			source := fqnAround(symbols, nodes, n)
+			if source == "" || linked[[2]string{source, variable}] {
 				return // top level: the lookup's own edge already says it
 			}
+			linked[[2]string{source, variable}] = true
 			for _, t := range targets {
-				edges = append(edges, Edge{SourceFQN: source, TargetFQN: t, Relation: "uses"})
+				if edges = fc.addEdge(edges, Edge{SourceFQN: source, TargetFQN: t, Relation: "uses"}); fc.read.Err() != nil {
+					return
+				}
 			}
 		})
 	}
 
 	styles := gatherJSXStyles(fc, root)
+	if err := fc.read.Err(); err != nil {
+		return nil, nil, err
+	}
 	tree.Close() // before the stylesheets are parsed
 	styleNodes, styleEdges := styles.links(ctx, filePkgFQN(fc, ""))
 	nodes, edges = append(nodes, styleNodes...), append(edges, styleEdges...)
@@ -592,11 +606,12 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 	return nodes, edges, nil
 }
 
-func walkTree(n *sitter.Node, visit func(*sitter.Node)) {
-	visit(n)
-	for i := 0; i < int(n.NamedChildCount()); i++ {
-		walkTree(n.NamedChild(i), visit)
-	}
+// walkTree visits the named nodes under root, each with the one it is in.
+func (fc *fileCtx) walkTree(root *sitter.Node, visit func(n, parent *sitter.Node)) {
+	fc.read.Walk(root, func(n, parent *sitter.Node) bool {
+		visit(n, parent)
+		return true
+	}, nil)
 }
 
 func dedupeEdges(edges []Edge) []Edge {

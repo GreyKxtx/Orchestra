@@ -67,11 +67,11 @@ func linkedRules(ctx context.Context, sheet string, src []byte) []cssRule {
 	r, _ := ctx.Value(sheetRulesKey{}).(*sheetRules)
 	if r == nil {
 		key := refusalKey(".css", src)
-		if refused.get(key) != nil {
+		if refused.getRead(key) != nil {
 			return nil
 		}
 		rules, err := cssRules(ctx, sheet, src, 0)
-		refused.note(key, err)
+		refused.noteRead(key, err)
 		return rules
 	}
 	if rules, ok := r.read[sheetKey(sheet, src)]; ok {
@@ -79,11 +79,11 @@ func linkedRules(ctx context.Context, sheet string, src []byte) []cssRule {
 	}
 	if !r.unread[sheet] {
 		key := refusalKey(".css", src)
-		err := r.store.refused.get(key)
+		err := refused.getRead(key)
 		if err == nil {
 			var rules []cssRule
 			rules, err = cssRules(ctx, sheet, src, 0)
-			r.store.refused.note(key, err)
+			refused.noteRead(key, err)
 			if err == nil {
 				noteSheet(ctx, sheet, src, rules)
 				return rules

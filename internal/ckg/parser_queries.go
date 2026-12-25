@@ -1,6 +1,7 @@
 package ckg
 
 import (
+	"slices"
 	"strings"
 	"sync"
 
@@ -50,50 +51,87 @@ func queriesFor(ext string) []string {
 	return out
 }
 
-type queryKey struct{ lang, q string }
-
-// compiledQueries keeps each query compiled, by its language: compiling them
-// anew for every file was half of the time a file took to parse. A compiled
-// query is only read, so files parsed side by side share it.
-var compiledQueries sync.Map // queryKey → *sitter.Query, nil when it does not compile
-
-func (fc *fileCtx) compiled(q string) *sitter.Query {
-	key := queryKey{LanguageFromExt(fc.ext), q}
-	if v, ok := compiledQueries.Load(key); ok {
-		return v.(*sitter.Query)
-	}
-	compiled, err := sitter.NewQuery([]byte(q), fc.lang)
-	if err != nil {
-		compiled = nil
-	}
-	v, _ := compiledQueries.LoadOrStore(key, compiled)
-	return v.(*sitter.Query)
+// querySet is every query of a language as one, so that a tree is gone over
+// once for all of them.
+type querySet struct {
+	query    *sitter.Query
+	names    []string // of the captures
+	patterns []string // the queries, by their place in query
 }
 
-// each runs q on root and hands over what every match captured, by name.
-func (fc *fileCtx) each(root *sitter.Node, q string, fn func(captured map[string]*sitter.Node)) {
-	query := fc.compiled(q)
-	if query == nil {
+// compiledQueries keeps the set of each language compiled: compiling them anew
+// for every file was half of the time a file took to parse. A compiled query
+// is only read, so files parsed side by side share it.
+var compiledQueries sync.Map // language → *querySet, nil when it does not compile
+
+func (fc *fileCtx) queries() *querySet {
+	key := LanguageFromExt(fc.ext)
+	if v, ok := compiledQueries.Load(key); ok {
+		return v.(*querySet)
+	}
+	var set *querySet
+	patterns := queriesFor(fc.ext)
+	slices.Sort(patterns)
+	patterns = slices.Compact(patterns)
+	if query, err := sitter.NewQuery([]byte(strings.Join(patterns, "\n")), fc.lang); err == nil {
+		set = &querySet{query: query, patterns: patterns}
+		for i := range query.CaptureCount() {
+			set.names = append(set.names, query.CaptureNameForId(i))
+		}
+	}
+	v, _ := compiledQueries.LoadOrStore(key, set)
+	return v.(*querySet)
+}
+
+// queryPause is after how many steps of a query its reader is asked.
+const queryPause = 1 << 12
+
+// match runs the queries of the language on root and keeps what each found.
+func (fc *fileCtx) match(root *sitter.Node) {
+	fc.matches = map[string][][]sitter.QueryCapture{}
+	set := fc.queries()
+	if set == nil {
 		return
 	}
 	qc := sitter.NewQueryCursor()
 	defer qc.Close()
-	qc.Exec(query, root)
-	conditional := strings.Contains(q, "(#")
-	for {
+	qc.SetPause(queryPause, func() bool { return fc.read.Step(queryPause) })
+	qc.Exec(set.query, root)
+	for fc.read.Step(1) {
 		m, ok := qc.NextMatch()
 		if !ok {
 			return
 		}
-		if conditional {
+		q := set.patterns[m.PatternIndex]
+		if strings.Contains(q, "(#") {
 			m = qc.FilterPredicates(m, fc.src)
 		}
 		if len(m.Captures) == 0 {
 			continue
 		}
-		captured := make(map[string]*sitter.Node, len(m.Captures))
-		for _, c := range m.Captures {
-			captured[query.CaptureNameForId(c.Index)] = c.Node
+		fc.read.Keep(len(m.Captures) * nodeSize / 4)
+		fc.matches[q] = append(fc.matches[q], m.Captures)
+	}
+}
+
+// each hands over what every match of q, one of queriesFor, in the file's tree
+// captured, by name.
+func (fc *fileCtx) each(root *sitter.Node, q string, fn func(captured map[string]*sitter.Node)) {
+	if fc.matches == nil {
+		fc.match(root)
+	}
+	found := fc.matches[q]
+	if len(found) == 0 {
+		return
+	}
+	names := fc.queries().names
+	for _, m := range found {
+		if !fc.read.Step(1) {
+			return
+		}
+		captured := make(map[string]*sitter.Node, len(m))
+		for _, c := range m {
+			captured[names[c.Index]] = c.Node
 		}
 		fn(captured)
 	}

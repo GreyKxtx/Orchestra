@@ -260,7 +260,7 @@ func (r *Runner) ApplyPatchesToStaged(ctx context.Context, patchList []patches.P
 	if o == nil {
 		return fmt.Errorf("fs overlay unavailable")
 	}
-	return o.ApplyPatchesToStaged(r.fsTools, patchList)
+	return o.ApplyPatchesToStaged(ctx, r.fsTools, patchList)
 }
 
 // ForkLayer gives a task its own layer over the overlay of the agent behind ctx

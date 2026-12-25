@@ -1,6 +1,7 @@
 package ckg
 
 import (
+	"bytes"
 	"sort"
 	"strings"
 
@@ -47,10 +48,13 @@ func importLineQueriesFor(ext string) []string {
 // languages whose imports can be linked (importlinks.go).
 func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 	var found []Import
+	settings := map[*sitter.Node]setting{} // of the statements where it matters
+	var stmts []*sitter.Node               // of found
 	add := func(at *sitter.Node, i Import) {
 		if i.Raw != "" {
 			i.Line = int(at.StartPoint().Row) + 1
-			found = append(found, i)
+			fc.read.Keep(len(i.Raw) + len(i.Name) + nodeSize)
+			found, stmts = append(found, i), append(stmts, at)
 		}
 	}
 	switch fc.ext {
@@ -62,20 +66,20 @@ func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 		})
 	case ".py":
 		fc.each(root, pyImportQuery, func(c map[string]*sitter.Node) {
-			lazy, typeOnly := pythonSetting(fc, root, c["s"])
-			for _, n := range childrenByField(c["s"], "name") {
+			settings[c["s"]] = setting{}
+			for _, n := range childrenByField(fc, c["s"], "name") {
 				if n.Type() == "aliased_import" {
 					n = n.ChildByFieldName("name")
 				}
 				if n != nil {
-					add(c["s"], Import{Raw: n.Content(fc.src), Lazy: lazy, TypeOnly: typeOnly})
+					add(c["s"], Import{Raw: n.Content(fc.src)})
 				}
 			}
 		})
 		fc.each(root, pyImportFromQuery, func(c map[string]*sitter.Node) {
-			lazy, typeOnly := pythonSetting(fc, root, c["s"])
-			i := Import{Raw: strings.Join(strings.Fields(c["m"].Content(fc.src)), ""), Lazy: lazy, TypeOnly: typeOnly}
-			names := childrenByField(c["s"], "name")
+			settings[c["s"]] = setting{}
+			i := Import{Raw: strings.Join(strings.Fields(c["m"].Content(fc.src)), "")}
+			names := childrenByField(fc, c["s"], "name")
 			if len(names) == 0 { // import *
 				add(c["s"], i)
 			}
@@ -93,15 +97,24 @@ func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 		str := func(n *sitter.Node) string { return strings.Trim(n.Content(fc.src), "\"'`") }
 		for _, q := range []string{jsImportQuery, jsExportFromQuery} {
 			fc.each(root, q, func(c map[string]*sitter.Node) {
-				add(c["s"], Import{Raw: str(c["path"]), TypeOnly: typesOnly(c["s"])})
+				add(c["s"], Import{Raw: str(c["path"]), TypeOnly: typesOnly(fc, c["s"])})
 			})
 		}
 		fc.each(root, jsImportCallQuery, func(c map[string]*sitter.Node) {
 			add(c["s"], Import{Raw: str(c["path"]), Lazy: true})
 		})
 		fc.each(root, jsRequireCallsQuery, func(c map[string]*sitter.Node) {
-			add(c["s"], Import{Raw: str(c["path"]), Lazy: inFunction(ancestors(root, c["s"]))})
+			settings[c["s"]] = setting{}
+			add(c["s"], Import{Raw: str(c["path"])})
 		})
+	}
+	if len(settings) > 0 {
+		readSettings(fc, root, settings)
+		for i, at := range stmts {
+			if s, ok := settings[at]; ok {
+				found[i].Lazy, found[i].TypeOnly = s.lazy, s.typeOnly
+			}
+		}
 	}
 	sort.SliceStable(found, func(a, b int) bool {
 		x, y := found[a], found[b]
@@ -116,11 +129,11 @@ func importsOf(fc *fileCtx, root *sitter.Node) []Import {
 	return found
 }
 
-func childrenByField(n *sitter.Node, field string) []*sitter.Node {
+func childrenByField(fc *fileCtx, n *sitter.Node, field string) []*sitter.Node {
 	var out []*sitter.Node
-	for i := range int(n.ChildCount()) {
-		if n.FieldNameForChild(i) == field {
-			out = append(out, n.Child(i))
+	for f, c := range fc.read.Children(n) {
+		if f == field {
+			out = append(out, c)
 		}
 	}
 	return out
@@ -128,12 +141,11 @@ func childrenByField(n *sitter.Node, field string) []*sitter.Node {
 
 // typesOnly reports an import or a re-export of nothing but types: marked so
 // as a whole, or name by name.
-func typesOnly(stmt *sitter.Node) bool {
+func typesOnly(fc *fileCtx, stmt *sitter.Node) bool {
 	named, types := 0, 0
 	var walk func(n *sitter.Node) bool
 	walk = func(n *sitter.Node) bool {
-		for i := range int(n.ChildCount()) {
-			c := n.Child(i)
+		for _, c := range fc.read.Children(n) {
 			switch c.Type() {
 			case "type":
 				if n == stmt {
@@ -157,45 +169,44 @@ func typesOnly(stmt *sitter.Node) bool {
 	return walk(stmt) || named > 0 && named == types
 }
 
-// ancestors are the nodes n is in, from root down. Node.Parent looks for its
-// answer from the root each time, so going up by it takes the depth's square.
-func ancestors(root, n *sitter.Node) []*sitter.Node {
-	c := sitter.NewTreeCursor(root)
-	defer c.Close()
-	var out []*sitter.Node
-	for at := root; !at.Equal(n); at = c.CurrentNode() {
-		out = append(out, at)
-		if c.GoToFirstChildForByte(n.StartByte()) < 0 {
-			break
+// setting is what the code around an import says of it.
+type setting struct{ lazy, typeOnly bool }
+
+// readSettings fills in the setting of each of the statements.
+func readSettings(fc *fileCtx, root *sitter.Node, stmts map[*sitter.Node]setting) {
+	in := []setting{{}}
+	fc.read.Walk(root, func(n, parent *sitter.Node) bool {
+		s := in[len(in)-1]
+		if _, ok := stmts[n]; ok {
+			stmts[n] = s
 		}
-	}
-	return out
+		s.lazy = s.lazy || isFunction(n)
+		s.typeOnly = s.typeOnly || forTypeChecker(fc, n, parent)
+		in = append(in, s)
+		return true
+	}, func(*sitter.Node) { in = in[:len(in)-1] })
 }
 
-// inFunction reports code that does not run when its file is loaded, by what
-// it is in.
-func inFunction(outer []*sitter.Node) bool {
-	for _, p := range outer {
-		switch p.Type() {
-		case "function_declaration", "function_expression", "function", "arrow_function", "method_definition",
-			"generator_function", "generator_function_declaration", "function_definition", "lambda":
-			return true
-		}
+// isFunction reports code that does not run when its file is loaded.
+func isFunction(n *sitter.Node) bool {
+	switch n.Type() {
+	case "function_declaration", "function_expression", "function", "arrow_function", "method_definition",
+		"generator_function", "generator_function_declaration", "function_definition", "lambda":
+		return true
 	}
 	return false
 }
 
-func pythonSetting(fc *fileCtx, root, stmt *sitter.Node) (lazy, typeOnly bool) {
-	outer := ancestors(root, stmt)
-	for i, p := range outer {
-		if p.Type() != "if_statement" {
-			continue
-		}
-		cond, then := p.ChildByFieldName("condition"), p.ChildByFieldName("consequence")
-		if cond != nil && then != nil && i+1 < len(outer) && then.Equal(outer[i+1]) {
-			c := cond.Content(fc.src)
-			typeOnly = typeOnly || c == "TYPE_CHECKING" || strings.HasSuffix(c, ".TYPE_CHECKING")
-		}
+// forTypeChecker reports the body of a Python "if TYPE_CHECKING:", given what
+// it is in.
+func forTypeChecker(fc *fileCtx, body, stmt *sitter.Node) bool {
+	if fc.ext != ".py" || stmt == nil || stmt.Type() != "if_statement" {
+		return false
 	}
-	return inFunction(outer), typeOnly
+	cond, then := stmt.ChildByFieldName("condition"), stmt.ChildByFieldName("consequence")
+	if cond == nil || then == nil || !then.Equal(body) {
+		return false
+	}
+	c := fc.src[cond.StartByte():cond.EndByte()]
+	return string(c) == "TYPE_CHECKING" || bytes.HasSuffix(c, []byte(".TYPE_CHECKING"))
 }

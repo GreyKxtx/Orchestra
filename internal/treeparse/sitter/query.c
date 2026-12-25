@@ -315,6 +315,9 @@ struct TSQueryCursor {
   bool ascending;
   bool halted;
   bool did_exceed_match_limit;
+  uint32_t pause_after; // 0 is never
+  uint32_t steps;
+  bool paused;
 };
 
 static const TSQueryError PARENT_DONE = -1;
@@ -2983,6 +2986,16 @@ TSQueryCursor *ts_query_cursor_new(void) {
   return self;
 }
 
+void ts_query_cursor_set_pause(TSQueryCursor *self, uint32_t steps) {
+  self->pause_after = steps;
+}
+
+bool ts_query_cursor_take_pause(TSQueryCursor *self) {
+  bool paused = self->paused;
+  self->paused = false;
+  return paused;
+}
+
 void ts_query_cursor_delete(TSQueryCursor *self) {
   array_delete(&self->states);
   array_delete(&self->finished_states);
@@ -3448,6 +3461,13 @@ static inline bool ts_query_cursor__advance(
     }
 
     if (did_match || self->halted) return did_match;
+
+    // Nothing is held here but the cursor's own state, so the next call goes on.
+    if (self->pause_after > 0 && self->steps++ >= self->pause_after) {
+      self->steps = 0;
+      self->paused = true;
+      return false;
+    }
 
     // Exit the current node.
     if (self->ascending) {

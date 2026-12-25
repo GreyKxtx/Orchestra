@@ -34,7 +34,7 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 		return nil, err
 	}
 	resp, err := exec.Run(ctx, sh.Root(), r.execTimeout, r.execOutputLimit, req)
-	if _, note := sh.collect(r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
+	if _, note := sh.collect(ctx, r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
 		if resp.Stderr != "" && !strings.HasSuffix(resp.Stderr, "\n") {
 			resp.Stderr += "\n"
 		}

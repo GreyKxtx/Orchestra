@@ -15,8 +15,8 @@ import (
 // ERROR or MISSING nodes. Returns nil when the extension has no CKG grammar
 // (gate skipped) or when content is syntactically OK. An error that is not a
 // protocol.Error says that the content was not parsed (treeparse.Refused):
-// whether it is correct is not known then.
-func ValidateSyntax(relPath string, content []byte) error {
+// whether it is correct is not known then. The same is so of ctx's own error.
+func ValidateSyntax(ctx context.Context, relPath string, content []byte) error {
 	ext := strings.ToLower(filepath.Ext(relPath))
 	lang := SitterLanguageFor(ext)
 	if lang == nil || len(content) == 0 {
@@ -27,7 +27,7 @@ func ValidateSyntax(relPath string, content []byte) error {
 	if err := refused.get(key); err != nil {
 		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
 	}
-	tree, err := treeparse.Parse(context.Background(), lang, content)
+	tree, err := treeparse.Parse(ctx, lang, content)
 	refused.note(key, err)
 	if err != nil {
 		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
@@ -38,7 +38,11 @@ func ValidateSyntax(relPath string, content []byte) error {
 	if root == nil {
 		return nil
 	}
-	problem := findSyntaxProblemNode(root)
+	read := treeparse.Read(ctx, readLimit)
+	problem := findSyntaxProblemNode(read, root)
+	if err := read.Err(); err != nil {
+		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
+	}
 	if problem == nil {
 		return nil
 	}
@@ -53,12 +57,6 @@ func ValidateSyntax(relPath string, content []byte) error {
 	})
 }
 
-// SyntaxUnchecked is why ValidateSyntax had no answer for content, nil when it
-// had one or was not asked. It does not parse.
-func SyntaxUnchecked(relPath string, content []byte) error {
-	return refused.get(refusalKey(strings.ToLower(filepath.Ext(relPath)), content))
-}
-
 // findSyntaxProblemNode returns the first node tree-sitter could not parse.
 //
 // A missing token is NOT a node of type "MISSING" — tree-sitter flags it on
@@ -70,20 +68,13 @@ func SyntaxUnchecked(relPath string, content []byte) error {
 //
 // HasError short-circuits whole subtrees that parsed cleanly, which matters
 // on large files: without it every node is visited even when nothing is wrong.
-func findSyntaxProblemNode(n *sitter.Node) *sitter.Node {
-	if n == nil {
-		return nil
-	}
-	if n.IsMissing() || n.Type() == "ERROR" {
-		return n
-	}
-	if !n.HasError() {
-		return nil
-	}
-	for i := 0; i < int(n.ChildCount()); i++ {
-		if found := findSyntaxProblemNode(n.Child(i)); found != nil {
-			return found
+func findSyntaxProblemNode(read *treeparse.Reader, root *sitter.Node) *sitter.Node {
+	var found *sitter.Node
+	read.WalkAll(root, func(n, _ *sitter.Node) bool {
+		if found == nil && (n.IsMissing() || n.Type() == "ERROR") {
+			found = n
 		}
-	}
-	return nil
+		return found == nil && n.HasError()
+	})
+	return found
 }

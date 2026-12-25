@@ -177,7 +177,7 @@ func (a *Agent) handleFinalStep(
 	if len(finalPatches) > 0 {
 		a.logf("final received patches=%d -> applying to staging overlay", len(finalPatches))
 		start := time.Now()
-		if err := a.tools.ApplyPatchesToStaged(a.staging(), finalPatches); err != nil {
+		if err := a.tools.ApplyPatchesToStaged(ctx, finalPatches); err != nil {
 			resolveMS := time.Since(start).Milliseconds()
 			a.logf("staged-apply status=error duration_ms=%d err=%v", resolveMS, err)
 			*history = append(*history, llm.Message{

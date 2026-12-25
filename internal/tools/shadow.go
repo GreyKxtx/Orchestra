@@ -533,7 +533,7 @@ func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
 // larger than shadowMaxStagedBytes (a build output) stays in the shadow, and a file the
 // command deleted stays in the workspace. A file the turn itself staged is the
 // turn's, ignored or not.
-func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
+func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var skipped, deleted, output []string
@@ -603,7 +603,7 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		if s.staged[rel] {
 			read = s.shadow[rel].hash
 		}
-		if err := overlay.StageFromCommand(client, rel, string(data), read); err != nil {
+		if err := overlay.StageFromCommand(ctx, client, rel, string(data), read); err != nil {
 			skipped = append(skipped, rel)
 			return nil
 		}

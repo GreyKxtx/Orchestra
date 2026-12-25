@@ -966,6 +966,8 @@ type QueryCursor struct {
 	// keep a pointer to the query to avoid garbage collection
 	q *Query
 
+	onPause func() bool
+
 	isClosed bool
 }
 
@@ -1031,8 +1033,10 @@ func (qc *QueryCursor) NextMatch() (*QueryMatch, bool) {
 		cqc []C.TSQueryCapture
 	)
 
-	if ok := C.ts_query_cursor_next_match(qc.c, &cqm); !bool(ok) {
-		return nil, false
+	for !bool(C.ts_query_cursor_next_match(qc.c, &cqm)) {
+		if !bool(C.ts_query_cursor_take_pause(qc.c)) || !qc.onPause() {
+			return nil, false
+		}
 	}
 
 	qm := &QueryMatch{
@@ -1097,6 +1101,18 @@ func splitPredicates(steps []QueryPredicateStep) [][]QueryPredicateStep {
 		}
 	}
 	return predicateSteps
+}
+
+// patterns are the regular expressions of the queries, compiled.
+var patterns sync.Map // string → *regexp.Regexp
+
+func compiledPattern(p string) *regexp.Regexp {
+	if re, ok := patterns.Load(p); ok {
+		return re.(*regexp.Regexp)
+	}
+	re := regexp.MustCompile(p)
+	patterns.Store(p, re)
+	return re
 }
 
 func (qc *QueryCursor) FilterPredicates(m *QueryMatch, input []byte) *QueryMatch {
@@ -1173,7 +1189,7 @@ func (qc *QueryCursor) FilterPredicates(m *QueryMatch, input []byte) *QueryMatch
 			isPositive := operator == "match?"
 
 			expectedCaptureName := q.CaptureNameForId(steps[1].ValueId)
-			regex := regexp.MustCompile(q.StringValueForId(steps[2].ValueId))
+			regex := compiledPattern(q.StringValueForId(steps[2].ValueId))
 
 			for _, c := range m.Captures {
 				captureName := q.CaptureNameForId(c.Index)

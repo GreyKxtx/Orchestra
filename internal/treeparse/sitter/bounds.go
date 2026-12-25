@@ -24,6 +24,13 @@ const (
 // OnClose has f called once, when the tree is closed.
 func (t *BaseTree) OnClose(f func()) { t.onClose = f }
 
+// SetPause has NextMatch ask goOn after so many steps whether to go on looking;
+// it finds no more matches when not.
+func (qc *QueryCursor) SetPause(steps uint32, goOn func() bool) {
+	qc.onPause = goOn
+	C.ts_query_cursor_set_pause(qc.c, C.uint32_t(steps))
+}
+
 // SetMaxWork is what a parse may take, counted and not timed; 0 is no bound.
 func (p *Parser) SetMaxWork(work uint64) { C.ts_parser_set_max_work(p.c, C.uint64_t(work)) }
 

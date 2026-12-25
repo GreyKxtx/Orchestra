@@ -122,3 +122,37 @@ func TestUnreadNote_NamesSome(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// The first context after a start is from the graph as it was left; until a
+// pass went over the files it says so, since what it could not read is not
+// known either.
+func TestFetchCKGContext_SaysWhenTheGraphWasNotComparedYet(t *testing.T) {
+	root, db := t.TempDir(), filepath.Join(t.TempDir(), "ckg.db")
+	if err := os.WriteFile(filepath.Join(root, "x.ts"), []byte("export function before() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, start := range []string{"first", "second"} {
+		store, err := ckg.NewStore(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		snap := CKGAccess{Store: store, Provider: ckg.NewProvider(store, root)}
+		c := NewClient(root, nil, config.EmbedConfig{}, func() (CKGAccess, func()) { return snap, func() {} }, nil)
+		if start == "second" {
+			if got := c.FetchCKGContext(ctx, "before"); !strings.Contains(got, "x.ts") || !strings.Contains(got, "not compared") {
+				t.Errorf("before a pass:\n%s", got)
+			}
+		}
+		if _, err := c.ExploreCodebase(ctx, ExploreCodebaseRequest{SymbolName: "before"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.FetchCKGContext(ctx, "before"); got == "" || strings.Contains(got, "Note:") {
+			t.Errorf("%s start, after a pass:\n%s", start, got)
+		}
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

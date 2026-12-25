@@ -111,7 +111,8 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		}
 
 		contentHash := fsutil.ComputeSHA256([]byte(req.Content))
-		if err := c.Overlay.stageFile(c, relSlash, req.Content, contentHash); err != nil {
+		unchecked, err := c.Overlay.stageFile(ctx, c, relSlash, req.Content, contentHash)
+		if err != nil {
 			return nil, err
 		}
 		var diags []ToolDiagnostic
@@ -119,7 +120,7 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		if c.Hooks.Diagnose != nil {
 			diags, pending = c.Hooks.Diagnose(ctx, relSlash, req.Content)
 		}
-		diags = append(diags, c.extraDiagnostics(relSlash, req.Content)...)
+		diags = append(diags, c.extraDiagnostics(unchecked, req.Content)...)
 		applied, region := describeChange(relSlash, previousContent, req.Content)
 		return &FSWriteResponse{
 			Path:               relSlash,
@@ -132,7 +133,8 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		}, nil
 	}
 
-	if err := c.gateSyntax(relSlash, req.Content); err != nil {
+	unchecked, err := c.gateSyntax(ctx, relSlash, req.Content)
+	if err != nil {
 		return nil, err
 	}
 
@@ -177,7 +179,7 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 	if _, relSlash, err := resolveWorkspacePath(c.Root, path); err == nil && c.Hooks.Diagnose != nil {
 		diags, pending = c.Hooks.Diagnose(ctx, relSlash, req.Content)
 	}
-	diags = append(diags, c.extraDiagnostics(relSlash, req.Content)...)
+	diags = append(diags, c.extraDiagnostics(unchecked, req.Content)...)
 
 	applied, region := describeChange(relSlash, previousContent, req.Content)
 

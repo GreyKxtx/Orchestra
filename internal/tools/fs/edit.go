@@ -62,7 +62,8 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		newHash := fsutil.ComputeSHA256(newContent)
 		// An edit shows the agent the lines around it, not the file: another
 		// agent's file is still another's after it.
-		if err := c.Overlay.stageVersion(c, relSlash, string(newContent), newHash, c.Overlay.foreignStaged(relSlash)); err != nil {
+		unchecked, err := c.Overlay.stageVersion(ctx, c, relSlash, string(newContent), newHash, c.Overlay.foreignStaged(relSlash))
+		if err != nil {
 			return nil, err
 		}
 		var diags []ToolDiagnostic
@@ -70,7 +71,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		if c.Hooks.Diagnose != nil {
 			diags, pending = c.Hooks.Diagnose(ctx, relSlash, string(newContent))
 		}
-		diags = append(diags, c.extraDiagnostics(relSlash, string(newContent))...)
+		diags = append(diags, c.extraDiagnostics(unchecked, string(newContent))...)
 		applied, region := describeChange(relSlash, string(currentContent), string(newContent))
 		return &FSEditResponse{
 			Path:               relSlash,
@@ -103,7 +104,8 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 	// file, so the syntax gate runs on a dry pass first: the applier hands
 	// back the content each file would end up with, and a broken one is
 	// refused before anything is written.
-	if err := c.gateEditResult(opsList); err != nil {
+	unchecked, err := c.gateEditResult(ctx, opsList)
+	if err != nil {
 		return nil, err
 	}
 
@@ -130,7 +132,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 	if c.Hooks.Diagnose != nil {
 		diags, pending = c.Hooks.Diagnose(ctx, relSlash, content)
 	}
-	diags = append(diags, c.extraDiagnostics(relSlash, content)...)
+	diags = append(diags, c.extraDiagnostics(unchecked, content)...)
 	applied, region := describeChange(relSlash, string(beforeContent), content)
 
 	return &FSEditResponse{

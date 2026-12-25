@@ -80,7 +80,7 @@ func TestUpdateGraph_AFileThatGrewTooDeepKeepsItsSymbols(t *testing.T) {
 
 func TestValidateSyntax_SaysNothingOfATooDeepFile(t *testing.T) {
 	for _, name := range []string{"x.ts", "x.js", "x.tsx"} {
-		err := ValidateSyntax(name, []byte(deepText(name)))
+		err := ValidateSyntax(context.Background(), name, []byte(deepText(name)))
 		if _, wrong := protocol.AsError(err); wrong || !treeparse.Refused(err) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -94,13 +94,19 @@ func TestParseSource_ARefusedFileIsNotTriedAgain(t *testing.T) {
 	if _, err := orch.parseSource(ctx, "sum.js", src, nil); !treeparse.Settled(err) {
 		t.Fatalf("got %v", err)
 	}
-	// What the store remembers is what answers, in another orchestrator too.
+	// What is remembered is what answers, in another orchestrator and to the
+	// syntax check too.
 	mark := errors.New("remembered")
-	if len(store.refused.errs) != 1 {
-		t.Fatalf("remembered: %v", store.refused.errs)
+	key := refusalKey(".js", src)
+	if err := refused.get(key); !treeparse.Settled(err) {
+		t.Fatalf("remembered: %v", err)
 	}
-	for k := range store.refused.errs {
-		store.refused.errs[k] = refusal{err: mark}
+	refused.mu.Lock()
+	refused.errs[key] = refusal{err: mark}
+	refused.mu.Unlock()
+	defer refused.note(key, nil)
+	if err := ValidateSyntax(ctx, "x.js", src); !errors.Is(err, mark) {
+		t.Errorf("the syntax check: %v", err)
 	}
 	again := NewOrchestrator(store, filepath.Dir(orch.root))
 	if _, err := again.parseSource(ctx, "other.js", src, nil); err != mark {

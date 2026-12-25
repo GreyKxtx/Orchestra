@@ -29,12 +29,8 @@ func goSymbolsViaTreeSitter(ctx context.Context, src []byte) ([]Symbol, bool) {
 
 	var out []Symbol
 
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
-		if n == nil {
-			return
-		}
-
+	read := treeparse.Read(ctx, treeparse.ReadLimit)
+	read.Walk(root, func(n, _ *sitter.Node) bool {
 		switch n.Type() {
 		case "function_declaration":
 			nameNode := n.ChildByFieldName("name")
@@ -73,12 +69,11 @@ func goSymbolsViaTreeSitter(ctx context.Context, src []byte) ([]Symbol, bool) {
 			}
 		}
 
-		for i := 0; i < int(n.NamedChildCount()); i++ {
-			walk(n.NamedChild(i))
-		}
+		return true
+	}, nil)
+	if read.Err() != nil {
+		return nil, false
 	}
-
-	walk(root)
 	return out, true
 }
 

@@ -173,33 +173,35 @@ func (o *Overlay) foreignStaged(relSlash string) bool {
 	return staged
 }
 
-func (o *Overlay) stageFile(c *Client, relSlash, content, hash string) error {
-	return o.stageVersion(c, relSlash, content, hash, false)
+func (o *Overlay) stageFile(ctx context.Context, c *Client, relSlash, content, hash string) (unchecked, err error) {
+	return o.stageVersion(ctx, c, relSlash, content, hash, false)
 }
 
-func (o *Overlay) stageVersion(c *Client, relSlash, content, hash string, foreign bool) error {
-	return o.stageChange(c, relSlash, content, hash, foreign, nil)
+// stageVersion stages content that has no syntax error; unchecked is
+// syntaxFault's.
+func (o *Overlay) stageVersion(ctx context.Context, c *Client, relSlash, content, hash string, foreign bool) (unchecked, err error) {
+	if o == nil {
+		return nil, nil
+	}
+	if o.ASTGate {
+		if unchecked, err = syntaxFault(ctx, o.Spelling(relSlash), content); err != nil {
+			return nil, err
+		}
+	}
+	o.stageChange(c, relSlash, content, hash, foreign, nil)
+	return unchecked, nil
 }
 
 // stageChange stages content as a change to the version from names by its hash,
 // "" for no file; nil is the version of this moment.
-func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign bool, from *string) error {
-	if o == nil {
-		return nil
-	}
+func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign bool, from *string) {
 	relSlash = o.Spelling(relSlash)
-	if o.ASTGate {
-		if err := syntaxFault(relSlash, content); err != nil {
-			return err
-		}
-	}
 	o.mu.Lock()
 	o.stageFileLocked(relSlash, content, hash, foreign, from)
 	o.mu.Unlock()
 	if c != nil && c.Hooks.OnStageSync != nil {
 		c.Hooks.OnStageSync(relSlash, content)
 	}
-	return nil
 }
 
 func (o *Overlay) stageFileLocked(relSlash, content, hash string, foreign bool, from *string) {
@@ -461,7 +463,7 @@ func (o *Overlay) StagedFileContent() map[string]string {
 }
 
 // ApplyPatchesToStaged applies external patches to the overlay.
-func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) error {
+func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList []patches.Patch) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
@@ -540,7 +542,7 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 
 		newHash := fsutil.ComputeSHA256(newContent)
 		foreign := p.Type != patches.TypeFileWriteAtomic && o.foreignStaged(relSlash)
-		if err := o.stageVersion(c, relSlash, string(newContent), newHash, foreign); err != nil {
+		if _, err := o.stageVersion(ctx, c, relSlash, string(newContent), newHash, foreign); err != nil {
 			return err
 		}
 	}
@@ -694,13 +696,20 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 // workspace, as write would: the staged hash is the content's. A command that
 // touched another agent's file (a formatter) does not make it this agent's
 // draft. read is the hash of the version the command found, "" for none: the
-// change was made to that one, whatever the file has become since.
-func (o *Overlay) StageFromCommand(c *Client, relSlash, content, read string) error {
+// change was made to that one, whatever the file has become since. When ctx has
+// ended the content is staged unchecked: the command did its work.
+func (o *Overlay) StageFromCommand(ctx context.Context, c *Client, relSlash, content, read string) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
 	if _, _, err := resolveForWrite(o.root, relSlash); err != nil {
 		return err
 	}
-	return o.stageChange(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash), &read)
+	if o.ASTGate {
+		if _, err := syntaxFault(ctx, o.Spelling(relSlash), content); err != nil && ctx.Err() == nil {
+			return err
+		}
+	}
+	o.stageChange(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash), &read)
+	return nil
 }

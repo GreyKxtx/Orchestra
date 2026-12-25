@@ -11,6 +11,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed — reading source files (2026-12)
 
 - **Parsing has a bound on size, depth, work and time.** A file past one of them is left out like one that cannot be read: the code graph keeps what it had of it and goes on with the others, pages keep their links to a stylesheet that is left out, and an edit of the file is not refused for that. `explore` and `semantic_search` name the files the graph has only an earlier version of, a turn's own edits among them, and do not show their source; `orchestra check` names them and calls nothing good without them; `write` and `edit` say when a file's syntax was not checked. A file that only took too long is tried again after a pause that grows.
+- **Reading a file's symbols is bounded too, and stops with the turn.** It takes time in proportion to the file's size, ten seconds and a fixed amount of memory at most; past them the file counts as one that could not be read, and nothing half-read reaches the graph. A file waits its turn to be parsed for thirty seconds at most; after that `write` and `edit` say that its syntax was not checked. A write whose turn was stopped while it waited is not made.
+- **The first context after a start says when the graph is older than the files may be**, until a pass went over them.
 
 ### Changed — text from outside in a turn (2026-12)
 

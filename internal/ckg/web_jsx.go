@@ -55,7 +55,7 @@ type jsxName struct {
 // gatherJSXStyles reads them from the component's tree.
 func gatherJSXStyles(fc *fileCtx, root *sitter.Node) jsxStyles {
 	var out jsxStyles
-	walkTree(root, func(n *sitter.Node) {
+	fc.walkTree(root, func(n, _ *sitter.Node) {
 		if n.Type() != "import_statement" {
 			return
 		}
@@ -74,28 +74,55 @@ func gatherJSXStyles(fc *fileCtx, root *sitter.Node) jsxStyles {
 	if len(out.sheets) == 0 {
 		return out
 	}
-	walkTree(root, func(n *sitter.Node) {
-		if n.Type() != "jsx_attribute" || n.NamedChildCount() < 2 {
-			return
-		}
-		prefix := ""
-		switch n.NamedChild(0).Content(fc.src) {
-		case "className", "class":
-			prefix = "."
-		case "id":
-			prefix = "#"
-		default:
-			return
-		}
-		line := int(n.StartPoint().Row) + 1
-		for _, name := range jsxAttrStrings(n.NamedChild(1), fc.src) {
-			if prefix == "#" && strings.ContainsAny(name, " \t") {
-				continue
+	// The words of an attribute are those anywhere in its value, so also those
+	// of an element in it; of two such attributes of a kind, one in the other,
+	// the outer one has them all.
+	var attrs [][]jsxName
+	open := map[string]int{}            // ".", "#" → the attribute of attrs being read
+	opened := map[*sitter.Node]string{} // its value → its kind
+	fc.read.Walk(root, func(n, parent *sitter.Node) bool {
+		if kind := jsxAttrKind(n, parent, fc.src); kind != "" {
+			if _, inside := open[kind]; !inside {
+				open[kind], opened[n] = len(attrs), kind
+				attrs = append(attrs, []jsxName{{line: int(parent.StartPoint().Row) + 1}})
 			}
-			out.names = append(out.names, jsxName{key: prefix + name, line: line})
+		}
+		if len(open) == 0 {
+			return true
+		}
+		for _, name := range jsxStrings(fc, n) {
+			for kind, i := range open {
+				fc.read.Keep(len(name) + nodeSize)
+				attrs[i] = append(attrs[i], jsxName{key: kind + name, line: attrs[i][0].line})
+			}
+		}
+		return true
+	}, func(n *sitter.Node) {
+		if kind, ok := opened[n]; ok {
+			delete(open, kind)
 		}
 	})
+	for _, names := range attrs {
+		out.names = append(out.names, names[1:]...)
+	}
 	return out
+}
+
+// jsxAttrKind is "." when n is the value of a className, "#" of an id.
+func jsxAttrKind(n, parent *sitter.Node, src []byte) string {
+	if parent == nil || parent.Type() != "jsx_attribute" {
+		return ""
+	}
+	if value := parent.NamedChild(1); value == nil || !value.Equal(n) {
+		return ""
+	}
+	switch parent.NamedChild(0).Content(src) {
+	case "className", "class":
+		return "."
+	case "id":
+		return "#"
+	}
+	return ""
 }
 
 // links returns the elements and relations of the component's styling. It
@@ -147,27 +174,29 @@ func (s jsxStyles) links(ctx context.Context, fileFQN string) ([]Node, []Edge) {
 	return nodes, dedupeEdges(edges)
 }
 
-// jsxAttrStrings returns the names an attribute value spells out: the words of
-// its string literals, wherever they sit in it — "a b", {"a"},
-// {clsx("a", on && "b")}, {`a ${x}`}.
-func jsxAttrStrings(v *sitter.Node, src []byte) []string {
+// jsxStrings returns the names a string literal in an attribute's value spells
+// out, wherever it sits in it — "a b", {"a"}, {clsx("a", on && "b")},
+// {`a ${x}`}.
+func jsxStrings(fc *fileCtx, n *sitter.Node) []string {
+	var text string
+	switch n.Type() {
+	case "string":
+		text = unquoteJS(n.Content(fc.src))
+	case "template_string":
+		// One in another is read with that one too.
+		if !fc.read.Step(int(n.EndByte()-n.StartByte()) / 16) {
+			return nil
+		}
+		text = templateSubstExp.ReplaceAllString(strings.Trim(n.Content(fc.src), "`"), " ")
+	default:
+		return nil
+	}
 	var out []string
-	walkTree(v, func(n *sitter.Node) {
-		var text string
-		switch n.Type() {
-		case "string":
-			text = unquoteJS(n.Content(src))
-		case "template_string":
-			text = templateSubstExp.ReplaceAllString(strings.Trim(n.Content(src), "`"), " ")
-		default:
-			return
+	for _, w := range strings.Fields(text) {
+		if cssClassName.MatchString(w) {
+			out = append(out, w)
 		}
-		for _, w := range strings.Fields(text) {
-			if cssClassName.MatchString(w) {
-				out = append(out, w)
-			}
-		}
-	})
+	}
 	return out
 }
 

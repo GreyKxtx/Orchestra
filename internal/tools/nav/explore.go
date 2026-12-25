@@ -26,8 +26,9 @@ const unreadShown = 10
 // The notes on files that are not in an answer as they are now: the turn's own
 // edits, and the files on disk.
 const (
-	unreadStaged = "Note: the edited version of these files could not be parsed. What is said of them here is from before the edit; use grep and read for them.\n"
-	unreadOnDisk = "Note: these files could not be read or parsed as they are now. What the code graph has of them, if anything, is from an earlier version; use grep and read for them.\n"
+	unreadStaged    = "Note: the edited version of these files could not be parsed. What is said of them here is from before the edit; use grep and read for them.\n"
+	graphNotChecked = "Note: the code graph was not compared with the files since the start. What is said here may be of an earlier version of them; read a file before relying on its lines.\n"
+	unreadOnDisk    = "Note: these files could not be read or parsed as they are now. What the code graph has of them, if anything, is from an earlier version; use grep and read for them.\n"
 )
 
 // unreadNote is the note with the files under it; "" when there are none.
@@ -108,11 +109,17 @@ func (c *Client) FetchCKGContext(ctx context.Context, query string) string {
 	orch := ckg.NewOrchestratorWithIgnores(snap.Store, c.Root, c.ExcludeDirs)
 	// The turn's ctx ends with the turn; the pass it started should not.
 	orch.RefreshInBackground(context.WithoutCancel(ctx))
+	checked := snap.Store.LastRefresh() != (ckg.RefreshStats{}) // before the rows are read
 	nodes, err := snap.Store.FindRelevantNodes(ctx, query, 12)
 	if err != nil || len(nodes) == 0 {
 		return ""
 	}
-	return snap.Store.FormatPromptContext(ctx, nodes, 1500) + strings.TrimSuffix("\n"+unreadNote(unreadOnDisk, snap.Store.UnreadFiles(ctx)), "\n")
+	note := unreadNote(unreadOnDisk, snap.Store.UnreadFiles(ctx))
+	if !checked {
+		// Which files could not be read is known once a pass went over them.
+		note = graphNotChecked + "\n" + note
+	}
+	return snap.Store.FormatPromptContext(ctx, nodes, 1500) + strings.TrimSuffix("\n"+note, "\n")
 }
 
 // SeedCKGSymbolForTest registers a symbol line range for E2E / eval harnesses.

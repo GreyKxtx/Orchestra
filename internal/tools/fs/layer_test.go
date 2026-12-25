@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"context"
 	"errors"
 	iofs "io/fs"
 	"os"
@@ -21,7 +22,7 @@ func layerRoot(t *testing.T) (*Overlay, string) {
 
 func stage(t *testing.T, o *Overlay, path, content string) {
 	t.Helper()
-	if err := o.stageFile(nil, path, content, fsutil.ComputeSHA256([]byte(content))); err != nil {
+	if _, err := o.stageFile(context.Background(), nil, path, content, fsutil.ComputeSHA256([]byte(content))); err != nil {
 		t.Fatal(err)
 	}
 }

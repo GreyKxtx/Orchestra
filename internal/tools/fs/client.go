@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -94,56 +95,60 @@ func (c *Client) currentText(relSlash string) (string, bool) {
 //
 // It is conservative by construction: no grammar for the extension, empty
 // content or a text the parser is not given all pass, so only a real
-// ERROR/MISSING node refuses the write.
-func (c *Client) gateSyntax(relSlash, content string) error {
+// ERROR/MISSING node refuses the write. unchecked is syntaxFault's.
+func (c *Client) gateSyntax(ctx context.Context, relSlash, content string) (unchecked, err error) {
 	if c == nil || c.Overlay == nil || !c.Overlay.ASTGate {
-		return nil
+		return nil, nil
 	}
-	return syntaxFault(relSlash, content)
+	return syntaxFault(ctx, relSlash, content)
 }
 
-// syntaxFault is the syntax error of a content, nil when it has none or when
-// that is not known: a text that could not be parsed is no reason to refuse it.
-func syntaxFault(relSlash, content string) error {
-	err := ckg.ValidateSyntax(relSlash, []byte(content))
+// syntaxFault is the syntax error of a content, or ctx's own when that ended.
+// A text that could not be parsed is no reason to refuse it: unchecked says
+// why then, and whoever writes the text passes that on.
+func syntaxFault(ctx context.Context, relSlash, content string) (unchecked, err error) {
+	err = ckg.ValidateSyntax(ctx, relSlash, []byte(content))
 	if _, found := protocol.AsError(err); found {
-		return err
+		return nil, err
 	}
-	return nil
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return err, nil
 }
 
 // gateEditResult runs the ops through the applier without writing anything and
 // checks the content each file would be left with.
-func (c *Client) gateEditResult(opsList []ops.AnyOp) error {
+func (c *Client) gateEditResult(ctx context.Context, opsList []ops.AnyOp) (unchecked, err error) {
 	if c == nil || c.Overlay == nil || !c.Overlay.ASTGate || len(opsList) == 0 {
-		return nil
+		return nil, nil
 	}
 	preview, err := applier.ApplyAnyOps(c.Root, opsList, applier.ApplyOptions{DryRun: true})
 	if err != nil {
 		// The real apply below will surface this properly; the gate is not
 		// the place to report a resolution failure.
-		return nil
+		return nil, nil
 	}
 	for _, d := range preview.Diffs {
-		if err := syntaxFault(d.Path, d.After); err != nil {
-			return err
+		why, err := syntaxFault(ctx, d.Path, d.After)
+		if err != nil {
+			return nil, err
 		}
+		unchecked = cmp.Or(unchecked, why)
 	}
-	return nil
+	return unchecked, nil
 }
 
 // extraDiagnostics is what is said of a written content beside the language
-// server's word.
-func (c *Client) extraDiagnostics(relSlash, content string) []ToolDiagnostic {
+// server's word; unchecked is syntaxFault's.
+func (c *Client) extraDiagnostics(unchecked error, content string) []ToolDiagnostic {
 	if c == nil {
 		return nil
 	}
 	var out []ToolDiagnostic
-	if c.Overlay != nil && c.Overlay.ASTGate {
-		if err := ckg.SyntaxUnchecked(relSlash, []byte(content)); err != nil {
-			out = append(out, ToolDiagnostic{StartLine: 1, StartCol: 1, EndLine: 1, EndCol: 1, Severity: "warning", Source: "orchestra",
-				Message: fmt.Sprintf("the syntax of this file was not checked: %v", err)})
-		}
+	if unchecked != nil {
+		out = append(out, ToolDiagnostic{StartLine: 1, StartCol: 1, EndLine: 1, EndCol: 1, Severity: "warning", Source: "orchestra",
+			Message: fmt.Sprintf("the syntax of this file was not checked: %v", unchecked)})
 	}
 	if c.Hooks.ExtraDiagnostics != nil {
 		out = append(out, c.Hooks.ExtraDiagnostics(content)...)
