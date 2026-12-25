@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
@@ -42,6 +43,10 @@ func TestBuildMissing_WhatSomethingProvidesIsNoFact(t *testing.T) {
 		"Git leaves out the very name":      {"a/a.ts": "import './parser.js'", ".gitignore": "/a/parser.js\n"},
 		"or that with another ending":       {"a/a.ts": "import './parser'", ".gitignore": "parser.cjs\n"},
 		"or all of the ending":              {"a/a.ts": "import './parser.js'", ".gitignore": "*.js\n"},
+		"or all of it, with no ending said": {"a/a.ts": "import './parser'", ".gitignore": "*.js\n"},
+		"or what is in the folder":          {"a/a.ts": "import '../gen/client'", ".gitignore": "gen/*\n!gen/.gitkeep\n", "gen/.gitkeep": ""},
+		"go: Git leaves out what is in it":  {"go.mod": goModule, "a/a.go": pkg("example.com/shop/gen"), ".gitignore": "/gen/*\n!/gen/.gitkeep\n", "gen/.gitkeep": ""},
+		"go: or only the Go":                {"go.mod": goModule, "a/a.go": pkg("example.com/shop/mocks"), ".gitignore": "mocks/*.go\n", "mocks/README.md": "made\n"},
 		"outDir":                            {"a/a.ts": "import '../lib/index.js'", "tsconfig.json": `{"compilerOptions": {"outDir": "./lib"}}`},
 		"outDir with something in it":       {"a/a.ts": "import '../lib/more.js'", "tsconfig.json": `{"compilerOptions": {"outDir": "./lib"}}`, "lib/index.ts": "export {}\n"},
 		"main":                              {"a/a.ts": "import '../lib/index.js'", "package.json": `{"main": "lib/index.js"}`, "lib/a.md": "a"},
@@ -74,11 +79,28 @@ func TestBuildMissing_WhatSomethingProvidesIsNoFact(t *testing.T) {
 		"an alias that leads to nothing":    {"a/a.ts": "import '@/gone'", "tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./a/*"]}}}`},
 		"a folder that is not there at all": {"a/a.ts": "import '../gone/x'"},
 	} {
-		all := map[string]string{"package.json": missingShop}
-		maps.Copy(all, files)
-		if o := outcomeOf(t, registered(t, "build.missing"), missingWith(all)); len(missingFacts(o)) > 0 || o.State != rules.StateDone {
-			t.Errorf("%s: %q", what, missingSaid(o))
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			all := map[string]string{"package.json": missingShop}
+			maps.Copy(all, files)
+			if o := outcomeOf(t, registered(t, "build.missing"), missingWith(all)); len(missingFacts(o)) > 0 || o.State != rules.StateDone {
+				t.Errorf("%q", missingSaid(o))
+			}
+		})
+	}
+}
+
+// But a person is told of each.
+func TestBuildMissing_WhatIsAlmostThereIsTold(t *testing.T) {
+	o := outcomeOf(t, registered(t, "build.missing"), missingWith(map[string]string{"package.json": missingShop, "a/cart.ts": "export {}\n", "parts/x.ts": "export {}\n", "a/Button/Button.tsx": "export {}\n",
+		"a/a.ts": "import './Cart'\nimport '../Parts/x'\nimport './Button'\nimport './parser'\n", ".gitignore": "*.js\n"}))
+	for subject, why := range map[string]string{"a/Cart": "there is a/cart", "Parts/": "there is parts", "a/Button": "without an index", "a/parser": "Git leaves it out"} {
+		if !slices.ContainsFunc(o.Findings, func(f arch.Finding) bool { return f.ByHand && f.Subject == subject && strings.Contains(f.Note, why) }) {
+			t.Errorf("%s is not told with %q: %+v", subject, why, o.Findings)
 		}
+	}
+	if len(o.Findings) != 4 {
+		t.Errorf("%q", missingSaid(o))
 	}
 }
 
@@ -124,7 +146,7 @@ func TestBuildMissing_WhatIsCertain(t *testing.T) {
 // disk has it until the change is applied.
 func TestBuildMissing_WhatThisChangeTookAway(t *testing.T) {
 	p := projectOf(t, missingWith(map[string]string{
-		"package.json": missingShop, "tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`, "go.mod": "module example.com/shop\n\ngo 1.24\n", ".gitignore": "made\n",
+		"package.json": missingShop, "tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`, "go.mod": "module example.com/shop\n\ngo 1.24\n", ".gitignore": "made\n*.js\n!src/kept.js\n",
 		"src/sum.ts": "export {}\n", "src/list/index.ts": "export {}\n", "src/kept.ts": "export {}\n", "src/kept.js": "x\n", "made/x.js": "x\n", "sum/sum.go": "package sum\n",
 		"a/a.ts": "import '../src/sum'\nimport '@/sum'\nimport '../src/list'\nimport '../src/kept'\nimport '../made/x'\n",
 		"a/a.go": "package a\n\nimport _ \"example.com/shop/sum\"\n",

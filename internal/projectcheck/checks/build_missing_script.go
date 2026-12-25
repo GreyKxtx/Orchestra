@@ -179,6 +179,9 @@ func (s *missingScripts) look(l ckg.ImportLink) (there bool) {
 	if raw == "" || strings.ContainsAny(raw, "!:*{}<>$ ") || strings.HasPrefix(raw, "/") || strings.HasPrefix(path.Base(raw), "+") {
 		return false // a loader's, an address, a pattern, or what a framework makes up
 	}
+	if raw[0] != '.' && strings.Contains(raw, "/..") {
+		return false // whatever it stands for is left again
+	}
 	dir := path.Dir(l.File)
 	c := s.chain(dir)
 	if c.other {
@@ -241,7 +244,7 @@ func (s *missingScripts) file(l ckg.ImportLink, targets []string, beside bool) (
 	}
 	h := rules.Hit{Kind: missingTarget, Line: l.Line, Subject: l.Raw, Note: "there is no such file: " + what}
 	for _, t := range targets {
-		if took := s.tree.took(t); took != "" && !s.tree.isIgnored(t) {
+		if took := s.tree.took(t); took != "" && !s.tree.isHidden(took) {
 			h.Note = "this change took away " + took
 			s.sure = append(s.sure, missingSure{l, h, nil, what, true})
 			return false

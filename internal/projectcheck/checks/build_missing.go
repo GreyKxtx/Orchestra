@@ -328,7 +328,7 @@ func (m *missing) outcome() rules.Outcome {
 	for _, s := range m.sure {
 		// What is missing where little is found is more likely there.
 		if !s.gone && !links.Enough(s.link.Language) {
-			m.ask(s.link, s.what, "", s.hit.Note+"; but little of what is imported here is found")
+			m.ask(s.link, s.what, "", s.hit.Note+"; but little of what is imported here is found", s.rests...)
 			continue
 		}
 		add(s.link.File, s.hit, s.rests)
@@ -396,11 +396,11 @@ func (m *missing) mostAsked() []*missingAsked {
 
 // ask puts a path that is not there before a person, once for all files that
 // import it. why may be empty.
-func (m *missing) ask(l ckg.ImportLink, what, why, note string) {
+func (m *missing) ask(l ckg.ImportLink, what, why, note string, rests ...arch.Place) {
 	if why != "" {
 		note += ": " + why
 	}
-	m.wait(l, arch.Place{File: l.File, Line: l.Line}, rules.Hit{Kind: missingTarget, Subject: what, Note: note})
+	m.wait(l, arch.Place{File: l.File, Line: l.Line}, rules.Hit{Kind: missingTarget, Subject: what, Note: note}, rests...)
 }
 
 // wait puts aside what is one matter for all files that import it. A finding of

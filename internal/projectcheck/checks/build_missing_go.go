@@ -254,7 +254,7 @@ func (g *missingGo) look(l ckg.ImportLink) (there bool) {
 	}
 	h := rules.Hit{Kind: missingTarget, Line: l.Line, Subject: l.Raw, Note: "there is no Go package in " + dir}
 	for of := range g.tree.gone {
-		if path.Dir(of) == dir && strings.HasSuffix(of, ".go") && !g.tree.isIgnored(dir) {
+		if path.Dir(of) == dir && strings.HasSuffix(of, ".go") && !g.tree.isHidden(of) {
 			h.Note = "this change took away the Go files of " + dir
 			g.sure = append(g.sure, missingSure{l, h, rests, dir, true})
 			return false
@@ -275,7 +275,7 @@ func (g *missingGo) look(l ckg.ImportLink) (there bool) {
 		why = "there is something else, which Go may be made of"
 	}
 	if why != "" {
-		g.ask(l, dir, why, "there is no Go package here")
+		g.ask(l, dir, why, "there is no Go package here", rests...)
 		return false
 	}
 	g.sure = append(g.sure, missingSure{l, h, rests, dir, false})

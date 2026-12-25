@@ -260,22 +260,28 @@ func (t *missingTree) took(name string) string {
 	return ""
 }
 
-// isIgnored reports what Git leaves out in one of its endings: a program is to
-// make it. A rule for all of an ending says nothing of a name that has none.
+// isIgnored reports what Git leaves out in one of its endings, as a folder's
+// index or as a folder with Go in it: a program may be to make it. A rule for
+// all of an ending counts: which of them the import means nobody knows.
 func (t *missingTree) isIgnored(name string) bool {
 	if t.ignored == nil {
 		return false
 	}
 	hidden, had := t.hides[name]
 	if !had {
-		hidden = t.ignored.Ignored(name, true) || t.ignored.Ignored(name, false)
+		hidden = t.ignored.Ignored(name, true) || t.isHidden(name) || t.isHidden(name+"/any.go")
 		for _, ext := range missingExts {
 			t.step(1)
-			hidden = hidden || t.ignored.Ignored(name+ext, false) && !t.ignored.Ignored(path.Join(path.Dir(name), "any-other-name"+ext), false)
+			hidden = hidden || t.isHidden(name+ext) || t.isHidden(name+"/index"+ext)
 		}
 		t.hides[name] = hidden
 	}
 	return hidden
+}
+
+// isHidden reports a very file that Git leaves out.
+func (t *missingTree) isHidden(file string) bool {
+	return t.ignored != nil && t.ignored.Ignored(file, false)
 }
 
 // missingOutside reports a file of this name above the folder, up to the top
