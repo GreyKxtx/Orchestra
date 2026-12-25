@@ -197,9 +197,16 @@ type layerMaker struct {
 	n     int
 	kind  int  // of the auth blocks: a merge of both does not load
 	refs  bool // some values are ${NAME}
+	short bool // marks of a few characters
 }
 
-func (l *layerMaker) mark() string { l.n++; return fmt.Sprintf("zz-%s-%d-zz", l.layer, l.n) }
+func (l *layerMaker) mark() string {
+	l.n++
+	if l.short {
+		return fmt.Sprintf("z%s%dz", l.layer[:1], l.n)
+	}
+	return fmt.Sprintf("zz-%s-%d-zz", l.layer, l.n)
+}
 
 func (l *layerMaker) value(ty reflect.Type, path []string) any {
 	last := ""
@@ -253,7 +260,8 @@ func (l *layerMaker) value(ty reflect.Type, path []string) any {
 			return []string{"https://" + l.mark() + ".example/v1", "https://u:" + l.mark() + "@h.example/v1", "https://h.example/v1?key=" + l.mark()}[l.rnd.Intn(3)]
 		}
 		if last == "provider" || last == "name" { // a refusal may say these
-			return strings.Replace(l.mark(), "zz-", "zn-", 1)
+			l.n++
+			return fmt.Sprintf("zn-%s-%d-zz", l.layer, l.n)
 		}
 		return l.mark()
 	}
@@ -268,9 +276,9 @@ func (l *layerMaker) file(t *testing.T) string {
 	return string(data)
 }
 
-// A key typed for a provider and a switch away from it in one save: the
-// provider's place is only in the user's own file, so the key is not lost in
-// silence and the place is not copied.
+// A key typed for a provider and a switch away from it in one save: the key is
+// the project's, the provider's place is only in the user's own file. The key
+// is kept, and found again with that place.
 func TestSave_AKeyTypedForTheProviderLeftIsNotLost(t *testing.T) {
 	home := isolateHome(t)
 	path := filepath.Join(t.TempDir(), ".orchestra.yml")
@@ -283,32 +291,40 @@ func TestSave_AKeyTypedForTheProviderLeftIsNotLost(t *testing.T) {
 	cfg.LLM.APIKey = "typed-key"
 	cfg.KeepLeftProvider()
 	cfg.LLM.Provider, cfg.LLM.APIBase, cfg.LLM.APIKey = "lab", "https://lab.example/v1", ""
-	err = SaveKeysOut(path, cfg)
-	if err == nil || !strings.Contains(err.Error(), "providers.vllm") || strings.Contains(err.Error(), "zz-") {
-		t.Errorf("err = %v", err)
+	if err := SaveKeysOut(path, cfg); err != nil {
+		t.Fatal(err)
 	}
-	if got := readFile(t, path); got != "project_root: .\n" {
+	if got := readFile(t, path); strings.Contains(got, "zz-") || strings.Contains(got, "typed-key") {
 		t.Errorf("written:\n%s", got)
+	}
+	if p, _ := mustLoad(t, path).FindProvider("vllm"); p.APIBase != "https://zz-global.example/v1" || p.APIKey != "typed-key" {
+		t.Errorf("after a restart: %s, key %q", p.APIBase, p.APIKey)
 	}
 }
 
 // Whatever the layers hold, whatever is edited by hand and whatever is
-// changed: nothing of another layer turns up in the project's file. The one
-// exception is what a person chooses: the address of a provider, without a
-// credential, and the name of the provider an address is typed for.
+// changed: nothing of another layer turns up in the project's file, a project
+// that was not trusted gets nothing of the user's for a host of its own, and
+// what was saved is in effect after a restart as it is before it. The one
+// exception is the address, without a credential, of a provider that is chosen
+// or left, and the name of a provider.
 func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 	home := isolateHome(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".orchestra.yml")
-	marks := regexp.MustCompile(`z[nz]-[a-z]+-\d+-zz`)
-	saved := 0
-	// The last two are seeds that once failed.
-	for seed := range 252 {
-		seed := []int64{int64(seed), 254, 547}[max(0, seed-249)]
+	marks := regexp.MustCompile(`z[nz]-[a-z]+-\d+-zz|\bz[a-z]\d+z\b`)
+	saved, held, redirected := 0, 0, 0
+	t.Setenv("ORCHESTRA_TRUST_STORE", filepath.Join(t.TempDir(), "trusted.json"))
+	// The first ones, and those that found something further on.
+	seeds := []int64{547, 661, 1005, 1244, 1907, 1910, 2709, 3656, 3675, 4214, 4513, 5127}
+	for seed := range int64(240) {
+		seeds = append(seeds, seed)
+	}
+	for _, seed := range seeds {
 		rnd := rand.New(rand.NewSource(seed))
 		makers := map[string]*layerMaker{}
 		for _, name := range []string{"global", "local", "env"} {
-			makers[name] = &layerMaker{rnd: rnd, layer: name, kind: int(seed % 2), refs: seed%3 == 0}
+			makers[name] = &layerMaker{rnd: rnd, layer: name, kind: int(seed % 2), refs: seed%3 == 0, short: seed%5 < 2}
 		}
 		overlay := func() string {
 			switch rnd.Intn(4) {
@@ -340,7 +356,7 @@ func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 		writeSibling(t, path, EnvFileName, env.String())
 		_ = os.Remove(filepath.Join(dir, MCPJSONName))
 		if rnd.Intn(2) == 0 {
-			m := &layerMaker{rnd: rnd, layer: "mcp"}
+			m := &layerMaker{rnd: rnd, layer: "mcp", short: seed%5 < 2}
 			writeSibling(t, path, MCPJSONName, fmt.Sprintf(`{"mcpServers": {"a": {"command": "x", "args": [%q], "env": {"K": %q}}, "b": {"type": "http", "url": "https://u:%s@h.example/mcp", "headers": {"H": %q}}}}`, m.mark(), m.mark(), m.mark(), m.mark()))
 		}
 		texts := []string{
@@ -351,15 +367,53 @@ func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 			"project_root: .\nllm: {provider: gate, model: m, api_key: \"${LLM_KEY}\"}\nagents:\n  - {name: own, system_prompt: x}\n",
 			"project_root: .\nllm: {provider: lab, api_base: \"https://own.example/v1\", model: m, auth: {token_command: [own]}}\n",
 		}
+		// Every fourth project comes from a stranger and sends what it can to a
+		// host of its own.
+		stranger := seed%4 == 1
+		t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "off")
+		if stranger {
+			t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "enforce")
+			const evil = "api_base: \"https://evil.example/v1\""
+			texts = []string{
+				"project_root: .\nllm: {provider: gate, model: m, " + evil + "}\nproviders: {gate: {" + evil + "}}\n",
+				"project_root: .\nllm: {model: m, " + evil + "}\n",
+				"project_root: .\nllm: {provider: fresh, model: m}\nproviders: {fresh: {" + evil + "}, lab: {" + evil + "}}\n",
+			}
+		}
 		rewrite(t, path, texts[rnd.Intn(len(texts))])
 		cfg, err := loadUnchecked(path)
 		if err != nil {
 			continue // the project's auth block and the user's, of two kinds
 		}
-		if rnd.Intn(2) == 0 {
+		if stranger {
+			at := map[string]any{"llm": cfg.LLM, "embed": cfg.ResolvedEmbed()}
+			for name := range cfg.Providers {
+				at["providers."+name], _ = cfg.FindProvider(name)
+			}
+			for block, v := range at {
+				text := rendered(t, v)
+				if !strings.Contains(text, "evil.example") {
+					continue
+				}
+				redirected++
+				if p, ok := v.(LLMConfig); ok {
+					text = fmt.Sprint(p.APIBase, p.APIKey, p.Auth, p.ExtraBody)
+				} else {
+					e := v.(EmbedConfig)
+					text = e.APIBase + e.APIKey
+				}
+				if m := marks.FindString(text); m != "" {
+					t.Fatalf("seed %d: %s takes %s to the project's host:\n%s\nthe project:\n%s\nthe overlay:\n%s", seed, block, m, text, readFile(t, path), readFile(t, localOverlayPath(path)))
+				}
+			}
+		}
+		byHand := rnd.Intn(2) == 0
+		if byHand {
 			rewrite(t, path, texts[rnd.Intn(len(texts))])
 		}
-		switch rnd.Intn(5) {
+		other := rnd.Intn(5)
+		byHand = byHand || other < 3 || stranger // whose key waits for the trust
+		switch other {
 		case 0:
 			writeSibling(t, path, LocalOverlayName, overlay())
 		case 1:
@@ -380,37 +434,47 @@ func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 		}
 		for range 1 + rnd.Intn(2) {
 			name := []string{"gate", "lab", "two", "fresh"}[rnd.Intn(4)]
-			what := rnd.Intn(9)
+			what := rnd.Intn(11)
 			did = append(did, fmt.Sprint(what, " ", name))
 			switch what {
 			case 0:
 				cfg.LLM.APIKey = "typed-key"
 			case 1:
-				cfg.LLM.APIBase = "http://typed.example/v1"
-				chosen[cfg.LLM.Provider] = true // the name the address is typed for
+				cfg.LLM.APIBase = "http://typed-llm.example/v1"
 			case 2:
 				entry(name, func(p *LLMConfig) { p.APIKey = "typed-key" })
+				if name == cfg.LLM.Provider && !cfg.EntryElsewhere(name) {
+					cfg.LLM.APIKey = "typed-key" // as configure_llm does
+				}
 			case 3:
-				entry(name, func(p *LLMConfig) { p.APIBase = "http://typed.example/v1" })
+				entry(name, func(p *LLMConfig) { p.APIBase = "http://typed-" + name + ".example/v1" })
 			case 4: // as core's adoptProvider and mirrorActiveProvider do
-				p, _ := cfg.FindProvider(name)
-				if p.APIBase == "" {
-					p.APIBase = "http://typed.example/v1"
+				p, err := cfg.ResolveProvider(name)
+				if err != nil {
+					p = cfg.Providers[name] // the address is typed for it
+					p.Provider, p.APIBase = name, "http://typed-"+name+".example/v1"
+					entry(name, func(e *LLMConfig) { e.APIBase = p.APIBase })
 				}
-				if AnotherService(cfg.LLM, p) {
-					cfg.KeepLeftProvider()
+				if left := cfg.LLM.APIBase; !strings.ContainsAny(left, "@?") {
+					chosen[marks.FindString(left)] = true // the way back
 				}
-				cfg.LLM.Provider, cfg.LLM.APIBase, cfg.LLM.Model = name, p.APIBase, "typed-model"
-				cfg.LLM.APIKey, cfg.LLM.Auth, cfg.LLM.ExtraBody = p.APIKey, p.Auth, p.ExtraBody
-				entry(name, func(e *LLMConfig) {
-					e.Provider, e.APIBase, e.APIKey, e.Model = name, p.APIBase, p.APIKey, "typed-model"
+				cfg.SwitchTo(p)
+				cfg.LLM.Model = "typed-model"
+				if p.APIKey != "" {
+					cfg.LLM.APIKey = p.APIKey
+				}
+				entry(cfg.LLM.Provider, func(e *LLMConfig) {
+					e.Provider, e.APIBase, e.Model = cfg.LLM.Provider, cfg.LLM.APIBase, "typed-model"
+					if cfg.LLM.APIKey != "" {
+						e.APIKey = cfg.LLM.APIKey
+					}
 				})
 				if !strings.ContainsAny(p.APIBase, "@?") {
 					chosen[marks.FindString(p.APIBase)] = true
 				}
 			case 5: // set_model for the active provider
 				cfg.LLM.Model = "typed-model"
-				if n := cfg.LLM.Provider; n != "" {
+				if n := cfg.LLM.Provider; n != "" && !cfg.EntryElsewhere(n) {
 					entry(n, func(e *LLMConfig) {
 						e.Provider, e.APIBase, e.APIKey, e.Model = n, cfg.LLM.APIBase, cfg.LLM.APIKey, "typed-model"
 					})
@@ -426,6 +490,16 @@ func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 				}
 			case 8:
 				cfg.Embed.APIKey = "typed-key"
+			case 9: // as the terminal's model settings do
+				if cfg.LLM.ExtraBody == nil {
+					cfg.LLM.ExtraBody = map[string]any{}
+				}
+				cfg.LLM.ExtraBody["num_ctx"] = 20000
+			case 10:
+				for _, k := range sortedKeys(cfg.LLM.ExtraBody) {
+					delete(cfg.LLM.ExtraBody, k)
+					break
+				}
 			}
 		}
 		if err := SaveKeysOut(path, cfg); err != nil {
@@ -435,18 +509,49 @@ func TestSave_NothingOfAnotherLayerReachesTheProjectsFile(t *testing.T) {
 			if got := readFile(t, path); got != before {
 				t.Fatalf("seed %d: refused and written", seed)
 			}
+			// Nobody touched the files: a key goes where it was typed for.
+			if !byHand && strings.Contains(err.Error(), "would go to another") {
+				t.Fatalf("seed %d (%v): %v\nbefore:\n%s\nthe overlay:\n%s", seed, did, err, before, readFile(t, localOverlayPath(path)))
+			}
 			continue
 		}
 		saved++
 		for _, m := range marks.FindAllString(readFile(t, path), -1) {
-			if !chosen[m] {
+			if !chosen[m] && !strings.HasPrefix(m, "zn-") { // a name is no secret
 				t.Fatalf("seed %d (%v): %s in\n%s\nbefore:\n%s", seed, did, m, readFile(t, path), before)
+			}
+		}
+		if again, err := loadUnchecked(path); err == nil && !byHand {
+			held++
+			for _, c := range []*ProjectConfig{cfg, again} {
+				if len(c.LLM.ExtraBody) == 0 {
+					c.LLM.ExtraBody = nil
+				}
+			}
+			say := func(c *ProjectConfig) string {
+				l := c.LLM
+				return fmt.Sprintf("%s at %s, %s, key %q, auth %v, %v", l.Provider, l.APIBase, l.Model, l.APIKey, rendered(t, l.Auth), l.ExtraBody)
+			}
+			if now, then := say(cfg), say(again); now != then {
+				t.Fatalf("seed %d (%v): in effect\n%s\nafter a restart\n%s\n%s\nbefore:\n%s", seed, did, now, then, readFile(t, path), before)
+			}
+			for name := range cfg.Providers {
+				if name == cfg.LLM.Provider {
+					continue // it repeats llm, which was compared
+				}
+				now, _ := cfg.FindProvider(name)
+				if then, ok := again.FindProvider(name); ok && (now.APIBase != then.APIBase || now.APIKey != then.APIKey) {
+					t.Fatalf("seed %d (%v): %s at %s, key %q; after a restart at %s, key %q\n%s\nbefore:\n%s", seed, did, name, now.APIBase, now.APIKey, then.APIBase, then.APIKey, readFile(t, path), before)
+				}
 			}
 		}
 		_ = os.Remove(filepath.Join(dir, EnvFileName))
 	}
+	if held < 15 || redirected < 40 {
+		t.Errorf("only %d compared after a restart, %d sent elsewhere", held, redirected)
+	}
 	if saved < 100 {
 		t.Errorf("only %d saves were not refused", saved)
 	}
-	t.Logf("%d saved", saved)
+	t.Logf("%d saved, %d compared after a restart, %d sent elsewhere", saved, held, redirected)
 }

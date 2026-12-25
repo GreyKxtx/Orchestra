@@ -240,6 +240,7 @@ func (c *ProjectConfig) moveKeys(whole bool) error {
 	}
 	// By the same comparison as the save's: a key that has not changed itself
 	// is written too when it was found in another file until now.
+	// One the file does not get, for it only repeats llm's, is not stored.
 	stays := func(keyField) bool { return false }
 	if !whole {
 		next, err := c.form(c.base.path)
@@ -250,7 +251,7 @@ func (c *ProjectConfig) moveKeys(whole bool) error {
 		stays = func(f keyField) bool {
 			before, _ := getPath(was.values, keyPath(f.name))
 			after, _ := getPath(next.values, keyPath(f.name))
-			return was.keys[f.name] == *f.value && reflect.DeepEqual(before, after)
+			return !next.writesKey(f.name) || was.keys[f.name] == *f.value && reflect.DeepEqual(before, after)
 		}
 	}
 	stored := maps.Clone(c.envRefs) // before this call adds to them
@@ -370,21 +371,6 @@ func (c *ProjectConfig) variableFree(name string, f keyField) bool {
 func AnotherService(cur, next LLMConfig) bool {
 	return !strings.EqualFold(strings.TrimSpace(cur.Provider), strings.TrimSpace(next.Provider)) &&
 		scopedBase(cur.APIBase, cur.Provider) != scopedBase(next.APIBase, next.Provider)
-}
-
-// KeepLeftProvider gives the provider llm is about to leave an entry of its
-// own, if it has a key and no entry: choosing it again would ask for the key
-// once more.
-func (c *ProjectConfig) KeepLeftProvider() {
-	left := c.LLM
-	name := strings.TrimSpace(left.Provider)
-	if _, ok := c.Providers[name]; ok || name == "" || strings.TrimSpace(left.APIKey) == "" {
-		return
-	}
-	if c.Providers == nil {
-		c.Providers = map[string]LLMConfig{}
-	}
-	c.Providers[name] = LLMConfig{Provider: name, APIBase: left.APIBase, APIKey: left.APIKey, Model: left.Model}
 }
 
 // SaveKeysOut is Save with the API keys moved to .orchestra.env first

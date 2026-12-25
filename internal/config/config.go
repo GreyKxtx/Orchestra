@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"maps"
 	"net"
 	neturl "net/url"
 	"os"
@@ -626,6 +625,9 @@ type ProjectConfig struct {
 	// ownEndpoint names the blocks ("embed", "providers.<name>") that take no
 	// credential configured for another address (credential_scope.go).
 	ownEndpoint map[string]bool
+	// extraHeld are the blocks an untrusted workspace has isolated or sends
+	// to an address of its own: they borrow no extra_body either.
+	extraHeld map[string]bool
 	// userPatchDir is set when apply.patch_dir is the user's own, from
 	// ~/.orchestra/config.yml.
 	userPatchDir bool
@@ -652,6 +654,17 @@ type ProjectConfig struct {
 	fileText []byte
 	// elsewhere are the texts of the other layers it was loaded over.
 	elsewhere map[string]string
+	// usersLLM, borrowedBase and described are what borrow.go needs to tell
+	// a borrowed value: llm of the user's own file, the address and the model
+	// llm has from another layer, the providers some file has an entry for, and those
+	// only another layer has, without an address.
+	usersLLM                    map[string]any
+	borrowedBase, borrowedModel string
+	described                   map[string]bool
+	withoutPlace                map[string]bool
+	// lentExtra and lentAuth are what llm has from the entry of its provider.
+	lentExtra map[string]any
+	lentAuth  *llmpkg.AuthConfig
 	savedAt   time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
@@ -692,11 +705,17 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Inherit credentials from main llm: when the named slot left them blank.
 	sameAsMain := strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(c.LLM.Provider)) ||
 		strings.EqualFold(strings.TrimSpace(cfg.Provider), strings.TrimSpace(c.LLM.Provider))
+	// One without an address goes to its own default, never with a key that is
+	// for another place.
 	noBase := strings.TrimSpace(cfg.APIBase) == ""
+	if noBase && !sameAsMain {
+		cfg.APIBase = llmpkg.DefaultAddress(cfg.Provider, name)
+		noBase = cfg.APIBase == ""
+	}
 	noKey := strings.TrimSpace(cfg.APIKey) == ""
 	// Soft inherit: many TUI flows write key only under llm: while providers:
 	// hold api_base/model for orchestra roles on the same endpoint.
-	inherits := sameAsMain || noBase || NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
+	inherits := sameAsMain || !noBase && NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
 	inheritsBase := sameAsMain
 	if c.ownEndpoint["providers."+name] {
 		// Only as a pair: llm's key with llm's address.
@@ -738,8 +757,8 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if strings.TrimSpace(cfg.ToolChoice) == "" && strings.TrimSpace(c.LLM.ToolChoice) != "" {
 		cfg.ToolChoice = c.LLM.ToolChoice
 	}
-	if len(cfg.ExtraBody) == 0 && len(c.LLM.ExtraBody) > 0 {
-		cfg.ExtraBody = inheritedExtraBody(name, cfg, c.LLM.ExtraBody)
+	if own := withoutEmpty(c.ownExtraBody()); len(cfg.ExtraBody) == 0 && len(own) > 0 && !c.extraHeld["providers."+name] {
+		cfg.ExtraBody = inheritedExtraBody(name, cfg, own)
 	}
 	return cfg, true
 }
@@ -1051,6 +1070,11 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 
+	var lender ProjectConfig
+	if data, err = lender.lendUsersDefault(layers.global, data); err != nil {
+		return nil, err
+	}
+
 	var cfg ProjectConfig
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
@@ -1059,6 +1083,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 
+	cfg.usersLLM = lender.usersLLM
 	cfg.applyDefaults()
 	cfg.dropInitPlaceholder()
 	cfg.resolveProjectRoot(path)
@@ -1072,6 +1097,9 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	if gate.trust.Enforced && (!gate.trust.Trusted || gate.trust.Hash == "") {
 		for _, block := range layers.broughtEndpoints() {
 			cfg.keepToOwnEndpoint(block)
+			if !gate.trust.Trusted {
+				cfg.holdExtraBody(block)
+			}
 		}
 	}
 
@@ -1079,6 +1107,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	// endpoints and before llmauth attaches a token source to them.
 	cfg.configDir = filepath.Dir(path)
 	cfg.expandEnvRefs(cfg.configDir)
+	cfg.noteBorrowed(layers)
 	if err := cfg.noteUserKeys(layers); err != nil {
 		return nil, err
 	}
@@ -1114,19 +1143,14 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		}
 		cfg.Providers[name] = p // ranging over a map yields copies
 	}
-	// llm goes by the auth block of the provider it names, as it does by its
-	// key: a switch to that provider leaves no copy of the block in the file.
-	// The login is the provider's too, stored under its name.
-	if cfg.LLM.Auth == nil {
-		if auth := cfg.entryAuth(); auth != nil {
-			cfg.LLM.Auth, cfg.LLM.TokenSource = auth, cfg.Providers[strings.TrimSpace(cfg.LLM.Provider)].TokenSource
-		}
+	for name, p := range cfg.Providers {
+		p.ExtraBody = withoutEmpty(p.ExtraBody)
+		cfg.Providers[name] = p
 	}
-	if cfg.LLM.ExtraBody == nil {
-		if entry, ok := cfg.entryOfLLM(); ok {
-			cfg.LLM.ExtraBody = maps.Clone(entry.ExtraBody)
-		}
-	}
+	// llm goes by the auth block and the extra_body of the provider it names,
+	// as it does by its key: a switch to that provider leaves no copy of them in
+	// the file. The login is the provider's too, stored under its name.
+	cfg.borrowFromEntry()
 
 	routing, err := LoadOrchestraRouting(filepath.Dir(path))
 	if err != nil {

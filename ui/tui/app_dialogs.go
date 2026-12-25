@@ -458,13 +458,12 @@ func (a *App) persistSettingsCmd(r view.SettingsDialogResult) tea.Cmd {
 // block, providers mirror, per-model preset).
 func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult) {
 	next := config.LLMConfig{Provider: r.Provider.Key, APIBase: view.NormalizeEndpoint(r.Provider.Endpoint)}
-	if config.AnotherService(cfg.LLM, next) {
-		// The credentials of the provider being left stay with it.
-		cfg.KeepLeftProvider()
-		entry := cfg.Providers[r.Provider.Key]
-		cfg.LLM.APIKey, cfg.LLM.Auth, cfg.LLM.TokenSource = entry.APIKey, entry.Auth, entry.TokenSource
-	}
-	cfg.LLM.Provider, cfg.LLM.APIBase = next.Provider, next.APIBase
+	// The credentials of the provider being left stay with it.
+	entry := cfg.Providers[r.Provider.Key]
+	next.APIKey, next.Auth, next.TokenSource = entry.APIKey, entry.Auth, entry.TokenSource
+	// An entry for another address than the one llm keeps is not llm's.
+	elsewhere := !config.AnotherService(cfg.LLM, next) && view.NormalizeEndpoint(cfg.LLM.APIBase) == next.APIBase && cfg.EntryElsewhere(r.Provider.Key)
+	cfg.SwitchTo(next)
 	// Always persist non-empty API key (incl. local/vLLM/ngrok). Never wipe an
 	// existing key with an empty field from the settings dialog.
 	if k := strings.TrimSpace(r.APIKey); k != "" {
@@ -484,7 +483,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 	// deleting the key leaves empty assistant content with no tool calls.
 	cfg.LLM.ExtraBody["chat_template_kwargs"] = map[string]any{"enable_thinking": r.EnableThinking}
 	// Mirror into providers: so named lookups (orchestra / router) keep the key.
-	if key := strings.TrimSpace(r.Provider.Key); key != "" {
+	if key := strings.TrimSpace(r.Provider.Key); key != "" && !elsewhere {
 		if cfg.Providers == nil {
 			cfg.Providers = map[string]config.LLMConfig{}
 		}

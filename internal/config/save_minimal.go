@@ -345,11 +345,12 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 		}
 	}
 	for _, p := range confirmed {
-		before, _ := getPath(was.values, p)
-		after, _ := getPath(next.values, p)
-		if own, there := getPath(s.own, p); sameYAML(before, after) && there {
+		before, was := getPath(was.values, p)
+		after, is := getPath(next.values, p)
+		same := was == is && sameYAML(before, after)
+		if own, there := getPath(s.own, p); same && there {
 			setPath(want, p, cloneValue(own))
-		} else if sameYAML(before, after) {
+		} else if same {
 			deletePath(want, p)
 		}
 		if v, there := getPath(disk, p); there {
@@ -358,7 +359,11 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 			deletePath(base, p)
 		}
 	}
-	s.leaveBorrowed(base, want)
+	global, err := readGlobalConfigMap()
+	if err != nil {
+		return nil, err
+	}
+	sayRemoved(base, want, global)
 	// Settings an untrusted workspace's Load left out are the file's, except
 	// one the change took out (DropShellAllowed).
 	for _, p := range was.untrusted {
@@ -403,10 +408,6 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 	dropServers(want, foreign)
 
 	changes := diffSettings(base, want, nil)
-	global, err := readGlobalConfigMap()
-	if err != nil {
-		return nil, err
-	}
 	if changes, err = overGlobalLists(changes, disk, global, want); err != nil {
 		return nil, err
 	}
@@ -428,46 +429,6 @@ func (f *saveForm) provider() string {
 	name, _ := getPath(f.values, []string{"llm", "provider"})
 	s, _ := name.(string)
 	return strings.TrimSpace(s)
-}
-
-// leaveBorrowed takes out of want what the change copied of llm into a
-// provider's entry when that is another layer's: a switch notes the provider it
-// leaves (KeepLeftProvider), and a model chosen is noted in the entry of its
-// provider. An entry without its address would send its key elsewhere, so a
-// new one is left out whole. What the change gave llm itself, by choosing a
-// provider, is the person's choice and stays. A key typed for the entry
-// then has nowhere to go, and whole refuses the save.
-func (s savePlan) leaveBorrowed(base, want map[string]any) {
-	text := func(m map[string]any, p ...string) string {
-		v, _ := getPath(m, p)
-		t, _ := v.(string)
-		return t
-	}
-	borrowed := func(name string) bool {
-		v := text(s.was.values, "llm", name)
-		return v != "" && text(s.own, "llm", name) != v && s.elsewhere[strings.TrimSpace(v)] != ""
-	}
-	address := text(s.was.values, "llm", "api_base")
-	for _, name := range []string{s.was.provider(), s.next.provider()} {
-		entry := []string{"providers", name}
-		if _, there := getPath(want, entry); !there || name == "" || text(want, "providers", name, "api_base") != address {
-			continue
-		}
-		if name == s.next.provider() && text(s.next.values, "llm", "api_base") != address {
-			continue
-		}
-		byAddress, byName := borrowed("api_base"), name == s.was.provider() && borrowed("provider")
-		if _, had := getPath(base, entry); !had && (byAddress || byName) {
-			deletePath(want, entry)
-		} else if had && byAddress {
-			p := []string{"providers", name, "api_base"}
-			if old, had := getPath(base, p); had {
-				setPath(want, p, old)
-			} else {
-				deletePath(want, p)
-			}
-		}
-	}
 }
 
 func putChanges(path string, existing []byte, changes []yamlChange) ([]byte, error) {

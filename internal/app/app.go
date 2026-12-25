@@ -195,9 +195,12 @@ func ClientFor(cfg *config.ProjectConfig, provider, model string, logger *llm.Lo
 	model = strings.TrimSpace(model)
 	llmCfg := cfg.LLM
 	if provider != "" {
-		p, ok := cfg.FindProvider(provider)
-		if !ok {
+		if _, ok := cfg.FindProvider(provider); !ok {
 			return nil, llm.LLMConfig{}, fmt.Errorf("provider %q not found in providers: section", provider)
+		}
+		p, err := cfg.ResolveProvider(provider)
+		if err != nil {
+			return nil, llm.LLMConfig{}, err
 		}
 		// Fail fast with an actionable message instead of letting the request
 		// bounce off the gateway as an opaque 401 ("User not found").

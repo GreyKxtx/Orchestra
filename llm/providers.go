@@ -24,7 +24,28 @@ func (r ProviderRegistry) FindProvider(name string) (LLMConfig, bool) {
 	if !ok {
 		return LLMConfig{}, false
 	}
+	// One without an address goes to that of the main provider when it is the
+	// same one, else to its own default.
+	if strings.TrimSpace(cfg.APIBase) == "" {
+		main := strings.TrimSpace(r.Default.Provider)
+		if main != "" && (strings.EqualFold(name, main) || strings.EqualFold(strings.TrimSpace(cfg.Provider), main)) {
+			cfg.APIBase = r.Default.APIBase
+		} else {
+			cfg.APIBase = DefaultAddress(cfg.Provider, name)
+		}
+	}
 	return cfg, true
+}
+
+// DefaultAddress is the catalogue's address of the first of names it knows, ""
+// when it has none.
+func DefaultAddress(names ...string) string {
+	for _, name := range names {
+		if cat, ok := FindCatalogProvider(strings.TrimSpace(name)); ok && cat.DefaultAPIBase != "" {
+			return cat.DefaultAPIBase
+		}
+	}
+	return ""
 }
 
 // ResolveProviderConfig returns LLM credentials for a catalog key or named providers: entry.

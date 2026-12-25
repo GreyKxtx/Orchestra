@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	llmpkg "github.com/orchestra/orchestra/llm"
 	"gopkg.in/yaml.v3"
 )
 
@@ -59,6 +58,7 @@ func (c *ProjectConfig) NotSaved(failed bool) {
 // saved makes c what the file stands for, so that the next save of the same
 // config does not make the first one's change again.
 func (c *ProjectConfig) saved(path string, whole bool) error {
+	c.borrowFromEntry() // as a restart would
 	form, err := c.form(path)
 	if err != nil {
 		return err
@@ -205,13 +205,14 @@ func (c *ProjectConfig) form(path string) (*saveForm, error) {
 		return nil
 	})
 	out.ownEndpoint = c.ownEndpoint
-	// A credential Load finds again by itself is not the project's to write:
-	// a key of the user's own files, the auth block of the provider llm names.
-	if out.LLM.Auth != nil && reflect.DeepEqual(out.LLM.Auth, out.entryAuth()) {
-		out.LLM.Auth = nil
-	}
-	if entry, ok := out.entryOfLLM(); ok && len(out.LLM.ExtraBody) > 0 && reflect.DeepEqual(out.LLM.ExtraBody, entry.ExtraBody) {
-		out.LLM.ExtraBody = nil
+	// What Load finds again by itself is not the project's to write (borrow.go),
+	// a key of the user's own files neither.
+	out.borrowFromEntry()
+	full := out // before the keys go
+	full.Providers = maps.Clone(out.Providers)
+	if out.LLM.ExtraBody != nil {
+		users, _ := c.usersLLM["extra_body"].(map[string]any)
+		out.LLM.ExtraBody = rest(lend(out.lentExtra, users), out.LLM.ExtraBody)
 	}
 	out.restoreEnvRefs()
 	out.nameAddresses()
@@ -235,6 +236,7 @@ func (c *ProjectConfig) form(path string) (*saveForm, error) {
 	if f.values, err = decodeYAMLMap(data); err != nil {
 		return nil, err
 	}
+	full.returnBorrowed(f.values)
 	// Not set at all where the user's file sets it. An empty one is said aloud:
 	// it keeps the key that file has for another address out of this block.
 	for _, p := range own {
@@ -264,26 +266,6 @@ func (c *ProjectConfig) rootSpelledFor(path string) string {
 		return sp
 	}
 	return c.ProjectRoot
-}
-
-// entryAuth is the auth block of the provider llm names, when both go to the
-// same address by what the entry itself says, and llm has no key of another.
-func (c *ProjectConfig) entryAuth() *llmpkg.AuthConfig {
-	p, ok := c.entryOfLLM()
-	if !ok || p.Auth == nil ||
-		(strings.TrimSpace(c.LLM.APIKey) != "" && c.LLM.APIKey != p.APIKey) {
-		return nil
-	}
-	return p.Auth
-}
-
-// entryOfLLM is the entry of the provider llm names, when both go to the same
-// address by what the entry itself says.
-func (c *ProjectConfig) entryOfLLM() (LLMConfig, bool) {
-	name := strings.TrimSpace(c.LLM.Provider)
-	p, ok := c.Providers[name]
-	base := scopedBase(c.LLM.APIBase, c.LLM.Provider)
-	return p, ok && base != "" && scopedBase(p.APIBase, name) == base
 }
 
 // nameAddresses spells an address that came out of a ${NAME} in one block as
