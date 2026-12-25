@@ -516,8 +516,9 @@
 
       // The browser's settings page
       "brs.title": "Browser",
+      "brs.not_started": "The browser did not take the settings, so clearing, downloads and Global Privacy Control are not shown: {detail}",
       "brs.agent": "The agent may use the browser",
-      "brs.agent_hint": "Every new chat starts with looking at pages of the built-in browser allowed. Acting on a page and running code are allowed apart, in the chat's access menu.",
+      "brs.agent_hint": "A new chat, and a window that has just been opened, start with looking at pages of the built-in browser allowed. Acting on a page and running code are allowed apart, in the chat's access menu.",
       "brs.main": "General",
       "brs.open": "Where links open",
       "brs.open_hint": "Links from chats and from settings",
@@ -531,7 +532,7 @@
       "brs.full": "Show the full address",
       "brs.full_hint": "Off: the bar shows the site and the beginning of the path, and the whole address when you click it. http:// is always shown.",
       "brs.gpc": "Global Privacy Control",
-      "brs.gpc_hint": "Asks sites not to sell or share your data. It is up to a site to comply. Works for pages opened after it is turned on.",
+      "brs.gpc_hint": "Asks sites not to sell or share your data. It is up to a site to comply. Works for pages opened after it is turned on; WebSocket connections and background scripts may go without it.",
       "brs.data": "Data",
       "brs.clear": "Browser data",
       "brs.clear_hint": "What the built-in browser has kept on this computer. The application's settings and other browsers are not touched.",
@@ -2203,8 +2204,9 @@
 
       // The browser's settings page
       "brs.title": "Браузер",
+      "brs.not_started": "Браузер не принял настройки, поэтому очистка, загрузки и Global Privacy Control не показаны: {detail}",
       "brs.agent": "Агент может пользоваться браузером",
-      "brs.agent_hint": "В каждом новом чате агенту сразу разрешено смотреть страницы встроенного браузера. Действия на странице и выполнение кода разрешаются отдельно, в меню доступа чата.",
+      "brs.agent_hint": "В новом чате и в только что открытом окне агенту сразу разрешено смотреть страницы встроенного браузера. Действия на странице и выполнение кода разрешаются отдельно, в меню доступа чата.",
       "brs.main": "Основные",
       "brs.open": "Где открываются ссылки",
       "brs.open_hint": "Ссылки из чатов и настроек",
@@ -2218,7 +2220,7 @@
       "brs.full": "Показывать полный адрес",
       "brs.full_hint": "Если выключить, в строке видны сайт и начало пути, а весь адрес — по щелчку. http:// видно всегда.",
       "brs.gpc": "Global Privacy Control",
-      "brs.gpc_hint": "Просит сайты не продавать и не передавать ваши данные. Выполнять просьбу или нет, решает сайт. Действует для страниц, открытых после включения.",
+      "brs.gpc_hint": "Просит сайты не продавать и не передавать ваши данные. Выполнять просьбу или нет, решает сайт. Действует для страниц, открытых после включения; соединения WebSocket и фоновые скрипты могут идти без неё.",
       "brs.data": "Данные",
       "brs.clear": "Данные браузера",
       "brs.clear_hint": "То, что встроенный браузер сохранил на этом компьютере. Настройки приложения и другие браузеры не затрагиваются.",

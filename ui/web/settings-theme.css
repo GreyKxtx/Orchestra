@@ -852,6 +852,10 @@ textarea.st-input {
   gap: var(--sp-2);
 }
 
+.st-br-kind > input {
+  accent-color: var(--primary);
+}
+
 .st-br-kind > .st-row-text {
   display: flex;
   flex-direction: column;

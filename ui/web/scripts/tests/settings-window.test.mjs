@@ -1469,6 +1469,22 @@ test("what this system's engine cannot do has no row", () => {
   assert.equal(w.field("browser:open").querySelectorAll("option").length, 2);
 });
 
+test("rows that are missing for a failed start are said to be, with the reason", () => {
+  const w = browserWindow({ can: null, startError: "the panel did not answer" });
+  const page = () => w.one('[data-page="browser"]').textContent;
+  assert.match(page(), /downloads.*the panel did not answer/i);
+  w.send(browserState());
+  assert.doesNotMatch(page(), /did not answer/);
+  assert.ok(browserRows(w).includes("browser:folder"));
+  assert.doesNotMatch(browserWindow({ can: { downloads: false, clear: false, gpc: false } }).one('[data-page="browser"]').textContent, /did not/);
+});
+
+test("the hints say what the switch and the signal do not reach", () => {
+  const page = browserWindow().one('[data-page="browser"]').textContent;
+  assert.match(page, /new chat.*window that has just been opened/i);
+  assert.match(page, /WebSocket.*may go without it/);
+});
+
 test("a folder that is gone is said to be, and the system's one can be taken back", () => {
   const w = browserWindow({ folder: "D:\\files", folderError: "D:\\files: there is no such folder" });
   assert.match(w.row("browser:folder").textContent, /D:\\files/);

@@ -520,8 +520,9 @@
 
       // The browser's settings page
       "brs.title": "Browser",
+      "brs.not_started": "The browser did not take the settings, so clearing, downloads and Global Privacy Control are not shown: {detail}",
       "brs.agent": "The agent may use the browser",
-      "brs.agent_hint": "Every new chat starts with looking at pages of the built-in browser allowed. Acting on a page and running code are allowed apart, in the chat's access menu.",
+      "brs.agent_hint": "A new chat, and a window that has just been opened, start with looking at pages of the built-in browser allowed. Acting on a page and running code are allowed apart, in the chat's access menu.",
       "brs.main": "General",
       "brs.open": "Where links open",
       "brs.open_hint": "Links from chats and from settings",
@@ -535,7 +536,7 @@
       "brs.full": "Show the full address",
       "brs.full_hint": "Off: the bar shows the site and the beginning of the path, and the whole address when you click it. http:// is always shown.",
       "brs.gpc": "Global Privacy Control",
-      "brs.gpc_hint": "Asks sites not to sell or share your data. It is up to a site to comply. Works for pages opened after it is turned on.",
+      "brs.gpc_hint": "Asks sites not to sell or share your data. It is up to a site to comply. Works for pages opened after it is turned on; WebSocket connections and background scripts may go without it.",
       "brs.data": "Data",
       "brs.clear": "Browser data",
       "brs.clear_hint": "What the built-in browser has kept on this computer. The application's settings and other browsers are not touched.",
@@ -2207,8 +2208,9 @@
 
       // The browser's settings page
       "brs.title": "Браузер",
+      "brs.not_started": "Браузер не принял настройки, поэтому очистка, загрузки и Global Privacy Control не показаны: {detail}",
       "brs.agent": "Агент может пользоваться браузером",
-      "brs.agent_hint": "В каждом новом чате агенту сразу разрешено смотреть страницы встроенного браузера. Действия на странице и выполнение кода разрешаются отдельно, в меню доступа чата.",
+      "brs.agent_hint": "В новом чате и в только что открытом окне агенту сразу разрешено смотреть страницы встроенного браузера. Действия на странице и выполнение кода разрешаются отдельно, в меню доступа чата.",
       "brs.main": "Основные",
       "brs.open": "Где открываются ссылки",
       "brs.open_hint": "Ссылки из чатов и настроек",
@@ -2222,7 +2224,7 @@
       "brs.full": "Показывать полный адрес",
       "brs.full_hint": "Если выключить, в строке видны сайт и начало пути, а весь адрес — по щелчку. http:// видно всегда.",
       "brs.gpc": "Global Privacy Control",
-      "brs.gpc_hint": "Просит сайты не продавать и не передавать ваши данные. Выполнять просьбу или нет, решает сайт. Действует для страниц, открытых после включения.",
+      "brs.gpc_hint": "Просит сайты не продавать и не передавать ваши данные. Выполнять просьбу или нет, решает сайт. Действует для страниц, открытых после включения; соединения WebSocket и фоновые скрипты могут идти без неё.",
       "brs.data": "Данные",
       "brs.clear": "Данные браузера",
       "brs.clear_hint": "То, что встроенный браузер сохранил на этом компьютере. Настройки приложения и другие браузеры не затрагиваются.",
@@ -28076,6 +28078,8 @@
     /** What the shell can do here; null until it has said. @type {any} */
     let can = null;
     let folderError = "";
+    /** Why the shell did not take the settings when it was told them first. */
+    let startError = "";
 
     // ---- the shell ------------------------------------------------------------
 
@@ -28088,13 +28092,19 @@
         gpc: now("gpc") === "on",
       });
       can = { downloads: Boolean(answer?.downloads), clear: Boolean(answer?.clear), gpc: Boolean(answer?.gpc) };
+      startError = "";
       return String(answer?.folder_error || "");
     }
 
+    /** Tell the shell what is kept, and keep what it says of that. */
+    const tell = () =>
+      configure().then(
+        (error) => { folderError = error; },
+        (err) => { startError = String((err && err.message) || err); }
+      );
+
     /** The first page waits for it: the shell starts with no settings of its own. */
-    const told = !browserBridge()
-      ? Promise.resolve()
-      : configure().then((error) => { folderError = error; }, () => {});
+    const told = browserBridge() ? tell() : Promise.resolve();
 
     // ---- links ----------------------------------------------------------------
 
@@ -28242,6 +28252,8 @@
     async function post() {
       const desktop = Boolean(browserBridge());
       if (desktop) await told;
+      // Its rows are missing until it has answered once.
+      if (desktop && !can) await tell();
       const values = {};
       for (const name of Object.keys(KEYS)) values[name] = get(name);
       const installed = desktop ? await browserApps() : [];
@@ -28252,6 +28264,7 @@
           can,
           ...values,
           folderError,
+          startError,
           engines: BROWSER_ENGINES.map((e) => [e.id, e.name]),
           installed: installed.map((b) => ({ name: String(b.name || b.exe), exe: String(b.exe) })),
           history: desktop ? browserHistory().map((r) => ({ url: String(r.url), title: String(r.title || r.url), at: Number(r.at) || 0 })) : [],

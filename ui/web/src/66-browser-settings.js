@@ -30,6 +30,8 @@
     /** What the shell can do here; null until it has said. @type {any} */
     let can = null;
     let folderError = "";
+    /** Why the shell did not take the settings when it was told them first. */
+    let startError = "";
 
     // ---- the shell ------------------------------------------------------------
 
@@ -42,13 +44,19 @@
         gpc: now("gpc") === "on",
       });
       can = { downloads: Boolean(answer?.downloads), clear: Boolean(answer?.clear), gpc: Boolean(answer?.gpc) };
+      startError = "";
       return String(answer?.folder_error || "");
     }
 
+    /** Tell the shell what is kept, and keep what it says of that. */
+    const tell = () =>
+      configure().then(
+        (error) => { folderError = error; },
+        (err) => { startError = String((err && err.message) || err); }
+      );
+
     /** The first page waits for it: the shell starts with no settings of its own. */
-    const told = !browserBridge()
-      ? Promise.resolve()
-      : configure().then((error) => { folderError = error; }, () => {});
+    const told = browserBridge() ? tell() : Promise.resolve();
 
     // ---- links ----------------------------------------------------------------
 
@@ -196,6 +204,8 @@
     async function post() {
       const desktop = Boolean(browserBridge());
       if (desktop) await told;
+      // Its rows are missing until it has answered once.
+      if (desktop && !can) await tell();
       const values = {};
       for (const name of Object.keys(KEYS)) values[name] = get(name);
       const installed = desktop ? await browserApps() : [];
@@ -206,6 +216,7 @@
           can,
           ...values,
           folderError,
+          startError,
           engines: BROWSER_ENGINES.map((e) => [e.id, e.name]),
           installed: installed.map((b) => ({ name: String(b.name || b.exe), exe: String(b.exe) })),
           history: desktop ? browserHistory().map((r) => ({ url: String(r.url), title: String(r.title || r.url), at: Number(r.at) || 0 })) : [],

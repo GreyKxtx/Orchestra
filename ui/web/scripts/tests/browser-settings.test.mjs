@@ -179,6 +179,21 @@ test("a browser window of its own is not given the browser by the application's 
   assert.equal((await sent(d)).allowBrowser, true, "a window that has just been opened starts from it");
 });
 
+test("a start of the settings that failed is said with its reason, and tried again", async () => {
+  let broken = true;
+  const d = await desktop({}, { answers: { browser_configure: () => {
+    if (broken) throw new Error("the panel did not answer");
+    return { downloads: true, clear: true, gpc: true, folder_error: "" };
+  } } });
+  await d.say({ act: "set", key: "engine", value: "bing" });
+  assert.equal(d.state().can, null);
+  assert.match(d.state().startError, /did not answer/);
+  broken = false;
+  await d.say({ act: "set", key: "engine", value: "google" });
+  assert.equal(d.state().startError, "");
+  assert.equal(d.state().can.clear, true);
+});
+
 // ---- the address --------------------------------------------------------------
 
 test("a short address keeps the host and what is not protected, the whole one is there on focus", async () => {

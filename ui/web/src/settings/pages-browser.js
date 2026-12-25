@@ -7,7 +7,7 @@
   const ST_BACK = [1, 24, 168, 720, 0];
 
   /** @param {any} b st.browser @returns {string} what decides which rows there are */
-  const stBrowserShape = (b) => (b ? JSON.stringify([b.desktop, b.can]) : "");
+  const stBrowserShape = (b) => (b ? JSON.stringify([b.desktop, b.can, b.startError]) : "");
 
   const browserPage = {
     id: "browser",
@@ -51,6 +51,13 @@
         key: "browser:" + key, name: i18n("brs." + key), hint: i18n(`brs.${key}_hint`), scope: "app", type,
         read: () => (type === "switch" ? st.browser[key] === "on" : st.browser[key]), save: set(key), ...more,
       });
+
+    if (st.browser.startError) {
+      const why = stEl("p", "");
+      why.setAttribute("role", "alert");
+      stSay(why, i18n("brs.not_started", { detail: st.browser.startError }), "error");
+      host.append(why);
+    }
 
     row(stCard(host, ""), "agent", "switch");
 
