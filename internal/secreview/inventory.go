@@ -19,7 +19,6 @@ import (
 	"unicode"
 
 	"github.com/orchestra/orchestra/internal/ckg"
-	"github.com/orchestra/orchestra/internal/secretscan"
 )
 
 type Place struct {
@@ -99,20 +98,24 @@ type origin struct {
 	handler []piece  // all its bodies: a function may have one per build
 	through []piece  // what the handler was wrapped in or stands behind
 	missing []string // what of these was named and not found
+	outside []string // what of these is of a library
 }
 
 const (
 	maxFileBytes      = 1 << 20 // no file above it is read
 	maxNameBytes      = 1 << 10 // a longer name is none
-	maxShown          = 120     // characters of a name that goes on
 	maxEntriesPerFile = 1000    // the rest of them is Loose
 )
 
 // Take lists the entries of a project. The same facts give the same list.
 func Take(ctx context.Context, f Facts) (*Inventory, error) {
-	x := newIndex(f)
+	x, err := newIndex(ctx, f)
+	if err != nil {
+		return nil, err
+	}
 	inv := &Inventory{Unread: map[string]int{}, index: x, how: map[string]origin{}}
 	c := &collector{ctx: ctx, index: x, inv: inv, goCode: newGoCode(), web: newWebCode()}
+	x.of = c
 	order := make([]*File, 0, len(f.Files))
 	for i := range f.Files {
 		order = append(order, &f.Files[i])
@@ -207,8 +210,12 @@ type collector struct {
 
 	packages map[string]string // the graph's name of a Go package by its folder
 	modules  map[string]string // the name of a Go module by its folder
-	own      map[string]bool   // these names
-	models   map[bodyKey]bool  // the functions that have an entry for a model
+	own      map[string]bool   // the names of the packages
+	folders  map[string]string // and the packages' folders by them
+
+	moduleNames map[string]bool
+	installed   map[string]bool  // the packages scripts have from elsewhere
+	models      map[bodyKey]bool // the functions that have an entry for a model
 }
 
 // add keeps an entry whose name is known, and says whether there was room.
@@ -246,27 +253,25 @@ func (c *collector) finish() error {
 	})
 	inv.Sinks = slices.Compact(inv.Sinks)
 
-	models := map[bodyKey]bool{}
-	for _, s := range inv.Sinks {
-		if s.Kind == "model" {
-			models[bodyKey{s.Func, s.At.File}] = true
-		}
-	}
+	c.index.markSinks(inv.Sinks)
 	times := map[string]int{}
 	for _, e := range c.entries {
 		if err := c.ctx.Err(); err != nil {
 			return err
 		}
-		id := e.Kind + ":" + e.Name + "@" + maskPath(e.At.File)
+		id := e.Kind + ":" + e.Name + "@" + c.index.path(e.At.File)
 		if times[id]++; times[id] > 1 {
 			id = fmt.Sprintf("%s#%d", id, times[id])
 		}
 		e.ID = id
 		e.Areas = []Area{AreaAccess, AreaLogic}
 		prompt := e.Kind == "model"
-		if !prompt && len(models) > 0 {
+		for _, p := range slices.Concat(e.handler, e.through) {
+			if prompt || len(c.index.modelsAt) == 0 {
+				break
+			}
 			var err error
-			if prompt, err = c.index.touches(c.ctx, slices.Concat(e.handler, e.through), models); err != nil {
+			if prompt, err = c.index.leadsToModel(c.ctx, p, maxSteps); err != nil {
 				return err
 			}
 		}
@@ -304,7 +309,7 @@ func (c *collector) addHints() error {
 	for _, e := range c.entries {
 		starts = append(append(starts, e.handler...), e.through...)
 	}
-	steps, err := c.index.reach(c.ctx, starts, true)
+	steps, _, err := c.index.reach(c.ctx, starts, reached{sure: true, steps: maxSteps})
 	if err != nil {
 		return err
 	}
@@ -371,35 +376,4 @@ func (s lineSet) has(p Place) bool {
 	spans := s[p.File]
 	i, _ := slices.BinarySearchFunc(spans, p.Line, func(l [2]int, line int) int { return l[1] - line })
 	return i < len(spans) && spans[i][0] <= p.Line && max(p.Line, p.EndLine) <= spans[i][1]
-}
-
-// shown is a stranger's name as it goes on: on one line, without its secrets
-// and not long. The secrets go first: half of one is not known for one.
-func shown(name string) string {
-	if len(name) > maxNameBytes {
-		return fmt.Sprintf("(a name of %d bytes)", len(name))
-	}
-	name = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Cf) {
-			return ' '
-		}
-		return r
-	}, strings.ToValidUTF8(name, "?"))
-	name, _ = secretscan.Mask("", strings.TrimSpace(name))
-	if runes := []rune(name); len(runes) > maxShown {
-		return string(runes[:maxShown-1]) + "…"
-	}
-	return name
-}
-
-// maskPath is a path without a key of a known form in it. A long random name
-// is usually no secret there, and a path has to stay recognisable.
-func maskPath(p string) string {
-	for _, m := range secretscan.Find("", p) {
-		if m.Known {
-			masked, _ := secretscan.Mask("", p)
-			return masked
-		}
-	}
-	return p
 }

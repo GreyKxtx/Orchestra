@@ -33,11 +33,19 @@ type goCode struct {
 	handlers map[string]bool // functions that take a request and nothing else
 	changed  map[string]bool // package variables that are assigned to
 	models   []goModel
+
+	types      map[string]bool
+	has        map[string]bool            // T.field, and whether it may hold a function
+	fieldNames map[string]bool            // the same by the name alone
+	interfaces map[string][]string        // the methods an interface names itself
+	embedded   map[string]bool            // types that others embed
+	imports    map[string]map[string]bool // the packages the files of a folder import
 }
 
 func newGoCode() *goCode {
 	return &goCode{values: map[string]goValue{}, results: map[string]string{}, fields: map[string]string{}, embeds: map[string][]string{},
-		web: map[string]bool{}, input: map[string]bool{}, uses: map[string][]goHandler{}, handlers: map[string]bool{}, changed: map[string]bool{}}
+		web: map[string]bool{}, input: map[string]bool{}, uses: map[string][]goHandler{}, handlers: map[string]bool{}, changed: map[string]bool{},
+		types: map[string]bool{}, has: map[string]bool{}, fieldNames: map[string]bool{}, interfaces: map[string][]string{}, embedded: map[string]bool{}, imports: map[string]map[string]bool{}}
 }
 
 type goValue struct {
@@ -45,7 +53,7 @@ type goValue struct {
 	name  written
 	place piece
 	state int8 // of working out the name: 1 begun, 2 done
-	text  string
+	text  joined
 	known bool
 }
 
@@ -53,7 +61,7 @@ type goValue struct {
 // it ("Name") or that it is called ("()").
 type goRef struct {
 	base  string // a full name; "" when it is not known
-	typed bool   // base is the type of the value and not the value
+	typed bool   // base is the type of the value and not the value, with a star for one that is no interface
 	ops   []string
 }
 
@@ -63,7 +71,13 @@ type written struct {
 	loose bool // there is something else in it
 }
 
-type writtenPart struct{ text, constant string }
+type writtenPart struct {
+	text, constant string
+	// src is the file the text stands in, from one byte to another. nil for one
+	// that no file has.
+	src      *source
+	from, to int
+}
 
 // goHandler is what is registered: a function written there, the name of one,
 // or a call that wraps one or makes it.
@@ -112,6 +126,7 @@ type goFile struct {
 	set     *token.FileSet
 	pkg     string            // the package as the graph names it
 	imports map[string]string // the name here to the path
+	known   map[string]bool   // these paths
 	fn      string            // full name of the function being read
 	owner   bodyKey
 	top     map[*ast.ValueSpec]bool // declared outside of functions
@@ -160,12 +175,12 @@ func (c *collector) goFile(file *File) (whole bool, err error) {
 		}
 		g.imports[name] = p
 	}
-	c.index.imports[file.Path] = known
+	g.known = known
 	dir := dirOf(file.Path)
-	if c.index.near[dir] == nil {
-		c.index.near[dir] = map[string]bool{}
+	if c.goCode.imports[dir] == nil {
+		c.goCode.imports[dir] = map[string]bool{}
 	}
-	maps.Copy(c.index.near[dir], known)
+	maps.Copy(c.goCode.imports[dir], known)
 	g.finder = newGoModelFinder(tree)
 	for _, d := range tree.Decls {
 		if d, ok := d.(*ast.GenDecl); ok {
@@ -193,6 +208,7 @@ func (c *collector) goFile(file *File) (whole bool, err error) {
 		}
 	}
 	g.modelCalls(tree)
+	g.noteUses(tree, parseErr)
 	return parseErr == nil, c.ctx.Err()
 }
 
@@ -218,7 +234,7 @@ func eachGo(stop func() error, n ast.Node, visit func(ast.Node)) {
 // without functions, with constants alone, is named as its module is.
 func (c *collector) goPackage(file string) string {
 	if c.packages == nil {
-		c.packages, c.modules = map[string]string{}, map[string]string{}
+		c.packages, c.modules, c.moduleNames = map[string]string{}, map[string]string{}, map[string]bool{}
 		for _, s := range c.index.facts.Symbols {
 			if s.Language == "go" && !strings.HasSuffix(s.File, "_test.go") {
 				if d := dirOf(s.File); c.packages[d] == "" {
@@ -228,6 +244,7 @@ func (c *collector) goPackage(file string) string {
 						root, module = dirOf(root), dirOf(module)
 					}
 					c.modules[root] = module
+					c.moduleNames[module] = true
 				}
 			}
 		}
@@ -298,7 +315,7 @@ func (g *goFile) declare(d ast.Decl) {
 	case *ast.FuncDecl:
 		g.enter(d)
 		if d.Type.Results != nil && len(d.Type.Results.List) > 0 {
-			code.results[g.fn] = g.typeName(d.Type.Results.List[0].Type)
+			code.results[g.fn] = g.typeOf(d.Type.Results.List[0].Type)
 		}
 		web, input := g.takes(d.Type)
 		code.web[g.fn], code.input[g.fn] = web, input
@@ -323,32 +340,52 @@ func (g *goFile) declare(d ast.Decl) {
 						v.name.loose = true
 					}
 					if s.Type != nil && d.Tok == token.VAR {
-						v.ref = goRef{base: g.typeName(s.Type), typed: true}
+						v.ref = goRef{base: g.typeOf(s.Type), typed: true}
 					}
 					code.values[g.pkg+"."+n.Name] = v
 				}
 			case *ast.TypeSpec:
+				t := g.pkg + "." + s.Name.Name
+				code.types[t] = true
+				if it, ok := s.Type.(*ast.InterfaceType); ok {
+					code.interfaces[t] = []string{}
+					for _, m := range it.Methods.List {
+						for _, n := range m.Names {
+							code.interfaces[t] = append(code.interfaces[t], n.Name)
+						}
+					}
+				}
 				st, ok := s.Type.(*ast.StructType)
 				if !ok {
 					continue
 				}
-				t := g.pkg + "." + s.Name.Name
 				for _, f := range st.Fields.List {
-					of := g.typeName(f.Type)
-					if of == "" {
-						continue
-					}
+					of, callable := g.typeOf(f.Type), mayBeCalled(f.Type)
 					for _, n := range f.Names {
-						code.fields[t+"."+n.Name] = of
+						code.has[t+"."+n.Name] = callable
+						if of != "" {
+							code.fields[t+"."+n.Name] = of
+						}
 					}
-					if len(f.Names) == 0 {
-						code.fields[t+"."+lastName(of)] = of
-						code.embeds[t] = append(code.embeds[t], of)
+					if plain := strings.TrimPrefix(of, "*"); len(f.Names) == 0 && of != "" {
+						code.fields[t+"."+lastName(plain)] = of
+						code.has[t+"."+lastName(plain)] = false
+						code.embeds[t] = append(code.embeds[t], plain)
+						code.embedded[plain] = true
 					}
 				}
 			}
 		}
 	}
+}
+
+// typeOf is typeName with a star before a type that is a pointer.
+func (g *goFile) typeOf(e ast.Expr) string {
+	name := g.typeName(e)
+	if _, ok := e.(*ast.StarExpr); ok && name != "" {
+		return "*" + name
+	}
+	return name
 }
 
 // typeName is the full name of a type, behind a pointer or not; "" for one
@@ -436,7 +473,7 @@ func (g *goFile) ref(e ast.Expr, depth int) goRef {
 		}
 	case *ast.CompositeLit:
 		if e.Type != nil {
-			return goRef{base: g.typeName(e.Type), typed: true}
+			return goRef{typed: true}.of("*" + g.typeName(e.Type))
 		}
 	case *ast.IndexExpr: // a function with its type arguments
 		return g.ref(e.X, depth+1)
@@ -449,11 +486,18 @@ func (g *goFile) ref(e ast.Expr, depth int) goRef {
 		return g.ref(e.X, depth+1).then(e.Sel.Name)
 	case *ast.CallExpr:
 		if f, ok := e.Fun.(*ast.Ident); ok && f.Name == "new" && f.Obj == nil && len(e.Args) == 1 {
-			return goRef{base: g.typeName(e.Args[0]), typed: true}
+			return goRef{typed: true}.of("*" + g.typeName(e.Args[0]))
 		}
 		return g.ref(e.Fun, depth+1).then("()")
 	}
 	return goRef{}
+}
+
+func (r goRef) of(typ string) goRef {
+	if typ != "*" {
+		r.base = typ
+	}
+	return r
 }
 
 func (r goRef) then(op string) goRef {
@@ -463,7 +507,9 @@ func (r goRef) then(op string) goRef {
 	return goRef{base: r.base, typed: r.typed, ops: append(slices.Clip(r.ops), op)}
 }
 
-func (r goRef) String() string { return r.base + "|" + strings.Join(r.ops, ".") }
+func (r goRef) String() string {
+	return strings.TrimPrefix(r.base, "*") + "|" + strings.Join(r.ops, ".")
+}
 
 func (g *goFile) identRef(e *ast.Ident, depth int) goRef {
 	if e.Obj == nil || g.isPackageLevel(e) {
@@ -473,10 +519,10 @@ func (g *goFile) identRef(e *ast.Ident, depth int) goRef {
 		return goRef{base: g.pkg + "." + e.Name}
 	}
 	if f, ok := e.Obj.Decl.(*ast.Field); ok {
-		return goRef{base: g.typeName(f.Type), typed: true}
+		return goRef{base: g.typeOf(f.Type), typed: true}
 	}
 	if v, t := g.local(e); t != nil {
-		return goRef{base: g.typeName(t), typed: true}
+		return goRef{base: g.typeOf(t), typed: true}
 	} else if v != nil {
 		return g.ref(v, depth+1)
 	}
@@ -538,7 +584,8 @@ func (g *goFile) text(e ast.Expr, depth int) written {
 	case *ast.BasicLit:
 		if e.Kind == token.STRING && len(e.Value) <= maxNameBytes {
 			if s, err := strconv.Unquote(e.Value); err == nil {
-				return written{parts: []writtenPart{{text: s}}}
+				at := g.set.Position(e.Pos()).Offset + 1
+				return written{parts: []writtenPart{{text: s, src: g.src, from: at, to: at + len(e.Value) - 2}}}
 			}
 		}
 	case *ast.BinaryExpr:
@@ -1049,7 +1096,7 @@ func (g *goFile) whole(kind, name string, n ast.Node) {
 	g.add(kind, name, p, g.fn, o)
 }
 
-func (g *goFile) importsPackage(p string) bool { return g.index.imports[g.src.Path][p] }
+func (g *goFile) importsPackage(p string) bool { return g.known[p] }
 
 func (g *goFile) modelCalls(tree *ast.File) {
 	asked := 0
@@ -1148,32 +1195,36 @@ func (g *goFile) usersOf(tree *ast.File, in ast.Decl, at ast.Node) []piece {
 
 // ---- when all files were read ----
 
+// joined is a name put together: raw to judge what it is, and open to be told.
+type joined struct{ raw, open string }
+
 // textOf puts a name together; constant says what a constant is.
-func textOf(n written, constant func(name string) (string, bool)) (string, bool) {
+func textOf(n written, constant func(name string) (joined, bool)) (joined, bool) {
 	if n.loose {
-		return "", false
+		return joined{}, false
 	}
-	var b strings.Builder
+	var raw, open strings.Builder
 	for _, p := range n.parts {
-		s := p.text
+		s := joined{p.text, p.open()}
 		if p.constant != "" {
 			var ok bool
 			if s, ok = constant(p.constant); !ok {
-				return "", false
+				return joined{}, false
 			}
 		}
-		if b.WriteString(s); b.Len() > maxNameBytes {
-			return "", false
+		raw.WriteString(s.raw)
+		if open.WriteString(s.open); max(raw.Len(), open.Len()) > maxNameBytes {
+			return joined{}, false
 		}
 	}
-	return b.String(), true
+	return joined{raw.String(), open.String()}, true
 }
 
 // constant works each constant out once, however many are made of it.
-func (code *goCode) constant(name string) (string, bool) {
+func (code *goCode) constant(name string) (joined, bool) {
 	v, ok := code.values[name]
 	if !ok || v.state == 1 {
-		return "", false
+		return joined{}, false
 	}
 	if v.state == 0 {
 		v.state = 1
@@ -1185,7 +1236,8 @@ func (code *goCode) constant(name string) (string, bool) {
 	return v.text, v.known
 }
 
-// resolve finds the function a value is, or the type it has.
+// resolve finds the function a value is, or the type it has, with a star when
+// that is no interface.
 func (c *collector) resolve(r goRef) (fn, typ string) {
 	code := c.goCode
 	for range maxDepth {
@@ -1229,6 +1281,7 @@ func (c *collector) resolve(r goRef) (fn, typ string) {
 
 // member is a method or the type of a field, its own or of what is embedded.
 func (c *collector) member(typ, name string, depth int) (fn, of string) {
+	typ = strings.TrimPrefix(typ, "*")
 	if full := typ + "." + name; len(c.index.in[full]) > 0 {
 		return full, ""
 	} else if of = c.goCode.fields[full]; of != "" {
@@ -1251,6 +1304,7 @@ type settled struct {
 	web, input bool
 	through    []piece
 	missing    []string
+	outside    []string // wrappers of a library
 }
 
 // settle finds the function behind a handler. Of a call it is an argument
@@ -1261,7 +1315,12 @@ func (c *collector) settle(h goHandler) (s settled, ok bool) {
 		around, has := c.settle(goHandler{lit: h.lit, ref: h.ref, web: h.web, input: h.input, written: h.written})
 		for _, a := range slices.Backward(h.args) {
 			if s, ok = c.settle(a); ok {
-				if s.through = append(s.through, around.body...); !has && h.written != "" && !c.foreign(h.ref) {
+				s.through = append(s.through, around.body...)
+				switch {
+				case has || h.written == "" || h.ref.base == "net/http.HandlerFunc":
+				case c.foreign(h.ref):
+					s.outside = append(s.outside, h.written)
+				default:
 					s.missing = append(s.missing, h.written)
 				}
 				return s, true
@@ -1270,8 +1329,11 @@ func (c *collector) settle(h goHandler) (s settled, ok bool) {
 		if has {
 			return around, true
 		}
-		if _, typ := c.resolve(h.ref.then("()")); typ != "" && len(c.index.in[typ+".ServeHTTP"]) > 0 {
-			return c.function(typ + ".ServeHTTP"), true
+		if _, typ := c.resolve(h.ref.then("()")); typ != "" {
+			typ = strings.TrimPrefix(typ, "*")
+			if len(c.index.in[typ+".ServeHTTP"]) > 0 {
+				return c.function(typ + ".ServeHTTP"), true
+			}
 		}
 		return settled{missing: around.missing}, false
 	}
@@ -1279,6 +1341,7 @@ func (c *collector) settle(h goHandler) (s settled, ok bool) {
 		return settled{fn: h.lit.owner.fqn, body: []piece{*h.lit}, web: h.web, input: h.input}, true
 	}
 	fn, typ := c.resolve(h.ref)
+	typ = strings.TrimPrefix(typ, "*")
 	if fn == "" && typ != "" && len(c.index.in[typ+".ServeHTTP"]) > 0 {
 		fn = typ + ".ServeHTTP"
 	}
@@ -1297,16 +1360,7 @@ func (c *collector) function(fn string) settled {
 
 // foreign says whether a name is of another module or of the standard library.
 func (c *collector) foreign(r goRef) bool {
-	if r.base == "" || r.typed || len(r.ops) > 0 {
-		return false
-	}
-	if c.own == nil {
-		c.own = map[string]bool{}
-		for _, p := range c.packages {
-			c.own[p] = true
-		}
-	}
-	return !c.own[packageOf(r.base)]
+	return r.base != "" && !r.typed && len(r.ops) == 0 && c.outside(packageOf(r.base))
 }
 
 const maxBehind = 16 // of what stands before a handler
@@ -1320,8 +1374,9 @@ func (c *collector) finishGo() error {
 		}
 		s, ok := c.settle(e.handler)
 		// A path that starts with / is no proof: a client has one too.
-		name, known := textOf(e.name, code.constant)
-		if !e.sure && !(ok && (e.maybe || s.web || e.table && s.input)) && !(e.maybe && strings.Contains(name, "/")) || e.table && !ok {
+		said, known := textOf(e.name, code.constant)
+		name, path := said.open, strings.Contains(said.raw, "/")
+		if !e.sure && !(ok && (e.maybe || s.web || e.table && s.input)) && !(e.maybe && path) || e.table && !ok {
 			continue
 		}
 		if ok && len(s.body) > 0 && !s.body[0].part {
@@ -1332,7 +1387,7 @@ func (c *collector) finishGo() error {
 			continue
 		}
 		kind := e.kind
-		if kind == "http" && !strings.Contains(name, "/") && !s.web && !(e.sure && e.method != "") {
+		if kind == "http" && !path && !s.web && !(e.sure && e.method != "") {
 			if !ok {
 				continue // Handle is what many things are called
 			}
@@ -1347,7 +1402,7 @@ func (c *collector) finishGo() error {
 		if e.method != "" {
 			name = strings.TrimSpace(e.method + " " + name)
 		}
-		o := origin{handler: s.body, through: s.through, missing: s.missing}
+		o := origin{handler: s.body, through: s.through, missing: s.missing, outside: s.outside}
 		if len(s.body) == 0 {
 			o.handler = nil
 			if len(o.missing) == 0 {
@@ -1373,9 +1428,15 @@ func (c *collector) finishGo() error {
 				o.missing = append(o.missing, "more of what stands before "+shown(name))
 				break
 			}
-			if m, ok := c.settle(b); ok {
-				o.through = append(append(o.through, m.body...), m.through...)
-			} else if !c.foreign(b.ref) {
+			m, ok := c.settle(b)
+			o.through = append(append(o.through, m.body...), m.through...)
+			o.outside = append(o.outside, m.outside...)
+			switch {
+			case !ok && c.foreign(b.ref):
+				o.outside = append(o.outside, b.written)
+			case !ok && len(m.missing) == 0:
+				o.missing = append(o.missing, "something that stands before "+shown(name))
+			default:
 				o.missing = append(o.missing, m.missing...)
 			}
 		}
@@ -1433,6 +1494,7 @@ func (c *collector) finishServices(registered map[string]bool) {
 	done := map[string]bool{}
 	for _, s := range c.goCode.services {
 		_, typ := c.resolve(s.ref)
+		typ = strings.TrimPrefix(typ, "*")
 		if typ != "" && done[typ] {
 			continue // its methods are listed once
 		}

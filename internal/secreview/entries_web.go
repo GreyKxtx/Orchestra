@@ -98,10 +98,12 @@ type webCode struct {
 	mounts   []webMount
 	switches []webSwitch
 	models   []webModel
+	members  map[string]bool // names that were given something that may be a function
+	shared   map[string]bool // names assigned to and declared nowhere in the file
 }
 
 func newWebCode() *webCode {
-	return &webCode{files: map[string]*webFacts{}, uses: map[string][]webHandler{}}
+	return &webCode{files: map[string]*webFacts{}, uses: map[string][]webHandler{}, members: map[string]bool{}, shared: map[string]bool{}}
 }
 
 // webFacts is what a file says to the others. Nothing here is of its tree.
@@ -112,12 +114,14 @@ type webFacts struct {
 	imports  map[string]webImport
 	places   map[string]piece // of declarations outside of functions
 	standard []string         // the default export, by its name
+	tops     map[string]webTop
+	module   bool // its names are its own
 }
 
 type webText struct {
 	written
 	state int8
-	text  string
+	text  joined
 	known bool
 }
 
@@ -211,7 +215,7 @@ func readWeb(ctx context.Context, f *File) (w *webFile, whole bool, err error) {
 		return nil, false, err
 	}
 	root := w.tree.RootNode()
-	w.facts = &webFacts{texts: map[string]*webText{}, values: map[string]webHandler{}, made: map[string][]string{}, imports: map[string]webImport{}, places: map[string]piece{}}
+	w.facts = &webFacts{texts: map[string]*webText{}, values: map[string]webHandler{}, made: map[string][]string{}, imports: map[string]webImport{}, places: map[string]piece{}, tops: map[string]webTop{}}
 	params := map[string]bool{}
 	var depth []uint32 // where the functions we are in end
 	err = walk(ctx, root, func(n *sitter.Node) {
@@ -253,12 +257,14 @@ func readWeb(ctx context.Context, f *File) (w *webFile, whole bool, err error) {
 		case "member_expression":
 			w.members = append(w.members, n)
 		case "export_statement":
+			w.facts.module = true
 			w.exports = append(w.exports, n)
 		case "string", "template_string":
 			if reModelAddress.Match(w.text[n.StartByte():n.EndByte()]) {
 				w.strings = append(w.strings, n)
 			}
 		case "import_statement":
+			w.facts.module = true
 			w.importOf(f.Path, n)
 		}
 	})
@@ -447,7 +453,7 @@ func (c *collector) webFile(file *File) (whole bool, err error) {
 			return false, err
 		}
 	}
-	return whole, nil
+	return whole, w.noteUses()
 }
 
 // moduleFile is the file of the project that a relative import names.
@@ -484,6 +490,7 @@ func (w *webFile) funcAt(n *sitter.Node) string { return w.piece(n, "").owner.fq
 func (w *webFile) declarations() {
 	f := w.facts
 	for name, value := range w.decls {
+		w.index.work.Add(1)
 		if value == nil || w.many[name] {
 			continue
 		}
@@ -512,6 +519,7 @@ func (w *webFile) declarations() {
 		if len(to) == 0 || to[0] != "exports" || value == nil {
 			continue
 		}
+		f.module = true
 		if len(to) == 2 {
 			w.value(to[1], value, 0)
 		} else if len(to) == 1 {
@@ -600,7 +608,7 @@ func (w *webFile) written(n *sitter.Node, depth int) written {
 	}
 	switch n.Type() {
 	case "string":
-		return written{parts: []writtenPart{{text: unquoted(string(w.text[n.StartByte():n.EndByte()]))}}}
+		return written{parts: []writtenPart{w.literal(n.StartByte()+1, n.EndByte()-1)}}
 	case "template_string":
 		out, at := written{}, n.StartByte()+1
 		for _, k := range kids(n) {
@@ -611,10 +619,10 @@ func (w *webFile) written(n *sitter.Node, depth int) written {
 			if len(inner) != 1 {
 				return loose
 			}
-			out = out.plus(written{parts: []writtenPart{{text: string(w.text[at:k.StartByte()])}}}).plus(w.written(inner[0], depth+1))
+			out = out.plus(written{parts: []writtenPart{w.literal(at, k.StartByte())}}).plus(w.written(inner[0], depth+1))
 			at = k.EndByte()
 		}
-		return out.plus(written{parts: []writtenPart{{text: string(w.text[at:max(at, n.EndByte()-1)])}}})
+		return out.plus(written{parts: []writtenPart{w.literal(at, n.EndByte()-1)}})
 	case "binary_expression":
 		if w.word(n.ChildByFieldName("operator")) == "+" {
 			left := w.written(n.ChildByFieldName("left"), depth+1)
@@ -633,6 +641,11 @@ func (w *webFile) written(n *sitter.Node, depth int) written {
 		}
 	}
 	return loose
+}
+
+func (w *webFile) literal(from, to uint32) writtenPart {
+	to = max(from, to)
+	return writtenPart{text: string(w.text[from:to]), src: w.src, from: int(from), to: int(to)}
 }
 
 func (w *webFile) pathOf() string {
@@ -1165,12 +1178,12 @@ func (w *webFile) usersOf(n *sitter.Node) []piece {
 // ---- when all files were read ----
 
 // constant is a text by its file and its name.
-func (code *webCode) constant(key string) (string, bool) {
+func (code *webCode) constant(key string) (joined, bool) {
 	file, name, _ := strings.Cut(key, "\x00")
 	for range maxDepth {
 		f := code.files[file]
 		if f == nil {
-			return "", false
+			return joined{}, false
 		}
 		if t := f.texts[name]; t != nil {
 			if t.state == 0 {
@@ -1183,7 +1196,7 @@ func (code *webCode) constant(key string) (string, bool) {
 		first, rest, more := strings.Cut(name, ".")
 		m, ok := f.imports[first]
 		if !ok || m.file == "" {
-			return "", false
+			return joined{}, false
 		}
 		file = m.file
 		if name = m.name; m.name == "*" || m.name == "default" {
@@ -1192,7 +1205,7 @@ func (code *webCode) constant(key string) (string, bool) {
 			name += "." + rest
 		}
 	}
-	return "", false
+	return joined{}, false
 }
 
 // find is the function a path of names leads to from a file.
@@ -1256,7 +1269,10 @@ func (c *collector) method(file string, class []string, name string, depth int) 
 func (c *collector) scriptFunction(file, name string) (settled, bool) {
 	fn := file + "::" + name
 	body := c.index.bodiesIn(fn, file)
-	return settled{fn: fn, body: body}, len(body) > 0
+	if len(body) == 0 {
+		return settled{}, false // no name that the graph has not
+	}
+	return settled{fn: fn, body: body}, true
 }
 
 // settleWeb is settle for the scripts.
@@ -1271,8 +1287,13 @@ func (c *collector) settleWeb(file string, h webHandler, depth int) (s settled, 
 		around, has := c.settleWeb(file, webHandler{lit: h.lit, path: h.path, written: h.written}, depth+1)
 		for _, a := range slices.Backward(h.args) {
 			if s, ok = c.settleWeb(file, a, depth+1); ok {
-				if s.through = append(s.through, around.body...); !has && c.ownName(file, h.path) {
+				s.through = append(s.through, around.body...)
+				switch {
+				case has:
+				case c.ownName(file, h.path):
 					s.missing = append(s.missing, h.written)
+				default:
+					s.outside = append(s.outside, h.written)
 				}
 				return s, true
 			}
@@ -1294,7 +1315,7 @@ func (c *collector) settleWeb(file string, h webHandler, depth int) (s settled, 
 	return s, false
 }
 
-// ownName says whether a name is of the project and not of a library.
+// ownName says whether a name may be of the project and not of a library.
 func (c *collector) ownName(file string, names []string) bool {
 	if len(names) == 0 {
 		return true // it was not a name that can be followed
@@ -1304,7 +1325,7 @@ func (c *collector) ownName(file string, names []string) bool {
 		return true
 	}
 	m, had := f.imports[names[0]]
-	return !had || m.file != "" || strings.HasPrefix(m.from, ".")
+	return !had || m.file != "" || !c.outsideModule(m.from)
 }
 
 func (c *collector) finishWeb() error {
@@ -1341,12 +1362,13 @@ func (c *collector) finishWeb() error {
 		if !e.sure && !(ok && (s.web || e.quiet && e.kind == "message")) {
 			// Something with a path is given a function: a client's callback, or
 			// a server of a kind not known here.
-			if name, known := textOf(e.name, code.constant); ok && !e.quiet && known && strings.HasPrefix(name, "/") {
+			if name, known := textOf(e.name, code.constant); ok && !e.quiet && known && strings.HasPrefix(name.raw, "/") {
 				c.loose(e.at)
 			}
 			continue
 		}
-		name, known := textOf(e.name, code.constant)
+		said, known := textOf(e.name, code.constant)
+		name := said.open
 		behind := e.behind
 		if e.kind == "http" {
 			at := e.router
@@ -1361,7 +1383,7 @@ func (c *collector) finishWeb() error {
 				}
 				prefix, ok := textOf(m.prefix, code.constant)
 				known = known && ok
-				name = strings.TrimSuffix(prefix, "/") + name
+				name = strings.TrimSuffix(prefix.open, "/") + name
 				behind = append(slices.Clip(behind), m.behind...)
 				at = m.parent
 			}
@@ -1378,7 +1400,7 @@ func (c *collector) finishWeb() error {
 		if e.method != "" {
 			name = strings.TrimSpace(e.method + " " + name)
 		}
-		o := origin{handler: s.body, through: s.through, missing: s.missing}
+		o := origin{handler: s.body, through: s.through, missing: s.missing, outside: s.outside}
 		registration := e.at
 		registration.name = "registration"
 		switch {
@@ -1401,9 +1423,15 @@ func (c *collector) finishWeb() error {
 				break
 			}
 			// Behind a route all of a wrapper is of interest, what it makes too.
-			if m, ok := c.settleWeb(b.from, b, 0); ok {
-				o.through = append(append(o.through, m.body...), m.through...)
-			} else if c.ownName(b.from, b.path) {
+			m, ok := c.settleWeb(b.from, b, 0)
+			o.through = append(append(o.through, m.body...), m.through...)
+			o.outside = append(o.outside, m.outside...)
+			switch {
+			case !ok && !c.ownName(b.from, b.path):
+				o.outside = append(o.outside, b.written)
+			case !ok && len(m.missing) == 0:
+				o.missing = append(o.missing, "something that stands before "+shown(name))
+			default:
 				o.missing = append(o.missing, m.missing...)
 			}
 		}
@@ -1436,8 +1464,8 @@ func (c *collector) finishWeb() error {
 			// is looked at there.
 			before := in[best].piece
 			before.end, before.name, before.part = sw.at.line, "before the choice", true
-			o := origin{handler: []piece{k.at}, through: append([]piece{before}, in[best].o.through...), missing: in[best].o.missing}
-			c.add("message", name, k.at, k.at.owner.fqn, o)
+			o := origin{handler: []piece{k.at}, through: append([]piece{before}, in[best].o.through...), missing: in[best].o.missing, outside: in[best].o.outside}
+			c.add("message", name.open, k.at, k.at.owner.fqn, o)
 		}
 	}
 	for _, m := range code.models {

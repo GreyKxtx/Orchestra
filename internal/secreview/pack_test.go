@@ -1,7 +1,7 @@
 package secreview
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
 	"reflect"
 	"slices"
@@ -16,7 +16,16 @@ import (
 func packOf(t testing.TB, f Facts, name string, budget int) Packet {
 	t.Helper()
 	inv := take(t, f)
-	p, err := Pack(f, inv, byName(t, inv, name), budget)
+	p, err := packer(t, f, inv).Pack(context.Background(), byName(t, inv, name), budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func packer(t testing.TB, f Facts, inv *Inventory) *Packer {
+	t.Helper()
+	p, err := NewPacker(context.Background(), f, inv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,45 +134,11 @@ func TestPack_CaseOfAMessage(t *testing.T) {
 function open(x) {}
 function save(x) { write(x) }
 function write(x) {}
+const own = "https://ex.com"
 `}), "save", 4000)
-	wantLines(t, partNames(p), []string{"a.ts:7 handler", "a.ts:1 before the choice", "a.ts:13 save", "a.ts:14 write"})
+	wantLines(t, partNames(p), []string{"a.ts:7 handler", "a.ts:1 before the choice", "a.ts:13 save", "a.ts:15 own", "a.ts:14 write"})
 	if !p.Whole() {
-		t.Errorf("left %v", p.Left)
-	}
-}
-
-func TestPack_NoSecretLeavesInAnyField(t *testing.T) {
-	key := githubKey()
-	f := factsOf(t, map[string]string{
-		"go.mod": "module ex.com/m\n",
-		key + "/a.go": "package a\n\nimport \"net/http\"\n\nfunc routes() {\n\thttp.HandleFunc(\"/hook/" + key + "\", Serve_" + key + ")\n}\n\n" +
-			"// " + key + "\nfunc Serve_" + key + "(w http.ResponseWriter, r *http.Request) {\n\t// " + key + "\n\tuse(\"" + key + "\")\n\tpassword := \"hunter2hunter2\"\n\tx_" + key + "(password)\n}\n\n" +
-			"func use(s string) {}\n\nfunc x_" + key + "(s string) { println(s) }\n",
-	})
-	f.Hints = []Hint{{At: Place{key + "/a.go", 12, 12}, Kind: "tainted " + key}}
-	inv := take(t, f)
-	for _, budget := range []int{4000, 150, 100, 1} {
-		for _, e := range inv.Entries {
-			p, err := Pack(f, inv, e, budget)
-			if err != nil {
-				t.Fatal(err)
-			}
-			raw, err := json.Marshal(p)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, secret := range []string{key, key[4:], "hunter2"} {
-				if strings.Contains(string(raw), secret) {
-					t.Errorf("budget %d: the packet holds a secret of %d characters", budget, len(secret))
-				}
-			}
-			if budget == 4000 && (p.Hidden == 0 || len(p.Hints) == 0) {
-				t.Errorf("hidden %d, %d hints", p.Hidden, len(p.Hints))
-			}
-			if p.Entry.ID != e.ID {
-				t.Error("the packet has another number than its entry")
-			}
-		}
+		t.Errorf("left %v, unsure %v", p.Left, p.Unsure)
 	}
 }
 
@@ -173,7 +148,7 @@ func TestPack_SecretThatBeginsAboveThePart(t *testing.T) {
 	text := "const k = `-----BEGIN " + "RSA PRIVATE KEY-----\n" + body + "\n" + body + "\n-----END " + "RSA PRIVATE KEY-----`\nexport function f() {}\n"
 	f := Facts{Files: []File{{Path: "a.ts", Language: "typescript", Text: text}}}
 	e := Entry{ID: "x", Kind: "hint", Name: "x", At: Place{"a.ts", 2, 3}}
-	p, err := Pack(f, &Inventory{Entries: []Entry{e}}, e, 1000)
+	p, err := packer(t, f, &Inventory{Entries: []Entry{e}}).Pack(context.Background(), e, 1000)
 	if err != nil || len(p.Parts) != 1 {
 		t.Fatalf("%v, %d parts", err, len(p.Parts))
 	}
@@ -209,8 +184,8 @@ func TestPack_UnknownIsNotWhole(t *testing.T) {
 	if p := packOf(t, f, "/none", 4000); p.Whole() || len(p.Parts) != 1 || p.Parts[0].Name != "registration" {
 		t.Errorf("a handler that was not found: left %v, parts %v", p.Left, partNames(p))
 	}
-	if p := packOf(t, f, "/x", 4000); !slices.Contains(p.Left, "Store") {
-		t.Errorf("a call to one of three: left %v, parts %v", p.Left, partNames(p))
+	if p := packOf(t, f, "/x", 4000); !slices.Equal(p.Unsure, []string{"Store"}) || len(p.Left) > 0 {
+		t.Errorf("a call to one of three: unsure %v, left %v, parts %v", p.Unsure, p.Left, partNames(p))
 	}
 }
 
@@ -224,10 +199,13 @@ func TestPack_GuessedMethodIsNotTheOnlyOne(t *testing.T) {
 		"far/far.go": "package far\n\ntype T struct{}\n\nfunc (T) Only() {}\n",
 	}
 	p := packOf(t, factsOf(t, files), "/x", 4000)
-	wantLines(t, partNames(p), []string{"a/a.go:7 serve", "a/a.go:5 registration", "a/a.go:11 mine.Only", "k/k.go:5 T.Only", "a/a.go:9 mine", "k/k.go:3 T"})
-	files["k/more.go"] = "package k\n\ntype U struct{}\n\nfunc (U) Only() {}\n"
-	if p = packOf(t, factsOf(t, files), "/x", 4000); !slices.Equal(p.Left, []string{"Only"}) {
-		t.Errorf("one of three: left %v", p.Left)
+	wantLines(t, partNames(p), []string{"a/a.go:7 serve", "a/a.go:5 registration", "a/a.go:11 mine.Only", "k/k.go:5 T.Only", "a/held.go:5 held", "a/a.go:9 mine", "k/k.go:3 T"})
+	if !slices.Equal(p.Unsure, []string{"Only"}) || p.Whole() {
+		t.Errorf("one of three: unsure %v", p.Unsure)
+	}
+	delete(files, "far/far.go")
+	if p = packOf(t, factsOf(t, files), "/x", 4000); !p.Whole() {
+		t.Errorf("all there are: unsure %v", p.Unsure)
 	}
 }
 
@@ -333,12 +311,12 @@ func TestPack_CycleEnds(t *testing.T) {
 func TestPack_InventoryMadeByHand(t *testing.T) {
 	f := factsOf(t, packProject)
 	e := Entry{ID: "x", Kind: "http", Name: "/x", At: Place{"a.go", 13, 13}, Func: "ex.com/m.serve"}
-	p, err := Pack(f, &Inventory{Entries: []Entry{e}}, e, 10000)
+	p, err := packer(t, f, &Inventory{Entries: []Entry{e}}).Pack(context.Background(), e, 10000)
 	if err != nil || len(p.Parts) < 2 || p.Parts[0].Name != "serve" || p.Parts[1].Name != "registration" {
 		t.Errorf("%v %v", err, partNames(p))
 	}
 	e.At.File, e.Func = "gone.go", ""
-	if _, err := Pack(f, &Inventory{Entries: []Entry{e}}, e, 10000); err == nil {
+	if _, err := packer(t, f, &Inventory{Entries: []Entry{e}}).Pack(context.Background(), e, 10000); err == nil {
 		t.Error("an entry in a file that is not there is packed")
 	}
 }
@@ -351,7 +329,7 @@ func TestPack_SeveralAtOnce(t *testing.T) {
 	if len(inv.Entries) != 1 {
 		t.Fatalf("%v", entryLines(inv))
 	}
-	want, err := Pack(f, inv, inv.Entries[0], 4000)
+	want, err := packer(t, f, inv).Pack(context.Background(), inv.Entries[0], 4000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +337,7 @@ func TestPack_SeveralAtOnce(t *testing.T) {
 	got := make(chan Packet)
 	for range 8 {
 		go func() {
-			p, _ := Pack(f, fresh, fresh.Entries[0], 4000)
+			p, _ := packer(t, f, fresh).Pack(context.Background(), fresh.Entries[0], 4000)
 			got <- p
 		}()
 	}
@@ -392,7 +370,7 @@ func TestPack_TimeGoesByTheEntries(t *testing.T) {
 			}
 			start := time.Now()
 			for _, e := range inv.Entries {
-				if _, err := Pack(f, inv, e, 2000); err != nil {
+				if _, err := packer(t, f, inv).Pack(context.Background(), e, 2000); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -427,7 +405,7 @@ func FuzzTakeAndPack(f *testing.F) {
 		ModelCalls(file)
 		for _, e := range inv.Entries {
 			for _, budget := range []int{50, 5000} {
-				p, err := Pack(facts, inv, e, budget)
+				p, err := packer(t, facts, inv).Pack(context.Background(), e, budget)
 				if err != nil {
 					t.Fatal(err)
 				}

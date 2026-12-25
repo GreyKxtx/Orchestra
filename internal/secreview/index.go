@@ -2,20 +2,22 @@ package secreview
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/orchestra/orchestra/internal/ckg"
+	"github.com/orchestra/orchestra/internal/secretscan"
 )
 
-// maxSteps is how many calls away from a handler its code is looked for.
-const maxSteps = 3
-
-// maxPieceBytes is the longest piece that is looked into for calls. No packet
-// has room for one.
-const maxPieceBytes = 256 << 10
+const (
+	maxSteps      = 3         // how many steps away from a handler its code is looked for
+	maxPieceBytes = 256 << 10 // the longest piece that is looked into; no packet has room for one
+	maxGuesses    = 2         // functions of one name that are taken when only the name is known
+	maxLook       = 64        // of the functions of one name, or of the places near a file, that are looked at
+	maxReach      = 1000      // pieces of one entry; no packet has room for them
+)
 
 // index is the facts by what they are asked for. Take makes it once and every
 // Pack uses it: made for each entry anew, it would cost the entries times the
@@ -27,22 +29,35 @@ type index struct {
 	// per build has a body in each of its files.
 	bodies map[bodyKey][]ckg.SymbolSpan
 	in     map[string][]string // a full name's files
-	calls  map[bodyKey][]ckg.CallLink
-	byName map[string][]bodyKey // functions outside of tests by the last part of their name
-	// imports are the packages a Go file imports, near those that any file of
-	// its folder does. None are known to an index that no Take filled.
-	imports, near map[string]map[string]bool
+	// named are the functions outside of tests by the last part of their name,
+	// placed the same by where they are: a Go function by its folder, any other
+	// by its file.
+	named  map[nameKey][]bodyKey
+	placed map[placeKey][]bodyKey
+	uses   map[string]*fileUses // of the files that were read
+	of     *collector           // what is known of the declarations
+	near   map[string][]string  // the places a file's code knows of, by its own
+
+	paths, fileOf map[string]string // a file to the name it goes on by, and back
+
+	modelsAt lineNumbers // the calls to a model
+
+	ctx context.Context // of Take, and nobody's after it
+	// work counts what was done, for the tests: they see by it, and not by the
+	// clock, that it goes by the length of a project and not by its square.
+	work atomic.Int64
 
 	mu      sync.Mutex
 	called  map[piece]*callees
+	leads   map[leadKey]bool
 	cleaned map[piece]cleaned
-	sinks   map[string][]int // lines, by file
+	sinks   lineNumbers
 	hints   map[string][]Hint
 }
 
-// of says whether the index was made from these facts. It keeps what it works
+// from says whether the index was made from these facts. It keeps what it works
 // out of them, so facts are not changed in place under it.
-func (x *index) of(f Facts) bool {
+func (x *index) from(f Facts) bool {
 	return x != nil && sameSlice(x.facts.Files, f.Files) && sameSlice(x.facts.Symbols, f.Symbols) &&
 		sameSlice(x.facts.Calls, f.Calls) && sameSlice(x.facts.Hints, f.Hints)
 }
@@ -53,6 +68,37 @@ func sameSlice[T any](a, b []T) bool {
 
 type bodyKey struct{ fqn, file string }
 
+// nameKey is a name in the languages that can call each other.
+type nameKey struct {
+	name, language string
+	method         bool
+}
+
+type placeKey struct {
+	nameKey
+	place string
+}
+
+type leadKey struct {
+	piece
+	left int8
+}
+
+func family(language string) string {
+	if isWeb(language) {
+		return "script"
+	}
+	return language
+}
+
+// placeOf is where a file's functions are placed.
+func placeOf(file, language string) string {
+	if language == "go" {
+		return dirOf(file)
+	}
+	return file
+}
+
 // source is a file and what is asked of its lines.
 type source struct {
 	*File
@@ -61,6 +107,9 @@ type source struct {
 	owner  []int32          // the innermost of them at each line, from 1; 0 for none
 	types  map[string]piece // declared in it, by name
 	masked []string         // its lines without secrets, once somebody asked
+
+	scanned bool // for secrets, whose places are in the next one
+	secrets []secretscan.Match
 }
 
 // piece is a run of lines that is sent, or left out, as one.
@@ -76,27 +125,43 @@ type piece struct {
 
 func (p piece) place() Place { return Place{File: p.file, Line: p.line, EndLine: p.end} }
 
+// callees are what a piece names, each thing once.
 type callees struct {
 	to      []step
-	unknown []string // called, and one of several functions of the project
-	types   []piece  // of the same file, that its text names
+	types   []piece  // of the same file
+	unsure  []string // not known what it is, or which of several
+	guessed []string // known by its name alone: what it stands for changes with other code
 }
 
 type step struct {
 	piece
-	depth   int
-	sure    bool // every call on the way there is certain
-	unknown []string
+	depth  int
+	sure   bool // every step on the way there is certain
+	known  *callees
+	deeper []string // the project's code named here and too far away
 }
 
 func isFunc(kind string) bool { return kind == "func" || kind == "method" }
 
-func newIndex(f Facts) *index {
-	x := &index{
+// step is one unit of work, and the place to stop at.
+func (x *index) step() error {
+	x.work.Add(1)
+	return x.ctx.Err()
+}
+
+func newIndex(ctx context.Context, f Facts) (*index, error) {
+	x := &index{ctx: ctx,
 		facts: f, files: make(map[string]*source, len(f.Files)), bodies: map[bodyKey][]ckg.SymbolSpan{}, in: map[string][]string{},
-		calls: map[bodyKey][]ckg.CallLink{}, byName: map[string][]bodyKey{}, imports: map[string]map[string]bool{}, near: map[string]map[string]bool{}, called: map[piece]*callees{},
+		named: map[nameKey][]bodyKey{}, placed: map[placeKey][]bodyKey{}, uses: map[string]*fileUses{}, near: map[string][]string{},
+		called: map[piece]*callees{}, leads: map[leadKey]bool{},
+	}
+	if err := x.namePaths(); err != nil {
+		return nil, err
 	}
 	for i := range f.Files {
+		if err := x.step(); err != nil {
+			return nil, err
+		}
 		file := &f.Files[i]
 		src := &source{File: file, starts: []int{0}}
 		for at := 0; ; {
@@ -110,6 +175,9 @@ func newIndex(f Facts) *index {
 		x.files[file.Path] = src
 	}
 	for _, s := range f.Symbols {
+		if err := x.step(); err != nil {
+			return nil, err
+		}
 		src := x.files[s.File]
 		if src == nil || s.Line < 1 || s.Line > src.lines() {
 			continue // the file changed since the graph read it
@@ -126,7 +194,10 @@ func newIndex(f Facts) *index {
 		if len(x.bodies[key]) == 0 {
 			x.in[s.FQN] = append(x.in[s.FQN], s.File)
 			if !src.Test {
-				x.byName[lastName(s.FQN)] = append(x.byName[lastName(s.FQN)], key)
+				name := nameKey{lastName(s.FQN), family(src.Language), s.Kind == "method"}
+				place := placeKey{name, placeOf(s.File, src.Language)}
+				x.named[name] = append(x.named[name], key)
+				x.placed[place] = append(x.placed[place], key)
 			}
 		}
 		x.bodies[key] = append(x.bodies[key], s)
@@ -135,11 +206,7 @@ func newIndex(f Facts) *index {
 	for _, src := range x.files {
 		src.paint()
 	}
-	for _, c := range f.Calls {
-		key := bodyKey{c.From, c.FromFile}
-		x.calls[key] = append(x.calls[key], c)
-	}
-	return x
+	return x, ctx.Err()
 }
 
 // paint finds the innermost function of each line in one pass.
@@ -214,134 +281,81 @@ func (x *index) bodiesOf(fqn string) []piece {
 
 func lastName(fqn string) string { return fqn[strings.LastIndexAny(fqn, ".:/")+1:] }
 
-var (
-	reWord = regexp.MustCompile(`[\p{L}_$][\p{L}\p{N}_$]*`)
-	reCall = regexp.MustCompile(`([\p{L}_$][\p{L}\p{N}_$]*)\(`)
-)
-
-// callsOf is what a piece calls. In Go what is not ByName is certain; in the
-// other languages the graph has no certain link but to a named module.
-func (x *index) callsOf(p piece) *callees {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	if c := x.called[p]; c != nil {
-		return c
-	}
-	c := &callees{}
-	x.called[p] = c
-	src := x.files[p.file]
-	text := src.text(p.line, p.end)
-	if len(text) > maxPieceBytes {
-		return c
-	}
-	had := map[piece]bool{p: true}
-	add := func(to piece, sure bool) {
-		if !had[to] {
-			had[to] = true
-			c.to = append(c.to, step{piece: to, sure: sure})
+// pick finds the functions a call may be to when its name is all that is known.
+// Those near the file come first, which are its package or itself and what it
+// imports, and what is far away is only taken when none is near: code that has
+// nothing to do with it then changes nothing. all says that there are no others.
+func (x *index) pick(src *source, names []nameKey, keep func(bodyKey) bool) (of []bodyKey, all bool, err error) {
+	take := func(list []bodyKey) (n int, err error) {
+		for _, key := range list[:min(len(list), maxLook)] {
+			if err := x.step(); err != nil {
+				return 0, err
+			}
+			if keep != nil && !keep(key) {
+				continue
+			}
+			if n++; len(of) < maxGuesses && !slices.Contains(of, key) {
+				of = append(of, key)
+			}
 		}
+		return n, nil
 	}
-	unknown := map[string]bool{}
-	guess := func(name string, on bool) {
-		if unknown[name] {
-			return
-		}
-		unknown[name] = true
-		of, many := x.candidates(src, name, on)
-		if many {
-			c.unknown = append(c.unknown, name)
-		}
-		for _, key := range of {
-			for _, b := range x.bodiesIn(key.fqn, key.file) {
-				add(b, false)
+	some := false
+	for _, name := range names {
+		some = some || len(x.named[name]) > 0
+	}
+	if !some {
+		return nil, true, x.step()
+	}
+	for _, place := range x.nearTo(src) {
+		for _, name := range names {
+			if _, err := take(x.placed[placeKey{name, place}]); err != nil {
+				return nil, false, err
 			}
 		}
 	}
-	named := map[string]int{} // the words of the text, by where they are first
-	for _, at := range reWord.FindAllStringIndex(text, -1) {
-		w := text[at[0]:at[1]]
-		if _, twice := named[w]; twice {
-			continue
+	near := of
+	total := 0
+	for _, name := range names {
+		n, err := take(x.named[name])
+		if err != nil {
+			return nil, false, err
 		}
-		named[w] = at[0]
-		if t, ok := src.types[w]; ok && t != (piece{file: p.file, line: p.line, end: p.end, name: p.name}) {
-			c.types = append(c.types, t)
+		if total += n; len(x.named[name]) > maxLook {
+			total += maxGuesses + 1
 		}
 	}
-	if p.owner.fqn == "" { // the graph has no calls from outside of a function
-		for _, m := range reCall.FindAllStringSubmatch(text, -1) {
-			guess(m[1], false)
-		}
-		return c
+	if len(near) > 0 {
+		of = near
 	}
-	links := slices.Clone(x.calls[p.owner])
-	slices.SortStableFunc(links, func(a, b ckg.CallLink) int { return named[lastName(a.To)] - named[lastName(b.To)] })
-	for _, l := range links {
-		name := lastName(l.To)
-		if _, in := named[name]; p.part && !in || l.Relation != "calls" || l.External {
-			continue
-		}
-		if l.Linked {
-			if to := x.files[l.ToFile]; to != nil && !to.Test {
-				for _, b := range x.bodiesIn(l.To, l.ToFile) {
-					add(b, !l.ByName)
-				}
-				// A method found by its name is one of those it may be.
-				if l.ByName && x.isMethod(bodyKey{l.To, l.ToFile}) {
-					guess(name, true)
-				}
+	return of, total <= len(of), nil
+}
+
+// nearTo are the places a file's code knows of: its own first, then what it
+// imports, and for a script what that imports.
+func (x *index) nearTo(src *source) []string {
+	own := placeOf(src.Path, src.Language)
+	if near, ok := x.near[own]; ok || x.of == nil {
+		return near
+	}
+	near := []string{own}
+	add := func(places []string) {
+		for _, p := range places {
+			if x.work.Add(1); len(near) < maxLook && !slices.Contains(near, p) {
+				near = append(near, p)
 			}
-		} else if name == l.To {
-			guess(name, true)
 		}
 	}
-	return c
-}
-
-// maxGuesses is how many functions of one name a call may be to and still
-// have them all beside it.
-const maxGuesses = 2
-
-// candidates are the functions a call of this name may be to, when all that is
-// known is the name: those of the file, else those near it. For Go that is
-// its package and what that imports. With more than a few it is not known.
-// What is called on something, as all of these are in Go, is a method, and
-// the file it is called in says nothing of it.
-func (x *index) candidates(src *source, name string, on bool) (of []bodyKey, many bool) {
-	isGo := src.Language == "go"
-	all := x.byName[name]
-	var here []bodyKey
-	for _, key := range all {
-		if key.file == src.Path && len(here) <= maxGuesses {
-			here = append(here, key)
+	if src.Language == "go" {
+		add(x.of.importedFolders(own))
+	} else if isWeb(src.Language) {
+		add(x.of.importedFiles(own))
+		for _, file := range near[1:] {
+			add(x.of.importedFiles(file))
 		}
 	}
-	if len(here) > 0 && !isGo && !on {
-		return here[:min(len(here), maxGuesses)], len(here) > maxGuesses
-	}
-	imports, known := x.near[dirOf(src.Path)]
-	for _, key := range all {
-		if isGo && on && !x.isMethod(key) {
-			continue
-		}
-		to := x.files[key.file]
-		if (to.Language == "go") != isGo || !isGo && !isWeb(to.Language) {
-			continue
-		}
-		if isGo && known && dirOf(key.file) != dirOf(src.Path) && !imports[packageOf(key.fqn)] {
-			continue
-		}
-		if len(of) == maxGuesses {
-			return nil, true
-		}
-		of = append(of, key)
-	}
-	return of, false
-}
-
-func (x *index) isMethod(key bodyKey) bool {
-	b := x.bodies[key]
-	return len(b) > 0 && b[0].Kind == "method"
+	x.near[own] = near
+	return near
 }
 
 func dirOf(file string) string { return file[:max(strings.LastIndexByte(file, '/'), 0)] }
@@ -355,45 +369,89 @@ func packageOf(fqn string) string {
 	return fqn
 }
 
-// reach is what can be called from the starts in maxSteps calls, breadth
-// first, the starts among them. With sureOnly it goes by certain calls alone.
-// Pack collects with it, and Take asks it whether a hint is on somebody's way:
-// if the two saw different code, a hint could be taken for sent and not be.
-func (x *index) reach(ctx context.Context, starts []piece, sureOnly bool) ([]step, error) {
-	var out []step
-	at := map[piece]int{}
+// reached is how far reach goes.
+type reached struct {
+	sure  bool // by certain steps alone
+	steps int
+	most  int // pieces, 0 for any number
+}
+
+// ofPacket is the way that is sent, or named.
+var ofPacket = reached{steps: maxSteps, most: maxReach}
+
+// reach is what the code of the starts names, and what that names, breadth
+// first, the starts among them. beyond names what there were too many for.
+func (x *index) reach(ctx context.Context, starts []piece, how reached) (out []step, beyond []string, err error) {
+	at := map[piece]bool{}
 	for _, p := range starts {
-		if _, had := at[p]; !had {
-			at[p] = len(out)
+		if !at[p] {
+			at[p] = true
 			out = append(out, step{piece: p, sure: true})
 		}
 	}
 	for i := 0; i < len(out); i++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+		s := out[i]
+		c, err := x.callsOf(ctx, s.piece)
+		if err != nil {
+			return nil, nil, err
 		}
-		if out[i].depth == maxSteps {
-			continue
-		}
-		c := x.callsOf(out[i].piece)
-		out[i].unknown = c.unknown
+		out[i].known = c
 		for _, to := range c.to {
-			if sureOnly && !to.sure {
-				continue
+			x.work.Add(1)
+			switch {
+			case how.sure && !to.sure || at[to.piece]:
+			case s.depth >= how.steps:
+				out[i].deeper = append(out[i].deeper, to.name)
+			case how.most > 0 && len(out) >= how.most:
+				beyond = append(beyond, to.name)
+			default:
+				at[to.piece] = true
+				out = append(out, step{piece: to.piece, depth: s.depth + 1, sure: s.sure && to.sure})
 			}
-			if _, had := at[to.piece]; had {
-				continue
-			}
-			at[to.piece] = len(out)
-			out = append(out, step{piece: to.piece, depth: out[i].depth + 1, sure: out[i].sure && to.sure})
 		}
 	}
-	return out, nil
+	return out, beyond, nil
 }
 
-// touches says whether the code behind an entry has one of these functions in
-// it. It may be by a guess: a question too many costs less than one not asked.
-func (x *index) touches(ctx context.Context, starts []piece, fns map[bodyKey]bool) (bool, error) {
-	steps, err := x.reach(ctx, starts, false)
-	return slices.ContainsFunc(steps, func(s step) bool { return s.owner.fqn != "" && fns[s.owner] }), err
+// leadsToModel says whether a piece calls a model in so many steps. It may be
+// by a guess: a question too many costs less than one not asked. Every answer
+// is kept, so that all entries together cost what one of all their code would.
+func (x *index) leadsToModel(ctx context.Context, p piece, left int8) (bool, error) {
+	key := leadKey{p, left}
+	if known, ok := x.leads[key]; ok {
+		return known, nil
+	}
+	leads := x.modelsAt.in(p)
+	if !leads && left > 0 {
+		c, err := x.callsOf(ctx, p)
+		if err != nil {
+			return false, err
+		}
+		for _, to := range c.to {
+			x.work.Add(1)
+			if leads, err = x.leadsToModel(ctx, to.piece, left-1); leads || err != nil {
+				break
+			}
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	x.leads[key] = leads
+	return leads, nil
+}
+
+// lineNumbers are the lines of something, by file.
+type lineNumbers map[string][]int
+
+func (l lineNumbers) sort() {
+	for _, lines := range l {
+		slices.Sort(lines)
+	}
+}
+
+func (l lineNumbers) in(p piece) bool {
+	lines := l[p.file]
+	i, _ := slices.BinarySearch(lines, p.line)
+	return i < len(lines) && lines[i] <= p.end
 }
