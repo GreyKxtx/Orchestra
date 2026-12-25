@@ -281,6 +281,9 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	t.todos = sess.CopyTodos()
 	t.planPath = sessionPlanPathLocked(sess, t.params.Mode)
 	t.startsAt = len(t.history)
+	if err := t.fillEmptyCheckpoint(); err != nil {
+		return nil, err
+	}
 	// What came before this message, for the auto-router: taken before the
 	// message itself joins the chat.
 	t.earlier = earlierExchange(sess.UIMessages())
@@ -345,6 +348,26 @@ func (t *sessionTurn) openNewLocked() {
 		Role:    llm.RoleUser,
 		Content: promptpkg.UserQueryBlock(t.query),
 	})
+}
+
+// fillEmptyCheckpoint gives a checkpoint without a history the one its turn
+// began from. An older core kept none until the turn's first step was done,
+// and going on from nothing would write nothing over the session's conversation.
+// It can be told only while the session still ends where the turn began;
+// otherwise the resume is refused and the session is left as it is.
+func (t *sessionTurn) fillEmptyCheckpoint() error {
+	if t.resumed == nil || len(t.resumed.History) > 0 {
+		return nil
+	}
+	start, asked := t.recorded.TurnStart, promptpkg.UserQueryBlock(t.query)
+	if start != len(t.history) && (start != len(t.history)-1 || t.history[start].Content != asked) {
+		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: its checkpoint has no conversation and the chat has changed since; there is nothing to resume", t.id), nil)
+	}
+	t.resumed.History = append(append([]llm.Message(nil), t.history[:start]...), llm.Message{Role: llm.RoleUser, Content: asked})
+	if source := taintOfOlder(t.resumed); source != "" {
+		t.recorded.Tainted = source
+	}
+	return nil
 }
 
 // openResumedLocked opens a turn its core did not finish. Its message and its

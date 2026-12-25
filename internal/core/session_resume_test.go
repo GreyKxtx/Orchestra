@@ -335,3 +335,94 @@ func TestSessionMessage_ResumeOfAFailedFirstStepKeepsTheConversation(t *testing.
 		t.Errorf("the resumed turn's model sees the earlier answer %d times, want once", n)
 	}
 }
+
+// A checkpoint of a core that saved none of the conversation with a turn that
+// failed before its first step was done. Going on with it as it is would write
+// an empty history over the session's.
+func TestSessionMessage_ResumeOfACheckpointWithoutHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// between is said after the turn that failed, before it is resumed.
+		between string
+		refused bool
+	}{
+		{name: "the session still ends where the turn began"},
+		{name: "the chat has gone on since", between: "which host", refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := resumeWorkspace(t)
+			client := &failingFirstStepLLM{}
+			c, err := New(root, Options{LLMClient: client})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			start, err := c.SessionStart(SessionStartParams{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			send := func(p SessionMessageParams) error {
+				p.SessionID, p.Mode = start.SessionID, "build"
+				_, err := c.SessionMessage(context.Background(), p)
+				return err
+			}
+			if err := send(SessionMessageParams{Content: "which port do we use"}); err != nil {
+				t.Fatal(err)
+			}
+			client.fail = true
+			if err := send(SessionMessageParams{Content: "change that port"}); err == nil {
+				t.Fatal("the turn was to fail")
+			}
+			client.fail = false
+			cp, err := checkpoint.LatestWhere(root, func(cp *checkpoint.Checkpoint) bool { return sessionOf(cp) == start.SessionID })
+			if err != nil {
+				t.Fatal(err)
+			}
+			cp.History = nil
+			if err := checkpoint.Save(root, cp); err != nil {
+				t.Fatal(err)
+			}
+			if tc.between != "" {
+				if err := send(SessionMessageParams{Content: tc.between}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sess, err := c.sessions.GetOrLoad(root, start.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := sess.CopyHistory()
+
+			err = send(SessionMessageParams{Resume: cp.RunID})
+			said := func(msgs []llm.Message, text string) (n int) {
+				for _, m := range msgs {
+					n += strings.Count(m.Content, "<user_query>\n"+text)
+				}
+				return n
+			}
+			if tc.refused {
+				if err == nil || !strings.Contains(err.Error(), "nothing to resume") {
+					t.Fatalf("resume says %v, want a refusal with its reason", err)
+				}
+				if got := sess.CopyHistory(); len(got) != len(before) {
+					t.Fatalf("the refused resume changed the session's history: %d messages, had %d", len(got), len(before))
+				}
+				if sess.IsBusy() {
+					t.Fatal("the refused resume left the session busy")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("resume: %v", err)
+			}
+			for _, text := range []string{"which port do we use", "change that port"} {
+				if n := said(client.saw, text); n != 1 {
+					t.Errorf("the model sees %q %d times, want once", text, n)
+				}
+				if n := said(sess.CopyHistory(), text); n != 1 {
+					t.Errorf("the session's history has %q %d times, want once", text, n)
+				}
+			}
+		})
+	}
+}
