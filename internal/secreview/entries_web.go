@@ -1452,7 +1452,9 @@ func (c *collector) finishWeb() error {
 		key := c.canonical(m.key)
 		if len(m.child.path) > 0 && strings.HasPrefix(m.child.path[0], "\x00") { // require("./x") written there
 			file, _, _ := strings.Cut(m.at, "|")
-			key = c.canonical(file + "|" + m.child.path[0])
+			if in, name := c.declaredIn(file, m.child.path); in != "" {
+				key = in + "|" + name
+			}
 		}
 		mounts[key] = append(mounts[key], m)
 	}
