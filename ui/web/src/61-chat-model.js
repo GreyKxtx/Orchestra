@@ -13,8 +13,8 @@
     const picks = new Map();
     /** The pick a message under way carries. @type {Map<string, any>} */
     const flying = new Map();
-    /** Chats whose provider was replaced: their model can be picked again to try it anew. */
-    const replaced = new Set();
+    /** Chats a provider was replaced in, and which: their model can be picked again to try it anew. @type {Map<string, string>} */
+    const replaced = new Map();
 
     const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
     const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
@@ -87,6 +87,15 @@
     /** What was picked and not begun with, to compare. */
     const picked = (projectId, sessionId) => picks.get(chatKey(projectId, sessionId));
 
+    /**
+     * Whether another model than the chat's answers in it. Nobody says which, and
+     * the core goes on naming the window of the chat's: how full it is, is not known.
+     */
+    function answersElse(projectId, sessionId) {
+      const from = replaced.get(chatKey(projectId, sessionId));
+      return from !== undefined && from === (of(projectId, sessionId)?.provider || "");
+    }
+
     /** What was picked before there was a chat is for the one made now. */
     function born(projectId, sessionId) {
       const before = chatKey(projectId, "");
@@ -111,8 +120,13 @@
     return {
       of, here, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
       /** The core works with another provider than the chat's. */
-      noteReplaced: (projectId, sessionId) => replaced.add(chatKey(projectId, sessionId)),
+      noteReplaced(projectId, sessionId, from) {
+        const key = chatKey(projectId, sessionId);
+        // A helper's provider replaced later does not bring the chat's own back.
+        if (!answersElse(projectId, sessionId)) replaced.set(key, String(from || ""));
+      },
       isReplaced: () => replaced.has(hereKey()),
+      answersElse,
     };
   }
 

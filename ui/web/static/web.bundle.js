@@ -17610,7 +17610,7 @@
       type: "contextInfo",
       info: {
         contextLimit: own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit,
-        limitKnown: own ? now.window > 0 : st.llm.limitKnown,
+        limitKnown: !chatModel.answersElse(projectId, st.sessionId) && (own ? now.window > 0 : st.llm.limitKnown),
         maxResponseTokens: st.llm?.maxResponseTokens || 4096,
         model: now.model,
       },
@@ -19099,7 +19099,9 @@
         break;
 
       case "provider_switched":
-        if (ev.data?.reason !== "untrusted") chatModel.noteReplaced(projectId, sessionId);
+        if (ev.data?.reason === "untrusted") break;
+        chatModel.noteReplaced(projectId, sessionId, ev.data?.from);
+        if (sessionOnScreen(projectId, sessionId)) postLLMInfo(projectId);
         break;
 
       // The context gauge under the composer.
@@ -19107,6 +19109,7 @@
       case "context_estimate": {
         const message = usageMessage(ev);
         if (message) {
+          if (!isChild && chatModel.answersElse(projectId, sessionId)) delete message.usage.context_tokens;
           if (!isChild) rec.noteUsage(message.usage);
           show(message);
         }
@@ -25869,8 +25872,8 @@
     const picks = new Map();
     /** The pick a message under way carries. @type {Map<string, any>} */
     const flying = new Map();
-    /** Chats whose provider was replaced: their model can be picked again to try it anew. */
-    const replaced = new Set();
+    /** Chats a provider was replaced in, and which: their model can be picked again to try it anew. @type {Map<string, string>} */
+    const replaced = new Map();
 
     const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
     const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
@@ -25943,6 +25946,15 @@
     /** What was picked and not begun with, to compare. */
     const picked = (projectId, sessionId) => picks.get(chatKey(projectId, sessionId));
 
+    /**
+     * Whether another model than the chat's answers in it. Nobody says which, and
+     * the core goes on naming the window of the chat's: how full it is, is not known.
+     */
+    function answersElse(projectId, sessionId) {
+      const from = replaced.get(chatKey(projectId, sessionId));
+      return from !== undefined && from === (of(projectId, sessionId)?.provider || "");
+    }
+
     /** What was picked before there was a chat is for the one made now. */
     function born(projectId, sessionId) {
       const before = chatKey(projectId, "");
@@ -25967,8 +25979,13 @@
     return {
       of, here, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
       /** The core works with another provider than the chat's. */
-      noteReplaced: (projectId, sessionId) => replaced.add(chatKey(projectId, sessionId)),
+      noteReplaced(projectId, sessionId, from) {
+        const key = chatKey(projectId, sessionId);
+        // A helper's provider replaced later does not bring the chat's own back.
+        if (!answersElse(projectId, sessionId)) replaced.set(key, String(from || ""));
+      },
       isReplaced: () => replaced.has(hereKey()),
+      answersElse,
     };
   }
 

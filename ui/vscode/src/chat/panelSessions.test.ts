@@ -312,6 +312,24 @@ test("the context gauge moves before the provider has answered", async () => {
   assert.equal(gauge[0].usage.cost_usd, undefined, "an estimate was counted as spend");
 });
 
+test("how much the model holds is not said while another provider answers in its place", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "setModel", model: "gemma", provider: "lmstudio" });
+  await h.send("build it");
+  h.shown.length = 0;
+  h.event("a", { type: "provider_switched", data: { from: "fast", to: "spare", reason: "unreachable" } });
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 9000, context_tokens: 20000 } });
+  assert.equal(h.only("contextInfo").length, 0, "a helper's provider is not the chat's");
+  assert.equal(h.only("stepUsage")[0].usage.context_tokens, 20000);
+  h.event("a", { type: "provider_switched", data: { from: "lmstudio", to: "spare", reason: "unreachable" } });
+  assert.equal(h.only("contextInfo").pop()?.info.limitKnown, false);
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 9100, context_tokens: 20000 } });
+  assert.equal(h.only("stepUsage")[1].usage.context_tokens, undefined);
+  await h.click({ type: "setModel", model: "gemma", provider: "lmstudio" });
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 9200, context_tokens: 20000 } });
+  assert.equal(h.only("stepUsage")[2].usage.context_tokens, 20000);
+});
+
 test("the result of a skill is said in the chat that asked for it", async () => {
   const h = new ChatHost("a");
   Object.assign(h.panel, { lastSkillNames: ["deploy"] });

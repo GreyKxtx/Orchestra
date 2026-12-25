@@ -122,6 +122,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly picks = new Map<string, ModelChoice>();
   /** How much each model holds, by provider and id, from the last list. */
   private readonly windows = new Map<string, number>();
+  /** Chats whose provider another one answers for: the core goes on naming the window of the first. */
+  private readonly replaced = new Map<string, string>();
   /** The open chat's own model and the project's, as last read. */
   private known?: { sessionId: string; own?: ModelChoice; model: string; provider: string; title: string };
   /** The browser switches as they were last heard of; undefined before that. They are the panel's, not a chat's. */
@@ -704,7 +706,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.post({
       type: "contextInfo",
       info: {
-        ...(own.ownModel ? this.windowOf(own) : { contextLimit: contextLimitOf(llm) }),
+        ...(own.ownModel ? this.windowOf(own) : { contextLimit: contextLimitOf(llm), limitKnown: !this.answersElse(id) }),
         maxResponseTokens: llm.maxTokens > 0 ? llm.maxTokens : 4096,
         model: own.model || llm.model,
       },
@@ -1505,13 +1507,20 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   private windowOf(own: { provider: string; model: string }): { contextLimit: number; limitKnown: boolean } {
     const tokens = this.windows.get(own.provider + "\n" + own.model) || 0;
-    return { contextLimit: contextLimitOf({ numCtx: 0, contextTokens: tokens }), limitKnown: tokens > 0 };
+    return { contextLimit: contextLimitOf({ numCtx: 0, contextTokens: tokens }), limitKnown: tokens > 0 && !this.answersElse(this.openChat()) };
+  }
+
+  /** Whether another model than the chat's answers in it. Of a chat that is not open only the switch is known. */
+  private answersElse(id: string): boolean {
+    const from = this.replaced.get(id);
+    return from !== undefined && (id !== this.openChat() || from === this.chatModel().provider);
   }
 
   /** The person chose a model or an effort for the open chat; its next message says so. */
   private pick(change: ModelChoice): void {
     const id = this.openChat();
     this.picks.set(id, { ...this.picks.get(id), ...change });
+    if (change.model !== undefined) this.replaced.delete(id);
     const own = this.chatModel();
     this.post({ type: "header", sessionId: id, title: this.known?.title || "New chat", ...own });
     if (own.ownModel) {
@@ -2029,10 +2038,26 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         }
         break;
       }
+      case "provider_switched": {
+        const moved = event.data as { from?: string; reason?: string } | undefined;
+        if (moved?.reason === "untrusted" || this.answersElse(sid)) {
+          break;
+        }
+        this.replaced.set(sid, moved?.from ?? "");
+        // A helper's provider is not what the chat is measured against.
+        if (sid === this.openChat() && this.answersElse(sid)) {
+          const own = this.chatModel();
+          post({ type: "contextInfo", info: { ...this.windowOf(own), maxResponseTokens: 4096, model: own.model } });
+        }
+        break;
+      }
       case "step_usage":
       case "context_estimate": {
         const message = usageMessage(event);
         if (message) {
+          if (event.scope !== "child" && this.answersElse(sid)) {
+            delete message.usage.context_tokens;
+          }
           if (event.scope !== "child") {
             turn.noteUsage(message.usage);
           }

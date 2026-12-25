@@ -146,6 +146,30 @@ test("the window of the chat's own model is the one shown", async () => {
   assert.deepEqual([info.contextLimit, info.limitKnown, info.model], [200000, true, "opus"]);
 });
 
+test("how much the model holds is not said while another provider answers in its place", async () => {
+  const b = await page();
+  await pick(b, "opus");
+  await send(b);
+  await begun(b);
+  const label = () => b.elementById("context-btn").textContent;
+  const measured = (window) => b.deliver(agentEvent("s-1", { type: "step_usage", data: { prompt_tokens: 10000, context_tokens: window } }));
+  // A helper's provider is not the chat's.
+  b.deliver(switched("fast", "lmstudio", "unreachable"));
+  measured(200000);
+  await settled();
+  assert.match(label(), /5%/);
+  b.deliver(switched("openrouter", "lmstudio", "unreachable"));
+  await settled();
+  assert.doesNotMatch(label(), /%/);
+  // The core goes on naming the window of the model that was picked.
+  measured(200000);
+  await settled();
+  assert.doesNotMatch(label(), /%/);
+  // Picked again, it is asked again, and its own window counts.
+  await pick(b, "opus");
+  assert.match(label(), /5%/);
+});
+
 test("an older core has one model for the project, and no effort", async () => {
   const b = await page({ protocol: 28 });
   await list(b);

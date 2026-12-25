@@ -226,7 +226,7 @@
       type: "contextInfo",
       info: {
         contextLimit: own ? contextLimitOf({ numCtx: 0, contextTokens: now.window }) : st.llm.contextLimit,
-        limitKnown: own ? now.window > 0 : st.llm.limitKnown,
+        limitKnown: !chatModel.answersElse(projectId, st.sessionId) && (own ? now.window > 0 : st.llm.limitKnown),
         maxResponseTokens: st.llm?.maxResponseTokens || 4096,
         model: now.model,
       },
