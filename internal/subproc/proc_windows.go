@@ -3,9 +3,11 @@
 package subproc
 
 import (
+	"errors"
 	"os/exec"
 	"strconv"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -88,6 +90,53 @@ func (g *group) kill(cmd *exec.Cmd) {
 		return
 	}
 	_ = windows.TerminateJobObject(g.job, 1)
+}
+
+// end ends what is in the job and waits, no longer than limit, until it is gone.
+// Asking for the end is not enough: a program lets go of its folder only as it
+// goes. exited says that the command itself is over and waited for.
+func (g *group) end(cmd *exec.Cmd, exited bool, limit time.Duration) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.job == 0 {
+		if !exited { // its pid may be another program's by now
+			KillProcessTree(cmd)
+		}
+		return
+	}
+	for until := time.Now().Add(limit); ; time.Sleep(5 * time.Millisecond) {
+		members, some := g.members()
+		_ = windows.TerminateJobObject(g.job, 1)
+		for _, m := range members {
+			left := max(time.Until(until), 0)
+			_, _ = windows.WaitForSingleObject(m, uint32(left.Milliseconds()))
+			_ = windows.CloseHandle(m)
+		}
+		if !some || !time.Now().Before(until) {
+			return
+		}
+	}
+}
+
+// members are handles to wait on, of the processes in the job; some says whether
+// there are any at all. One that cannot be opened is on its way out.
+func (g *group) members() (handles []windows.Handle, some bool) {
+	// JOBOBJECT_BASIC_PROCESS_ID_LIST. What does not fit is taken the next time.
+	var list struct {
+		assigned, listed uint32
+		pids             [256]uintptr
+	}
+	err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicProcessIdList,
+		uintptr(unsafe.Pointer(&list)), uint32(unsafe.Sizeof(list)), nil)
+	if err != nil && !errors.Is(err, windows.ERROR_MORE_DATA) {
+		return nil, false
+	}
+	for _, pid := range list.pids[:list.listed] {
+		if h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid)); err == nil {
+			handles = append(handles, h)
+		}
+	}
+	return handles, list.listed > 0
 }
 
 // release lets go of the job. What is still in it runs on.

@@ -581,8 +581,8 @@ func (m *Manager) Close() {
 	})
 	for _, s := range m.servers {
 		s.mu.Lock()
-		if s.client != nil && !s.client.IsDead() {
-			_ = s.client.Close()
+		if s.client != nil {
+			_ = s.client.Close() // a dead one too: it may have left programs running
 		}
 		s.client = nil
 		s.mu.Unlock()

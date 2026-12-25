@@ -33,11 +33,12 @@ type callResult struct {
 // Client communicates with one LSP server subprocess via stdio JSON-RPC.
 type Client struct {
 	name string
-	cmd  *exec.Cmd // nil for test connections
+	proc *subproc.Group // nil for test connections
 
-	wMu sync.Mutex
-	w   io.WriteCloser
-	r   *bufio.Reader
+	wMu    sync.Mutex
+	w      io.WriteCloser
+	ioOnce sync.Once // closes w
+	r      *bufio.Reader
 
 	idSeq   atomic.Int64
 	pending sync.Map // int64 → chan callResult
@@ -83,10 +84,10 @@ func (c *Client) DroppedNotifications() uint64 {
 	return c.notifyDropped.Load()
 }
 
-func newClient(name string, cmd *exec.Cmd, r io.Reader, w io.WriteCloser) *Client {
+func newClient(name string, proc *subproc.Group, r io.Reader, w io.WriteCloser) *Client {
 	c := &Client{
 		name:        name,
-		cmd:         cmd,
+		proc:        proc,
 		w:           w,
 		r:           bufio.NewReaderSize(r, 64*1024),
 		notifyCh:    make(chan rpcMessage, 256),
@@ -117,11 +118,6 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}
 	}
-	// H13 parity (audit ledger) + S2 consolidation: start the LSP server in
-	// its own process group so subproc.KillProcessTree (in Close) reaches
-	// every descendant. tsserver, pyright, etc. spawn helpers that would
-	// otherwise survive shutdown.
-	subproc.SetProcessGroup(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("lsp: stdin pipe for %q: %w", name, err)
@@ -140,11 +136,14 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 	if err != nil {
 		return nil, fmt.Errorf("lsp: stderr pipe for %q: %w", name, err)
 	}
-	if err := cmd.Start(); err != nil {
+	// In a group, so that Close reaches what the server starts: tsserver, pyright
+	// and gopls run helpers that would otherwise survive it (H13, S2).
+	proc, err := subproc.StartGroup(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("lsp: start %q: %w", name, err)
 	}
 
-	c := newClient(name, cmd, stdout, stdin)
+	c := newClient(name, proc, stdout, stdin)
 	// Drain stderr into the ring buffer in its own goroutine so the
 	// subprocess's stderr pipe never fills and blocks the server.
 	go c.stderr.Drain(stderrPipe)
@@ -370,45 +369,33 @@ func (c *Client) DidClose(ctx context.Context, uri string) error {
 	})
 }
 
-// Close gracefully shuts down the language server.
+// Close gracefully shuts down the language server, and ends what it started. One
+// that died by itself is not asked anything, but may have left programs behind.
 func (c *Client) Close() error {
-	if c.dead.Load() {
-		return nil
+	if !c.dead.Load() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_, _ = c.request(ctx, "shutdown", nil)
+		_ = c.notify(ctx, "exit", nil)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_, _ = c.request(ctx, "shutdown", nil)
-	_ = c.notify(ctx, "exit", nil)
-
 	return c.closeIOAndWait()
 }
 
 // abortStartup tears down a client that never finished initialize (C4).
 // Skips the shutdown handshake so a hung server cannot block Core startup.
 func (c *Client) abortStartup() error {
-	if c.dead.Load() {
-		return nil
-	}
 	c.dead.Store(true)
 	return c.closeIOAndWait()
 }
 
 func (c *Client) closeIOAndWait() error {
-	c.wMu.Lock()
-	_ = c.w.Close()
-	c.wMu.Unlock()
-
-	if c.cmd != nil {
-		done := make(chan struct{})
-		go func() { _ = c.cmd.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(2 * time.Second):
-			// H13 parity (audit ledger) + S2 consolidation: kill the process
-			// tree so helpers the LSP server spawned (tsc, builders) don't
-			// survive.
-			subproc.KillProcessTree(c.cmd)
-		}
+	c.ioOnce.Do(func() {
+		c.wMu.Lock()
+		_ = c.w.Close()
+		c.wMu.Unlock()
+	})
+	if c.proc != nil {
+		c.proc.Close(2 * time.Second)
 	}
 	// M21 in audit ledger: wait for readLoop to fully exit so any in-flight
 	// request that's racing on its own ctx sees the drained "server died"
