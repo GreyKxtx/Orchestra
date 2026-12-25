@@ -308,6 +308,6 @@
 .mp-effort { display: flex; align-items: center; gap: 8px; margin-right: auto; }
 .mp-effort-name { color: var(--muted-foreground); font-size: var(--fs-sm); }
 .mp-seg { display: flex; gap: 1px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-md); }
-.mp-seg-item { height: 22px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.mp-seg-item { height: 22px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
 .mp-seg-item:hover:enabled { color: var(--foreground); }
 .mp-seg-item[aria-pressed="true"] { background: var(--secondary); color: var(--foreground); }

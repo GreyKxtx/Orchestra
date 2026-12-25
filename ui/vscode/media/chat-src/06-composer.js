@@ -254,6 +254,7 @@
         btn.dataset.reasoning = id;
         btn.disabled = row?.reasoning === false;
         btn.textContent = i18n(key);
+        if (!id) btn.title = i18n("reasoning.project_hint");
         effortMenu.appendChild(btn);
       }
     }

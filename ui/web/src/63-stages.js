@@ -32,7 +32,7 @@
     [/rate.?limit|too many requests|\b429\b/i, "limit"],
     [/context (length|window)|maximum context|too many tokens/i, "window"],
     [/deadline exceeded|timed? ?out/i, "timeout"],
-    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+    [/endpoint unreachable|connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
   /** @param {{raw: string, interrupted: boolean, offer?: any}} halt */

@@ -132,7 +132,8 @@
       "mp.for_project": "Make this the project's model",
       "mp.follow_project": "Use the project's model",
       "reasoning.head": "Reasoning",
-      "reasoning.project": "As in the project",
+      "reasoning.project": "Auto",
+      "reasoning.project_hint": "As the project has it, or as the model does by itself",
       "reasoning.low": "Low",
       "reasoning.medium": "Medium",
       "reasoning.high": "High",
@@ -147,8 +148,8 @@
       "refuse.no_model": "No model is chosen for {name}.",
       "refuse.provider": "{name} cannot be used now.",
       "refuse.not_sent": "The message was not sent.",
-      "refuse.trust_more": "These settings of the project will work too: {keys}",
-      "refuse.trust_all": "The project's other settings will work too: programs it starts, addresses, keys.",
+      "refuse.trust_more": "Trust also turns on these settings of the project: {keys}",
+      "refuse.trust_all": "Trust also turns on the project's other settings: programs it starts, addresses, keys.",
       "refuse.back": "Put the message back",
       "refuse.choose": "Choose a model",
       "refuse.send": "Send",
@@ -2183,7 +2184,8 @@
       "mp.for_project": "Сделать моделью проекта",
       "mp.follow_project": "Вернуть модель проекта",
       "reasoning.head": "Рассуждение",
-      "reasoning.project": "Как в проекте",
+      "reasoning.project": "Авто",
+      "reasoning.project_hint": "Как задано в проекте или как решит сама модель",
       "reasoning.low": "Низкое",
       "reasoning.medium": "Среднее",
       "reasoning.high": "Высокое",
@@ -2198,8 +2200,8 @@
       "refuse.no_model": "Для {name} не выбрана модель.",
       "refuse.provider": "Сейчас {name} использовать нельзя.",
       "refuse.not_sent": "Сообщение не отправлено.",
-      "refuse.trust_more": "Заработают и другие настройки проекта: {keys}",
-      "refuse.trust_all": "Заработают и другие настройки проекта: программы, которые он запускает, адреса, ключи.",
+      "refuse.trust_more": "С доверием заработают и другие настройки проекта: {keys}",
+      "refuse.trust_all": "С доверием заработают и другие настройки проекта: программы, которые он запускает, адреса, ключи.",
       "refuse.back": "Вернуть в поле",
       "refuse.choose": "Выбрать модель",
       "refuse.send": "Отправить",
@@ -15578,6 +15580,7 @@
         btn.dataset.reasoning = id;
         btn.disabled = row?.reasoning === false;
         btn.textContent = i18n(key);
+        if (!id) btn.title = i18n("reasoning.project_hint");
         effortMenu.appendChild(btn);
       }
     }
@@ -26602,6 +26605,7 @@
       REASONING.forEach(([id, key], i) => {
         const b = group.children[i];
         putText(b, i18n(key));
+        b.title = id ? "" : i18n("reasoning.project_hint");
         b.disabled = none;
         b.setAttribute("aria-pressed", String(at === id));
       });
@@ -27302,7 +27306,9 @@
     /** What went wrong, in plain words where they are known, and Git's own. @param {any} err */
     function trouble(err, what) {
       const data = err?.rpcData?.data || {};
-      const text = [data.stderr, data.stdout].map((t) => String(t || "").trim()).filter(Boolean).join("\n");
+      // Git's note on line ends comes for every file, and is not why it failed.
+      const plain = (t) => String(t || "").split("\n").filter((l) => !/^warning: in the working copy of .* will be replaced by /.test(l)).join("\n").trim();
+      const text = [data.stderr, data.stdout].map(plain).filter(Boolean).join("\n");
       const lock = /Unable to create '([^']+\.lock)'/.exec(text);
       return { why: lock ? i18n("commit.locked", { path: lock[1] }) : i18n(what), text: text || reasonOf(err) };
     }
@@ -27346,6 +27352,7 @@
       for (const p of c.add) files?.delete(p);
       remember();
       c.step = "sent";
+      toRenderer({ type: "committed", projectId });
       tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (r.hash ? " · " + String(r.hash).slice(0, 8) : "") });
       redraw(projectId, sessionId);
     }
@@ -27515,7 +27522,7 @@
     [/rate.?limit|too many requests|\b429\b/i, "limit"],
     [/context (length|window)|maximum context|too many tokens/i, "window"],
     [/deadline exceeded|timed? ?out/i, "timeout"],
-    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+    [/endpoint unreachable|connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
   /** @param {{raw: string, interrupted: boolean, offer?: any}} halt */
@@ -37138,11 +37145,11 @@
 
     /** What is told of the edits, and what may have changed the files. */
     const EDITS = new Set(["pendingOps", "pendingCleared", "pendingSettling", "clearMessages", "history", "sessionInfo", "uiLang"]);
-    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps", "committed"]);
 
     onRendererMessage((e) => {
       const type = e.data?.type;
-      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+      if (DISK.has(type) && ((type !== "filesApplied" && type !== "committed") || e.data.projectId === currentProjectId)) {
         stale = true;
         if (visible) void load();
       }

@@ -477,11 +477,11 @@
 
     /** What is told of the edits, and what may have changed the files. */
     const EDITS = new Set(["pendingOps", "pendingCleared", "pendingSettling", "clearMessages", "history", "sessionInfo", "uiLang"]);
-    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps", "committed"]);
 
     onRendererMessage((e) => {
       const type = e.data?.type;
-      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+      if (DISK.has(type) && ((type !== "filesApplied" && type !== "committed") || e.data.projectId === currentProjectId)) {
         stale = true;
         if (visible) void load();
       }

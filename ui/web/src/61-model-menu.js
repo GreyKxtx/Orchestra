@@ -526,6 +526,7 @@
       REASONING.forEach(([id, key], i) => {
         const b = group.children[i];
         putText(b, i18n(key));
+        b.title = id ? "" : i18n("reasoning.project_hint");
         b.disabled = none;
         b.setAttribute("aria-pressed", String(at === id));
       });

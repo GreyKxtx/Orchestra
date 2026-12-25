@@ -119,6 +119,14 @@ test("commit is offered after the edits are applied, with a message to edit", as
   assert.equal(stage(b), null);
 });
 
+test("a committed file leaves the page of changes", async () => {
+  const b = await offered();
+  assert.equal(tool(b, "git.status"), undefined);
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), { output: "", hash: "1a2b3c4" });
+  assert.ok(tool(b, "git.status"), "the page of changes did not ask Git again");
+});
+
 test("nothing is offered without a repository, without changes, or by an older core", async () => {
   const b = await page();
   await turn(b, wrote(true, "a.js"));
@@ -165,11 +173,12 @@ test("a failed hook shows its text and keeps the message", async () => {
   field(b).value = "Mine";
   field(b).dispatchEvent({ type: "input" });
   await press(b, /^Commit$/);
-  await reply(b, tool(b, "git.commit"), null, failed("git commit failed", { exit: 1, stderr: "<b>lint</b>: a.js has 2 problems", stdout: "checking" }));
+  await reply(b, tool(b, "git.commit"), null, failed("git commit failed", { exit: 1, stderr: "warning: in the working copy of 'a.js', LF will be replaced by CRLF the next time Git touches it\n<b>lint</b>: a.js has 2 problems", stdout: "checking" }));
   assert.equal(stage(b), "commit");
   assert.match(strip(b).textContent, /The commit was not made/);
   assert.match(strip(b).textContent, /<b>lint<\/b>: a\.js has 2 problems/);
   assert.match(strip(b).textContent, /checking/);
+  assert.doesNotMatch(strip(b).textContent, /CRLF/);
   assert.equal(field(b).value, "Mine");
   await press(b, /^Commit$/);
   assert.equal(input(b).message, "Mine");

@@ -115,7 +115,9 @@
     /** What went wrong, in plain words where they are known, and Git's own. @param {any} err */
     function trouble(err, what) {
       const data = err?.rpcData?.data || {};
-      const text = [data.stderr, data.stdout].map((t) => String(t || "").trim()).filter(Boolean).join("\n");
+      // Git's note on line ends comes for every file, and is not why it failed.
+      const plain = (t) => String(t || "").split("\n").filter((l) => !/^warning: in the working copy of .* will be replaced by /.test(l)).join("\n").trim();
+      const text = [data.stderr, data.stdout].map(plain).filter(Boolean).join("\n");
       const lock = /Unable to create '([^']+\.lock)'/.exec(text);
       return { why: lock ? i18n("commit.locked", { path: lock[1] }) : i18n(what), text: text || reasonOf(err) };
     }
@@ -159,6 +161,7 @@
       for (const p of c.add) files?.delete(p);
       remember();
       c.step = "sent";
+      toRenderer({ type: "committed", projectId });
       tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (r.hash ? " · " + String(r.hash).slice(0, 8) : "") });
       redraw(projectId, sessionId);
     }
