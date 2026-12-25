@@ -69,6 +69,7 @@
   function beginTurn() {
     assistantBubble = null;
     resetTurnState();
+    feedNewTurn();
     toolBlocks.clear();
     toolArgs.clear();
     execSteps.clear();

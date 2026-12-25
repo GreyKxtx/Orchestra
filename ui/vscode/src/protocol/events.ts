@@ -155,6 +155,8 @@ export interface ChatHistoryMessage {
   segments?: ChatHistoryPart[];
   /** Index in session ui_messages (user messages only — for rewind). */
   uiIndex?: number;
+  /** The turn an answer was recorded in. */
+  turnId?: string;
   files?: ChatFileRef[];
   reasoning?: string;
   toolBlocks?: ChatHistoryToolBlock[];
@@ -256,6 +258,7 @@ export type HostToWebview =
   /** echoId: what userIndex calls the message once the core has given it a place. */
   | { type: "userEcho"; text: string; echoId?: string; files?: ChatFileRef[] }
   | { type: "userIndex"; echoId: string; uiIndex: number }
+  | { type: "turnNamed"; turnId: string }
   /** A message sent during the turn reached the model here. */
   | { type: "userInterjection"; text: string }
   | { type: "delta"; content: string }

@@ -245,6 +245,8 @@
         resetTurnState();
         logFollows = true;
         feedLater.clear();
+        feedRows.clear();
+        feedNewTurn();
         feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();
@@ -308,7 +310,8 @@
             // What the reader has in front of them stays there, the button's
             // own room included: the browser's anchoring does not hold at the
             // very top.
-            const stood = moreBtn.nextSibling?.getBoundingClientRect?.().top;
+            const first = moreBtn.nextSibling;
+            const stood = first?.getBoundingClientRect?.().top;
             moreBtn.remove();
             const frag = document.createDocumentFragment();
             const anchor = messagesEl?.firstChild || null;
@@ -324,7 +327,7 @@
               }
               added.forEach((n) => frag.appendChild(n));
               messagesEl.insertBefore(frag, anchor);
-              messagesEl.scrollTop += anchor.getBoundingClientRect().top - stood;
+              if (first) feedStay(first, stood);
             }
             void syncToolDiffPreviews();
           });
@@ -372,7 +375,11 @@
         }
         updateBusyUi();
         break;
+      case "turnNamed":
+        feedNewTurn(msg.turnId);
+        break;
       case "userEcho": {
+        feedNewTurn();
         saTurnGoal = String(msg.text || "");
         const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,

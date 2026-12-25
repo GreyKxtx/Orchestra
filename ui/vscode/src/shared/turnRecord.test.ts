@@ -100,7 +100,12 @@ for (const c of fixture.cases) {
 
 test("a question gets its place in the session from the turn's first event", () => {
   const turn = new TurnRecord({ text: "do it" });
-  const [index] = turn.event({ type: "turn_started", data: { turn_id: "t1", ui_message_index: 4 } });
-  assert.deepEqual(index, { type: "userIndex", echoId: turn.echoId, uiIndex: 4 });
+  const told = turn.event({ type: "turn_started", data: { turn_id: "t1", ui_message_index: 4 } });
+  assert.deepEqual(told, [
+    { type: "turnNamed", turnId: "t1" },
+    { type: "userIndex", echoId: turn.echoId, uiIndex: 4 },
+  ]);
   assert.equal(turn.turnId, "t1");
+  // Drawn again, the turn is told by the same name before anything of it.
+  assert.deepEqual(turn.replay()[0], { type: "turnNamed", turnId: "t1" });
 });

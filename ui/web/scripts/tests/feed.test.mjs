@@ -109,6 +109,7 @@ test("what was not run is counted apart, and a step still running or waiting is 
 test("unfolding survives new steps, a repaint and another chat", async () => {
   const { b, log } = await page();
   b.post({ type: "turnStart" });
+  b.post({ type: "turnNamed", turnId: "t1" });
   const first = read(b, "a.go");
   headOf(groups(log)[0]).click();
   const head = headOf(groups(log)[0]);
@@ -126,7 +127,7 @@ test("unfolding survives new steps, a repaint and another chat", async () => {
   const saved = [first, second].map((id, i) => ({
     id, name: "read", argsRaw: JSON.stringify({ path: ["a.go", "b.go"][i] }), status: "completed", result: "{}",
   }));
-  const history = { type: "history", messages: [{ role: "assistant", segments: [{ kind: "tools", tools: saved }] }] };
+  const history = { type: "history", messages: [{ role: "assistant", turnId: "t1", segments: [{ kind: "tools", tools: saved }] }] };
   b.post({ type: "clearMessages" });
   b.post({ type: "history", messages: [{ role: "user", text: "another chat" }] });
   b.post({ type: "clearMessages" });
@@ -413,4 +414,234 @@ test("the way back to the latest is worded with the page's markup", async () => 
   // the pass over the markup is what words it then.
   const { log } = await page();
   assert.equal(log.ownerDocument.body.querySelector(".st-latest").getAttribute("data-i18n"), "feed.latest");
+});
+
+// What the core answers for a command that ran, well or not.
+const ran = (exit_code, stdout = "", stderr = "") => JSON.stringify({ exit_code, stdout, stderr, duration_ms: 12, truncated: false });
+
+test("a command that exited non-zero failed, live and stored; one that only wrote to stderr did not", async () => {
+  const bad = ran(1, "FAIL pkg\n");
+  const fine = ran(0, "", 'warning: "exit_code": 1\n');
+  const { b, log } = await page();
+  const one = call(b, "bash", { command: "go test" }, bad, { id: "x1" });
+  call(b, "bash", { command: "go vet" }, fine, { id: "x2" });
+  const two = call(b, "exec.run", { command: "false" }, ran(2), { id: "x3" });
+  // Another tool's answer may hold such a field and mean something else.
+  call(b, "read", { path: "r.json" }, '{"exit_code":1}', { id: "x4" });
+  b.post({ type: "turnComplete", ok: true });
+  const check = (when) => {
+    const [group] = groups(log);
+    assert.equal(wordsOf(group), "Read 1 file, ran 1 command, 2 failed", when);
+    assert.deepEqual(kept(group), [one, two], when);
+    assert.equal(rows(group)[0].querySelector(".tool-body").classList.contains("hidden"), false, when);
+  };
+  check("live");
+  const tools = [["x1", "bash", bad], ["x2", "bash", fine], ["x3", "exec.run", ran(2)], ["x4", "read", '{"exit_code":1}']]
+    .map(([id, name, result]) => ({ id, name, argsRaw: id === "x4" ? '{"path":"r.json"}' : '{"command":"c"}', status: "completed", result }));
+  b.post({ type: "clearMessages" });
+  b.post({ type: "history", messages: [{ role: "assistant", segments: [{ kind: "tools", tools }] }] });
+  check("stored");
+});
+
+/** A turn whose core ids begin again at call_0, as some models' do. */
+function turn(b, turnId, names) {
+  b.post({ type: "turnStart" });
+  b.post({ type: "turnNamed", turnId });
+  names.forEach((name, i) => call(b, name, name === "read" ? { path: turnId + i + ".go" } : { goal: "g" }, "{}", { id: "call_" + i }));
+  b.post({ type: "delta", content: "Done." });
+  b.post({ type: "turnComplete", ok: true });
+}
+const savedTurn = (turnId, names) => ({
+  role: "assistant",
+  turnId,
+  segments: [{ kind: "tools", tools: names.map((name, i) => ({ id: "call_" + i, name, argsRaw: name === "read" ? JSON.stringify({ path: turnId + i + ".go" }) : '{"goal":"g"}', status: "completed", result: "{}" })) }],
+});
+const expanded = (log) => [...groups(log)].map((g) => headOf(g).getAttribute("aria-expanded"));
+const openRows = (log) => [...groups(log)].map((g) => rows(g).filter((r) => r.querySelector(".tool-head").classList.contains("open")).map(idOf));
+
+test("a choice belongs to its own chat and turn though ids repeat", async () => {
+  const { b, log } = await page();
+  const history = () => {
+    b.post({ type: "clearMessages" });
+    b.post({ type: "history", messages: [savedTurn("t1", ["read", "read"]), savedTurn("t2", ["read", "read"])] });
+  };
+  b.post({ type: "header", sessionId: "A", title: "A" });
+  turn(b, "t1", ["read", "read"]);
+  headOf(groups(log)[0]).click();
+  rows(groups(log)[0])[1].querySelector(".tool-head").click();
+  turn(b, "t2", ["read", "read"]);
+  assert.deepEqual(expanded(log), ["true", "false"], "the next turn starts folded");
+  assert.deepEqual(openRows(log), [["call_1"], []]);
+  headOf(groups(log)[1]).click();
+  headOf(groups(log)[1]).click();
+  history();
+  assert.deepEqual(expanded(log), ["true", "false"], "drawn again");
+  assert.deepEqual(openRows(log), [["call_1"], []]);
+  b.post({ type: "header", sessionId: "B", title: "B" });
+  history();
+  assert.deepEqual(expanded(log), ["false", "false"], "another chat");
+  assert.deepEqual(openRows(log), [[], []]);
+});
+
+test("a thought's choice belongs to its turn though the words repeat", async () => {
+  const { b, log } = await page();
+  const think = (turnId) => {
+    b.post({ type: "turnStart" });
+    b.post({ type: "turnNamed", turnId });
+    b.post({ type: "reasoningDelta", content: "The same words." });
+    read(b, turnId + ".go");
+    b.post({ type: "turnComplete", ok: true });
+  };
+  think("t1");
+  log.querySelector(".think-row .tool-head").click();
+  think("t2");
+  const open = [...log.querySelectorAll(".think-row .tool-head")].map((h) => h.classList.contains("open"));
+  assert.deepEqual(open, [true, false]);
+});
+
+test("a group's choice is back as soon as its first call is drawn, though it still runs", async () => {
+  const { b, log } = await page();
+  const run = () => {
+    b.post({ type: "clearMessages" });
+    b.post({ type: "turnNamed", turnId: "t1" });
+    read(b, "a.go", "{}");
+  };
+  run();
+  headOf(groups(log)[0]).click();
+  b.post({ type: "clearMessages" });
+  b.post({ type: "turnNamed", turnId: "t1" });
+  // The same call, not yet answered.
+  b.post({ type: "toolBlock", toolCallId: "c" + ids, toolName: "read", phase: "start" });
+  assert.equal(groups(log)[0].classList.contains("st-open"), true);
+});
+
+test("in a reopened chat a helper stands by the call of its own turn that started it", async () => {
+  const { b, log } = await page();
+  b.post({ type: "history", messages: [savedTurn("t1", ["task_spawn"]), savedTurn("t2", ["read"])] });
+  const ev = (data) => ({ type: "agent/event", time_ms: 1, data });
+  b.post({ type: "trajectory", recorded: true, events: [
+    ev({ type: "child_started", turn_id: "t1", task_id: "k1", parent_tool_call_id: "call_0", subagent_type: "explore", content: "look" }),
+    ev({ type: "child_done", turn_id: "t1", task_id: "k1", status: "done" }),
+  ] });
+  const [first, second] = [...groups(log)];
+  assert.ok(first.querySelector(".st-helper"), "under the call of its turn");
+  assert.equal(second.querySelector(".st-helper"), null);
+});
+
+/** The log at its end, and a press as a browser tells of one. */
+async function atTheEnd() {
+  const made = await page();
+  const { log } = made;
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 200, scrollTop: 800 });
+  log.dispatchEvent({ type: "scroll" });
+  const fire = (target, type) => {
+    const doc = log.ownerDocument;
+    for (const fn of [...(doc.listeners[type] || [])]) fn({ target });
+    target.dispatchEvent({ type, target });
+  };
+  const released = () => new Promise((r) => setTimeout(r, 5));
+  const scrollTo = (top) => {
+    log.scrollTop = top;
+    log.dispatchEvent({ type: "scroll" });
+  };
+  return { ...made, fire, released, scrollTo };
+}
+
+test("a reader who scrolls up while holding a press is left where they went", async () => {
+  const { b, log, fire, released, scrollTo } = await atTheEnd();
+  read(b, "a.go");
+  const head = log.querySelector(".tool-head");
+  log.scrollTop = 800;
+  fire(head, "pointerdown");
+  scrollTo(300);
+  fire(head, "pointerup");
+  await released();
+  assert.equal(log.scrollTop, 300);
+});
+
+test("a release that is never heard does not throw a reader to the end later", async () => {
+  for (const how of ["blur", "lostpointercapture", "nothing"]) {
+    const { b, log, fire, released, scrollTo } = await atTheEnd();
+    read(b, "a.go");
+    const head = log.querySelector(".tool-head");
+    log.scrollTop = 800;
+    fire(head, "pointerdown");
+    if (how === "blur") b.blurWindow();
+    if (how === "lostpointercapture") fire(log, how);
+    await released();
+    if (how !== "nothing") {
+      // Nothing is held any more: the log follows again.
+      log.scrollHeight = 1100;
+      b.post({ type: "systemNote", text: "x" });
+      assert.equal(log.scrollTop, 1100, how);
+    }
+    scrollTo(300);
+    fire(log, "pointerdown");
+    fire(log, "pointerup");
+    await released();
+    assert.equal(log.scrollTop, 300, how);
+  }
+});
+
+test("unfolding a long output or a long edit at the end of the log leaves it in place", async () => {
+  const { b, log, fire, released } = await atTheEnd();
+  const lines = (w) => Array.from({ length: 40 }, (_, i) => w + i).join("\n");
+  call(b, "bash", { command: "c" }, lines("out "), { id: "l1" });
+  call(b, "edit", { path: "a.go", search: lines("a"), replace: lines("b") }, "{}", { id: "l2" });
+  await settled();
+  log.querySelector('.tool-block[data-tool-id="l1"] .tool-head').click();
+  for (const selector of [".tool-body-more", ".diff-fold-btn"]) {
+    const btn = log.querySelector(selector);
+    assert.ok(btn, selector);
+    Object.assign(log, { scrollHeight: 1000, scrollTop: 800 });
+    log.dispatchEvent({ type: "scroll" });
+    // The log grows as soon as the thing is unfolded.
+    const grown = () => (selector === ".tool-body-more" ? btn.textContent !== was : btn.getAttribute("aria-expanded") === "true");
+    const was = btn.textContent;
+    Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => (grown() ? 1400 : 1000) });
+    fire(btn, "pointerdown");
+    fire(btn, "pointerup");
+    btn.click();
+    await released();
+    assert.equal(log.scrollTop, 800, selector);
+    Object.defineProperty(log, "scrollHeight", { configurable: true, writable: true, value: 1000 });
+  }
+});
+
+test("the button that unfolds a long edit says how many lines are folded now", async () => {
+  const { b, log } = await page();
+  const lines = (n) => Array.from({ length: n }, (_, i) => "x" + i).join("\n");
+  const head = { type: "toolBlock", toolCallId: "w1", toolName: "write" };
+  b.post({ ...head, phase: "start" });
+  b.post({ ...head, phase: "update", argsDelta: JSON.stringify({ path: "a.go", content: lines(12) }) });
+  await settled();
+  const btn = log.querySelector(".diff-fold-btn");
+  assert.ok(btn, "no button");
+  // The file's change turns out to be far longer than what first came.
+  b.post({ type: "pendingOps", payload: { ops: [{ path: "a.go" }], diff: [{ path: "a.go", before: "", after: lines(900) }] } });
+  b.post({ ...head, phase: "complete", content: "{}" });
+  await settled();
+  const label = btn.textContent;
+  btn.click();
+  btn.click();
+  assert.equal(btn.textContent, label);
+});
+
+test("a saved call by an alias of the core's names is counted like the live one", async () => {
+  const { b, log } = await page();
+  const tools = [["fs.edit", '{"path":"a.go"}'], ["explore_codebase", "{}"], ["task.spawn", '{"goal":"g"}'], ["fs.read", '{"path":"b.go"}'], ["code.symbols", "{}"]]
+    .map(([name, argsRaw], i) => ({ id: "a" + i, name, argsRaw, status: "completed", result: "{}" }));
+  b.post({ type: "history", messages: [{ role: "assistant", segments: [{ kind: "tools", tools }] }] });
+  assert.equal(wordsOf(groups(log)[0]), "Read 1 file, changed 1, searched 2 times, started 1 helper");
+});
+
+test("our tools are named in the reader's language; others keep their names", async () => {
+  const names = ["read", "grep", "bash", "edit", "write", "git.log", "mcp:docs:query", "my_tool"];
+  const labels = (log) => [...log.querySelectorAll(".tool-label")].map((n) => (n.querySelector(".tr-name") || n).textContent);
+  const { b, log } = await page("ru");
+  names.forEach((n, i) => call(b, n, { path: "a" + i }, n === "edit" || n === "write" ? "error: no" : "{}"));
+  b.post({ type: "turnComplete", ok: true });
+  assert.deepEqual(labels(log), ["Чтение", "Поиск", "Команда", "Правка", "Запись", "История git", "mcp:docs:query", "my_tool"]);
+  b.post({ type: "uiLang", lang: "en" });
+  assert.deepEqual(labels(log), ["Read", "Search", "Command", "Edit", "Write", "Git log", "mcp:docs:query", "my_tool"]);
 });

@@ -8,8 +8,14 @@
    * this is the only signal a renderer has. One the turn ended without says
    * "interrupted", under what its command had printed.
    */
-  function toolCallOutcome(result) {
+  function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // A command that ran answers normally whatever it exited with. The key is
+    // looked for unescaped: what the command printed cannot hold it so.
+    if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
+      const code = /(?<!\\)"exit_code"\s*:\s*(-?\d+)/.exec(s);
+      if (code && Number(code[1]) !== 0) return "failed";
+    }
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
     if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
@@ -289,6 +295,8 @@
   // a new 200-line file was a wall of green between two sentences.
   const DIFF_FOLD_ROWS = 6;
 
+  const diffFolds = new WeakMap();
+
   function applyDiffFold(block, card, lines, stats) {
     let btn = card.querySelector(".diff-fold-btn");
     const rows = lines.querySelectorAll(".diff-u-row").length;
@@ -310,10 +318,15 @@
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        const stood = card.getBoundingClientRect().top;
         block.dataset.diffOpen = block.dataset.diffOpen === "1" ? "0" : "1";
-        applyDiffFold(block, card, lines, stats);
+        const now = diffFolds.get(btn);
+        applyDiffFold(block, card, now.lines, now.stats);
+        feedStay(card, stood);
       });
     }
+    // What the card holds now, not what it held when the button was made.
+    diffFolds.set(btn, { lines, stats });
     btn.textContent = open ? i18n("diff.fold") : i18n("diff.unfold", { n: total - DIFF_FOLD_ROWS });
     btn.setAttribute("aria-expanded", String(open));
     if (btn.parentNode !== card) card.appendChild(btn);

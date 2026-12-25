@@ -53,6 +53,7 @@
   /** @param {any} m a "history" row */
   function drawSavedParts(m) {
     resetTurnState();
+    feedNewTurn(m.turnId);
     for (const part of savedParts(m)) {
       switch (part.kind) {
         case "reasoning":
@@ -182,14 +183,24 @@
     feedResume = true;
     logFollows = false;
   });
+  function feedPressOver() {
+    if (!feedResume) return;
+    feedResume = false;
+    logFollows = true;
+    followLog();
+    feedLatest();
+  }
   for (const type of ["pointerup", "pointercancel"]) {
-    document.addEventListener(type, () => setTimeout(() => {
-      if (!feedResume) return;
-      feedResume = false;
-      logFollows = true;
-      followLog();
-      feedLatest();
-    }, 0), true);
+    document.addEventListener(type, () => setTimeout(feedPressOver, 0), true);
+  }
+  // A release that will not be heard: the window was left, or the pointer
+  // taken away.
+  window.addEventListener("blur", feedPressLost);
+  messagesEl?.addEventListener("lostpointercapture", () => setTimeout(feedPressLost, 0));
+  function feedPressLost() {
+    feedPressOver();
+    feedPressed = null;
+    feedRelease();
   }
 
   const feedSlot = document.createElement("div");
@@ -222,7 +233,11 @@
   messagesEl?.addEventListener("scroll", () => {
     const top = messagesEl.scrollTop;
     // At the very end after a move up, the log got shorter under the reader.
-    if (top < feedTop && messagesEl.scrollHeight - top - messagesEl.clientHeight >= 2) logFollows = false;
+    if (top < feedTop && messagesEl.scrollHeight - top - messagesEl.clientHeight >= 2) {
+      // A reader who moved while pressing has said where they want to be.
+      logFollows = false;
+      feedResume = false;
+    }
     feedTop = top;
     feedLatest();
   });
@@ -236,6 +251,7 @@
       if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) return;
     }
     logFollows = false;
+    feedResume = false;
     feedLatest();
   }, { passive: true });
 
@@ -296,6 +312,7 @@
         e.preventDefault();
         e.stopPropagation();
         const action = btn.dataset.bodyAction;
+        const stood = head.getBoundingClientRect().top;
         if (action === "format") {
           block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
         } else if (action === "expand") {
@@ -305,6 +322,8 @@
           return;
         }
         renderToolBody(block);
+        // Longer or shorter now: the reader keeps their place.
+        feedStay(head, stood);
       });
     } else {
       bindWriteToolHead(block, head);
@@ -349,6 +368,8 @@
         feedFresh(block);
       }
       if (msg.taskId) block.dataset.taskId = msg.taskId;
+      block.dataset.tool = msg.toolName || "";
+      feedMark(block, id);
       if (typeof msg.step === "number") {
         block.dataset.step = String(msg.step);
         if (msg.scope !== "child") {
@@ -439,7 +460,6 @@
         block.dataset.durationMs = String(msg.durationMs);
       }
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
-      block.dataset.args = argsRaw;
       if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
 
@@ -454,7 +474,7 @@
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
         // Refused too: the reason is what the person needs.
-        const open = chosen === undefined ? toolCallOutcome(msg.content) !== "ok" : chosen === "1" || chosen === true;
+        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
@@ -485,7 +505,6 @@
       } else if (msg.taskId) {
         noteChildActivity(msg.taskId, msg.toolName, argsRaw, "complete", false);
       }
-      feedRecall(block);
       if (msg.scope !== "child") feedCount(block, msg.toolName, argsRaw, msg.target, msg.content || "");
       feedKeep(block);
       syncToolDiffStats();
@@ -509,7 +528,8 @@
     if (msg.scope !== "child") feedAdd(block);
     for (const node of subagentByTask.values()) {
       const task = msg.scope === "child" ? msg.taskId : "";
-      if (node.parentToolCallId === msg.toolCallId && (node.parentTaskId || "") === (task || "")) feedHelper(node);
+      const mine = node.parentToolCallId === msg.toolCallId && (node.parentTaskId || "") === (task || "");
+      if (mine && (!node.turn || node.turn === block.dataset.turn)) feedHelper(node);
     }
   }
 

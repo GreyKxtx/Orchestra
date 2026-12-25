@@ -88,7 +88,7 @@ export const FADED = {
   ".session-tab.active .session-tab-icon": ICON,
   ".session-tab:hover .session-tab-close": ICON,
   ".session-tab.active .session-tab-close": ICON,
-    ".tool-trace-list .tool-head:hover .tool-chev": ICON,
+  ".tool-trace-list .tool-head:hover .tool-chev": ICON,
   ".tool-trace-list .tool-head.open .tool-chev": ICON,
   ".pill .chev": ICON,
   ".pill .ico": ICON,

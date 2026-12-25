@@ -66,6 +66,7 @@
       lessonPromote: prev.lessonPromote,
       playbookPromote: prev.playbookPromote,
       parentToolCallId: prev.parentToolCallId,
+      turn: prev.turn,
       toolsEl: prev.toolsEl,
       toolCount: prev.toolCount,
     };
@@ -78,7 +79,7 @@
   function ensureSubagentToolsHost(taskId, parentToolCallId) {
     const node = subagentByTask.get(taskId);
     if (!node || node.toolsEl) return node?.toolsEl;
-    const parentBlock = parentToolCallId ? toolBlocks.get(parentToolCallId) : null;
+    const parentBlock = parentToolCallId ? feedCallBlock(node) : null;
     if (parentBlock) {
       let host = parentBlock.querySelector(".subagent-tools");
       if (!host) {
@@ -128,6 +129,7 @@
       const label = humanizeTaskLabel(msg.content || "");
       upsertSubagentTask(taskId, {
         parentToolCallId: msg.parentToolCallId,
+        turn: msg.turnId || (msg.quiet ? "" : feedTurn),
         parentTaskId: msg.parentTaskId || "",
         depth: Number(msg.depth) || 0,
         type: msg.subagentType || "agent",
@@ -201,6 +203,7 @@
     const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl];
     const thought = [reasoningDetails, reasoningBody, reasoningStarted];
     const said = [stepTexts, turnNotices];
+    const name = feedTurn;
     const blocks = [...toolBlocks];
     const args = [...toolArgs];
     const lead = { ...saLead };
@@ -212,6 +215,7 @@
     blocks.forEach(([id, block]) => toolBlocks.set(id, block));
     args.forEach(([id, raw]) => toolArgs.set(id, raw));
     Object.assign(saLead, lead);
+    feedTurn = name;
   }
 
   /** @returns {HTMLElement | null} */
@@ -331,6 +335,28 @@
   const feedLater = new Set();
   let feedPressed = null;
   let feedIds = 0;
+  /**
+   * The turn being drawn, as the core names it; "~n" until it has, or for one
+   * an older core never named. Ids of calls begin again in another turn.
+   */
+  let feedTurn = "";
+  let feedTurns = 0;
+  /** The rows of each call, by its turn and id: one id may come twice. */
+  const feedRows = new Map();
+
+  function feedNewTurn(name) {
+    feedTurn = name || "~" + ++feedTurns;
+  }
+
+  /** A row takes its name: the turn, the call's id, which of that id it is. */
+  function feedMark(row, id) {
+    row.dataset.turn = feedTurn;
+    const at = JSON.stringify([feedTurn, id]);
+    const list = feedRows.get(at) || [];
+    row.dataset.nth = String(list.length);
+    list.push(row);
+    feedRows.set(at, list);
+  }
 
   /** @returns {HTMLElement | null} */
   function ensureToolTraceList() {
@@ -400,6 +426,11 @@
     const group = row.closest(".tool-trace");
     const s = group && feedStats.get(group);
     if (!s) return;
+    // A group takes its name from its first row, and with it the person's choice.
+    if (group.querySelector(".tool-trace-list")?.firstElementChild === row) {
+      const chosen = feedChoices.get("group|" + feedKey(row));
+      if (chosen !== undefined) feedShow(group, chosen);
+    }
     const before = s.last;
     s.last = row;
     feedKeep(row);
@@ -447,28 +478,17 @@
   }
   messagesEl?.addEventListener("focusout", () => setTimeout(feedRelease, 0));
 
-  /** The call a row stands for, the same when the chat is drawn again. */
+  /**
+   * The call a row stands for, the same when the chat is drawn again: its chat,
+   * its turn, its id (a thought has none) and which of that id it is.
+   */
   function feedKey(row) {
-    if (row.classList.contains("think-row")) {
-      return "think|" + (row.querySelector(".think-body")?.textContent || "").slice(0, 80);
-    }
-    const id = row.dataset.toolId || "";
-    return id + "|" + (toolArgs.get(id) ?? row.dataset.argsRaw ?? row.dataset.args ?? "");
+    return JSON.stringify([activeSessionId, row.dataset.turn || "", row.dataset.toolId || " think", row.dataset.nth || "0"]);
   }
 
   function feedShow(group, open) {
     group.classList.toggle("st-open", open);
     group.querySelector(".st-head")?.setAttribute("aria-expanded", String(open));
-  }
-
-  /** The group's first row is whole: the person's choice for it holds again. */
-  function feedRecall(row) {
-    const group = row.closest(".tool-trace");
-    const s = group && feedStats.get(group);
-    if (!s || group.querySelector(".tool-trace-list")?.firstElementChild !== row) return;
-    const key = "group|" + feedKey(row);
-    if (s.choice !== undefined) feedChoices.set(key, s.choice);
-    else if (feedChoices.has(key)) feedShow(group, feedChoices.get(key));
   }
 
   /** @param {HTMLElement} group */
@@ -525,7 +545,7 @@
     const s = group && feedStats.get(group);
     if (!s || row.dataset.counted) return;
     row.dataset.counted = "1";
-    const outcome = toolCallOutcome(content);
+    const outcome = toolCallOutcome(content, name);
     if (outcome === "failed") s.failed++;
     else if (outcome === "skipped") s.skipped++;
     else {
@@ -568,6 +588,12 @@
   /** The page's language changed: every line and word of the feed is said again. */
   function feedReword() {
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
+    for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
+      // The name has a node of its own once the row has said what it ran on.
+      const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
+      if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
+    }
+    for (const el of messagesEl?.querySelectorAll(".think-row .tr-name") || []) el.textContent = i18n("think.label");
     for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
     for (const node of subagentByTask.values()) feedHelper(node);
   }
@@ -577,7 +603,12 @@
     const id = node.parentToolCallId;
     if (!id) return null;
     // A subagent's call is its own: the Lead's call of the same id is not it.
-    return toolBlocks.get(node.parentTaskId ? node.parentTaskId + ":" + id : id) || null;
+    const scoped = node.parentTaskId ? node.parentTaskId + ":" + id : id;
+    // By its turn; an older core's log names none, and the newest row is it.
+    if (!node.turn) return toolBlocks.get(scoped) || null;
+    const rows = feedRows.get(JSON.stringify([node.turn, scoped])) || [];
+    // A later step may reuse the id for a call that starts nobody.
+    return [...rows].reverse().find((row) => !["read", "changed", "deleted", "run", "search"].includes(stepOf(row.dataset.tool, "").kind)) || null;
   }
 
   /** The line of a subagent already drawn, by its task. */
@@ -639,6 +670,7 @@
     if (!list) return null;
     const row = document.createElement("div");
     row.className = "tool-block done think-row";
+    feedMark(row, " think");
     const head = document.createElement("button");
     head.type = "button";
     head.className = "tool-head";
@@ -728,7 +760,6 @@
       feedDrop(reasoningDetails);
     } else {
       setThinkLine(reasoningDetails, false);
-      feedRecall(reasoningDetails);
       const open = feedChoices.get("row|" + feedKey(reasoningDetails));
       // Set as it stood, not pressed: a press would also move the log.
       if (open) {
