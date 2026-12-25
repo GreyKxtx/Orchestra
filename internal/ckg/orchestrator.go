@@ -242,7 +242,23 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 		parsed = append(parsed, f)
 	}
 
-	if len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0 {
+	unchanged := len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0
+	if unchanged {
+		// A pass cut short after its files were saved left their calls to
+		// this one, and nothing on the disk tells of them.
+		if !locked {
+			o.store.indexMu.RLock()
+		}
+		owed, err := o.store.owesLinks(ctx)
+		if !locked {
+			o.store.indexMu.RUnlock()
+		}
+		if err != nil {
+			return err
+		}
+		unchanged = !owed
+	}
+	if unchanged {
 		st.Elapsed = time.Since(start)
 		o.store.setLastRefresh(st)
 		changes.ack()

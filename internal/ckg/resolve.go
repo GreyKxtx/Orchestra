@@ -374,6 +374,17 @@ func lastDotSegment(name string) string {
 	return name
 }
 
+// owesLinks reports whether linkCalls has files to go through.
+func (s *Store) owesLinks(ctx context.Context) (owed bool, err error) {
+	if s.db == nil {
+		return false, errStoreClosed
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE linked = 0)`).Scan(&owed); err != nil {
+		return false, fmt.Errorf("calls to link: %w", err)
+	}
+	return owed, nil
+}
+
 // linkCalls points the calls the parser had only a name for at the symbols
 // they mean, in the files whose calls are not linked (files.linked): those
 // just saved, and those with a call to a name that a symbol got or lost since
