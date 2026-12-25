@@ -547,6 +547,10 @@ func IsTransientLLMError(err error) bool {
 	if err == nil {
 		return false
 	}
+	var over *failoverError
+	if errors.As(err, &over) {
+		return IsTransientLLMError(over.standby)
+	}
 	if IsUnreachableError(err) {
 		return false
 	}

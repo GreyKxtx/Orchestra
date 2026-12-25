@@ -34,3 +34,17 @@ func TestFindProvider_TheReportedWindowIsNotLent(t *testing.T) {
 		}
 	}
 }
+
+// Nor is a window that llm itself has from its provider's entry.
+func TestFindProvider_TheEntrysWindowIsNotLent(t *testing.T) {
+	isolateHome(t)
+	cfg := mustLoad(t, writeProject(t, "project_root: .\nllm: {provider: vllm, api_base: http://127.0.0.1:1/v1, model: ma}\nproviders:\n  vllm: {extra_body: {num_ctx: 32768}}\n  spare: {api_base: http://127.0.0.1:2/v1, model: ms}\n"))
+	for _, reported := range []bool{false, true} {
+		if reported {
+			cfg.ApplyLimits(llmpkg.ModelLimits{Model: "ma", ContextTokens: 16384})
+		}
+		if p, _ := cfg.FindProvider("spare"); p.ExtraBody["num_ctx"] != nil {
+			t.Errorf("reported %v: spare is lent a window of %v", reported, p.ExtraBody["num_ctx"])
+		}
+	}
+}

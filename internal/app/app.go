@@ -37,6 +37,7 @@ type Settings struct {
 	// WindowlessPromptBytes: see agent.Options.
 	WindowlessPromptBytes int
 	CompactThresholdPct   int
+	CompactThresholdAuto  bool
 	ModelContextTokens    int
 	CompletionMaxTokens   int
 	BytesPerContextToken  int
@@ -75,6 +76,7 @@ func SettingsFrom(cfg *config.ProjectConfig) Settings {
 		MaxPromptBytes:        cfg.EffectiveMaxPromptBytes(),
 		WindowlessPromptBytes: cfg.PromptBytesWithoutWindow(),
 		CompactThresholdPct:   cfg.EffectiveCompactThresholdPct(),
+		CompactThresholdAuto:  cfg.Agent.CompactThresholdPct == 0,
 		ModelContextTokens:    int(cfg.EffectiveNumCtx()),
 		CompletionMaxTokens:   cfg.LLM.MaxTokens,
 		BytesPerContextToken:  cfg.Agent.ResolvedBytesPerContextToken(),
@@ -108,6 +110,7 @@ func (s Settings) limits() agent.Options {
 		MaxPromptBytesCeiling: s.MaxPromptBytesCeiling,
 		WindowlessPromptBytes: s.WindowlessPromptBytes,
 		CompactThresholdPct:   s.CompactThresholdPct,
+		CompactThresholdAuto:  s.CompactThresholdAuto,
 		ModelContextTokens:    s.ModelContextTokens,
 		CompletionMaxTokens:   s.CompletionMaxTokens,
 		BytesPerContextToken:  s.BytesPerContextToken,

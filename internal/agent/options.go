@@ -427,6 +427,9 @@ type Options struct {
 	// exceeds this percentage of MaxPromptBytes. 0 = disabled. Recommended: 60.
 	// Compaction failure is non-fatal: logs a warning and continues without compacting.
 	CompactThresholdPct int
+	// CompactThresholdAuto: nobody chose CompactThresholdPct, it was derived
+	// from the model's window (config.AutoCompactThresholdPct).
+	CompactThresholdAuto bool
 
 	// ForceCompactOnce forces one compaction at the start of Run regardless of threshold.
 	ForceCompactOnce bool

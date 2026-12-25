@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	configpkg "github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -74,6 +75,9 @@ func (a *Agent) followSwitch() bool {
 	// What was known of the window was the other model's.
 	a.opts.ModelContextTokens = 0
 	a.opts.FitWindow(llm.ContextTokensOf(a.llm))
+	if a.opts.CompactThresholdAuto {
+		a.opts.CompactThresholdPct = configpkg.AutoCompactThresholdPct(a.opts.ModelContextTokens)
+	}
 	a.compactionStuckAt = 0
 	if a.loop != nil {
 		a.loop.cb.SetContextWindow(a.opts.ModelContextTokens)

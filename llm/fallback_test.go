@@ -202,17 +202,19 @@ func TestFallback_TheStandbysFailureIsItsOwn(t *testing.T) {
 	outage := errors.New("failed to send request: dial tcp 127.0.0.1:1: connection refused")
 	tooLong := errors.New("request failed (status 400): This model's maximum context length is 8192 tokens. However, your prompt contains at least 9000 input tokens")
 	for name, tc := range map[string]struct {
-		standby               error
-		unreachable, overflow bool
+		standby                          error
+		unreachable, overflow, transient bool
 	}{
-		"too long":       {tooLong, false, true},
-		"no credits":     {errors.New("401 no credits"), false, false},
-		"silent as well": {unreachable(), true, false},
+		"too long":                   {tooLong, false, true, false},
+		"too long, by its own count": {errors.New("prompt too large (~9000 tokens) for model context 8192"), false, true, false},
+		"no credits":                 {errors.New("401 no credits"), false, false, false},
+		"overloaded":                 {errors.New("overloaded"), false, false, true},
+		"silent as well":             {unreachable(), true, false, false},
 	} {
 		c := NewFallbackClient(&scriptedClient{err: outage}, "vllm", &scriptedClient{err: tc.standby}, "spare")
 		_, err := c.Complete(context.Background(), CompleteRequest{})
-		if IsUnreachableError(err) != tc.unreachable || IsContextOverflowError(err) != tc.overflow {
-			t.Errorf("%s: unreachable %v, overflow %v: %v", name, IsUnreachableError(err), IsContextOverflowError(err), err)
+		if IsUnreachableError(err) != tc.unreachable || IsContextOverflowError(err) != tc.overflow || IsTransientLLMError(err) != tc.transient {
+			t.Errorf("%s: unreachable %v, overflow %v, transient %v: %v", name, IsUnreachableError(err), IsContextOverflowError(err), IsTransientLLMError(err), err)
 		}
 	}
 }

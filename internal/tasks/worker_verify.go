@@ -829,7 +829,7 @@ func (r *TaskRunner) runInlineLLMVerifier(
 	}
 	opts := app.ChildOptions(r.child.Settings, func(o *agent.Options) {
 		o.MaxSteps = maxSteps
-		o.MaxPromptBytes = maxPrompt
+		o.MaxPromptBytes, o.WindowlessPromptBytes = maxPrompt, maxPrompt
 		o.CompactThresholdPct = r.child.CompactThresholdPct
 		o.ModelContextTokens = r.child.ModelContextTokens
 		o.CompletionMaxTokens = r.child.CompletionMaxTokens

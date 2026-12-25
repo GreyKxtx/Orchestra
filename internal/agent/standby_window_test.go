@@ -17,16 +17,17 @@ import (
 // roomLLM is a model that refuses what does not fit its room and counts four
 // bytes for a token. It lists the files for tools steps, then ends.
 type roomLLM struct {
-	window       int // what it says of itself; 0: nothing
-	room         int // what it takes
-	tools        int
-	down         bool
-	silentFrom   int // goes down at this step; 0: never
-	steps        int
-	refused      int
-	compactions  int
-	compactedAt  []int // the steps it had made by then
-	longestTaken int
+	window         int // what it says of itself; 0: nothing
+	room           int // what it takes
+	tools          int
+	down           bool
+	silentFrom     int // goes down at this step; 0: never
+	steps          int
+	refused        int
+	compactions    int
+	compactedAt    []int // the steps it had made by then
+	longestTaken   int
+	longestSummary int
 }
 
 func (m *roomLLM) ContextTokens() int                           { return m.window }
@@ -48,6 +49,7 @@ func (m *roomLLM) Complete(_ context.Context, req llm.CompleteRequest) (*llm.Com
 	}
 	if compaction {
 		m.compactions++
+		m.longestSummary = max(m.longestSummary, n)
 		m.compactedAt = append(m.compactedAt, m.steps)
 		return &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "A summary."}}, nil
 	}
@@ -85,7 +87,7 @@ func runOnStandby(t *testing.T, client llm.Client, own int, history []llm.Messag
 	return *windows
 }
 
-func newOnStandby(t *testing.T, client llm.Client, own int) (*Agent, *[]int) {
+func newOnStandby(t *testing.T, client llm.Client, own int, set ...func(*Options)) (*Agent, *[]int) {
 	t.Helper()
 	runner, err := tools.NewRunner(t.TempDir(), tools.RunnerOptions{})
 	if err != nil {
@@ -97,7 +99,7 @@ func newOnStandby(t *testing.T, client llm.Client, own int) (*Agent, *[]int) {
 		t.Fatal(err)
 	}
 	var windows []int
-	ag, err := New(client, v, runner, Options{
+	opts := Options{
 		MaxSteps: 8, MaxPromptBytes: 780 << 10, WindowlessPromptBytes: 128 << 10, CompactThresholdPct: 60, ModelContextTokens: own, CompletionMaxTokens: 1024,
 		OnEvent: func(ev AgentEvent) {
 			if ev.Stream.Kind != llm.StreamEventStepUsage && ev.Stream.Kind != llm.StreamEventContextEstimate {
@@ -113,7 +115,11 @@ func newOnStandby(t *testing.T, client llm.Client, own int) (*Agent, *[]int) {
 				windows = append(windows, u.Window)
 			}
 		},
-	})
+	}
+	for _, f := range set {
+		f(&opts)
+	}
+	ag, err := New(client, v, runner, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +165,8 @@ func TestStandby_CompactsByItsWindow(t *testing.T) {
 		own := &roomLLM{window: 200000, down: true}
 		spare := &roomLLM{room: 32768, tools: 1}
 		runOnStandby(t, llm.NewFallbackClient(own, "own", spare, "spare"), 200000, longReads(60))
-		if spare.refused == 0 || spare.compactions == 0 || spare.steps != 2 {
+		// Once each: the step, and a summary it has room for.
+		if spare.refused != 1 || spare.compactions != 1 || spare.steps != 2 {
 			t.Errorf("refused %d, compacted %d, %d steps", spare.refused, spare.compactions, spare.steps)
 		}
 	})
@@ -184,4 +191,50 @@ func TestStandby_CompactsByItsWindow(t *testing.T) {
 			t.Errorf("refused %d, compacted %d times, %d bytes left of %d", spare.refused, spare.compactions, historyBytes(compacted), historyBytes(history))
 		}
 	})
+}
+
+// A percent that nobody chose goes with the window; one that somebody did stays.
+func TestStandby_TheThresholdNobodyChose(t *testing.T) {
+	for _, tc := range []struct {
+		window, chosen, want int
+	}{{16384, 0, 60}, {64000, 0, 75}, {200000, 0, 85}, {0, 0, 60}, {16384, 80, 80}} {
+		own := &roomLLM{window: 200000, room: 200000}
+		client := llm.NewFallbackClient(own, "own", &roomLLM{window: tc.window, room: 200000}, "spare")
+		ag, _ := newOnStandby(t, client, 200000, func(o *Options) {
+			o.CompactThresholdPct, o.CompactThresholdAuto = 85, tc.chosen == 0
+			if tc.chosen > 0 {
+				o.CompactThresholdPct = tc.chosen
+			}
+		})
+		if ag.followSwitch() {
+			t.Fatal("the provider still answers")
+		}
+		own.down = true
+		if _, _, err := ag.Run(context.Background(), nil, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		if got := ag.opts.CompactThresholdPct; got != tc.want {
+			t.Errorf("a window of %d, chosen %d: compacts at %d%%, want %d%%", tc.window, tc.chosen, got, tc.want)
+		}
+	}
+}
+
+// session.compact in a chat that runs on the fallback already.
+func TestStandby_CompactNowIsMadeForIt(t *testing.T) {
+	spare := &roomLLM{room: 400000}
+	client := llm.NewFallbackClient(&roomLLM{window: 200000, down: true}, "own", spare, "spare")
+	if _, err := client.Complete(context.Background(), llm.CompleteRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	ag, _ := newOnStandby(t, client, 200000)
+	compacted, err := ag.CompactNow(context.Background(), "tell me", longReads(180))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Nobody knows its window, so the budget is the one for such a model. The
+	// instructions come beside it.
+	budget := ag.opts.WindowlessPromptBytes + 8<<10
+	if spare.longestSummary*4 > budget || historyBytes(compacted) > budget {
+		t.Errorf("asked with %d bytes, %d left, for a budget of %d", spare.longestSummary*4, historyBytes(compacted), budget)
+	}
 }

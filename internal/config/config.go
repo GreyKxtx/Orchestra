@@ -765,14 +765,9 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Claude or GPT entry left at 4096 and 0.7 by inheritance cut long answers
 	// short and sent a temperature its reasoning models refuse.
 	hosted := llmpkg.IsHostedEndpoint(cfg.Provider, cfg.APIBase)
-	own := LLMConfig{MaxTokens: c.LLM.MaxTokens, ExtraBody: c.ownExtraBody()}
-	if c.limited != nil {
-		// What the server said of llm's model is not true of another one.
-		own.ExtraBody = maps.Clone(own.ExtraBody)
-		c.limited.restore(&own)
-	}
-	if cfg.MaxTokens <= 0 && own.MaxTokens > 0 && !hosted {
-		cfg.MaxTokens = own.MaxTokens
+	maxTokens, extra := c.lendable()
+	if cfg.MaxTokens <= 0 && maxTokens > 0 && !hosted {
+		cfg.MaxTokens = maxTokens
 	}
 	if cfg.Temperature == 0 && c.LLM.Temperature != 0 && !hosted {
 		cfg.Temperature = c.LLM.Temperature
@@ -783,8 +778,8 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if strings.TrimSpace(cfg.ToolChoice) == "" && strings.TrimSpace(c.LLM.ToolChoice) != "" {
 		cfg.ToolChoice = c.LLM.ToolChoice
 	}
-	if len(cfg.ExtraBody) == 0 && len(own.ExtraBody) > 0 && !c.extraHeld["providers."+name] {
-		cfg.ExtraBody = inheritedExtraBody(name, cfg, own.ExtraBody)
+	if len(cfg.ExtraBody) == 0 && len(extra) > 0 && !c.extraHeld["providers."+name] {
+		cfg.ExtraBody = inheritedExtraBody(name, cfg, extra)
 	}
 	return cfg, true
 }

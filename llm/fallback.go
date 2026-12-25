@@ -125,7 +125,7 @@ func (f *FallbackClient) failoverError(primaryErr, secondaryErr error) error {
 
 // failoverError is the standby's failure, told with the reason it was asked.
 // Its text has the primary's outage in it, so what kind of failure it is goes
-// by standby (IsUnreachableError): a standby that refused a prompt as too long
+// by standby (IsUnreachableError, IsTransientLLMError): a standby that refused a prompt as too long
 // for it is one to compact for, not another outage.
 type failoverError struct {
 	msg     string
