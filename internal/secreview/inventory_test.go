@@ -725,6 +725,26 @@ func TestTrial(t *testing.T) {
 	}
 	t.Logf("%d files, %v: %d entries %v, something of them not found %v, %d about prompts; sinks %v; unread %v; loose %d",
 		len(f.Files), time.Since(start), len(inv.Entries), kinds, unknown, prompt, sinks, inv.Unread, len(inv.Loose))
+	for _, budget := range []int{2000, 10000, 24000} {
+		start, whole, tooLarge, unknown := time.Now(), 0, 0, 0
+		for _, e := range inv.Entries {
+			p, err := Pack(f, inv, e, budget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.Whole() {
+				whole++
+			}
+			if len(p.Parts) == 0 {
+				tooLarge++
+			}
+			steps, _ := inv.index.reach(context.Background(), slices.Concat(inv.how[e.ID].handler, inv.how[e.ID].through), false)
+			if slices.ContainsFunc(steps, func(s step) bool { return len(s.unknown) > 0 }) {
+				unknown++
+			}
+		}
+		t.Logf("with %d tokens, %v: %d whole, %d too large, %d with a call that may be to several functions", budget, time.Since(start), whole, tooLarge, unknown)
+	}
 }
 
 func trialFacts(t *testing.T, root string) Facts {

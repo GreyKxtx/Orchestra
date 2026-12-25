@@ -33,8 +33,22 @@ type index struct {
 	// index that no Take filled.
 	imports map[string]map[string]bool
 
-	mu     sync.Mutex
-	called map[piece]*callees
+	mu      sync.Mutex
+	called  map[piece]*callees
+	cleaned map[piece]cleaned
+	sinks   map[string][]int // lines, by file
+	hints   map[string][]Hint
+}
+
+// of says whether the index was made from these facts. It keeps what it works
+// out of them, so facts are not changed in place under it.
+func (x *index) of(f Facts) bool {
+	return x != nil && sameSlice(x.facts.Files, f.Files) && sameSlice(x.facts.Symbols, f.Symbols) &&
+		sameSlice(x.facts.Calls, f.Calls) && sameSlice(x.facts.Hints, f.Hints)
+}
+
+func sameSlice[T any](a, b []T) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 type bodyKey struct{ fqn, file string }
@@ -45,6 +59,8 @@ type source struct {
 	starts []int
 	spans  []ckg.SymbolSpan // its functions, from outer to inner
 	owner  []int32          // the innermost of them at each line, from 1; 0 for none
+	types  map[string]piece // declared in it, by name
+	masked []string         // its lines without secrets, once somebody asked
 }
 
 // piece is a run of lines that is sent, or left out, as one.
@@ -63,6 +79,7 @@ func (p piece) place() Place { return Place{File: p.file, Line: p.line, EndLine:
 type callees struct {
 	to      []step
 	unknown []string // called, and one of several functions of the project
+	types   []piece  // of the same file, that its text names
 }
 
 type step struct {
@@ -94,10 +111,17 @@ func newIndex(f Facts) *index {
 	}
 	for _, s := range f.Symbols {
 		src := x.files[s.File]
-		if src == nil || !isFunc(s.Kind) || s.Line < 1 || s.Line > src.lines() {
+		if src == nil || s.Line < 1 || s.Line > src.lines() {
 			continue // the file changed since the graph read it
 		}
 		s.EndLine = min(max(s.EndLine, s.Line), src.lines())
+		if !isFunc(s.Kind) {
+			if src.types == nil {
+				src.types = map[string]piece{}
+			}
+			src.types[s.Name] = piece{file: s.File, line: s.Line, end: s.EndLine, name: s.Name}
+			continue
+		}
 		key := bodyKey{s.FQN, s.File}
 		if len(x.bodies[key]) == 0 {
 			x.in[s.FQN] = append(x.in[s.FQN], s.File)
@@ -233,22 +257,28 @@ func (x *index) callsOf(p piece) *callees {
 			}
 		}
 	}
+	named := map[string]int{} // the words of the text, by where they are first
+	for _, at := range reWord.FindAllStringIndex(text, -1) {
+		w := text[at[0]:at[1]]
+		if _, twice := named[w]; twice {
+			continue
+		}
+		named[w] = at[0]
+		if t, ok := src.types[w]; ok && t != (piece{file: p.file, line: p.line, end: p.end, name: p.name}) {
+			c.types = append(c.types, t)
+		}
+	}
 	if p.owner.fqn == "" { // the graph has no calls from outside of a function
 		for _, m := range reCall.FindAllStringSubmatch(text, -1) {
 			guess(m[1])
 		}
 		return c
 	}
-	var named map[string]bool
-	if p.part {
-		named = map[string]bool{}
-		for _, w := range reWord.FindAllString(text, -1) {
-			named[w] = true
-		}
-	}
-	for _, l := range x.calls[p.owner] {
+	links := slices.Clone(x.calls[p.owner])
+	slices.SortStableFunc(links, func(a, b ckg.CallLink) int { return named[lastName(a.To)] - named[lastName(b.To)] })
+	for _, l := range links {
 		name := lastName(l.To)
-		if p.part && !named[name] || l.Relation != "calls" || l.External {
+		if _, in := named[name]; p.part && !in || l.Relation != "calls" || l.External {
 			continue
 		}
 		if l.Linked {

@@ -1321,7 +1321,8 @@ func (c *collector) finishGo() error {
 				o.missing = []string{"the handler of " + name}
 			}
 		}
-		if kind != "command" && (len(s.body) == 0 || !e.at.covers(s.body[0])) {
+		// The value of a command is mostly its help, and not sent for its own sake.
+		if len(s.body) == 0 || kind != "command" && !e.at.covers(s.body[0]) {
 			at := e.at
 			at.name = "registration"
 			o.through = append([]piece{at}, o.through...)
