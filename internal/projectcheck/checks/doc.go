@@ -38,7 +38,8 @@
 //	f.Places = append(f.Places, arch.Place{File: decl.Path, Line: decl.Line})
 //
 // Line 0 is the whole file, and a Place without a file the whole project: for
-// what is missing altogether.
+// what is missing altogether. That is called fixed only when no file at all
+// was left unseen, so name files where there are any.
 //
 // Two findings of a file may be alike in all but the line. FindingsOf numbers
 // them, if it gets all hits of a file at once; called for one hit at a time it
@@ -118,7 +119,8 @@
 // a check reads itself with p.Read comes on top: when it gets no go.mod, there
 // is none, or nobody could read it. It need not tell the two apart. It finds
 // what it would without the file, and the run keeps that back in the second
-// case; "not about this project" is then not believed either. A file it got and
+// case. "Not about this project" is not believed either, then or when a file
+// the check should have been shown could not be looked at. A file it got and
 // could make nothing of — a package.json that is no JSON — only the check
 // knows of: it names it in Outcome.Unseen, and says so in Partial. The graph
 // takes in what it can of a file half edited, and a Project check is not told.

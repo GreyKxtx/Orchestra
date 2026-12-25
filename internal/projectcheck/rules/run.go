@@ -108,7 +108,7 @@ type job struct {
 	unsupported string // why it is not called at all
 	partial     string // which languages it does not see
 	hidden      bool   // a Project check: there is code for it, and none it can see
-	whole       bool   // a Project check: it is shown no file, and told of all those nobody can see
+	whole       bool   // a Project check, or a condition like one: it is shown no file, and told of all those nobody can see
 
 	findings []arch.Finding
 	got      []Got
@@ -221,7 +221,7 @@ func (j *job) look(f *File, most limits) bool {
 	}
 	j.unseen = append(j.unseen, u)
 	// A broken fixture is a fixture; the project's code and tests should parse.
-	if left || f.broken && !slices.Contains(strings.Split(f.Path, "/"), "testdata") {
+	if left || f.broken && !isFixture(f.Path) {
 		j.told = append(j.told, u)
 	}
 	return false
@@ -299,7 +299,7 @@ func (r registry) run(ctx context.Context, p *Project, most limits) ([]Result, e
 				continue // nobody can tell whether it is about this project
 			}
 			if conditions[s.When] == nil {
-				j := &job{langs: c.Langs, collect: c.Collect}
+				j := &job{langs: c.Langs, collect: c.Collect, whole: c.Collect == nil}
 				conditions[s.When] = j
 				jobs = append(jobs, j)
 			}
@@ -312,32 +312,38 @@ func (r registry) run(ctx context.Context, p *Project, most limits) ([]Result, e
 	if err := look(ctx, p, jobs, most); err != nil {
 		return nil, err
 	}
-	holds := map[string]bool{}
+	holds, doubts := map[string]bool{}, map[string][]Unseen{}
 	for when, j := range conditions {
 		if j.failed == "" {
 			q, missed := p.without(j.unseen)
 			j.failed, _ = guarded(func() { holds[when] = r.conditions[when].Holds(q, j.got) })
-			if in := missed.all(); j.failed == "" && !holds[when] && len(in) > 0 {
-				j.failed = inVain(in)
+			if !holds[when] {
+				doubts[when] = j.doubts(missed)
 			}
 		}
 	}
 	var out []Result
 	for _, s := range catalog {
-		unsure := ""
+		var unsure Outcome
 		if s.When != "" {
-			j := conditions[s.When]
-			if j == nil || j.failed == "" && !holds[s.When] {
+			switch j := conditions[s.When]; {
+			case j == nil:
+				continue
+			case j.failed != "":
+				unsure = Outcome{State: StateFailed, Why: j.failed}
+			case !holds[s.When] && len(doubts[s.When]) > 0:
+				unsure = Outcome{State: StateNotRun, Why: inVain(doubts[s.When])}
+			case !holds[s.When]:
 				continue
 			}
-			unsure = j.failed
 		}
 		res := Result{Sub: s, Outcome: Outcome{State: StateNotBuilt, Why: "this version does not check it"}}
 		if j := checks[s.ID]; j != nil {
 			c := r.checks[s.ID]
 			res.Rev = c.Rev
-			if unsure != "" {
-				res.Outcome = Outcome{State: StateFailed, Why: "could not tell whether it is about this project: " + unsure}
+			if unsure.State != "" {
+				unsure.Why = "could not tell whether it is about this project: " + unsure.Why
+				res.Outcome = unsure
 			} else {
 				res.Outcome = judge(ctx, p, c, j, most.check)
 			}
@@ -362,7 +368,23 @@ func named(files []string) string {
 	return strings.Join(files, ", ")
 }
 
-func inVain(files []Unseen) string { return "could not look at " + named(pathsOf(files)) }
+// doubts are the files that may be why something seems not to be in the
+// project: those a person is told of, code that is half written, and what was
+// asked for in vain.
+func (j *job) doubts(missed *misses) []Unseen {
+	half := slices.DeleteFunc(slices.Clone(j.unseen), func(u Unseen) bool { return u.Why != whyFaulty || isFixture(u.Path) })
+	return union(union(j.told, half), missed.all())
+}
+
+func isFixture(file string) bool { return slices.Contains(strings.Split(file, "/"), "testdata") }
+
+func inVain(files []Unseen) string {
+	var why []string
+	for _, u := range files {
+		why = append(why, u.Path+" ("+u.Why+")")
+	}
+	return "could not look at " + named(why)
+}
 
 // hold takes out the findings that a file of unseen could prove wrong, and
 // names those files. Of a check that does not say which could, all could.
@@ -435,9 +457,9 @@ func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration
 		return Outcome{State: StateFailed, Why: failed}
 	case o.State == "":
 		return Outcome{State: StateFailed, Why: "the check did not say how it went"}
-	case o.State == StateNotApplicable && len(missed.all()) > 0:
+	case o.State == StateNotApplicable && len(j.doubts(missed)) > 0:
 		// It may be about the project by a file nobody could look at.
-		return Outcome{State: StateNotRun, Why: inVain(missed.all())}
+		return Outcome{State: StateNotRun, Why: inVain(j.doubts(missed))}
 	case o.State != StateDone:
 		// What did not get through has found nothing one could compare.
 		return Outcome{State: o.State, Counts: o.Counts, Why: o.Why}

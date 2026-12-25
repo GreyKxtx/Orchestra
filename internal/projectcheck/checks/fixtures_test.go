@@ -301,7 +301,7 @@ func fixedBy(c rules.Check, did, hidden rules.Outcome) []arch.Known {
 	was := arch.BaselineOf(did.Findings, arch.Baseline{})
 	was.Checks = map[string]int{c.Sub: c.Rev}
 	return arch.CompareWithin(slices.Clone(hidden.Findings), was, arch.Ran{
-		Revs: was.Checks, Unseen: map[string][]string{c.Sub: hidden.Unseen}, Held: hidden.Held,
+		Revs: was.Checks, Unseen: map[string][]string{c.Sub: hidden.Unseen}, Held: hidden.Held, Code: rules.IsCode,
 	}).Gone
 }
 

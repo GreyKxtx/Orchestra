@@ -61,7 +61,10 @@ type Got struct {
 // Condition tells which projects some lines of the catalogue are about. It
 // collects in the same pass over the files the checks look at.
 type Condition struct {
-	Langs   []string                         // as in Check
+	// Langs are as in Check. Say them: when Holds says no and a file in them
+	// could not be looked at, the lines are shown and say that nobody can tell.
+	// Without them a Collect is doubted for any file that could not be read.
+	Langs   []string
 	Collect func(*File) any                  // as in Join; nil when Project says enough
 	Holds   func(p *Project, got []Got) bool // got is in the order of the paths
 }

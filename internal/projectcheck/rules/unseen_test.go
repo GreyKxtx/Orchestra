@@ -559,10 +559,10 @@ func TestRun_NotApplicableForWantOfAFileIsNotRun(t *testing.T) {
 	}})
 	r.registerCondition("db", Condition{Holds: func(p *Project, _ []Got) bool { return about(p) }})
 	got := resultsOf(t, r, p)
-	if o := got["deps.unused"].Outcome; o.State != StateNotRun || o.Why != "could not look at list.txt" {
+	if o := got["deps.unused"].Outcome; o.State != StateNotRun || o.Why != "could not look at list.txt (it could not be read)" {
 		t.Errorf("a check: %+v", o)
 	}
-	if o := got["db.keys"].Outcome; o.State != StateFailed || !strings.Contains(o.Why, "could not tell whether it is about this project: could not look at list.txt") {
+	if o := got["db.keys"].Outcome; o.State != StateNotRun || o.Why != "could not tell whether it is about this project: could not look at list.txt (it could not be read)" {
 		t.Errorf("a condition: %+v", o)
 	}
 	p, _ = projectOf(map[string]string{"a.go": "package a\n"})
@@ -658,5 +658,106 @@ func TestRun_ACheckMayReadFromManyGoroutines(t *testing.T) {
 	}
 	if o := res[0].Outcome; !slices.Equal(o.Unseen, want) || o.Partial != "files that could not be read: 50" {
 		t.Errorf("%+v", o)
+	}
+}
+
+// Whether a line is about a project may lie in a file nobody could look at.
+// Then it does not vanish: it says so. A file that cannot matter by its
+// language, and a fixture, bring up no line.
+func TestRun_ALineIsNotLeftOutForAFileNobodyLookedAt(t *testing.T) {
+	const client, server, neither = "// call\n", "// route\n", "export {}\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		state State // "" when the line is not shown
+		why   string
+	}{
+		{"two sides", map[string]string{"c.ts": client, "s.go": "package s\n" + server}, StateDone, ""},
+		{"no server", map[string]string{"c.ts": client, "s.go": "package s\n"}, "", ""},
+		{"a server that does not parse", map[string]string{"c.ts": client, "s.go": "package {\n" + server}, StateNotRun, "s.go (it could not be parsed)"},
+		{"a server with syntax errors", map[string]string{"c.ts": client, "s.ts": "app.get('/a', () => {\n"}, StateNotRun, "s.ts (it has syntax errors)"},
+		{"a server too large", map[string]string{"c.ts": client, "s.go": strings.Repeat("// x\n", MaxFileBytes/5+1)}, StateNotRun, "s.go (it is too large)"},
+		{"no server, and a file of another language", map[string]string{"c.ts": client, "locked.py": "", "locked.png": ""}, "", ""},
+		{"no server, and fixtures that do not parse", map[string]string{"c.ts": client, "testdata/a.go": "package {", "testdata/b.ts": "it('a', () => {\n"}, "", ""},
+	} {
+		p, _ := projectOf(c.files)
+		for i, f := range p.Files {
+			p.Files[i].Unreadable = strings.HasPrefix(f.Path, "locked")
+		}
+		langs := []string{"go", "typescript"}
+		collect := func(f *File) any {
+			if parsing(f) == nil {
+				return nil
+			}
+			return string(f.Src)
+		}
+		sides := func(got []Got) bool {
+			calls, routes := false, false
+			for _, g := range got {
+				calls = calls || strings.Contains(g.Fact.(string), client)
+				routes = routes || strings.Contains(g.Fact.(string), server)
+			}
+			return calls && routes
+		}
+		r := registryOf(Check{Sub: "contracts.missing", Langs: langs, File: silentFile}, Check{Sub: "errors.unclosed", Langs: langs, Join: &Join{
+			Collect: collect, Done: func(_ *Project, got []Got) Outcome {
+				if !sides(got) {
+					return Outcome{State: StateNotApplicable, Why: "one side"}
+				}
+				return Outcome{State: StateDone}
+			},
+		}})
+		r.registerCondition("sides", Condition{Langs: langs, Collect: collect, Holds: func(_ *Project, got []Got) bool { return sides(got) }})
+		got := resultsOf(t, r, p)
+		for sub, before := range map[string]string{"contracts.missing": "could not tell whether it is about this project: could not look at ", "errors.unclosed": "could not look at "} {
+			why := c.why
+			if why != "" {
+				why = before + why
+			}
+			if o := got[sub].Outcome; o.State != c.state || o.Why != why {
+				t.Errorf("%s: %s: %q, %q, want %q, %q", c.name, sub, o.State, o.Why, c.state, why)
+			}
+		}
+	}
+}
+
+// A condition, or a check of the project, that asks the graph alone is no
+// surer of it: what is missing there in its languages may be in such a file.
+func TestRun_ALineIsNotLeftOutForAFileTheGraphMisses(t *testing.T) {
+	for name, c := range map[string]struct {
+		langs []string
+		left  string
+		state State
+	}{
+		"its language":              {[]string{"go"}, "db.go", StateNotRun},
+		"another language":          {[]string{"go"}, "db.py", ""},
+		"it does not say of which":  {nil, "db.go", ""},
+		"its language, a test only": {[]string{"go"}, "db_test.go", ""},
+	} {
+		p, _ := projectOf(map[string]string{"a.go": "package a\n", c.left: "x\n"})
+		for i, f := range p.Files {
+			if f.Path == c.left {
+				p.Files[i].Language = ""
+			}
+		}
+		r := registryOf(Check{Sub: "db.keys", File: silentFile}, Check{Sub: "deps.unused", Langs: c.langs, Project: func(context.Context, *Project) (Outcome, error) {
+			return Outcome{State: StateNotApplicable}, nil
+		}})
+		r.registerCondition("db", Condition{Langs: c.langs, Holds: func(*Project, []Got) bool { return false }})
+		got := resultsOf(t, r, p)
+		for _, sub := range []string{"db.keys", "deps.unused"} {
+			if o := got[sub].Outcome; o.State != c.state || c.state != "" && !strings.Contains(o.Why, "could not look at "+c.left+" (the graph did not take it in)") {
+				t.Errorf("%s: %s: %+v", name, sub, o)
+			}
+		}
+	}
+}
+
+// What a hub and a cycle may rest on is told by the name of a file.
+func TestIsCode(t *testing.T) {
+	for file, want := range map[string]bool{"core/b.go": true, "web/a.tsx": true, "go.sum": false, "package-lock.json": false, "logo.png": false} {
+		if IsCode(file) != want {
+			t.Errorf("%s: %v", file, !want)
+		}
 	}
 }

@@ -156,6 +156,10 @@ func (f FileInfo) language() string {
 	return ""
 }
 
+// IsCode reports a file in a language the graph reads, by its name. It is
+// arch.Ran's Code.
+func IsCode(file string) bool { return FileInfo{Path: file}.language() != "" }
+
 // covers says why a check of these languages cannot look at the project, or
 // else which part of it such a check does not see. Both are "" for a check of
 // any file. hidden: there is code in them, but none of it can be looked at.
