@@ -18,7 +18,7 @@ func init() {
 	rules.Register(rules.Check{
 		Sub: "errors.unclosed", Rev: 1,
 		On:    true,
-		Trial: "five projects and a collection of some 280 modules, in Go: 23 found, all looked at, 22 right; a timer counts only in a module below Go 1.23",
+		Trial: "five projects and a collection of some 280 modules, in Go: 23 found, all looked at, 22 right; no timer or ticker was among them, which count only in a module below Go 1.23",
 		Langs: []string{"go"},
 		// All but a timer is told by one file. Whether that matters the go.mod
 		// says.

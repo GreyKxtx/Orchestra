@@ -92,8 +92,8 @@ func TestErrorsSwallowed_ScriptsAreNotLookedAt(t *testing.T) {
 	if len(o.Findings) > 0 || !strings.Contains(o.Partial, "typescript") {
 		t.Errorf("%d findings, partial %q", len(o.Findings), o.Partial)
 	}
-	if !strings.Contains(c.Trial, "TypeScript") || !strings.Contains(c.Trial, "overwritten") {
-		t.Errorf("Trial does not say what is off, or what was hardly met: %q", c.Trial)
+	if !strings.Contains(c.Trial, "TypeScript") || !strings.Contains(c.Trial, "fewer than half") || !strings.Contains(c.Trial, "overwritten") {
+		t.Errorf("Trial does not say what is off and why, or what was hardly met: %q", c.Trial)
 	}
 }
 

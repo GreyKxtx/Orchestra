@@ -23,7 +23,7 @@ func init() {
 		Sub: "errors.swallowed", Rev: 1,
 		On: true,
 		Trial: "five projects and a collection of some 280 modules, in Go: 270 found, 79 looked at, 54 right; overwritten_error was met only twice, both right. " +
-			"TypeScript and JavaScript are off: 30 of 56 right by one reader, 17 to 23 of 48 by another",
+			"TypeScript and JavaScript are off: 30 of 56 right by one reader, 17 to 23 of 48 by another, so fewer than half may be",
 		Langs: swallowedLangs,
 		Join: &rules.Join{
 			Collect: swallowedCollect,
