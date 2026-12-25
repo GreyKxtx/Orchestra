@@ -337,10 +337,10 @@ func TestRun_ACheckIsLeftWhenItsTimeIsUp(t *testing.T) {
 	if found, ran := r.fileFindings(context.Background(), "a.go", "go", []byte("package a\n"), most); len(found) != 1 || !reflect.DeepEqual(ran, map[string]int{"tests.disabled": 1}) {
 		t.Errorf("of one file: %+v, %v", found, ran)
 	}
-	// Stuck on every file, it is the check that has failed.
+	// Stuck on every file, it is the check that has not run.
 	most.file, most.check = time.Minute, 20*time.Millisecond
 	res, err := runOnly(context.Background(), p, most, []Check{{Sub: "tests.empty", Rev: 1, File: forever}})
-	if err != nil || res[0].Outcome.State != StateFailed {
+	if err != nil || res[0].Outcome.State != StateNotRun {
 		t.Errorf("%+v, %v", res, err)
 	}
 }
@@ -759,5 +759,86 @@ func TestIsCode(t *testing.T) {
 		if IsCode(file) != want {
 			t.Errorf("%s: %v", file, !want)
 		}
+	}
+}
+
+// long is a loop that a Checkpoint has to end, and that ends by itself all the
+// same, for a test that fails and does not hang.
+func long(p *Project) {
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		p.Checkpoint()
+	}
+}
+
+func TestRun_TheLastStepHasTheTimeOfItsCheck(t *testing.T) {
+	p, _ := projectOf(map[string]string{"a.go": "package a\n"})
+	most := usual
+	most.check = 30 * time.Millisecond
+	collect := func(f *File) any { return f.Path }
+	join := func(before time.Duration, done func(*Project)) Check {
+		return Check{Sub: "tests.empty", Rev: 1, Join: &Join{
+			Collect: func(f *File) any { time.Sleep(before); return f.Path },
+			Done: func(p *Project, _ []Got) Outcome {
+				done(p)
+				return Outcome{State: StateDone, Findings: []arch.Finding{{ID: "x"}}}
+			},
+		}}
+	}
+	for name, c := range map[string]Check{
+		"a Join":               join(0, long),
+		"what Collect left it": join(20*time.Millisecond, func(p *Project) { time.Sleep(15 * time.Millisecond); p.Checkpoint() }),
+		"a check of the project": {Sub: "tests.empty", Rev: 1, Project: func(_ context.Context, p *Project) (Outcome, error) {
+			long(p)
+			return Outcome{State: StateDone, Findings: []arch.Finding{{ID: "x"}}}, nil
+		}},
+	} {
+		start := time.Now()
+		res, err := runOnly(context.Background(), p, most, []Check{c})
+		if o := res[0].Outcome; err != nil || o.State != StateNotRun || !strings.Contains(o.Why, "longer than 30ms") || len(o.Findings) != 0 {
+			t.Errorf("%s: %+v, %v", name, res, err)
+		}
+		if took := time.Since(start); took > time.Second {
+			t.Errorf("%s took %s", name, took)
+		}
+	}
+	// A condition is asked with every check off, too.
+	holds := func(p *Project, _ []Got) bool { long(p); return true }
+	r := registryOf()
+	r.registerCondition("sides", Condition{Langs: []string{"go"}, Collect: collect, Holds: holds})
+	start := time.Now()
+	list, err := r.run(context.Background(), p, most)
+	if took := time.Since(start); err != nil || took > time.Second {
+		t.Errorf("a condition took %s, %v", took, err)
+	}
+	shown := false
+	for _, res := range list {
+		shown = shown || res.Sub.ID == "contracts.missing" && res.Outcome.State == StateNotBuilt
+	}
+	if !shown {
+		t.Error("a line nobody can tell the use of is left out")
+	}
+	r = registryOf(Check{Sub: "contracts.missing", File: everyFile})
+	r.registerCondition("sides", Condition{Langs: []string{"go"}, Collect: collect, Holds: holds})
+	if list, err = r.run(context.Background(), p, most); err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range list {
+		if o := res.Outcome; res.Sub.ID == "contracts.missing" && (o.State != StateNotRun || !strings.Contains(o.Why, "longer than 30ms")) {
+			t.Errorf("%+v", o)
+		}
+	}
+}
+
+func TestRun_TheLastStepIsLeftWhenTheRunIsCancelled(t *testing.T) {
+	p, _ := projectOf(map[string]string{"a.go": "package a\n"})
+	ctx, cancel := context.WithCancel(context.Background())
+	c := Check{Sub: "tests.empty", Rev: 1, Join: &Join{Collect: func(*File) any { return 1 }, Done: func(p *Project, _ []Got) Outcome {
+		cancel()
+		long(p)
+		return Outcome{State: StateDone}
+	}}}
+	start := time.Now()
+	if _, err := RunOnly(ctx, p, c); !errors.Is(err, context.Canceled) || time.Since(start) > time.Second {
+		t.Errorf("%v after %s", err, time.Since(start))
 	}
 }
