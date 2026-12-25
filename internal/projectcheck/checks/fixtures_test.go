@@ -16,6 +16,7 @@ import (
 
 	sitter "github.com/smacker/go-tree-sitter"
 
+	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
@@ -135,6 +136,15 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 				}
 				ids[f.ID] = true
 			}
+			if c.Join != nil {
+				for _, hidden := range p.Files {
+					for _, f := range withHidden(t, c, p, hidden.Path).Findings {
+						if !ids[f.ID] {
+							say("with %s unreadable it finds %s %q, which is not so: CouldHold must say that the file could hold what the finding misses", hidden.Path, f.Kind, f.Subject)
+						}
+					}
+				}
+			}
 			// Go goes through a map in another order each time.
 			for range 5 {
 				if again := runOn(t, c, p); !reflect.DeepEqual(again, o) {
@@ -175,6 +185,19 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 		}
 	}
 	return problems
+}
+
+// withHidden runs the check on the project with one of its files unreadable.
+func withHidden(t *testing.T, c rules.Check, p *rules.Project, file string) rules.Outcome {
+	t.Helper()
+	q := *p
+	q.Files = slices.Clone(p.Files)
+	for i := range q.Files {
+		if q.Files[i].Path == file {
+			q.Files[i].Unreadable = true
+		}
+	}
+	return runOn(t, c, &q)
 }
 
 // family is the language an example is asked for: one of the four a script
@@ -395,6 +418,45 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 	}}
 	if got := exampleProblems(t, fickle, dir); len(got) != 2 || !strings.Contains(got[0], "another outcome") {
 		t.Errorf("another answer each time: %q", got)
+	}
+}
+
+// The harness hides the files of a join's examples one by one: what is then
+// found and was not before is a false finding.
+func TestExamples_AJoinThatCallsAbsentWhatItDidNotSee(t *testing.T) {
+	defer func(real map[string]map[string]string) { made = real }(made)
+	made = map[string]map[string]string{}
+	example("contracts.missing", "fires", "go", map[string]string{"c.go": "package c // call\n", "d.go": "package c\n"})
+	example("contracts.missing", "silent", "go", map[string]string{"c.go": "package c // call\n", "s.go": "package c // route\n"})
+	check := func(couldHold func(arch.Finding, rules.Unseen) bool) rules.Check {
+		return rules.Check{Sub: "contracts.missing", Rev: 1, Langs: []string{"go"}, Join: &rules.Join{
+			Collect: func(f *rules.File) any { return string(f.Src) },
+			Done: func(_ *rules.Project, got []rules.Got) rules.Outcome {
+				o := rules.Outcome{State: rules.StateDone}
+				for _, g := range got {
+					if strings.Contains(g.Fact.(string), "route") {
+						return o
+					}
+				}
+				for _, g := range got {
+					if strings.Contains(g.Fact.(string), "call") {
+						o.Findings = append(o.Findings, rules.FindingOf("contracts.missing", g.Path, 1, rules.Hit{Kind: "missing_endpoint"}))
+					}
+				}
+				return o
+			},
+			CouldHold: couldHold,
+		}}
+	}
+	if got := exampleProblems(t, check(nil), t.TempDir()); len(got) != 0 {
+		t.Errorf("one that does not say: %q", got)
+	}
+	if got := exampleProblems(t, check(func(_ arch.Finding, u rules.Unseen) bool { return u.Language == "go" }), t.TempDir()); len(got) != 0 {
+		t.Errorf("one that says: %q", got)
+	}
+	got := exampleProblems(t, check(func(arch.Finding, rules.Unseen) bool { return false }), t.TempDir())
+	if len(got) != 1 || !strings.Contains(got[0], "silent/go: with s.go unreadable it finds") {
+		t.Errorf("one that says no file matters: %q", got)
 	}
 }
 

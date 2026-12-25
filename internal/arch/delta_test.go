@@ -173,6 +173,17 @@ func TestCompareWithin_AFileNotLookedAtStaysAsItWas(t *testing.T) {
 	expect(t, "statuses", statuses(now), []string{StatusKnown, StatusNew})
 }
 
+// A finding kept back for want of a file is not mended, though its own file
+// was seen.
+func TestCompareWithin_AHeldFindingIsNotGone(t *testing.T) {
+	was := Baseline{Checks: map[string]int{"contracts.missing": 1}, Findings: []Known{
+		{ID: "held", Sub: "contracts.missing", File: "a.ts"}, {ID: "mended", Sub: "contracts.missing", File: "a.ts"},
+	}}
+	c := CompareWithin(nil, was, Ran{Revs: was.Checks, Held: []string{"held"}})
+	expect(t, "gone", knownIDs(c.Gone), []string{"mended"})
+	expect(t, "rechecked", knownIDs(c.Rechecked), nil)
+}
+
 // What another revision of a check does not find is not mended.
 func TestCompareWithin_WhatARaisedCheckDropsIsNotGone(t *testing.T) {
 	was := Baseline{Checks: map[string]int{"tests.empty": 1, "tests.disabled": 1}, Findings: []Known{

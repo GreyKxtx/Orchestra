@@ -52,6 +52,33 @@
 //
 // For Go it is f.Go() and f.Inspect. A Project check looks at its ctx itself.
 //
+// # What is not there
+//
+// A Join may find that something is absent: a call no server has a route for,
+// a test whose helper compares nothing. In a file nobody could look at — half
+// edited, too large — the missing thing may well be. The run therefore keeps a
+// finding back while an unseen file could hold what it misses, and says that
+// the line was not checked in full, with the files. Which files could is for
+// the check to say, in CouldHold; without it any unseen file keeps back every
+// finding, a broken fixture too, so a check that finds something should say:
+//
+//	rules.Join{
+//		Collect: …,
+//		Done:    …,
+//		CouldHold: func(f arch.Finding, u rules.Unseen) bool {
+//			if f.Kind != "missing_endpoint" {
+//				return false // it rests on what was seen alone
+//			}
+//			// Routes are read from Go; those of fixtures are nobody's.
+//			return u.Language == "go" && !rules.IsTestFile(u.Path)
+//		},
+//	}
+//
+// Done has the same files in p.Unseen, with the reason for each. The test of
+// the examples makes the files of each one unreadable in turn: whatever the
+// check then finds and did not find before is false. So a silent example of a
+// Join should have the thing and what needs it in two files.
+//
 // # What may be said
 //
 // The value of a secret never leaves the function that found it: not in a

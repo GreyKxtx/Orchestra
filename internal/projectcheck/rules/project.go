@@ -22,6 +22,23 @@ type Project struct {
 	// than MaxFileBytes it gives more than that many bytes, or it would pass
 	// for a whole one.
 	Read func(path string) ([]byte, bool)
+	// Unseen are the files the check was not shown, or not whole. The run sets
+	// it for Done, Holds and a Project check, for each its own.
+	Unseen []Unseen
+}
+
+// without is the project for a check that did not see some files.
+func (p *Project) without(unseen []Unseen) *Project {
+	q := *p
+	q.Unseen = unseen
+	return &q
+}
+
+// Unseen is a file a check did not look at, or not at all of it.
+type Unseen struct {
+	Path     string
+	Language string // by the file's name when the graph has none, "" for no code
+	Why      string
 }
 
 // FileInfo is a file of the project before it is read. Language is "" for what

@@ -89,6 +89,7 @@ func Compare(now []Finding, was Baseline) (gone []Known) {
 type Ran struct {
 	Revs   map[string]int      // what was checked, with the revision of its check
 	Unseen map[string][]string // the files a check that got through did not look at
+	Held   []string            // the ids of findings not made because of a file not looked at
 }
 
 // Compared is what a baseline has and a run did not find.
@@ -121,11 +122,15 @@ func CompareWithin(now []Finding, was Baseline, ran Ran) (c Compared) {
 			unseen[[2]string{sub, f}] = true
 		}
 	}
+	held := map[string]bool{}
+	for _, id := range ran.Held {
+		held[id] = true
+	}
 	for _, k := range missed {
 		sub := subOf(k.Sub, k.Kind)
 		_, checkedNow := ran.Revs[sub]
 		switch {
-		case !checkedNow || k.File != "" && unseen[[2]string{sub, k.File}]:
+		case !checkedNow || held[k.ID] || k.File != "" && unseen[[2]string{sub, k.File}]:
 		case same(sub):
 			c.Gone = append(c.Gone, k)
 		default:

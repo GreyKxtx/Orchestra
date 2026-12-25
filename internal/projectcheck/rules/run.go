@@ -115,17 +115,28 @@ type job struct {
 	spent    time.Duration
 	failed   string // why it is not called any more
 	seen     int
-	unseen   []string // see Outcome.Unseen
+	unseen   []Unseen // see Outcome.Unseen
 	// How many of the unseen are why, for a person: broken fixtures and large
 	// data are not worth a word.
 	unread, unparsed, unfinished, skipped int
 	large                                 []string // the project's own code
 }
 
+// Why a file is unseen.
+const (
+	whyUnread  = "it could not be read"
+	whyBroken  = "it could not be parsed"
+	whyFaulty  = "it has syntax errors"
+	whySlow    = "it took too long"
+	whyLarge   = "it is too large"
+	whyWide    = "it is not plain text"
+	whyLeftOut = "the graph did not take it in"
+)
+
 // miss notes a file nobody can look at.
-func (j *job) miss(info FileInfo, large bool) {
-	j.unseen = append(j.unseen, info.Path)
-	if !large {
+func (j *job) miss(info FileInfo, why string) {
+	j.unseen = append(j.unseen, Unseen{info.Path, info.language(), why})
+	if why == whyUnread {
 		j.unread++
 		return
 	}
@@ -174,14 +185,19 @@ func (j *job) look(f *File, most limits) bool {
 	if !left && !f.broken && !f.faulty {
 		return true
 	}
-	j.unseen = append(j.unseen, f.Path)
-	// A broken fixture is a fixture; the project's code and tests should parse.
-	switch fixture := slices.Contains(strings.Split(f.Path, "/"), "testdata"); {
+	why = whyFaulty
+	switch {
 	case left:
+		why = whySlow
 		j.unfinished++
-	case f.broken && !fixture:
-		j.unparsed++
+	case f.broken:
+		why = whyBroken
+		// A broken fixture is a fixture; the project's code and tests should parse.
+		if !slices.Contains(strings.Split(f.Path, "/"), "testdata") {
+			j.unparsed++
+		}
 	}
+	j.unseen = append(j.unseen, Unseen{f.Path, FileInfo{Path: f.Path, Language: f.Language}.language(), why})
 	return false
 }
 
@@ -214,7 +230,7 @@ func look(ctx context.Context, p *Project, jobs []*job, most limits) error {
 		}
 		if !ok {
 			for _, j := range want {
-				j.miss(info, false)
+				j.miss(info, whyUnread)
 			}
 			continue
 		}
@@ -227,15 +243,17 @@ func look(ctx context.Context, p *Project, jobs []*job, most limits) error {
 			case f.Generated && !j.generated:
 				// its first lines say what its name did not
 			case j.whole:
-				if info.Language == "" { // code the graph did not take in
-					j.miss(info, true)
+				if info.Language == "" {
+					j.miss(info, whyLeftOut)
 				}
-			case large, binary && (info.language() != "" || isWideText(src)):
-				j.miss(info, true)
+			case large:
+				j.miss(info, whyLarge)
+			case binary && (info.language() != "" || isWideText(src)):
+				j.miss(info, whyWide)
 			case binary:
 				j.skipped++
 			case len(j.langs) > 0 && info.Language == "":
-				j.miss(info, true)
+				j.miss(info, whyLeftOut)
 			default:
 				j.look(f, most)
 			}
@@ -272,7 +290,7 @@ func (r registry) run(ctx context.Context, p *Project, most limits) ([]Result, e
 	holds := map[string]bool{}
 	for when, j := range conditions {
 		if j.failed == "" {
-			j.failed, _ = guarded(func() { holds[when] = r.conditions[when].Holds(p, j.got) })
+			j.failed, _ = guarded(func() { holds[when] = r.conditions[when].Holds(p.without(j.unseen), j.got) })
 		}
 	}
 	var out []Result
@@ -308,6 +326,44 @@ func (r registry) run(ctx context.Context, p *Project, most limits) ([]Result, e
 // maxNamed is the most files Partial names.
 const maxNamed = 5
 
+func named(files []string) string {
+	if n := len(files); n > maxNamed {
+		return fmt.Sprintf("%s and %d more", strings.Join(files[:maxNamed], ", "), n-maxNamed)
+	}
+	return strings.Join(files, ", ")
+}
+
+// hold takes out the findings that a file of unseen could prove wrong, and
+// names those files. Of a Join that does not say which could, all could.
+func (o *Outcome) hold(unseen []Unseen, could func(arch.Finding, Unseen) bool) (by []string) {
+	o.Held = nil
+	if len(unseen) == 0 {
+		return nil
+	}
+	reasons := make([]bool, len(unseen))
+	kept := make([]arch.Finding, 0, len(o.Findings))
+	for _, f := range o.Findings {
+		held := false
+		for i, u := range unseen {
+			if could == nil || could(f, u) {
+				held, reasons[i] = true, true
+			}
+		}
+		if held {
+			o.Held = append(o.Held, f.ID)
+		} else {
+			kept = append(kept, f)
+		}
+	}
+	o.Findings = kept
+	for i, u := range unseen {
+		if reasons[i] {
+			by = append(by, u.Path)
+		}
+	}
+	return by
+}
+
 // judge is what a check has to say once every file was shown to it.
 func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration) Outcome {
 	switch {
@@ -324,10 +380,14 @@ func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration
 	case !j.whole && j.seen == 0:
 		return Outcome{State: StateNotRun, Why: "the project has no file for it to look at"}
 	}
-	o, failed := Outcome{State: StateDone, Findings: j.findings}, ""
+	p = p.without(j.unseen)
+	o, failed, heldBy := Outcome{State: StateDone, Findings: j.findings}, "", []string(nil)
 	switch {
 	case c.Join != nil:
-		failed, _ = guarded(func() { o = c.Join.Done(p, j.got) })
+		failed, _ = guarded(func() {
+			o = c.Join.Done(p, j.got)
+			heldBy = o.hold(p.Unseen, c.Join.CouldHold)
+		})
 	case c.Project != nil:
 		within, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
@@ -359,14 +419,20 @@ func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration
 	if j.unfinished > 0 {
 		parts = append(parts, fmt.Sprintf("files that took too long: %d", j.unfinished))
 	}
-	if n := len(j.large); n > 0 {
-		names, more := j.large[:min(n, maxNamed)], ""
-		if n > maxNamed {
-			more = fmt.Sprintf(" and %d more", n-maxNamed)
-		}
-		parts = append(parts, "too large to look at: "+strings.Join(names, ", ")+more)
+	if len(j.large) > 0 {
+		parts = append(parts, "too large to look at: "+named(j.large))
 	}
-	o.Unseen = append(slices.Clone(o.Unseen), j.unseen...)
+	if n := len(o.Held); n > 0 {
+		what, miss := "1 finding", "it misses"
+		if n > 1 {
+			what, miss = fmt.Sprintf("%d findings", n), "they miss"
+		}
+		parts = append(parts, fmt.Sprintf("not checked in full, %s kept back: %s could hold what %s", what, named(heldBy), miss))
+	}
+	o.Unseen = slices.Clone(o.Unseen)
+	for _, u := range j.unseen {
+		o.Unseen = append(o.Unseen, u.Path)
+	}
 	slices.Sort(o.Unseen)
 	o.Unseen = slices.Compact(o.Unseen)
 	o.Partial = strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "; ")

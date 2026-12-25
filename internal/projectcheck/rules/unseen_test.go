@@ -145,6 +145,157 @@ func TestRun_NothingToLookAtSaysWhy(t *testing.T) {
 	}
 }
 
+// calls is a join of two sides in little: a line "call x" wants a line
+// "route x" in some file, and a line "bad" is wrong by itself.
+func calls(couldHold func(arch.Finding, Unseen) bool, told *[]Unseen) Check {
+	type side struct{ calls, routes, bad []string }
+	return Check{Sub: "contracts.missing", Rev: 1, Langs: []string{"go", "typescript"}, Join: &Join{
+		Collect: func(f *File) any {
+			if f.Language == "go" {
+				if _, _, err := f.Go(); err != nil {
+					return nil
+				}
+			}
+			var s side
+			for _, l := range strings.Split(string(f.Src), "\n") {
+				if x, ok := strings.CutPrefix(l, "// call "); ok {
+					s.calls = append(s.calls, x)
+				} else if x, ok := strings.CutPrefix(l, "// route "); ok {
+					s.routes = append(s.routes, x)
+				} else if l == "// bad" {
+					s.bad = append(s.bad, l)
+				}
+			}
+			return s
+		},
+		Done: func(p *Project, got []Got) Outcome {
+			if told != nil {
+				*told = p.Unseen
+			}
+			routes := map[string]bool{}
+			for _, g := range got {
+				for _, r := range g.Fact.(side).routes {
+					routes[r] = true
+				}
+			}
+			o := Outcome{State: StateDone}
+			for _, g := range got {
+				var hits []Hit
+				for _, c := range g.Fact.(side).calls {
+					if !routes[c] {
+						hits = append(hits, Hit{Kind: "missing_endpoint", Subject: c})
+					}
+				}
+				for range g.Fact.(side).bad {
+					hits = append(hits, Hit{Kind: "bad", Subject: "bad"})
+				}
+				o.Findings = append(o.Findings, FindingsOf("contracts.missing", g.Path, hits)...)
+			}
+			return o
+		},
+		CouldHold: couldHold,
+	}}
+}
+
+// "No route for this call" is not said while a file nobody looked at could
+// hold the route.
+func TestRun_WhatAnUnseenFileCouldHoldIsNotCalledAbsent(t *testing.T) {
+	const client = "// call /a\n// bad\n"
+	serverFile := func(f arch.Finding, u Unseen) bool { return f.Kind == "missing_endpoint" && u.Language == "go" }
+	big := strings.Repeat("// x\n", MaxFileBytes/5+1)
+	for _, c := range []struct {
+		name      string
+		couldHold func(arch.Finding, Unseen) bool
+		files     map[string]string
+		found     string
+		held      int
+		partial   string
+		told      []Unseen
+	}{
+		{"everything seen", serverFile, map[string]string{"c.ts": client, "s.go": "package s\n"}, "/a bad", 0, "", nil},
+		{"a broken server", serverFile, map[string]string{"c.ts": client, "s.go": "package {\n// route /a\n"}, "bad", 1,
+			"files that could not be parsed: 1; not checked in full, 1 finding kept back: s.go could hold what it misses",
+			[]Unseen{{"s.go", "go", "it could not be parsed"}}},
+		{"a large server", serverFile, map[string]string{"c.ts": client, "s.go": big}, "bad", 1,
+			"too large to look at: s.go; not checked in full, 1 finding kept back: s.go could hold what it misses",
+			[]Unseen{{"s.go", "go", "it is too large"}}},
+		{"another client", serverFile, map[string]string{"c.ts": client, "d.ts": big}, "/a bad", 0,
+			"too large to look at: d.ts", []Unseen{{"d.ts", "typescript", "it is too large"}}},
+		{"a join that does not say", nil, map[string]string{"c.ts": client, "d.ts": big}, "", 2,
+			"too large to look at: d.ts; not checked in full, 2 findings kept back: d.ts could hold what they miss",
+			[]Unseen{{"d.ts", "typescript", "it is too large"}}},
+		{"a join that does not say, everything seen", nil, map[string]string{"c.ts": client}, "/a bad", 0, "", nil},
+	} {
+		p, _ := projectOf(c.files)
+		var told []Unseen
+		res, err := RunOnly(context.Background(), p, calls(c.couldHold, &told))
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := res[0].Outcome
+		if o.State != StateDone || seenBy(o) != c.found || len(o.Held) != c.held || o.Partial != c.partial {
+			t.Errorf("%s: %s, found %q, held %d\npartial %q\nwant    %q", c.name, o.State, seenBy(o), len(o.Held), o.Partial, c.partial)
+		}
+		if !reflect.DeepEqual(told, c.told) {
+			t.Errorf("%s: Done was told %+v, want %+v", c.name, told, c.told)
+		}
+		if p.Unseen != nil {
+			t.Errorf("%s: the project itself was changed", c.name)
+		}
+	}
+}
+
+func TestRun_EveryReasonAFileIsUnseenIsTold(t *testing.T) {
+	files := map[string]string{"half.ts": "it('a', () => {\n", "wide.go": "\xff\xfea\x00", "stuck.go": "package a\n", "left.go": "package a\n"}
+	p, _ := projectOf(files)
+	for i := range p.Files {
+		if p.Files[i].Path == "left.go" {
+			p.Files[i].Language = ""
+		}
+	}
+	p.Files = append(p.Files, FileInfo{Path: "locked.go", Language: "go", Unreadable: true})
+	var told []Unseen
+	c := calls(nil, &told)
+	collect := c.Join.Collect
+	c.Join.Collect = func(f *File) any {
+		switch f.Path {
+		case "stuck.go":
+			return forever(f)
+		case "half.ts":
+			_, _ = f.Tree()
+		}
+		return collect(f)
+	}
+	most := usual
+	most.file = 20 * time.Millisecond
+	res, err := runOnly(context.Background(), p, most, []Check{c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Unseen{
+		{"half.ts", "typescript", "it has syntax errors"}, {"left.go", "go", "the graph did not take it in"},
+		{"locked.go", "go", "it could not be read"}, {"stuck.go", "go", "it took too long"}, {"wide.go", "go", "it is not plain text"},
+	}
+	if !reflect.DeepEqual(told, want) {
+		t.Errorf("told %+v\nwant %+v", told, want)
+	}
+	var paths []string
+	for _, u := range told {
+		paths = append(paths, u.Path)
+	}
+	if o := res[0].Outcome; !reflect.DeepEqual(o.Unseen, paths) {
+		t.Errorf("Outcome.Unseen is %v, Done was told %v", o.Unseen, paths)
+	}
+}
+
+func TestRun_ACouldHoldThatPanicsFailsItsCheck(t *testing.T) {
+	p, _ := projectOf(map[string]string{"c.ts": "// call /a\n", "s.go": "package {"})
+	res, err := RunOnly(context.Background(), p, calls(func(arch.Finding, Unseen) bool { panic("x") }, nil))
+	if err != nil || res[0].Outcome.State != StateFailed || len(res[0].Outcome.Findings) != 0 {
+		t.Errorf("%+v, %v", res, err)
+	}
+}
+
 // forever never ends by itself.
 func forever(f *File) []Hit {
 	for {
