@@ -45,6 +45,7 @@ type ReadResult struct {
 
 // Store reads and writes layered project memory on disk.
 type Store struct {
+	beforeReplace func() // for tests: right before Forget puts the new file in place
 	workspaceRoot string
 	sessionID     string
 	cfg           Config

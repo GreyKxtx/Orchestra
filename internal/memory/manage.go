@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -8,7 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -19,7 +22,7 @@ type Entry struct {
 	ID     string // of the whole entry: two that read the same have one ID
 	Scope  string // "project" | "global"
 	Type   string
-	Text   string    // without the header line
+	Text   string    // without the header line, unless more than a header stands on it
 	At     time.Time // zero for an entry without a date
 	Pinned bool
 }
@@ -27,6 +30,10 @@ type Entry struct {
 // ErrNoEntry: the entry is not in the file, or not any more. No error of this
 // file says what an entry reads.
 var ErrNoEntry = errors.New("no such memory entry")
+
+// ErrStale: the file was changed by another program while the entry was being
+// removed. Nothing was written.
+var ErrStale = errors.New("the memory file was changed meanwhile")
 
 // managedFile is the file of a scope a person looks through, and the folder it
 // may not lead out of ("" for the user's own).
@@ -74,16 +81,22 @@ func (s *Store) Entries(scope string) ([]Entry, error) {
 	var out []Entry
 	for _, text := range reverseEntries(splitEntries(content)) {
 		e := Entry{ID: entryID(text), Scope: scope, Type: EntryTypeOf(text), Text: text, Pinned: IsPinnedEntry(text)}
-		// Only a line with a date is a header. By hand a note may start with
-		// an asterisk as well.
+		// By hand a note may start with an asterisk as well, or go on after
+		// the date. Whoever forgets it has to see all of it.
 		if at, ok := entryTimestamp(text); ok {
-			e.At, e.Text = at, entryBody(text)
+			e.At = at
+			if line, _, _ := strings.Cut(text, "\n"); headerRe.MatchString(strings.TrimSpace(line)) {
+				e.Text = entryBody(text)
+			}
 		}
 		out = append(out, e)
 	}
 	slices.SortStableFunc(out, func(a, b Entry) int { return b.At.Compare(a.At) })
 	return out, nil
 }
+
+// headerRe is a line with what formatEntryFrom writes there and nothing else.
+var headerRe = regexp.MustCompile(`^\*[^*]*\*(?: \(by [^()\[\]*]*\))?(?: \[(?:feedback|user|project|reference)\])?$`)
 
 func entryID(entry string) string {
 	sum := sha256.Sum256([]byte(entry))
@@ -122,15 +135,24 @@ func (s *Store) Forget(scope, id string) error {
 	spans := entrySpans(content)
 	for i := len(spans) - 1; i >= 0; i-- {
 		if e := spans[i]; entryID(e.text) == id {
-			return replaceManaged(path, content[:e.from]+content[e.to:])
+			return replaceManaged(path, content[:e.from]+content[e.to:], func() error {
+				if s.beforeReplace != nil {
+					s.beforeReplace()
+				}
+				if now, err := readManaged(path, inside); err != nil || now != content {
+					return cmp.Or(err, ErrStale)
+				}
+				return nil
+			})
 		}
 	}
 	return ErrNoEntry
 }
 
 // replaceManaged writes the file as a whole, with the rights it has. A link
-// stays a link: the user's own file may lie with their other settings.
-func replaceManaged(path, content string) error {
+// stays a link: the user's own file may lie with their other settings. An
+// editor knows no lock of ours: ready looks at the file once more.
+func replaceManaged(path, content string, ready func() error) error {
 	st, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -140,5 +162,5 @@ func replaceManaged(path, content string) error {
 			return err
 		}
 	}
-	return fsutil.AtomicWriteFile(path, []byte(content), st.Mode().Perm())
+	return fsutil.AtomicWriteFileIf(path, []byte(content), st.Mode().Perm(), ready)
 }

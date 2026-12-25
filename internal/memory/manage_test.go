@@ -130,15 +130,22 @@ func TestForget_LeavesTheOthersByteForByte(t *testing.T) {
 		third  = "\n---\n\n\n\tthird\t\n\n"
 		twin   = "\n---\ntwin\n"
 	)
+	crlf := func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
 	for name, tc := range map[string]struct{ before, text, after string }{
-		"first":                {first + second + third, "first", second + third},
-		"middle":               {first + second + third, "second, by hand", first + third},
-		"last":                 {first + second + third, "third", first + second},
-		"only":                 {second, "second, by hand", ""},
-		"one of two the same":  {twin + second + twin, "twin", twin + second},
-		"no mark at the start": {"loose\n" + second + third, "loose", second + third},
-		"before a loose start": {"loose\n" + second, "second, by hand", "loose\n"},
-		"empty between":        {first + "\n---\n" + "\n---\n" + second[5:], "first", "\n---\n" + "\n---\n" + second[5:]},
+		"first":                                  {first + second + third, "first", second + third},
+		"middle":                                 {first + second + third, "second, by hand", first + third},
+		"last":                                   {first + second + third, "third", first + second},
+		"only":                                   {second, "second, by hand", ""},
+		"one of two the same":                    {twin + second + twin, "twin", twin + second},
+		"no mark at the start":                   {"loose\n" + second + third, "loose", second + third},
+		"before a loose start":                   {"loose\n" + second, "second, by hand", "loose\n"},
+		"Windows line ends, first":               {crlf(first + second + third), "first", crlf(second + third)},
+		"Windows line ends, middle":              {crlf(first + second + third), "second, by hand", crlf(first + third)},
+		"Windows line ends, last":                {crlf(first + second + third), "third", crlf(first + second)},
+		"Windows line ends, no blank line first": {"---\r\none\r\n---\r\ntwo\r\n", "one", "\r\n---\r\ntwo\r\n"},
+		"mixed line ends":                        {crlf(first) + second + crlf(third), "second, by hand", crlf(first + third)},
+		"mixed within a mark":                    {"\n---\none\r\n---\ntwo\n---\r\nthree\r\n", "two", "\n---\none\n---\r\nthree\r\n"},
+		"empty between":                          {first + "\n---\n" + "\n---\n" + second[5:], "first", "\n---\n" + "\n---\n" + second[5:]},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, root := memoryStore(t, tc.before)
@@ -172,6 +179,49 @@ func TestForget_LeavesTheOthersByteForByte(t *testing.T) {
 				t.Errorf("after the next write: %+v", after)
 			}
 		})
+	}
+}
+
+// A person forgets what they were shown, so all that goes is shown.
+func TestEntries_TextOnTheDateLineIsShown(t *testing.T) {
+	for entry, want := range map[string]string{
+		"*2026-09-01T10:00:00Z* deploys go to staging\nsecond line":       "*2026-09-01T10:00:00Z* deploys go to staging\nsecond line",
+		"*2026-09-01T10:00:00Z* [project] deploys\n\nsecond line":         "*2026-09-01T10:00:00Z* [project] deploys\n\nsecond line",
+		"*2026-09-01T10:00:00Z* [staging]\n\nsecond line":                 "*2026-09-01T10:00:00Z* [staging]\n\nsecond line",
+		"*2026-09-01T10:00:00Z*\n\nonly a date":                           "only a date",
+		"*2026-09-01T10:00:00Z* (by task_1, run r) [user]\r\n\r\nwritten": "written",
+	} {
+		s, _ := memoryStore(t, "\n---\n"+entry+"\n")
+		got := entriesOf(t, s, "project")
+		if len(got) != 1 || got[0].Text != want || got[0].At.IsZero() {
+			t.Errorf("%q: got %+v", entry, got)
+		}
+	}
+}
+
+func TestForget_AFileSavedMeanwhileIsKept(t *testing.T) {
+	const content = "\n---\none\n\n---\ntwo\n"
+	s, root := memoryStore(t, content)
+	path := filepath.Join(root, ".orchestra", "memory", "agent.md")
+	const saved = content + "\n---\nsaved in an editor\n"
+	s.beforeReplace = func() {
+		if err := os.WriteFile(path, []byte(saved), 0o644); err != nil {
+			t.Error(err)
+		}
+	}
+	id := entriesOf(t, s, "project")[0].ID
+	if err := s.Forget("project", id); !errors.Is(err, ErrStale) {
+		t.Errorf("Forget: %v", err)
+	}
+	if got := agentMD(t, root); got != saved {
+		t.Errorf("the file is %q", got)
+	}
+	if left, _ := filepath.Glob(path + ".tmp*"); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	s.beforeReplace = nil
+	if err := s.Forget("project", id); err != nil {
+		t.Errorf("asked again: %v", err)
 	}
 }
 

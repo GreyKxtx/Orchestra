@@ -1,10 +1,18 @@
 package memory
 
 import (
+	"regexp"
 	"strings"
 )
 
+// entrySep is the mark as it is written. The files are edited by hand too, so
+// one is read with either line end on each side of it.
 const entrySep = "\n---\n"
+
+var (
+	entrySepRe   = regexp.MustCompile(`\r?\n---\r?\n`)
+	entryStartRe = regexp.MustCompile(`^---\r?\n`)
+)
 
 // splitEntries splits markdown files that use --- delimiters (memory_write format).
 // Returns entries in file order (oldest first).
@@ -36,14 +44,12 @@ func entrySpans(content string) []entrySpan {
 	// into "---\n", which Split can no longer cut — without this the first
 	// stored fact carries a stray "---" into every search hit, memory_read
 	// response and injected prompt.
-	if strings.HasPrefix(trimmed, "---\n") {
-		at += len("---\n")
-	}
+	at += len(entryStartRe.FindString(trimmed))
 	var out []entrySpan
 	for from := 0; ; {
-		to, last := end, true
-		if i := strings.Index(content[at:end], entrySep); i >= 0 {
-			to, last = at+i, false
+		to, next, last := end, end, true
+		if m := entrySepRe.FindStringIndex(content[at:end]); m != nil {
+			to, next, last = at+m[0], at+m[1], false
 		}
 		text := strings.TrimSpace(content[at:to])
 		if last {
@@ -55,7 +61,7 @@ func entrySpans(content string) []entrySpan {
 		if last {
 			return out
 		}
-		from, at = to, to+len(entrySep)
+		from, at = to, next
 	}
 }
 
@@ -106,8 +112,8 @@ func tailBytes(s string, maxBytes int) string {
 		return s
 	}
 	tail := s[len(s)-maxBytes:]
-	if idx := strings.Index(tail, entrySep); idx >= 0 {
-		tail = tail[idx+len(entrySep):]
+	if m := entrySepRe.FindStringIndex(tail); m != nil {
+		tail = tail[m[1]:]
 	}
 	return strings.TrimSpace(tail)
 }
