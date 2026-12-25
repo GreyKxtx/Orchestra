@@ -114,7 +114,7 @@ func TestParseCommands_ReadsTheLinesUnderARow(t *testing.T) {
 			t.Errorf("%q: %+v", text, got)
 		}
 		for _, c := range got {
-			if c.Text == "" || strings.Contains(c.Text, "\n") {
+			if strings.ContainsAny(c.Text, "\n") || strings.Contains(c.Text, "echo") {
 				t.Errorf("%q: text is %q", text, c.Text)
 			}
 		}
@@ -144,7 +144,7 @@ func TestParseCommands_ReadsTheListAfterAPlainRow(t *testing.T) {
 		"Tests:\n- Check: `c`\n- `x`":                      {{Kind: CommandCheck, Lines: []string{"c"}}},
 		"Tests:\nCheck:\n- `c`":                            {{Kind: CommandCheck, Lines: []string{"c"}}},
 		"Tests:\n\n\n- `x`":                                nil,
-		"Tests:\ntext\n- `x`":                              nil,
+		"Tests:\ntext\n- `x`":                              tests(),
 		"- Tests:\n- `x`":                                  nil,
 		"Tests: ask\n- `x`":                                tests(),
 		"Tests:\n- ```sh\n  echo `x`\n  ```\n- `a`":        tests("a"),
@@ -158,5 +158,59 @@ func TestParseCommands_ReadsTheListAfterAPlainRow(t *testing.T) {
 	got, err := ResolveCommands(root)
 	if c, _ := got.Of(CommandTest); err != nil || !slices.Equal(c.Lines, []string{"make special"}) {
 		t.Errorf("the build file's command wins: %+v, %v", c, err)
+	}
+}
+
+func TestParseCommands_ReadsABlockOrTextAfterAPlainRow(t *testing.T) {
+	tests := func(lines ...string) Commands { return Commands{{Kind: CommandTest, Lines: lines}} }
+	check := Command{Kind: CommandCheck, Lines: []string{"c"}}
+	for text, want := range map[string]Commands{
+		"Tests:\n```sh\nmake special\n```":                      tests(),
+		"Tests:\n\n~~~\nCheck: `y`\n\n\n  `z`\n~~~\nCheck: `c`": {{Kind: CommandTest}, check},
+		"Tests:\n```\nx\n```\nthen `y`":                         tests(),
+		"Tests:\n```\nx\n```\n    `y`":                          tests(),
+		"Tests:\n```\nx\n```\n```\n`y`\n```":                    tests(),
+		"Tests:\nrun `a`,\nthen `b`\n\nand `x`":                 tests("a", "b"),
+		"Tests:\n\nrun `a`\nCheck: `c`\n`x`":                    {{Kind: CommandTest, Lines: []string{"a"}}, check},
+		"Tests:\nsee the README":                                tests(),
+		"Tests:\n\n\nrun `x`":                                   nil,
+		"Tests:\n\n\n```\nx\n```":                               nil,
+		"Tests:\n### `x`":                                       nil,
+		"- Tests:\nrun `x`":                                     nil,
+		"- Tests:\n```\nx\n```":                                 nil,
+	} {
+		if got := ParseCommands(text, FileName); !sameCommands(got, want) {
+			t.Errorf("%q: %+v", text, got)
+		}
+	}
+	for _, under := range []string{"```sh\nmake special\n```", "make special, by hand"} {
+		root := project(t, map[string]string{"go.mod": goMod, FileName: "## Commands\n\nTests:\n" + under + "\n"})
+		got, err := ResolveCommands(root)
+		if c, _ := got.Of(CommandTest); err != nil || c.Source != SourceDocument || len(c.Lines) != 0 {
+			t.Errorf("%q: the build file's command wins: %+v, %v", under, c, err)
+		}
+	}
+}
+
+// What a row read from several lines shows as its text gives, on one line, the
+// same commands and no others.
+func TestRenderCommands_ASampleDoesNotBecomeACommand(t *testing.T) {
+	for _, text := range []string{
+		"- Tests:\n  ```\n  Prod: `rm x`\n  ```\n  - `ok`",
+		"- Tests:\n  ```\n  Prod: `rm x`\n  ```\n  by hand",
+		"Tests:\n```\nProd: `rm x`\n```",
+		"Tests:\nthe key ` and\nthe key ` rm x ` too",
+	} {
+		cs := ParseCommands(text, FileName)
+		if len(cs) != 1 {
+			t.Fatalf("%q: %+v", text, cs)
+		}
+		for _, lang := range []string{"en", "ru"} {
+			rendered := RenderCommands(cs, lang)
+			again := ParseCommands(rendered, FileName)
+			if c, _ := again.Of(CommandTest); len(again) > 1 || !slices.Equal(c.Lines, cs[0].Lines) || strings.Contains(cs[0].Text, "Prod") {
+				t.Errorf("%q: text %q, rendered %q, read as %+v", text, cs[0].Text, rendered, again)
+			}
+		}
 	}
 }

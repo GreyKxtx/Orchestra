@@ -44,7 +44,7 @@ const (
 type Command struct {
 	Kind   CommandKind
 	Lines  []string // the commands in order, each out of its own backticks; empty: nothing to run
-	Text   string   // the document's row after the colon, or the lines under it as one; empty for a build file's
+	Text   string   // the document's row after the colon, or the lines under it as one, code blocks left out; empty for a build file's
 	Source CommandSource
 	// From is the file it is from. Commands of one kind out of several build
 	// files name them all, as "go.mod, package.json": split it by ", " to open
@@ -81,67 +81,115 @@ var commandRowRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?([^:]+):
 // line.
 var listMarkRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)+`)
 
+// follows is what stands at the own indent of a row that is no list item, right
+// under it.
+type follows int
+
+const (
+	nothing follows = iota
+	aList
+	aParagraph
+	aBlock
+)
+
+// openRow is a row the next lines may belong to.
+type openRow struct {
+	indent int
+	kind   CommandKind
+	at     int     // in the commands found, -1 until a line under the row is seen
+	taken  bool    // the row's own line said it, or another row of the kind did
+	plain  bool    // no list item, and nothing under it yet
+	under  follows // what has started at its indent
+}
+
+// keeps reports whether a line at the row's own indent or left of it still
+// belongs to it. code: the line is in a code block; opens: it starts one.
+func (r *openRow) keeps(line string, code, opens bool, blanks int) bool {
+	if code && !opens {
+		return r.under == aBlock // whatever its indent, up to the block's end
+	}
+	if r.under == aBlock || indentOf(line) < r.indent {
+		return false
+	}
+	if kind, _ := commandRow(line); kind != "" {
+		return false
+	}
+	starts := r.plain && blanks <= 1
+	level, _ := heading(line)
+	switch {
+	case listMarkRe.MatchString(line):
+		if starts {
+			r.under = aList
+		}
+		return r.under == aList
+	case opens:
+		if starts {
+			r.under = aBlock
+		}
+		return starts
+	case level > 0:
+		return false
+	case starts:
+		r.under = aParagraph
+	}
+	return starts || r.under == aParagraph && blanks == 0
+}
+
 // ParseCommands reads the body of the topic "Commands"; from is the file it
 // stands in. Of two rows of a kind the first counts.
 //
 // A row with text after its colon is read from that line alone. One without has
-// its commands on the deeper-indented lines under it or, if it is no list item
-// itself, in the list that follows at its own indent, at most one blank line
-// below. Those lines make it written even if no command is in them:
-// a build file's would take its place otherwise. With none it is not written.
+// its commands on the deeper-indented lines under it. If it is no list item
+// itself they may also stand at its own indent, at most one blank line below:
+// a list up to its end, or a paragraph. Those lines make it written even if no
+// command is in them, and so does a code block, whose lines are a sample and
+// never commands: a build file's would take the row's place otherwise. With
+// nothing under it the row is not written.
 func ParseCommands(text, from string) Commands {
-	type row struct {
-		indent int
-		kind   CommandKind
-		at     int // in found, -1 until a line under the row is seen
-		taken  bool
-		// The list at the row's own indent: it may start on the next line; it
-		// has started.
-		mayList, inList bool
-	}
 	var (
 		found        Commands
-		open         []row // rows the line may stand under, the deepest last
-		outer, under fence // code blocks of the text; of the lines under a row
-		blanks       int   // blank lines just before
+		open         []openRow // rows the line may stand under, the deepest last
+		outer, under fence     // code blocks of the text; of the lines under a row
+		blanks       int       // blank lines just before
 	)
 	for _, raw := range splitLines(text) {
 		line := lineText(raw)
 		code := outer.step(line)
+		opens := code && outer.mark != "" && outer.line == outer.n
 		if strings.TrimSpace(line) == "" {
 			blanks++
 			continue
 		}
 		indent := indentOf(line)
-		for len(open) > 0 && indent <= open[len(open)-1].indent {
+		for len(open) > 0 {
 			top := &open[len(open)-1]
+			if indent > top.indent && (code || top.under != aBlock) {
+				break // under it, but for what follows the end of a block
+			}
 			under = fence{}
-			if kind, _ := commandRow(line); kind == "" && indent == top.indent && listMarkRe.MatchString(line) &&
-				(top.inList || top.mayList && blanks <= 1) {
-				top.inList = true
+			if top.keeps(line, code, opens, blanks) {
 				break
 			}
 			open = open[:len(open)-1]
 		}
 		blanks = 0
-		inBlock, edge := false, false
+		inBlock := false
 		if len(open) > 0 {
-			was := under.mark
 			rest := strings.TrimLeft(line, " \t")
-			if was == "" {
+			if under.mark == "" {
 				rest = listMarkRe.ReplaceAllString(rest, "")
 			}
 			inBlock = under.step(rest)
-			edge = inBlock && (was == "" || under.mark == "")
 		}
 		if !code && !inBlock {
 			if kind, value := commandRow(line); kind != "" {
 				_, dup := found.Of(kind)
-				r := row{indent: indent, kind: kind, at: -1, taken: dup || value != "", mayList: !listMarkRe.MatchString(line)}
 				if value != "" && !dup {
 					found = append(found, Command{Kind: kind, Lines: codeSpans(value), Text: value, Source: SourceDocument, From: from})
 				}
-				open, under = append(open, r), fence{}
+				open, under = append(open, openRow{
+					indent: indent, kind: kind, at: -1, taken: dup || value != "", plain: !listMarkRe.MatchString(line),
+				}), fence{}
 				continue
 			}
 		}
@@ -149,7 +197,7 @@ func ParseCommands(text, from string) Commands {
 			continue
 		}
 		r := &open[len(open)-1]
-		r.mayList = false
+		r.plain = false
 		if r.at < 0 && !r.taken {
 			// A row of the same kind may have been read since.
 			if _, r.taken = found.Of(r.kind); !r.taken {
@@ -157,16 +205,12 @@ func ParseCommands(text, from string) Commands {
 				found = append(found, Command{Kind: r.kind, Source: SourceDocument, From: from})
 			}
 		}
-		if r.taken {
+		if r.taken || code || inBlock {
 			continue
 		}
 		c := &found[r.at]
-		if !edge {
-			c.Text = join(" ", c.Text, oneLine(line))
-		}
-		if !code && !inBlock {
-			c.Lines = append(c.Lines, codeSpans(line)...)
-		}
+		c.Text = join(" ", c.Text, oneLine(line))
+		c.Lines = append(c.Lines, codeSpans(line)...)
 	}
 	return found.sorted()
 }
@@ -232,6 +276,13 @@ func RenderCommands(cs Commands, lang string) string {
 			name = names["en"]
 		}
 		value := c.Text
+		if value != "" && !slices.Equal(codeSpans(value), c.Lines) {
+			// Joined out of several lines, backticks may pair up otherwise.
+			value = strings.ReplaceAll(value, "`", "")
+			if len(c.Lines) > 0 {
+				value = ""
+			}
+		}
 		if value == "" {
 			spans := make([]string, len(c.Lines))
 			for i, l := range c.Lines {
