@@ -23,6 +23,16 @@ type collector struct {
 	ids     int
 	hidden  map[string]bool // type names that mean something else in this function
 	steps   int
+	// Of the function with a name that is read now:
+	declared int
+	loose    []loosened
+	lastly   map[string]int // instance → its last place in loose, and one more
+}
+
+// loosened is a lock let go by another function than the one that took it.
+type loosened struct {
+	instance string
+	lock     int
 }
 
 type variable struct {
@@ -135,7 +145,7 @@ func written(e ast.Expr) string {
 // notWritten is what an instance has and the source has not.
 var notWritten = regexp.MustCompile(`#[0-9]+|\[[^\]]*\]`)
 
-func (c *collector) line(p token.Pos) int { return c.fset.Position(p).Line }
+func (c *collector) line(p token.Pos) int { return c.fset.PositionFor(p, false).Line }
 
 func (c *collector) declarations(g *ast.GenDecl) {
 	for _, s := range g.Specs {
@@ -144,7 +154,7 @@ func (c *collector) declarations(g *ast.GenDecl) {
 		case *ast.TypeSpec:
 			info := typeInfo{}
 			if st, ok := s.Type.(*ast.StructType); ok {
-				info.fields = c.fields(s.Name.Name, st, 0)
+				info.fields, info.aStruct = c.fields(s.Name.Name, st, 0), true
 			} else {
 				info.under = c.typ(s.Type, "")
 			}
@@ -233,7 +243,7 @@ func (c *collector) typeAt(e ast.Expr, name string, deep int) string {
 			if name == "" {
 				return ""
 			}
-			c.addType(name+"{}", typeInfo{fields: c.fields(name, x, deep)})
+			c.addType(name+"{}", typeInfo{fields: c.fields(name, x, deep), aStruct: true})
 			return before + typeNamed + name + "{}"
 		case *ast.ParenExpr:
 			e = x.X
@@ -443,7 +453,6 @@ type flow struct {
 
 type whole struct {
 	locked map[string]bool
-	loose  map[string]int // let go by another function than the one that took it
 	kept   []keeping
 }
 
@@ -466,7 +475,10 @@ func (c *collector) function(d *ast.FuncDecl) {
 	fn := function{name: d.Name.Name, shown: d.Name.Name}
 	mark := c.open()
 	defer c.close(mark)
-	clear(c.hidden)
+	if len(c.hidden) > 0 { // to empty a large map costs as much each time
+		c.hidden = map[string]bool{}
+	}
+	c.declared, c.loose, c.lastly = len(c.facts.funcs), nil, map[string]int{}
 	if d.Type.TypeParams != nil {
 		for _, f := range d.Type.TypeParams.List {
 			for _, n := range f.Names {
@@ -487,24 +499,26 @@ func (c *collector) function(d *ast.FuncDecl) {
 	if r := d.Type.Results; r != nil && len(r.List) > 0 {
 		fn.result = c.typ(r.List[0].Type, "")
 	}
-	w := &whole{locked: map[string]bool{}, loose: map[string]int{}}
+	w := &whole{locked: map[string]bool{}}
 	at := c.body(fn, d.Type, d.Body, w)
-	for instance, lock := range w.loose {
-		if !w.locked[instance] {
-			c.facts.funcs[at].alone = append(c.facts.funcs[at].alone, lock)
+	for i, l := range c.loose {
+		c.steps++
+		if !w.locked[l.instance] && c.lastly[l.instance] == i+1 {
+			c.facts.funcs[at].alone = append(c.facts.funcs[at].alone, l.lock)
 		}
 	}
-	slices.Sort(c.facts.funcs[at].alone)
 	for _, k := range w.kept {
-		if _, ok := w.loose[c.facts.locks[k.lock].instance]; !ok {
+		if c.lastly[c.facts.locks[k.lock].instance] == 0 {
 			c.facts.kept = append(c.facts.kept, k)
 		}
 	}
+	c.facts.given = slices.DeleteFunc(c.facts.given, func(g giving) bool { return g.declared == at && !w.locked[g.instance] })
 }
 
 // body goes through a function, with a name or without, and gives its number.
 func (c *collector) body(fn function, typ *ast.FuncType, body *ast.BlockStmt, w *whole) int {
 	at := len(c.facts.funcs)
+	fn.declared = c.declared
 	c.facts.funcs = append(c.facts.funcs, fn)
 	mark := c.open()
 	defer c.close(mark)
@@ -514,6 +528,11 @@ func (c *collector) body(fn function, typ *ast.FuncType, body *ast.BlockStmt, w 
 		}
 		for _, f := range list.List {
 			t := c.typ(f.Type, "")
+			if list == typ.Params {
+				for range max(len(f.Names), 1) {
+					c.facts.funcs[at].params = append(c.facts.funcs[at].params, t)
+				}
+			}
 			for _, n := range f.Names {
 				v := value{}
 				if t != "" {
@@ -531,10 +550,15 @@ func (c *collector) body(fn function, typ *ast.FuncType, body *ast.BlockStmt, w 
 	}
 	for instance, lock := range f.unlocked {
 		if !f.locked[instance] {
-			w.loose[instance] = lock
+			c.loosen(instance, lock)
 		}
 	}
 	return at
+}
+
+func (c *collector) loosen(instance string, lock int) {
+	c.loose = append(c.loose, loosened{instance, lock})
+	c.lastly[instance] = len(c.loose)
 }
 
 func (f *flow) giveUp() { f.facts.funcs[f.function].unsure = true }
@@ -625,6 +649,7 @@ func (f *flow) statement(st ast.Stmt, s state, label string) state {
 		for _, a := range st.Call.Args {
 			s = f.expression(a, s)
 		}
+		f.give(st.Call)
 		if lit, ok := st.Call.Fun.(*ast.FuncLit); ok {
 			return f.literal(lit, s, false)
 		}
@@ -676,6 +701,7 @@ func (f *flow) statement(st ast.Stmt, s state, label string) state {
 	case *ast.SelectStmt:
 		return f.cases(st.Body, s, label, true)
 	case *ast.SendStmt:
+		f.giveTo(st.Value, call{}, 0)
 		return f.expression(st.Value, f.expression(st.Chan, s))
 	case *ast.IncDecStmt:
 		return f.expression(st.X, s)
@@ -828,9 +854,6 @@ func (f *flow) given(e ast.Expr) []string {
 			}
 			_, plain := x.X.(*ast.Ident)
 			return !plain
-		case *ast.KeyValueExpr:
-			out = append(out, f.given(x.Value)...)
-			return false
 		case *ast.Ident:
 			if v, ok := f.env[x.Name]; ok {
 				out = append(out, v.instance)
@@ -879,7 +902,10 @@ func (f *flow) assign(st *ast.AssignStmt, s state) state {
 		instance string
 	}
 	from := make([]found, len(st.Lhs))
-	for i := range st.Lhs {
+	for i, e := range st.Lhs {
+		if _, ok := e.(*ast.Ident); !ok && i < len(st.Rhs) {
+			f.giveTo(st.Rhs[i], call{}, 0)
+		}
 		if i < len(st.Rhs) && (i == 0 || len(st.Lhs) == len(st.Rhs)) {
 			v, instance := f.find(st.Rhs[i])
 			from[i] = found{v, instance}
@@ -932,6 +958,7 @@ func (f *flow) later(st *ast.DeferStmt, s state) state {
 	for _, a := range st.Call.Args {
 		s = f.expression(a, s)
 	}
+	f.give(st.Call)
 	switch x := st.Call.Fun.(type) {
 	case *ast.FuncLit:
 		return f.literal(x, s, true)
@@ -957,21 +984,54 @@ func (f *flow) isDeferred(instance string, at token.Pos) {
 // literal goes through a function without a name. When it runs is not known,
 // so it starts with nothing held.
 func (f *flow) literal(lit *ast.FuncLit, s state, deferred bool) state {
-	inner := map[string]int{}
-	w := &whole{locked: f.whole.locked, loose: inner, kept: f.whole.kept}
+	w := &whole{locked: f.whole.locked, kept: f.whole.kept}
+	before := len(f.loose)
 	f.body(function{shown: f.facts.funcs[f.function].shown}, lit.Type, lit.Body, w)
 	f.whole.kept = w.kept
-	for instance, lock := range inner {
-		f.steps++
-		f.whole.loose[instance] = lock
-		if deferred {
-			f.isDeferred(instance, lit.Pos())
-		}
-	}
-	if deferred || len(inner) == 0 {
+	if deferred || len(f.loose) == before {
 		return s
 	}
-	return f.without(s, func(instance string) bool { _, ok := inner[instance]; return ok })
+	return f.without(s, func(instance string) bool { return f.lastly[instance] > before })
+}
+
+// give notes the locks a call is given.
+func (f *flow) give(of *ast.CallExpr) {
+	if len(of.Args) == 0 {
+		return
+	}
+	to := call{function: f.function}
+	switch x := of.Fun.(type) {
+	case *ast.Ident:
+		if !f.isVariable(x.Name) {
+			to.name = x.Name
+		}
+	case *ast.SelectorExpr:
+		if p, ok := x.X.(*ast.Ident); ok && !f.isVariable(p.Name) && f.imports[p.Name] != "" {
+			if f.imports[p.Name] == "sync" {
+				return // sync.NewCond lets nothing go by itself
+			}
+			to.path, to.name = f.imports[p.Name], x.Sel.Name
+		} else if v, instance := f.find(x.X); instance != "" {
+			to.on, to.instance, to.method, to.name = v, instance, true, x.Sel.Name
+		}
+	}
+	for i, a := range of.Args {
+		f.giveTo(a, to, i)
+	}
+}
+
+func (f *flow) giveTo(e ast.Expr, to call, argument int) {
+	switch x := e.(type) {
+	case *ast.BasicLit, *ast.FuncLit, *ast.CompositeLit, *ast.CallExpr, *ast.BinaryExpr:
+		return
+	case *ast.UnaryExpr:
+		if x.Op != token.AND {
+			return
+		}
+	}
+	if _, instance := f.find(e); instance != "" {
+		f.facts.given = append(f.facts.given, giving{f.declared, instance, to, argument})
+	}
 }
 
 // expression goes through the calls of an expression, the inner ones first.
@@ -994,7 +1054,15 @@ func (f *flow) expression(e ast.Expr, s state) state {
 		open = open[:len(open)-1]
 		switch n := n.(type) {
 		case *ast.CallExpr:
+			f.give(n)
 			s = f.called(n, s)
+		case *ast.CompositeLit:
+			for _, e := range n.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					e = kv.Value
+				}
+				f.giveTo(e, call{}, 0)
+			}
 		case *ast.SelectorExpr:
 			if n.Sel.Name != "Unlock" && n.Sel.Name != "RUnlock" {
 				break
@@ -1006,7 +1074,7 @@ func (f *flow) expression(e ast.Expr, s state) state {
 			}
 			// The function itself is handed to somebody.
 			if lock, instance := f.lockAt(n.X); instance != "" {
-				f.whole.loose[instance] = lock
+				f.loosen(instance, lock)
 				s = f.without(s, func(l string) bool { return l == instance })
 			}
 		}
@@ -1061,7 +1129,7 @@ func (f *flow) called(call *ast.CallExpr, s state) state {
 		case "TryLock", "TryRLock":
 			if n, instance := f.lockAt(sel.X); instance != "" {
 				f.locked[instance] = true
-				f.whole.loose[instance] = n
+				f.loosen(instance, n)
 			}
 			return s
 		}

@@ -14,7 +14,7 @@ import (
 // scan reads files given as path, source, path, source.
 func scan(t testing.TB, files ...string) []Spot {
 	t.Helper()
-	var all []Facts
+	all := []Facts{Module("go.mod", []byte("module example.com/x\n"))}
 	for i := 0; i < len(files); i += 2 {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, files[i], files[i+1], parser.SkipObjectResolution)
