@@ -22,6 +22,9 @@ type Named struct {
 	Provider, Model string
 	// By is who named it.
 	By config.NamedBy
+	// RunsTurn: it answers the person, so its error ends the turn and says by
+	// itself that a fallback was held.
+	RunsTurn bool
 }
 
 // Model is what ModelFor answers with.
@@ -89,9 +92,11 @@ func ModelFor(cfg *config.ProjectConfig, own llm.Client, want Named, logger *llm
 	if label == "" {
 		label = providerName(llmCfg)
 	}
-	// The turn does not end with an error of a helper's, so that its fallback was
-	// not asked is told as of any helper: when it is needed.
-	client, held := build(cfg, project.LLMRegistry(), llmCfg, label, logger, cfg.TellHeld)
+	needed := cfg.TellHeld
+	if want.RunsTurn {
+		needed = nil
+	}
+	client, held := build(cfg, project.LLMRegistry(), llmCfg, label, logger, needed)
 	if held.Fast != "" {
 		cfg.TellHeld(held.Fast)
 	}

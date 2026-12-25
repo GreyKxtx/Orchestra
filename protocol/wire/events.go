@@ -326,7 +326,7 @@ const (
 	SwitchUnreachable = "unreachable"
 	// SwitchUntrusted: only the project names the provider, or its address, and
 	// nobody has trusted the project. Said once in a chat, of the first such
-	// helper.
+	// helper, or of the first such fallback a helper needed.
 	SwitchUntrusted = "untrusted"
 )
 

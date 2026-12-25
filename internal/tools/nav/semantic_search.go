@@ -241,6 +241,7 @@ func (c *Client) CKGIndexStatus(ctx context.Context) (CKGIndexView, error) {
 	if c == nil {
 		return out, nil
 	}
+	embedCfg, _ := c.embedConfig()
 	snap, unlock := c.ckgSnap()
 	defer unlock()
 	if snap.Store == nil {
@@ -251,7 +252,6 @@ func (c *Client) CKGIndexStatus(ctx context.Context) (CKGIndexView, error) {
 		out.DBPath = filepath.Join(c.Root, ".orchestra", "ckg.db")
 	}
 	out.Watching = snap.Store.Watching()
-	embedCfg, _ := c.embedConfig()
 	model := strings.TrimSpace(embedCfg.Model)
 	stats, err := snap.Store.IndexStats(ctx, model)
 	if err != nil {
@@ -286,12 +286,12 @@ func (c *Client) RunCKGEmbed(ctx context.Context, rebuild bool, limit int) (*CKG
 	if c == nil {
 		return nil, fmt.Errorf("nav client is nil")
 	}
+	embedCfg, _ := c.embedConfig()
 	snap, unlock := c.ckgSnap()
 	defer unlock()
 	if snap.Store == nil {
 		return nil, snap.unavailable()
 	}
-	embedCfg, _ := c.embedConfig()
 	if strings.TrimSpace(embedCfg.Model) == "" {
 		return nil, fmt.Errorf("embed.model is empty in .orchestra.yml")
 	}

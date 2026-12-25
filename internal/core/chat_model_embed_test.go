@@ -280,3 +280,19 @@ func TestChatHelpers_TheHeldFallbackOfAHelper(t *testing.T) {
 		t.Fatalf("trusted: compacted by %q", got)
 	}
 }
+
+// The same fallback where the helper runs the turn itself: the turn is refused
+// and names it, so there is nothing to tell beside that, and nobody has worked in
+// its place.
+func TestChatFallback_OfTheAgentThatRunsTheTurn(t *testing.T) {
+	mine, theirs := newProvider(t, nil), newProvider(t, nil)
+	c, _ := servedCore(t, fmt.Sprintf("agents:\n  - {name: scribe, system_prompt: write, provider: big}\norchestra: {planner: {provider: big}}\nproviders:\n  lab: {api_base: %q, model: mb}\n  big: {api_base: %q, model: mg}\n", mine.base(), down),
+		fmt.Sprintf("llm: {provider: vllm, api_base: %q, model: ma}\nproviders:\n  big: {fallback_provider: shop}\n  shop: {api_base: %q, model: ms}\n", theirs.base(), theirs.base()), false)
+	for _, mode := range []string{"scribe", "orchestra"} {
+		var heard told
+		wantsTrust(t, mode, msg{provider: word("lab"), mode: mode, on: heard.on}.in(c, startSession(t, c)), "big", "shop")
+		if n, got := heard.take(), theirs.chats(); len(n)+len(got) != 0 {
+			t.Fatalf("%s: told %+v, asked %+v", mode, n, got)
+		}
+	}
+}

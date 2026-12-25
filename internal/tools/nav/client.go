@@ -35,7 +35,8 @@ type Client struct {
 }
 
 // NewClient wires navigation tools. snapshot must return a read-locked CKG view.
-// embedCfg is the service that embeds; held says why it may not be asked.
+// embedCfg is the service that embeds; held says why it may not be asked. It may
+// take the lock snapshot holds, so it is called before snapshot, never under it.
 func NewClient(
 	root string,
 	exclude []string,
