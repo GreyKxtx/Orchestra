@@ -559,6 +559,97 @@ func TestRedactSecrets_LinesOfAKeyWithoutItsBeginning(t *testing.T) {
 	}
 }
 
+// How many lines are read for the tail of a key grows with the text, also when
+// a beginning inside a line fits all the lines behind it. What is counted is
+// the lines, since a busy machine makes any time look long.
+func TestTailLines_ReadsALineFewTimes(t *testing.T) {
+	line := func(i int) string { return made(madeWord+"+/", 64, uint32(1800+i)) }
+	name := func(i int) string { return strings.Repeat(string(rune('a'+i%26)), 3) + string(rune('a'+i/26%26)) }
+	for what, write := range map[string]func(i int) string{
+		"a quote in a bracket":  func(i int) string { return "1 (" + name(i) + " '1 " + line(i) + "\n" },
+		"a quote behind a name": func(i int) string { return "1 A" + name(i) + ": '1 " + line(i) + "\n" },
+		"a token in every second line": func(i int) string {
+			if i%2 == 1 {
+				return "[" + name(i) + "] GET /a\n"
+			}
+			return "[" + name(i) + "] token " + line(i) + "\n"
+		},
+	} {
+		for _, n := range []int{100, 800} {
+			var b strings.Builder
+			for i := range n {
+				b.WriteString(write(i))
+			}
+			if _, read := tailLines(nil, b.String()); read > 16*n { // a line can have some beginnings
+				t.Errorf("%s: %d lines are read %d times", what, n, read)
+			}
+		}
+	}
+}
+
+// Programs colour what they write to a terminal. The codes stay in the text.
+func TestRedactSecrets_ColouredLinesOfAKey(t *testing.T) {
+	for how, esc := range map[string]string{"raw": "\x1b", "json": `\u001b`, "go": `\x1b`, "octal": `\033`} {
+		var in, want strings.Builder
+		for i := range 6 {
+			line := made(madeWord+"+/", 64, uint32(1900+i))
+			write := func(b *strings.Builder, first, second string) {
+				fmt.Fprintf(b, "%[1]s[%[2]dmweb-1  | %[1]s[0m%[3]s%[1]s[1;31m%[4]s%[1]s[0m\n", esc, 31+i, first, second)
+			}
+			if i%2 == 0 {
+				write(&in, line, "")
+				write(&want, "***", "")
+			} else { // as a search shows what it found
+				write(&in, line[:20], line[20:])
+				write(&want, "***", "***")
+			}
+		}
+		if got := RedactSecrets("start\n" + in.String()); got != "start\n"+want.String() {
+			t.Errorf("%s: became %q", how, got)
+		}
+	}
+}
+
+// One line between the lines of a key can be empty, or hidden already.
+func TestRedactSecrets_LinesOfAKeyWithOthersBetween(t *testing.T) {
+	for _, other := range []string{"", "***"} {
+		var in, want strings.Builder
+		for i := range 6 {
+			fmt.Fprintf(&in, "%d\t%s\n%d\t%s\n", 2*i, made(madeWord+"+/", 64, uint32(2000+i)), 2*i+1, other)
+			fmt.Fprintf(&want, "%d\t***\n%d\t%s\n", 2*i, 2*i+1, other)
+		}
+		if got := RedactSecrets(in.String()); got != want.String() {
+			t.Errorf("%q between: became %q", other, got)
+		}
+	}
+}
+
+// Paths can be exactly as wide as the lines of a key.
+func TestRedactSecrets_PathsAsWideAsAKey(t *testing.T) {
+	pad := func(start string, width, i int) string {
+		end := fmt.Sprintf("/run%d", 100+i)
+		return start + strings.Repeat("d", width-len(start)-len(end)) + end
+	}
+	for _, width := range []int{64, 70} {
+		for _, start := range []string{"/Users/Bob/Projects/MyApp/src/", "/Users/Bob/3f9Kq2ZxT7/results/", "github/Bob/MyTool/pkg/"} {
+			for _, slash := range []string{"/", `\/`} {
+				var b strings.Builder
+				for i := range 4 {
+					fmt.Fprintf(&b, "%d open %s: no such file\n", i, strings.ReplaceAll(pad(start, width, i), "/", slash))
+				}
+				if got := RedactSecrets(b.String()); got != b.String() {
+					t.Errorf("%s, %d wide: became %q", start, width, got)
+				}
+			}
+		}
+	}
+	// The same line of a key two times is no path, whatever slashes it has.
+	line := made(madeWord, 12, 7) + "/" + made(madeWord, 14, 8) + "/" + made(madeWord, 15, 9) + "/" + made(madeWord, 20, 10)
+	if got := RedactSecrets("1 " + line + "\n2 " + line + "\n"); strings.Contains(got, line) {
+		t.Errorf("a line of a key is left: %q", got)
+	}
+}
+
 // The lines of a certificate stay when a private key follows them.
 func TestRedactSecrets_ACertificateBeforeAKey(t *testing.T) {
 	var b strings.Builder
