@@ -377,14 +377,15 @@ func TestRead_AnotherDescriptionOfTheTable(t *testing.T) {
 	}
 }
 
-// The first reason a schema is not whole does not hide the others.
-func TestRead_AnyTableBesideAnotherReason(t *testing.T) {
+// Of a schema that was not read whole nothing is said to be missing, not even
+// an index.
+func TestRead_PartOfASchemaLacksNothing(t *testing.T) {
 	const tables = "CREATE TABLE a (id INT PRIMARY KEY); CREATE TABLE b (id INT PRIMARY KEY, a_id INT REFERENCES a (id));"
-	f := files{"m/1.sql": tables, "schema.sql": tables + "CREATE TABLE c (id INT PRIMARY KEY);"}
+	f := files{"m/1.sql": tables, "schema.sql": tables}
 	if got := absent(readAll(t, f.input())); !slices.Equal(got, []string{"link_no_index b"}) {
 		t.Fatalf("with nothing hidden: %v", got)
 	}
-	f["g/g.go"] = goFileOf("func f(q func(string), t string) { q(~ALTER TABLE ~ + t + ~ ADD UNIQUE (a_id)~) }")
+	f["schema.sql"] += "CREATE TABLE c (id INT PRIMARY KEY);"
 	if dbs := readAll(t, f.input()); len(absent(dbs)) > 0 {
 		t.Errorf("%v; %s", absent(dbs), told(dbs))
 	}

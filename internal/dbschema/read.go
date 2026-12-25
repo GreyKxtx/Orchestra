@@ -88,6 +88,9 @@ type project struct {
 	in       Input
 	old, now memory
 	evidence *evidence
+	makers   []maker         // what else has a hand in the schemas
+	modules  []string        // the folders with a manifest
+	atlas    map[string]bool // the folders whose files Atlas writes
 
 	sql      []*sqlFile
 	folders  []string // with files of Go, in order
@@ -177,6 +180,7 @@ func (p *project) read() ([]Database, error) {
 	if err := p.ask(dbs, queries); err != nil {
 		return nil, err
 	}
+	p.findMakers()
 	if p.silence(dbs); p.stopped() {
 		return nil, p.err
 	}

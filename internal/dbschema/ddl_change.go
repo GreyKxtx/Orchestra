@@ -793,7 +793,6 @@ func (s *schemaState) renameStatement(c *cursor) {
 		return
 	}
 	if t := s.table(old.text); s.loose && t != nil {
-
 		at := s.at(old.start, old.end)
 		t.partialAt(WhyUnplaced, &at)
 		s.mayBecome(c)

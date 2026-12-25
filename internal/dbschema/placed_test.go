@@ -49,7 +49,7 @@ func TestRead_EveryChangeIsAppliedOrTold(t *testing.T) {
 		// A schema and numbered changes to it: the order is clear.
 		"a base and changes":            {files{"db/schema.sql": a, "db/migrations/001_y.sql": add}, "db/migrations: a(id, x, y)"},
 		"in one folder":                 {files{"db/schema.sql": a, "db/001_y.sql": add}, "db: a(id, x, y)"},
-		"a base in Go":                  {files{"s/s.go": inGo(a), "m/001_y.sql": add}, "m: a(id, x, y)"},
+		"a base in Go":                  {files{"s/s.go": inGo(a), "m/001_y.sql": add}, "m: a(id, x, y)? other_maker s/s.go"},
 		"a field dropped and renamed":   {files{"db/schema.sql": a, "db/m/1_y.sql": "ALTER TABLE a DROP COLUMN x;", "db/m/2_z.sql": "ALTER TABLE a RENAME COLUMN id TO key;"}, "db/m: a(key)"},
 		"a table dropped":               {files{"db/schema.sql": a + "CREATE TABLE b (id INT);", "db/m/1_y.sql": "DROP TABLE b;"}, "db/m: a(id, x)"},
 		"a base that has them already":  {files{"db/schema.sql": "CREATE TABLE a (id INT, key INT, y INT);", "db/m/1.sql": add, "db/m/2.sql": "ALTER TABLE a DROP COLUMN x;", "db/m/3.sql": "ALTER TABLE a RENAME COLUMN k TO key;"}, "db/m: a(id, key, y)"},
@@ -105,7 +105,7 @@ func TestRead_EveryChangeIsAppliedOrTold(t *testing.T) {
 		// Of a base itself nobody knows when its own changes run.
 		"a step drops what the base adds":   {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~ALTER TABLE a ADD z INT~"), "m/1.sql": "ALTER TABLE a ADD w INT; ALTER TABLE a DROP COLUMN z;"}, "m: a(id, x, w)? unplaced m/1.sql"},
 		"a step renames what the base adds": {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~ALTER TABLE a ADD z INT~"), "m/1.sql": "ALTER TABLE a RENAME COLUMN z TO v;"}, "m: a(id, x, v)? unplaced m/1.sql"},
-		"a step beside what the base adds":  {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~ALTER TABLE a ADD z INT~"), "m/1.sql": "ALTER TABLE a ADD w INT; ALTER TABLE a DROP COLUMN x;"}, "m: a(id, z, w)"},
+		"a step beside what the base adds":  {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~ALTER TABLE a ADD z INT~"), "m/1.sql": "ALTER TABLE a ADD w INT; ALTER TABLE a DROP COLUMN x;"}, "m: a(id, z, w)? other_maker s/s.go"},
 
 		// A dump says more than the migrations.
 		"a dump with a table more": {files{"m/1.sql": a + "CREATE TABLE b (id INT);", "schema.sql": a + "CREATE TABLE b (id INT);CREATE TABLE c (id INT);"}, "m: a(id, x); b(id)? dump_has_more schema.sql"},
@@ -180,7 +180,8 @@ func TestReader_ConstantOfAnotherFile(t *testing.T) {
 			return dbs[0]
 		}
 		before := read()
-		if len(before.Queries) != 1 || len(before.Queries[0].Missing) != 1 {
+		// A schema of two kinds of source is not closed, and nothing is missing in it.
+		if len(before.Queries) != 1 || (len(before.Queries[0].Missing) == 1) != (name == "alone") {
 			t.Fatalf("%s: %+v", name, before.Queries)
 		}
 		f["s/a.go"] = goFileOf("const cols = ~id INT PRIMARY KEY, name TEXT, email TEXT~")
@@ -203,12 +204,12 @@ func TestReader_BaseInGoChangesWithItsPackage(t *testing.T) {
 		change files
 		want   string
 	}{
-		{nil, "m: a(id, x, y)"},
+		{nil, "m: a(id, x, y)? other_maker s/s.go"},
 		{files{"s/b.go": "package store\n\nfunc {"}, "m: a(id, x, y)? unreadable"},
-		{files{"s/b.go": "package store\n"}, "m: a(id, x, y)"},
-		{files{"s/s.go": down, "s/b.go": strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1)}, "m: a(id, x, y)"},
+		{files{"s/b.go": "package store\n"}, "m: a(id, x, y)? other_maker s/s.go"},
+		{files{"s/s.go": down, "s/b.go": strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1)}, "m: a(id, x, y)? other_maker s/s.go"},
 		{files{"s/b.go": strings.Replace(strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1), "upCount", "other", 1)}, "m: a(id, x, z, y)? unplaced s/s.go"},
-		{files{"s/b.go": strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1)}, "m: a(id, x, y)"},
+		{files{"s/b.go": strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1)}, "m: a(id, x, y)? other_maker s/s.go"},
 	} {
 		for path, src := range step.change {
 			f[path] = src

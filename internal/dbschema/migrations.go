@@ -31,6 +31,8 @@ type sqlFacts struct {
 	speaks         bool    // it has words of statements about tables, see mayDescribe
 	unclosed       bool    // a string or a comment in it has no end
 	strays         []stray // without the file
+	makers         []maker
+	runs           []string // the files of SQL a script gives to a client
 }
 
 func factsOf(sql string) sqlFacts {

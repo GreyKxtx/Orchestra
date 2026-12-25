@@ -159,4 +159,6 @@ const (
 	WhySameNumber       = "same_number"       // two migrations have one number, their order is unknown
 	WhyUnplaced         = "unplaced"          // it is changed in another place, and when that runs is not known
 	WhyDump             = "dump_has_more"     // a dump has what the migrations do not make
+	WhyOtherMaker       = "other_maker"       // something else in the project changes schemas, and what it does is not read
+	WhyNotRead          = "not_read"          // a file may hold a schema and is of a kind that is not read
 )

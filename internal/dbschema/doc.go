@@ -43,6 +43,16 @@
 // a dump has beside the migrations. See elsewhere. A script that only drops, and
 // drops every table there is, clears a database and changes nothing in it.
 //
+// That something is missing is told of a closed database only: its tables come
+// from one kind of source, SQL or Go, which was read whole, and the project
+// shows nothing else that makes schemas. A library on the list in makers.go
+// does, by a manifest, a lock file without one or an import, unless all it does
+// is in the files that were read, as with Prisma and Drizzle; so does a file
+// that may hold a schema and is of a kind that is not read: a template of SQL, a
+// log of Liquibase, a script that calls a client of a database with more than a
+// file of SQL of the project. It counts for the databases of its module, when
+// theirs lies beside it, and else for all. See openBy.
+//
 // The ways a change can be missed have no end, so a table that is whole is not
 // enough to say that a field, a key or an index is missing. Every text that may
 // change a schema and was not run as a part of it leaves its words: a routine, a
@@ -61,11 +71,12 @@
 //
 //   - Migrations written in another language than SQL are not read; beside those
 //     in SQL they make the schema partial.
-//   - Tables an ORM makes out of types, as gorm's AutoMigrate does, or out
-//     of a schema in a language of its own, are not seen.
-//   - Files that are neither SQL, nor Go, nor in another language of programs are
-//     not looked at: a change in a shell script or a document is not known. Nor
-//     is one in another language when its file is too large or cannot be read.
+//   - Tables an ORM makes out of types, as gorm's AutoMigrate does, are not
+//     seen. One that is not on the list of makers is not known at all, and nor
+//     is a builder of statements the project wrote for itself.
+//   - A text in a file of another kind that a program takes in, as Go does with
+//     embed, is not looked at; nor is a file in another language than Go that is
+//     too large or cannot be read.
 //   - The names in words are not told apart from other words: a routine that
 //     changes one table silences what is missing in another it only names.
 //   - DROP TABLE and DROP INDEX in another string or file of the source that

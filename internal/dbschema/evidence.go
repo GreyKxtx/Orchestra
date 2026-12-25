@@ -62,6 +62,10 @@ var (
 	// anyTable is a statement with the name of its table put in, in a text of SQL.
 	// One that is made is none of those there are.
 	anyTable = regexp.MustCompile(`(?i)\b(?:(?:alter|rename)\s+table|create\s+(?:unique\s+)?index\b[^;]{0,200}\son)\s+(?:if\s+(?:not\s+)?exists\s+|only\s+)*["\x60]?(?:'|%|` + hole + `)`)
+	// anyInCode is the same in the code of another language: a name that a text
+	// is put together with, "ALTER TABLE " + t, or that is filled in, ${t}, %s.
+	anyInCode = regexp.MustCompile(`(?i)\b((?:alter|rename)\s+table|create\s+(?:unique\s+)?index\b[^;]{0,200}?\son)\s+(?:if\s+(?:not\s+)?exists\s+|only\s+)*` +
+		`[\w."'\x60\[\\]*(?:\$?\{|#\{|\$\w|%[sdq(1-9{]|\$?["'\x60]\s*(?:\+|\.\s|\.\$|\|\||,|%|<<))`)
 	// calls is a procedure that is given something.
 	calls = regexp.MustCompile(`^\s+[\w.\[\]"]+\s*[('@]`)
 )
@@ -215,10 +219,8 @@ func straysIn(sql string, toks []token, at func(start, end int) Place) (out []st
 			}
 		case first.is("EXEC"), first.is("EXECUTE"), first.is("CALL"), first.is("PERFORM"):
 			add(from, to)
-		case first.is("SELECT") && !slices.ContainsFunc(stmt, func(t token) bool { return t.is("FROM") }):
-			if slices.ContainsFunc(stmt, func(t token) bool { return t.text == "(" }) {
-				add(from, to) // a function that may do anything with the names it is given
-			}
+		case first.is("SELECT") && callsWithNames(stmt):
+			add(from, to) // a function that may do anything with the names it is given
 		case first.in(harmless) && !first.is("SET") && !first.is("PREPARE"):
 			for _, t := range stmt {
 				if t.kind != text && t.kind != quoted {
@@ -242,6 +244,35 @@ func straysIn(sql string, toks []token, at func(start, end int) Place) (out []st
 		}
 	}
 	return out
+}
+
+// harmlessCalls is functions that change nothing whatever they are given, and
+// what else stands before a bracket.
+var harmlessCalls = wordSet(`COUNT SUM MIN MAX AVG COALESCE IFNULL NULLIF NVL LOWER UPPER TRIM LTRIM RTRIM LENGTH SUBSTR SUBSTRING
+	REPLACE CONCAT CONCAT_WS INSTR ROUND ABS DATE TIME DATETIME STRFTIME JULIANDAY DATE_TRUNC DATE_PART DATE_FORMAT TO_CHAR TO_DATE
+	TO_TIMESTAMP EXTRACT NOW CAST CONVERT JSON_EXTRACT JSON_OBJECT JSON_BUILD_OBJECT GROUP_CONCAT STRING_AGG ARRAY_AGG FORMAT
+	SETVAL NEXTVAL CURRVAL LASTVAL TO_REGCLASS PG_GET_SERIAL_SEQUENCE SET_CONFIG CURRENT_SETTING PG_ADVISORY_LOCK
+	PG_ADVISORY_XACT_LOCK PG_TRY_ADVISORY_LOCK PG_ADVISORY_UNLOCK GET_LOCK RELEASE_LOCK VERSION LAST_INSERT_ID LAST_INSERT_ROWID
+	SELECT FROM WHERE IN EXISTS ANY ALL SOME AND OR NOT ON AS OVER FILTER VALUES UNION JOIN CASE WHEN THEN ELSE HAVING BY LIMIT USING`)
+
+// callsWithNames reports whether a query calls a function that is not known and
+// may be given the name of a table: a text, or with nothing to read from, as it
+// was made to do something, whatever it is.
+func callsWithNames(stmt []token) bool {
+	reads := slices.ContainsFunc(stmt, func(t token) bool { return t.is("FROM") })
+	for i := range stmt {
+		if i == 0 || stmt[i].text != "(" || stmt[i].kind != punct || !isName(stmt[i-1]) || stmt[i-1].in(harmlessCalls) {
+			continue
+		}
+		if !reads {
+			return true
+		}
+		args, _ := (&cursor{toks: stmt, i: i}).group()
+		if slices.ContainsFunc(args, func(t token) bool { return t.kind == text }) {
+			return true
+		}
+	}
+	return false
 }
 
 // namesTable reports whether the name of the table can be read in a statement
@@ -295,6 +326,8 @@ func straysInCode(path string, src []byte, texts []goText) (out []stray) {
 	var pieces strings.Builder
 	var at Place // of the first of them
 	depth, inFunc := 0, false
+	parens, message := 0, -1 // the brackets that are open, and the ones around the text of a message
+	var before [3]string     // the last words, for the name of a call
 	end := func() {
 		if _, ok := speaksOfTables(pieces.String()); ok {
 			out = append(out, strayOf(pieces.String(), at))
@@ -303,6 +336,17 @@ func straysInCode(path string, src []byte, texts []goText) (out []stray) {
 	}
 	for {
 		pos, tok, lit := s.Scan()
+		if tok == gotoken.LPAREN {
+			if parens++; message < 0 && messages.MatchString(before[0]+before[1]+before[2]) {
+				message = parens
+			}
+		}
+		if tok == gotoken.RPAREN {
+			if parens--; parens < message {
+				message = -1
+			}
+		}
+		before = [3]string{before[1], before[2], cmp.Or(lit, tok.String())}
 		switch tok {
 		case gotoken.EOF:
 			end()
@@ -322,6 +366,9 @@ func straysInCode(path string, src []byte, texts []goText) (out []stray) {
 				inFunc = false
 			}
 		case gotoken.STRING:
+			if message == parens {
+				continue // it says what failed, and does nothing
+			}
 			start := file.Offset(pos)
 			i, _ := slices.BinarySearch(read, start)
 			if i < len(read) && read[i] < start+len(lit) {
@@ -338,6 +385,9 @@ func straysInCode(path string, src []byte, texts []goText) (out []stray) {
 		}
 	}
 }
+
+// messages is the calls whose text is for a person to read.
+var messages = regexp.MustCompile(`^(?:fmt\.Errorf|errors\.(?:New|Errorf|Wrapf?|WithMessagef?)|log\.(?:Print|Fatal|Panic)(?:f|ln)?|slog\.(?:Debug|Info|Warn|Error)(?:Context)?)$`)
 
 // mayHoldPieces is the first look at a file: whether it has the words of such a
 // statement at all, wherever they stand.
@@ -369,7 +419,15 @@ func straysInOther(path, src string) (out []stray) {
 			lines = linesOf(src)
 		}
 		start, end := max(from, at-strayBefore), min(len(src), at+strayAfter)
-		out = append(out, strayOf(src[start:end], placesIn(path, lines, 0)(at, end)))
+		s := strayOf(src[start:end], placesIn(path, lines, 0)(at, end))
+		for _, m := range anyInCode.FindAllStringSubmatch(src[start:end], -1) {
+			if m[1][0]|0x20 == 'c' {
+				s.on = true
+			} else {
+				s.any = true
+			}
+		}
+		out = append(out, s)
 		from = end
 	}
 	return out
@@ -631,11 +689,13 @@ func (p *project) gather(dbs []Database) *evidence {
 	if p.in.Truncated {
 		e.all = &unread{WhyTruncated, nil}
 	}
+	files := slices.Sorted(maps.Keys(p.now.gos))
+	for _, file := range files {
+		p.makers = append(p.makers, p.now.gos[file].makers...)
+	}
 	for i := range dbs {
-		// What was not read of a schema may be an index as well.
-		switch db := &dbs[i]; db.Why {
-		case WhyUnreadable, WhyTooLarge, WhyUnclosed, WhyTruncated, WhyDynamicDDL, WhyUnknownStatement:
-			e.silent[i] = unread{db.Why, db.WhyAt}
+		if by := p.openBy(&dbs[i]); by != nil {
+			e.silent[i] = *by
 		}
 	}
 	for _, f := range p.sql {
@@ -654,7 +714,7 @@ func (p *project) gather(dbs []Database) *evidence {
 			}
 		}
 	}
-	for _, file := range slices.Sorted(maps.Keys(p.now.gos)) {
+	for _, file := range files {
 		g := p.now.gos[file]
 		if g.why != "" && g.speaks {
 			e.lose(g.why, Place{File: file, Line: 1})

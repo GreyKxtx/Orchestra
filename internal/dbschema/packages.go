@@ -56,6 +56,7 @@ type goRead struct {
 	why     string // it could not be read
 	speaks  bool   // see mayDescribe; of one that is damaged, also what it was before
 	strays  []stray
+	makers  []maker
 
 	alone     goFile // as it is read without knowing the methods of the others
 	aloneKey  string
@@ -195,6 +196,7 @@ func (p *project) readPackage(folder string, files []sourceFile, reads []*goRead
 			g.alone = read(i, nil)
 			g.aloneKey, g.joinedKey = key, ""
 			g.strays = straysInCode(f.path, f.src, g.alone.Texts)
+			g.makers = makersInGo(f.path, f.src, g.alone.Imports)
 		}
 		for _, name := range g.alone.Continues {
 			own[name] = true

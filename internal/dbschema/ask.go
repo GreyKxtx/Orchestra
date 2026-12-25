@@ -103,9 +103,10 @@ func (p *project) ask(dbs []Database, queries []*sqlFile) error {
 		}
 		facts, ok := p.old.sql[path]
 		if !ok || facts.hash != f.hash {
-			facts = keptFacts{f.hash, sqlFacts{strays: straysInOther(path, string(f.src))}}
+			facts = keptFacts{f.hash, otherFacts(path, string(f.src))}
 		}
 		p.now.sql[path] = facts
+		p.makers = append(p.makers, facts.makers...)
 		for _, s := range facts.strays {
 			p.evidence.stray(s)
 		}
