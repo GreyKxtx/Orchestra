@@ -1,0 +1,342 @@
+package llm
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+// The whole value goes, whatever a known form in it covers.
+func TestRedactSecrets_BearerIsHiddenWhole(t *testing.T) {
+	word := func(n int, seed uint32) string { return made(madeWord, n, seed) }
+	tail := word(20, 90)
+	for _, key := range []string{
+		"sk-" + "ant-" + word(30, 1), "gh" + "p_" + word(36, 2), "h" + "f_" + word(34, 3), "np" + "m_" + word(36, 4),
+		"pp" + "lx-" + word(48, 5), "sk" + "_live_" + word(24, 6), "xo" + "xb-" + word(24, 7), "AK" + "IA" + made(madeCaps, 16, 8),
+		"ey" + "J" + word(20, 9) + "." + word(20, 10) + "." + word(20, 11) + "." + word(20, 12) + "." + word(20, 13),
+		word(20, 14) + "/" + word(20, 15) + "+" + word(20, 16) + "==", word(12, 17) + "~" + word(12, 18),
+	} {
+		for _, sep := range []string{"", ".", "-", "_"} {
+			value := key
+			if sep != "" {
+				value = strings.TrimRight(key, "=") + sep + tail
+			}
+			for _, frame := range []string{"Authorization: Bearer %s", "sent bearer %s to it", `{"h":"Bearer %s","n":1}`} {
+				if got, want := RedactSecrets(strings.Replace(frame, "%s", value, 1)), strings.Replace(frame, "%s", "***", 1); got != want {
+					t.Errorf("%.9s… with %q in %q became %q", key, sep, frame, got)
+				}
+			}
+		}
+	}
+	for _, value := range []string{"h" + "f_" + word(34, 20) + "-" + tail, "np" + "m_" + word(36, 21) + "_" + tail, "gh" + "p_" + word(36, 22) + "-" + tail} {
+		if got := RedactSecrets("key " + value + " refused"); got != "key *** refused" {
+			t.Errorf("%q", got)
+		}
+	}
+	if got := RedactSecrets("Bearer " + madePEM("", "\n")); strings.Contains(got, made(madeWord+"+/", 64, 2)[:20]) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestRedactSecrets_GoogleAndBasic(t *testing.T) {
+	basic := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	for _, c := range []struct{ frame, value string }{
+		{"client %s refused", "GOC" + "SPX-" + made(madeWord+"-_", 28, 1)},
+		{"token %s refused", "ya" + "29." + made(madeWord+"-_", 60, 2)},
+		{"Authorization: Basic %s\r\nHost: x", basic("a:b")},
+		{"authorization: basic %s", basic("user:hunter2hunter")},
+		{`curl -H "Authorization: Basic %s" x`, basic("user:pass")},
+		{`{"headers":{"Proxy-Authorization":["Basic %s"]}}`, basic("user:pass word")},
+		{"the header was Basic %s, refused", basic("user:hunter2")},
+	} {
+		if got, want := RedactSecrets(strings.Replace(c.frame, "%s", c.value, 1)), strings.Replace(c.frame, "%s", "***", 1); got != want {
+			t.Errorf("%q became %q", c.frame, got)
+		}
+	}
+	for _, text := range []string{"a basic configuration", "Basic authentication failed", "Visual Basic 6"} {
+		if got := RedactSecrets(text); got != text {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
+// Go writes & < > as escapes in JSON, whole or cut or inside a line of a log.
+func TestRedactSecrets_EscapedCharactersInAValue(t *testing.T) {
+	for _, word := range []string{"s3cret&pw77", "s3<cret>pw77", "s3>cret&&pw<77"} {
+		for _, text := range []string{"dial postgres://app:" + word + "@db.local/x: refused", "API_TOKEN=" + word + " in env", `DB_PASSWORD="` + word + ` x" in env`} {
+			line, _ := json.Marshal(map[string]string{"err": text, "z": "end"})
+			for _, in := range []string{string(line), "12:00 INFO " + string(line), string(line[:len(line)-3])} {
+				got := RedactSecrets(in)
+				if strings.Contains(got, "cret") || strings.Contains(got, "pw") || strings.Contains(got, "77") || !strings.Contains(got, `"z":"e`) {
+					t.Errorf("%q became %q", in, got)
+				}
+			}
+		}
+	}
+}
+
+func TestRedactSecrets_LeavesJSONWhole(t *testing.T) {
+	pem, commit := madePEM("", "\n"), made(madeHex, 40, 1)
+	for _, c := range []struct {
+		in   any
+		want string
+	}{
+		{map[string]any{"key": pem[:120], "privateKeyPassword": "x", "z": 1}, `{"key":"***","privateKeyPassword":"x","z":1}`},
+		{[]string{pem[:120], commit, "end"}, `["***","` + commit + `","end"]`},
+		{pem[:120], `"***"`},
+		{map[string]any{"x": "API_TOKEN=", "y": "b"}, `{"x":"API_TOKEN=","y":"b"}`},
+		{map[string]any{"api_key": `a"b`, "y": "b"}, `{"api_key":"***","y":"b"}`},
+		{map[string]any{"a": "want " + pem[:27], "b": commit, "c": "want " + pem[len(pem)-25:]}, ""},
+		{map[string]any{"body": `{"api_key":"a\"b","n":[1,2]}`}, `{"body":"{\"api_key\":\"***\",\"n\":[1,2]}"}`},
+		{strings.Split(pem, "\n"), `["***","***","***","***","***"]`},
+	} {
+		line, _ := json.Marshal(c.in)
+		if c.want == "" {
+			c.want = string(line)
+		}
+		if got := RedactSecrets(string(line)); got != c.want {
+			t.Errorf("%s became %s", line, got)
+		}
+		indented, _ := json.MarshalIndent(c.in, "", "  ")
+		var short bytes.Buffer
+		if got := RedactSecrets(string(indented)); json.Compact(&short, []byte(got)) != nil || short.String() != c.want {
+			t.Errorf("%s became %s", indented, got)
+		}
+	}
+}
+
+func TestRedactSecrets_KeyWithoutItsBeginning(t *testing.T) {
+	pem := madePEM("RSA ", "\n")
+	end := "-----END " + "RSA PRIVATE" + " KEY-----"
+	for _, cut := range []int{40, 60, 100} {
+		if got := RedactSecrets(pem[cut:] + "\nserver stopped"); got != "***\nserver stopped" {
+			t.Errorf("cut at %d: %q", cut, got)
+		}
+	}
+	body := pem[strings.Index(pem, "\n")+1:]
+	if got := RedactSecrets("it printed:\n" + body + "\nand stopped"); got != "it printed:\n***\nand stopped" {
+		t.Errorf("%q", got)
+	}
+	if got := RedactSecrets(`log: {"tail":"printed\n` + strings.ReplaceAll(body, "\n", `\n`) + `\nand stopped"}`); got != `log: {"tail":"printed\n***\nand stopped"}` {
+		t.Errorf("%q", got)
+	}
+	// Neither line, but only the base64 of a private key begins so.
+	for _, begin := range []string{"MIIEvQ" + "IBADANBgkqhkiG9w0", "MIIEpA" + "IBAAKCAQEA", "MHcCAQ" + "EEI", "b3BlbnNz" + "aC1rZXktdjEAAAAA"} {
+		if got := RedactSecrets("found " + begin + made(madeWord+"+/", 48, 3) + "\n" + made(madeWord+"+/", 64, 4) + "\nmore text"); got != "found ***\nmore text" {
+			t.Errorf("%.8s: %q", begin, got)
+		}
+	}
+	for _, text := range []string{
+		"ends with " + end, made(madeHex, 64, 1) + "\n" + end, "sum " + made(madeHex, 40, 1) + "\nwant " + end,
+		"want -----BEGIN " + "PRIVATE KEY-----\ncommit " + made(madeHex, 40, 1) + " fixes it\nwant -----END " + "PRIVATE KEY-----",
+		made(madeWord+"+/", 64, 5) + "\n" + made(madeWord+"+/", 64, 6) + "\n-----END CERTIFICATE-----",
+		"MIIDdzCCAl+gAwIBAgIEAgAAuTANBgkqhkiG9w0BAQUFADBaMQswCQYDVQQGEwJJ",
+	} {
+		if got := RedactSecrets(text); got != text {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
+func TestRedactSecrets_AssignedValues(t *testing.T) {
+	for in, want := range map[string]string{
+		`API_TOKEN=""-`:                             `API_TOKEN=***`,
+		`A_TOKEN="a b",B_TOKEN="c d",N="e"`:         `A_TOKEN=***"e"`,
+		`A_TOKEN=a,B_TOKEN='c d' z`:                 `A_TOKEN=*** z`,
+		`API_TOKEN=""`:                              `API_TOKEN=""`,
+		`API_TOKEN="a b"c d`:                        `API_TOKEN=*** d`,
+		`log {"x":"API_TOKEN=","y":"b"}`:            `log {"x":"API_TOKEN=","y":"b"}`,
+		`log {"x":"API_TOKEN=\"a b\" z"}`:           `log {"x":"API_TOKEN=*** z"}`,
+		`log {"api_key":"a\"b","y":"b"}`:            `log {"api_key":"***","y":"b"}`,
+		`log "{\"api_key\":\"abc\",\"y\":\"b\"}"`:   `log "{\"api_key\":\"***\",\"y\":\"b\"}"`,
+		`log {"u":"https://h/?token=abc\u0026y=b"}`: `log {"u":"https://h/?token=***\u0026y=b"}`,
+	} {
+		if got := RedactSecrets(in); got != want {
+			t.Errorf("%s became %s, want %s", in, got, want)
+		}
+	}
+}
+
+// Objects as a program writes them: whatever is in them, the line parses
+// after it, what is no secret stays as it was, and a second pass finds
+// nothing.
+func TestRedactSecrets_AnyJSON(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	word := func(n int) string { return made(madeWord, n, r.Uint32()) }
+	pick := func(from ...string) string { return from[r.IntN(len(from))] }
+	const mark = "\x01"
+	secret := func() (text string, hidden []string) {
+		v := word(24)
+		odd := pick("", "&", "<", ">", "&<") // characters that JSON escapes
+		switch r.IntN(12) {
+		case 0:
+			p := madePEM(pick("", "RSA ", "EC "), pick("\n", "\r\n", `\n`))
+			return "k " + p + " z", []string{p[45:70], p[len(p)-60 : len(p)-40]}
+		case 1:
+			p := madePEM("", "\n")
+			return p[:100+r.IntN(40)], []string{p[45:70]}
+		case 2:
+			v = v[:9] + odd + v[9:]
+			return "dial pg://app:" + v + "@db/x: no", []string{v[:9], v[len(v)-9:]}
+		case 3:
+			v = v[:9] + odd + v[9:]
+			return "in API_TOKEN=" + v + " there", []string{v[:9], v[len(v)-9:]}
+		case 4:
+			return `in DB_PASSWORD="` + v[:9] + ` ` + v[9:] + `" there`, []string{v[:9], v[9:]}
+		case 5:
+			return "Bearer " + "gh" + "p_" + word(36) + "." + v, []string{v}
+		case 6:
+			return "Bearer " + v[:12] + "/" + v[12:] + "+=", []string{v[:12], v[12:]}
+		case 7:
+			return `{"api_key":"` + v[:9] + `\"` + v[9:] + `","n":1}`, []string{v[:9], v[9:]}
+		case 8:
+			return "GET /?a=1&token=" + v + "&b=2", []string{v}
+		case 9:
+			return "id\tAK" + "IA" + "Q2" + v[:0] + made(madeCaps, 14, 5) + "\n", []string{made(madeCaps, 14, 5)}
+		case 10:
+			p := madePEM("", "\n")
+			return p[60:], []string{p[70:90]}
+		default:
+			return "np" + "m_" + word(36) + "_" + v, []string{v}
+		}
+	}
+	plain := func() any {
+		switch r.IntN(9) {
+		case 0:
+			return "commit " + made(madeHex, 40, r.Uint32())
+		case 1:
+			return made(madeHex, 64, r.Uint32())
+		case 2:
+			return pick(`a "quoted" text`, `C:\new\table`, "a & b < c > d", "ключ — нет", "API_TOKEN=", "-----BEGIN "+"PRIVATE KEY-----", "-----END "+"PRIVATE KEY-----", `","`, "\\", `\"`)
+		case 3:
+			return float64(r.IntN(1000))
+		case 4:
+			return nil
+		case 5:
+			return r.IntN(2) == 0
+		default:
+			return word(20)
+		}
+	}
+	for n := range 1500 {
+		in, want := map[string]any{}, map[string]any{}
+		var hidden []string
+		for i := range 1 + r.IntN(5) {
+			name := pick("key", "privateKeyPassword", "note", "abcdefghijklmnopqrst", "x-y") + fmt.Sprint(i)
+			if r.IntN(2) == 0 {
+				text, gone := secret()
+				hidden = append(hidden, gone...)
+				want[name] = mark
+				switch r.IntN(4) {
+				case 0:
+					in[name] = []any{text, "next"}
+				case 1:
+					inner, _ := json.Marshal(map[string]string{"in": text, "z": "z"})
+					in[name] = string(inner)
+				default:
+					in[name] = text
+				}
+				continue
+			}
+			in[name] = plain()
+			want[name] = in[name]
+		}
+		line, _ := json.Marshal(in)
+		indented, _ := json.MarshalIndent(in, "", "\t")
+		for _, text := range []string{string(line), string(indented), "starting\n" + string(line) + "\nAPI_TOKEN=abc\n"} {
+			got := RedactSecrets(text)
+			for _, piece := range hidden {
+				if strings.Contains(got, piece) {
+					t.Fatalf("%d: %q is left:\n%s\n%s", n, piece, text, got)
+				}
+			}
+			if again := RedactSecrets(got); again != got {
+				t.Fatalf("%d: a second pass changes\n%s\n%s", n, got, again)
+			}
+			if rest, ok := strings.CutPrefix(got, "starting\n"); ok {
+				got, _, _ = strings.Cut(rest, "\n")
+			}
+			var out map[string]any
+			if err := json.Unmarshal([]byte(got), &out); err != nil {
+				t.Fatalf("%d: %v:\n%s\n%s", n, err, text, got)
+			}
+			if len(out) != len(want) {
+				t.Fatalf("%d: fields are lost:\n%s\n%s", n, text, got)
+			}
+			for name, value := range want {
+				if value != mark && !reflect.DeepEqual(out[name], value) {
+					t.Fatalf("%d: %s was %q and is %q:\n%s\n%s", n, name, value, out[name], text, got)
+				}
+			}
+		}
+	}
+}
+
+// The time grows with the text, not with its square, whatever a text repeats.
+func TestRedactSecrets_RepeatedBeginningsTakeNoLongTime(t *testing.T) {
+	begins := []string{"eyJ", "SG.", "AKIA", "0Q~", "Q~", "a://b:", "bearer ", "Basic ", "API_TOKEN=", `API_TOKEN="`, `"api_key":"`, `"api_key":`, "?key=", `\n`, "[", `["`, `{"a":`, "\"", "[\"\\\"",
+		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "[]\n x\n"}
+	for _, f := range keyForms {
+		begins = append(begins, f.prefixes[0]) // the others are read the same way
+	}
+	took := func(text string) time.Duration {
+		best := time.Hour
+		for range 3 { // the machine has other work
+			began := time.Now()
+			RedactSecrets(text)
+			best = min(best, time.Since(began))
+			if best < 50*time.Millisecond {
+				break
+			}
+		}
+		return best
+	}
+	for _, begin := range begins {
+		for _, unit := range []string{begin, "-" + begin, begin + "a."} {
+			repeat := func(size int) string { return strings.Repeat(unit, size/len(unit)) }
+			long := took(repeat(16 << 10))
+			if long < 50*time.Millisecond {
+				continue
+			}
+			// Four times the text: 4 times as long, 16 when it is the square.
+			if short := took(repeat(4 << 10)); long > 9*short {
+				t.Errorf("%q: 4 KiB take %v and 16 KiB %v", unit, short, long)
+			}
+		}
+	}
+}
+
+func FuzzRedactSecrets(f *testing.F) {
+	for _, s := range []string{`{"a":"API_TOKEN=","b":["x\n",1]}`, "API_TOKEN=\"\"-", "Bearer a.b/c=", `log {"api_key":"a\"b"}`, "a://b:c\\u0026d@e", madePEM("", "\n"), madePEM("", `\n`)[:90], madePEM("", "\n")[50:], "\"API_TOKEN=\"\n1\n\"x\"", `"\ud83d\ude00\ud800 token=x"`} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		got := RedactSecrets(s)
+		if again := RedactSecrets(got); again != got {
+			t.Fatalf("%q became %q and then %q", s, got, again)
+		}
+		if utf8.ValidString(s) && !utf8.ValidString(got) {
+			t.Fatalf("%q became %q", s, got)
+		}
+		if json.Valid([]byte(s)) && !json.Valid([]byte(got)) {
+			t.Fatalf("%q was JSON and became %q", s, got)
+		}
+		for _, line := range strings.Split(s, "\n") {
+			if !json.Valid([]byte(line)) {
+				return
+			}
+		}
+		for _, line := range strings.Split(got, "\n") {
+			if !json.Valid([]byte(line)) {
+				t.Fatalf("%q was lines of JSON and became %q", s, got)
+			}
+		}
+	})
+}

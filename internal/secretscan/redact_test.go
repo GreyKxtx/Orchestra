@@ -80,6 +80,22 @@ func TestRedactSecrets_HidesEveryCertainKind(t *testing.T) {
 		t.Errorf("%d certain kinds without a prefix are found in the source, want the private keys and Entra at least", kinds)
 	}
 
+	// The shortest key that is certain here is no less one in a log.
+	for _, c := range certain {
+		if c.kind == "private_key" {
+			continue
+		}
+		for n := 1; n < len(c.value); n++ {
+			if found := Find("", c.value[:n]); len(found) == 0 || !found[0].Known {
+				continue
+			}
+			if got := llm.RedactSecrets("refused: " + c.value[:n] + " by it"); strings.ReplaceAll(got, "***.", "***") != "refused: *** by it" {
+				t.Errorf("%s %.8s… of %d characters: %q", c.kind, c.value, n, got)
+			}
+			break
+		}
+	}
+
 	for _, c := range certain {
 		if found := Find("", c.value); len(found) != 1 || !found[0].Known || found[0].Kind != c.kind {
 			t.Errorf("%s: the example is no certain key: %+v", c.kind, found)
