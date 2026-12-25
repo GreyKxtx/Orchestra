@@ -154,6 +154,31 @@ test("a server that does not start stays, with the reason", () => {
   assert.match(says("mcp server exited; it printed: no such board <b>x</b>"), /no such board <b>x<\/b>/);
 });
 
+test("a remote server that is not reached says why, as the core words it", () => {
+  const says = (server, error, more) => {
+    const far = { name: "far", url: "https://far.example/mcp", status: "error", tools: [], tool_count: 0, error, ...server };
+    const w = onPage({ mcp: { servers: [far] } });
+    if (more) {
+      w.menu("far");
+      w.press('[role="menu"] [data-act="testMCP"]');
+      w.send({ type: "mcpTestResult", result: { name: "far", ok: false, error, ...more } });
+    }
+    return w.row("server:far").textContent;
+  };
+  const initialize = 'mcp remote "far": connect https://far.example/mcp: calling "initialize": sending "initialize": ';
+  const key = { bearer_token_env: "FAR_TOKEN" };
+  assert.match(says(key, initialize + "Unauthorized"), /key was not accepted/);
+  assert.match(says(key, initialize + "Forbidden"), /key was not accepted/);
+  assert.match(says({}, initialize + "Unauthorized"), /wants a key or a sign-in/, "there is no key to correct");
+  assert.match(says(key, 'mcp remote "far": bearer_token_env "FAR_TOKEN" is empty or unset', { missingEnv: ["FAR_TOKEN"] }), /FAR_TOKEN is not set/);
+  assert.match(says({ oauth: true }, 'mcp remote "far": mcp server "far": not authenticated, run: orchestra mcp login far'), /Sign in first/);
+  assert.match(says({}, initialize + 'rejected by transport: Post "https://far.example/mcp": dial tcp: lookup far.example: no such host'), /no answer from the network/);
+  const local = "http://127.0.0.1:3845/mcp";
+  const refused = "connectex: No connection could be made because the target machine actively refused it.";
+  assert.match(says({ url: local }, initialize + `rejected by transport: Post "${local}": dial tcp 127.0.0.1:3845: ${refused}`), /Nothing answers at http:\/\/127\.0\.0\.1:3845/);
+  assert.match(says({ url: local }, initialize + `rejected by transport: Post "${local}": dial tcp 127.0.0.1:3845: connect: connection refused`), /Nothing answers at/);
+});
+
 test("a refused save says that nothing was added", () => {
   const w = onPage();
   w.press('[data-install="files"]');
@@ -362,6 +387,15 @@ test("a remote server's form keeps how it is reached", () => {
   assert.equal(w.last("testMCP").command, "");
   w.row("server:far").querySelector('[data-act="upsertMCP"]').click();
   assert.equal(w.last("upsertMCP").url, "https://far.example/mcp");
+  w.settle("upsertMCP");
+  // Under another name it is a new server to the core, which knows nothing of the old one's.
+  w.type(w.field("mcpName:far"), "farther");
+  w.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.deepEqual([w.last("upsertMCP").name, w.last("upsertMCP").bearer_token_env], ["farther", "FAR_TOKEN"]);
+  const signed = onPage({ mcp: { servers: [{ ...far, bearer_token_env: undefined, oauth: true }] } });
+  signed.open("server:far");
+  signed.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.equal(signed.last("upsertMCP").oauth, true);
 });
 
 test("the text of a server or of an entry is text, and only a web address is opened", () => {

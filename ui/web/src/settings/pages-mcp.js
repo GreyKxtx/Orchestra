@@ -223,8 +223,11 @@
       if (program) return i18n("st.plug.why.program", { name: program });
     }
     if (missing && missing.length) return i18n("st.plug.why.missing", { name: missing.join(", ") });
-    if (/\b(401|403)\b|unauthori[sz]ed|forbidden|(invalid|bad|wrong) (api[ _-]?)?(key|token|credentials)/i.test(error)) return i18n("st.plug.why.key");
-    if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|no such host|connection refused|network is unreachable|dns error|error sending request/i.test(error)) {
+    if (/\b(401|403)\b|unauthori[sz]ed|forbidden|(invalid|bad|wrong) (api[ _-]?)?(key|token|credentials)/i.test(error)) {
+      const keyed = s.bearer_token_env || Object.keys(s.env || {}).length;
+      return i18n(!s.url || keyed ? "st.plug.why.key" : "st.plug.why.refused");
+    }
+    if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|dial tcp|connectex|no such host|connection refused|network is unreachable|dns error|error sending request/i.test(error)) {
       if (/^https?:\/\/(127\.0\.0\.1|localhost)\b/.test(s.url || "")) return i18n("st.plug.why.local", { url: s.url });
       return i18n("st.plug.why.network");
     }
@@ -389,7 +392,8 @@
     /** Where a remote one is; a command takes the place of an address. */
     const address = () => {
       if (command.input.value.trim()) return {};
-      if (!far) return { url: now().url };
+      // How it is opened goes too: under a new name the core has none of it.
+      if (!far) return { url: now().url, bearer_token_env: now().bearer_token_env || undefined, oauth: now().oauth || undefined };
       return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined };
     };
     /** Why this form cannot be saved, or "". */
@@ -400,7 +404,7 @@
         if (reason) return reason;
       }
       if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
-      return at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
+      return far && at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
     }
 
     const actions = stActions(body);

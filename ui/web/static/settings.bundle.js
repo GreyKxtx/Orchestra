@@ -1647,7 +1647,7 @@
       "st.plug.remote_hint": "Nothing is started here. What the model passes to its tools goes to this address.",
       "st.plug.needs_node": "Needs Node.js. The first start downloads the package.",
       "st.plug.needs_uv": "Needs uv. The first start downloads the package.",
-      "st.plug.asked": "At any access level of the chat you are asked about each call of its tools. Those the server marks as read-only, or your own rules allow, run without a question.",
+      "st.plug.asked": "At any access level of the chat you are asked about each call of its tools. Those the server marks as read-only, or you have allowed yourself, run without a question.",
       "st.plug.var": "Variable with {name}",
       "st.plug.var_ph": "NAME_OF_VARIABLE",
       "st.plug.var_usual": "Use {name}",
@@ -1672,6 +1672,7 @@
       "st.plug.why.uv": "uv is not found. Install it from docs.astral.sh/uv and restart Orchestra.",
       "st.plug.why.program": "The program {name} is not found. Install it or correct the command.",
       "st.plug.why.key": "The key was not accepted. Check the variable’s value and the key’s rights, then restart Orchestra.",
+      "st.plug.why.refused": "The server did not let Orchestra in: it wants a key or a sign-in.",
       "st.plug.why.network": "There is no answer from the network. Check the connection and press Check.",
       "st.plug.why.local": "Nothing answers at {url}. Start the program that serves it and press Check.",
       "st.plug.why.slow": "It did not start in time. The first start may still be downloading the package: wait a little and press Check.",
@@ -3345,7 +3346,7 @@
       "st.plug.remote_hint": "Здесь ничего не запускается. То, что модель передаёт инструментам, уходит на этот адрес.",
       "st.plug.needs_node": "Нужен Node.js. При первом запуске скачивается пакет.",
       "st.plug.needs_uv": "Нужен uv. При первом запуске скачивается пакет.",
-      "st.plug.asked": "При любом уровне доступа чата о каждом вызове его инструментов вас спросят. Без вопроса работают те, что сервер отметил как только читающие или что разрешены вашими правилами.",
+      "st.plug.asked": "При любом уровне доступа чата о каждом вызове его инструментов вас спросят. Без вопроса работают те, что сервер отметил как только читающие или что вы сами разрешили.",
       "st.plug.var": "Переменная, где лежит {name}",
       "st.plug.var_ph": "ИМЯ_ПЕРЕМЕННОЙ",
       "st.plug.var_usual": "Взять {name}",
@@ -3370,6 +3371,7 @@
       "st.plug.why.uv": "uv не найден. Установите его с docs.astral.sh/uv и перезапустите Orchestra.",
       "st.plug.why.program": "Программа {name} не найдена. Установите её или исправьте команду.",
       "st.plug.why.key": "Ключ не принят. Проверьте значение переменной и права ключа, затем перезапустите Orchestra.",
+      "st.plug.why.refused": "Сервер не впустил Orchestra: ему нужен ключ или вход.",
       "st.plug.why.network": "Нет ответа из сети. Проверьте подключение и нажмите «Проверить».",
       "st.plug.why.local": "По адресу {url} никто не отвечает. Запустите программу, которая его обслуживает, и нажмите «Проверить».",
       "st.plug.why.slow": "Не успел запуститься. При первом запуске пакет мог ещё скачиваться: подождите немного и нажмите «Проверить».",
@@ -6413,8 +6415,11 @@
       if (program) return i18n("st.plug.why.program", { name: program });
     }
     if (missing && missing.length) return i18n("st.plug.why.missing", { name: missing.join(", ") });
-    if (/\b(401|403)\b|unauthori[sz]ed|forbidden|(invalid|bad|wrong) (api[ _-]?)?(key|token|credentials)/i.test(error)) return i18n("st.plug.why.key");
-    if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|no such host|connection refused|network is unreachable|dns error|error sending request/i.test(error)) {
+    if (/\b(401|403)\b|unauthori[sz]ed|forbidden|(invalid|bad|wrong) (api[ _-]?)?(key|token|credentials)/i.test(error)) {
+      const keyed = s.bearer_token_env || Object.keys(s.env || {}).length;
+      return i18n(!s.url || keyed ? "st.plug.why.key" : "st.plug.why.refused");
+    }
+    if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|dial tcp|connectex|no such host|connection refused|network is unreachable|dns error|error sending request/i.test(error)) {
       if (/^https?:\/\/(127\.0\.0\.1|localhost)\b/.test(s.url || "")) return i18n("st.plug.why.local", { url: s.url });
       return i18n("st.plug.why.network");
     }
@@ -6579,7 +6584,8 @@
     /** Where a remote one is; a command takes the place of an address. */
     const address = () => {
       if (command.input.value.trim()) return {};
-      if (!far) return { url: now().url };
+      // How it is opened goes too: under a new name the core has none of it.
+      if (!far) return { url: now().url, bearer_token_env: now().bearer_token_env || undefined, oauth: now().oauth || undefined };
       return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined };
     };
     /** Why this form cannot be saved, or "". */
@@ -6590,7 +6596,7 @@
         if (reason) return reason;
       }
       if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
-      return at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
+      return far && at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
     }
 
     const actions = stActions(body);
