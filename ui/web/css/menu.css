@@ -371,20 +371,7 @@
   flex-direction: column;
 }
 
-.mn-search {
-  flex: none;
-  min-height: 28px;
-  margin: var(--sp-1) var(--sp-2);
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--fs-body);
-}
-
-/* Search stands in the list as a row until it is used. */
+/* Search is a row like the chats under it; what it opens is css/search.css. */
 .mn-seek {
   flex: none;
   display: flex;
@@ -403,16 +390,8 @@
   cursor: pointer;
 }
 
-.mn-seek[hidden] {
-  display: none;
-}
-
 .mn-seek:hover {
   background: var(--accent);
-}
-
-.mn-search::placeholder {
-  color: var(--muted-foreground);
 }
 
 .mn-tree {
@@ -719,7 +698,7 @@
   cursor: pointer;
 }
 
-:is(.mn-seek, .mn-waiting, .mn-head, .mn-morerow, .mn-note-act, .mn-undo-act, .mn-tool, .mn-item, .mn-seg-item, .mn-select, .mn-search, .mn-account):focus-visible {
+:is(.mn-seek, .mn-waiting, .mn-head, .mn-morerow, .mn-note-act, .mn-undo-act, .mn-tool, .mn-item, .mn-seg-item, .mn-select, .mn-account):focus-visible {
   outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
