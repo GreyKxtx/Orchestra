@@ -38,6 +38,8 @@ A paragraph that belongs to no item.
 
 ~~**2.1 Struck out.** gone~~
 
+- [ ] still open below it
+
 **~~2.2 Struck inside.~~** gone
 
 **2.3 ~~Struck title~~** gone

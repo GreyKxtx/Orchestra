@@ -38,3 +38,14 @@ and here.
 <<<<<<< HEAD
   ```
   after the code
+
+- [ ] Eighth thing
+  ```go
+  a
+
+  b
+  ```
+  after it
+  - [ ] a part below the code
+- [ ] ~~Struck parent~~
+  - [ ] Ninth thing

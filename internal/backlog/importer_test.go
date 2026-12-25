@@ -68,6 +68,8 @@ func TestFindCandidates_Checkboxes(t *testing.T) {
 		{Title: "With a number", Mark: "4.3", Text: "Text.", Line: lineOf(t, src, "- [ ] **4.3")},
 		// What a task's file takes for its own is written another way.
 		{Title: "Seventh thing", Text: "```yaml\n- - -\n    ## Log\n <<<<<<< HEAD\n```\nafter the code", Line: lineOf(t, src, "- [ ] Seventh")},
+		{Title: "Eighth thing", Text: "```go\na\n\nb\n```\nafter it\n- [ ] a part below the code", Line: lineOf(t, src, "- [ ] Eighth")},
+		{Title: "Ninth thing", Line: lineOf(t, src, "- [ ] Ninth")},
 	}
 	compareCandidates(t, got, want, src)
 }
@@ -109,10 +111,10 @@ func TestFindCandidates_NumberedBold(t *testing.T) {
 		{Mark: "1.2", Title: "The `README`'s title goes on over two lines, not one", Line: lineOf(t, src, "**1.2")},
 		{Mark: "1.3", Title: "Closed without an empty line", Text: "and its text.", Line: lineOf(t, src, "**1.3")},
 		{Mark: "1.4", Title: "And the next one", Text: "Text.", Line: lineOf(t, src, "**1.4")},
-		{Mark: "2.4", Title: "Перенос строки в списке", Text: "Текст.\n\n***\n\n**7 modes** are not a number of an item, nor is **18.09, a date**.", Line: lineOf(t, src, "**2.4")},
+		{Title: "still open below it", Line: lineOf(t, src, "- [ ] still")},
+		{Mark: "2.4", Title: "Перенос строки в списке", Text: "Текст.\n\n- - -\n\n**7 modes** are not a number of an item, nor is **18.09, a date**.", Line: lineOf(t, src, "**2.4")},
 		{Mark: "2.5", Title: "In a list", Text: "Its text\ngoes on.", Line: lineOf(t, src, "- **2.5")},
 	}
-	want[4].Text = strings.Replace(want[4].Text, "***", "- - -", 1)
 	compareCandidates(t, got, want, src)
 }
 
@@ -216,7 +218,8 @@ func TestFindCandidates_HostileDocuments(t *testing.T) {
 	put(t, root, "latin.md", "- [ ] caf\xe9\n")
 	put(t, root, "utf16.md", "\xff\xfe-\x00 \x00")
 	put(t, root, "docs/folder.md/b.md", "- [ ] under a folder with a document's name\n")
-	for i, s := range []string{"**1.1 ", "**1.1 a\n", "- [ ] ", "- [ ] \n", "- [ ] **\n", "`a`", "```\n", "- [ ] a\n\n\n\n", "  - [ ] a\n", "\t", "~~", "[", "**", "- [ ] `a` `b/c`\n", "- [ ] a\n  - [ ] b\n    - [ ] c\n"} {
+	for i, s := range []string{"**1.1 ", "**1.1 a\n", "- [ ] ", "- [ ] \n", "- [ ] **\n", "`a`", "```\n", "- [ ] a\n\n\n\n", "  - [ ] a\n", "\t", "~~", "[", "**", "- [ ] `a` `b/c`\n", "- [ ] a\n  - [ ] b\n    - [ ] c\n",
+		"- [ ] ~~a~~\n  - [ ] ~~b~~\n", "~~**1.1 a**~~\n- [ ] ~~b~~\n", "- [ ] ~~a~~\n\n  x\n"} {
 		put(t, root, fmt.Sprintf("docs/h%02d.md", i), fill(s))
 	}
 	put(t, root, "docs/z.md", "- [ ] last\u202e one\x1b[2J\n")

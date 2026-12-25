@@ -63,8 +63,9 @@ var (
 // "**4.3 Title.** text". Ticked and struck out ones and code are not.
 //
 // skip is asked about every folder and document, by its path from root with
-// '/', and those it names are not opened. The project's own tasks are left out
-// by what is in them, wherever they are kept. taken is Store.Imported.
+// '/', and those it names are not opened. The folder of the project's own tasks
+// is among them: only its caller knows where it is. A task's file is left out by
+// what is in it as well. taken is Store.Imported.
 //
 // Links are not followed. A document that is no text (binary, or in another
 // encoding than UTF-8) is passed over in silence, one that cannot be read or is
@@ -283,9 +284,11 @@ func candidatesIn(source string, data []byte) []Candidate {
 		} else {
 			continue
 		}
-		i = end
+		// Below an item that is closed there may be open ones, as below a ticked
+		// one: only what is taken into a candidate is not looked through.
 		if c, ok := d.candidate(source, first, at, end); ok {
 			out = append(out, c)
+			i = end
 		}
 	}
 	return out
@@ -313,6 +316,9 @@ func (d *document) hanging(at int) int {
 	end := at + 1
 	for i := at + 1; i < len(d.lines); i++ {
 		if d.lines[i].blank() {
+			if d.fenced[i] && end == i {
+				end = i + 1 // an empty line of the item's code
+			}
 			continue
 		}
 		inside := indentOf(d.lines[i].text) > width || d.goesOn(i) && !numberedRe.MatchString(d.lines[i].text)
@@ -328,8 +334,8 @@ func (d *document) hanging(at int) int {
 	return end
 }
 
-// toNextNumber is the end of a paragraph with a number: the next such one, or
-// a heading. A rule before that parts it from what follows.
+// toNextNumber is the end of an item that is a paragraph with a number: the next
+// such one, or a heading.
 func (d *document) toNextNumber(at int) int {
 	end := at + 1
 	for end < len(d.lines) && (d.fenced[end] || !headingRe.MatchString(d.lines[end].text) && !numberedRe.MatchString(d.lines[end].text)) {
