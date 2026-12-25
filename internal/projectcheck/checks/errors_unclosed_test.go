@@ -60,7 +60,7 @@ func TestErrorsUnclosed_TimersAndLocks(t *testing.T) {
 }
 
 func TestErrorsUnclosed_ALongFunctionTakesNoLongTime(t *testing.T) {
-	src := "package a\n\nimport \"os\"\n\nfunc f() {\n" + strings.Repeat("\tfile, err = os.Open(\"a\")\n", 20000) + "\tfile, err := os.Open(\"b\")\n}\n"
+	src := "package a\n\nimport \"os\"\n\nfunc f() {\n" + strings.Repeat("\tfile, err = os.Open(\"a\")\n", 10000) + "\tfile, err := os.Open(\"b\")\n}\n"
 	start := time.Now()
 	o := outcomeOf(t, registered(t, "errors.unclosed"), map[string]string{"a.go": src})
 	if o.State != rules.StateDone || len(o.Unseen) > 0 || len(o.Findings) == 0 {

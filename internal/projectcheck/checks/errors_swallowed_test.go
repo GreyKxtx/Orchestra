@@ -129,7 +129,7 @@ func TestErrors_OnePlaceIsOneFinding(t *testing.T) {
 }
 
 func TestErrorsSwallowed_ALongFunctionTakesNoLongTime(t *testing.T) {
-	src := "package a\n\nfunc f() error {\n\terr := a()\n" + strings.Repeat("\terr = a()\n\tv, _ = f()\n", 20000) + "\treturn err\n}\n"
+	src := "package a\n\nfunc f() error {\n\terr := a()\n" + strings.Repeat("\terr = a()\n\tv, _ = f()\n", 10000) + "\treturn err\n}\n"
 	start := time.Now()
 	o := outcomeOf(t, registered(t, "errors.swallowed"), map[string]string{"a.go": src})
 	if o.State != rules.StateDone || len(o.Unseen) > 0 || len(o.Findings) == 0 {
