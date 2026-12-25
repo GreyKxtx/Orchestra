@@ -1,12 +1,16 @@
 package git
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // gitRepo is a repository of one committed file, in a home of its own.
@@ -228,4 +232,66 @@ func TestUndoFilters(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}
+}
+
+// fakeGit puts a git that only runs the given line first on PATH.
+func fakeGit(t *testing.T, sh, cmd string) {
+	t.Helper()
+	stub := t.TempDir()
+	name, script := "git", "#!/bin/sh\n"+sh+"\n"
+	if runtime.GOOS == "windows" {
+		name, script = "git.cmd", "@echo off\r\n"+cmd+"\r\n"
+	}
+	if err := os.WriteFile(filepath.Join(stub, name), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", stub+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// No answer is not the answer that there are no filters: nothing that relies on
+// it goes on.
+func TestFiltersGitDoesNotTellAreUnknown(t *testing.T) {
+	old := filtersTimeout
+	t.Cleanup(func() { filtersTimeout = old })
+	check := func(t *testing.T, ctx context.Context) {
+		t.Helper()
+		if _, err := SafeEnv(ctx, t.TempDir()); !errors.Is(err, ErrFiltersUnknown) {
+			t.Errorf("SafeEnv: %v", err)
+		}
+		if cmd, err := ReadCommand(ctx, t.TempDir(), "status"); !errors.Is(err, ErrFiltersUnknown) || cmd != nil {
+			t.Errorf("ReadCommand: %v, %v", cmd, err)
+		}
+	}
+	t.Run("too slow", func(t *testing.T) {
+		fakeGit(t, "sleep 30", "ping -n 30 127.0.0.1 >nul")
+		filtersTimeout = 300 * time.Millisecond
+		check(t, t.Context())
+	})
+	t.Run("the caller stopped it", func(t *testing.T) {
+		fakeGit(t, "sleep 30", "ping -n 30 127.0.0.1 >nul")
+		filtersTimeout = old
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer cancel()
+		check(t, ctx)
+	})
+	// The version is named only when it is the cause.
+	t.Run("a new git that was told of another file", func(t *testing.T) {
+		if _, err := exec.LookPath("git"); err != nil {
+			t.Skip("no git")
+		}
+		filtersTimeout = old
+		t.Setenv("GIT_CONFIG", filepath.Join(t.TempDir(), "none"))
+		check(t, t.Context())
+		if _, err := SafeEnv(t.Context(), t.TempDir()); err == nil || strings.Contains(err.Error(), "2.31") || !strings.Contains(err.Error(), "GIT_CONFIG") {
+			t.Errorf("%v", err)
+		}
+	})
+	// Before 2.31 git answers, and takes no settings from the environment.
+	t.Run("it does not take our settings", func(t *testing.T) {
+		filtersTimeout = old
+		fakeGit(t, "exit 1", "exit /b 1")
+		check(t, t.Context())
+		fakeGit(t, "exit 0", "exit /b 0")
+		check(t, t.Context())
+	})
 }
