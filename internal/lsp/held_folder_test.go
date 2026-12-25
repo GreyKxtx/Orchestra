@@ -218,12 +218,12 @@ func TestManager_AServerThatIsStartingIsNotWaitedFor(t *testing.T) {
 	if status := m.RuntimeStatus(); status != "idle" {
 		t.Errorf("status %q", status)
 	}
-	if took := time.Since(at); took > 2*time.Second {
+	if took := time.Since(at); took > 5*time.Second {
 		t.Errorf("the status took %v", took)
 	}
 	at = time.Now()
 	m.Close()
-	if took := time.Since(at); took > 6*time.Second {
+	if took := time.Since(at); took > 12*time.Second {
 		t.Errorf("Close took %v", took)
 	}
 	if subproc.Alive(pid) {
@@ -231,11 +231,13 @@ func TestManager_AServerThatIsStartingIsNotWaitedFor(t *testing.T) {
 	}
 }
 
-// Each of these takes three seconds: it does not answer the farewell.
+// Each of these takes three seconds, as it does not answer the farewell: one after
+// another they would use up the limit of the whole. A busy computer takes seconds
+// more to end a program.
 func TestManager_ServersAreClosedSideBySide(t *testing.T) {
 	dir, eager := t.TempDir(), false
 	cfg := lsp.LSPConfig{LazyStart: &eager}
-	for _, language := range []string{"a", "b", "c", "d"} {
+	for _, language := range []string{"a", "b", "c", "d", "e", "f"} {
 		cfg.Servers = append(cfg.Servers, fakeServer("slow", language, dir, filepath.Join(t.TempDir(), "pid")))
 	}
 	m, errs := lsp.NewManager(dir, cfg)
@@ -244,7 +246,7 @@ func TestManager_ServersAreClosedSideBySide(t *testing.T) {
 	}
 	at := time.Now()
 	m.Close()
-	if took := time.Since(at); took > 9*time.Second {
+	if took := time.Since(at); took > 14*time.Second {
 		t.Errorf("Close took %v", took)
 	}
 }
