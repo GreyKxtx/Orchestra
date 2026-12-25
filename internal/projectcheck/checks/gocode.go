@@ -123,6 +123,21 @@ func (fn *goFunc) declaresExpr(e ast.Expr) {
 	}
 }
 
+// returnsNamed reports a name the function gives back without a word.
+func (fn *goFunc) returnsNamed(name string) bool {
+	if fn.decl == nil || fn.decl.Type.Results == nil {
+		return false
+	}
+	for _, field := range fn.decl.Type.Results.List {
+		for _, n := range field.Names {
+			if n.Name == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func goCodeFuncName(d *ast.FuncDecl) string {
 	if of := goCodeReceiver(d); of != "" {
 		return of + "." + d.Name.Name

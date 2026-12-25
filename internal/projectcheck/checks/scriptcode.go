@@ -156,4 +156,28 @@ func scriptArgs(f *rules.File, call *sitter.Node) []*sitter.Node {
 	return out
 }
 
+// scriptKeys are the keys of an object written out. open says that it holds
+// more than can be read off it.
+func scriptKeys(f *rules.File, object *sitter.Node) (keys map[string]*sitter.Node, open bool) {
+	keys = map[string]*sitter.Node{}
+	f.Walk(object, func(n *sitter.Node) bool {
+		if n.Equal(object) {
+			return true
+		}
+		switch n.Type() {
+		case "pair":
+			key := scriptName(f, n.ChildByFieldName("key"))
+			keys[key], open = n.ChildByFieldName("value"), open || key == ""
+		case "shorthand_property_identifier":
+			keys[scriptText(f, n)] = n
+		case "method_definition":
+			keys[scriptName(f, n.ChildByFieldName("name"))] = n
+		case "spread_element", "ERROR":
+			open = true
+		}
+		return false
+	})
+	return keys, open
+}
+
 func scriptLine(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
