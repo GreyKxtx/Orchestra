@@ -2,9 +2,11 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -70,6 +72,8 @@ func chatRequest(t *testing.T, mode string) llm.CompleteRequest {
 			fill(t, root)
 		}
 	}
+	// The shell's path is named in the request too.
+	t.Setenv("ORCH_SHELL", "sh")
 	script := &turnScript{}
 	c, err := New(root, Options{LLMClient: script})
 	if err != nil {
@@ -89,8 +93,15 @@ func chatRequest(t *testing.T, mode string) llm.CompleteRequest {
 	if len(script.saw) == 0 {
 		t.Fatal("the model was not asked")
 	}
-	return script.saw[0]
+	req := script.saw[0]
+	// Where the project lies is the computer's, not the prompt's.
+	for i := range req.Messages {
+		req.Messages[i].Content = workspaceRootLine.ReplaceAllString(req.Messages[i].Content, "workspace_root: .")
+	}
+	return req
 }
+
+var workspaceRootLine = regexp.MustCompile(`(?m)^workspace_root: .*$`)
 
 // baseRequest is what TestStepZeroFitsASmallLocalWindow counts: the mode's own
 // prompt and the tools it has without any consent.
@@ -181,7 +192,7 @@ func TestConstantPrompt_EveryPartIsFilled(t *testing.T) {
 		if budgetFill[p.Name] == nil {
 			t.Errorf("nothing fills the part %q: give it a row in budgetFill", p.Name)
 		}
-		if most[p.Name] < p.Ceiling/2 {
+		if most[p.Name] < p.Ceiling*9/10 {
 			t.Errorf("the part %q is %d tokens of %d: its filling does not bring it to its limit", p.Name, most[p.Name], p.Ceiling)
 		}
 	}
@@ -195,16 +206,34 @@ func TestConstantPrompt_NothingUncounted(t *testing.T) {
 	for _, mode := range budgetModes {
 		var missed []string
 		uncounted := 0
-		for _, m := range chatRequest(t, mode).Messages {
-			for _, b := range promptbudget.Split(m.Content) {
+		req := chatRequest(t, mode)
+		schemas := 0
+		for _, d := range req.Tools {
+			raw, err := json.Marshal(d)
+			if err != nil {
+				t.Fatalf("mode %q: the tool %s cannot be sent: %v", mode, d.Function.Name, err)
+			}
+			schemas += len(raw)
+		}
+		claimed := 0
+		for _, p := range promptbudget.Parts {
+			claimed += p.Of(llm.CompleteRequest{Tools: req.Tools})
+		}
+		if least := schemas * 10 / 37; claimed < least {
+			t.Errorf("mode %q: the parts count %d tokens of the tools, which have %d", mode, claimed, least)
+		}
+		for _, m := range req.Messages {
+			for _, b := range promptbudget.Blocks(m) {
 				if b.Label == "user_query" {
 					continue
 				}
 				alone := llm.CompleteRequest{Messages: []llm.Message{{Role: m.Role, Content: b.Text}}}
 				var counted []string
+				claimed := 0
 				for _, p := range promptbudget.Parts {
-					if p.Of(alone) > 0 {
+					if n := p.Of(alone); n > 0 {
 						counted = append(counted, p.Name)
+						claimed += n
 					}
 				}
 				switch len(counted) {
@@ -213,6 +242,11 @@ func TestConstantPrompt_NothingUncounted(t *testing.T) {
 					uncounted += n
 					missed = append(missed, fmt.Sprintf("<%s> in a %s message: %d", b.Label, m.Role, n))
 				case 1:
+					// The part's own scale is one of the two.
+					in := b.Inside()
+					if least := min(promptbudget.Tokens(in), promptbudget.WireTokens(in)); claimed < least {
+						t.Errorf("mode %q: %v counts %d tokens of <%s>, which has %d", mode, counted, claimed, b.Label, least)
+					}
 				default:
 					t.Errorf("mode %q: <%s> is counted by %v", mode, b.Label, counted)
 				}

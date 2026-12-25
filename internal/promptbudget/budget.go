@@ -87,7 +87,7 @@ var systemLabels = map[string]bool{
 func systemTokens(req llm.CompleteRequest) int {
 	var text strings.Builder
 	for _, m := range req.Messages {
-		for _, b := range Split(textOf(m)) {
+		for _, b := range Blocks(m) {
 			// Text without a label is the system prompt's in its own message only.
 			if systemLabels[b.Label] && (b.Label != "" || m.Role == llm.RoleSystem) {
 				text.WriteString(b.Text)
@@ -100,9 +100,12 @@ func systemTokens(req llm.CompleteRequest) int {
 func toolTokens(req llm.CompleteRequest) int {
 	var text strings.Builder
 	for _, d := range req.Tools {
-		if raw, err := json.Marshal(d); err == nil {
-			text.Write(raw)
+		raw, err := json.Marshal(d)
+		if err != nil {
+			// A schema that is not JSON: it costs what it holds.
+			raw = []byte(d.Function.Name + d.Function.Description + string(d.Function.Parameters))
 		}
+		text.Write(raw)
 	}
 	return WireTokens(text.String())
 }
@@ -112,7 +115,7 @@ func Labelled(label string, count func(string) int) func(llm.CompleteRequest) in
 	return func(req llm.CompleteRequest) int {
 		n := 0
 		for _, m := range req.Messages {
-			for _, b := range Split(textOf(m)) {
+			for _, b := range Blocks(m) {
 				if b.Label == label {
 					n += count(b.Inside())
 				}
@@ -171,13 +174,14 @@ func Split(text string) []Block {
 	return out
 }
 
-func textOf(m llm.Message) string {
+// Blocks are the blocks of what a message sends: its parts when it has any.
+func Blocks(m llm.Message) []Block {
 	if len(m.Parts) == 0 {
-		return m.Content
+		return Split(m.Content)
 	}
 	var text strings.Builder
 	for _, p := range m.Parts {
 		text.WriteString(p.Text)
 	}
-	return text.String()
+	return Split(text.String())
 }

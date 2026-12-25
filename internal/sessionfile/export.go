@@ -118,8 +118,13 @@ func Import(workspaceRoot string, data []byte, opts ImportOptions) (string, erro
 	}
 
 	snap.ID = targetID
-	// A raw session file has it, and so may a bundle somebody else made.
+	// A raw session file has it, and so may a bundle somebody else made. The
+	// chat that is replaced has a number of this project; one that cannot be
+	// read is replaced all the same.
 	snap.BacklogID = ""
+	if old, err := Load(workspaceRoot, targetID); err == nil {
+		snap.BacklogID = old.BacklogID
+	}
 	normalizeSnapshot(snap, targetID)
 	if err := Save(workspaceRoot, snap); err != nil {
 		return "", err

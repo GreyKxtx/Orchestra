@@ -105,6 +105,57 @@ func TestSnapshot_OldFileHasNoTask(t *testing.T) {
 	}
 }
 
+// A chat replaced by a copy of itself stays in this project, and so does its
+// task, whichever of the two was changed last.
+func TestImport_OverAChatKeepsItsOwnTask(t *testing.T) {
+	for _, tieAgain := range []bool{false, true} {
+		root := t.TempDir()
+		linked(t, root, "s", "ORC-1")
+		bundle, err := Export(root, "s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "ORC-1"
+		if tieAgain {
+			want = "ORC-2"
+			if _, err := UpdateMarks(root, "s", func(m *Marks) { m.BacklogID = want }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		foreign, err := json.Marshal(ExportBundle{Format: ExportFormat, Snapshot: Snapshot{ID: "s", BacklogID: "ORC-9"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, data := range map[string][]byte{"bundle": bundle, "foreign": foreign} {
+			if _, err := Import(root, data, ImportOptions{Force: true}); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := Load(root, "s"); err != nil || got.BacklogID != want {
+				t.Errorf("tied again %v, %s: the chat belongs to %q, %v, want %q", tieAgain, name, got.BacklogID, err, want)
+			}
+		}
+	}
+}
+
+// A chat file nobody can read is what a forced import is for.
+func TestImport_OverABrokenFile(t *testing.T) {
+	root := t.TempDir()
+	linked(t, root, "s", "ORC-1")
+	bundle, err := Export(root, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshotPath(root, "s"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(root, bundle, ImportOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(root, "s"); err != nil {
+		t.Error(err)
+	}
+}
+
 // A number means nothing in another project. A raw session file, which import
 // takes too, never went through export.
 func TestExportImport_DropsTheTask(t *testing.T) {
