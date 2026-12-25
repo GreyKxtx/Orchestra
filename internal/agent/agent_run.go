@@ -269,15 +269,7 @@ func (l *turnLoop) prepareHistory(history []llm.Message) ([]llm.Message, error) 
 		if warnPct < 50 {
 			warnPct = a.opts.CompactThresholdPct * 3 / 4
 		}
-		if warnPct > 0 && warnPct < a.opts.CompactThresholdPct && shouldCompactHistoryEx(
-			history,
-			a.opts.MaxPromptBytes,
-			warnPct,
-			a.lastPromptTokens,
-			a.opts.ModelContextTokens,
-			a.opts.CompletionMaxTokens,
-			a.bytesPerToken(),
-		) {
+		if warnPct > 0 && warnPct < a.opts.CompactThresholdPct && a.contextTight(l.userQuery, history, warnPct) {
 			a.contextPressureWarned = true
 			l.recoverable("CONTEXT_PRESSURE")
 		}
@@ -331,15 +323,7 @@ func (l *turnLoop) compact(history []llm.Message) ([]llm.Message, error) {
 	}
 	force := a.opts.ForceCompactOnce
 	a.opts.ForceCompactOnce = false
-	need := force || shouldCompactHistoryEx(
-		history,
-		a.opts.MaxPromptBytes,
-		a.opts.CompactThresholdPct,
-		a.lastPromptTokens,
-		a.opts.ModelContextTokens,
-		a.opts.CompletionMaxTokens,
-		a.bytesPerToken(),
-	)
+	need := force || a.contextTight(l.userQuery, history, a.opts.CompactThresholdPct)
 	if !need || historyBytes(history) == 0 {
 		return history, nil
 	}
