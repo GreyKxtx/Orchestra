@@ -422,9 +422,12 @@ func protectedInPlan(files []tools.ProtectedEdit) string {
 	var b strings.Builder
 	b.WriteString("It changes what a plan may not change:\n")
 	for _, f := range files {
-		if f.Setting != "" {
-			fmt.Fprintf(&b, "  %s: the setting %s, which only you change\n", f.Path, f.Setting)
-		} else {
+		switch len(f.Settings) {
+		case 1:
+			fmt.Fprintf(&b, "  %s: the setting %s, which only you change\n", f.Path, f.Settings[0])
+		default:
+			fmt.Fprintf(&b, "  %s: the settings %s, which only you change\n", f.Path, strings.Join(f.Settings, ", "))
+		case 0:
 			fmt.Fprintf(&b, "  %s: one of Orchestra's own records\n", f.Path)
 		}
 	}

@@ -23,7 +23,7 @@ func TestFromPlan_ChangesNoRecord(t *testing.T) {
 	}{
 		"a task":           {file("tasks/ORC-9.md", "forged\n"), "Orchestra's own records"},
 		"the state":        {file(".orchestra/state.md", "forged\n"), "Orchestra's own records"},
-		"the settings":     {file(".orchestra.yml", "backlog:\n  dir: other\n"), "backlog"},
+		"the settings":     {file(".orchestra.yml", "project_root: other\nretention:\n  sessions: 1\nbacklog:\n  dir: other\n"), "backlog, project_root, retention.sessions"},
 		"a folder of them": {ops.AnyOp{Op: ops.OpFileMkdirAll, Path: ".orchestra/tasks/x", MkdirAll: &ops.MkdirAllOp{Op: ops.OpFileMkdirAll, Path: ".orchestra/tasks/x"}}, "Orchestra's own records"},
 	} {
 		for _, write := range []bool{false, true} {

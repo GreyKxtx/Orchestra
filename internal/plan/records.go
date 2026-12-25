@@ -265,14 +265,25 @@ func (r Records) HoldsValue(path string) bool {
 	return slices.ContainsFunc(r.ValuesUnder(path), func(v ValuePlace) bool { return v.Below == "" })
 }
 
-// ChangedValue reports the owned value of the file at path that before and
-// after, two texts of the file, do not both have. A before that is no YAML has
-// no values; an after that is none is an error, for nobody can say what it
-// holds.
+// ChangedValue is the first of ChangedValues.
 func (r Records) ChangedValue(path, before, after string) (OwnedValue, bool, error) {
-	if before == after {
-		return OwnedValue{}, false, nil
+	changed, err := r.ChangedValues(path, before, after)
+	if len(changed) == 0 {
+		return OwnedValue{}, false, err
 	}
+	return changed[0], err == nil, err
+}
+
+// ChangedValues are the owned values of the file at path that before and after,
+// two texts of the file, do not both have. A before that is no YAML has no
+// values; an after that is none is an error, for nobody can say what it holds,
+// and the values are all the file has.
+func (r Records) ChangedValues(path, before, after string) ([]OwnedValue, error) {
+	if before == after {
+		return nil, nil
+	}
+	var out []OwnedValue
+	var unreadable error
 	p := fsutil.CanonicalPath(path)
 	var was, is map[string]any
 	parsed := false
@@ -285,7 +296,7 @@ func (r Records) ChangedValue(path, before, after string) (OwnedValue, bool, err
 			// Read as the settings are (config.Load): anchors, merge keys and
 			// the first document count for what they do there.
 			if err := yaml.Unmarshal([]byte(after), &is); err != nil {
-				return v.OwnedValue, false, fmt.Errorf("%s would not be readable YAML: %w", v.File, err)
+				unreadable = fmt.Errorf("%s would not be readable YAML: %w", v.File, err)
 			}
 			if err := yaml.Unmarshal([]byte(before), &was); err != nil {
 				was = nil
@@ -293,11 +304,11 @@ func (r Records) ChangedValue(path, before, after string) (OwnedValue, bool, err
 		}
 		old, had := valueAt(was, v.Key)
 		now, has := valueAt(is, v.Key)
-		if had != has || !reflect.DeepEqual(old, now) {
-			return v.OwnedValue, true, nil
+		if unreadable != nil || had != has || !reflect.DeepEqual(old, now) {
+			out = append(out, v.OwnedValue)
 		}
 	}
-	return OwnedValue{}, false, nil
+	return out, unreadable
 }
 
 // valueAt is the value under key, a name per level.

@@ -108,24 +108,32 @@ func (r *Runner) checkOwnedValues(_ context.Context, relSlash, before, after str
 		names = append(names, real)
 	}
 	for _, name := range names {
-		v, changed, err := records.ChangedValue(name, before, after)
-		var msg string
-		switch {
-		case err != nil:
-			msg = fmt.Sprintf("%v. It holds a setting that is not changed here (%s), so the file has to stay readable", err, strings.Join(v.Key, "."))
-		case changed:
-			msg = fmt.Sprintf("%s: %s is not changed by editing the file: %s. The rest of the file may be edited", relSlash, strings.Join(v.Key, "."), v.Route)
-		default:
+		changed, err := records.ChangedValues(name, before, after)
+		if len(changed) == 0 {
 			continue
 		}
-		return protocol.NewError(protocol.InvalidParams, msg, map[string]any{"path": relSlash, "reason": "protected value", "setting": strings.Join(v.Key, ".")})
+		v := changed[0]
+		var msg string
+		if err != nil {
+			msg = fmt.Sprintf("%v. It holds a setting that is not changed here (%s), so the file has to stay readable", err, strings.Join(v.Key, "."))
+		} else {
+			msg = fmt.Sprintf("%s: %s is not changed by editing the file: %s. The rest of the file may be edited", relSlash, strings.Join(v.Key, "."), v.Route)
+		}
+		settings := make([]string, 0, len(changed))
+		for _, v := range changed {
+			settings = append(settings, strings.Join(v.Key, "."))
+		}
+		return protocol.NewError(protocol.InvalidParams, msg, map[string]any{"path": relSlash, "reason": "protected value", "settings": settings})
 	}
 	return nil
 }
 
 // ProtectedEdit is a file of an edit that is not written: a record, or a file
-// whose Setting only its own tool or the person changes.
-type ProtectedEdit struct{ Path, Setting string }
+// with Settings that only their own tool or the person changes.
+type ProtectedEdit struct {
+	Path     string
+	Settings []string
+}
 
 // ProtectedEdits are the files FSApplyStagedOps refuses to change for what they
 // are. edits are the ops and diffs what a dry run of them gave; nothing is
@@ -146,8 +154,8 @@ func (r *Runner) ProtectedEdits(ctx context.Context, edits []ops.AnyOp, diffs []
 		case "protected record":
 			out = append(out, ProtectedEdit{Path: rel})
 		case "protected value":
-			setting, _ := data["setting"].(string)
-			out = append(out, ProtectedEdit{Path: rel, Setting: setting})
+			settings, _ := data["settings"].([]string)
+			out = append(out, ProtectedEdit{Path: rel, Settings: settings})
 		default:
 			return err
 		}
