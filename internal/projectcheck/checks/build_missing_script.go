@@ -246,7 +246,7 @@ func (s *missingScripts) named(c missingChain, raw string) (targets []string) {
 		}
 		for _, n := range names {
 			if len(raw) >= len(n.before)+len(n.after) && strings.HasPrefix(raw, n.before) && strings.HasSuffix(raw, n.after) {
-				targets = append(targets, path.Clean(strings.Replace(n.to, "*", raw[len(n.before):len(raw)-len(n.after)], 1)))
+				targets = append(targets, path.Join(".", strings.Replace(n.to, "*", raw[len(n.before):len(raw)-len(n.after)], 1)))
 			}
 		}
 	}
@@ -383,7 +383,7 @@ func missingPackage(raw string) (name, scope string) {
 func (s *missingScripts) file(l ckg.ImportLink, c missingChain, targets []string) (there bool) {
 	made := false
 	for _, t := range targets {
-		if t == ".." || strings.HasPrefix(t, "../") {
+		if t == ".." || strings.HasPrefix(t, "../") || path.IsAbs(t) {
 			return false
 		}
 		if s.there(t) {

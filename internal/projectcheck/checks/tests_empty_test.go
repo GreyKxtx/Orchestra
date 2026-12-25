@@ -179,14 +179,27 @@ func TestTestsDisabledAndEmpty_ShareNoPlace(t *testing.T) {
 
 // What a check does with a file must not grow with the square of it.
 func TestTestsChecks_ALongFileTakesNoLongTime(t *testing.T) {
+	took := emptyTook(t, 4000)
+	if took < 4*time.Second {
+		return
+	}
+	// Or the machine is slow, and then it is slow with a quarter, too.
+	if part := emptyTook(t, 1000); took > 9*part {
+		t.Errorf("%s, and %s for a quarter", took, part)
+	}
+}
+
+// emptyTook is the time for a file of n tests and as many helpers, in a chain.
+func emptyTook(t *testing.T, n int) time.Duration {
+	t.Helper()
 	var g, s strings.Builder
 	g.WriteString("package a\n\nimport \"testing\"\n\n")
 	s.WriteString("import { it } from 'vitest'\n")
-	for i := range 4000 {
+	for i := range n {
 		fmt.Fprintf(&g, "func TestA%d(t *testing.T) { h%d(t) }\n\nfunc h%d(t *testing.T) { h%d(t) }\n\n", i, i, i, i+1)
 		fmt.Fprintf(&s, "function h%d() { h%d() }\nit('a%d', () => { h%d() })\n", i, i+1, i, i)
 	}
-	g.WriteString("func h4000(t *testing.T) {}\n")
+	fmt.Fprintf(&g, "func h%d(t *testing.T) {}\n", n)
 	// Without a graph, which takes much longer than the check.
 	files := map[string]string{"a_test.go": g.String(), "a.test.ts": s.String()}
 	p := &rules.Project{
@@ -195,7 +208,9 @@ func TestTestsChecks_ALongFileTakesNoLongTime(t *testing.T) {
 	}
 	start := time.Now()
 	o := runOn(t, registered(t, "tests.empty"), p)
-	if took := time.Since(start); len(o.Findings) != 8000 || took > 4*time.Second {
-		t.Errorf("%d findings in %s, not looked at: %q", len(o.Findings), took, o.Partial)
+	took := time.Since(start)
+	if len(o.Findings) != 2*n {
+		t.Errorf("%d findings, not looked at: %q", len(o.Findings), o.Partial)
 	}
+	return took
 }

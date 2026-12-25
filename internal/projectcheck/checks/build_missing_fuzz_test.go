@@ -18,6 +18,7 @@ func FuzzBuildMissing(f *testing.F) {
 	f.Add("module (\nrequire (\nx\n)\nreplace a => ../b\ngo 1\nuse", "package a // +build x", "a/b/")
 	f.Add(missingShop, "try { require('gone') } catch {}\nimport('x').catch()\ndeclare module 'a*b' {}\n", "@gone/x")
 	f.Add(`{"imports": 1, "dependencies": ["a"], "compilerOptions": {"baseUrl": "..", "paths": {"@/*": ["./*", "/"]}}}`, "export * from ''\nrequire()\nfunction (require, a) {}", "@/x/../..")
+	f.Add(`{"paths": {"@*": ["./*"]}}`, "0", "@/x/..")
 	f.Fuzz(func(t *testing.T, settings, src, raw string) {
 		if len(settings)+len(src)+len(raw) > 20000 {
 			return

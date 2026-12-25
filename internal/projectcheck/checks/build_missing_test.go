@@ -188,6 +188,7 @@ func TestBuildMissing_Scripts(t *testing.T) {
 		{"another name for a folder", "import { b } from '@/b'\nimport x from '@/x'", map[string]string{"tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`, "src/b.ts": "export const b = 1\n"}, []string{"missing_file a/a.ts @/x"}},
 		{"another name, of a part it refers to", "import x from '@app/x'", map[string]string{"tsconfig.json": `{"references": [{"path": "./tsconfig.app.json"}]}`, "tsconfig.app.json": `{"compilerOptions": {"paths": {"@app/*": ["./src/*"]}}}`}, []string{"missing_file a/a.ts @app/x"}},
 		{"one that is there", "import x from '@/x'", map[string]string{"tsconfig.app.json": "{\n  // names\n  \"compilerOptions\": {\"baseUrl\": \"src\", \"paths\": {\"@/*\": [\"./*\"],},}\n}", "src/x.vue": "<a/>\n"}, nil},
+		{"another name, with the stroke in what it stands for", "import x from '@/a/x'\nimport y from '@/a/y'\nimport '@/a/../..'", map[string]string{"tsconfig.json": `{"compilerOptions": {"paths": {"@*": ["./*"]}}}`, "a/x.vue": "<a/>\n"}, []string{"missing_file a/a.ts @/a/y"}},
 		{"another name, by a setting not made out", "import x from '@app/x'", map[string]string{"vite.config.ts": "export default { alias: { '@app': dir('src') } }\n"}, []string{"?missing_module package.json @app/"}},
 	} {
 		files := map[string]string{"package.json": missingShop, "a/a.ts": c.src + "\n"}

@@ -137,7 +137,7 @@ func (t *missingTree) isMade(name, ext string) bool {
 	if ext != ".go" {
 		name = path.Dir(name) // the name of a file says nothing of the kind
 	}
-	for d := name; d != "."; d = path.Dir(d) {
+	for d := name; d != "." && d != "/"; d = path.Dir(d) {
 		if base := path.Base(d); (missingOutputs[base] || strings.HasPrefix(base, ".")) && !t.has(d) {
 			return true
 		}
