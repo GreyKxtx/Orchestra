@@ -92,6 +92,8 @@ type Client struct {
 	stderr *subproc.StderrRing
 	// stderrDone closes once the server's stderr has been read to its end.
 	stderrDone <-chan struct{}
+	// secrets are taken out of what the server says before it is quoted.
+	secrets *secrets
 
 	// allowedTools, if non-empty, restricts which tools from this server
 	// are advertised via Tools() and accepted in Call. Patterns support
@@ -128,9 +130,9 @@ func (c *Client) SetInbound(opts InboundOptions) {
 
 // StderrTail returns the last <=64 KiB of the MCP server's stderr — useful
 // for surfacing crash dumps / npm-install errors / etc. without polluting
-// Orchestra's own stderr.
+// Orchestra's own stderr. The values the server was given are taken out.
 func (c *Client) StderrTail() string {
-	return c.stderr.Tail()
+	return c.secrets.hide(strings.ToValidUTF8(c.stderr.Tail(), ""))
 }
 
 // Start spawns the MCP server and performs the initialize handshake.
@@ -200,6 +202,7 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 		pending:     make(map[int64]chan rpcResponse),
 		done:        make(chan struct{}),
 		stderr:      subproc.NewStderrRing(0),
+		secrets:     serverSecrets(command, env),
 	}
 	// Before the handshake: initialize advertises capabilities derived from
 	// these, and a capability that appears afterwards is one the server never
@@ -219,13 +222,13 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 
 	// Initialize handshake.
 	if err := c.initialize(ctx); err != nil {
-		return nil, fmt.Errorf("mcp %q: initialize: %w%s", name, err, c.closeAndQuote())
+		return nil, fmt.Errorf("mcp %q: initialize: %w%s", name, c.secrets.hideIn(err), c.closeAndQuote())
 	}
 
 	// Discover tools.
 	tools, err := c.listTools(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("mcp %q: tools/list: %w%s", name, err, c.closeAndQuote())
+		return nil, fmt.Errorf("mcp %q: tools/list: %w%s", name, c.secrets.hideIn(err), c.closeAndQuote())
 	}
 	c.tools = tools
 
@@ -237,7 +240,8 @@ func Start(ctx context.Context, name string, command []string, env map[string]st
 const startSaid = 600
 
 // closeAndQuote ends a server that did not start and gives the end of what it
-// printed, as the tail of the error.
+// printed, as the tail of the error. The values it was given are taken out
+// first: half a key is left of one that stands across the cut.
 func (c *Client) closeAndQuote() string {
 	// Wait closes the pipe under the reader, so the rest is read first; a
 	// grandchild that holds it open is not waited for.
@@ -247,7 +251,7 @@ func (c *Client) closeAndQuote() string {
 	case <-time.After(time.Second):
 	}
 	_ = c.Close()
-	said := strings.TrimSpace(strings.ToValidUTF8(c.stderr.Tail(), ""))
+	said := strings.TrimSpace(c.StderrTail())
 	if said == "" {
 		return ""
 	}

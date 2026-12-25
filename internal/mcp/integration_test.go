@@ -251,12 +251,64 @@ func TestStart_SaysWhatTheServerPrintedBeforeItExited(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	said := strings.Repeat("noise ", 400) + "\nnpm error code ENOTFOUND\n"
-	_, err := Start(ctx, "broken", testSelfBinary(), map[string]string{"ORCH_TEST_MCP_SAYS": said})
+	t.Setenv("ORCH_TEST_MCP_SAYS", said)
+	_, err := Start(ctx, "broken", testSelfBinary(), nil)
 	if err == nil || !strings.Contains(err.Error(), "npm error code ENOTFOUND") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(err.Error()) > 1000 {
 		t.Fatalf("the whole log is in the error: %d bytes", len(err.Error()))
+	}
+}
+
+// What a server prints as it fails goes to the settings page and to logs, and
+// a server prints its settings gladly.
+func TestStart_DoesNotRepeatTheKeysTheServerWasGiven(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	key := "k3y-" + strings.Repeat("abcdefghij", 6)
+	t.Setenv("ORCH_TEST_NAMED", "n4med/value+1")
+	t.Setenv("ORCH_TEST_INHERITED_TOKEN", "inherited-t0ken")
+	env := map[string]string{
+		"SERVICE_KEY": key,
+		"NAMED":       "${ORCH_TEST_NAMED}",
+		"DATABASE":    "postgres://user:p%40ss-w0rd@db.example/main",
+		"ODBC":        "Server=db.example;Password=0dbc-pass;Encrypt=yes",
+		"PEM":         "-----BEGIN-----\nfirst-line-of-it\nsecond-line-of-it\n",
+		"QUOTED":      `quo"ted\value`,
+		"LEVEL":       "debug",
+	}
+	for name, said := range map[string]string{
+		// The cut to startSaid bytes falls inside the key.
+		"across the cut": "using " + key + strings.Repeat(".", startSaid-20) + " reason",
+		"named":          "bad value n4med/value+1, reason",
+		"in an address":  "GET https://api.example/?k=n4med%2Fvalue%2B1&l=n4med%2fvalue%2b1 reason",
+		"password":       "password p%40ss-w0rd (p@ss-w0rd) was refused, reason",
+		"key=value":      "login with 0dbc-pass failed, reason",
+		"by lines":       "  second-line-of-it\n reason",
+		"in JSON":        `{"v":"quo\"ted\\value"} reason`,
+		"inherited":      "sent inherited-t0ken, reason",
+		"argument":       "unknown option arg-s3cret, reason",
+		"in a URL arg":   "cannot reach ab:c1@db.example, reason",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("ORCH_TEST_MCP_SAYS", said)
+			command := append(testSelfBinary(), "--api-key", "arg-s3cret", "redis://ab:c1@db.example")
+			_, err := Start(ctx, "broken", command, env)
+			if err == nil || !strings.Contains(err.Error(), "reason") {
+				t.Fatalf("err = %v", err)
+			}
+			for _, secret := range []string{"abcdefghij", "n4med", "ss-w0rd", "0dbc-pass", "second-line", `\value`, "inherited-t", "arg-s3cret", ":c1@"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Errorf("%q is in the error: %v", secret, err)
+				}
+			}
+		})
+	}
+	// A value of a few letters is a word of any message, not a secret.
+	t.Setenv("ORCH_TEST_MCP_SAYS", "debug: port 8080 is taken")
+	if _, err := Start(ctx, "broken", testSelfBinary(), env); err == nil || !strings.Contains(err.Error(), "debug: port 8080 is taken") {
+		t.Fatalf("err = %v", err)
 	}
 }
 
