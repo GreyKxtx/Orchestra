@@ -847,3 +847,21 @@ func TestFileImports_GoWorkLinkedFromOutside(t *testing.T) {
 	}
 	wantLinks(t, fileImports(t, orch, staged("p.go", "package m\n\nimport \"ex.com/lib/x\"\n")), "p.go:3 ex.com/lib/x external")
 }
+
+// Of a call whose target only running tells nothing is said but that: a broken
+// or a staged setting is not why, and it is no style by the end of its text.
+func TestFileImports_WhatOnlyRunningTells(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{"web/b.ts": "export {}\n", "web/tsconfig.json": "{ broken"})
+	got := fileImports(t, orch, staged("web/a.ts", "require(name)\nimport(`./p/${x}.css`)\nrequire(`./b`)\nimport k = require('./b')\n"))
+	wantLinks(t, got, "web/a.ts:1 require(name) unresolved", "web/a.ts:2 import(`./p/${x}.css`) unresolved",
+		"web/a.ts:3 ./b linked web/b.ts", "web/a.ts:4 ./b linked web/b.ts")
+}
+
+func TestFileImports_AFileThatIsGone(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{"go.mod": "module ex.com/m\n", "a/a.go": "package a\n", "web/b.ts": "export {}\n"})
+	gone := func(path string) StagedFile {
+		return StagedFile{Path: path, Content: []byte("import './b'"), Gone: true}
+	}
+	got := fileImports(t, orch, staged("web/a.ts", "import './b'\n"), gone("web/b.ts"), gone("go.mod"), staged("x/x.go", "package x\n\nimport \"ex.com/m/a\"\n"))
+	wantLinks(t, got, "web/a.ts:1 ./b unresolved web/b", "x/x.go:3 ex.com/m/a external")
+}

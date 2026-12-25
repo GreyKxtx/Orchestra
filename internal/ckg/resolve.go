@@ -3,7 +3,6 @@ package ckg
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"path"
 	"sort"
@@ -25,22 +24,30 @@ func exactTarget(ctx context.Context, sel *sql.Stmt, e Edge, lang string) (*int6
 	if isCall(e.Relation) && !qualified(e.TargetFQN) {
 		return nil, nil
 	}
-	var id int64
-	var targetLang string
-	err := sel.QueryRowContext(ctx, e.TargetFQN).Scan(&id, &targetLang)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+	rows, err := sel.QueryContext(ctx, e.TargetFQN)
 	if err != nil {
 		return nil, fmt.Errorf("resolve target %s: %w", e.TargetFQN, err)
 	}
-	if isCall(e.Relation) && languageFamily(targetLang) != languageFamily(lang) {
-		return nil, nil
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var targetLang string
+		if err := rows.Scan(&id, &targetLang); err != nil {
+			return nil, fmt.Errorf("resolve target %s: %w", e.TargetFQN, err)
+		}
+		if !isCall(e.Relation) || languageFamily(targetLang) == languageFamily(lang) {
+			return &id, nil
+		}
 	}
-	return &id, nil
+	return nil, rows.Err()
 }
 
-const selExactTarget = `SELECT id, (SELECT language FROM files WHERE id = nodes.file_id) FROM nodes WHERE fqn = ?`
+const selExactTarget = `SELECT id, (SELECT language FROM files WHERE id = nodes.file_id) FROM nodes WHERE fqn = ?` + byPlace
+
+// byPlace orders the rows of a name: the symbols by path, then a package.
+const byPlace = ` ORDER BY kind = 'package', (SELECT path FROM files WHERE id = nodes.file_id)`
+
+const firstOfName = byPlace + ` LIMIT 1`
 
 func isCall(relation string) bool { return relation == "calls" || relation == "instantiates" }
 
@@ -91,13 +98,13 @@ type callSite struct {
 // symbolRef is a symbol a call may mean.
 type symbolRef struct {
 	id         int64
-	fqn        string
+	fqn, short string
 	path, lang string
 }
 
 // linker finds the symbol a call names by its bare name, which is all the
 // parser has for a call to another file (Go's are named in full, except a
-// call through a variable). It remembers what it looked up: one linker is for
+// call on something, x.Name()). It remembers what it looked up: one linker is for
 // one pass, during which the nodes do not change.
 type linker struct {
 	byName, byPackage, byFile *sql.Stmt
@@ -109,7 +116,7 @@ type linker struct {
 type lookup struct{ pkg, file, name string }
 
 func newLinker(ctx context.Context, q queryer) (*linker, error) {
-	const sel = `SELECT id, fqn, (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
+	const sel = `SELECT id, fqn, short_name, (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
 		FROM nodes WHERE kind NOT IN ('package', 'element', 'style') AND `
 	// A method's short name is "Type.method". Not LIKE: it is blind to case,
 	// and an underscore in the name would match any letter.
@@ -158,9 +165,13 @@ func (l *linker) resolve(ctx context.Context, name string, site callSite) (*symb
 	}
 	inPackage := ofFamily(refs, site.lang)
 	if site.lang == "go" {
-		// A call through a variable: a method of a type the parser does not
-		// know. Every command is a package main; the directory tells them apart.
-		return only(inPackage, func(r symbolRef) bool { return parentDir(r.path) == parentDir(site.path) }), nil
+		// A call on something: a method of a type the parser does not know. A
+		// function is called by its full name, which is the bare one only where
+		// its package has none. Every command is a package main; the directory
+		// tells them apart.
+		return only(inPackage, func(r symbolRef) bool {
+			return (strings.Contains(r.short, ".") || r.fqn == name) && parentDir(r.path) == parentDir(site.path)
+		}), nil
 	}
 	if refs, err = l.look(ctx, lookup{name: name}); err != nil {
 		return nil, err
@@ -187,17 +198,20 @@ func (l *linker) resolve(ctx context.Context, name string, site callSite) (*symb
 }
 
 // only returns the one symbol of refs that keep keeps, nil when there is none
-// or more than one.
+// or more than one. A name that several files declare is one, the first by
+// path.
 func only(refs []symbolRef, keep func(symbolRef) bool) *symbolRef {
 	var found *symbolRef
 	for i := range refs {
 		if keep != nil && !keep(refs[i]) {
 			continue
 		}
-		if found != nil {
+		if found != nil && found.fqn != refs[i].fqn {
 			return nil
 		}
-		found = &refs[i]
+		if found == nil || refs[i].path < found.path {
+			found = &refs[i]
+		}
 	}
 	return found
 }
@@ -244,7 +258,7 @@ func scanSymbols(rows *sql.Rows, err error) ([]symbolRef, error) {
 	var out []symbolRef
 	for rows.Next() {
 		var r symbolRef
-		if err := rows.Scan(&r.id, &r.fqn, &r.path, &r.lang); err != nil {
+		if err := rows.Scan(&r.id, &r.fqn, &r.short, &r.path, &r.lang); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -333,10 +347,16 @@ func pathStem(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
 // which is .js for a .ts file as often as not.
 func webModule(p string) string {
 	switch path.Ext(p) {
-	case ".js", ".jsx", ".ts", ".tsx":
+	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx":
 		return pathStem(p)
 	}
 	return p
+}
+
+// isExternal reports an edge to outside the project, when it has no target. A
+// bare name in Go is a method's, never a builtin's: x.close().
+func isExternal(e Edge, lang, modulePath string) bool {
+	return e.IsExternal || (lang != "go" || qualified(e.TargetFQN)) && isExternalTarget(e.TargetFQN, modulePath)
 }
 
 func isExternalTarget(fqn, modulePath string) bool {
@@ -372,6 +392,17 @@ func lastDotSegment(name string) string {
 		return name[i+1:]
 	}
 	return name
+}
+
+// owesLinks reports whether linkCalls has files to go through.
+func (s *Store) owesLinks(ctx context.Context) (owed bool, err error) {
+	if s.db == nil {
+		return false, errStoreClosed
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE linked = 0)`).Scan(&owed); err != nil {
+		return false, fmt.Errorf("calls to link: %w", err)
+	}
+	return owed, nil
 }
 
 // linkCalls points the calls the parser had only a name for at the symbols
@@ -435,7 +466,6 @@ func (s *Store) linkCalls(ctx context.Context) (candidates, linked int, err erro
 		  WHERE n.file_id = ? AND e.target_id IS NULL AND e.relation IN ('calls', 'instantiates')
 		    AND (e.is_external = 0 OR ? <> 'go')`,
 		`UPDATE OR IGNORE edges SET target_id = ?, target_fqn = ?, called_as = ?, is_external = 0 WHERE id = ?`,
-		`DELETE FROM edges WHERE id = ?`,
 	} {
 		st, err := tx.PrepareContext(ctx, q)
 		if err != nil {
@@ -443,7 +473,7 @@ func (s *Store) linkCalls(ctx context.Context) (candidates, linked int, err erro
 		}
 		stmts = append(stmts, st)
 	}
-	selImports, selCalls, link, drop := stmts[0], stmts[1], stmts[2], stmts[3]
+	selImports, selCalls, link := stmts[0], stmts[1], stmts[2]
 
 	for _, f := range files {
 		calls, err := namedRows(selCalls.QueryContext(ctx, f.id, f.site.lang))
@@ -469,17 +499,14 @@ func (s *Store) linkCalls(ctx context.Context) (candidates, linked int, err erro
 			if target == nil {
 				continue
 			}
-			linked++
 			res, err := link.ExecContext(ctx, target.id, target.fqn, c.name, c.id)
 			if err != nil {
 				return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
 			}
-			// The caller names the same symbol in full elsewhere: that edge is
-			// the call, this one its double.
-			if n, _ := res.RowsAffected(); n == 0 {
-				if _, err := drop.ExecContext(ctx, c.id); err != nil {
-					return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
-				}
+			// The caller names the same symbol in full elsewhere, and has the
+			// edge to it. This one stays open: it may come to mean another.
+			if n, _ := res.RowsAffected(); n > 0 {
+				linked++
 			}
 		}
 	}
@@ -522,8 +549,10 @@ func namedRows(rows *sql.Rows, err error) ([]namedRow, error) {
 // symbolKey is what a call's resolution sees of a node.
 type symbolKey struct{ fqn, short, kind, pkg string }
 
-func symbolsOfFile(ctx context.Context, tx *sql.Tx, path string) (map[symbolKey]bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT n.fqn, n.short_name, n.kind, n.package FROM files f JOIN nodes n ON n.file_id = f.id WHERE f.path = ?`, path)
+// symbolsOfFile reads a file's symbols from the tables of a schema: "" or
+// "main.", which are the graph's own also where an overlay has views of them.
+func symbolsOfFile(ctx context.Context, q queryer, schema, path string) (map[symbolKey]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT n.fqn, n.short_name, n.kind, n.package FROM `+schema+`files f JOIN `+schema+`nodes n ON n.file_id = f.id WHERE f.path = ?`, path)
 	if err != nil {
 		return nil, fmt.Errorf("symbols of %s: %w", path, err)
 	}
@@ -539,13 +568,23 @@ func symbolsOfFile(ctx context.Context, tx *sql.Tx, path string) (map[symbolKey]
 	return out, rows.Err()
 }
 
-// reopenCalls takes back what the calls to a name were linked to, in every
-// file, when a file's save or delete gives the name to another symbol or
-// takes it from one: a second function of a name makes a call to it
-// ambiguous, a file that moved takes its functions with it. linkCalls looks
-// at them again. before and after are the file's symbols; what is in both
+// symbolsOf are the symbols of a parsed file, as symbolsOfFile reads them once
+// it is saved.
+func symbolsOf(f parsedFile) map[symbolKey]bool {
+	out := make(map[symbolKey]bool, len(f.nodes))
+	for _, n := range f.nodes {
+		if n.Package == "" {
+			n.Package = f.pkgName
+		}
+		out[symbolKey{fqn: n.FQN, short: n.ShortName, kind: n.Kind, pkg: n.Package}] = true
+	}
+	return out
+}
+
+// renamed are the bare names a file's save or delete gives to another symbol
+// or takes from one. before and after are the file's symbols; what is in both
 // means what it did.
-func reopenCalls(ctx context.Context, tx *sql.Tx, before, after map[symbolKey]bool) error {
+func renamed(before, after map[symbolKey]bool) map[string]bool {
 	names := map[string]bool{}
 	for _, side := range [][2]map[symbolKey]bool{{before, after}, {after, before}} {
 		for k := range side[0] {
@@ -556,6 +595,16 @@ func reopenCalls(ctx context.Context, tx *sql.Tx, before, after map[symbolKey]bo
 			}
 		}
 	}
+	return names
+}
+
+// reopenCalls takes back what the calls to a name were linked to, in every
+// file, when a file's save or delete gives the name to another symbol or
+// takes it from one: a second function of a name makes a call to it
+// ambiguous, a file that moved takes its functions with it. linkCalls looks
+// at them again.
+func reopenCalls(ctx context.Context, tx *sql.Tx, before, after map[symbolKey]bool) error {
+	names := renamed(before, after)
 	if len(names) == 0 {
 		return nil
 	}

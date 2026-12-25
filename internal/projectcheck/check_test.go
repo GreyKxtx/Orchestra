@@ -238,3 +238,22 @@ func (p *project) exclude(dirs ...string) {
 	p.t.Cleanup(func() { _ = store.Close() })
 	p.o = ckg.NewOrchestratorWithIgnores(store, p.root, dirs)
 }
+
+// A cycle that goes by a require in a template or an import = is a cycle, and
+// an import whose target nobody can say is counted as one not linked.
+func TestRun_EveryFormOfAnImportCounts(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"a.ts": "import b = require(\"./b\")\n", "b.ts": "const a = require(/* back */ `./a`)\n",
+		"c.mjs": "import(name)\n",
+	})
+	r := p.run()
+	if c := r.of(t, arch.CriterionArch); c.Problems != 1 {
+		t.Errorf("%+v", c)
+	}
+	if c := r.Coverage["typescript"]; c.Linked != 2 {
+		t.Errorf("typescript: %+v", c)
+	}
+	if c := r.Coverage["javascript"]; c.Unresolved != 1 || c.External != 0 {
+		t.Errorf("javascript: %+v", c)
+	}
+}

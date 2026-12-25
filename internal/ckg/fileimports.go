@@ -53,7 +53,8 @@ const importsRetry = 2 * time.Millisecond
 // paths. From the disk it reads settings only (go.mod, go.work, tsconfig.json,
 // package.json), and it writes nothing. A go.mod or go.work among the texts
 // stands for the disk's, an empty one for one that is gone; for the other
-// settings see ImportSettingsPending.
+// settings see ImportSettingsPending. A file that is Gone leads nowhere and has
+// no imports, whatever its Content.
 //
 // The links come in the order of the texts, a file's ImportUnknown after its
 // others. A text without a link has no imports.
@@ -78,7 +79,10 @@ func (o *Orchestrator) FileImports(ctx context.Context, files []StagedFile) ([]I
 		if err != nil {
 			return nil, err
 		}
-		texts[i] = StagedFile{Path: rel, Content: f.Content}
+		texts[i] = StagedFile{Path: rel, Content: f.Content, Gone: f.Gone}
+		if f.Gone {
+			texts[i].Content = nil
+		}
 	}
 	r, err := o.newPlacer(ctx, nil)
 	if err != nil {
@@ -86,10 +90,17 @@ func (o *Orchestrator) FileImports(ctx context.Context, files []StagedFile) ([]I
 	}
 	r.takeSettings(texts)
 	for _, f := range texts {
-		r.addFile(f.Path)
+		if f.Gone {
+			delete(r.files, f.Path)
+		} else {
+			r.addFile(f.Path)
+		}
 	}
 	var out []ImportLink
 	for _, f := range texts {
+		if f.Gone {
+			continue
+		}
 		lang := LanguageFromExt(path.Ext(f.Path))
 		if !LinksImports(lang) {
 			out = append(out, ImportLink{File: f.Path, Language: lang, State: ImportUnsupported})

@@ -78,27 +78,27 @@ func TestOpenOrRebuild_LeavesTheGraphOfANewerVersionWhereItIs(t *testing.T) {
 			before := beside()
 
 			store, note := openIndexed(t, db, root)
-			if !strings.Contains(note, "newer version") || !strings.Contains(note, "ckg.v5.db") {
+			if !strings.Contains(note, "newer version") || !strings.Contains(note, besideNewer) {
 				t.Errorf("the note does not say which graph is used: %q", note)
 			}
 			_ = store.Close()
 			if now, err := os.ReadFile(db); err != nil || !bytes.Equal(now, was) {
 				t.Errorf("the newer graph was touched: %v", err)
 			}
-			if got, want := beside(), append(before, "ckg.v5.db"); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+			if got, want := beside(), append(before, besideNewer); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 				t.Errorf("beside the graph: %q, want %q", got, want)
 			}
 
 			// The next start goes on with the graph it made.
 			store, note, err = OpenOrRebuild(db)
-			if err != nil || !strings.Contains(note, "ckg.v5.db") {
+			if err != nil || !strings.Contains(note, besideNewer) {
 				t.Fatalf("second start: note %q, %v", note, err)
 			}
 			defer store.Close()
 			if !hasSymbol(t, store, "f") {
 				t.Error("the graph is made anew at every start")
 			}
-			if store.Path() != filepath.Join(filepath.Dir(db), "ckg.v5.db") {
+			if store.Path() != filepath.Join(filepath.Dir(db), besideNewer) {
 				t.Errorf("Path = %s", store.Path())
 			}
 		})
@@ -300,7 +300,7 @@ func TestOpenOrRebuild_LeavesTheGraphANewerVersionIsUpgrading(t *testing.T) {
 			}
 		}
 		store, note, err := OpenOrRebuild(db)
-		if err != nil || !strings.Contains(note, "ckg.v5.db") {
+		if err != nil || !strings.Contains(note, besideNewer) {
 			t.Fatalf("marked %v: note %q, %v", marked, note, err)
 		}
 		_ = store.Close()
@@ -309,3 +309,6 @@ func TestOpenOrRebuild_LeavesTheGraphANewerVersionIsUpgrading(t *testing.T) {
 		}
 	}
 }
+
+// besideNewer is where the graph is made when there is a newer version's.
+var besideNewer = fmt.Sprintf("ckg.v%d.db", schemaVersion)

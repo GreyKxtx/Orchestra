@@ -514,11 +514,7 @@ func (r *Runner) WarmupEmbeddings(ctx context.Context, after <-chan error) <-cha
 		r.embedMu.Lock()
 		r.embedCancel = cancel
 		r.embedMu.Unlock()
-		store.OnRefresh(func(st ckg.RefreshStats) {
-			if st.Parsed > 0 || st.Deleted > 0 {
-				r.embedChangedInBackground(embedCtx)
-			}
-		})
+		store.OnRefresh(func(ckg.RefreshStats) { r.embedChangedInBackground(embedCtx) })
 	}()
 	return done
 }
@@ -607,6 +603,19 @@ func (r *Runner) Close() error {
 		return store.Close()
 	}
 	return nil
+}
+
+// FollowFiles calls fn when files of the project change, whoever changed them,
+// until stop or Close (ckg.Watcher.OnChange). watching is false, and fn is
+// never called, when nothing follows the tree.
+func (r *Runner) FollowFiles(fn func(ckg.FilesChanged)) (stop func(), watching bool) {
+	r.ckgMu.RLock()
+	watcher := r.ckgWatcher
+	r.ckgMu.RUnlock()
+	if watcher == nil {
+		return func() {}, false
+	}
+	return watcher.OnChange(fn), true
 }
 
 // ckgWatchEnabled reads ORCHESTRA_CKG_WATCH: unset or anything but

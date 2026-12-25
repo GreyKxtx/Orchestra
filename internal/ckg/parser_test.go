@@ -18,6 +18,8 @@ func TestLanguageFromExt(t *testing.T) {
 		{".ts", "typescript"},
 		{".tsx", "tsx"},
 		{".js", "javascript"},
+		{".mjs", "javascript"},
+		{".cjs", "javascript"},
 		{".jsx", "jsx"},
 		{".TSX", "tsx"},
 		{".java", "java"},

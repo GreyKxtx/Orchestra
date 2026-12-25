@@ -36,7 +36,7 @@ func LanguageFromExt(ext string) string {
 		return "typescript"
 	case ".tsx":
 		return "tsx"
-	case ".js":
+	case ".js", ".mjs", ".cjs":
 		return "javascript"
 	case ".jsx":
 		return "jsx"
@@ -71,14 +71,26 @@ func LanguageFromExt(ext string) string {
 	}
 }
 
+// grammarExt is the extension whose rules a file is read by: how a script is
+// loaded, which .mjs and .cjs tell, changes nothing in how it is written.
+func grammarExt(name string) string {
+	switch ext := strings.ToLower(filepath.Ext(name)); ext {
+	case ".mjs", ".cjs":
+		return ".js"
+	default:
+		return ext
+	}
+}
+
 // fileCtx holds parsing context for a single source file.
 type fileCtx struct {
-	ext        string
+	ext        string // of grammarExt
 	modulePath string // Go: module path; Rust: crate name; others: unused
 	rootDir    string
 	filePath   string
 	src        []byte
 	lang       *sitter.Language
+	imports    []Import // importsOf
 }
 
 // containerDef represents a named block (class/struct/impl/interface/enum/trait)
@@ -104,7 +116,7 @@ func sitterLanguageFor(ext string) *sitter.Language {
 		return typescript.GetLanguage()
 	case ".tsx":
 		return tsx.GetLanguage()
-	case ".js", ".jsx":
+	case ".js", ".mjs", ".cjs", ".jsx":
 		return javascript.GetLanguage()
 	case ".py":
 		return python.GetLanguage()
@@ -157,7 +169,7 @@ func ParseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 
 // parseSource is ParseSource with everything the graph keeps of a file.
 func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src []byte) (f parsedFile, err error) {
-	ext := strings.ToLower(filepath.Ext(filePath))
+	ext := grammarExt(filePath)
 	switch ext {
 	case ".html", ".htm":
 		f.nodes, f.edges, f.pkgName, err = parseHTMLSource(ctx, rootDir, filePath, src)
@@ -189,7 +201,8 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 	}
 	root := tree.RootNode()
 
-	f.imports = importsOf(fc, root)
+	fc.imports = importsOf(fc, root)
+	f.imports = fc.imports
 	if ext == ".go" {
 		f.nodes, f.edges, f.pkgName, err = parseGoFile(ctx, fc, root)
 	} else {
@@ -257,18 +270,27 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 	for _, q := range callQueriesFor(".go") {
 		fc.each(root, q, func(captured map[string]*sitter.Node) {
 			calledName := captured["called_name"].Content(fc.src)
-			operand := ""
-			if o := captured["operand"]; o != nil && o.Type() == "identifier" {
-				operand = o.Content(fc.src)
+			on := captured["operand"]
+			if on == nil && goBuiltins[calledName] {
+				return
 			}
-			if operand == "" && goBuiltins[calledName] {
+			// x.handlers[i](v), where x is no package, calls an element of a field.
+			inPackage := on != nil && on.Type() == "package_identifier"
+			if inPackage && importMap[on.Content(fc.src)] == "" {
 				return
 			}
 			sourceFQN := findEnclosingFQN(nodes, captured["call"])
 			if sourceFQN == "" {
 				return
 			}
-			tgt, ext := qualifyGoRef(calledName, operand, importMap, pkgFQN, local, fc.modulePath)
+			// What is called on a field, a result or an index, x.y.Name(), is a
+			// method of a type not known here, as on a variable: its bare name.
+			tgt, ext := calledName, false
+			if on == nil {
+				tgt, ext = qualifyGoRef(calledName, "", importMap, pkgFQN, local, fc.modulePath)
+			} else if inPackage || on.Type() == "identifier" {
+				tgt, ext = qualifyGoRef(calledName, on.Content(fc.src), importMap, pkgFQN, local, fc.modulePath)
+			}
 			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: tgt, Relation: "calls", IsExternal: ext})
 		})
 	}
@@ -334,15 +356,21 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 
 	// Import edges.
 	aliases := map[string]string{} // Elixir: the last segment of an imported module → its name
-	for _, q := range importQueriesFor(fc.ext) {
-		fc.each(root, q, func(captured map[string]*sitter.Node) {
-			target := importTarget(fc, captured["path"].Content(fc.src))
-			if target == "" {
-				return
-			}
+	imported := func(target string) {
+		if target != "" {
 			edges = append(edges, Edge{SourceFQN: pkgFQN, TargetFQN: target, Relation: "imports"})
 			aliases[lastDotSegment(target)] = target
-		})
+		}
+	}
+	for _, q := range importQueriesFor(fc.ext) {
+		fc.each(root, q, func(captured map[string]*sitter.Node) { imported(importTarget(fc, captured["path"].Content(fc.src))) })
+	}
+	if isScript(fc.ext) {
+		for _, i := range fc.imports {
+			if !onlyRunningTells(i.Raw) {
+				imported(i.Raw)
+			}
+		}
 	}
 
 	// Call edges.
@@ -371,7 +399,7 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 	}
 
 	// A component's className and the stylesheets it imports (web_jsx.go).
-	if isJSXHost(fc.ext) {
+	if isScript(fc.ext) {
 		styleNodes, styleEdges := jsxStyleLinks(ctx, fc, root, pkgFQN)
 		nodes = append(nodes, styleNodes...)
 		edges = append(edges, styleEdges...)
@@ -530,8 +558,6 @@ func findEnclosingFQN(nodes []Node, at *sitter.Node) string {
 // workspace.
 func importTarget(fc *fileCtx, raw string) string {
 	switch fc.ext {
-	case ".ts", ".tsx", ".js", ".jsx":
-		return strings.Trim(raw, `"'`+"`")
 	case ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp":
 		return strings.Trim(raw, `"<>`)
 	case ".py":
@@ -801,15 +827,11 @@ func defaultImportAlias(importPath string) string {
 	return base
 }
 
-func localNameIndex(nodes []Node) map[string]string {
-	out := make(map[string]string, len(nodes))
+func localNameIndex(nodes []Node) map[string]Node {
+	out := make(map[string]Node, len(nodes))
 	for _, n := range nodes {
-		if n.Kind == "package" || n.ShortName == "" {
-			continue
-		}
-		out[n.ShortName] = n.FQN
-		if i := strings.LastIndex(n.ShortName, "."); i >= 0 {
-			out[n.ShortName[i+1:]] = n.FQN
+		if n.Kind != "package" && n.ShortName != "" {
+			out[n.ShortName] = n
 		}
 	}
 	return out
@@ -826,10 +848,10 @@ func isGoExternalImport(importPath, modulePath string) bool {
 // qualifyGoRef maps a call/type identifier (+ optional selector operand) to a
 // best-effort FQN. Unresolved method-on-variable calls stay as the short name
 // for phase-2 unique linking.
-func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string, local map[string]string, modulePath string) (string, bool) {
+func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string, local map[string]Node, modulePath string) (string, bool) {
 	if operand == "" {
-		if fqn, ok := local[name]; ok {
-			return fqn, false
+		if n, ok := local[name]; ok {
+			return n.FQN, false
 		}
 		if goBuiltins[name] {
 			return name, true
@@ -843,16 +865,16 @@ func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string
 		fqn := path + "." + name
 		return fqn, isGoExternalImport(path, modulePath)
 	}
-	if fqn, ok := local[operand+"."+name]; ok {
-		return fqn, false
+	if n, ok := local[operand+"."+name]; ok {
+		return n.FQN, false
 	}
-	if typeFQN, ok := local[operand]; ok {
-		return typeFQN + "." + name, false
+	if n, ok := local[operand]; ok && n.Kind != "func" {
+		return n.FQN + "." + name, false
 	}
 	return name, false
 }
 
-func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, imports map[string]string, pkgFQN string, local map[string]string) []Edge {
+func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, imports map[string]string, pkgFQN string, local map[string]Node) []Edge {
 	var edges []Edge
 	for _, q := range goInstantiateQueries {
 		fc.each(root, q, func(captured map[string]*sitter.Node) {

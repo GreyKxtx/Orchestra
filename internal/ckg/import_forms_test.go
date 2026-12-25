@@ -1,0 +1,218 @@
+package ckg
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	sitter "github.com/smacker/go-tree-sitter"
+)
+
+// Each way to import in TypeScript and JavaScript is seen in every kind of
+// file it is legal in, and leads to its file.
+func TestScriptImports_EveryForm(t *testing.T) {
+	const (
+		all    = ".ts .tsx .js .mjs .cjs"
+		common = ".ts .tsx .js .cjs" // CommonJS
+		module = ".ts .tsx .js .mjs"
+		typed  = ".ts .tsx"
+	)
+	for _, c := range []struct{ exts, src, want string }{
+		{module, `import b from "./b"`, "1 ./b"},
+		{module, `export * from "./b"`, "1 ./b"},
+		{all, `import("./b")`, "1 ./b lazy"},
+		{all, "import(`./b`)", "1 ./b lazy"},
+		{all, `const f = () => import(/* webpackChunkName: "a" */ "./b")`, "1 ./b lazy"},
+		{all, "import(\n// webpackPrefetch: true\n/* and \"./c\" */ './b' /* after */)", "1 ./b lazy"},
+		{all, "import(/* a */ `./b`, { with: { type: 'x' } })", "1 ./b lazy"},
+		{common, `const b = require("./b")`, "1 ./b"},
+		{common, "const b = require(`./b`)", "1 ./b"},
+		{common, `const b = require(/* "./c" */ "./b" /* d */)`, "1 ./b"},
+		{common, "function f() { return require(/* a */ `./b`) }", "1 ./b lazy"},
+		{typed, `import k = require("./b")`, "1 ./b"},
+		{typed, `import k = require(/* a */ "./b")`, "1 ./b"},
+		{typed, `import type k = require("./b")`, "1 ./b type"},
+		{typed, "const a = 1\nexport import k = require(\"./b\");\nexport const z = 1", "2 ./b"},
+		{typed, `export import k = require(/* a */ './b')`, "1 ./b"},
+		{typed, `export import type k = require("./b")`, "1 ./b type"},
+	} {
+		for _, ext := range strings.Fields(c.exts) {
+			if got := importsIn(t, "a"+ext, c.src); !slices.Equal(got, []string{c.want}) {
+				t.Errorf("%s in %s: %q, want %q", c.src, ext, got, c.want)
+			}
+		}
+	}
+	for _, ext := range strings.Fields(all) {
+		files := map[string]string{"b" + ext: "export {}"}
+		want := map[string]string{}
+		for i, c := range []struct{ exts, src string }{
+			{all, "import(`./b`)"}, {all, `import(/* a */ "./b")`}, {common, "require(/* a */ `./b`)"},
+			{typed, `import k = require("./b")`}, {typed, `export import k = require("./b")`},
+		} {
+			if slices.Contains(strings.Fields(c.exts), ext) {
+				from := fmt.Sprintf("f%d%s", i, ext)
+				files[from], want[from+" ./b"] = c.src, "b"+ext
+			}
+		}
+		checkLinks(t, linksOf(t, tree(t, files)), want)
+	}
+}
+
+// An import whose target is known only as the code runs is told, with its
+// place, as one nobody can say the target of.
+func TestScriptImports_WhatOnlyRunningTells(t *testing.T) {
+	long := strings.Repeat("я", 500)
+	for _, c := range []struct{ src, want string }{
+		{"\nrequire(name)", "2 require(name)"},
+		{"import(name)", "1 import(name) lazy"},
+		{"import(/* a */ name)", "1 import(name) lazy"},
+		{"import(`./p/${x}.js`)", "1 import(`./p/${x}.js`) lazy"},
+		{"require(`${x}`)", "1 require(`${x}`)"},
+		{`require("./p/" + x)`, `1 require("./p/" + x)`},
+		{"require(\n  on\n    ? './a'\n    : './b')", "1 require(on ? './a' : './b')"},
+		{`require(["./a", "./b"], f)`, `1 require(["./a", "./b"])`},
+		{`import(...a)`, "1 import(...a) lazy"},
+		{`import("./\x62")`, `1 import("./\x62") lazy`},
+	} {
+		for _, ext := range strings.Fields(".ts .tsx .js .mjs .cjs") {
+			if got := importsIn(t, "a"+ext, c.src); !slices.Equal(got, []string{c.want}) {
+				t.Errorf("%s in %s: %q, want %q", c.src, ext, got, c.want)
+			}
+		}
+	}
+	if got := importsIn(t, "a.js", "require("+long+")"); len(got) != 1 || len(got[0]) > 300 || !strings.HasSuffix(got[0], "я…)") {
+		t.Errorf("a long one: %q", got)
+	}
+
+	// name is no package, and what looks like one is not somebody else's library.
+	root := tree(t, map[string]string{
+		"a.js": "require(name)\nimport(`./b${x}.css`)\n", "b.js": "", "name.js": "",
+		"tsconfig.json": `{"compilerOptions": {"baseUrl": "."}}`,
+	})
+	checkLinks(t, linksOf(t, root), map[string]string{
+		"a.js require(name)": string(ImportUnresolved), "a.js import(`./b${x}.css`)": string(ImportUnresolved),
+	})
+	_, store, _ := indexTree(t, map[string]string{"a.js": "require(name)\n"})
+	var n int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM edges WHERE relation = 'imports'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d edges to what nobody knows, %v", n, err)
+	}
+}
+
+func TestScriptImports_WhatIsNone(t *testing.T) {
+	const src = "const s = 'import(\"./a\")', u = `require(\"./b\") import(\"./c\")`\n" +
+		"// require(\"./d\")\n/* import k = require(\"./e\") */\n" +
+		"const r = /require\\(\"x\"\\)/, q = /import(`y`)/\n" +
+		"loader.require(\"./f\"); loader.require(name); require.resolve(\"./g\"); require(); require; import.meta.url\n"
+	for _, ext := range strings.Fields(".ts .tsx .js .mjs .cjs") {
+		if got := importsIn(t, "a"+ext, src); len(got) != 0 {
+			t.Errorf("%s: %q", ext, got)
+		}
+	}
+	if got := importsIn(t, "a.ts", "namespace A { export const B = 1 }\nimport C = A.B\nexport import D = A.B\n"); len(got) != 0 {
+		t.Errorf("an alias: %q", got)
+	}
+}
+
+// The graph's own edges, a page's script and a component's styles read the
+// same list of imports.
+func TestScriptImports_AllReadersHaveThem(t *testing.T) {
+	_, store, _ := indexTree(t, map[string]string{
+		"a.ts":   "import k = require('./k')\nexport import m = require('./m')\nconst n = () => import(`./n`)\n",
+		"p.html": "<script>import(`./s.js`); require(name)</script>\n",
+		"c.jsx":  "require(/* styles */ './c.css')\nexport const C = () => <b className=\"x\"/>\n",
+		"c.css":  ".x { color: red }\n",
+	})
+	rows, err := store.db.Query(`
+		SELECT DISTINCT s.fqn || ' ' || e.relation || ' ' || e.target_fqn FROM edges e JOIN nodes s ON s.id = e.source_id
+		WHERE e.relation IN ('imports', 'styled_by') ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, s)
+	}
+	for _, want := range []string{"a.ts imports ./k", "a.ts imports ./m", "a.ts imports ./n", "p.html imports ./s.js", "c.jsx imports c.css", "c.jsx::.x styled_by c.css::css .x"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("no %q in %q", want, got)
+		}
+	}
+	if slices.ContainsFunc(got, func(s string) bool { return strings.Contains(s, "require(") }) {
+		t.Errorf("an edge to what nobody knows: %q", got)
+	}
+}
+
+// Who imports through "export import" is reached like who does through "export
+// from".
+func TestImpact_ThroughAnExportedImport(t *testing.T) {
+	files := map[string]string{
+		"t.ts": "export const limit = 1\n", "mid.ts": "export import t = require('./t')\n", "user.ts": "import { t } from './mid'\nt.limit\n",
+	}
+	root, _, orch := indexTree(t, files)
+	got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"t.ts": "export const limit = 2\n"})
+	reached, possible := said(got), said(&Impact{Files: got.Possible})
+	if !slices.Equal(reached, []string{"1 imports mid.ts"}) || !slices.Equal(possible, []string{"2 imports user.ts"}) {
+		t.Errorf("files %q, possible %q", reached, possible)
+	}
+}
+
+func TestModuleFiles_AreInTheGraph(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"a.mjs": "import { b } from './b.cjs'\nexport function run() { b() }\n",
+		"b.cjs": "function b() {}\nmodule.exports = { b }\n",
+	})
+	if got := callLinks(t, context.Background(), orch); !slices.Equal(got, []string{"a.mjs::run (a.mjs) calls b.cjs::b (b.cjs), linked, by name"}) {
+		t.Errorf("links: %q", got)
+	}
+	if !MeasuresComplexity("a.mjs") {
+		t.Error("the branches in a .mjs are not counted")
+	}
+}
+
+// What imports cost grows with the file, not with its square.
+func TestScriptImports_TimeGrowsWithTheFile(t *testing.T) {
+	for name, make := range map[string]func(n int) string{
+		"requires":        func(n int) string { return strings.Repeat("const a = require('./b')\n", n) },
+		"in one function": func(n int) string { return "function f() {\n" + strings.Repeat("require('./b')\n", n) + "}\n" },
+		"names":           func(n int) string { return "import {" + strings.Repeat("a, ", n) + "} from './b'\n" },
+		"nested":          func(n int) string { return strings.Repeat("require(", n/20) + "x" + strings.Repeat(")", n/20) + "\n" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			took := func(n int) time.Duration {
+				src := []byte(make(n))
+				parser := sitter.NewParser()
+				parser.SetLanguage(sitterLanguageFor(".js"))
+				parsed, err := parser.ParseCtx(context.Background(), nil, src)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer parsed.Close()
+				fc := &fileCtx{ext: ".js", src: src, lang: sitterLanguageFor(".js")}
+				best := time.Hour
+				for range 3 {
+					start := time.Now()
+					if len(importsOf(fc, parsed.RootNode())) == 0 {
+						t.Fatal("no imports")
+					}
+					best = min(best, time.Since(start))
+				}
+				return best
+			}
+			took(100)
+			small, big := took(2000), took(32000)
+			t.Logf("%s: %s, 16 times that %s", name, small, big)
+			if big > 80*small+20*time.Millisecond { // the square would be 256 times
+				t.Errorf("%s for 16 times what took %s", big, small)
+			}
+		})
+	}
+}

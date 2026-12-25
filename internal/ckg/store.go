@@ -82,7 +82,7 @@ func (s *Store) ChangeFeed() ChangeFeed {
 func (s *Store) Watching() bool { return s.ChangeFeed() != nil }
 
 // OnRefresh registers fn to run after every pass that changed the graph
-// (parsed or deleted a file), once the pass has released its locks.
+// (parsed or deleted a file, or finished a pass that did), once the pass has released its locks.
 func (s *Store) OnRefresh(fn func(RefreshStats)) {
 	if s == nil || fn == nil {
 		return
@@ -116,6 +116,9 @@ type RefreshStats struct {
 	// Relinked how many it linked to a symbol. Both are 0 on an empty pass.
 	Candidates int
 	Relinked   int
+	// Owed says the pass finished what one cut short had saved: no file changed
+	// since, and nobody was told of those that had.
+	Owed bool
 	// Elapsed is the whole pass; Locked is how long readers were held out.
 	Elapsed time.Duration
 	Locked  time.Duration
@@ -161,8 +164,17 @@ type Node struct {
 	Complexity int
 	Package    string // package/module short or import path; indexed for FQN linking
 	RelPath    string // file path; filled by traversal queries, not a DB column
+	// Others are the other files that declare the name, by path; filled by the
+	// traversals.
+	Others []NodePlace
 
 	start, end uint32 // where the parser found it, in bytes of the file
+}
+
+// NodePlace is where a file declares a symbol.
+type NodePlace struct {
+	RelPath            string
+	LineStart, LineEnd int
 }
 
 // Edge represents a directed relation in the graph.
@@ -221,7 +233,7 @@ func NewStore(dbPath string) (*Store, error) {
 
 // schemaVersion is the user_version of the databases this binary makes; bump
 // it for each new schema.
-const schemaVersion = 5
+const schemaVersion = 6
 
 func (s *Store) migrate() error {
 	var version int
@@ -263,16 +275,25 @@ func (s *Store) migrate() error {
 		return s.ensureParserVersion()
 	}
 
-	// Local cache: any older user_version (including v4 without package /
-	// is_external / the v5 indexes) is drop+recreate. Incremental scan rebuilds
-	// the graph on the next UpdateGraph; do not try in-place ALTER.
-	drop := `
-        DROP TABLE IF EXISTS node_embeddings;
+	// Local cache: the graph of any older user_version is drop+recreate.
+	// Incremental scan rebuilds it on the next UpdateGraph; do not try in-place
+	// ALTER. The traces are no cache: what was recorded cannot be made again.
+	// Those of schema 5 stay, each span with the name of its symbol, to be tied
+	// to it when its file is in the graph again (saveFile).
+	const dropTraces = `
         DROP TABLE IF EXISTS spans;
         DROP TABLE IF EXISTS traces;
+`
+	const keepTraces = `
+        ALTER TABLE spans ADD COLUMN node_fqn TEXT;
+        UPDATE spans SET node_fqn = (SELECT fqn FROM nodes WHERE id = spans.ckg_node_id), ckg_node_id = NULL;
+`
+	drop := `
+        DROP TABLE IF EXISTS node_embeddings;
         DROP TABLE IF EXISTS edges;
         DROP TABLE IF EXISTS nodes;
         DROP TABLE IF EXISTS file_imports;
+        DROP TABLE IF EXISTS imports;
         DROP TABLE IF EXISTS files;
     `
 	ddl := `
@@ -293,7 +314,7 @@ func (s *Store) migrate() error {
     CREATE TABLE nodes (
         id          INTEGER PRIMARY KEY,
         file_id     INTEGER NOT NULL,
-        fqn         TEXT UNIQUE NOT NULL,
+        fqn         TEXT NOT NULL,
         short_name  TEXT NOT NULL,
         kind        TEXT NOT NULL,
         line_start  INTEGER NOT NULL,
@@ -302,6 +323,10 @@ func (s *Store) migrate() error {
         package     TEXT NOT NULL DEFAULT '',
         FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE
     );
+    -- A name can be declared in several files, of which a build takes one. A
+    -- package has one row, whatever files it is in.
+    CREATE UNIQUE INDEX idx_nodes_fqn_file    ON nodes(fqn, file_id);
+    CREATE UNIQUE INDEX idx_nodes_package_fqn ON nodes(fqn) WHERE kind = 'package';
     CREATE INDEX idx_nodes_short_name ON nodes(short_name);
     CREATE INDEX idx_nodes_file_id    ON nodes(file_id);
     CREATE INDEX idx_nodes_package    ON nodes(package, short_name);
@@ -323,6 +348,68 @@ func (s *Store) migrate() error {
     CREATE INDEX idx_edges_target_rel ON edges(target_fqn, relation);
     CREATE UNIQUE INDEX idx_edges_unique ON edges(source_id, target_fqn, relation);
 
+    CREATE TABLE node_embeddings (
+        node_id      INTEGER PRIMARY KEY,
+        model        TEXT NOT NULL,
+        dim          INTEGER NOT NULL,
+        vector       BLOB NOT NULL,
+        content_hash TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY(node_id) REFERENCES nodes(id) ON DELETE CASCADE
+    );
+    CREATE INDEX idx_node_embeddings_model ON node_embeddings(model);
+    `
+	if err := s.upgrade(func(version int) string {
+		if version == 5 {
+			return keepTraces + drop + ddl
+		}
+		return dropTraces + drop + tracesDDL + ddl
+	}); err != nil {
+		return fmt.Errorf("migrate v%d: %w", schemaVersion, err)
+	}
+	if err := s.ensureLinkTables(); err != nil {
+		return err
+	}
+	return s.ensureParserVersion()
+}
+
+// upgrade runs the statements for the version the database has, and gives it
+// this one's number, all or nothing. The version is read under the write lock:
+// two programs can start on an older graph at once, and the second has nothing
+// left to do.
+func (s *Store) upgrade(statements func(version int) string) error {
+	ctx := context.Background()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	done := false
+	defer func() {
+		if !done {
+			_, _ = conn.ExecContext(ctx, "ROLLBACK")
+		}
+	}()
+	var version int
+	if err := conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version >= schemaVersion {
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, statements(version)+fmt.Sprintf("; PRAGMA user_version = %d", schemaVersion)); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return err
+	}
+	done = true
+	return nil
+}
+
+const tracesDDL = `
     CREATE TABLE traces (
         id          TEXT PRIMARY KEY,
         service     TEXT,
@@ -330,6 +417,8 @@ func (s *Store) migrate() error {
         duration_ms INTEGER
     );
 
+    -- node_fqn is what ckg_node_id is found by again when the file of the span
+    -- (code_file) gets new rows: see saveFile.
     CREATE TABLE spans (
         id             INTEGER PRIMARY KEY AUTOINCREMENT,
         span_id        TEXT NOT NULL,
@@ -341,6 +430,7 @@ func (s *Store) migrate() error {
         code_lineno    INTEGER,
         code_func      TEXT,
         ckg_node_id    INTEGER,
+        node_fqn       TEXT,
         resolve_status TEXT,
         started_at     DATETIME,
         duration_ms    INTEGER,
@@ -353,47 +443,14 @@ func (s *Store) migrate() error {
     );
     CREATE INDEX idx_spans_ckg_node_id ON spans(ckg_node_id);
     CREATE INDEX idx_spans_code_file   ON spans(code_file);
-
-    CREATE TABLE node_embeddings (
-        node_id      INTEGER PRIMARY KEY,
-        model        TEXT NOT NULL,
-        dim          INTEGER NOT NULL,
-        vector       BLOB NOT NULL,
-        content_hash TEXT NOT NULL DEFAULT '',
-        FOREIGN KEY(node_id) REFERENCES nodes(id) ON DELETE CASCADE
-    );
-    CREATE INDEX idx_node_embeddings_model ON node_embeddings(model);
-    `
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("migrate v%d: begin tx: %w", schemaVersion, err)
-	}
-	if _, err := tx.Exec(drop); err != nil {
-		tx.Rollback()
-		return fmt.Errorf("migrate v%d: drop old: %w", schemaVersion, err)
-	}
-	if _, err := tx.Exec(ddl); err != nil {
-		tx.Rollback()
-		return fmt.Errorf("migrate v%d: apply schema: %w", schemaVersion, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("migrate v%d: commit: %w", schemaVersion, err)
-	}
-	if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
-		return fmt.Errorf("migrate v%d: set user_version: %w", schemaVersion, err)
-	}
-	if err := s.ensureLinkTables(); err != nil {
-		return err
-	}
-	return s.ensureParserVersion()
-}
+`
 
 // ParserVersion is the version of what the parsers find in a file. Bump it
 // when a parser starts to see something new in files it already read (pages
 // and stylesheets, React classNames): the schema is the same, but a graph made
 // by the older parser lacks what the new one would add, and an unchanged file
 // is otherwise never parsed again.
-const ParserVersion = 4
+const ParserVersion = 6
 
 // ensureParserVersion clears every file's stamp once when the graph was made
 // by another parser version, so the next pass hashes and parses each file
@@ -422,7 +479,8 @@ func (s *Store) ensureParserVersion() error {
 }
 
 // ensureColumns adds the columns that tables from before them lack. Additive,
-// so a v5 database keeps its graph; rows from before carry a zero stamp and
+// so a database of this schema keeps its graph; rows from before carry a zero
+// stamp and
 // are hashed once more, then restamped, and have no package node on record
 // until they are parsed again (ParserVersion sees to that).
 func (s *Store) ensureColumns() error {
@@ -754,25 +812,22 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 		return errStoreClosed
 	}
 	path, modulePath, pkgName, nodes, edges := f.rel, f.module, f.pkgName, f.nodes, f.edges
-	// The node that stands for the file, or for the package it is part of.
-	var pkgFQN sql.NullString
-	for _, n := range nodes {
-		if n.Kind == "package" {
-			pkgFQN = sql.NullString{String: n.FQN, Valid: true}
-			break
-		}
-	}
+	pkgFQN := f.packageFQN()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("save file nodes: begin tx: %w", err)
 	}
 	defer tx.Rollback()
-	before, err := symbolsOfFile(ctx, tx, path)
+	before, err := symbolsOfFile(ctx, tx, "", path)
 	if err != nil {
 		return err
 	}
 	hadPkg, err := handOverPackage(ctx, tx, path)
 	if err != nil {
+		return err
+	}
+
+	if err := handOverSymbols(ctx, tx, path); err != nil {
 		return err
 	}
 
@@ -796,15 +851,20 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 		return err
 	}
 
-	// 3. Insert nodes. Use ON CONFLICT(fqn) DO UPDATE to handle duplicates
-	//    (e.g. two files in the same package both produce the same package-FQN node).
+	// 3. Insert nodes. A package's row goes to the file saved last; a symbol has
+	//    one in each file, and one declared twice in a file is its last there.
 	fqnToID := make(map[string]int64, len(nodes))
 	if len(nodes) > 0 {
 		stmt, err := tx.PrepareContext(ctx,
 			`INSERT INTO nodes (file_id, fqn, short_name, kind, line_start, line_end, complexity, package)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(fqn) DO UPDATE SET
+             ON CONFLICT(fqn) WHERE kind = 'package' DO UPDATE SET
                  file_id    = excluded.file_id,
+                 short_name = excluded.short_name,
+                 line_start = excluded.line_start,
+                 line_end   = excluded.line_end,
+                 package    = excluded.package
+             ON CONFLICT(fqn, file_id) DO UPDATE SET
                  short_name = excluded.short_name,
                  kind       = excluded.kind,
                  line_start = excluded.line_start,
@@ -859,9 +919,9 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 				// Source was not in our nodes — likely a parser bug; skip silently.
 				continue
 			}
-			if e.Relation == "imports" && pkgFQN.Valid && e.SourceFQN == pkgFQN.String {
+			if f.ofPackage(e) {
 				// The package's edge, not this file's alone: step 5.
-				external := e.IsExternal || isExternalTarget(e.TargetFQN, modulePath)
+				external := isExternal(e, f.lang, modulePath)
 				if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO file_imports (file_id, target_fqn, is_external) VALUES (?, ?, ?)`,
 					fileID, e.TargetFQN, external); err != nil {
 					return fmt.Errorf("insert import %s→%s: %w", e.SourceFQN, e.TargetFQN, err)
@@ -873,7 +933,7 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 				return err
 			}
 			ext := 0
-			if targetID == nil && (e.IsExternal || isExternalTarget(e.TargetFQN, modulePath)) {
+			if targetID == nil && isExternal(e, f.lang, modulePath) {
 				ext = 1
 			}
 			if _, err := ins.ExecContext(ctx, sourceID, targetID, e.TargetFQN, e.Relation, ext); err != nil {
@@ -925,12 +985,17 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 		}
 	}
 
-	// 7. The calls, here and elsewhere, this save gives another meaning.
-	after := make(map[symbolKey]bool, len(nodes))
-	for _, n := range nodes {
-		after[symbolKey{fqn: n.FQN, short: n.ShortName, kind: n.Kind, pkg: n.Package}] = true
+	if err := settleEdges(ctx, tx, fileID, f.lang); err != nil {
+		return err
 	}
-	if err := reopenCalls(ctx, tx, before, after); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE spans SET ckg_node_id = (SELECT id FROM nodes WHERE fqn = spans.node_fqn AND file_id = ?)
+		WHERE code_file = ? AND node_fqn IS NOT NULL`, fileID, path); err != nil {
+		return fmt.Errorf("spans of %s: %w", path, err)
+	}
+
+	// 7. The calls, here and elsewhere, this save gives another meaning.
+	if err := reopenCalls(ctx, tx, before, symbolsOf(f)); err != nil {
 		return err
 	}
 
@@ -958,12 +1023,15 @@ func (s *Store) deleteFile(ctx context.Context, path string) error {
 		return fmt.Errorf("delete %s: begin tx: %w", path, err)
 	}
 	defer tx.Rollback()
-	before, err := symbolsOfFile(ctx, tx, path)
+	before, err := symbolsOfFile(ctx, tx, "", path)
 	if err != nil {
 		return err
 	}
 	pkg, err := handOverPackage(ctx, tx, path)
 	if err != nil {
+		return err
+	}
+	if err := handOverSymbols(ctx, tx, path); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM files WHERE path = ?", path); err != nil {
@@ -1002,20 +1070,90 @@ func handOverPackage(ctx context.Context, tx *sql.Tx, path string) (sql.NullStri
 	if !pkg.Valid {
 		return pkg, nil
 	}
+	// OR IGNORE: the other file may have a symbol of the package's name.
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE nodes SET file_id = (SELECT MIN(id) FROM files WHERE package_fqn = ? AND id <> ?)
-		WHERE fqn = ? AND file_id = ? AND EXISTS (SELECT 1 FROM files WHERE package_fqn = ? AND id <> ?)`,
+		UPDATE OR IGNORE nodes SET file_id = (SELECT MIN(id) FROM files WHERE package_fqn = ? AND id <> ?)
+		WHERE fqn = ? AND kind = 'package' AND file_id = ? AND EXISTS (SELECT 1 FROM files WHERE package_fqn = ? AND id <> ?)`,
 		pkg.String, fileID, pkg.String, fileID, pkg.String, fileID); err != nil {
 		return pkg, fmt.Errorf("hand over package %s: %w", pkg.String, err)
 	}
 	return pkg, nil
 }
 
+// The edges into a symbol that several files declare point at the row of the
+// first of them by path: one row, so that a call is one edge, and the same one
+// however the files came to the graph. Who wants the others asks for the rows
+// of the name.
+
+// handOverSymbols points the edges into a file's symbols at those of the same
+// name in other files, before the file's row goes and takes its own with it.
+func handOverSymbols(ctx context.Context, tx *sql.Tx, path string) error {
+	var fileID int64
+	var lang string
+	err := tx.QueryRowContext(ctx, `SELECT id, language FROM files WHERE path = ?`, path).Scan(&fileID, &lang)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("symbols of %s: %w", path, err)
+	}
+	return pointAtFirst(ctx, tx, fileID, lang, ` AND o.file_id <> n.file_id`)
+}
+
+// settleEdges points the edges into the names a file shares with others at the
+// first of them.
+func settleEdges(ctx context.Context, tx *sql.Tx, fileID int64, lang string) error {
+	return pointAtFirst(ctx, tx, fileID, lang, "")
+}
+
+// pointAtFirst points the edges into the names that a file shares with others,
+// of languages that call each other, at the first of their rows by path, among
+// those (o) that the condition lets through.
+func pointAtFirst(ctx context.Context, tx *sql.Tx, fileID int64, lang, among string) error {
+	family := familySQL(lang)
+	rows, err := tx.QueryContext(ctx, `
+		SELECT n.fqn, (SELECT o.id FROM nodes o CROSS JOIN files f ON f.id = o.file_id
+			WHERE o.fqn = n.fqn AND o.kind <> 'package' AND f.language IN (`+family+`)`+among+` ORDER BY f.path LIMIT 1)
+		FROM nodes n WHERE n.file_id = ?1 AND n.kind <> 'package'
+			AND EXISTS (SELECT 1 FROM nodes t WHERE t.fqn = n.fqn AND t.file_id <> ?1)`, fileID)
+	if err != nil {
+		return fmt.Errorf("names in several files: %w", err)
+	}
+	type name struct {
+		fqn   string
+		first sql.NullInt64
+	}
+	var names []name
+	for rows.Next() {
+		var n name
+		if err := rows.Scan(&n.fqn, &n.first); err != nil {
+			rows.Close()
+			return fmt.Errorf("names in several files: %w", err)
+		}
+		if n.first.Valid {
+			names = append(names, n)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("names in several files: %w", err)
+	}
+	for _, n := range names {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE edges SET target_id = ?1 WHERE target_id IN (
+				SELECT o.id FROM nodes o CROSS JOIN files f ON f.id = o.file_id
+				WHERE o.fqn = ?2 AND o.id <> ?1 AND o.kind <> 'package' AND f.language IN (`+family+`))`, n.first, n.fqn); err != nil {
+			return fmt.Errorf("edges into %s: %w", n.fqn, err)
+		}
+	}
+	return nil
+}
+
 // syncPackageImports makes a package node's import edges what its files
 // import: an edge goes with the last file that has the import.
 func syncPackageImports(ctx context.Context, tx *sql.Tx, pkgFQN string) error {
 	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM edges WHERE relation = 'imports' AND source_id = (SELECT id FROM nodes WHERE fqn = ?)
+		DELETE FROM edges WHERE relation = 'imports' AND source_id = (SELECT id FROM nodes WHERE fqn = ? AND kind = 'package')
 		  AND target_fqn NOT IN (SELECT i.target_fqn FROM files f JOIN file_imports i ON i.file_id = f.id WHERE f.package_fqn = ?)`,
 		pkgFQN, pkgFQN); err != nil {
 		return fmt.Errorf("imports of %s: %w", pkgFQN, err)
@@ -1026,8 +1164,8 @@ func syncPackageImports(ctx context.Context, tx *sql.Tx, pkgFQN string) error {
 		FROM nodes p
 		JOIN files f ON f.package_fqn = p.fqn
 		JOIN file_imports i ON i.file_id = f.id
-		LEFT JOIN nodes t ON t.fqn = i.target_fqn
-		WHERE p.fqn = ?
+		LEFT JOIN nodes t ON t.id = (SELECT id FROM nodes WHERE fqn = i.target_fqn`+firstOfName+`)
+		WHERE p.fqn = ? AND p.kind = 'package'
 		GROUP BY i.target_fqn`, pkgFQN); err != nil {
 		return fmt.Errorf("imports of %s: %w", pkgFQN, err)
 	}
@@ -1090,6 +1228,8 @@ func tokenizeQuery(q string) []string {
 
 // FindRelevantNodes returns up to limit nodes whose FQN or short_name contains
 // at least one token from query. Results are ranked by number of matching tokens.
+// A name that several files declare is one, the first of them by path: MIN gives
+// the row's other columns too.
 func (s *Store) FindRelevantNodes(ctx context.Context, query string, limit int) ([]Node, error) {
 	defer s.readLock(ctx)()
 	if s.db == nil {
@@ -1125,9 +1265,10 @@ func (s *Store) FindRelevantNodes(ctx context.Context, query string, limit int) 
 		SELECT id, file_id, fqn, short_name, kind, line_start, line_end, complexity
 		FROM (
 			SELECT id, file_id, fqn, short_name, kind, line_start, line_end, complexity,
-			       (%s) AS score
+			       (%s) AS score, MIN((SELECT path FROM files WHERE id = nodes.file_id))
 			FROM nodes
 			WHERE %s
+			GROUP BY fqn
 		)
 		ORDER BY score DESC, fqn ASC
 		LIMIT ?`,

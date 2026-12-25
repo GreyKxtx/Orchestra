@@ -90,13 +90,23 @@ func TestWatcher_ADirectoryItCannotFollow(t *testing.T) {
 			if err := os.Rename(filepath.Join(staged, "new"), filepath.Join(root, "new")); err != nil {
 				t.Fatal(err)
 			}
+			// Another process may hold "new" or one that is not locked at first: that is
+			// lost too, and taken in by the first pass that finds it let go.
+			came := func(dir, file string) bool {
+				if w.whyLost(filepath.Join(root, "new")) != nil {
+					return true
+				}
+				return slices.Contains(w.pendingPaths(), "new/"+dir+"/"+file) || w.whyLost(filepath.Join(root, "new", dir)) != nil
+			}
 			waitFor(t, func() bool {
-				got := w.pendingPaths()
 				// Past the limit nothing is followed any more, nor named.
-				last := refusal == syscall.ENOSPC || slices.Contains(got, "new/open/c.py")
-				return slices.Contains(got, "new/early/a.py") && lostAny(w) && last
+				last := refusal == syscall.ENOSPC || came("open", "c.py")
+				return came("early", "a.py") && lostAny(w) && last
 			})
-			pass("the directory came", "early", "held", "open_")
+			waitFor(t, func() bool {
+				pass("the directory came")
+				return hasSymbol(t, store, "early") && hasSymbol(t, store, "held") && hasSymbol(t, store, "open_")
+			})
 
 			writeTree(t, root, map[string]string{"new/locked/b.py": "def held2(): pass\n"})
 			pass("a file nobody is told of changed", "held2")

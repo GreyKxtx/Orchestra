@@ -350,14 +350,9 @@ func cFunctions(name, kind string, wrappers ...string) []defQuerySpec {
 }
 
 // importQueriesFor finds what a file imports, as @path; importTarget reads it.
+// The scripts' imports are those of importsOf.
 func importQueriesFor(ext string) []string {
 	switch ext {
-	case ".ts", ".tsx", ".js", ".jsx":
-		return []string{
-			`(import_statement source: (string) @path)`,
-			`(export_statement source: (string) @path)`,
-			`((call_expression function: (identifier) @fn arguments: (arguments . (string) @path)) (#eq? @fn "require"))`,
-		}
 	case ".py":
 		return []string{
 			`(import_statement name: (dotted_name) @path)`,
@@ -417,6 +412,9 @@ func callQueriesFor(ext string) []string {
 		return []string{
 			`(call_expression function: (identifier) @called_name) @call`,
 			`(call_expression function: (selector_expression operand: (_) @operand field: (field_identifier) @called_name)) @call`,
+			// G[int](1) and k.G[int](1) are read as conversions to a type.
+			`(type_conversion_expression type: (generic_type type: (type_identifier) @called_name)) @call`,
+			`(type_conversion_expression type: (generic_type type: (qualified_type package: (package_identifier) @operand name: (type_identifier) @called_name))) @call`,
 		}
 	case ".ts", ".tsx", ".js", ".jsx":
 		return []string{
