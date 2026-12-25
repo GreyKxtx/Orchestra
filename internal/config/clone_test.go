@@ -31,6 +31,9 @@ providers:
   other: {provider: vllm, api_base: "http://127.0.0.1:9/v1", model: o, extra_body: {num_ctx: 8000}}
 agents:
   - {name: reviewer, system_prompt: review}
+architecture:
+  layers: [web, store]
+  deny: [{from: web, to: store}]
 orchestra:
   tiers: [{name: focused, provider: other, model: o}]
 `), 0o600); err != nil {
@@ -62,6 +65,8 @@ orchestra:
 	next.Agents[0].SystemPrompt = "changed"
 	next.MCP.Servers[0].Disabled = true
 	next.Orchestra.Tiers[0].Model = "changed"
+	next.Architecture.Layers[0] = "changed"
+	next.Architecture.Deny[0].Why = "changed"
 	if err := next.MoveKeysToEnvFile(); err != nil {
 		t.Fatal(err)
 	}

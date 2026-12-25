@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 const modelHere = rootHere + "llm:\n  api_base: http://127.0.0.1:1234/v1\n  model: m\n"
@@ -63,9 +65,17 @@ func TestDeny_ValidationNamesTheEntry(t *testing.T) {
 			}
 		}
 		// What an edit puts there is held to the same.
+		var r BoundaryRule
+		if err := yaml.Unmarshal([]byte(entry), &r); err != nil {
+			t.Fatal(err)
+		}
 		cfg := mustLoad(t, writeProject(t, modelHere+"architecture:\n  deny:\n    - {from: web/x, to: store}\n"))
 		if err := cfg.Validate(); err != nil {
 			t.Fatal(err)
+		}
+		cfg.Architecture.Deny = append(cfg.Architecture.Deny, r)
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "architecture."+field) {
+			t.Errorf("%s by an edit: %v", entry, err)
 		}
 	}
 	cfg := mustLoad(t, writeProject(t, modelHere+"architecture:\n  deny:\n    - {from: web/x, to: store}\n"))
@@ -90,6 +100,27 @@ func TestDeny_IsReadInOneForm(t *testing.T) {
 `)
 	wantRules(t, "deny", mustLoad(t, path).Architecture.Deny, rule("internal/web", "internal/store", "only through core"),
 		rule("internal/store", "internal/web", ""), rule("not/there/yet", "my lib", ""), rule("app", "app/private", ""))
+}
+
+// A project that nobody trusts says these words, also in the place of the
+// user's own for the same pair, and they are shown to a person.
+func TestDeny_ReasonHasNothingThatDoesNotPrint(t *testing.T) {
+	home := enforceTrust(t)
+	writeGlobal(t, home, "architecture:\n  deny:\n    - {from: a, to: b, why: \"by\\0core\"}\n    - {from: c, to: d, why: mine}\n")
+	body := modelHere + `architecture:
+  deny:
+    - {from: c, to: d, why: "\e[2Jok\tthen"}
+    - {from: e, to: f, why: "not \u202Edaer\u2069 \u200B"}
+    - {from: g, to: h, why: "\0"}
+`
+	path := writeProject(t, body)
+	cfg := mustLoad(t, path)
+	wantRules(t, "deny", cfg.Architecture.Deny, rule("c", "d", "[2Jok then"), rule("e", "f", "not daer"), rule("g", "h", ""), rule("a", "b", "by core"))
+	cfg.LLM.Model = "other"
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	wantFile(t, path, strings.Replace(body, "model: m", "model: other", 1))
 }
 
 func TestDeny_LayersAreUnited(t *testing.T) {
@@ -212,6 +243,10 @@ func TestDiffArchitecture_SeesWhatApplies(t *testing.T) {
 		block = "architecture:\n  layers: [web, core, store]\n  deny:\n    - {from: web, to: store, why: ours}\n    - {from: core, to: web}\n"
 		root  = modelHere + "exclude_dirs: [dist]\n"
 	)
+	all := ArchitectureDiff{Hidden: []string{"core", "secret", "store", "users", "web"}}
+	excluding := func(list string) map[string]string {
+		return map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", list, 1) + block}
+	}
 	web, core := rule("web", "store", "ours"), rule("core", "web", "")
 	for name, c := range map[string]struct {
 		next map[string]string // "-" removes the file
@@ -221,28 +256,35 @@ func TestDiffArchitecture_SeesWhatApplies(t *testing.T) {
 		"the same text": {map[string]string{".orchestra.yml": root + block}, ArchitectureDiff{}},
 		"order and comments": {map[string]string{".orchestra.yml": "# hello\narchitecture:\n  deny: # these\n    - {to: 'web/', from: core}\n    - from: web\n      why: ours\n      to: 'store'\n  layers:\n    - web\n    - core\n    - store\n" +
 			root}, ArchitectureDiff{}},
-		"another setting":        {map[string]string{".orchestra.yml": strings.Replace(root, "model: m", "model: x", 1) + block}, ArchitectureDiff{}},
-		"taken away":             {map[string]string{".orchestra.yml": strings.Replace(root+block, "    - {from: core, to: web}\n", "", 1)}, ArchitectureDiff{Removed: []BoundaryRule{core}}},
-		"turned round":           {map[string]string{".orchestra.yml": strings.Replace(root+block, "{from: core, to: web}", "{from: web, to: core}", 1)}, ArchitectureDiff{Added: []BoundaryRule{rule("web", "core", "")}, Removed: []BoundaryRule{core}}},
-		"added":                  {map[string]string{".orchestra.yml": root + block + "    - {from: a, to: b}\n"}, ArchitectureDiff{Added: []BoundaryRule{rule("a", "b", "")}}},
-		"the reason":             {map[string]string{".orchestra.yml": strings.Replace(root+block, "ours", "theirs", 1)}, ArchitectureDiff{Added: []BoundaryRule{rule("web", "store", "theirs")}, Removed: []BoundaryRule{web}}},
-		"layers":                 {map[string]string{".orchestra.yml": strings.Replace(root+block, "[web, core, store]", "[core, web, store]", 1)}, ArchitectureDiff{Layers: true}},
-		"file removed":           {map[string]string{".orchestra.yml": "-"}, ArchitectureDiff{Layers: true, Removed: []BoundaryRule{web, core}}},
-		"file emptied":           {map[string]string{".orchestra.yml": ""}, ArchitectureDiff{Layers: true, Removed: []BoundaryRule{web, core}}},
+		"another setting": {map[string]string{".orchestra.yml": strings.Replace(root, "model: m", "model: x", 1) + block}, ArchitectureDiff{}},
+		"taken away":      {map[string]string{".orchestra.yml": strings.Replace(root+block, "    - {from: core, to: web}\n", "", 1)}, ArchitectureDiff{Removed: []BoundaryRule{core}}},
+		"turned round":    {map[string]string{".orchestra.yml": strings.Replace(root+block, "{from: core, to: web}", "{from: web, to: core}", 1)}, ArchitectureDiff{Added: []BoundaryRule{rule("web", "core", "")}, Removed: []BoundaryRule{core}}},
+		"added":           {map[string]string{".orchestra.yml": root + block + "    - {from: a, to: b}\n"}, ArchitectureDiff{Added: []BoundaryRule{rule("a", "b", "")}}},
+		"the reason":      {map[string]string{".orchestra.yml": strings.Replace(root+block, "ours", "theirs", 1)}, ArchitectureDiff{Added: []BoundaryRule{rule("web", "store", "theirs")}, Removed: []BoundaryRule{web}}},
+		"layers":          {map[string]string{".orchestra.yml": strings.Replace(root+block, "[web, core, store]", "[core, web, store]", 1)}, ArchitectureDiff{Layers: true}},
+		"file removed":    {map[string]string{".orchestra.yml": "-"}, ArchitectureDiff{Layers: true, Removed: []BoundaryRule{web, core}}},
+
 		"local empty list":       {map[string]string{LocalOverlayName: "architecture:\n  deny: []\n"}, ArchitectureDiff{}},
 		"local layers":           {map[string]string{LocalOverlayName: "architecture:\n  layers: []\n"}, ArchitectureDiff{Layers: true}},
 		"moved to the local":     {map[string]string{".orchestra.yml": root, LocalOverlayName: block}, ArchitectureDiff{}},
 		"the user's written out": {map[string]string{".orchestra.yml": root + block + "    - {from: users, to: secret}\n"}, ArchitectureDiff{}},
 
-		"a folder hidden":        {map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", "[dist, store]", 1) + block}, ArchitectureDiff{Hidden: []string{"store"}}},
-		"by a pattern":           {map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", "[dist, 's*']", 1) + block}, ArchitectureDiff{Hidden: []string{"secret", "store"}}},
-		"by the local file":      {map[string]string{LocalOverlayName: "exclude_dirs: [dist, /web/]\n"}, ArchitectureDiff{Hidden: []string{"web"}}},
-		"a part of it":           {map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", "[dist, handlers]", 1) + block}, ArchitectureDiff{Hidden: []string{"web"}}},
-		"a place in it":          {map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", "[dist, web/not/yet]", 1) + block}, ArchitectureDiff{Hidden: []string{"web"}}},
-		"its files":              {map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", "[dist, '*.go']", 1) + block}, ArchitectureDiff{Hidden: []string{"web"}}},
-		"other folders":          {map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", "[docs, dist, web/dist/x]", 1) + block}, ArchitectureDiff{}},
-		"shown again":            {map[string]string{".orchestra.yml": strings.Replace(root, "[dist]", "[]", 1) + block}, ArchitectureDiff{}},
-		"the project's own root": {map[string]string{".orchestra.yml": strings.Replace(root, "project_root: .", "project_root: ./web", 1) + block}, ArchitectureDiff{Hidden: []string{"core", "secret", "store", "users", "web"}}},
+		"a folder hidden":        {excluding("[dist, store]"), all},
+		"by a pattern":           {excluding("[dist, 's*']"), all},
+		"by the local file":      {map[string]string{LocalOverlayName: "exclude_dirs: [dist, /web/]\n"}, all},
+		"a part of it":           {excluding("[dist, handlers]"), all},
+		"a name nowhere yet":     {excluding("[dist, gen]"), all},
+		"at any second place":    {excluding("[dist, '*/gen']"), all},
+		"at a second place":      {excluding("[dist, 'w*/gen']"), ArchitectureDiff{Hidden: []string{"web"}}},
+		"at some places":         {excluding("[dist, '[sw]*/a/b']"), all},
+		"by a class in it":       {excluding("[dist, 'web/[gh]en']"), ArchitectureDiff{Hidden: []string{"web"}}},
+		"always hidden":          {excluding("[dist, vendor, node_modules, /build/, web/vendor/x, 'web/*/vendor']"), ArchitectureDiff{}},
+		"hidden already":         {excluding("[dist, web/dist, dist]"), ArchitectureDiff{}},
+		"a place in it":          {excluding("[dist, web/not/yet]"), ArchitectureDiff{Hidden: []string{"web"}}},
+		"its files":              {excluding("[dist, '*.go']"), all},
+		"other folders":          {excluding("[docs/old, 'x*/web', 'docs/[ab]', dist, web/dist/x]"), ArchitectureDiff{}},
+		"shown again":            {excluding("[]"), ArchitectureDiff{}},
+		"the project's own root": {map[string]string{".orchestra.yml": strings.Replace(root, "project_root: .", "project_root: ./web", 1) + block}, all},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := enforceTrust(t)
@@ -279,16 +321,19 @@ func TestDiffArchitecture_BrokenYAMLIsAnError(t *testing.T) {
 	guarded := filepath.Dir(writeProject(t, modelHere+deny))
 	free := filepath.Dir(writeProject(t, modelHere))
 	for name, next := range map[string]map[string][]byte{
-		"project file":    {".orchestra.yml": []byte(modelHere + deny + "  x: [\n")},
-		"local file":      {LocalOverlayName: []byte("a: b: c\n")},
-		"conflict":        {".orchestra.yml": []byte("<<<<<<< HEAD\n" + modelHere)},
-		"wrong type":      {".orchestra.yml": []byte(modelHere + "architecture:\n  deny: web\n")},
-		"no such folders": {".orchestra.yml": []byte(modelHere + "architecture:\n  deny:\n    - {from: ../web, to: store}\n")},
+		"project file":       {".orchestra.yml": []byte(modelHere + deny + "  x: [\n")},
+		"local file":         {LocalOverlayName: []byte("a: b: c\n")},
+		"conflict":           {".orchestra.yml": []byte("<<<<<<< HEAD\n" + modelHere)},
+		"nothing in it":      {".orchestra.yml": {}},
+		"no root":            {".orchestra.yml": []byte(strings.Replace(modelHere, rootHere, "", 1) + deny)},
+		"no such value":      {LocalOverlayName: []byte("agent:\n  profile: no-such\n")},
+		"wrong type":         {".orchestra.yml": []byte(modelHere + "architecture:\n  deny: web\n")},
+		"out of the project": {".orchestra.yml": []byte(modelHere + "architecture:\n  deny:\n    - {from: ../web, to: store}\n")},
 	} {
 		if d, err := DiffArchitecture(guarded, next); err == nil {
 			t.Errorf("%s: %+v", name, d)
 		}
-		if d, err := DiffArchitecture(free, next); err != nil || !d.Empty() {
+		if d, err := DiffArchitecture(free, next); err != nil || d.Layers || d.Removed != nil || d.Hidden != nil {
 			t.Errorf("%s with nothing to lose: %+v, %v", name, d, err)
 		}
 	}
@@ -321,7 +366,57 @@ func TestDiffArchitecture_AProjectWithoutAFile(t *testing.T) {
 		wantRules(t, file, diff(file, deny).Added, rule("web", "store", ""))
 	}
 	writeGlobal(t, home, "architecture:\n  deny:\n    - {from: users, to: secret}\n")
-	if d := diff(".orchestra.yml", modelHere+"exclude_dirs: [secret]\n"); !slices.Equal(d.Hidden, []string{"secret"}) || d.Removed != nil {
+	if d := diff(".orchestra.yml", modelHere+"exclude_dirs: [secret]\n"); !slices.Equal(d.Hidden, []string{"secret", "users"}) || d.Removed != nil {
 		t.Errorf("%+v", d)
+	}
+	if d := diff(".orchestra.yml", strings.Replace(modelHere, "project_root: .", "project_root: ./web", 1)); !slices.Equal(d.Hidden, []string{"secret", "users"}) {
+		t.Errorf("another root in the first file: %+v", d)
+	}
+	if d := diff(".orchestra.yml", modelHere+"exclude_dirs: [.git, node_modules, dist, build, .orchestra]\n"); !d.Empty() {
+		t.Errorf("the usual first file: %+v", d)
+	}
+}
+
+// The root goes in one text and comes back as another in the next: neither is
+// nothing.
+func TestDiffArchitecture_RootInTwoSteps(t *testing.T) {
+	enforceTrust(t)
+	const deny = "architecture:\n  deny:\n    - {from: web, to: store}\n"
+	path := writeProject(t, modelHere+deny)
+	dir := filepath.Dir(path)
+	without := strings.Replace(modelHere, rootHere, "", 1) + deny
+	if d, err := DiffArchitecture(dir, map[string][]byte{".orchestra.yml": []byte(without)}); err == nil {
+		t.Errorf("a text without the root: %+v", d)
+	}
+	rewrite(t, path, without)
+	d, err := DiffArchitecture(dir, map[string][]byte{".orchestra.yml": []byte("project_root: ./web\n" + without)})
+	if err != nil || !slices.Equal(d.Hidden, []string{"store", "web"}) {
+		t.Errorf("another root: %+v, %v", d, err)
+	}
+	d, err = DiffArchitecture(dir, map[string][]byte{".orchestra.yml": []byte(rootHere + without)})
+	if err != nil || !d.Empty() {
+		t.Errorf("the same root: %+v, %v", d, err)
+	}
+}
+
+// The order of layers is a rule too: it can lose its code as a boundary can.
+func TestDiffArchitecture_LayersLoseTheirCode(t *testing.T) {
+	enforceTrust(t)
+	const layers = "architecture:\n  layers: [app/web/, store]\n"
+	path := writeProject(t, modelHere+layers)
+	for name, c := range map[string]struct {
+		text string
+		want []string
+	}{
+		"a name":       {modelHere + "exclude_dirs: [store]\n" + layers, []string{"app/web", "store"}},
+		"above":        {modelHere + "exclude_dirs: ['*/web']\n" + layers, []string{"app/web", "store"}},
+		"beside":       {modelHere + "exclude_dirs: [app/other]\n" + layers, nil},
+		"inside":       {modelHere + "exclude_dirs: ['app/*/x/y']\n" + layers, []string{"app/web"}},
+		"another root": {strings.Replace(modelHere, "project_root: .", "project_root: ./app", 1) + layers, []string{"app/web", "store"}},
+	} {
+		d, err := DiffArchitecture(filepath.Dir(path), map[string][]byte{".orchestra.yml": []byte(c.text)})
+		if err != nil || d.Layers || !slices.Equal(d.Hidden, c.want) {
+			t.Errorf("%s: %+v, %v", name, d, err)
+		}
 	}
 }
