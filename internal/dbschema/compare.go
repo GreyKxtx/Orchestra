@@ -20,13 +20,15 @@ type Change struct {
 const (
 	ChangeAdded   = "added"
 	ChangeRemoved = "removed"
-	ChangeRenamed = "renamed"
+	ChangeRenamed = "renamed" // or it only looks so, see Compare
 	ChangeChanged = "changed"
 )
 
 // Compare tells what has changed in the databases, which are known by their ID.
 // What was not read is no change: look at Whole for that. A field counts as
-// renamed when one of the same definition stands in its place.
+// renamed when one of the same definition stands in its place, and so does an
+// index. That is a guess: a field may have been dropped with all it held and
+// another one added, and a person is to be told that it may be a rename.
 func Compare(before, after []Database) []Change {
 	var out []Change
 	ids := map[string]int{}
@@ -172,10 +174,8 @@ func compareTable(dialect string, before, after *Table) (out []Change) {
 		slices.Sort(out)
 		return out
 	}
-	if !slices.Equal(foldAll(dialect, names(before.Key)), foldAll(dialect, after.Key)) || !slices.Equal(links(before.Links, false), links(after.Links, true)) ||
-		before.Virtual != after.Virtual || before.WithoutRowid != after.WithoutRowid {
-		out = append(out, Change{Table: after.Name, What: ChangeChanged})
-	}
+	changed := !slices.Equal(foldAll(dialect, names(before.Key)), foldAll(dialect, after.Key)) || !slices.Equal(links(before.Links, false), links(after.Links, true)) ||
+		before.Virtual != after.Virtual || before.WithoutRowid != after.WithoutRowid
 
 	// An index is known by its name, and one without by what it is.
 	type oldIndex struct {
@@ -215,17 +215,28 @@ func compareTable(dialect string, before, after *Table) (out []Change) {
 		byShape[shapeOfIndex(dialect, x)] = same
 		if len(same) > 0 {
 			same[0].seen = true
+			change.What, change.From = ChangeRenamed, same[0].name
 			if x.Name == "" {
 				continue
 			}
-			change.What, change.From = ChangeRenamed, same[0].name
+		}
+		if x.Name == "" { // a rule of the table made it
+			changed = true
+			continue
 		}
 		out = append(out, change)
 	}
 	for _, o := range olds {
-		if !o.seen {
+		switch {
+		case o.seen:
+		case o.name == "":
+			changed = true
+		default:
 			out = append(out, Change{Table: after.Name, Index: o.name, What: ChangeRemoved})
 		}
+	}
+	if changed {
+		out = append(out, Change{Table: after.Name, What: ChangeChanged})
 	}
 	return out
 }
