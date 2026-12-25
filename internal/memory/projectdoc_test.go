@@ -211,12 +211,7 @@ func TestInject_UserRulesAndLocalFileShareTheirPart(t *testing.T) {
 			}
 			in := NewStore(root, "", DefaultConfig()).Inject(budget)
 			text := injected(t, in.Block)
-			user, local := "", text
-			if i := strings.Index(text, "[ORCHESTRA.local.md]\n"); i >= 0 {
-				user, local = text[:i], strings.TrimPrefix(text[i:], "[ORCHESTRA.local.md]\n")
-			} else {
-				user, local = text, ""
-			}
+			user, local, _ := strings.Cut(text, "[ORCHESTRA.local.md]\n")
 			user = strings.TrimSuffix(strings.TrimPrefix(user, "[user instructions; where the project's differ, follow the project's]\n"), layerSeparator)
 			if len(user) < tc.userBytes || len(local) < tc.locBytes || len(user)+len(local) > share {
 				t.Errorf("%d and %d bytes of %d", len(user), len(local), share)
