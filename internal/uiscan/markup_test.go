@@ -211,6 +211,7 @@ func TestMarkup_WorkGrowsWithTheFile(t *testing.T) {
 }
 
 func FuzzMarkup(f *testing.F) {
+	f.Add("0     \x00\x00\x00d       \xff") // a run ended with it once; why is not known
 	f.Add("<div onClick={a} {...b}><button aria-label='x'>{c ? <I/> : `d`}</button>text of it</div>")
 	f.Add("<!doctype html><li a=b c='d'>{{ x }}<li><%= y %><script>z</script></li></ul><!-- ")
 	f.Fuzz(func(t *testing.T, s string) {
