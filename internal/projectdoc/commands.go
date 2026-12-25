@@ -77,11 +77,17 @@ func (cs Commands) Of(kind CommandKind) (Command, bool) {
 
 var commandRowRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?([^:]+):(.*)$`)
 
+// listMarkRe is the mark of a list item, or several of items that start on one
+// line.
+var listMarkRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)+`)
+
 // ParseCommands reads the body of the topic "Commands"; from is the file it
 // stands in. Of two rows of a kind the first counts.
 //
-// A row with nothing after its colon has its commands on the deeper-indented
-// lines under it. Those lines make it written even if no command is in them:
+// A row with text after its colon is read from that line alone. One without has
+// its commands on the deeper-indented lines under it or, if it is no list item
+// itself, in the list that follows at its own indent, at most one blank line
+// below. Those lines make it written even if no command is in them:
 // a build file's would take its place otherwise. With none it is not written.
 func ParseCommands(text, from string) Commands {
 	type row struct {
@@ -89,32 +95,49 @@ func ParseCommands(text, from string) Commands {
 		kind   CommandKind
 		at     int // in found, -1 until a line under the row is seen
 		taken  bool
+		// The list at the row's own indent: it may start on the next line; it
+		// has started.
+		mayList, inList bool
 	}
 	var (
 		found        Commands
 		open         []row // rows the line may stand under, the deepest last
 		outer, under fence // code blocks of the text; of the lines under a row
+		blanks       int   // blank lines just before
 	)
 	for _, raw := range splitLines(text) {
 		line := lineText(raw)
 		code := outer.step(line)
 		if strings.TrimSpace(line) == "" {
+			blanks++
 			continue
 		}
 		indent := indentOf(line)
 		for len(open) > 0 && indent <= open[len(open)-1].indent {
-			open, under = open[:len(open)-1], fence{}
+			top := &open[len(open)-1]
+			under = fence{}
+			if kind, _ := commandRow(line); kind == "" && indent == top.indent && listMarkRe.MatchString(line) &&
+				(top.inList || top.mayList && blanks <= 1) {
+				top.inList = true
+				break
+			}
+			open = open[:len(open)-1]
 		}
+		blanks = 0
 		inBlock, edge := false, false
 		if len(open) > 0 {
 			was := under.mark
-			inBlock = under.step(strings.TrimLeft(line, " \t"))
+			rest := strings.TrimLeft(line, " \t")
+			if was == "" {
+				rest = listMarkRe.ReplaceAllString(rest, "")
+			}
+			inBlock = under.step(rest)
 			edge = inBlock && (was == "" || under.mark == "")
 		}
 		if !code && !inBlock {
 			if kind, value := commandRow(line); kind != "" {
 				_, dup := found.Of(kind)
-				r := row{indent: indent, kind: kind, at: -1, taken: dup || value != ""}
+				r := row{indent: indent, kind: kind, at: -1, taken: dup || value != "", mayList: !listMarkRe.MatchString(line)}
 				if value != "" && !dup {
 					found = append(found, Command{Kind: kind, Lines: codeSpans(value), Text: value, Source: SourceDocument, From: from})
 				}
@@ -126,6 +149,7 @@ func ParseCommands(text, from string) Commands {
 			continue
 		}
 		r := &open[len(open)-1]
+		r.mayList = false
 		if r.at < 0 && !r.taken {
 			// A row of the same kind may have been read since.
 			if _, r.taken = found.Of(r.kind); !r.taken {

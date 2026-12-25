@@ -132,3 +132,31 @@ func TestParseCommands_NamesMayBeBoldOrItalic(t *testing.T) {
 		t.Errorf("an empty row is written: %+v", cs)
 	}
 }
+
+func TestParseCommands_ReadsTheListAfterAPlainRow(t *testing.T) {
+	tests := func(lines ...string) Commands { return Commands{{Kind: CommandTest, Lines: lines}} }
+	for text, want := range map[string]Commands{
+		"Tests:\n- `a`\n- `b`, then `c`":                   tests("a", "b", "c"),
+		"**Tests:**\n\n1. `a`\n   and `b`\n\n2. `c`":       tests("a", "b", "c"),
+		"Tests:\n- by hand":                                tests(),
+		"Tests:\n- `a`\ntext `x`\n- `y`":                   tests("a"),
+		"Tests:\n- `a`\n- Check: `c`\n- `x`":               {{Kind: CommandTest, Lines: []string{"a"}}, {Kind: CommandCheck, Lines: []string{"c"}}},
+		"Tests:\n- Check: `c`\n- `x`":                      {{Kind: CommandCheck, Lines: []string{"c"}}},
+		"Tests:\nCheck:\n- `c`":                            {{Kind: CommandCheck, Lines: []string{"c"}}},
+		"Tests:\n\n\n- `x`":                                nil,
+		"Tests:\ntext\n- `x`":                              nil,
+		"- Tests:\n- `x`":                                  nil,
+		"Tests: ask\n- `x`":                                tests(),
+		"Tests:\n- ```sh\n  echo `x`\n  ```\n- `a`":        tests("a"),
+		"- Tests:\n    - ```sh\n      echo `x`\n      ```": tests(),
+	} {
+		if got := ParseCommands(text, FileName); !sameCommands(got, want) {
+			t.Errorf("%q: %+v", text, got)
+		}
+	}
+	root := project(t, map[string]string{"go.mod": goMod, FileName: "## Commands\n\nTests:\n\n- `make special`\n"})
+	got, err := ResolveCommands(root)
+	if c, _ := got.Of(CommandTest); err != nil || !slices.Equal(c.Lines, []string{"make special"}) {
+		t.Errorf("the build file's command wins: %+v, %v", c, err)
+	}
+}
