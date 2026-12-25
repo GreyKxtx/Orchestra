@@ -273,3 +273,19 @@ func TestACopyOfOneThatEndedIsRemoved(t *testing.T) {
 		})
 	}
 }
+
+// Once the runner closes, a copy that is still there is not brought up to date
+// again: the end would wait for each one who asks.
+func TestAClosingRunnerRefreshesNoCopy(t *testing.T) {
+	r, layer, _ := stoppable(t, map[string]string{"a.txt": "a"})
+	ctx := layer()
+	if _, _, err := r.VerificationRoot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.shadowMu.Lock()
+	r.shadowsClosed = true
+	r.shadowMu.Unlock()
+	if _, _, err := r.VerificationRoot(ctx); err == nil {
+		t.Error("a copy was brought up to date")
+	}
+}

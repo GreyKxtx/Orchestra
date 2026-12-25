@@ -97,8 +97,7 @@ var (
 	// the same config before anything it does, so no git command works there.
 	ErrConfigUnreadable = errors.New("git cannot read its config here")
 	// ErrFiltersUnknown: git did not say, in time or at all, and may well run.
-	// One before 2.31 does not take the settings that would keep it safe.
-	ErrFiltersUnknown = errors.New("git does not say which settings are the project's own (that takes git 2.31 or later)")
+	ErrFiltersUnknown = errors.New("git did not say which settings are the project's own")
 )
 
 // SafeEnvOver is SafeEnv over an environment of the caller's. With
@@ -167,6 +166,10 @@ func repositoryFilters(ctx context.Context, dir string) ([]setting, error) {
 			return nil, fmt.Errorf("%w: git config: %w", ErrFiltersUnknown, ctx.Err())
 		}
 		var exit *exec.ExitError
+		if errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 129) {
+			// It found not even our setting, or does not know the question.
+			return nil, noAnswer(ctx, dir)
+		}
 		why := ErrFiltersUnknown
 		// 128 is git giving up, 3 its word for an invalid config.
 		if errors.As(err, &exit) && (exit.ExitCode() == 128 || exit.ExitCode() == 3) {
@@ -176,9 +179,22 @@ func repositoryFilters(ctx context.Context, dir string) ([]setting, error) {
 		return nil, fmt.Errorf("%w: git config: %w: %s", why, err, said)
 	}
 	if !strings.Contains("\x00"+out.String(), "\x00command\x00"+asked.key+"\n"+asked.value+"\x00") {
-		return nil, ErrFiltersUnknown
+		return nil, noAnswer(ctx, dir)
 	}
 	return undoFilters(out.String()), nil
+}
+
+// noAnswer is ErrFiltersUnknown with the likely cause: git's age, or what the
+// environment tells it.
+func noAnswer(ctx context.Context, dir string) error {
+	cmd := exec.CommandContext(ctx, "git", "version")
+	cmd.Dir = dir
+	out, _ := cmd.Output()
+	var major, minor int
+	if n, _ := fmt.Sscanf(string(out), "git version %d.%d", &major, &minor); n == 2 && (major < 2 || major == 2 && minor < 31) {
+		return fmt.Errorf("%w: git %d.%d is too old, 2.31 or later is needed", ErrFiltersUnknown, major, minor)
+	}
+	return fmt.Errorf("%w: it did not take a setting given to it in the environment (are GIT_CONFIG or GIT_CONFIG_COUNT set there?)", ErrFiltersUnknown)
 }
 
 // undoFilters reads `git config --null --show-scope` and gives every filter

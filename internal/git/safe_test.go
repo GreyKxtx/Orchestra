@@ -274,6 +274,18 @@ func TestFiltersGitDoesNotTellAreUnknown(t *testing.T) {
 		defer cancel()
 		check(t, ctx)
 	})
+	// The version is named only when it is the cause.
+	t.Run("a new git that was told of another file", func(t *testing.T) {
+		if _, err := exec.LookPath("git"); err != nil {
+			t.Skip("no git")
+		}
+		filtersTimeout = old
+		t.Setenv("GIT_CONFIG", filepath.Join(t.TempDir(), "none"))
+		check(t, t.Context())
+		if _, err := SafeEnv(t.Context(), t.TempDir()); err == nil || strings.Contains(err.Error(), "2.31") || !strings.Contains(err.Error(), "GIT_CONFIG") {
+			t.Errorf("%v", err)
+		}
+	})
 	// Before 2.31 git answers, and takes no settings from the environment.
 	t.Run("it does not take our settings", func(t *testing.T) {
 		filtersTimeout = old

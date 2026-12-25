@@ -757,12 +757,19 @@ func (r *Runner) shadowFor(ctx context.Context, overlay *toolsfs.Overlay) (*shad
 	return r.makeShadow(ctx, overlay)
 }
 
+var errRunnerClosed = errors.New("the runner is closed")
+
 // makeShadow is shadowFor for who has entered shadowUse.
 func (r *Runner) makeShadow(ctx context.Context, overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
-	if sh := r.shadowOf(overlay); sh != nil {
+	r.shadowMu.Lock()
+	sh, closed := r.shadows[overlay], r.shadowsClosed
+	r.shadowMu.Unlock()
+	switch {
+	case closed: // the one that is there goes, too
+		return nil, errRunnerClosed
+	case sh != nil:
 		return sh, nil
-	}
-	if overlay.Ended() {
+	case overlay.Ended():
 		return nil, errors.New("the agent it was for is done")
 	}
 	sh, err := newShadowWorkspace(ctx, r.workspaceRoot, r.excludeDirs)
@@ -770,7 +777,7 @@ func (r *Runner) makeShadow(ctx context.Context, overlay *toolsfs.Overlay) (*sha
 		return nil, err
 	}
 	r.shadowMu.Lock()
-	closed := r.shadowsClosed
+	closed = r.shadowsClosed
 	if !closed {
 		if r.shadows == nil {
 			r.shadows = make(map[*toolsfs.Overlay]*shadowWorkspace)
@@ -780,7 +787,7 @@ func (r *Runner) makeShadow(ctx context.Context, overlay *toolsfs.Overlay) (*sha
 	r.shadowMu.Unlock()
 	if closed {
 		sh.Close()
-		return nil, errors.New("the runner is closed")
+		return nil, errRunnerClosed
 	}
 	return sh, nil
 }
