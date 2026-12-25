@@ -109,3 +109,15 @@ test("a question gets its place in the session from the turn's first event", () 
   // Drawn again, the turn is told by the same name before anything of it.
   assert.deepEqual(turn.replay()[0], { type: "turnNamed", turnId: "t1" });
 });
+
+test("the pictures a call left are drawn with it, live and again", () => {
+  const rec = new TurnRecord({ text: "q" });
+  const attachments = [{ path: ".orchestra/attachments/shot-1.png", mime: "image/png" }];
+  const ev = { tool_call_id: "c1", tool_call_name: "browser.screenshot" } as AgentEventParams;
+  rec.event({ ...ev, type: "tool_call_start" });
+  const live = rec.event({ ...ev, type: "tool_call_completed", content: "saved", attachments });
+  for (const list of [live, rec.replay()]) {
+    const done = list.find((m) => m.type === "toolBlock" && m.phase === "complete") as { attachments?: unknown };
+    assert.deepEqual(done.attachments, attachments);
+  }
+});

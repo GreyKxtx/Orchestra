@@ -742,3 +742,107 @@ body[data-grip-drag="y"] {
   .mu :is(.mu-chev, .mu-fold svg) { transition: transform 0.15s; }
   .mu-ring path { transition: stroke 0.12s; }
 }
+
+/* ── The agent's turn (ui/web/src/74-map-turn.js) ───────────────────────────
+   On the picture a ring is where an agent is, and the words beside it say who
+   and what. In a lane the height of a bar says as much as its colour does; the
+   legend has the word for both. */
+.map-line > .map-hint[hidden], .mt-line[hidden], .mt-staves[hidden], .mt-rest[hidden] { display: none; }
+
+.mt-line {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+}
+
+.mt-line:not([hidden]) + .map-hint { flex: 0 1 auto; max-width: 45%; }
+.mt-play { margin-left: calc(-1 * var(--sp-1)); }
+
+.mt-live { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+.mu-tab .mt-live { display: inline-block; margin: 0 0 1px var(--sp-1-5); }
+
+.mt-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mt-words code { color: var(--foreground); font: 400 var(--fs-sm) var(--mono); }
+.mt-who { color: var(--foreground); }
+
+.mt-back {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-hover);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.mt-back:hover { text-decoration-color: currentColor; }
+.mt-back:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.mt-time { flex: none; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+.mt-staves { position: relative; --mt-names: 96px; padding: var(--sp-2) var(--sp-4) 0; }
+.mt-lane { display: grid; grid-template-columns: var(--mt-names) minmax(0, 1fr); align-items: center; height: 26px; }
+.mu .mt-name { justify-self: start; max-width: calc(100% - var(--sp-2)); height: 22px; border-radius: var(--radius-sm); font-size: var(--fs-sm); text-align: left; }
+.mu .mt-name:hover { text-decoration: underline; text-decoration-color: var(--border-hover); text-underline-offset: 3px; }
+.mt-track { display: block; width: 100%; height: 26px; }
+.mt-way { fill: none; stroke: var(--border); vector-effect: non-scaling-stroke; }
+
+.mt-is-think { fill: var(--border-hover); background: var(--border-hover); height: 4px; }
+.mt-is-read { fill: var(--muted-foreground); background: var(--muted-foreground); height: 6px; }
+.mt-is-run { fill: var(--foreground); background: var(--foreground); height: 8px; }
+.mt-is-edit { fill: var(--success); background: var(--success); height: 10px; }
+.mt-is-bad { fill: var(--destructive); background: var(--destructive); height: 12px; }
+
+/* One slider over all the lanes; what is seen of it is the needle. */
+.mt-over { position: absolute; inset: 0 var(--sp-4) 0 calc(var(--sp-4) + var(--mt-names)); }
+.mt-needle { position: absolute; top: 2px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--foreground); pointer-events: none; }
+.mt-needle::before { content: ""; position: absolute; top: 0; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--foreground); }
+.mt-slider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.mt-over:has(.mt-slider:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+.mu .mt-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); padding: var(--sp-3) var(--sp-4) var(--sp-1); color: var(--muted-foreground); font-size: var(--fs-sm); }
+.mt-legend > span { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+.mt-legend i { width: 12px; }
+
+.mt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1) var(--sp-4); }
+.mu .mt-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; height: 24px; box-sizing: border-box; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.mt-chip code { overflow: hidden; font: 400 var(--fs-sm) var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.mu button.mt-chip:hover { border-color: var(--border-hover); }
+.mu span.mt-chip { border-style: dashed; color: var(--muted-foreground); }
+
+.map-crew-one circle { fill: none; stroke: var(--foreground); stroke-width: 2; }
+.map-crew-edit circle { stroke: var(--success); }
+.map-crew-bad circle { stroke: var(--destructive); stroke-dasharray: 4 2; }
+.map-crew-past circle { stroke: var(--muted-foreground); stroke-width: 1; }
+.map-trail { fill: none; stroke: var(--foreground); stroke-width: 1.2; stroke-dasharray: 3 3; stroke-opacity: 0.6; }
+.map-trail-2 { stroke-opacity: 0.4; }
+.map-trail-3 { stroke-opacity: 0.25; }
+.map-lead { fill: none; stroke: var(--border-hover); }
+.map-crew-box rect { fill: var(--popover); stroke: var(--border-hover); }
+.map-crew-edit rect { stroke: var(--success); }
+.map-crew-bad rect { stroke: var(--destructive); }
+.map-crew-who { fill: var(--muted-foreground); font: 400 11px var(--sans); }
+.map-crew-what { fill: var(--foreground); font: 400 11.5px var(--mono); }
+.map-crew-lines, .map-crew { pointer-events: none; }
+
+@container pn-view (max-width: 480px) {
+  .mt-staves { --mt-names: 72px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-crew-one, .map-crew-box { transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+}

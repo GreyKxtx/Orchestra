@@ -974,6 +974,60 @@
       "mu.tab.objects": "Objects",
       "mu.tab.contents": "Contents",
       "mu.tab.code": "Code",
+      "shot.reading": "Reading the screenshot",
+      "shot.alt": "Screenshot of the page the agent had open",
+      "shot.open": "Open the screenshot",
+      "shot.missing": "The file of this screenshot is no longer there",
+      "shot.refused": "This screenshot cannot be shown: it is over 10 MB, or no picture",
+      "shot.failed": "The screenshot could not be read: {detail}",
+      "mu.tab.turn": "Turn",
+      "mt.agent": "Agent",
+      "mt.main": "Main",
+      "mt.now": "Now",
+      "mt.goes_on": "the turn is running",
+      "mt.do.read": "reads",
+      "mt.do.edit": "edits",
+      "mt.do.create": "creates",
+      "mt.do.delete": "deletes",
+      "mt.do.run": "runs",
+      "mt.do.search": "searches",
+      "mt.do.other": "works:",
+      "mt.thinks": "thinks",
+      "mt.asks": "waits for your answer",
+      "mt.done": "done",
+      "mt.failed": "did not finish",
+      "mt.step_failed": "failed",
+      "mt.over": "The turn is over",
+      "mt.cut": "The turn was broken off",
+      "mt.not_on_map": "not on the map",
+      "mt.play": "Play the turn",
+      "mt.pause": "Pause",
+      "mt.to_agent": "Show the agent",
+      "mt.to_now": "Back to now",
+      "mt.sec": "{n} s",
+      "mt.min": "{m} min {s} s",
+      "mt.of": "{t} of {all}",
+      "mt.slider": "Moment of the turn",
+      "mt.look.think": "thinks",
+      "mt.look.read": "reads, searches",
+      "mt.look.run": "runs a command",
+      "mt.look.edit": "edits",
+      "mt.look.bad": "failed",
+      "mt.edited": "Edited",
+      "mt.reaches": "Folders that use what was edited",
+      "mt.read": "Read",
+      "mt.reading": "Reading the record of the turn",
+      "mt.log_failed": "The record of the turn could not be read: {detail}",
+      "mt.log_failed_seen": "The record of the turn could not be read ({detail}). Shown is what this window has seen.",
+      "mt.unrecorded": "This chat is older than the record of turns, so there is nothing to show of what was done in it. The next turn will be here.",
+      "mt.unrecorded_seen": "The turns of this chat are not recorded. Shown is what this window has seen.",
+      "mt.empty": "The record of this chat is empty. That is so for a copy of a chat until its first turn.",
+      "mt.unreadable": "Lines of the record that could not be read: {n}. The rest is shown.",
+      "mt.no_places": "This record is an old one and does not say where the agent worked, so nothing is marked on the map.",
+      "mt.no_times": "This record has no times. The steps stand in their order, all of one length.",
+      "mt.only_said": "The agent only answered in this turn, it touched no files.",
+      "mt.broken_off": "The turn was broken off: its record has no end.",
+      "mt.shortened": "Long waits are played faster than they were.",
       "mu.split": "Height of what is under the map",
       "mu.find": "Folder, file, function",
       "mu.find_label": "Find a folder, a file or a function",
@@ -2514,6 +2568,60 @@
       "mu.tab.objects": "Объекты",
       "mu.tab.contents": "Содержимое",
       "mu.tab.code": "Код",
+      "shot.reading": "Читаю снимок",
+      "shot.alt": "Снимок страницы, которую открыл агент",
+      "shot.open": "Открыть снимок",
+      "shot.missing": "Файла этого снимка больше нет",
+      "shot.refused": "Этот снимок не показать: он больше 10 МБ или это не картинка",
+      "shot.failed": "Снимок не прочитался: {detail}",
+      "mu.tab.turn": "Ход",
+      "mt.agent": "Агент",
+      "mt.main": "Главный",
+      "mt.now": "Сейчас",
+      "mt.goes_on": "ход идёт",
+      "mt.do.read": "читает",
+      "mt.do.edit": "правит",
+      "mt.do.create": "создаёт",
+      "mt.do.delete": "удаляет",
+      "mt.do.run": "запускает",
+      "mt.do.search": "ищет",
+      "mt.do.other": "работает:",
+      "mt.thinks": "думает",
+      "mt.asks": "ждёт вашего ответа",
+      "mt.done": "готово",
+      "mt.failed": "не справился",
+      "mt.step_failed": "не вышло",
+      "mt.over": "Ход окончен",
+      "mt.cut": "Ход оборвался",
+      "mt.not_on_map": "нет на карте",
+      "mt.play": "Проиграть ход",
+      "mt.pause": "Пауза",
+      "mt.to_agent": "Показать агента",
+      "mt.to_now": "К тому, что сейчас",
+      "mt.sec": "{n} с",
+      "mt.min": "{m} мин {s} с",
+      "mt.of": "{t} из {all}",
+      "mt.slider": "Момент хода",
+      "mt.look.think": "думает",
+      "mt.look.read": "читает, ищет",
+      "mt.look.run": "запускает команду",
+      "mt.look.edit": "правит",
+      "mt.look.bad": "не вышло",
+      "mt.edited": "Правит",
+      "mt.reaches": "Правка задевает папки",
+      "mt.read": "Прочитал",
+      "mt.reading": "Читаю запись хода",
+      "mt.log_failed": "Запись хода не прочиталась: {detail}",
+      "mt.log_failed_seen": "Запись хода не прочиталась ({detail}). Показано то, что видело это окно.",
+      "mt.unrecorded": "Этот чат старше записи ходов, поэтому показать, что в нём делалось, нельзя. Следующий ход здесь появится.",
+      "mt.unrecorded_seen": "Ходы этого чата не записываются. Показано то, что видело это окно.",
+      "mt.empty": "Запись этого чата пуста. Так бывает у копии чата до её первого хода.",
+      "mt.unreadable": "Строк записи, которые не прочитались: {n}. Остальное показано.",
+      "mt.no_places": "Запись старая: в ней не сказано, где работал агент, поэтому на карте ничего не отмечено.",
+      "mt.no_times": "В этой записи нет времени. Шаги стоят по порядку, все одной длины.",
+      "mt.only_said": "В этом ходе агент только отвечал, файлов не трогал.",
+      "mt.broken_off": "Ход оборвался: в записи нет его конца.",
+      "mt.shortened": "Долгие ожидания показаны быстрее, чем были.",
       "mu.split": "Высота того, что под картой",
       "mu.find": "Папка, файл, функция",
       "mu.find_label": "Найти папку, файл или функцию",
@@ -3332,6 +3440,7 @@
     attach: '<path d="M14.5 6.5l-6.4 6.4a2.6 2.6 0 0 0 3.7 3.7l6.7-6.7a4.3 4.3 0 0 0-6.1-6.1l-6.7 6.7a6 6 0 0 0 8.5 8.5l4.3-4.3"/>',
     send: '<path d="M12 19.5V5"/><path d="M6 11l6-6 6 6"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    pause: '<path d="M9 6v12M15 6v12"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
     sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
@@ -4708,7 +4817,8 @@
    * replaces it.
    * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
    *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
-   *   startedAt: number, durationMs?: number, target?: AgentEventParams["target"]}} TurnCall
+   *   startedAt: number, durationMs?: number, target?: AgentEventParams["target"],
+   *   attachments?: AgentEventParams["attachments"]}} TurnCall
    */
 
   /**
@@ -4855,6 +4965,8 @@
           call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
           // Where the call worked, for the words the page says about the turn.
           call.target = ev.target;
+          // The pictures it left in the project.
+          call.attachments = Array.isArray(ev.attachments) && ev.attachments.length ? ev.attachments : undefined;
           out.push(this.end(call, ev.content || ""));
           return out;
         }
@@ -5092,6 +5204,7 @@
         content: call.result,
         diagnostics: call.diagnostics,
         target: call.target,
+        attachments: call.attachments,
       };
     }
   }
@@ -5284,6 +5397,15 @@
   function saysCancelled(message) {
     return /\bcancell?ed\b/i.test(message);
   }
+
+  /**
+   * Why attachments.get gave no picture: its file is not there; it is no picture, over
+   * the limit or not kept by the runtime; or something else (protocol/errors.go).
+   * @param {unknown} code @returns {"missing" | "refused" | "failed"}
+   */
+  function attachmentError(code) {
+    return code === -32012 ? "missing" : code === -32602 || code === -32004 ? "refused" : "failed";
+  }
   // Shared: the extension imports this file and the web page's bundle carries it
   // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
   //
@@ -5303,7 +5425,8 @@
   /**
    * A saved call (sessionfile.UIToolBlock).
    * @typedef {{id?: string, name?: string, args_preview?: string, args_raw?: string, status?: string,
-   *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number}} RawToolBlock
+   *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number,
+   *   attachments?: Array<{path: string, mime: string}>}} RawToolBlock
    */
 
   /**
@@ -5351,6 +5474,7 @@
       result: t.result,
       diagnostics: t.diagnostics && t.diagnostics.length > 0 ? t.diagnostics : undefined,
       durationMs: t.duration_ms || undefined,
+      attachments: t.attachments && t.attachments.length > 0 ? t.attachments : undefined,
     };
   }
 
@@ -6358,6 +6482,7 @@
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
   /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
+  /** @type {{items: any[], index: number, from?: any}} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -8417,7 +8542,7 @@
       row.classList.contains("tool-skipped") ||
       row.dataset.opened === "1" ||
       (s.live && s.last === row) ||
-      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
     // What is in sight stays while the reader is up the log, or on it.
     if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
       feedLater.add(row);
@@ -11758,6 +11883,8 @@
     if (imagePreviewNextBtn) {
       imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
     }
+    // A picture the runtime keeps is no file to open in an editor.
+    imagePreviewOpenBtn?.classList.toggle("hidden", !item.path);
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -11776,8 +11903,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.classList.contains("hidden"));
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }
@@ -11904,6 +12137,7 @@
       content: tb.result || "",
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
+      attachments: tb.attachments,
     });
   }
 
@@ -12368,6 +12602,8 @@
           head?.classList.add("open");
         }
       }
+
+      showShots(block, msg.attachments);
 
       if (msg.diagnostics && msg.diagnostics.length) {
         const diag = document.createElement("div");
@@ -14676,6 +14912,9 @@
         renderTodos();
         setWorkflow("", false);
         break;
+      case "attachmentData":
+        shotCame(msg);
+        break;
       case "trajectory":
         replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);
         if (!msg.error) saRebuildFromLog(msg.events);
@@ -15737,14 +15976,31 @@
       }
       toRenderer({
         type: "trajectory",
+        projectId,
+        sessionId,
         recorded: Boolean(res && res.recorded),
         events: res && Array.isArray(res.events) ? res.events : [],
         unreadable: (res && res.unreadable) || 0,
       });
     } catch (err) {
       if (stillWanted()) {
-        toRenderer({ type: "trajectory", recorded: true, events: [], error: String(err && err.message ? err.message : err) });
+        toRenderer({ type: "trajectory", projectId, sessionId, recorded: true, events: [], error: String(err && err.message ? err.message : err) });
       }
+    }
+  }
+
+  /**
+   * A picture a call left in the project, for the feed. The answer names the
+   * request, so one that comes after the chat was left lands nowhere.
+   * @param {{requestId: string, path: string}} msg
+   */
+  async function readAttachment(msg) {
+    const say = (/** @type {any} */ m) => toRenderer({ type: "attachmentData", requestId: msg.requestId, ...m });
+    try {
+      const r = await liveConn(currentProjectId).send("attachments.get", { path: msg.path });
+      say({ mime: r?.mime, data: r?.data });
+    } catch (err) {
+      say({ error: attachmentError(err?.rpcCode), detail: reasonOf(err) });
     }
   }
 
@@ -16100,6 +16356,9 @@
       // A diff has a viewer of its own on this page: the renderer's
       // side-by-side panel. Pointing the click there beats a note that the
       // page has no editor — which a click on every changed file produced.
+      case "readAttachment":
+        void readAttachment(msg);
+        return;
       case "openFile":
         if (msg.path) workspaceFiles.preview(msg.path);
         return;
@@ -16300,6 +16559,7 @@
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
+      endTurnTrace(projectId, sessionId);
       postTurnAccess();
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
@@ -16331,6 +16591,9 @@
         // closes the writer before it answers — so this replaces the live
         // rows with the recorded ones, which carry the core's own timings.
         void refreshTrajectory(projectId, conn, sessionId);
+      } else {
+        // Its files have changed all the same: the map of the project hears of it.
+        refreshMapOf(projectId);
       }
     }
   }
@@ -16384,6 +16647,35 @@
   /** @type {Map<string, TurnRecord>} */
   const turnRecords = new Map();
 
+  /**
+   * What the map needs of the same turns: every agent's calls, their places and
+   * times, and no text (turnTrace, 74-map-line.js). Every session's too, so a chat
+   * one comes back to has the whole of its turn. ended: the turn is over here.
+   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean}>}
+   */
+  const turnTraces = new Map();
+
+  /** @param {string} projectId @param {string} sessionId @param {any} msg */
+  function traceTurn(projectId, sessionId, msg) {
+    const key = turnKey(projectId, sessionId);
+    let trace = turnTraces.get(key);
+    const begins = msg.params?.type === "turn_started" && msg.params.scope !== "child";
+    // Of a turn that is over there is nothing more to tell; one begun in another
+    // window makes a trace of its own.
+    if (trace?.ended && !begins) return;
+    if (!trace || trace.ended) turnTraces.set(key, (trace = turnTrace()));
+    if (trace.add({ type: msg.method, data: msg.params || {} }, Date.now()) && sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
+  /** The turn is over. @param {string} projectId @param {string} sessionId */
+  function endTurnTrace(projectId, sessionId) {
+    const trace = turnTraces.get(turnKey(projectId, sessionId));
+    if (!trace || trace.ended) return;
+    trace.ended = true;
+    trace.end(Date.now());
+    if (sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
   /** @param {string} projectId @param {string} sessionId */
   function turnKey(projectId, sessionId) {
     return projectId + "\n" + sessionId;
@@ -16398,6 +16690,7 @@
   function beginTurnRecord(projectId, sessionId, prompt, echoId) {
     const rec = new TurnRecord(prompt, echoId || "");
     turnRecords.set(turnKey(projectId, sessionId), rec);
+    if (prompt) turnTraces.set(turnKey(projectId, sessionId), turnTrace());
     return rec;
   }
 
@@ -16440,6 +16733,9 @@
       if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) {
         turnRecords.delete(key);
       }
+    }
+    for (const key of Array.from(turnTraces.keys())) {
+      if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) turnTraces.delete(key);
     }
   }
 
@@ -16651,6 +16947,7 @@
     if (msg.method !== "agent/event") {
       return;
     }
+    traceTurn(projectId, sessionId, msg);
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);
@@ -27141,6 +27438,12 @@
   //                                [] takes the kind away. A folder that is folded
   //                                away is marked on the one that stands for it.
   //                                opts.way joins the paths in their order.
+  //   view.marks({read: […]})      several kinds in one drawing
+  //   view.crew(list)              who works on the map now: a ring, the way there
+  //                                and a short word beside it, for each
+  //   view.locate(path)            the thing that shows a path now: its own dot, the
+  //                                circle it is folded into, or null
+  //   view.on("moved", fn)         the person took the picture somewhere else.
   //   view.on("open", fn)          fn(id, circle): a place was pressed, or Enter.
   //   view.on("more", fn)          fn(side): "in", "out", "inside" or "top", the next part.
   //   view.on("hover", fn)         fn(thing | null): pointed at, or in focus.
@@ -27152,6 +27455,8 @@
 
   /** What a mark says, the strongest last: one place shows one. */
   const MAP_MARKS = ["seen", "read", "near", "run", "edit", "found", "finding"];
+  /** Those of a turn: there may be thousands, so each kind is one path. */
+  const MAP_TURN_MARKS = ["seen", "read", "near", "run", "edit"];
 
   /**
    * @param {any} host
@@ -27188,9 +27493,14 @@
     const hub = make("g", "map-hub", svg);
     const nodes = make("g", "map-nodes", svg);
     const dots = make("g", "map-dots", svg);
+    const turnDots = make("g", "map-dots", dots);
+    const spots = make("g", "map-dots", dots);
     const words = make("g", "map-words", svg);
+    const crewLines = make("g", "map-crew-lines", svg);
+    const crewRings = make("g", "map-crew", svg);
+    const crewBoxes = make("g", "map-crew", svg);
     const tip = make("text", "map-tip", svg);
-    for (const quiet of [rings, spokes, web, rays, lines, dots, tip]) quiet.setAttribute("aria-hidden", "true");
+    for (const quiet of [rings, spokes, web, rays, lines, dots, crewLines, crewRings, crewBoxes, tip]) quiet.setAttribute("aria-hidden", "true");
 
     const refit = document.createElement("button");
     refit.type = "button";
@@ -27319,7 +27629,28 @@
       if (!layout.at) return standing(path) === thing;
       return thing.kind === "folder" ? MapModel.within(path, thing.id) : thing.kind === "root" && layout.rootFiles.has(path);
     }
-    const kindsOf = (thing) => MAP_MARKS.filter((kind) => marks.get(kind)?.paths.some((p) => holds(thing, p)));
+    /** What each kind of mark is on, found once for a drawing. @type {Map<string, Set<any>>} */
+    const marked = new Map();
+    /** The things of a drawing by their path; beside a place one path may be two. @type {Map<string, any[]>} */
+    let byPath = new Map();
+    function settleMarks(kinds = MAP_MARKS) {
+      for (const kind of kinds) {
+        const on = new Set();
+        for (const path of marks.get(kind)?.paths || []) for (const thing of thingsFor(path)) on.add(thing);
+        marked.set(kind, on);
+      }
+    }
+    /** Every circle that speaks for a path. */
+    function thingsFor(path) {
+      if (!layout.at) return [standing(path)].filter(Boolean);
+      const out = [];
+      for (let at = path; at; at = at.includes("/") ? MapModel.parentOf(at) : "") {
+        for (const thing of byPath.get(at) || []) if (holds(thing, path)) out.push(thing);
+      }
+      for (const thing of byPath.get(".") || []) if (path !== "." && holds(thing, path)) out.push(thing);
+      return out;
+    }
+    const kindsOf = (thing) => MAP_MARKS.filter((kind) => marked.get(kind)?.has(thing));
 
     /** @type {Map<string, any>} */
     let circleOf = new Map();
@@ -27393,15 +27724,29 @@
       });
     }
 
+    /** The files' own dots, by their path. */
+    let dotOf = { files: null, map: new Map() };
+    function dotsNow() {
+      if (dotOf.files !== layout.files) dotOf = { files: layout.files, map: new Map(layout.files.map((d) => [d.id, d])) };
+      return dotOf.map;
+    }
+
     function drawMarks() {
       const shown = [];
-      const files = new Map(layout.files.map((d) => [d.id, d]));
+      const files = dotsNow();
+      UI.list(turnDots, MAP_TURN_MARKS.filter((kind) => marks.has(kind)), (kind) => kind, () => make("path", ""), (node, kind) => {
+        const list = [];
+        for (const p of new Set(marks.get(kind)?.paths || [])) if (files.has(p)) list.push({ ...files.get(p), r: Math.max(2.6, files.get(p).r * 1.6) });
+        node.setAttribute("class", "map-mark map-is-" + kind);
+        node.setAttribute("d", dotPath(list));
+      });
       for (const kind of MAP_MARKS) {
+        if (MAP_TURN_MARKS.includes(kind)) continue;
         for (const p of new Set(marks.get(kind)?.paths || [])) {
           if (files.has(p)) shown.push({ kind, d: files.get(p) });
         }
       }
-      UI.list(dots, shown, (m) => m.kind + "\0" + m.d.id, () => make("circle", ""), (node, { kind, d }) => {
+      UI.list(spots, shown, (m) => m.kind + "\0" + m.d.id, () => make("circle", ""), (node, { kind, d }) => {
         setAll(node, { class: "map-mark map-is-" + kind, cx: f(d.x), cy: f(d.y), r: f(Math.max(2.6, d.r * 1.6)) });
       });
       for (const s of stops) if (s.thing.kind) dressNode(s.node, s.thing);
@@ -27449,6 +27794,91 @@
       });
     }
 
+    // ---- who works here now -----------------------------------------------------------------
+
+    /**
+     * @typedef {{id: string, path: string, trail: string[], who: string, what: string, kind: string}} CrewOne
+     *   path: where; trail: where before, the last first; who, what: the two lines
+     *   beside it, none without them; kind: "", "edit", "bad" or "past"
+     */
+    /** @type {CrewOne[]} */
+    let crew = [];
+
+    function locate(path) {
+      if (!layout || !path) return null;
+      const dot = dotsNow().get(path);
+      if (dot) return dot;
+      if (!layout.at) return standing(path);
+      if (path === layout.at) return { ...layout.hub, x: 0, y: 0, hub: true };
+      return thingsFor(path)[0] || null;
+    }
+
+    /** What of the picture is on the screen. */
+    function onScreen(p) {
+      const scale = Math.min((room.w || box[2]) / box[2], (room.h || box[3]) / box[3]);
+      const [w, h] = [(room.w || box[2]) / scale / 2, (room.h || box[3]) / scale / 2];
+      return Math.abs(p.x - box[0] - box[2] / 2) <= w && Math.abs(p.y - box[1] - box[3] / 2) <= h;
+    }
+
+    const BOXES = 4;
+    const BOX_HEIGHT = 34;
+    /** Rings round one place stand inside each other; the words lie towards the middle, none over another. */
+    function drawCrew() {
+      const at = [];
+      const same = new Map();
+      for (const one of crew) {
+        const p = locate(one.path);
+        if (!p) continue;
+        const key = f(p.x) + " " + f(p.y);
+        const n = same.get(key) || 0;
+        same.set(key, n + 1);
+        at.push({ one, x: p.x, y: p.y, r: Math.max(8, p.r + 4) + n * 4 });
+      }
+      UI.list(crewRings, at, (a) => a.one.id, () => make("g", ""), (node, a) => {
+        node.setAttribute("class", "map-crew-one" + (a.one.kind ? " map-crew-" + a.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(a.x)}px, ${f(a.y)}px)`);
+        const ring = node.firstChild || make("circle", "", node);
+        ring.setAttribute("r", f(a.r));
+      });
+
+      const boxes = at.filter((a) => a.one.who).slice(0, BOXES).map((a) => {
+        const width = Math.max(a.one.who.length * 6.1, a.one.what.length * 6.95) + 18;
+        const side = a.x > 0 ? -1 : 1;
+        const left = side > 0 ? a.x + a.r + 12 : a.x - a.r - 12 - width;
+        return { ...a, side, width, height: a.one.what ? BOX_HEIGHT : 20, left, top: a.y - (a.one.what ? BOX_HEIGHT : 20) / 2 };
+      });
+      boxes.sort((a, b) => a.top - b.top);
+      boxes.forEach((b, i) => {
+        for (const o of boxes.slice(0, i)) if (b.left < o.left + o.width && o.left < b.left + b.width && b.top < o.top + o.height + 4) b.top = o.top + o.height + 4;
+      });
+      UI.list(crewBoxes, boxes, (b) => b.one.id, () => {
+        const g = make("g", "");
+        make("rect", "", g).setAttribute("rx", "5");
+        make("text", "map-crew-who", g);
+        make("text", "map-crew-what", g);
+        return g;
+      }, (node, b) => {
+        node.setAttribute("class", "map-crew-box" + (b.one.kind ? " map-crew-" + b.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(b.left)}px, ${f(b.top)}px)`);
+        setAll(node.childNodes[0], { width: f(b.width), height: f(b.height) });
+        setAll(node.childNodes[1], { x: "9", y: "14" });
+        setAll(node.childNodes[2], { x: "9", y: "27" });
+        node.childNodes[1].textContent = b.one.who; // names and commands: text, never markup
+        node.childNodes[2].textContent = b.one.what;
+      });
+
+      const lines = [];
+      for (const a of at) {
+        const places = [a, ...a.one.trail.map(locate)].filter(Boolean);
+        for (let i = 1; i < places.length; i++) if (f(places[i].x) !== f(places[i - 1].x) || f(places[i].y) !== f(places[i - 1].y)) lines.push({ key: a.one.id + " " + i, cls: "map-trail map-trail-" + i, d: bow(places[i], places[i - 1]) });
+      }
+      for (const b of boxes) {
+        const from = b.x + b.side * b.r;
+        lines.push({ key: b.one.id + " lead", cls: "map-lead", d: `M${f(from)} ${f(b.y)}L${f(b.side > 0 ? b.left : b.left + b.width)} ${f(b.top + b.height / 2)}` });
+      }
+      UI.list(crewLines, lines, (l) => l.key, () => make("path", ""), (node, l) => setAll(node, { class: l.cls, d: l.d }));
+    }
+
     function drawHub() {
       const h = layout.hub;
       if (!h) return hub.replaceChildren();
@@ -27469,6 +27899,9 @@
       layout = next;
       hot = null;
       circleOf = new Map(next.circles.map((c) => [keyOf(c), c]));
+      byPath = new Map();
+      for (const c of next.circles) byPath.has(c.id) ? byPath.get(c.id).push(c) : byPath.set(c.id, [c]);
+      settleMarks();
       svg.setAttribute("aria-label", next.at ? i18n("map.at", { name: next.at === "." ? o.rootName() : next.at }) : i18n("map.title"));
       svg.classList.toggle("map-place", Boolean(next.at));
       settle(moved && Boolean(before));
@@ -27493,6 +27926,7 @@
       drawHeads();
       drawMarks();
       drawLines();
+      drawCrew();
       drawTip();
       emit("hover", null);
       keepFocus(before, held);
@@ -27638,6 +28072,7 @@
       if (!down.moved) {
         if (Math.hypot(dx, dy) < 5) return;
         down.moved = true;
+        emit("moved");
         svg.classList.add("map-drag");
         setHot(null);
         try {
@@ -27678,6 +28113,7 @@
         const k = width / box[2];
         // About the pointer: what is under it stays there.
         setBox([p.x - (p.x - box[0]) * k, p.y - (p.y - box[1]) * k, width, box[3] * k]);
+        emit("moved");
       },
       { passive: false }
     );
@@ -27696,8 +28132,33 @@
         if (paths.length) marks.set(kind, { paths: paths.slice(), way: Boolean(opts.way) });
         else marks.delete(kind);
         if (!layout) return;
+        settleMarks([kind]);
         drawMarks();
         drawLines();
+      },
+      /** @param {Record<string, string[]>} kinds */
+      marks(kinds) {
+        const names = Object.keys(kinds);
+        for (const kind of names) kinds[kind].length ? marks.set(kind, { paths: kinds[kind], way: false }) : marks.delete(kind);
+        if (!layout) return;
+        settleMarks(names);
+        drawMarks();
+      },
+      /** @param {CrewOne[]} list */
+      crew(list) {
+        crew = list;
+        if (layout) drawCrew();
+      },
+      locate,
+      /** Whether a path's place is drawn and on the screen. @param {string} path */
+      sees(path) {
+        const p = locate(path);
+        return Boolean(p) && onScreen(p);
+      },
+      /** Back to the whole picture, with the focus on it. */
+      home() {
+        svg.focus({ preventScroll: true });
+        fit(true);
       },
       /** @param {string} name @param {(...args: any[]) => void} fn */
       on(name, fn) {
@@ -27719,7 +28180,8 @@
   // ---- what is under the map -------------------------------------------------------
   //
   // One place at a time, told in three tabs: its state, its problems
-  // (69-graph-check.js) and what is inside it, down to the lines of a function.
+  // (69-graph-check.js) and what is inside it, down to the lines of a function. A
+  // fourth, the turn of the chat on screen (74-map-turn.js), is there with the turn.
   // The tab stays while one walks over the map; what it tells is about the place
   // one is at. The search over the map shows what it found here too.
   //
@@ -27737,11 +28199,13 @@
   /**
    * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
    *   isFile: (st: any) => boolean, go: (path: string, to?: any) => void, drawMap: () => void, redraw: () => void,
-   *   mark: (paths: string[]) => void, check: () => any}} o
-   *   check: what createMapCheck gives; asked for late, the two know each other
+   *   mark: (paths: string[]) => void, check: () => any, turn: () => any}} o
+   *   check, turn: what createMapCheck and createMapTurn give; asked for late, they
+   *   know each other
    */
   function createMapUnder(o) {
-    const TABS = ["state", "problems", "inside"];
+    const TABS = ["state", "problems", "inside", "turn"];
+    const tabsNow = () => (o.turn().has() ? TABS : TABS.slice(0, 3));
     /** What the core reads of a file, and no more. */
     const LARGE = 2 * 1024 * 1024;
     /** So many rows of a list at first. */
@@ -27938,11 +28402,12 @@
         ev.preventDefault();
         return first.focus();
       }
-      const i = TABS.indexOf(shownTab());
-      const to = { ArrowRight: i + 1, ArrowLeft: i + TABS.length - 1, Home: 0, End: TABS.length - 1 }[ev.key];
+      const list = tabsNow();
+      const i = list.indexOf(shownTab());
+      const to = { ArrowRight: i + 1, ArrowLeft: i + list.length - 1, Home: 0, End: list.length - 1 }[ev.key];
       if (to === undefined || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       ev.preventDefault();
-      pick(TABS[to % TABS.length]);
+      pick(list[to % list.length]);
       tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
     });
 
@@ -27972,7 +28437,7 @@
 
     // ---- drawing ------------------------------------------------------------------------------------
 
-    const shownTab = (u = of()) => (u.find ? "inside" : u.tab);
+    const shownTab = (u = of()) => (u.find ? "inside" : u.tab === "turn" && !o.turn().has() ? "state" : u.tab);
     const fileOf = (st) => MapModel.treeOf(st.data.nodes).files.get(st.at);
     const symbolsOf = (st) => (st.outline?.key === st.at && Array.isArray(st.outline.result?.symbols) ? st.outline.result.symbols : []);
 
@@ -27982,6 +28447,8 @@
       u.tab = id;
       if (u.find) clearFind(u);
       draw();
+      // The turn is on the map while its tab is open.
+      o.turn().draw();
     }
 
     /** The place and the project whose lists are on the screen. */
@@ -28026,13 +28493,13 @@
       const u = of(st);
       const tab = shownTab(u);
       const n = o.check().count(st.at);
-      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents") };
+      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents"), turn: i18n("mu.tab.turn") };
       tabs.setAttribute("aria-label", i18n("mu.tabs"));
       if (box.value.trim() !== (u.find?.typed || "")) box.value = u.find?.typed || "";
-      UI.draw(tabs, TABS.map((id) => ({
+      UI.draw(tabs, tabsNow().map((id) => ({
         tag: "button", cls: "mu-tab", key: id, on: () => pick(id),
         attrs: { role: "tab", id: "mu-tab-" + id, "aria-selected": String(id === tab), "aria-controls": "mu-panel-" + id, tabindex: id === tab ? "0" : "-1" },
-        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }],
+        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }, id === "turn" && o.turn().running() && { tag: "i", cls: "mt-live", attrs: { role: "img", "aria-label": i18n("mt.goes_on") } }],
       })));
 
       // Each place has its lists where they were left.
@@ -28044,6 +28511,7 @@
       const host = panels[tab];
       if (tab === "state") o.check().drawState(host);
       else if (tab === "problems") o.check().drawProblems(host);
+      else if (tab === "turn") o.turn().drawTab(host);
       else UI.draw(host, u.find ? foundRows(u) : o.isFile(st) ? codeRows(st, u) : treeRows(st, u));
       if (turned) host.scrollTop = u.tops.get(key) || 0;
       if (!u.show || tab !== "inside" || u.find) return;
@@ -28251,6 +28719,7 @@
 
     return {
       root, find, draw, pick, further,
+      tab: () => shownTab(),
       /** @param {string} path @param {{line?: number, fqn?: string}} [to] */
       enter(path, to) {
         const st = o.state();
@@ -28623,6 +29092,657 @@
 
   // For the tests, as in 04-ui-kit.js.
   globalThis.__orchMapTurn = { turnTimeline, turnTrace, joinTrace, playTrack };
+  // ---- the agent's turn on the map ----------------------------------------------------
+  //
+  // Where the agents of the chat on screen are and what they do there: rings and
+  // short words on the picture, one line of words under it, and the tab "Turn" with
+  // a lane for each agent and a player. A turn that runs is told by its events
+  // (turnTraces, 20-adapter-events.js), one that is over by the chat's log, which is
+  // read when the chat is opened and once when a turn ends (refreshTrajectory). How
+  // events become a turn is 74-map-line.js.
+  //
+  //   turn.draw()       say it all: the map was drawn anew, or is shown again
+  //   turn.heard()      the running turn went on
+  //   turn.has()        this chat has a turn; turn.running(): it goes on now
+  //   turn.drawTab(el)  the tab
+  //   turn.line         the line under the picture
+  //
+  // The person's pointer wins. Once they have opened, turned or moved something the
+  // map does not leave (st.held, 70-graph.js); a button leads back to the agent.
+
+  /**
+   * The log of the chat on screen, as it was read last, cut down to its last turn.
+   * after: the trace of the turn that had ended by then.
+   * @type {{key: string, recorded: boolean, events: any[], unreadable: number, error: string, after: any} | null}
+   */
+  let turnLog = null;
+  /** The chat that has something said in it already. */
+  let turnSaidIn = "";
+
+  /** The chat on screen, by the key its turn is kept under. */
+  const turnChat = () => {
+    const sessionId = (currentProjectId && peekProjectState(currentProjectId)?.sessionId) || "";
+    return sessionId ? turnKey(currentProjectId, sessionId) : "";
+  };
+
+  onRendererMessage((ev) => {
+    const m = ev.data || {};
+    if (m.type === "trajectory") {
+      // A late answer is about a chat that has been left.
+      const key = m.projectId ? turnKey(m.projectId, m.sessionId) : "";
+      if (!key || key !== turnChat()) return;
+      const all = Array.isArray(m.events) ? m.events : [];
+      const trace = turnTraces.get(key);
+      turnLog = { key, recorded: Boolean(m.recorded), events: all.slice(lastTurnAt(all)), unreadable: m.unreadable || 0, error: m.error || "", after: trace?.ended ? trace : null };
+    } else if (m.type === "history") {
+      turnSaidIn = (m.messages || []).some((x) => x.role === "assistant") ? turnKey(currentProjectId, m.sessionId) : "";
+    } else if (m.type !== "clearMessages" && m.type !== "turnStart" && m.type !== "turnComplete") return;
+    mapTurn?.changed();
+  });
+
+  /**
+   * Where everyone is at a moment: the last call each has begun, whether it still
+   * goes on, and the places it has been to, the last first.
+   * @param {ReturnType<typeof turnTimeline>} tl @param {number} t
+   */
+  function turnAtMoment(tl, t) {
+    const last = new Map();
+    for (const s of tl.steps) {
+      if (s.t > t) break;
+      const one = last.get(s.agent) || { step: null, places: [] };
+      one.step = s;
+      if (s.path && s.path !== ".") {
+        one.places = [s.path, ...one.places.filter((p, i) => i || p !== s.path)].slice(0, 4);
+      }
+      last.set(s.agent, one);
+    }
+    return tl.agents.filter((a) => a.from <= t).map((agent) => {
+      const { step = null, places = [] } = last.get(agent.id) || {};
+      const over = agent.to !== undefined && t >= agent.to;
+      return { agent, step, places, over, on: Boolean(step) && !over && (step.open || t < step.t + step.d) };
+    });
+  }
+
+  /**
+   * @param {{state: () => any, project: () => string, seen: (projectId: string) => boolean, go: (path: string, to?: any) => void,
+   *   view: () => any, turnTo: (path: string) => void, under: () => any, hint: () => void}} o
+   *   go: the person goes to a place; turnTo: the map turns to the page a place is on,
+   *   by itself; under: what createMapUnder gives; hint: the line of the map's own words
+   */
+  function createMapTurn(o) {
+    /** Between two drawings of a running turn, and between two pages turned by it. */
+    const EVERY = 120;
+    const PAGE_REST = 2000;
+    const CHIPS = 14;
+    /** Letters of a box on the map. */
+    const BOXED = 26;
+
+    const line = UI.el("div", "mt-line");
+    const root = UI.el("div", "mt");
+    const notes = UI.el("div", "mt-notes");
+    const staves = UI.el("div", "mt-staves");
+    const lanes = UI.el("div", "mt-lanes");
+    const over = UI.el("div", "mt-over");
+    const needle = UI.el("i", "mt-needle");
+    const slider = UI.el("input", "mt-slider");
+    slider.type = "range";
+    slider.min = "0";
+    slider.step = "1";
+    over.append(needle, slider);
+    staves.append(lanes, over);
+    const rest = UI.el("div", "mt-rest");
+    root.append(notes, staves, rest);
+
+    /** What is on the screen: whose turn, and the moment that is looked at; null is its end, or now. */
+    let key = "";
+    /** @type {any} */ let trace = null;
+    /** @type {number | null} */ let head = null;
+    let playing = false;
+    /** @type {any} */ let known = null;
+    let told = "";
+    let turnedAt = 0;
+
+    // ---- which turn ------------------------------------------------------------------
+
+    const read = () => (turnLog?.key === key ? turnLog : null);
+
+    /** The events to tell the turn from, and why there may be fewer than there were. */
+    function source() {
+      const log = read();
+      if (!trace) return log?.events || [];
+      const whole = !trace.events.length || trace.events[0].data?.type === "turn_started";
+      if (!trace.ended) {
+        if (whole || !log?.events.length || log.events.some((e) => e?.type === "turn/end")) return trace.events;
+        // Joined again only when there is more of it.
+        if (known?.log !== log || known.n !== trace.events.length) known = { log, n: trace.events.length, events: joinTrace(log.events, trace.events) };
+        return known.events;
+      }
+      return log?.after === trace && log.events.length && !log.error ? log.events : trace.events;
+    }
+
+    /** @type {{events: any, n: number, tl: any, track: any}} */
+    let made = { events: null, n: 0, tl: turnTimeline([]), track: null };
+    function timeline() {
+      const events = source();
+      if (made.events !== events || made.n !== events.length) made = { events, n: events.length, tl: turnTimeline(events), track: null };
+      return made.tl;
+    }
+    const track = () => (made.track ||= playTrack(timeline()));
+
+    const has = () => Boolean(key) && (Boolean(trace?.events.length || (trace && !trace.ended)) || Boolean(read()?.events.length) || turnSaidIn === key);
+    const running = () => Boolean(trace) && !trace.ended && !timeline().ended;
+    /** How long it has gone on: a running one goes on between its events too. */
+    function lasts(tl) {
+      const first = made.events?.[0]?.time_ms;
+      return running() && tl.timed && first ? Math.max(tl.duration, Date.now() - first) : tl.duration;
+    }
+
+    // ---- in words -----------------------------------------------------------------------
+
+    /** @param {number} ms */
+    function clock(ms) {
+      const s = ms / 1000;
+      if (s < 60) return i18n("mt.sec", { n: s < 10 ? (Math.floor(s * 10) / 10).toLocaleString(currentUiLang(), { maximumFractionDigits: 1 }) : Math.floor(s) });
+      return i18n("mt.min", { m: Math.floor(s / 60), s: String(Math.floor(s % 60)).padStart(2, "0") });
+    }
+
+    /** Every agent by a name of its own. @returns {Map<string, string>} */
+    function names(tl) {
+      const out = new Map();
+      const n = new Map();
+      for (const a of tl.agents) {
+        const name = !a.id ? i18n(tl.agents.length > 1 ? "mt.main" : "mt.agent") : a.name && a.name !== a.type ? a.name : subagentRoleName(a.type);
+        n.set(name, (n.get(name) || 0) + 1);
+        out.set(a.id, n.get(name) > 1 ? name + " " + n.get(name) : name);
+      }
+      return out;
+    }
+
+    const onMap = (path) => {
+      const st = o.state();
+      if (!st.data || !path) return false;
+      const { dirs, files } = MapModel.treeOf(st.data.nodes);
+      return path === "." || dirs.has(path) || files.has(path);
+    };
+    const wordOf = (action) => i18n("mt.do." + action);
+
+    /** What a step is about: a path, a command, or the tool where there is neither. */
+    const subject = (s) => (s.action === "other" ? toolDisplayName(s.tool) : s.path ? (s.path === "." ? i18n("map.root") : s.path) : s.what);
+
+    /** One agent at a moment, as words. */
+    function sayOne(x, now) {
+      if (x.on) return { verb: wordOf(x.step.action), what: subject(x.step), lost: Boolean(x.step.path) && !onMap(x.step.path) };
+      if (x.over) return { verb: i18n(x.agent.ok === false ? "mt.failed" : "mt.done"), what: "", lost: false };
+      if (now && !x.agent.id && sessionIsAsking()) return { verb: i18n("mt.asks"), what: "", lost: false };
+      return { verb: i18n("mt.thinks"), what: "", lost: false };
+    }
+    const sessionIsAsking = () => Boolean(peekProjectState(currentProjectId)?.asks.some((a) => turnKey(currentProjectId, a.sessionId || peekProjectState(currentProjectId).sessionId) === key));
+
+    // ---- the moment that is shown ------------------------------------------------------------
+
+    /** The turn is on the map while it goes on, and while its tab is open. */
+    const shown = () => has() && (running() || o.under().tab() === "turn") && Boolean(o.state().data);
+
+    function moment() {
+      const tl = timeline();
+      const t = head === null ? Infinity : head;
+      return { tl, t, now: head === null && running(), who: turnAtMoment(tl, t) };
+    }
+
+    /** The one to look for: who works now, the last to have begun. */
+    function leading(who) {
+      const placed = who.filter((x) => x.places.length && onMap(x.places[0]));
+      const on = placed.filter((x) => x.on);
+      return (on.length ? on : placed.filter((x) => !x.over).length ? placed.filter((x) => !x.over) : placed).sort((a, b) => b.step.t - a.step.t)[0] || null;
+    }
+
+    // ---- on the map ----------------------------------------------------------------------------
+
+    /** Folders that use what was edited: the edit may reach them. */
+    function reached(edited) {
+      const st = o.state();
+      const out = new Set();
+      if (!edited.size) return [];
+      const own = new Set([...edited].map((p) => MapModel.parentOf(p)));
+      for (const l of st.data.fileLinks) {
+        if (!edited.has(l.target) || edited.has(l.source)) continue;
+        const dir = MapModel.parentOf(l.source);
+        if (dir && !own.has(dir)) out.add(dir);
+      }
+      return [...out].sort();
+    }
+
+    /** What the turn has done by a moment. */
+    function deeds(tl, t) {
+      const edited = new Set();
+      const seen = new Set();
+      for (const s of tl.steps) {
+        if (s.t > t) break;
+        if (!s.path || s.path === ".") continue;
+        if (["edit", "create", "delete"].includes(s.action)) s.ok !== false && edited.add(s.path);
+        else if (s.action === "read" && s.ok !== false) seen.add(s.path);
+      }
+      return { edited, seen: [...seen].filter((p) => !edited.has(p)) };
+    }
+
+    let marked = false;
+    function drawMap() {
+      const view = o.view();
+      if (!shown()) {
+        if (marked) {
+          view.marks({ seen: [], read: [], near: [], edit: [] });
+          view.crew([]);
+        }
+        marked = false;
+        return;
+      }
+      marked = true;
+      const { tl, t, now, who } = moment();
+      const { edited, seen } = deeds(tl, t);
+      view.marks({
+        seen,
+        read: who.filter((x) => x.on && x.step.action === "read").map((x) => x.step.path).filter(Boolean),
+        near: reached(edited).filter((d) => ![...edited].some((p) => MapModel.within(p, d))),
+        edit: [...edited],
+      });
+      const called = names(tl);
+      view.crew(who.filter((x) => x.places.length && onMap(x.places[0])).map((x) => {
+        const { verb, what } = sayOne(x, now);
+        const failed = x.step && !x.on && !x.over && x.step.ok === false;
+        const kind = x.over ? "past" : failed ? "bad" : x.on && ["edit", "create", "delete"].includes(x.step.action) ? "edit" : "";
+        return {
+          id: x.agent.id || "main", path: x.places[0], trail: x.places.slice(1).filter(onMap), kind,
+          who: called.get(x.agent.id) + " · " + (failed ? i18n("mt.step_failed") : verb),
+          what: clipText(x.on && x.step.path ? MapModel.lastOf(x.step.path) : what, BOXED),
+        };
+      }).sort((a, b) => Number(a.kind === "past") - Number(b.kind === "past")));
+    }
+
+    /** Whose place is on another page of the whole map takes the map there, while nobody holds it. */
+    function follow() {
+      const st = o.state();
+      if (st.held || st.at || !shown() || !(running() || playing)) return;
+      const { who } = moment();
+      const lead = leading(who);
+      const others = who.filter((x) => x.on && x.places.length);
+      if (!lead || o.view().locate(lead.places[0]) || others.some((x) => o.view().locate(x.places[0]))) return;
+      if (Date.now() - turnedAt < PAGE_REST) return;
+      turnedAt = Date.now();
+      o.turnTo(lead.places[0]);
+    }
+
+    /** The button: to the agent, wherever the map is and whatever moment is looked at. */
+    function toAgent() {
+      if (running()) {
+        head = null;
+        halt();
+      }
+      o.state().held = false;
+      const lead = leading(moment().who);
+      if (lead) o.turnTo(lead.places[0]);
+      o.view().home();
+      draw();
+    }
+
+    // ---- the line under the map ---------------------------------------------------------------------
+
+    function drawLine() {
+      const on = shown();
+      line.hidden = !on;
+      if (!on) return UI.draw(line, []);
+      const { tl, t, now, who } = moment();
+      const called = names(tl);
+      const live = who.filter((x) => !x.over);
+      const some = who.length > 1;
+      const parts = [];
+      if (head === null && !now) parts.push({ text: i18n(tl.ended ? "mt.over" : "mt.cut") });
+      else {
+        // Those who work first; the rest may be cut.
+        for (const x of [...live].sort((a, b) => Number(b.on) - Number(a.on))) {
+          const { verb, what, lost } = sayOne(x, now);
+          parts.push({ who: some ? called.get(x.agent.id) : "", text: verb, what, lost });
+        }
+      }
+      const lead = leading(who);
+      const away = Boolean(lead) && !o.view().sees(lead.places[0]);
+      const back = head !== null && running();
+      const text = parts.map((p) => [p.who && p.who + ":", p.text, p.what, p.lost && "(" + i18n("mt.not_on_map") + ")"].filter(Boolean).join(" ")).join(" · ");
+      UI.draw(line, [
+        tl.steps.length > 0 && {
+          tag: "button", cls: "map-icon mt-play", key: "play", icon: playing ? "pause" : "play", on: () => play(!playing),
+          attrs: { "aria-label": i18n(playing ? "mt.pause" : "mt.play"), title: i18n(playing ? "mt.pause" : "mt.play") },
+        },
+        now && { tag: "i", cls: "mt-live", key: "live", attrs: { "aria-hidden": "true" } },
+        {
+          tag: "p", cls: "mt-words", key: "words", attrs: { title: text },
+          kids: [
+            now && { tag: "span", key: "now", text: i18n("mt.now") + " " },
+            ...parts.flatMap((p, i) => [
+              i > 0 && { tag: "span", key: "dot" + i, text: " · " },
+              { tag: "span", key: "who" + i, cls: "mt-who", text: p.who ? p.who + " " : "" },
+              { tag: "span", key: "verb" + i, text: p.text + (p.what ? " " : "") },
+              p.what && { tag: "code", key: "what" + i, text: p.what },
+              p.lost && { tag: "span", key: "lost" + i, text: " (" + i18n("mt.not_on_map") + ")" },
+            ]),
+          ],
+        },
+        (away || back) && { tag: "button", cls: "mt-back", key: "back", text: i18n(back ? "mt.to_now" : "mt.to_agent"), on: toAgent },
+        tl.timed && { tag: "span", cls: "mt-time", key: "time", text: head === null ? clock(lasts(tl)) : i18n("mt.of", { t: clock(t), all: clock(lasts(tl)) }) },
+      ]);
+    }
+
+    // ---- the tab ----------------------------------------------------------------------------------------
+
+    /** Why there is less to see than one would expect. */
+    function sayNotes(tl) {
+      const log = read();
+      const out = [];
+      const mine = Boolean(trace?.events.length);
+      const say = (k, args) => out.push({ tag: "p", cls: "mu-note", key: k, text: i18n(k, args) });
+      if (!log && !mine) say("mt.reading");
+      else if (log?.error) say(mine ? "mt.log_failed_seen" : "mt.log_failed", { detail: log.error });
+      else if (log && !log.recorded) say(mine ? "mt.unrecorded_seen" : "mt.unrecorded");
+      else if (log && !log.events.length && !mine) say("mt.empty");
+      if (log?.unreadable) say("mt.unreadable", { n: log.unreadable });
+      if (tl.steps.length) {
+        if (!tl.placed) say("mt.no_places");
+        if (!tl.timed) say("mt.no_times");
+      } else if ((mine || log?.events.length) && !running()) say("mt.only_said");
+      if (!running() && !tl.ended && (mine || log?.events.length)) say("mt.broken_off");
+      if (playing && track().shortened) say("mt.shortened");
+      return out;
+    }
+
+    /** How a step is drawn: its colour and its height are its kind, and the legend has the word. */
+    const LOOKS = { think: 4, read: 8, run: 12, edit: 16, bad: 20 };
+    const lookOf = (s) => (s.ok === false ? "bad" : ["edit", "create", "delete"].includes(s.action) ? "edit" : s.action === "run" ? "run" : "read");
+
+    /** @param {any} tl */
+    function drawLanes(tl) {
+      const whole = lasts(tl) || 1;
+      const called = names(tl);
+      const kinds = new Set();
+      const bars = new Map(tl.agents.map((a) => [a.id, {}]));
+      const put = (agent, look, t, d) => {
+        kinds.add(look);
+        const h = LOOKS[look];
+        const x = (1000 * t) / whole;
+        const w = Math.max(2.5, (1000 * d) / whole);
+        const at = (bars.get(agent)[look] ||= []);
+        at.push("M" + x.toFixed(1) + " " + (13 - h / 2) + "h" + w.toFixed(1) + "v" + h + "h-" + w.toFixed(1) + "z");
+      };
+      for (const w of tl.waits) put(w.agent, "think", w.t, w.open ? whole - w.t : w.d);
+      for (const s of tl.steps) put(s.agent, lookOf(s), s.t, s.open ? whole - s.t : s.d);
+      UI.draw(lanes, tl.agents.map((a) => ({
+        cls: "mt-lane", key: "a " + a.id, kids: [
+          {
+            tag: "button", cls: "mt-name mu-cut", key: "name", text: called.get(a.id), on: () => toPlaceOf(a.id),
+            attrs: { "data-row": true, "data-agent": a.id || "main", title: [called.get(a.id), a.goal].filter(Boolean).join(" · ") },
+          },
+          {
+            tag: "svg", svg: true, cls: "mt-track", key: "track", attrs: { viewBox: "0 0 1000 26", preserveAspectRatio: "none", "aria-hidden": "true" },
+            kids: [
+              { tag: "path", svg: true, key: "way", cls: "mt-way", attrs: { d: "M0 13H1000" } },
+              ...Object.keys(LOOKS).map((look) => bars.get(a.id)[look] && { tag: "path", svg: true, key: look, cls: "mt-bar mt-is-" + look, attrs: { d: bars.get(a.id)[look].join("") } }),
+            ],
+          },
+        ],
+      })));
+      return kinds;
+    }
+
+    function drawHead(tl) {
+      const whole = lasts(tl) || 1;
+      const t = head === null ? whole : Math.min(head, whole);
+      needle.style.setProperty("left", ((100 * t) / whole).toFixed(2) + "%");
+      slider.max = String(Math.ceil(whole));
+      if (Math.abs(Number(slider.value) - t) >= 1) slider.value = String(Math.round(t));
+      const text = (tl.timed ? i18n("mt.of", { t: clock(t), all: clock(whole) }) + ". " : "") + momentWords(tl);
+      slider.setAttribute("aria-label", i18n("mt.slider"));
+      slider.setAttribute("aria-valuetext", text);
+    }
+
+    function momentWords(tl) {
+      const called = names(tl);
+      const { who, now } = moment();
+      return who.filter((x) => !x.over).map((x) => {
+        const said = sayOne(x, now);
+        return [called.get(x.agent.id) + ":", said.verb, said.what].filter(Boolean).join(" ");
+      }).join(", ") || i18n("mt.over");
+    }
+
+    function drawRest(tl, kinds) {
+      const t = head === null ? Infinity : head;
+      const { edited, seen } = deeds(tl, t);
+      const chip = (path, icon) => {
+        const there = onMap(path);
+        const name = MapModel.lastOf(path) || path;
+        return {
+          tag: there ? "button" : "span", cls: "mt-chip", key: path, on: there ? () => o.go(path) : undefined,
+          attrs: { title: path + (there ? "" : " · " + i18n("mt.not_on_map")) },
+          kids: [{ tag: "span", cls: "mu-i", icon }, { tag: "code", text: name }],
+        };
+      };
+      const block = (k, list, icon) => list.length > 0 && {
+        cls: "mt-block", key: k, kids: [
+          { tag: "h3", cls: "mu-title", kids: [{ tag: "span", text: i18n(k) }, { tag: "small", text: String(list.length) }] },
+          { cls: "mt-chips", kids: [...list.slice(0, CHIPS).map((p) => chip(p, icon)), list.length > CHIPS && { tag: "small", key: "\0more", text: i18n("map.more", { n: list.length - CHIPS }) }] },
+        ],
+      };
+      UI.draw(rest, [
+        kinds.size > 0 && { tag: "p", cls: "mt-legend", kids: Object.keys(LOOKS).filter((k) => kinds.has(k)).map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-is-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("mt.look." + k) }] })) },
+        block("mt.edited", [...edited], "read"),
+        block("mt.reaches", reached(edited), "folder"),
+        block("mt.read", seen, "read"),
+      ]);
+    }
+
+    /** @param {boolean} [light] only the moment has changed */
+    function drawTab(light) {
+      const tl = timeline();
+      UI.draw(notes, sayNotes(tl));
+      const some = tl.steps.length + tl.waits.length > 0;
+      staves.hidden = !some;
+      rest.hidden = !some;
+      if (!some) return;
+      if (!light || !lookedAt) lookedAt = drawLanes(tl);
+      drawHead(tl);
+      drawRest(tl, lookedAt);
+    }
+    /** @type {Set<string> | null} */
+    let lookedAt = null;
+
+    // ---- the player ------------------------------------------------------------------------------------------
+
+    const still = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /** Steps by the moment they begin at, one of each. */
+    const starts = (tl, agent) => [...new Set(tl.steps.filter((s) => agent === undefined || s.agent === agent).map((s) => s.t))];
+
+    /** @param {number} t */
+    function seek(t, by = "") {
+      const tl = timeline();
+      const whole = lasts(tl);
+      if (by !== "play") halt();
+      // At its end a turn that runs is looked at as it is now.
+      head = t >= whole ? null : Math.max(0, t);
+      moved();
+    }
+
+    /** To the step before or after, of one agent or of all. */
+    function step(by, agent) {
+      const tl = timeline();
+      const list = starts(tl, agent);
+      const at = head === null ? Infinity : head;
+      const before = list.filter((x) => x < at - 0.5).length;
+      const same = list.some((x) => Math.abs(x - at) <= 0.5);
+      const i = by > 0 ? before + (same ? 1 : 0) + by - 1 : before + by;
+      seek(i >= list.length ? Infinity : list[Math.max(0, i)] ?? 0);
+    }
+
+    let frame = 0;
+    /** @type {any} */ let later = 0;
+    function halt() {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+      playing = false;
+    }
+    /** @param {boolean} go */
+    function play(go) {
+      halt();
+      playing = go && timeline().steps.length > 0;
+      if (!playing) return moved();
+      if (head === null || head >= timeline().duration) head = 0;
+      let p = track().playAt(head);
+      if (still()) {
+        // No gliding: from one step to the next, each when its time has come.
+        const next = () => {
+          if (!goesOn()) return;
+          const to = starts(timeline()).find((x) => x > (head || 0) + 0.5);
+          const q = to === undefined ? track().length : track().playAt(to);
+          later = setTimeout(() => {
+            if (!goesOn()) return;
+            p = q;
+            arrive(to === undefined ? Infinity : to);
+            next();
+          }, Math.max(60, q - p));
+        };
+        moved();
+        return next();
+      }
+      let last = 0;
+      const run = (now) => {
+        if (!goesOn()) return;
+        // A turn that runs has grown since: the track is of what there is now.
+        p = Math.max(p, track().playAt(head || 0)) + (last ? Math.min(100, now - last) : 0);
+        last = now;
+        arrive(p >= track().length ? Infinity : track().turnAt(p));
+        if (playing) frame = requestAnimationFrame(run);
+      };
+      moved();
+      frame = requestAnimationFrame(run);
+    }
+    /** Nobody looks: it waits where it is. */
+    function goesOn() {
+      if (playing && !(key && key === turnChat() && o.seen(currentProjectId))) playing = false;
+      return playing;
+    }
+    function arrive(t) {
+      if (t === Infinity) playing = false;
+      seek(t, "play");
+    }
+
+    /** Another moment of the same turn: the map only when somebody has done something since. */
+    function moved() {
+      const { tl, who } = moment();
+      const said = [head === null, playing, tl.steps.length, ...who.map((x) => [x.agent.id, x.step?.t, x.on, x.over].join())].join(" ");
+      if (o.under().tab() === "turn") {
+        if (said === told && tl === drawnOf) drawHead(tl);
+        else drawTab(tl === drawnOf);
+      }
+      if (said !== told || tl !== drawnOf) {
+        drawMap();
+        follow();
+      }
+      [told, drawnOf] = [said, tl];
+      drawLine();
+      o.hint();
+    }
+    /** @type {any} */ let drawnOf = null;
+
+    slider.addEventListener("input", () => seek(Number(slider.value)));
+    slider.addEventListener("keydown", (ev) => {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[ev.key];
+      if (by) step(by);
+      else if (ev.key === "Home") seek(0);
+      else if (ev.key === "End") seek(Infinity);
+      else if (ev.key === " " || ev.key === "Enter") play(!playing);
+      else return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    lanes.addEventListener("keydown", (ev) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+      const name = ev.target?.closest?.(".mt-name");
+      if (!by || !name || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      step(by, name.dataset.agent === "main" ? "" : name.dataset.agent);
+    });
+
+    /** The agent's own place at the moment that is shown. */
+    function toPlaceOf(id) {
+      const x = moment().who.find((w) => w.agent.id === id);
+      const path = x?.places.find(onMap);
+      if (path) o.go(path);
+    }
+
+    // ---- when to draw ---------------------------------------------------------------------------------------------
+
+    /** @type {any} */ let waiting = 0;
+    /** @type {any} */ let second = 0;
+    let stripOf = "";
+
+    /** Another chat, another turn: nothing of the former stays. */
+    function settle() {
+      const now = turnChat();
+      const next = (now && turnTraces.get(now)) || null;
+      if (now !== key || (next !== trace && next && !next.ended)) {
+        head = null;
+        halt();
+      }
+      key = now;
+      trace = next;
+    }
+
+    function draw() {
+      if (!o.seen(currentProjectId) || !o.state().data) return;
+      settle();
+      const strip = [has(), running()].join();
+      if (strip !== stripOf) {
+        stripOf = strip;
+        // The tab comes, goes or is alive: the strip of tabs says so.
+        o.under().draw();
+      }
+      told = "";
+      drawnOf = null;
+      moved();
+      clearTimeout(second);
+      if (running() && !playing) second = setTimeout(draw, 1000);
+    }
+
+    return {
+      line, has, running, draw,
+      shown: () => o.seen(currentProjectId) && shown(),
+      heard() {
+        if (waiting || !o.seen(currentProjectId)) return;
+        waiting = setTimeout(() => {
+          waiting = 0;
+          draw();
+        }, EVERY);
+      },
+      changed() {
+        settle();
+        draw();
+      },
+      /** The picture was drawn anew, by whoever. */
+      mapDrawn() {
+        if (!o.state().data) return;
+        settle();
+        drawMap();
+        drawLine();
+      },
+      /** @param {any} host */
+      drawTab(host) {
+        if (root.parentNode !== host) host.append(root);
+        settle();
+        drawTab();
+      },
+    };
+  }
+
+  // For the tests, as in 04-ui-kit.js.
+  globalThis.__orchTurnChat = turnChat;
   // ---- the project's state, under the map ----------------------------------------
   //
   // The core checks the project (project.check) and gives the marks, the counts
@@ -29367,6 +30487,8 @@
   /** What is under the picture, and the project's check. @type {any} */
   let mapUnder = null;
   /** @type {any} */ let mapCheck = null;
+  /** The turn of the chat on screen, on the map. @type {any} */
+  let mapTurn = null;
   /** @type {any} */ let mapView = null;
   /** The parts around the picture. @type {any} */
   let mapUi = null;
@@ -29381,7 +30503,8 @@
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
    *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
-   *   under?: any, check?: any}} MapState
+   *   held: boolean, under?: any, check?: any}} MapState
+   *   held: the person has taken the map somewhere; a turn does not move it
    */
   /** @type {Map<string, MapState>} */
   const mapStates = new Map();
@@ -29394,7 +30517,7 @@
     if (!st) {
       st = {
         data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false, print: "",
-        outline: null, outlineSeq: 0,
+        outline: null, outlineSeq: 0, held: false,
       };
       mapStates.set(projectId, st);
     }
@@ -29474,9 +30597,15 @@
       tab: (id) => mapUnder.pick(id),
       further: (press) => mapUnder.further(press),
       check: () => mapCheck,
+      turn: () => mapTurn,
+      under: () => mapUnder,
+      view: () => mapView,
+      hint: drawMapHint,
+      turnTo: (path) => showPlace("", { page: MapModel.pageOf(mapState().data.nodes, path) }),
     };
     mapCheck = createMapCheck(about);
     mapUnder = createMapUnder(about);
+    mapTurn = createMapTurn(about);
     bar.append(back, crumbs, mapUnder.find, refresh);
 
     const body = UI.el("div", "map-body");
@@ -29499,7 +30628,7 @@
     const hint = UI.el("p", "map-hint");
     const busy = UI.el("span", "map-busy");
     const line = UI.el("div", "map-line");
-    line.append(hint, busy);
+    line.append(mapTurn.line, hint, busy);
     const stale = UI.el("p", "map-stale");
     stale.setAttribute("role", "status");
     low.append(line, stale, mapUnder.root);
@@ -29515,8 +30644,13 @@
     });
     mapView.on("more", (side) => {
       const st = mapState();
+      st.held = true;
       st.page = { ...st.page, [side]: (st.page[side] || 0) + 1 };
       drawMap();
+    });
+    mapView.on("moved", () => {
+      mapState().held = true;
+      mapTurn.mapDrawn();
     });
     mapView.on("hover", (thing) => {
       mapUi.hot = thing;
@@ -29587,6 +30721,7 @@
     mapView.relabel();
     drawMap();
     mapUnder.draw();
+    mapTurn.draw();
   }
 
   // ---- asking the core --------------------------------------------------------------
@@ -29711,10 +30846,16 @@
     else if (mapEmpty(mapState())) void refreshMap();
   });
 
+  /** A turn has ended in a chat that is not on screen. @param {string} projectId */
+  function refreshMapOf(projectId) {
+    if (projectId === currentProjectId) void refreshMap();
+  }
+
   /** The map of the project on screen, as it was left, and then as it is now. */
   function showMap() {
     drawMap();
     mapUnder.draw();
+    mapTurn.draw();
     mapUi.split.refresh();
     void refreshMap();
   }
@@ -29737,6 +30878,12 @@
    * @param {string} path @param {{line?: number, fqn?: string, page?: number}} [to]
    */
   function goToPlace(path, to) {
+    mapState().held = true;
+    showPlace(path, to);
+  }
+
+  /** The same, when it is not the person who goes there. */
+  function showPlace(path, to) {
     const st = mapState();
     if (!st.data) return;
     const at = MapModel.placeOf(st.data.nodes, path);
@@ -29774,6 +30921,7 @@
     drawMapHint();
     markMap();
     mapView.mark(mapUnder.found(), "found");
+    mapTurn.mapDrawn();
   }
 
   function drawMapBar() {
@@ -29864,6 +31012,8 @@
   function drawMapHint() {
     const st = mapState();
     const { hot, hint, layout } = mapUi;
+    // The words about the turn stand here; what is pointed at goes beside them.
+    hint.hidden = mapTurn.shown() && !hot;
     if (mapEmpty(st) || !layout) return hint.replaceChildren();
     const thing = hot || (st.at ? { id: st.at } : null);
     if (thing) {

@@ -25,7 +25,7 @@ import type {
 import { SettingsView } from "./settings";
 import { matchSkillCommand, skillSlashNames } from "./skillCommands";
 import { memoryNoticeText } from "./memoryNotice";
-import { parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage } from "../shared/coreEvents";
+import { attachmentError, parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage } from "../shared/coreEvents";
 import { contextLimitOf } from "../shared/coreSettings";
 import { restoredUsage, savedMessage, savedText, type RawUIMessage } from "../shared/savedChat";
 import { looksLikeCorruptedStream, sanitizeAssistantStream, stripFinalEnvelope } from "../shared/streamSanitize";
@@ -908,6 +908,17 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
               const message = err instanceof Error ? err.message : String(err);
               void vscode.window.showErrorMessage(`Orchestra: ${message}`);
             }
+          }
+          return;
+        }
+        case "readAttachment": {
+          const requestId = msg.requestId;
+          try {
+            const r = await this.session.readAttachment(msg.path);
+            this.post({ type: "attachmentData", requestId, mime: r.mime, data: r.data });
+          } catch (err) {
+            const detail = err instanceof RpcError ? err.reason : err instanceof Error ? err.message : String(err);
+            this.post({ type: "attachmentData", requestId, error: attachmentError(err instanceof RpcError ? err.code : 0), detail });
           }
           return;
         }

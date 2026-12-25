@@ -1,7 +1,8 @@
   // ---- what is under the map -------------------------------------------------------
   //
   // One place at a time, told in three tabs: its state, its problems
-  // (69-graph-check.js) and what is inside it, down to the lines of a function.
+  // (69-graph-check.js) and what is inside it, down to the lines of a function. A
+  // fourth, the turn of the chat on screen (74-map-turn.js), is there with the turn.
   // The tab stays while one walks over the map; what it tells is about the place
   // one is at. The search over the map shows what it found here too.
   //
@@ -19,11 +20,13 @@
   /**
    * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
    *   isFile: (st: any) => boolean, go: (path: string, to?: any) => void, drawMap: () => void, redraw: () => void,
-   *   mark: (paths: string[]) => void, check: () => any}} o
-   *   check: what createMapCheck gives; asked for late, the two know each other
+   *   mark: (paths: string[]) => void, check: () => any, turn: () => any}} o
+   *   check, turn: what createMapCheck and createMapTurn give; asked for late, they
+   *   know each other
    */
   function createMapUnder(o) {
-    const TABS = ["state", "problems", "inside"];
+    const TABS = ["state", "problems", "inside", "turn"];
+    const tabsNow = () => (o.turn().has() ? TABS : TABS.slice(0, 3));
     /** What the core reads of a file, and no more. */
     const LARGE = 2 * 1024 * 1024;
     /** So many rows of a list at first. */
@@ -220,11 +223,12 @@
         ev.preventDefault();
         return first.focus();
       }
-      const i = TABS.indexOf(shownTab());
-      const to = { ArrowRight: i + 1, ArrowLeft: i + TABS.length - 1, Home: 0, End: TABS.length - 1 }[ev.key];
+      const list = tabsNow();
+      const i = list.indexOf(shownTab());
+      const to = { ArrowRight: i + 1, ArrowLeft: i + list.length - 1, Home: 0, End: list.length - 1 }[ev.key];
       if (to === undefined || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       ev.preventDefault();
-      pick(TABS[to % TABS.length]);
+      pick(list[to % list.length]);
       tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
     });
 
@@ -254,7 +258,7 @@
 
     // ---- drawing ------------------------------------------------------------------------------------
 
-    const shownTab = (u = of()) => (u.find ? "inside" : u.tab);
+    const shownTab = (u = of()) => (u.find ? "inside" : u.tab === "turn" && !o.turn().has() ? "state" : u.tab);
     const fileOf = (st) => MapModel.treeOf(st.data.nodes).files.get(st.at);
     const symbolsOf = (st) => (st.outline?.key === st.at && Array.isArray(st.outline.result?.symbols) ? st.outline.result.symbols : []);
 
@@ -264,6 +268,8 @@
       u.tab = id;
       if (u.find) clearFind(u);
       draw();
+      // The turn is on the map while its tab is open.
+      o.turn().draw();
     }
 
     /** The place and the project whose lists are on the screen. */
@@ -308,13 +314,13 @@
       const u = of(st);
       const tab = shownTab(u);
       const n = o.check().count(st.at);
-      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents") };
+      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents"), turn: i18n("mu.tab.turn") };
       tabs.setAttribute("aria-label", i18n("mu.tabs"));
       if (box.value.trim() !== (u.find?.typed || "")) box.value = u.find?.typed || "";
-      UI.draw(tabs, TABS.map((id) => ({
+      UI.draw(tabs, tabsNow().map((id) => ({
         tag: "button", cls: "mu-tab", key: id, on: () => pick(id),
         attrs: { role: "tab", id: "mu-tab-" + id, "aria-selected": String(id === tab), "aria-controls": "mu-panel-" + id, tabindex: id === tab ? "0" : "-1" },
-        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }],
+        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }, id === "turn" && o.turn().running() && { tag: "i", cls: "mt-live", attrs: { role: "img", "aria-label": i18n("mt.goes_on") } }],
       })));
 
       // Each place has its lists where they were left.
@@ -326,6 +332,7 @@
       const host = panels[tab];
       if (tab === "state") o.check().drawState(host);
       else if (tab === "problems") o.check().drawProblems(host);
+      else if (tab === "turn") o.turn().drawTab(host);
       else UI.draw(host, u.find ? foundRows(u) : o.isFile(st) ? codeRows(st, u) : treeRows(st, u));
       if (turned) host.scrollTop = u.tops.get(key) || 0;
       if (!u.show || tab !== "inside" || u.find) return;
@@ -533,6 +540,7 @@
 
     return {
       root, find, draw, pick, further,
+      tab: () => shownTab(),
       /** @param {string} path @param {{line?: number, fqn?: string}} [to] */
       enter(path, to) {
         const st = o.state();
