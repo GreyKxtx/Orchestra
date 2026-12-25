@@ -39,6 +39,8 @@
       quality.setAttribute("aria-label", quality.title);
     }
     let socket, terminal, observer;
+    /** Fit the live terminal to its box, and tell its program. */
+    let size = () => {};
 
     function reset() {
       details.hidePopover?.();
@@ -46,6 +48,7 @@
       socket?.close();
       terminal?.dispose();
       socket = terminal = observer = null;
+      size = () => {};
       hostEl.replaceChildren();
       delete dock.dataset.state;
       start.hidden = false;
@@ -77,11 +80,13 @@
       const fit = new window.FitAddon.FitAddon();
       term.loadAddon(fit);
       term.open(hostEl);
+      stylesAsRules(term);
       // The terminal measures one letter to lay out its cells, so the face is
-      // named only once it is there to be measured.
-      document.fonts?.load?.('14px "Geist Mono"').then(() => {
-        if (terminal !== term) return;
-        term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
+      // named only once it is there to be measured, and only on screen: out of
+      // sight a letter has no size. The sample asks for the Cyrillic too.
+      let face = "";
+      document.fonts?.load?.('14px "Geist Mono"', "mж").then(() => {
+        face = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
         size();
       }).catch(() => {});
       const url = new URL(socketURL(currentProjectId));
@@ -89,13 +94,14 @@
       const ws = new WebSocket(url.href);
       socket = ws;
       ws.binaryType = "arraybuffer";
-      const size = () => {
+      size = () => {
         // Out of sight it has no size to be fitted to.
         if (panel.current() !== "terminal" || terminal !== term) return;
+        if (face) term.options.fontFamily = face;
         fit.fit();
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
       };
-      observer = new ResizeObserver(size);
+      observer = new ResizeObserver(() => size());
       observer.observe(hostEl);
       let connected = false;
       ws.onopen = () => { connected = true; size(); if (terminal === term) dock.dataset.state = "live"; };
@@ -128,7 +134,9 @@
       mount: (host) => host.append(dock),
       // A shell is a program on the person's computer: a tab that was only
       // remembered shows where to start it.
-      onShow: (_, { restored }) => { if (!restored) useTerminal(); },
+      // A live one is fitted again: the panel, the window or the face may have
+      // changed while it was out of sight.
+      onShow: (_, { restored }) => { if (!restored) useTerminal(); size(); },
       onClose: reset,
     });
 
@@ -147,7 +155,7 @@
       start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
-      bar.replaceChildren(tool, action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
+      bar.replaceChildren(tool, node("span", "desk-shell-rights", i18n("desk.rights")), action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
       const gear = document.getElementById("rail-settings-btn");
       if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
@@ -165,24 +173,39 @@
   }
 
   /**
-   * The sixteen colours a program names, readable on the terminal's ground in
-   * either theme. xterm.js could mend any colour itself, but it writes the
-   * mended one into a style attribute, which the page's policy drops.
+   * The colours the terminal is given: sixteen of its own, by the names
+   * xterm.js takes them under (tokens.css). Where one of them would not read on
+   * another, css/panel.css says so; xterm.js could mend them itself, but it
+   * writes the mended one into a style attribute, which the page's policy drops.
    * @param {(role: string) => string} read
    */
   function terminalTheme(read) {
-    const named = { red: "--destructive", green: "--success", yellow: "--warning", blue: "--syn-key",
-      magenta: "--syn-kw", cyan: "--syn-cyan", white: "--foreground", black: "--term-black" };
+    const named = {
+      black: "--term-black", red: "--term-red", green: "--term-green", yellow: "--term-yellow",
+      blue: "--term-blue", magenta: "--term-magenta", cyan: "--term-cyan", white: "--term-white",
+      brightBlack: "--term-bright-black", brightRed: "--term-bright-red", brightGreen: "--term-bright-green",
+      brightYellow: "--term-bright-yellow", brightBlue: "--term-bright-blue",
+      brightMagenta: "--term-bright-magenta", brightCyan: "--term-bright-cyan", brightWhite: "--term-bright-white",
+    };
     /** @type {Record<string, string>} */
     const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
-      cursorAccent: read("--card"), selectionBackground: read("--input") };
-    for (const [name, role] of Object.entries(named)) {
-      theme[name] = theme["bright" + name[0].toUpperCase() + name.slice(1)] = read(role);
-    }
-    // Black is a dark colour, for labels printed on the others; bright black is
-    // the grey that quiet text is written in.
-    theme.brightBlack = read("--muted-foreground");
+      cursorAccent: read("--card"), selectionBackground: read("--input"), selectionForeground: read("--foreground") };
+    for (const [name, role] of Object.entries(named)) theme[name] = read(role);
     return theme;
+  }
+
+  /**
+   * xterm.js writes a colour of a cell's own (24 bits, a selection) as a style
+   * attribute, which the policy refuses with a message and drops; the same text
+   * set through the style object is allowed. It makes its cells with the page's
+   * document and not the one it is given, so the one place that writes them is
+   * replaced. The names are xterm's own, held by a test against static/xterm.js.
+   * @param {any} term an opened terminal
+   */
+  function stylesAsRules(term) {
+    const cells = term._core?._renderService?._renderer?.value?._rowFactory;
+    if (cells) cells._addStyle = (el, style) => { el.style.cssText += style + ";"; };
+    else console.warn("orchestra: xterm.js writes its cells' styles elsewhere now; colours of their own are lost");
   }
 
   /**
@@ -219,3 +242,4 @@
   // For the tests, as in 65-browser-panel.js.
   globalThis.__orchTerminalDocument = terminalDocument;
   globalThis.__orchTerminalColours = terminalTheme;
+  globalThis.__orchTerminalStyles = stylesAsRules;

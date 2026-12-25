@@ -236,12 +236,19 @@ test("Ctrl+B and Ctrl+J fold the sides", async () => {
 /** What the terminal needs of a browser. */
 function shellProgram() {
   const made = [];
+  /** What the box of the terminal has room for, and the face each fit was made in. */
+  const room = { cols: 80, rows: 24 };
+  const faces = [];
   class Terminal {
-    constructor() {
+    constructor(options) {
       made.push(this);
-      this.options = {};
+      this.options = { ...options };
+      this.cols = 100;
+      this.rows = 24;
     }
-    loadAddon() {}
+    loadAddon(addon) {
+      addon.term = this;
+    }
     open() {}
     onData() {}
     write() {}
@@ -250,6 +257,7 @@ function shellProgram() {
     dispose() {
       this.gone = true;
     }
+    _core = { _renderService: { _renderer: { value: { _rowFactory: {} } } } };
     attachCustomKeyEventHandler(fn) {
       this.keys = fn;
     }
@@ -259,12 +267,19 @@ function shellProgram() {
   }
   return {
     made,
+    room,
+    faces,
     window: {
       innerWidth: 1440,
       Terminal,
-      FitAddon: { FitAddon: class { fit() {} } },
+      FitAddon: { FitAddon: class {
+        fit() {
+          faces.push(this.term.options.fontFamily);
+          Object.assign(this.term, room);
+        }
+      } },
       CSSStyleSheet,
-      getComputedStyle: () => ({ zoom: "1", getPropertyValue: () => "" }),
+      getComputedStyle: () => ({ zoom: "1", getPropertyValue: (name) => (name === "--mono" ? "Geist Mono" : "") }),
       URL,
     },
   };
@@ -729,10 +744,18 @@ test("the review list's keys are not pressed from beside the chat, nor under wha
 /** A desktop whose agent may drive the browser; every command is written down with what it was given. */
 async function driven(innerWidth, opts = {}) {
   const said = [];
-  const tauri = { core: { invoke: async (command, args) => {
-    said.push([command, args]);
-    return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
-  } } };
+  /** What the page listens for from the desktop. */
+  const heard = {};
+  /** Addresses the view will not open. */
+  const refused = new Set();
+  const tauri = {
+    core: { invoke: async (command, args) => {
+      said.push([command, args]);
+      if (command === "browser_open" && refused.has(args.url)) throw new Error("no such page");
+      return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
+    } },
+    event: { listen: async (name, fn) => void (heard[name] = fn) },
+  };
   const s = await shell({ tauri, ...opts, window: { ...opts.window, innerWidth } });
   // The page as it is nested.
   s.b.elementById("app").append(s.b.elementById("input"));
@@ -755,6 +778,8 @@ async function driven(innerWidth, opts = {}) {
   return {
     ...s,
     said,
+    heard,
+    refused,
     tab,
     op,
     /** The turn ends. */
@@ -1074,4 +1099,376 @@ test("a page the person left is drawn again before the agent looks at it", async
   const placed = at(([c, a]) => c === "browser_bounds" && a.rect.x > 1440);
   assert.ok(placed >= 0, "a picture is taken of a page that is not drawn");
   assert.ok(placed < at(([c]) => c === "browser_cdp"));
+});
+
+/** A live terminal in front, and the sizes its process has been told. */
+async function live(opts = {}) {
+  const program = shellProgram();
+  const s = await shell({ window: program.window, ...opts });
+  s.panel.open("terminal");
+  await settled();
+  const terminal = s.b.allSocketsFor("p-default").at(-1);
+  terminal.emit("open", {});
+  // The terminal hears its socket by its on* properties.
+  terminal.onopen();
+  await settled();
+  const sizes = () => s.b.sent.filter((m) => m.url.includes("/terminal")).map((m) => m.cols + "x" + m.rows);
+  return { ...s, ...program, term: program.made[0], socket: () => s.b.allSocketsFor("p-default").at(-1), sizes };
+}
+
+test("the terminal lives while its tab is hidden", async () => {
+  const s = await live();
+  const socket = s.socket();
+  assert.ok(socket.url.includes("/terminal"));
+  assert.equal(s.sizes().at(-1), "80x24");
+  const told = s.sizes().length;
+  Object.assign(s.room, { cols: 61, rows: 30 });
+  s.panel.open("map");
+  await settled();
+  assert.ok(!s.term.gone && !socket.closed, "hiding the tab ended the shell");
+  assert.equal(s.sizes().length, told, "a terminal out of sight was measured");
+  s.panel.open("terminal");
+  await settled();
+  assert.equal(s.made.length, 1);
+  assert.equal(s.sizes().at(-1), "61x30", "the process was not told what it has room for now");
+  s.panel.toggle(false);
+  await settled();
+  Object.assign(s.room, { cols: 90 });
+  s.panel.toggle(true);
+  await settled();
+  assert.equal(s.sizes().at(-1), "90x30");
+  s.panel.close("terminal");
+  assert.ok(s.term.gone && socket.closed, "closing the tab left its shell running");
+});
+
+test("the terminal takes its face once it is there to be measured", async () => {
+  const program = shellProgram();
+  const s = await shell({ window: program.window });
+  let arrived;
+  const asked = [];
+  s.doc.fonts = { load: (spec, text) => (asked.push([spec, text]), new Promise((r) => (arrived = r))) };
+  s.panel.open("terminal");
+  await settled();
+  const term = program.made[0];
+  assert.match(asked[0][0], /Geist Mono/);
+  assert.match(asked[0][1], /[а-яё]/i, "the Cyrillic of the face is a file of its own");
+  // Hidden, a letter measures nothing: the face waits for the tab.
+  s.panel.open("map");
+  await settled();
+  arrived();
+  await settled();
+  assert.equal(term.options.fontFamily, "monospace");
+  s.panel.open("terminal");
+  await settled();
+  assert.equal(term.options.fontFamily, "Geist Mono");
+  assert.equal(program.faces.at(-1), "Geist Mono", "the size was not computed again in the new face");
+});
+
+test("a theme switch repaints the live terminal and keeps it", async () => {
+  const s = await live();
+  const before = s.term.options.theme;
+  s.doc.documentElement.setAttribute("data-theme", "light");
+  await settled();
+  assert.notEqual(s.term.options.theme, before);
+  assert.equal(s.made.length, 1);
+  assert.ok(!s.term.gone);
+});
+
+/** The browser of a desktop window, opened by the person, with a page in it. */
+async function browsing(innerWidth = 1440, opts = {}) {
+  const s = await driven(innerWidth, opts);
+  s.panel.open("browser");
+  await settled();
+  const q = (what) => side(s.b).querySelector(what);
+  const url = q(".browser-url");
+  url.value = "https://example.com";
+  url.dispatchEvent({ type: "keydown", key: "Enter" });
+  await settled();
+  q(".browser-stage").getBoundingClientRect = () => ({ left: 700, top: 80, right: 1200, bottom: 700, width: 500, height: 620 });
+  const tool = (key) => q('.browser-toolbar [data-i18n-title="' + key + '"]');
+  const menu = () => s.b.body.querySelector(".browser-menu.ui-popup");
+  return { ...s, q, url, tool, menu };
+}
+
+const named = (el) => el.getAttribute("aria-label") || el.textContent.trim();
+
+test("every button of the old browser bar is there", async () => {
+  const s = await browsing();
+  const bar = ["browser.back", "browser.forward", "browser.reload", "browser.links", "browser.pick", "browser.console", "browser.more"];
+  for (const key of bar) assert.ok(s.tool(key)?.getAttribute("aria-label"), key);
+  assert.ok(s.url.getAttribute("aria-label"), "the address field has no name");
+  s.tool("browser.more").click();
+  await settled();
+  const controls = [...s.menu().querySelectorAll("button"), ...s.menu().querySelectorAll("select")];
+  for (const c of controls) assert.match(named(c), /\p{L}{2}/u, "a control of the menu has no name: " + c.className);
+  const names = controls.map(named).join(" | ");
+  for (const word of [/Take screenshot/, /Capture area/, /Hard reload/, /Copy current URL/, /Open in a browser/, /Zoom out/, /Zoom in/, /100%/,
+    /Search with/, /Open links in/, /Clear cookies/, /Clear cache/, /Clear this site/]) assert.match(names, word);
+});
+
+test("the browser's own menus stay above the page", async () => {
+  for (const key of ["browser.more", "browser.links"]) {
+    const s = await browsing(1100);
+    const button = s.tool(key);
+    s.said.length = 0;
+    button.focus();
+    button.click();
+    const menu = s.menu();
+    assert.ok(menu, key + " is not shown through the kit, which tells the page to step aside");
+    menu.getBoundingClientRect = () => ({ left: 800, top: 100, right: 1100, bottom: 400, width: 300, height: 300 });
+    await wait(30);
+    assert.equal(button.getAttribute("aria-expanded"), "true");
+    assert.ok(menu.contains(s.doc.activeElement), "the keyboard does not go into the menu");
+    assert.equal(s.last("browser_bounds")?.rect.width, 0, "the page lies over the menu");
+    // Escape closes the menu, and the next one leads back to the chat.
+    const esc = { key: "Escape", code: "Escape" };
+    s.key(esc, s.doc.activeElement);
+    await wait(30);
+    assert.equal(s.menu(), null);
+    assert.equal(s.panel.current(), "browser", "one Escape did two things");
+    assert.ok(s.doc.activeElement === button);
+    assert.ok(s.last("browser_bounds").rect.width > 0, "the page did not come back");
+    s.key(esc, button);
+    await settled();
+    assert.equal(s.panel.current(), "");
+  }
+});
+
+test("a menu of the browser goes with its tab, and its button closes it", async () => {
+  const s = await browsing();
+  s.tool("browser.more").click();
+  s.tool("browser.more").click();
+  assert.equal(s.menu(), null);
+  s.tool("browser.links").click();
+  s.panel.open("map");
+  await settled();
+  assert.equal(s.menu(), null, "the menu stayed over the next tab");
+});
+
+test("an address the agent opens does not overwrite the one being typed", async () => {
+  const s = await browsing();
+  s.url.focus();
+  s.url.value = "half a th";
+  await s.navigate("https://other.example");
+  assert.equal(s.url.value, "half a th");
+  assert.ok(s.doc.activeElement === s.url);
+});
+
+test("a title a page gives itself is text in the saved links", async () => {
+  const s = await browsing(1440, {
+    localStorage: { getItem: (k) => (k.endsWith("browser.links") ? JSON.stringify([{ url: "https://x.example", title: "<img src=x>" }]) : null), setItem() {} },
+  });
+  await settled();
+  s.tool("browser.links").click();
+  assert.match(s.menu().textContent, /<img src=x>/);
+  assert.equal(s.menu().querySelector("img"), null);
+});
+
+// A minimised window draws no frames.
+test("a turn that ends with no frame to come still mutes and puts away the page", async () => {
+  const frames = { on: true };
+  const s = await driven(1100, { window: { requestAnimationFrame: (fn) => (frames.on ? setTimeout(fn, 0) : 0) } });
+  s.b.elementById("input").focus();
+  await s.navigate();
+  assert.ok(s.last("browser_bounds").rect.width > 0);
+  frames.on = false;
+  await s.over();
+  assert.equal(s.last("browser_bounds").rect.width, 0, "the page stayed drawn");
+  assert.equal(s.last("browser_bounds").muted, true, "a page nobody has seen goes on making sound");
+});
+
+test("a browser tab with no page says so, and has no page to go back in", async () => {
+  const s = await driven(1440);
+  s.panel.open("browser");
+  await settled();
+  const q = (what) => side(s.b).querySelector(what);
+  const moves = ["browser.back", "browser.forward", "browser.reload"].map((key) => q('.browser-toolbar [data-i18n-title="' + key + '"]'));
+  const empty = q(".browser-empty");
+  assert.match(empty.textContent, /No page open/);
+  assert.ok(!empty.hidden);
+  for (const b of moves) assert.equal(b.disabled, true, b.title);
+  await s.navigate();
+  assert.equal(empty.hidden, true);
+  for (const b of moves) assert.equal(b.disabled, false, b.title);
+});
+
+test("a field only clicked into follows the page; a typed one is kept until it is left", async () => {
+  const s = await browsing();
+  await settled();
+  const bar = (url) => s.heard["orchestra://browser-url"]({ payload: { url } });
+  s.url.focus();
+  await s.navigate("https://other.example");
+  assert.equal(s.url.value, "https://other.example", "the bar names a page that is not open");
+  bar("https://third.example/");
+  assert.equal(s.url.value, "https://third.example/");
+  s.url.value = "half a th";
+  bar("https://fourth.example/");
+  assert.equal(s.url.value, "half a th");
+  s.url.dispatchEvent({ type: "blur" });
+  assert.equal(s.url.value, "half a th", "what was typed is thrown away");
+  // Typed and taken back: nothing was edited.
+  s.url.value = "https://third.example/";
+  s.url.dispatchEvent({ type: "blur" });
+  assert.equal(s.url.value, "https://fourth.example/");
+});
+
+test("the browser's menus are walked with the arrows", async () => {
+  const s = await browsing();
+  s.tool("browser.more").click();
+  await settled();
+  const rows = [...s.menu().querySelectorAll("button")];
+  for (const row of rows) assert.equal(row.getAttribute("role"), "menuitem", row.textContent);
+  const press = (key) => s.doc.activeElement.dispatchEvent({ type: "keydown", key });
+  assert.ok(s.doc.activeElement === rows[0]);
+  press("ArrowDown");
+  assert.ok(s.doc.activeElement === rows[1]);
+  press("ArrowUp");
+  press("ArrowUp");
+  assert.ok(s.doc.activeElement === rows.at(-1));
+  press("Home");
+  assert.ok(s.doc.activeElement === rows[0]);
+  press("End");
+  assert.ok(s.doc.activeElement === rows.at(-1));
+});
+
+test("forgetting a link leaves the keyboard in the menu", async () => {
+  const kept = new Map();
+  const links = [{ url: "https://a.example", title: "a" }, { url: "https://b.example", title: "b" }];
+  const s = await browsing(1440, {
+    localStorage: {
+      getItem: (k) => kept.get(k) ?? (k.endsWith("browser.links") ? JSON.stringify(links) : null),
+      setItem: (k, v) => kept.set(k, String(v)),
+    },
+  });
+  await settled();
+  s.tool("browser.links").click();
+  const drop = s.menu().querySelectorAll(".browser-link-x")[0];
+  drop.focus();
+  drop.click();
+  await settled();
+  await wait(20);
+  assert.equal(s.menu().querySelectorAll(".browser-link-x").length, 1);
+  assert.ok(s.menu().contains(s.doc.activeElement), "the focus fell out of the menu");
+  assert.equal(s.doc.activeElement.getAttribute("role"), "menuitem");
+});
+
+// The window has its new width before it says so, and a key or a click may come between.
+test("a panel opened as the window narrows stays open", async () => {
+  const s = await shell();
+  s.b.resizedUntold(1100);
+  s.panel.open("one");
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "one");
+  assert.equal(s.panel.fit(), "over");
+});
+
+test("a panel closed as the window is resized stays closed", async () => {
+  for (const [from, to] of [[1440, 1100], [1100, 1440]]) {
+    const s = await shell({ window: { innerWidth: from } });
+    s.panel.open("one");
+    await settled();
+    s.b.resizedUntold(to);
+    s.panel.toggle(false);
+    await settled();
+    s.b.resizeWindow();
+    await settled();
+    assert.equal(s.panel.current(), "", from + " to " + to);
+    s.b.resizeWindow(1440);
+    await settled();
+    assert.equal(s.panel.current(), "", "it came back by itself, " + from + " to " + to);
+  }
+});
+
+test("a panel made wider as the window narrows is not folded", async () => {
+  const s = await shell();
+  s.panel.open("one");
+  await settled();
+  s.b.resizedUntold(1100);
+  side(s.b).querySelector(".pn-max").click();
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "one");
+});
+
+test("a panel opened as the window widens is open", async () => {
+  const s = await shell({ window: { innerWidth: 1100 } });
+  s.b.resizedUntold(1440);
+  s.panel.open("one");
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "one");
+  assert.equal(s.panel.fit(), "wide");
+});
+
+test("the terminal's head says whose rights its shell has", async () => {
+  const s = await live();
+  assert.match(side(s.b).querySelector(".desk-bar").textContent, /with your rights/);
+});
+
+test("the terminal put away by its key as the window narrows stays away", async () => {
+  const s = await live();
+  s.b.resizedUntold(1100);
+  s.key({ code: "Backquote", key: "`", ctrlKey: true });
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "");
+  s.b.resizeWindow(1440);
+  await settled();
+  assert.equal(s.panel.current(), "", "it came back by itself");
+});
+
+test("a tab closed as the window narrows is gone, and closed once", async () => {
+  const s = await shell();
+  let closed = 0;
+  s.add("three", { onClose: () => void closed++ });
+  s.panel.open("three");
+  await settled();
+  s.b.resizedUntold(1100);
+  s.panel.close("three");
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.ok(!s.names().includes("three"));
+  assert.equal(closed, 1);
+});
+
+test("an address that would not open is not put back as the page", async () => {
+  const s = await browsing();
+  await settled();
+  s.refused.add("https://nowhere.example");
+  s.url.value = "https://nowhere.example";
+  s.url.dispatchEvent({ type: "keydown", key: "Enter" });
+  await settled();
+  s.url.dispatchEvent({ type: "blur" });
+  assert.equal(s.url.value, "https://example.com", "the bar names a page that is not open");
+});
+
+test("an address the agent could not open does not stay over the old page", async () => {
+  const s = await browsing();
+  await settled();
+  s.refused.add("https://nowhere.example");
+  s.b.elementById("input").focus();
+  await s.navigate("https://nowhere.example");
+  assert.equal(s.url.value, "https://example.com", "the bar names a page that is not open");
+});
+
+test("a panel closed as the window narrows is remembered as closed", async () => {
+  for (const by of ["button", "terminal key"]) {
+    const kept = new Map();
+    const localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)) };
+    const s = by === "button" ? await shell({ localStorage }) : await live({ localStorage });
+    if (by === "button") s.panel.open("one");
+    await settled();
+    assert.equal(kept.get("orchestra.project.p-default.panel.open"), "1", by);
+    s.b.resizedUntold(1100);
+    if (by === "button") s.panel.toggle(false);
+    else s.key({ code: "Backquote", key: "`", ctrlKey: true });
+    await settled();
+    assert.equal(kept.get("orchestra.project.p-default.panel.open"), "0", by);
+  }
 });

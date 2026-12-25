@@ -21,14 +21,9 @@
 
     // ---- what floats, and the browser view under it ---------------------------
 
-    /**
-     * Name a floating element to the browser view. `close`, when given, is what
-     * a menu of the browser's own toolbar calls when it opens.
-     * @param {any} node @param {() => void} [close]
-     */
-    function float(node, close) {
-      const entry = { menu: node, close };
-      browserPopups.push(entry);
+    /** Name a floating element to the browser view. @param {any} node */
+    function float(node) {
+      browserPopups.push(node);
       const tell = () => {
         // Its picture is taken before the page goes, or it would leave a hole.
         if (browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
@@ -41,7 +36,7 @@
       grown?.observe(node);
       return () => {
         grown?.disconnect();
-        browserPopups.splice(browserPopups.indexOf(entry), 1);
+        browserPopups.splice(browserPopups.indexOf(node), 1);
         placeBrowser();
       };
     }
@@ -135,9 +130,6 @@
     function popup(anchor, node, opts = {}) {
       open.find((p) => p.el === node)?.close();
       closeFrom(popupOf(anchor) + 1);
-      if (browserPopups.some((p) => p.btn && !p.menu.hidden && !p.menu.contains(anchor))) {
-        browserClosePopups();
-      }
       const p = { anchor, el: node, align: opts.align || "start", close };
       let sink = () => {};
       // What is hidden loses its size, and nothing is added or removed then.
@@ -165,7 +157,7 @@
       anchor.setAttribute("aria-expanded", "true");
       place(p);
       if (open.includes(p)) {
-        sink = float(node, close);
+        sink = float(node);
         hidden?.observe(anchor);
       }
       return { close: () => close() };

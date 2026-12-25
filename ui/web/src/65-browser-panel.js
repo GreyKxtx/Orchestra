@@ -24,9 +24,8 @@
   /** @type {any} */ let browserStage = null;
   /** @type {any} */ let browserUrlEl = null;
   /** @type {any} */ let browserPickBtn = null;
-  /** @type {any} */ let browserMenuBtn = null;
-  /** @type {any} */ let browserMenuEl = null;
-  /** @type {any} */ let browserLinksBtn = null;
+  /** The toolbar's menu that is open (UI.popup). @type {{close: () => void} | null} */
+  let browserToolMenu = null;
   /** @type {any} */ let browserLinksEl = null;
   /** @type {any} */ let browserSuggestEl = null;
   /** @type {any} */ let browserDockEl = null;
@@ -43,9 +42,15 @@
   /** @type {any} */ let browserEngineEl = null;
   /** @type {any} */ let browserAppEl = null;
   let browserOpened = false;
+  /** What the app last wrote into the bar, and the address of the page. */
+  let browserAddressSet = "";
+  let browserPageAddress = "";
+  /** What the tab says before there is a page, and what needs one. @type {any} */ let browserEmptyEl = null;
+  /** @type {any[]} */ let browserMoveBtns = [];
   let browserPickArmed = false;
   let browserZoom = 1;
   /** @type {any[]} */ let browserInstalled = [];
+  let browserInstalledAsked = false;
 
   /** The search engines the address bar falls back to when the text is not a URL. */
   const BROWSER_ENGINES = [
@@ -287,7 +292,7 @@
     const url = Array.isArray(answer) ? String(answer[0] || "") : "";
     if (!url || url.startsWith("about:")) return;
     if (!browserKeepable(url)) {
-      browserStatus(i18n("browser.link_too_long"));
+      browserStatus(i18n("browser.link_unkept"));
       return;
     }
     if (!(await browserLinksRead())) return;
@@ -456,7 +461,11 @@
 
   /** That turn has ended. @param {any} turn */
   function browserTurnOver(turn) {
-    if (browserTurns.delete(turn)) placeBrowser();
+    if (!browserTurns.delete(turn)) return;
+    // Out of sight it is put away and muted now: a minimised window draws no
+    // frame, and placeBrowser() waits for one.
+    if (browserOpened && !browserViewActive()) void browserInvoke("browser_bounds", browserBounds(browserPlace(false)));
+    placeBrowser();
   }
 
   /** The dock's rectangle, in the same physical pixels as the stage's. */
@@ -488,7 +497,7 @@
     };
     add(browserSuggestEl);
     for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
-    for (const p of browserPopups) add(p.menu);
+    for (const p of browserPopups) add(p);
     return out;
   }
 
@@ -591,6 +600,23 @@
     });
   }
 
+  /**
+   * The page's address, into the bar. What the person has typed there and not
+   * sent is theirs while they are in it.
+   * @param {string} url @param {boolean} [own] the person asked for this page
+   */
+  function showBrowserAddress(url, own = false) {
+    browserPageAddress = url;
+    if (!browserUrlEl) return;
+    if (!own && document.activeElement === browserUrlEl && browserUrlEl.value !== browserAddressSet) return;
+    browserUrlEl.value = browserAddressSet = url;
+  }
+
+  function drawBrowserEmpty() {
+    if (browserEmptyEl) browserEmptyEl.hidden = browserOpened;
+    for (const b of browserMoveBtns) b.disabled = !browserOpened;
+  }
+
   /** @param {any} url @param {boolean} [agent] who asked: the person's focus is not the agent's to move */
   async function openBrowserAt(url, agent = false) {
     const address = browserAddress(url);
@@ -598,13 +624,20 @@
       if (!agent) browserUrlEl?.focus?.();
       return;
     }
-    if (browserUrlEl) browserUrlEl.value = address;
+    const open = browserPageAddress;
+    showBrowserAddress(address, !agent);
     if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
+      drawBrowserEmpty();
       // Opened while the panel was on its way: it had no place yet.
       placeBrowser();
       browserStatus("");
       void rememberBrowserUrl(address);
+    } else if (browserPageAddress === address) {
+      // Nothing opened: the page is still the one that was there. A field
+      // somebody is in is theirs.
+      if (document.activeElement === browserUrlEl) browserPageAddress = open;
+      else showBrowserAddress(open);
     }
   }
 
@@ -1280,11 +1313,18 @@
     browserStatus(i18n("browser.cleared"));
   }
 
+  /** A control's name, for the pointer and for who cannot see it. */
+  function browserName(el, key) {
+    el.title = i18n(key);
+    el.setAttribute("aria-label", i18n(key));
+    el.setAttribute("data-i18n-title", key);
+    el.setAttribute("data-i18n-aria-label", key);
+  }
+
   function buildBrowserMenu() {
     const menu = document.createElement("div");
     menu.className = "browser-menu";
     menu.setAttribute("role", "menu");
-    menu.hidden = true;
 
     menu.append(
       browserMenuItem("browser.shot", () => void browserShot(null)),
@@ -1304,21 +1344,22 @@
     minus.type = "button";
     minus.className = "browser-menu-step";
     minus.textContent = "−";
+    browserName(minus, "browser.zoom_out");
     minus.addEventListener("click", () => browserStepZoom(-1));
     browserZoomEl = document.createElement("span");
     browserZoomEl.className = "browser-menu-value";
-    browserZoomEl.textContent = "100%";
+    browserZoomEl.textContent = `${Math.round(browserZoom * 100)}%`;
     const plus = document.createElement("button");
     plus.type = "button";
     plus.className = "browser-menu-step";
     plus.textContent = "+";
+    browserName(plus, "browser.zoom_in");
     plus.addEventListener("click", () => browserStepZoom(1));
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "browser-menu-step";
     reset.textContent = "↺";
-    reset.title = i18n("browser.zoom_reset");
-    reset.setAttribute("data-i18n-title", "browser.zoom_reset");
+    browserName(reset, "browser.zoom_reset");
     reset.addEventListener("click", () => browserSetZoom(1));
     zoom.append(minus, browserZoomEl, plus, reset);
     menu.appendChild(zoom);
@@ -1327,6 +1368,7 @@
     const engine = browserMenuRow("browser.engine");
     browserEngineEl = document.createElement("select");
     browserEngineEl.className = "browser-menu-select";
+    browserName(browserEngineEl, "browser.engine");
     for (const e of BROWSER_ENGINES) {
       const opt = document.createElement("option");
       opt.value = e.id;
@@ -1346,6 +1388,7 @@
     const app = browserMenuRow("browser.app");
     browserAppEl = document.createElement("select");
     browserAppEl.className = "browser-menu-select";
+    browserName(browserAppEl, "browser.app");
     browserAppEl.addEventListener("change", () => {
       setBrowserPref("browser.exe", browserAppEl.value);
     });
@@ -1371,15 +1414,24 @@
     return menu;
   }
 
-  /** The browsers the machine has, asked for once. */
+  /** The browsers the machine has, asked for once; the list in the open menu. */
   async function fillBrowserApps() {
     const t = browserBridge();
-    if (!t || !browserAppEl) return;
-    try {
-      browserInstalled = (await t.core.invoke("browser_installed", {})) || [];
-    } catch (e) {
-      browserInstalled = [];
+    if (!t) return;
+    if (!browserInstalledAsked) {
+      browserInstalledAsked = true;
+      drawBrowserApps();
+      try {
+        browserInstalled = (await t.core.invoke("browser_installed", {})) || [];
+      } catch (e) {
+        browserInstalled = [];
+      }
     }
+    drawBrowserApps();
+  }
+
+  function drawBrowserApps() {
+    if (!browserAppEl) return;
     while (browserAppEl.firstChild) browserAppEl.removeChild(browserAppEl.firstChild);
     const first = document.createElement("option");
     first.value = "";
@@ -1396,53 +1448,52 @@
     browserAppEl.value = browserInstalled.some((b) => b.exe === chosen) ? chosen : "";
   }
 
-  /* ---- the toolbar's popups ------------------------------------------- */
+  /* ---- the toolbar's menus -------------------------------------------- */
 
   /**
-   * What may lie over the page: this toolbar's menus, and what the UI kit shows
-   * (04-ui-kit.js), which has no `btn` and looks after itself.
+   * What lies over the page: what the UI kit shows (04-ui-kit.js), which names
+   * it here so that the page steps aside.
    * @type {any[]}
    */
   const browserPopups = [];
 
   /**
-   * A popup under a toolbar button. One is open at a time, and a click
-   * anywhere else closes it.
-   * @param {any} wrap @param {any} btn @param {any} menu @param {() => void} [onOpen]
+   * A menu under a toolbar button, shown by the kit: Escape, a press outside and
+   * the tab going away close it. It is built each time it opens.
+   * @param {any} btn @param {() => any} build
+   * @param {"start" | "end"} align the edge of the button it hangs from
    */
-  function browserPopup(wrap, btn, menu, onOpen) {
+  function browserDropdown(btn, build, align) {
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");
-    browserPopups.push({ wrap, btn, menu, onOpen });
-    btn.addEventListener("click", () => browserOpenPopup(menu, Boolean(menu.hidden)));
-    document.addEventListener("click", (ev) => {
-      if (menu.hidden) return;
-      const target = ev && ev.target;
-      if (wrap.contains && target && wrap.contains(target)) return;
-      browserOpenPopup(menu, false);
+    btn.addEventListener("click", () => {
+      if (btn.getAttribute("aria-expanded") === "true") return browserToolMenu?.close();
+      hideBrowserSuggest();
+      const menu = build();
+      browserMenuRows(menu);
+      menu.addEventListener("keydown", (e) => {
+        const rows = [...menu.querySelectorAll("button")];
+        // Elsewhere (a list of choices) the arrows are that control's.
+        const at = rows.indexOf(document.activeElement);
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+        if (at < 0 || to === undefined) return;
+        e.preventDefault();
+        rows[(to + rows.length) % rows.length].focus();
+      });
+      browserToolMenu = UI.popup(btn, menu, { align });
+      menu.querySelector?.("button")?.focus({ preventScroll: true });
     });
   }
 
-  /** @param {any} menu the one to show, or null to close them all @param {boolean} on */
-  async function browserOpenPopup(menu, on) {
-    // Opening over the page: its picture is taken before it is covered.
-    if (menu && on && browserWouldCover(menu)) await browserCover();
-    // A copy: closing one of the kit's popups takes it off the list.
-    for (const p of browserPopups.slice()) {
-      if (!p.btn) {
-        if (on && p.close) p.close();
-        continue;
-      }
-      const show = p.menu === menu && on;
-      p.menu.hidden = !show;
-      p.btn.setAttribute("aria-expanded", show ? "true" : "false");
-      if (show && p.onOpen) p.onOpen();
-    }
-    placeBrowser();
+  /** A menu's buttons are its rows. @param {any} menu @returns {any[]} */
+  function browserMenuRows(menu) {
+    const rows = [...menu.querySelectorAll("button")];
+    for (const row of rows) row.setAttribute("role", "menuitem");
+    return rows;
   }
 
   function browserClosePopups() {
-    browserOpenPopup(null, false);
+    browserToolMenu?.close();
     hideBrowserSuggest();
   }
 
@@ -1540,9 +1591,19 @@
 
   /* ---- the links menu --------------------------------------------------- */
 
-  /** The saved links, drawn fresh: they change while the menu is closed. */
+  function buildBrowserLinks() {
+    browserLinksEl = document.createElement("div");
+    browserLinksEl.className = "browser-menu browser-links";
+    browserLinksEl.setAttribute("role", "menu");
+    drawBrowserLinks();
+    return browserLinksEl;
+  }
+
+  /** The saved links, drawn fresh: they change while the menu is open too. */
   function drawBrowserLinks() {
     if (!browserLinksEl) return;
+    // Forgetting one draws the list anew under the keyboard.
+    const at = [...browserLinksEl.querySelectorAll("button")].indexOf(document.activeElement);
     while (browserLinksEl.firstChild) browserLinksEl.removeChild(browserLinksEl.firstChild);
     browserLinksEl.appendChild(browserMenuItem("browser.link_save", () => void saveBrowserLink()));
     browserLinksEl.appendChild(browserMenuSeparator());
@@ -1553,7 +1614,6 @@
       empty.textContent = i18n("browser.links_empty");
       empty.setAttribute("data-i18n", "browser.links_empty");
       browserLinksEl.appendChild(empty);
-      return;
     }
     for (const row of rows) {
       const line = document.createElement("div");
@@ -1579,6 +1639,8 @@
       line.append(open, drop);
       browserLinksEl.appendChild(line);
     }
+    const buttons = browserMenuRows(browserLinksEl);
+    if (at >= 0) buttons[Math.min(at, buttons.length - 1)]?.focus({ preventScroll: true });
   }
 
   /* ---- the view ----------------------------------------------------------- */
@@ -1610,23 +1672,17 @@
     const toolbar = document.createElement("div");
     toolbar.className = "browser-toolbar";
 
-    toolbar.append(
+    browserMoveBtns = [
       browserToolButton("arrow-left", "browser.back", () => void browserInvoke("browser_navigate", { action: "back" })),
       browserToolButton("arrow-right", "browser.forward", () => void browserInvoke("browser_navigate", { action: "forward" })),
-      browserToolButton("reload", "browser.reload", () => void browserInvoke("browser_navigate", { action: "reload" }))
-    );
+      browserToolButton("reload", "browser.reload", () => void browserInvoke("browser_navigate", { action: "reload" })),
+    ];
+    toolbar.append(...browserMoveBtns);
 
     // The pages worth coming back to, beside the button that reloads this one.
-    const linksWrap = document.createElement("div");
-    linksWrap.className = "browser-menu-wrap";
-    browserLinksBtn = browserToolButton("bookmark", "browser.links", () => {});
-    browserLinksEl = document.createElement("div");
-    browserLinksEl.className = "browser-menu browser-menu-left";
-    browserLinksEl.setAttribute("role", "menu");
-    browserLinksEl.hidden = true;
-    linksWrap.append(browserLinksBtn, browserLinksEl);
-    toolbar.appendChild(linksWrap);
-    browserPopup(linksWrap, browserLinksBtn, browserLinksEl, () => drawBrowserLinks());
+    const links = browserToolButton("bookmark", "browser.links", () => {});
+    browserDropdown(links, buildBrowserLinks, "start");
+    toolbar.appendChild(links);
 
     const urlWrap = document.createElement("div");
     urlWrap.className = "browser-url-wrap";
@@ -1635,6 +1691,8 @@
     browserUrlEl.className = "browser-url";
     browserUrlEl.placeholder = i18n("browser.url_hint");
     browserUrlEl.setAttribute("data-i18n-placeholder", "browser.url_hint");
+    browserUrlEl.setAttribute("aria-label", i18n("browser.url_hint"));
+    browserUrlEl.setAttribute("data-i18n-aria-label", "browser.url_hint");
     browserUrlEl.setAttribute("role", "combobox");
     browserUrlEl.setAttribute("aria-expanded", "false");
     browserUrlEl.setAttribute("aria-autocomplete", "list");
@@ -1657,7 +1715,11 @@
     });
     browserUrlEl.addEventListener("input", () => drawBrowserSuggest());
     browserUrlEl.addEventListener("focus", () => drawBrowserSuggest());
-    browserUrlEl.addEventListener("blur", () => setTimeout(() => hideBrowserSuggest(), 120));
+    browserUrlEl.addEventListener("blur", () => {
+      // Nothing typed is left there: the bar names the page that is open.
+      if (browserPageAddress && browserUrlEl.value === browserAddressSet) showBrowserAddress(browserPageAddress, true);
+      setTimeout(() => hideBrowserSuggest(), 120);
+    });
     // A click anywhere else closes the list too — blur alone is not enough
     // when focus never arrived, and the list hides the page while it is up.
     document.addEventListener("click", (ev) => {
@@ -1684,16 +1746,22 @@
     browserDockBtn.setAttribute("aria-pressed", "false");
     toolbar.appendChild(browserDockBtn);
 
-    const menuWrap = document.createElement("div");
-    menuWrap.className = "browser-menu-wrap";
-    browserMenuBtn = browserToolButton("dots", "browser.more", () => {});
-    browserMenuEl = buildBrowserMenu();
-    menuWrap.append(browserMenuBtn, browserMenuEl);
-    toolbar.appendChild(menuWrap);
-    browserPopup(menuWrap, browserMenuBtn, browserMenuEl);
+    const more = browserToolButton("dots", "browser.more", () => {});
+    browserDropdown(more, buildBrowserMenu, "end");
+    toolbar.appendChild(more);
 
     browserStage = document.createElement("div");
     browserStage.className = "browser-stage";
+    browserEmptyEl = document.createElement("div");
+    browserEmptyEl.className = "browser-empty";
+    for (const [tag, key] of [["strong", "browser.empty"], ["p", "browser.empty_hint"]]) {
+      const line = document.createElement(tag);
+      line.textContent = i18n(key);
+      line.setAttribute("data-i18n", key);
+      browserEmptyEl.appendChild(line);
+    }
+    browserStage.appendChild(browserEmptyEl);
+    drawBrowserEmpty();
 
     // The inspector sits beside the page, not over it: both are OS views of
     // their own, and the stage shrinks to make room.
@@ -1827,9 +1895,8 @@
       // The bar follows the page, unless the user is typing in it.
       void t.event.listen("orchestra://browser-url", (ev) => {
         const url = ev && ev.payload && ev.payload.url;
-        if (!url || !browserUrlEl || document.activeElement === browserUrlEl) return;
-        if (String(url).startsWith("about:")) return;
-        browserUrlEl.value = String(url);
+        if (!url || String(url).startsWith("about:")) return;
+        showBrowserAddress(String(url));
         void rememberBrowserUrl(String(url));
       });
     }
