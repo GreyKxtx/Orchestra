@@ -1514,6 +1514,10 @@
     "QuestionAsk": {
       "description": "QuestionAsk is the params of question/ask.",
       "properties": {
+        "agent": {
+          "description": "Agent and TaskID, as on PermissionRequest: the subagent whose question it\nis. The question itself may begin with its department in brackets, for a\nclient that does not know the fields. (ProtocolVersion 29.)",
+          "type": "string"
+        },
         "kind": {
           "description": "Kind is \"plan\" when the question is whether to carry out the plan\n(plan_exit), empty for any other. (ProtocolVersion 29.)",
           "type": "string"
@@ -1526,6 +1530,9 @@
         },
         "session_id": {
           "description": "SessionID and TurnID, as on PermissionRequest.",
+          "type": "string"
+        },
+        "task_id": {
           "type": "string"
         },
         "turn_id": {

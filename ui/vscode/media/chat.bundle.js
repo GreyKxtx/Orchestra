@@ -186,6 +186,8 @@
       "tool.name.question": "Question",
       "tool.name.skill_invoke": "Skill",
       "tool.name.plan_exit": "Finish plan",
+      "ask.agreed": "you agreed",
+      "ask.declined": "you declined",
       "tool.name.plan_enter": "Start plan",
       "tool.name.mode_switch": "Switch mode",
       "tool.name.runtime_query": "Runtime traces",
@@ -223,6 +225,7 @@
       "tool.name.browser.eval": "Run in page",
       "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
+      "tool.refused": "you refused",
       "tool.skipped": "skipped",
       "tool.cmd.code": "exit {n}",
       "tool.cmd.seconds": "{n} s",
@@ -243,8 +246,8 @@
       "diff.unfold": "Show {n} more",
       "diff.fold": "Collapse",
       "diff.open_file": "Open file (Shift+click: side-by-side diff)",
-      "diff.keep": "Keep",
-      "diff.drop": "Drop",
+      "diff.keep": "Apply",
+      "diff.drop": "Discard",
       "diff.keep_title": "Apply just this file (a)",
       "diff.drop_title": "Reject just this file (x)",
 
@@ -306,8 +309,8 @@
       "panel.add": "Open a view",
       "panel.close_tab": "Close tab: {name}",
       "panel.width": "Panel width",
-      "panel.fold": "Hide the panel (Ctrl + J)",
-      "panel.show": "Show the panel (Ctrl + J)",
+      "panel.fold": "Hide the panel",
+      "panel.show": "Show the panel",
       "panel.max": "Widen over the chat",
       "panel.unmax": "Back to the usual width",
       "panel.failed": "This view could not open.",
@@ -324,7 +327,6 @@
       "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
       "desk.trace": "Open the log",
-      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -564,6 +566,8 @@
       "feed.skipped.other": "{n} not run",
       "feed.latest": "To the latest",
       "tool.running": "running",
+      "tool.waits": "waits for your yes",
+      "tool.waits_answer": "waits for your answer",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -685,6 +689,63 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "stage.aria": "What the chat is doing",
+      "stage.plan": "Plan",
+      "stage.work": "Work",
+      "stage.edits": "Edits",
+      "stage.allow_command": "Allow this command?",
+      "stage.what_runs": "What will run",
+      "stage.helper_asks": "A helper asks: {name}",
+      "stage.key_title": "Go to the question",
+      "stage.key_hint": "Alt+Q leads to it.",
+      "stage.more_wait": "{n} more waiting",
+      "stage.x_of_y": "{x} of {y}",
+      "stage.answer": "Answer",
+      "stage.own_answer": "Your own answer",
+      "stage.your_answer": "Your answer",
+      "stage.plan_ready": "The plan is ready.",
+      "stage.plan_note": "The agent starts changing files only after your word.",
+      "stage.mend": "Correct",
+      "stage.start": "Start",
+      "stage.plan_what": "What to change in the plan",
+      "stage.show_steps": "Show the tasks",
+      "stage.hide_steps": "Hide the tasks",
+      "stage.step.done": "done",
+      "stage.step.now": "now",
+      "stage.step.next": "ahead",
+      "stage.helpers.one": "{n} helper",
+      "stage.helpers.other": "{n} helpers",
+      "stage.seconds": "{n}s",
+      "stage.minutes": "{m}m {s}s",
+      "stage.say_work": "The agent is working.",
+      "stage.say_edits": "The edits wait for your decision.",
+      "stage.details": "Details",
+      "stage.continue": "Continue",
+      "stage.to_edits": "To the edits",
+      "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.try_again": "It could not go on just now. Try again.",
+      "stage.write_to_go_on": "Send a message to go on.",
+      "stage.wait_other": "Another chat is working. This one can go on after it.",
+      "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
+      "stage.halt.other": "The turn broke off.",
+      "stage.halt.no_resume": "This turn cannot be continued.",
+      "stage.halt.unreadable": "The model's answer could not be read, try after try.",
+      "stage.halt.key": "The provider did not accept the key.",
+      "stage.halt.balance": "The provider's account has run out of funds.",
+      "stage.halt.limit": "The provider asks to wait: too many requests.",
+      "stage.halt.window": "The conversation no longer fits the model's window.",
+      "stage.halt.timeout": "The model took too long to answer.",
+      "stage.halt.no_server": "There is no connection to the model's server.",
+      "stage.changed.one": "{n} file changed",
+      "stage.changed.other": "{n} files changed",
+      "stage.files": "Changed files",
+      "stage.discard_all": "Discard all the edits? They cannot be brought back.",
+      "stage.keep_edits": "Keep them",
+      "stage.apply_rest": "Apply the rest",
+      "stage.refused": "Not applied, changed on the disk since: {files}.",
+      "stage.others_wait": "The other edits still wait.",
+      "turn.resumed": "The turn goes on from where it stopped.",
+      "turn.broken_off": "The turn broke off",
       "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
@@ -708,7 +769,6 @@
       "menu.waiting": "Waiting for you",
       "menu.pinned": "Pinned",
       "menu.projects": "Projects",
-      "menu.found": "Found",
       "menu.st_waiting": "waiting",
       "menu.st_running": "running",
       "menu.st_interrupted": "interrupted",
@@ -748,11 +808,8 @@
       "menu.link_not_copied": "Could not copy the link",
       "menu.link_no_project": "The project of that link is not in your list",
       "menu.link_no_chat": "The chat of that link is not there",
-      "menu.search_aria": "Search the chats, or paste a chat link",
       "menu.search": "Search",
       "menu.head_rename": "{name}. Rename (F2)",
-      "menu.searching": "Searching…",
-      "menu.search_failed": "Could not search the text of every chat.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "waiting: {n}",
       "menu.held_elsewhere": "in another window",
@@ -770,9 +827,8 @@
       "account.all_settings": "All settings",
       "rail.close_settings": "Close settings",
       "rail.width": "Menu width",
-      "rail.show": "Show the menu (Ctrl + B)",
-      "rail.fold": "Fold the menu (Ctrl + B)",
-      "rail.search_chats": "Search chats",
+      "rail.show": "Show the menu",
+      "rail.fold": "Fold the menu",
       "rail.add_workspace": "Add a workspace folder",
       "files.title": "Files",
       "files.open": "Open file",
@@ -789,7 +845,6 @@
       "files.wait": "Loading…",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
-      "rail.no_match": "No chat mentions “{q}”",
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.close_project": "Close project",
@@ -853,7 +908,6 @@
       "web.attempt_n": "attempt {n}",
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
-      "web.waiting_for_answer": "{name} is waiting for your answer",
       "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
@@ -883,12 +937,12 @@
       "web.trust_revoked": "Trust revoked: the workspace's machine-level settings are no longer in effect.",
       "web.switch_tabs": "Switch chats from the tabs in the title bar.",
       "web.use_model_pill": "Use the model pill in the composer to change model.",
-      "web.search_usage": "/search text — find text across this workspace's chats.",
       "web.no_workflows": "No workflows in this workspace. They live in .orchestra/workflows.",
       "web.workflows_head": "Workflows:",
       "web.no_description": "(no description)",
       "web.stages_n": "{n} stage(s)",
       "web.running_workflow": "Running workflow “{name}”…",
+      "web.run_goes_on": "“{name}” is still running. Wait for its end, or stop it.",
       "web.changes_applied": "Changes applied.",
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
@@ -1600,6 +1654,54 @@
       "st.trust.grant": "Trust this folder",
       "st.trust.revoke": "Revoke trust",
       "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
+
+      // One search over everything, the keys, and what a chat out of sight says.
+      "sr.everything": "Search everything",
+      "sr.find_file": "Find a file",
+      "sr.project_state": "State of the project",
+      "sr.side_menu": "Side menu",
+      "sr.pick_model": "Choose a model",
+      "sr.other_theme": "Switch between light and dark",
+      "sr.found": "What was found",
+      "sr.ask": "Chat, file, function or action",
+      "sr.ask.chats": "Chat name or words from it",
+      "sr.ask.files": "File name or path",
+      "sr.ask.funcs": "Part of a function's name",
+      "sr.ask.actions": "What to do",
+      "sr.group.chats": "Chats",
+      "sr.group.files": "Files",
+      "sr.group.funcs": "Functions",
+      "sr.group.actions": "Actions",
+      "sr.all_again": "Search everywhere",
+      "sr.only_in": "only in “{name}”",
+      "sr.closed_names": "in closed projects, names only",
+      "sr.text_busy": "Searching the text of the chats…",
+      "sr.text_failed": "The text of the chats could not be searched: {names}.",
+      "sr.files_busy": "Reading the list of files…",
+      "sr.files_failed": "The list of files could not be read: {reason}",
+      "sr.files_capped": "Only the first 25,000 files were searched.",
+      "sr.no_map": "There is no map of the code yet. Open the Map and it will be made.",
+      "sr.more": "More",
+      "sr.first": "Showing the first {n}. Type more to narrow it down.",
+      "sr.nothing": "Nothing found for “{q}”",
+      "sr.nothing_yet": "Nothing here yet",
+      "sr.shown": "In the list: {n}.",
+      "keys.none": "No shortcut was pressed.",
+      "keys.clash": "{keys} is taken: “{name}”. Pick another.",
+      "keys.editing": "{keys} is needed for editing text and moving around.",
+      "keys.system": "{keys} belongs to the system.",
+      "keys.browser": "{keys} belongs to the browser and does not reach the page.",
+      "keys.bare": "Add {ctrl} or {alt}: a plain key is for typing.",
+      "nt.permission": "Needs your permission",
+      "nt.question": "Has a question for you",
+      "nt.plan": "The plan waits for your decision",
+      "nt.edits": "Edits wait for your decision",
+      "nt.done": "The turn is over",
+      "nt.failed": "The turn was cut short",
+      "nt.many_ask": "Chats that want you: {n}",
+      "nt.many": "Chats that are done: {n}",
+      "nt.many_failed": "Chats that were cut short: {n}",
+      "nt.close": "Dismiss",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -1759,6 +1861,8 @@
       "tool.name.question": "Вопрос",
       "tool.name.skill_invoke": "Навык",
       "tool.name.plan_exit": "Завершение плана",
+      "ask.agreed": "вы согласились",
+      "ask.declined": "вы отказались",
       "tool.name.plan_enter": "Начало плана",
       "tool.name.mode_switch": "Смена режима",
       "tool.name.runtime_query": "Трассы запуска",
@@ -1796,6 +1900,7 @@
       "tool.name.browser.eval": "Код на странице",
       "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
+      "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
       "tool.cmd.code": "код {n}",
       "tool.cmd.seconds": "{n} с",
@@ -1816,7 +1921,7 @@
       "diff.unfold": "Развернуть · ещё {n}",
       "diff.fold": "Свернуть",
       "diff.open_file": "Открыть файл (Shift+клик: дифф в две колонки)",
-      "diff.keep": "Принять",
+      "diff.keep": "Применить",
       "diff.drop": "Отклонить",
       "diff.keep_title": "Применить только этот файл (a)",
       "diff.drop_title": "Отклонить только этот файл (x)",
@@ -1879,8 +1984,8 @@
       "panel.add": "Открыть вкладку",
       "panel.close_tab": "Закрыть вкладку: {name}",
       "panel.width": "Ширина панели справа",
-      "panel.fold": "Скрыть панель (Ctrl + J)",
-      "panel.show": "Показать панель (Ctrl + J)",
+      "panel.fold": "Скрыть панель",
+      "panel.show": "Показать панель",
       "panel.max": "Развернуть поверх чата",
       "panel.unmax": "Вернуть обычную ширину",
       "panel.failed": "Не удалось открыть вкладку.",
@@ -1897,7 +2002,6 @@
       "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
       "desk.trace": "Открыть журнал",
-      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -2161,6 +2265,8 @@
       "feed.skipped.other": "{n} не выполнены",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
+      "tool.waits": "ждёт разрешения",
+      "tool.waits_answer": "ждёт ответа",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -2279,6 +2385,67 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "stage.aria": "Что происходит в чате",
+      "stage.plan": "План",
+      "stage.work": "Работа",
+      "stage.edits": "Правки",
+      "stage.allow_command": "Разрешить команду?",
+      "stage.what_runs": "Что будет выполнено",
+      "stage.helper_asks": "Спрашивает помощник: {name}",
+      "stage.key_title": "Перейти к вопросу",
+      "stage.key_hint": "Перейти к нему: Alt+Q.",
+      "stage.more_wait": "ещё ждут: {n}",
+      "stage.x_of_y": "{x} из {y}",
+      "stage.answer": "Ответить",
+      "stage.own_answer": "Свой ответ",
+      "stage.your_answer": "Ваш ответ",
+      "stage.plan_ready": "План готов.",
+      "stage.plan_note": "Агент начнёт менять файлы только после вашего слова.",
+      "stage.mend": "Поправить",
+      "stage.start": "Начать",
+      "stage.plan_what": "Что изменить в плане",
+      "stage.show_steps": "Показать дела",
+      "stage.hide_steps": "Скрыть дела",
+      "stage.step.done": "сделано",
+      "stage.step.now": "сейчас",
+      "stage.step.next": "впереди",
+      "stage.helpers.one": "{n} помощник",
+      "stage.helpers.few": "{n} помощника",
+      "stage.helpers.many": "{n} помощников",
+      "stage.helpers.other": "{n} помощника",
+      "stage.seconds": "{n} с",
+      "stage.minutes": "{m} мин {s} с",
+      "stage.say_work": "Агент работает.",
+      "stage.say_edits": "Правки ждут вашего решения.",
+      "stage.details": "Подробнее",
+      "stage.continue": "Продолжить",
+      "stage.to_edits": "К правкам",
+      "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.try_again": "Сейчас продолжить не вышло. Попробуйте ещё раз.",
+      "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
+      "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
+      "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
+      "stage.halt.other": "Ход прервался.",
+      "stage.halt.no_resume": "Этот ход продолжить нельзя.",
+      "stage.halt.unreadable": "Модель раз за разом возвращала ответ, который не разобрать.",
+      "stage.halt.key": "Провайдер не принял ключ.",
+      "stage.halt.balance": "На счёте у провайдера кончились средства.",
+      "stage.halt.limit": "Провайдер просит подождать: слишком много запросов.",
+      "stage.halt.window": "Разговор больше не помещается в окно модели.",
+      "stage.halt.timeout": "Модель слишком долго не отвечала.",
+      "stage.halt.no_server": "Нет связи с сервером модели.",
+      "stage.changed.one": "Изменён {n} файл",
+      "stage.changed.few": "Изменено {n} файла",
+      "stage.changed.many": "Изменено {n} файлов",
+      "stage.changed.other": "Изменено {n} файла",
+      "stage.files": "Изменённые файлы",
+      "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
+      "stage.keep_edits": "Оставить",
+      "stage.apply_rest": "Применить остальные",
+      "stage.refused": "Не применено, файл изменился на диске: {files}.",
+      "stage.others_wait": "Остальные правки ждут.",
+      "turn.resumed": "Ход продолжается с того места, где остановился.",
+      "turn.broken_off": "Ход прервался",
       "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
@@ -2302,7 +2469,6 @@
       "menu.waiting": "Ждут вас",
       "menu.pinned": "Закреплённые",
       "menu.projects": "Проекты",
-      "menu.found": "Найдено",
       "menu.st_waiting": "ждёт",
       "menu.st_running": "идёт",
       "menu.st_interrupted": "прервался",
@@ -2342,11 +2508,8 @@
       "menu.link_not_copied": "Не удалось скопировать ссылку",
       "menu.link_no_project": "Проекта из ссылки нет в вашем списке",
       "menu.link_no_chat": "Чата из ссылки здесь нет",
-      "menu.search_aria": "Поиск по чатам или вставьте ссылку на чат",
       "menu.search": "Поиск",
       "menu.head_rename": "{name}. Переименовать (F2)",
-      "menu.searching": "Ищу…",
-      "menu.search_failed": "Не во всех чатах удалось поискать по тексту.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "ждут: {n}",
       "menu.held_elsewhere": "в другом окне",
@@ -2364,9 +2527,8 @@
       "account.all_settings": "Все настройки",
       "rail.close_settings": "Закрыть настройки",
       "rail.width": "Ширина меню",
-      "rail.show": "Показать меню (Ctrl + B)",
-      "rail.fold": "Свернуть меню (Ctrl + B)",
-      "rail.search_chats": "Поиск по чатам",
+      "rail.show": "Показать меню",
+      "rail.fold": "Свернуть меню",
       "rail.add_workspace": "Добавить папку проекта",
       "files.title": "Файлы",
       "files.open": "Открыть файл",
@@ -2383,7 +2545,6 @@
       "files.wait": "Загрузка…",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
-      "rail.no_match": "Ни в одном чате нет «{q}»",
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.close_project": "Закрыть проект",
@@ -2446,7 +2607,6 @@
       "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
-      "web.waiting_for_answer": "{name} ждёт вашего ответа",
       "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
@@ -2477,12 +2637,12 @@
       "web.trust_revoked": "Доверие снято: настройки рабочей области, влияющие на машину, больше не применяются.",
       "web.switch_tabs": "Переключайте чаты вкладками в заголовке окна.",
       "web.use_model_pill": "Смените модель кнопкой модели в composer.",
-      "web.search_usage": "/search текст — искать текст по чатам этого проекта.",
       "web.no_workflows": "В этом проекте нет workflow. Они лежат в .orchestra/workflows.",
       "web.workflows_head": "Workflow:",
       "web.no_description": "(без описания)",
       "web.stages_n": "этапов: {n}",
       "web.running_workflow": "Запускаю workflow «{name}»…",
+      "web.run_goes_on": "«{name}» ещё выполняется. Дождитесь конца или остановите.",
       "web.changes_applied": "Изменения применены.",
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
@@ -3215,6 +3375,54 @@
       "st.trust.grant": "Доверять этой папке",
       "st.trust.revoke": "Отозвать доверие",
       "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
+
+      // Один поиск по всему, сочетания и что говорит чат, которого не видно.
+      "sr.everything": "Поиск по всему",
+      "sr.find_file": "Найти файл",
+      "sr.project_state": "Состояние проекта",
+      "sr.side_menu": "Меню слева",
+      "sr.pick_model": "Выбрать модель",
+      "sr.other_theme": "Сменить тему",
+      "sr.found": "Что нашлось",
+      "sr.ask": "Чат, файл, функция или действие",
+      "sr.ask.chats": "Название чата или слова из него",
+      "sr.ask.files": "Имя файла или путь",
+      "sr.ask.funcs": "Часть имени функции",
+      "sr.ask.actions": "Что сделать",
+      "sr.group.chats": "Чаты",
+      "sr.group.files": "Файлы",
+      "sr.group.funcs": "Функции",
+      "sr.group.actions": "Действия",
+      "sr.all_again": "Искать везде",
+      "sr.only_in": "только в «{name}»",
+      "sr.closed_names": "в закрытых проектах — только по названию",
+      "sr.text_busy": "Ищу в тексте чатов…",
+      "sr.text_failed": "Не удалось поискать в тексте чатов: {names}.",
+      "sr.files_busy": "Читаю список файлов…",
+      "sr.files_failed": "Не удалось прочитать список файлов: {reason}",
+      "sr.files_capped": "Поиск идёт только по первым 25 000 файлов.",
+      "sr.no_map": "Карты кода ещё нет. Откройте «Карту», и она построится.",
+      "sr.more": "Ещё",
+      "sr.first": "Показаны первые {n}. Уточните запрос.",
+      "sr.nothing": "Ничего не найдено по «{q}»",
+      "sr.nothing_yet": "Здесь пока пусто",
+      "sr.shown": "В списке: {n}.",
+      "keys.none": "Сочетание не нажато.",
+      "keys.clash": "{keys} уже занято: «{name}». Выберите другое.",
+      "keys.editing": "{keys} нужно для правки текста и перемещения.",
+      "keys.system": "{keys} занято системой.",
+      "keys.browser": "{keys} занято браузером и до страницы не доходит.",
+      "keys.bare": "Добавьте {ctrl} или {alt}: без них клавиша нужна для набора текста.",
+      "nt.permission": "Нужно ваше разрешение",
+      "nt.question": "Есть вопрос к вам",
+      "nt.plan": "План ждёт вашего решения",
+      "nt.edits": "Правки ждут вашего решения",
+      "nt.done": "Ход закончен",
+      "nt.failed": "Ход прервался",
+      "nt.many_ask": "Чаты ждут вас: {n}",
+      "nt.many": "Ход закончен в чатах: {n}",
+      "nt.many_failed": "Ход прервался в чатах: {n}",
+      "nt.close": "Закрыть",
     },
   };
 
@@ -3827,7 +4035,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -3856,8 +4064,13 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -3947,6 +4160,12 @@
   // A question or the list of edits opening under the log takes its height
   // from it, and covered the lines the question was about.
   if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
 
   function escapeAttr(value) {
     return String(value || "")
@@ -5237,6 +5456,7 @@
   }
 
   async function renderPendingReviewList() {
+    if (stageView) return stageView.draw();
     if (!pendingReviewListEl) return;
     bindPendingReviewListEvents();
     pendingReviewListEl.innerHTML = "";
@@ -5741,7 +5961,14 @@
     ["контекст переполнен", "notice.compaction"],
     ["MAX_STEPS", "notice.max_steps"],
     ["the turn was stopped", "turn.stopped"],
+    ["the turn was resumed", "turn.resumed"],
   ];
+
+  /** The core's housekeeping line in the reader's words; any other text as it is. @param {string} text */
+  function noticeWords(text) {
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    return known ? i18n(known[1], { detail: text }) : text;
+  }
 
   /**
    * One line about the turn itself, where it happened: live from the event,
@@ -5761,10 +5988,30 @@
     finalizeReasoningSummary();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    if (stageView && kind === "error" && !known) return drawBrokenOff(text);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /**
+   * The turn broke off. Why is said over the message field (stageView), so here
+   * one quiet line marks the place; it opens to the core's own words, which a
+   * chat opened later has nowhere else.
+   * @param {string} text
+   */
+  function drawBrokenOff(text) {
+    const el = appendMsg("system", "");
+    if (!el) return;
+    const more = document.createElement("details");
+    more.className = "broken-off";
+    const line = document.createElement("summary");
+    line.textContent = i18n("turn.broken_off");
+    const why = document.createElement("p");
+    why.textContent = text;
+    more.append(line, why);
+    el.appendChild(more);
   }
 
   /** @param {string} id */
@@ -5907,6 +6154,7 @@
       row.classList.contains("tool-failed") ||
       row.classList.contains("tool-skipped") ||
       row.dataset.opened === "1" ||
+      isAskTool(row.dataset.tool) ||
       (s.live && s.last === row) ||
       Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
     // What is in sight stays while the reader is up the log, or on it.
@@ -6324,6 +6572,8 @@
    * @param {KeyboardEvent} e
    */
   function isDiffReviewKey(e) {
+    // On the web page the list is the strip's, and out of sight behind a question.
+    if (stageView && !stageView.reviewing()) return false;
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
     if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
@@ -6438,84 +6688,173 @@
     applyDiffFold(block, diffWrap, lines, stats);
     followLog();
   }
-  function hideOverlay() {
+  /**
+   * What the agent asks the person now, or null. One question, whoever draws
+   * it: the card over the composer, or the web page's stage strip (stageView).
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
+   */
+  let askState = null;
+
+  /**
+   * The web page's strip over the message field, which says in one place what
+   * the card, the line under the chat, the checklist and the bar of edits say
+   * here. draw: what it shows has changed; first: what takes the focus of a
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
+   */
+  let stageView = null;
+
+  /** How long a question that has just come takes no answer: the press may be for the one before it. */
+  const ASK_HOLD_MS = 400;
+
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
+  /** Whether an answer given now is for the question on screen. */
+  function askHeard() {
+    return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
+  }
+
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing go to the message field, unless a message waits there, and so do
+   * their keys: left where the question was, the next letter would answer the
+   * question that comes after it.
+   */
+  function giveWordsBack() {
+    if (!askState || !inputEl) return;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    if (!field) return;
+    const words = String(field.value || "").trim();
+    if (words && !inputEl.value.trim()) {
+      inputEl.value = words;
+      wordsCameAt = Date.now();
+      autoGrow();
+      updateBusyUi();
+    }
+    if (field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {boolean} [answered] by the person, and not taken back or replaced */
+  function hideOverlay(answered) {
+    if (!answered) giveWordsBack();
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
-    questionState.mode = "";
+    askState = null;
+    sayWhatWaits();
+    stageView?.draw();
   }
 
   /** @param {any} request */
-  function showPermissionOverlay(request) {
+  function isLspAsk(request) {
+    return request.kind === "lsp.install" || request.tool === "lsp.install";
+  }
+
+  /**
+   * What a permission can be answered with. One of them is the main one: a yes
+   * for ever is not given by the way.
+   * @param {any} request
+   * @returns {{label: string, approved: boolean, always?: boolean, main?: boolean}[]}
+   */
+  function permissionChoices(request) {
+    if (isLspAsk(request)) {
+      return [
+        { label: i18n("perm.skip"), approved: false },
+        { label: i18n("perm.install_always"), approved: true, always: true },
+        { label: i18n("perm.install_once"), approved: true, main: true },
+      ];
+    }
+    // After untrusted text each call is asked about: a yes for ever is what
+    // that text would want. So is each risky one.
+    const each = request.kind === "taint" || request.kind === "risk";
+    return [
+      { label: i18n("perm.deny"), approved: false },
+      ...(each ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
+      { label: i18n("perm.allow_once"), approved: true, main: true },
+    ];
+  }
+
+  /** @param {{approved: boolean, always?: boolean}} choice */
+  function answerPermission(choice) {
+    if (!askHeard() || askState.kind !== "permission") return;
+    const askId = askState.askId;
+    hideOverlay(true);
+    host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
+  }
+
+  /** The answer to the step on screen; the last one sends them all. @param {string} text */
+  function answerQuestion(text) {
+    if (!askHeard() || askState.kind === "permission") return;
+    askState.answers.push(text);
+    askState.index += 1;
+    askState.since = Date.now();
+    renderQuestionStep();
+  }
+
+  /** @param {any} request @param {any} [askId] */
+  function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now() };
+    const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const isTaint = request.kind === "taint";
-    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
+    const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
-    const buttons = isLSP
-      ? [
-          { label: i18n("perm.skip"), approved: false },
-          { label: i18n("perm.install_once"), approved: true },
-          { label: i18n("perm.install_always"), approved: true, always: true },
-        ]
-      : [
-          { label: i18n("perm.deny"), approved: false },
-          { label: i18n("perm.allow_once"), approved: true },
-          // After untrusted text each call is asked about: a yes for ever is what
-          // that text would want. So is each risky one.
-          ...(isTaint || request.kind === "risk" ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
-        ];
-    buttons.forEach((btn) => {
+    permissionChoices(request).forEach((choice) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "pill" + (btn.approved ? " primary" : "");
-      el.textContent = btn.label;
-      el.addEventListener("click", () => {
-        hideOverlay();
-        host.postMessage({
-          type: "permissionReply",
-          approved: btn.approved,
-          always: Boolean(btn.always),
-        });
-      });
+      el.className = "pill" + (choice.main ? " primary" : "");
+      el.textContent = choice.label;
+      el.addEventListener("click", () => answerPermission(choice));
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    sayWhatWaits();
+    stageView?.draw();
   }
 
-  /** @param {any[]} questions */
-  function showQuestionOverlay(questions) {
-    if (!questions.length) {
-      host.postMessage({ type: "questionReply", answers: [] });
-      return;
-    }
+  /**
+   * @param {any[]} questions @param {any} [askId]
+   * @param {string} [kind] "plan" for the plan's own question
+   * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   */
+  function showQuestionOverlay(questions, askId, kind, asker) {
     hideOverlay();
-    questionState = { questions, index: 0, answers: [], mode: "question" };
+    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
+    sayWhatWaits();
   }
 
   function renderQuestionStep() {
-    const q = questionState.questions[questionState.index];
+    const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
-      host.postMessage({ type: "questionReply", answers: questionState.answers });
-      hideOverlay();
+      const { answers = [], askId } = askState || {};
+      hideOverlay(true);
+      host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
     overlayTitle.textContent = i18n("question.step", {
-      n: questionState.index + 1,
-      total: questionState.questions.length,
+      n: askState.index + 1,
+      total: askState.questions.length,
     });
     overlayBody.textContent = q.question || "";
     overlayOptions.innerHTML = "";
     overlayActions.innerHTML = "";
+    overlayInput?.classList.add("hidden");
     if (q.options && q.options.length) {
       q.options.forEach((opt, i) => {
         const btn = document.createElement("button");
@@ -6530,11 +6869,7 @@
         const label = document.createElement("span");
         label.textContent = opt;
         btn.appendChild(label);
-        btn.addEventListener("click", () => {
-          questionState.answers.push(opt);
-          questionState.index += 1;
-          renderQuestionStep();
-        });
+        btn.addEventListener("click", () => answerQuestion(opt));
         overlayOptions.appendChild(btn);
       });
     } else {
@@ -6544,22 +6879,27 @@
       next.type = "button";
       next.className = "pill primary";
       next.textContent = i18n("question.next");
-      next.addEventListener("click", () => {
-        questionState.answers.push(overlayInput?.value || "");
-        questionState.index += 1;
-        overlayInput?.classList.add("hidden");
-        renderQuestionStep();
-      });
+      next.addEventListener("click", () => answerQuestion(overlayInput?.value || ""));
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    // The panel sits above the composer; take the focus so the keyboard
-    // answers it (a digit picks an option, Enter sends a typed answer).
-    if (q.options && q.options.length) {
-      /** @type {HTMLElement | null} */ (overlayOptions.querySelector("button"))?.focus({ preventScroll: true });
-    } else {
-      overlayInput?.focus({ preventScroll: true });
-    }
+    stageView?.draw();
+    // The question takes the focus so the keyboard answers it (a digit picks
+    // an option, Enter sends a typed answer), but never out of a text the
+    // person is writing: the next key would be the answer.
+    if (!isTextField(document.activeElement) || askPlace()?.contains(document.activeElement)) focusAsk();
+  }
+
+  /** Where the question stands. */
+  function askPlace() {
+    return stageView ? stageView.place : overlay;
+  }
+
+  /** Put the focus where the question is answered; for a permission, on the refusal. */
+  function focusAsk() {
+    const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
+    const at = stageView ? stageView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    at?.focus({ preventScroll: true });
   }
 
   overlayInput?.addEventListener("keydown", (ev) => {
@@ -6569,20 +6909,35 @@
     }
   });
 
+  // A key that is held down answers one question, not every one that follows.
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.repeat && askState && (ev.key === "Enter" || ev.key === " ") && askPlace()?.contains(ev.target)) ev.preventDefault();
+    },
+    true
+  );
+
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
-  // beside the chat or over it.
+  // beside the chat or over it. Alt+Q leads to the question from anywhere,
+  // a text field included.
   document.addEventListener("keydown", (ev) => {
-    if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
-    const t = /** @type {HTMLElement | null} */ (ev.target);
-    if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
-    if (!/^[1-9]$/.test(ev.key)) return;
+    if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
+    if (ev.altKey) {
+      if (ev.code === "KeyQ" && !ev.shiftKey) {
+        ev.preventDefault();
+        focusAsk();
+      }
+      return;
+    }
+    if (askState.kind === "permission" || !/^[1-9]$/.test(ev.key)) return;
+    if (isTextField(/** @type {any} */ (ev.target))) return;
     if (viewHost && !viewHost.chatKey(ev.target)) return;
-    const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
-    if (btn) {
+    const opt = askState.questions[askState.index]?.options?.[Number(ev.key) - 1];
+    if (opt !== undefined) {
       ev.preventDefault();
-      /** @type {HTMLElement} */ (btn).click();
+      answerQuestion(opt);
     }
   });
   function runStatusLabel() {
@@ -6726,13 +7081,14 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
       sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {
@@ -7245,9 +7601,19 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
+    if (isAskTool(name)) {
+      const detail = askedAndSaid(argsRaw, content);
+      if (detail) return { name: disp, detail, title: detail };
+    }
     // A search names what it looked for; the folder it looked in ("." more
     // often than not) goes to the tooltip.
     if (kind === "search" || kind === "glob") {
@@ -7262,7 +7628,7 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
@@ -7270,6 +7636,34 @@
       return { name: disp, detail: content, title: "" };
     }
     return { name: disp, detail: "", title: "" };
+  }
+
+  /** The calls that put a question to the person: their rows keep the answer. */
+  function isAskTool(name) {
+    return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
+  }
+
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
+  /** "question — answer" of such a call; what is not known is left out. */
+  function askedAndSaid(argsRaw, content) {
+    let result = null;
+    try {
+      result = JSON.parse(content || "");
+    } catch {
+      /* no answer yet, or a refusal in plain words */
+    }
+    if (typeof result?.status === "string") {
+      const word = { switched: "ask.agreed", continue: "ask.declined", declined: "ask.declined" }[result.status];
+      return [word ? i18n(word) : "", String(result.user_answer || "")].filter(Boolean).join(": ");
+    }
+    const questions = parseToolArgs(argsRaw).questions;
+    const answers = Array.isArray(result?.answers) ? result.answers : [];
+    const pairs = Array.isArray(questions) ? questions.map((q, i) => [q?.question, answers[i]]) : answers.map((a) => [a]);
+    return pairs.map((pair) => pair.filter(Boolean).join(" — ")).filter(Boolean).join("; ");
   }
 
   /**
@@ -7623,7 +8017,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? (block === callThatWaits() ? wordOfWaiting() : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
@@ -7631,6 +8025,35 @@
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /**
+   * The turn's own call that waits for the person: it does not run. The
+   * request does not name the call: of several it is the one whose words are
+   * asked about, else the first, as the calls of a step run in their order.
+   */
+  function callThatWaits() {
+    const permission = askState?.kind === "permission" ? askState.request : null;
+    const asker = permission || askState?.asker;
+    if (!askState || asker?.agent || asker?.task_id) return null;
+    const running = Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running"));
+    if (!permission) return running.find((b) => isAskTool(b.dataset.tool)) || null;
+    const name = toolDisplayName(permission.tool || "");
+    const plain = (text) => String(text || "").replace(/["'\\]/g, "");
+    const rows = running.filter((b) => b.querySelector(".tr-name")?.textContent === name);
+    return rows.find((b) => plain(b.querySelector(".tool-head")?.title) === plain(permission.description)) || rows[0] || null;
+  }
+
+  /** What the person is to give it. */
+  const wordOfWaiting = () => (askState?.kind === "permission" ? "waits" : "waits_answer");
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(`tool.${block === waits ? wordOfWaiting() : "running"}`);
     }
   }
 
@@ -9961,7 +10384,7 @@
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
         // Refused too: the reason is what the person needs.
-        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" : chosen === "1" || chosen === true;
+        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
@@ -11318,11 +11741,20 @@
     return Boolean(inputEl?.value.trim()) || files.length > 0;
   }
 
+  /**
+   * Whether the field's button is Stop: while a turn or a command's run goes on
+   * over an empty composer. With something typed it sends, and the host hands
+   * the message to the running turn (or queues it for the next one) instead of
+   * the work being thrown away.
+   */
+  function composerStops() {
+    return (busy || Boolean(commandRun)) && !composerHasDraft();
+  }
+
   function send() {
-    // While a turn runs, an empty composer's button is Stop. With something
-    // typed it sends, and the host hands the message to the running turn (or
-    // queues it for the next one) instead of the work being thrown away.
-    if (busy && !composerHasDraft()) {
+    if (composerStops()) {
+      // Enter pressed twice sends once, and stops nothing.
+      if (Date.now() - sendFacedAt < ASK_HOLD_MS) return;
       host.postMessage({ type: "cancelTurn" });
       return;
     }
@@ -11618,7 +12050,18 @@
     showCostPopover(!costPopoverOpen);
   });
 
-  sendBtn?.addEventListener("click", send);
+  // One button is Send and Stop by turns, at one place. A press is for what it
+  // said when it went down, if it had said it long enough to be read: a turn
+  // that ends under the finger must not send the draft.
+  const sendFace = () => ({ stops: composerStops(), heard: Date.now() - sendFacedAt >= ASK_HOLD_MS });
+  /** @type {null | {stops: boolean, heard: boolean}} */
+  let sendPress = null;
+  sendBtn?.addEventListener("pointerdown", () => (sendPress = sendFace()));
+  sendBtn?.addEventListener("click", (ev) => {
+    const press = (ev.detail && sendPress) || sendFace();
+    sendPress = null;
+    if (press.heard && press.stops === composerStops()) send();
+  });
   inputEl?.addEventListener("keydown", (e) => {
     if (paletteMode && paletteItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
       e.preventDefault();
@@ -11638,6 +12081,8 @@
         applyPaletteItem(paletteIndex);
         return;
       }
+      // The Enter was for the question that has just left (giveWordsBack).
+      if (Date.now() - wordsCameAt < ASK_HOLD_MS) return;
       send();
     }
     if (e.key === "Escape") {
@@ -11647,8 +12092,11 @@
   inputEl?.addEventListener("input", () => {
     autoGrow();
     onInputPalette();
-    // The button is Stop over an empty composer and Send over a draft.
-    if (busy) updateBusyUi();
+    // The button is Stop over an empty composer and Send over a draft. Who
+    // turned it by typing knows what it says.
+    const faced = sendFacedAt;
+    updateBusyUi();
+    if (sendFacedAt !== faced) sendFacedAt = 0;
   });
 
   modeBtn?.addEventListener("click", (e) => {
@@ -12168,6 +12616,7 @@
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
           turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
+          refused: Array.isArray(payload.refused) ? payload.refused.map(String) : [],
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -12230,11 +12679,11 @@
           break;
         }
         // Another chat's question is asked there; here only Auto answers it.
-        if (!msg.elsewhere) showPermissionOverlay(req);
+        if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker);
         break;
       case "asksDropped":
         hideOverlay();
@@ -12301,7 +12750,7 @@
           } else if (m.role === "system") {
             // A line a client kept in the chat: what a command answered, why
             // something did not go. Only the second is a failure.
-            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+            appendMsg(m.systemKind === "error" ? "error" : "system", noticeWords(m.text || ""));
           } else {
             drawSavedAnswer(m);
           }
@@ -12601,6 +13050,12 @@
         }
         break;
       }
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
+        setWorkflow("", false);
+        updateBusyUi();
+        break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
         break;

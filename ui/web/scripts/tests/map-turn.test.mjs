@@ -107,6 +107,33 @@ test("during a turn the map shows where the agent is, and the line under it says
   assert.ok(m.turnTab());
 });
 
+test("a turn that is gone on with is followed from the press, before the core has named it", async () => {
+  const m = await openTurn();
+  await m.ask();
+  await m.live({ type: "tool_call_ready", ...call("a", "read", target("read", "internal/core/core.go")) });
+  await m.finish(recorded(LOG));
+  dispatch(m.b, { ...sendMsg(""), resume: "t-s-1" });
+  await drawn();
+  assert.match(m.words(), /^Now/);
+  // It has the name of the turn that stopped, whose end is in the log: that is not its own.
+  await m.live(turnStarted("s-1", 0), { type: "tool_call_ready", ...call("b", "edit", target("edit", "internal/tools/read.go")) });
+  assert.match(m.words(), /^Now edits internal\/tools\/read\.go/);
+  await m.finish(recorded(LOG));
+  assert.equal(m.words(), "");
+});
+
+test("a skill run by a command is no turn of the chat: nothing says that one goes on", async () => {
+  const m = await openTurn();
+  dispatch(m.b, { type: "slashCommand", cmd: "/deploy" });
+  await tick();
+  const { params } = agentEvent("", { type: "tool_call_ready", ...call("a", "read", target("read", "internal/core/core.go")) });
+  m.b.deliver({ jsonrpc: "2.0", method: "agent/event", params: { ...params, session_id: undefined } });
+  await answerLast(m.b, "skill.invoke", { skill: "deploy", steps: 1, output: "shipped" });
+  await drawn();
+  assert.equal(m.words(), "");
+  assert.ok(!m.turnTab());
+});
+
 test("several at once are several marks, each by its name", async () => {
   const m = await openTurn();
   await m.ask();

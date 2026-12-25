@@ -394,6 +394,11 @@ type QuestionAsk struct {
 	// SessionID and TurnID, as on PermissionRequest.
 	SessionID string `json:"session_id,omitempty"`
 	TurnID    string `json:"turn_id,omitempty"`
+	// Agent and TaskID, as on PermissionRequest: the subagent whose question it
+	// is. The question itself may begin with its department in brackets, for a
+	// client that does not know the fields. (ProtocolVersion 29.)
+	Agent  string `json:"agent,omitempty"`
+	TaskID string `json:"task_id,omitempty"`
 }
 
 // QuestionItem is one question for the person.

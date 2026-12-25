@@ -27,12 +27,11 @@
 
   /**
    * What a call was asked: a command as the feed says it (toolRowParts), or what
-   * it looks for. One line, cut short. A command's arguments may hold a secret,
-   * and the feed does not show them.
+   * it looks for. One line, cut short.
    */
   function turnAsked(argsRaw) {
     const args = parseToolArgs(argsRaw) || {};
-    const said = [args.command && args.description, args.command, args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
+    const said = [args.command && args.description, commandLine(args), args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
     return clipText(said.replace(/\s+/g, " ").trim(), TURN_WORDS);
   }
 

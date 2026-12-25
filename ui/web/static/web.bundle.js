@@ -186,6 +186,8 @@
       "tool.name.question": "Question",
       "tool.name.skill_invoke": "Skill",
       "tool.name.plan_exit": "Finish plan",
+      "ask.agreed": "you agreed",
+      "ask.declined": "you declined",
       "tool.name.plan_enter": "Start plan",
       "tool.name.mode_switch": "Switch mode",
       "tool.name.runtime_query": "Runtime traces",
@@ -223,6 +225,7 @@
       "tool.name.browser.eval": "Run in page",
       "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
+      "tool.refused": "you refused",
       "tool.skipped": "skipped",
       "tool.cmd.code": "exit {n}",
       "tool.cmd.seconds": "{n} s",
@@ -243,8 +246,8 @@
       "diff.unfold": "Show {n} more",
       "diff.fold": "Collapse",
       "diff.open_file": "Open file (Shift+click: side-by-side diff)",
-      "diff.keep": "Keep",
-      "diff.drop": "Drop",
+      "diff.keep": "Apply",
+      "diff.drop": "Discard",
       "diff.keep_title": "Apply just this file (a)",
       "diff.drop_title": "Reject just this file (x)",
 
@@ -306,8 +309,8 @@
       "panel.add": "Open a view",
       "panel.close_tab": "Close tab: {name}",
       "panel.width": "Panel width",
-      "panel.fold": "Hide the panel (Ctrl + J)",
-      "panel.show": "Show the panel (Ctrl + J)",
+      "panel.fold": "Hide the panel",
+      "panel.show": "Show the panel",
       "panel.max": "Widen over the chat",
       "panel.unmax": "Back to the usual width",
       "panel.failed": "This view could not open.",
@@ -324,7 +327,6 @@
       "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
       "desk.trace": "Open the log",
-      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -564,6 +566,8 @@
       "feed.skipped.other": "{n} not run",
       "feed.latest": "To the latest",
       "tool.running": "running",
+      "tool.waits": "waits for your yes",
+      "tool.waits_answer": "waits for your answer",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -685,6 +689,63 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "stage.aria": "What the chat is doing",
+      "stage.plan": "Plan",
+      "stage.work": "Work",
+      "stage.edits": "Edits",
+      "stage.allow_command": "Allow this command?",
+      "stage.what_runs": "What will run",
+      "stage.helper_asks": "A helper asks: {name}",
+      "stage.key_title": "Go to the question",
+      "stage.key_hint": "Alt+Q leads to it.",
+      "stage.more_wait": "{n} more waiting",
+      "stage.x_of_y": "{x} of {y}",
+      "stage.answer": "Answer",
+      "stage.own_answer": "Your own answer",
+      "stage.your_answer": "Your answer",
+      "stage.plan_ready": "The plan is ready.",
+      "stage.plan_note": "The agent starts changing files only after your word.",
+      "stage.mend": "Correct",
+      "stage.start": "Start",
+      "stage.plan_what": "What to change in the plan",
+      "stage.show_steps": "Show the tasks",
+      "stage.hide_steps": "Hide the tasks",
+      "stage.step.done": "done",
+      "stage.step.now": "now",
+      "stage.step.next": "ahead",
+      "stage.helpers.one": "{n} helper",
+      "stage.helpers.other": "{n} helpers",
+      "stage.seconds": "{n}s",
+      "stage.minutes": "{m}m {s}s",
+      "stage.say_work": "The agent is working.",
+      "stage.say_edits": "The edits wait for your decision.",
+      "stage.details": "Details",
+      "stage.continue": "Continue",
+      "stage.to_edits": "To the edits",
+      "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.try_again": "It could not go on just now. Try again.",
+      "stage.write_to_go_on": "Send a message to go on.",
+      "stage.wait_other": "Another chat is working. This one can go on after it.",
+      "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
+      "stage.halt.other": "The turn broke off.",
+      "stage.halt.no_resume": "This turn cannot be continued.",
+      "stage.halt.unreadable": "The model's answer could not be read, try after try.",
+      "stage.halt.key": "The provider did not accept the key.",
+      "stage.halt.balance": "The provider's account has run out of funds.",
+      "stage.halt.limit": "The provider asks to wait: too many requests.",
+      "stage.halt.window": "The conversation no longer fits the model's window.",
+      "stage.halt.timeout": "The model took too long to answer.",
+      "stage.halt.no_server": "There is no connection to the model's server.",
+      "stage.changed.one": "{n} file changed",
+      "stage.changed.other": "{n} files changed",
+      "stage.files": "Changed files",
+      "stage.discard_all": "Discard all the edits? They cannot be brought back.",
+      "stage.keep_edits": "Keep them",
+      "stage.apply_rest": "Apply the rest",
+      "stage.refused": "Not applied, changed on the disk since: {files}.",
+      "stage.others_wait": "The other edits still wait.",
+      "turn.resumed": "The turn goes on from where it stopped.",
+      "turn.broken_off": "The turn broke off",
       "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
@@ -708,7 +769,6 @@
       "menu.waiting": "Waiting for you",
       "menu.pinned": "Pinned",
       "menu.projects": "Projects",
-      "menu.found": "Found",
       "menu.st_waiting": "waiting",
       "menu.st_running": "running",
       "menu.st_interrupted": "interrupted",
@@ -748,11 +808,8 @@
       "menu.link_not_copied": "Could not copy the link",
       "menu.link_no_project": "The project of that link is not in your list",
       "menu.link_no_chat": "The chat of that link is not there",
-      "menu.search_aria": "Search the chats, or paste a chat link",
       "menu.search": "Search",
       "menu.head_rename": "{name}. Rename (F2)",
-      "menu.searching": "Searching…",
-      "menu.search_failed": "Could not search the text of every chat.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "waiting: {n}",
       "menu.held_elsewhere": "in another window",
@@ -770,9 +827,8 @@
       "account.all_settings": "All settings",
       "rail.close_settings": "Close settings",
       "rail.width": "Menu width",
-      "rail.show": "Show the menu (Ctrl + B)",
-      "rail.fold": "Fold the menu (Ctrl + B)",
-      "rail.search_chats": "Search chats",
+      "rail.show": "Show the menu",
+      "rail.fold": "Fold the menu",
       "rail.add_workspace": "Add a workspace folder",
       "files.title": "Files",
       "files.open": "Open file",
@@ -789,7 +845,6 @@
       "files.wait": "Loading…",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
-      "rail.no_match": "No chat mentions “{q}”",
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.close_project": "Close project",
@@ -853,7 +908,6 @@
       "web.attempt_n": "attempt {n}",
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
-      "web.waiting_for_answer": "{name} is waiting for your answer",
       "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
@@ -883,12 +937,12 @@
       "web.trust_revoked": "Trust revoked: the workspace's machine-level settings are no longer in effect.",
       "web.switch_tabs": "Switch chats from the tabs in the title bar.",
       "web.use_model_pill": "Use the model pill in the composer to change model.",
-      "web.search_usage": "/search text — find text across this workspace's chats.",
       "web.no_workflows": "No workflows in this workspace. They live in .orchestra/workflows.",
       "web.workflows_head": "Workflows:",
       "web.no_description": "(no description)",
       "web.stages_n": "{n} stage(s)",
       "web.running_workflow": "Running workflow “{name}”…",
+      "web.run_goes_on": "“{name}” is still running. Wait for its end, or stop it.",
       "web.changes_applied": "Changes applied.",
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
@@ -1600,6 +1654,54 @@
       "st.trust.grant": "Trust this folder",
       "st.trust.revoke": "Revoke trust",
       "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
+
+      // One search over everything, the keys, and what a chat out of sight says.
+      "sr.everything": "Search everything",
+      "sr.find_file": "Find a file",
+      "sr.project_state": "State of the project",
+      "sr.side_menu": "Side menu",
+      "sr.pick_model": "Choose a model",
+      "sr.other_theme": "Switch between light and dark",
+      "sr.found": "What was found",
+      "sr.ask": "Chat, file, function or action",
+      "sr.ask.chats": "Chat name or words from it",
+      "sr.ask.files": "File name or path",
+      "sr.ask.funcs": "Part of a function's name",
+      "sr.ask.actions": "What to do",
+      "sr.group.chats": "Chats",
+      "sr.group.files": "Files",
+      "sr.group.funcs": "Functions",
+      "sr.group.actions": "Actions",
+      "sr.all_again": "Search everywhere",
+      "sr.only_in": "only in “{name}”",
+      "sr.closed_names": "in closed projects, names only",
+      "sr.text_busy": "Searching the text of the chats…",
+      "sr.text_failed": "The text of the chats could not be searched: {names}.",
+      "sr.files_busy": "Reading the list of files…",
+      "sr.files_failed": "The list of files could not be read: {reason}",
+      "sr.files_capped": "Only the first 25,000 files were searched.",
+      "sr.no_map": "There is no map of the code yet. Open the Map and it will be made.",
+      "sr.more": "More",
+      "sr.first": "Showing the first {n}. Type more to narrow it down.",
+      "sr.nothing": "Nothing found for “{q}”",
+      "sr.nothing_yet": "Nothing here yet",
+      "sr.shown": "In the list: {n}.",
+      "keys.none": "No shortcut was pressed.",
+      "keys.clash": "{keys} is taken: “{name}”. Pick another.",
+      "keys.editing": "{keys} is needed for editing text and moving around.",
+      "keys.system": "{keys} belongs to the system.",
+      "keys.browser": "{keys} belongs to the browser and does not reach the page.",
+      "keys.bare": "Add {ctrl} or {alt}: a plain key is for typing.",
+      "nt.permission": "Needs your permission",
+      "nt.question": "Has a question for you",
+      "nt.plan": "The plan waits for your decision",
+      "nt.edits": "Edits wait for your decision",
+      "nt.done": "The turn is over",
+      "nt.failed": "The turn was cut short",
+      "nt.many_ask": "Chats that want you: {n}",
+      "nt.many": "Chats that are done: {n}",
+      "nt.many_failed": "Chats that were cut short: {n}",
+      "nt.close": "Dismiss",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -1759,6 +1861,8 @@
       "tool.name.question": "Вопрос",
       "tool.name.skill_invoke": "Навык",
       "tool.name.plan_exit": "Завершение плана",
+      "ask.agreed": "вы согласились",
+      "ask.declined": "вы отказались",
       "tool.name.plan_enter": "Начало плана",
       "tool.name.mode_switch": "Смена режима",
       "tool.name.runtime_query": "Трассы запуска",
@@ -1796,6 +1900,7 @@
       "tool.name.browser.eval": "Код на странице",
       "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
+      "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
       "tool.cmd.code": "код {n}",
       "tool.cmd.seconds": "{n} с",
@@ -1816,7 +1921,7 @@
       "diff.unfold": "Развернуть · ещё {n}",
       "diff.fold": "Свернуть",
       "diff.open_file": "Открыть файл (Shift+клик: дифф в две колонки)",
-      "diff.keep": "Принять",
+      "diff.keep": "Применить",
       "diff.drop": "Отклонить",
       "diff.keep_title": "Применить только этот файл (a)",
       "diff.drop_title": "Отклонить только этот файл (x)",
@@ -1879,8 +1984,8 @@
       "panel.add": "Открыть вкладку",
       "panel.close_tab": "Закрыть вкладку: {name}",
       "panel.width": "Ширина панели справа",
-      "panel.fold": "Скрыть панель (Ctrl + J)",
-      "panel.show": "Показать панель (Ctrl + J)",
+      "panel.fold": "Скрыть панель",
+      "panel.show": "Показать панель",
       "panel.max": "Развернуть поверх чата",
       "panel.unmax": "Вернуть обычную ширину",
       "panel.failed": "Не удалось открыть вкладку.",
@@ -1897,7 +2002,6 @@
       "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
       "desk.trace": "Открыть журнал",
-      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -2161,6 +2265,8 @@
       "feed.skipped.other": "{n} не выполнены",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
+      "tool.waits": "ждёт разрешения",
+      "tool.waits_answer": "ждёт ответа",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -2279,6 +2385,67 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "stage.aria": "Что происходит в чате",
+      "stage.plan": "План",
+      "stage.work": "Работа",
+      "stage.edits": "Правки",
+      "stage.allow_command": "Разрешить команду?",
+      "stage.what_runs": "Что будет выполнено",
+      "stage.helper_asks": "Спрашивает помощник: {name}",
+      "stage.key_title": "Перейти к вопросу",
+      "stage.key_hint": "Перейти к нему: Alt+Q.",
+      "stage.more_wait": "ещё ждут: {n}",
+      "stage.x_of_y": "{x} из {y}",
+      "stage.answer": "Ответить",
+      "stage.own_answer": "Свой ответ",
+      "stage.your_answer": "Ваш ответ",
+      "stage.plan_ready": "План готов.",
+      "stage.plan_note": "Агент начнёт менять файлы только после вашего слова.",
+      "stage.mend": "Поправить",
+      "stage.start": "Начать",
+      "stage.plan_what": "Что изменить в плане",
+      "stage.show_steps": "Показать дела",
+      "stage.hide_steps": "Скрыть дела",
+      "stage.step.done": "сделано",
+      "stage.step.now": "сейчас",
+      "stage.step.next": "впереди",
+      "stage.helpers.one": "{n} помощник",
+      "stage.helpers.few": "{n} помощника",
+      "stage.helpers.many": "{n} помощников",
+      "stage.helpers.other": "{n} помощника",
+      "stage.seconds": "{n} с",
+      "stage.minutes": "{m} мин {s} с",
+      "stage.say_work": "Агент работает.",
+      "stage.say_edits": "Правки ждут вашего решения.",
+      "stage.details": "Подробнее",
+      "stage.continue": "Продолжить",
+      "stage.to_edits": "К правкам",
+      "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.try_again": "Сейчас продолжить не вышло. Попробуйте ещё раз.",
+      "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
+      "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
+      "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
+      "stage.halt.other": "Ход прервался.",
+      "stage.halt.no_resume": "Этот ход продолжить нельзя.",
+      "stage.halt.unreadable": "Модель раз за разом возвращала ответ, который не разобрать.",
+      "stage.halt.key": "Провайдер не принял ключ.",
+      "stage.halt.balance": "На счёте у провайдера кончились средства.",
+      "stage.halt.limit": "Провайдер просит подождать: слишком много запросов.",
+      "stage.halt.window": "Разговор больше не помещается в окно модели.",
+      "stage.halt.timeout": "Модель слишком долго не отвечала.",
+      "stage.halt.no_server": "Нет связи с сервером модели.",
+      "stage.changed.one": "Изменён {n} файл",
+      "stage.changed.few": "Изменено {n} файла",
+      "stage.changed.many": "Изменено {n} файлов",
+      "stage.changed.other": "Изменено {n} файла",
+      "stage.files": "Изменённые файлы",
+      "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
+      "stage.keep_edits": "Оставить",
+      "stage.apply_rest": "Применить остальные",
+      "stage.refused": "Не применено, файл изменился на диске: {files}.",
+      "stage.others_wait": "Остальные правки ждут.",
+      "turn.resumed": "Ход продолжается с того места, где остановился.",
+      "turn.broken_off": "Ход прервался",
       "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
@@ -2302,7 +2469,6 @@
       "menu.waiting": "Ждут вас",
       "menu.pinned": "Закреплённые",
       "menu.projects": "Проекты",
-      "menu.found": "Найдено",
       "menu.st_waiting": "ждёт",
       "menu.st_running": "идёт",
       "menu.st_interrupted": "прервался",
@@ -2342,11 +2508,8 @@
       "menu.link_not_copied": "Не удалось скопировать ссылку",
       "menu.link_no_project": "Проекта из ссылки нет в вашем списке",
       "menu.link_no_chat": "Чата из ссылки здесь нет",
-      "menu.search_aria": "Поиск по чатам или вставьте ссылку на чат",
       "menu.search": "Поиск",
       "menu.head_rename": "{name}. Переименовать (F2)",
-      "menu.searching": "Ищу…",
-      "menu.search_failed": "Не во всех чатах удалось поискать по тексту.",
       "menu.note_of": "{name}: {note}",
       "menu.only_waiting": "ждут: {n}",
       "menu.held_elsewhere": "в другом окне",
@@ -2364,9 +2527,8 @@
       "account.all_settings": "Все настройки",
       "rail.close_settings": "Закрыть настройки",
       "rail.width": "Ширина меню",
-      "rail.show": "Показать меню (Ctrl + B)",
-      "rail.fold": "Свернуть меню (Ctrl + B)",
-      "rail.search_chats": "Поиск по чатам",
+      "rail.show": "Показать меню",
+      "rail.fold": "Свернуть меню",
       "rail.add_workspace": "Добавить папку проекта",
       "files.title": "Файлы",
       "files.open": "Открыть файл",
@@ -2383,7 +2545,6 @@
       "files.wait": "Загрузка…",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
-      "rail.no_match": "Ни в одном чате нет «{q}»",
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.close_project": "Закрыть проект",
@@ -2446,7 +2607,6 @@
       "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
-      "web.waiting_for_answer": "{name} ждёт вашего ответа",
       "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
@@ -2477,12 +2637,12 @@
       "web.trust_revoked": "Доверие снято: настройки рабочей области, влияющие на машину, больше не применяются.",
       "web.switch_tabs": "Переключайте чаты вкладками в заголовке окна.",
       "web.use_model_pill": "Смените модель кнопкой модели в composer.",
-      "web.search_usage": "/search текст — искать текст по чатам этого проекта.",
       "web.no_workflows": "В этом проекте нет workflow. Они лежат в .orchestra/workflows.",
       "web.workflows_head": "Workflow:",
       "web.no_description": "(без описания)",
       "web.stages_n": "этапов: {n}",
       "web.running_workflow": "Запускаю workflow «{name}»…",
+      "web.run_goes_on": "«{name}» ещё выполняется. Дождитесь конца или остановите.",
       "web.changes_applied": "Изменения применены.",
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
@@ -3215,6 +3375,54 @@
       "st.trust.grant": "Доверять этой папке",
       "st.trust.revoke": "Отозвать доверие",
       "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
+
+      // Один поиск по всему, сочетания и что говорит чат, которого не видно.
+      "sr.everything": "Поиск по всему",
+      "sr.find_file": "Найти файл",
+      "sr.project_state": "Состояние проекта",
+      "sr.side_menu": "Меню слева",
+      "sr.pick_model": "Выбрать модель",
+      "sr.other_theme": "Сменить тему",
+      "sr.found": "Что нашлось",
+      "sr.ask": "Чат, файл, функция или действие",
+      "sr.ask.chats": "Название чата или слова из него",
+      "sr.ask.files": "Имя файла или путь",
+      "sr.ask.funcs": "Часть имени функции",
+      "sr.ask.actions": "Что сделать",
+      "sr.group.chats": "Чаты",
+      "sr.group.files": "Файлы",
+      "sr.group.funcs": "Функции",
+      "sr.group.actions": "Действия",
+      "sr.all_again": "Искать везде",
+      "sr.only_in": "только в «{name}»",
+      "sr.closed_names": "в закрытых проектах — только по названию",
+      "sr.text_busy": "Ищу в тексте чатов…",
+      "sr.text_failed": "Не удалось поискать в тексте чатов: {names}.",
+      "sr.files_busy": "Читаю список файлов…",
+      "sr.files_failed": "Не удалось прочитать список файлов: {reason}",
+      "sr.files_capped": "Поиск идёт только по первым 25 000 файлов.",
+      "sr.no_map": "Карты кода ещё нет. Откройте «Карту», и она построится.",
+      "sr.more": "Ещё",
+      "sr.first": "Показаны первые {n}. Уточните запрос.",
+      "sr.nothing": "Ничего не найдено по «{q}»",
+      "sr.nothing_yet": "Здесь пока пусто",
+      "sr.shown": "В списке: {n}.",
+      "keys.none": "Сочетание не нажато.",
+      "keys.clash": "{keys} уже занято: «{name}». Выберите другое.",
+      "keys.editing": "{keys} нужно для правки текста и перемещения.",
+      "keys.system": "{keys} занято системой.",
+      "keys.browser": "{keys} занято браузером и до страницы не доходит.",
+      "keys.bare": "Добавьте {ctrl} или {alt}: без них клавиша нужна для набора текста.",
+      "nt.permission": "Нужно ваше разрешение",
+      "nt.question": "Есть вопрос к вам",
+      "nt.plan": "План ждёт вашего решения",
+      "nt.edits": "Правки ждут вашего решения",
+      "nt.done": "Ход закончен",
+      "nt.failed": "Ход прервался",
+      "nt.many_ask": "Чаты ждут вас: {n}",
+      "nt.many": "Ход закончен в чатах: {n}",
+      "nt.many_failed": "Ход прервался в чатах: {n}",
+      "nt.close": "Закрыть",
     },
   };
 
@@ -3726,6 +3934,9 @@
           const err = new Error(text);
           // @ts-ignore — kept for callers that branch on the code.
           err.rpcCode = msg.error.code;
+          // What the core's own error carries: {code, data} (protocol.Error).
+          // @ts-ignore
+          err.rpcData = msg.error.data || null;
           p.reject(err);
         } else {
           p.resolve(msg.result);
@@ -4329,7 +4540,7 @@
       });
     }
 
-    return { MODAL, el, popup, closeIn, toast, grip, list, draw, popupRects: () => browserPopupRects() };
+    return { MODAL, el, float, popup, closeIn, closeAll: () => closeFrom(0), toast, grip, list, draw, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
@@ -6461,7 +6672,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -6490,8 +6701,13 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -6581,6 +6797,12 @@
   // A question or the list of edits opening under the log takes its height
   // from it, and covered the lines the question was about.
   if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
 
   function escapeAttr(value) {
     return String(value || "")
@@ -7871,6 +8093,7 @@
   }
 
   async function renderPendingReviewList() {
+    if (stageView) return stageView.draw();
     if (!pendingReviewListEl) return;
     bindPendingReviewListEvents();
     pendingReviewListEl.innerHTML = "";
@@ -8375,7 +8598,14 @@
     ["контекст переполнен", "notice.compaction"],
     ["MAX_STEPS", "notice.max_steps"],
     ["the turn was stopped", "turn.stopped"],
+    ["the turn was resumed", "turn.resumed"],
   ];
+
+  /** The core's housekeeping line in the reader's words; any other text as it is. @param {string} text */
+  function noticeWords(text) {
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    return known ? i18n(known[1], { detail: text }) : text;
+  }
 
   /**
    * One line about the turn itself, where it happened: live from the event,
@@ -8395,10 +8625,30 @@
     finalizeReasoningSummary();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    if (stageView && kind === "error" && !known) return drawBrokenOff(text);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /**
+   * The turn broke off. Why is said over the message field (stageView), so here
+   * one quiet line marks the place; it opens to the core's own words, which a
+   * chat opened later has nowhere else.
+   * @param {string} text
+   */
+  function drawBrokenOff(text) {
+    const el = appendMsg("system", "");
+    if (!el) return;
+    const more = document.createElement("details");
+    more.className = "broken-off";
+    const line = document.createElement("summary");
+    line.textContent = i18n("turn.broken_off");
+    const why = document.createElement("p");
+    why.textContent = text;
+    more.append(line, why);
+    el.appendChild(more);
   }
 
   /** @param {string} id */
@@ -8541,6 +8791,7 @@
       row.classList.contains("tool-failed") ||
       row.classList.contains("tool-skipped") ||
       row.dataset.opened === "1" ||
+      isAskTool(row.dataset.tool) ||
       (s.live && s.last === row) ||
       Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
     // What is in sight stays while the reader is up the log, or on it.
@@ -8958,6 +9209,8 @@
    * @param {KeyboardEvent} e
    */
   function isDiffReviewKey(e) {
+    // On the web page the list is the strip's, and out of sight behind a question.
+    if (stageView && !stageView.reviewing()) return false;
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
     if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
@@ -9072,84 +9325,173 @@
     applyDiffFold(block, diffWrap, lines, stats);
     followLog();
   }
-  function hideOverlay() {
+  /**
+   * What the agent asks the person now, or null. One question, whoever draws
+   * it: the card over the composer, or the web page's stage strip (stageView).
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
+   */
+  let askState = null;
+
+  /**
+   * The web page's strip over the message field, which says in one place what
+   * the card, the line under the chat, the checklist and the bar of edits say
+   * here. draw: what it shows has changed; first: what takes the focus of a
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
+   */
+  let stageView = null;
+
+  /** How long a question that has just come takes no answer: the press may be for the one before it. */
+  const ASK_HOLD_MS = 400;
+
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
+  /** Whether an answer given now is for the question on screen. */
+  function askHeard() {
+    return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
+  }
+
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing go to the message field, unless a message waits there, and so do
+   * their keys: left where the question was, the next letter would answer the
+   * question that comes after it.
+   */
+  function giveWordsBack() {
+    if (!askState || !inputEl) return;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    if (!field) return;
+    const words = String(field.value || "").trim();
+    if (words && !inputEl.value.trim()) {
+      inputEl.value = words;
+      wordsCameAt = Date.now();
+      autoGrow();
+      updateBusyUi();
+    }
+    if (field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {boolean} [answered] by the person, and not taken back or replaced */
+  function hideOverlay(answered) {
+    if (!answered) giveWordsBack();
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
-    questionState.mode = "";
+    askState = null;
+    sayWhatWaits();
+    stageView?.draw();
   }
 
   /** @param {any} request */
-  function showPermissionOverlay(request) {
+  function isLspAsk(request) {
+    return request.kind === "lsp.install" || request.tool === "lsp.install";
+  }
+
+  /**
+   * What a permission can be answered with. One of them is the main one: a yes
+   * for ever is not given by the way.
+   * @param {any} request
+   * @returns {{label: string, approved: boolean, always?: boolean, main?: boolean}[]}
+   */
+  function permissionChoices(request) {
+    if (isLspAsk(request)) {
+      return [
+        { label: i18n("perm.skip"), approved: false },
+        { label: i18n("perm.install_always"), approved: true, always: true },
+        { label: i18n("perm.install_once"), approved: true, main: true },
+      ];
+    }
+    // After untrusted text each call is asked about: a yes for ever is what
+    // that text would want. So is each risky one.
+    const each = request.kind === "taint" || request.kind === "risk";
+    return [
+      { label: i18n("perm.deny"), approved: false },
+      ...(each ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
+      { label: i18n("perm.allow_once"), approved: true, main: true },
+    ];
+  }
+
+  /** @param {{approved: boolean, always?: boolean}} choice */
+  function answerPermission(choice) {
+    if (!askHeard() || askState.kind !== "permission") return;
+    const askId = askState.askId;
+    hideOverlay(true);
+    host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
+  }
+
+  /** The answer to the step on screen; the last one sends them all. @param {string} text */
+  function answerQuestion(text) {
+    if (!askHeard() || askState.kind === "permission") return;
+    askState.answers.push(text);
+    askState.index += 1;
+    askState.since = Date.now();
+    renderQuestionStep();
+  }
+
+  /** @param {any} request @param {any} [askId] */
+  function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now() };
+    const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const isTaint = request.kind === "taint";
-    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
+    const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
-    const buttons = isLSP
-      ? [
-          { label: i18n("perm.skip"), approved: false },
-          { label: i18n("perm.install_once"), approved: true },
-          { label: i18n("perm.install_always"), approved: true, always: true },
-        ]
-      : [
-          { label: i18n("perm.deny"), approved: false },
-          { label: i18n("perm.allow_once"), approved: true },
-          // After untrusted text each call is asked about: a yes for ever is what
-          // that text would want. So is each risky one.
-          ...(isTaint || request.kind === "risk" ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
-        ];
-    buttons.forEach((btn) => {
+    permissionChoices(request).forEach((choice) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "pill" + (btn.approved ? " primary" : "");
-      el.textContent = btn.label;
-      el.addEventListener("click", () => {
-        hideOverlay();
-        host.postMessage({
-          type: "permissionReply",
-          approved: btn.approved,
-          always: Boolean(btn.always),
-        });
-      });
+      el.className = "pill" + (choice.main ? " primary" : "");
+      el.textContent = choice.label;
+      el.addEventListener("click", () => answerPermission(choice));
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    sayWhatWaits();
+    stageView?.draw();
   }
 
-  /** @param {any[]} questions */
-  function showQuestionOverlay(questions) {
-    if (!questions.length) {
-      host.postMessage({ type: "questionReply", answers: [] });
-      return;
-    }
+  /**
+   * @param {any[]} questions @param {any} [askId]
+   * @param {string} [kind] "plan" for the plan's own question
+   * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   */
+  function showQuestionOverlay(questions, askId, kind, asker) {
     hideOverlay();
-    questionState = { questions, index: 0, answers: [], mode: "question" };
+    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
+    sayWhatWaits();
   }
 
   function renderQuestionStep() {
-    const q = questionState.questions[questionState.index];
+    const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
-      host.postMessage({ type: "questionReply", answers: questionState.answers });
-      hideOverlay();
+      const { answers = [], askId } = askState || {};
+      hideOverlay(true);
+      host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
     overlayTitle.textContent = i18n("question.step", {
-      n: questionState.index + 1,
-      total: questionState.questions.length,
+      n: askState.index + 1,
+      total: askState.questions.length,
     });
     overlayBody.textContent = q.question || "";
     overlayOptions.innerHTML = "";
     overlayActions.innerHTML = "";
+    overlayInput?.classList.add("hidden");
     if (q.options && q.options.length) {
       q.options.forEach((opt, i) => {
         const btn = document.createElement("button");
@@ -9164,11 +9506,7 @@
         const label = document.createElement("span");
         label.textContent = opt;
         btn.appendChild(label);
-        btn.addEventListener("click", () => {
-          questionState.answers.push(opt);
-          questionState.index += 1;
-          renderQuestionStep();
-        });
+        btn.addEventListener("click", () => answerQuestion(opt));
         overlayOptions.appendChild(btn);
       });
     } else {
@@ -9178,22 +9516,27 @@
       next.type = "button";
       next.className = "pill primary";
       next.textContent = i18n("question.next");
-      next.addEventListener("click", () => {
-        questionState.answers.push(overlayInput?.value || "");
-        questionState.index += 1;
-        overlayInput?.classList.add("hidden");
-        renderQuestionStep();
-      });
+      next.addEventListener("click", () => answerQuestion(overlayInput?.value || ""));
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    // The panel sits above the composer; take the focus so the keyboard
-    // answers it (a digit picks an option, Enter sends a typed answer).
-    if (q.options && q.options.length) {
-      /** @type {HTMLElement | null} */ (overlayOptions.querySelector("button"))?.focus({ preventScroll: true });
-    } else {
-      overlayInput?.focus({ preventScroll: true });
-    }
+    stageView?.draw();
+    // The question takes the focus so the keyboard answers it (a digit picks
+    // an option, Enter sends a typed answer), but never out of a text the
+    // person is writing: the next key would be the answer.
+    if (!isTextField(document.activeElement) || askPlace()?.contains(document.activeElement)) focusAsk();
+  }
+
+  /** Where the question stands. */
+  function askPlace() {
+    return stageView ? stageView.place : overlay;
+  }
+
+  /** Put the focus where the question is answered; for a permission, on the refusal. */
+  function focusAsk() {
+    const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
+    const at = stageView ? stageView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    at?.focus({ preventScroll: true });
   }
 
   overlayInput?.addEventListener("keydown", (ev) => {
@@ -9203,20 +9546,35 @@
     }
   });
 
+  // A key that is held down answers one question, not every one that follows.
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.repeat && askState && (ev.key === "Enter" || ev.key === " ") && askPlace()?.contains(ev.target)) ev.preventDefault();
+    },
+    true
+  );
+
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
-  // beside the chat or over it.
+  // beside the chat or over it. Alt+Q leads to the question from anywhere,
+  // a text field included.
   document.addEventListener("keydown", (ev) => {
-    if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
-    const t = /** @type {HTMLElement | null} */ (ev.target);
-    if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
-    if (!/^[1-9]$/.test(ev.key)) return;
+    if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
+    if (ev.altKey) {
+      if (ev.code === "KeyQ" && !ev.shiftKey) {
+        ev.preventDefault();
+        focusAsk();
+      }
+      return;
+    }
+    if (askState.kind === "permission" || !/^[1-9]$/.test(ev.key)) return;
+    if (isTextField(/** @type {any} */ (ev.target))) return;
     if (viewHost && !viewHost.chatKey(ev.target)) return;
-    const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
-    if (btn) {
+    const opt = askState.questions[askState.index]?.options?.[Number(ev.key) - 1];
+    if (opt !== undefined) {
       ev.preventDefault();
-      /** @type {HTMLElement} */ (btn).click();
+      answerQuestion(opt);
     }
   });
   function runStatusLabel() {
@@ -9360,13 +9718,14 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
       sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {
@@ -9879,9 +10238,19 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
+    if (isAskTool(name)) {
+      const detail = askedAndSaid(argsRaw, content);
+      if (detail) return { name: disp, detail, title: detail };
+    }
     // A search names what it looked for; the folder it looked in ("." more
     // often than not) goes to the tooltip.
     if (kind === "search" || kind === "glob") {
@@ -9896,7 +10265,7 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
@@ -9904,6 +10273,34 @@
       return { name: disp, detail: content, title: "" };
     }
     return { name: disp, detail: "", title: "" };
+  }
+
+  /** The calls that put a question to the person: their rows keep the answer. */
+  function isAskTool(name) {
+    return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
+  }
+
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
+  /** "question — answer" of such a call; what is not known is left out. */
+  function askedAndSaid(argsRaw, content) {
+    let result = null;
+    try {
+      result = JSON.parse(content || "");
+    } catch {
+      /* no answer yet, or a refusal in plain words */
+    }
+    if (typeof result?.status === "string") {
+      const word = { switched: "ask.agreed", continue: "ask.declined", declined: "ask.declined" }[result.status];
+      return [word ? i18n(word) : "", String(result.user_answer || "")].filter(Boolean).join(": ");
+    }
+    const questions = parseToolArgs(argsRaw).questions;
+    const answers = Array.isArray(result?.answers) ? result.answers : [];
+    const pairs = Array.isArray(questions) ? questions.map((q, i) => [q?.question, answers[i]]) : answers.map((a) => [a]);
+    return pairs.map((pair) => pair.filter(Boolean).join(" — ")).filter(Boolean).join("; ");
   }
 
   /**
@@ -10257,7 +10654,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? (block === callThatWaits() ? wordOfWaiting() : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
@@ -10265,6 +10662,35 @@
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /**
+   * The turn's own call that waits for the person: it does not run. The
+   * request does not name the call: of several it is the one whose words are
+   * asked about, else the first, as the calls of a step run in their order.
+   */
+  function callThatWaits() {
+    const permission = askState?.kind === "permission" ? askState.request : null;
+    const asker = permission || askState?.asker;
+    if (!askState || asker?.agent || asker?.task_id) return null;
+    const running = Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running"));
+    if (!permission) return running.find((b) => isAskTool(b.dataset.tool)) || null;
+    const name = toolDisplayName(permission.tool || "");
+    const plain = (text) => String(text || "").replace(/["'\\]/g, "");
+    const rows = running.filter((b) => b.querySelector(".tr-name")?.textContent === name);
+    return rows.find((b) => plain(b.querySelector(".tool-head")?.title) === plain(permission.description)) || rows[0] || null;
+  }
+
+  /** What the person is to give it. */
+  const wordOfWaiting = () => (askState?.kind === "permission" ? "waits" : "waits_answer");
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(`tool.${block === waits ? wordOfWaiting() : "running"}`);
     }
   }
 
@@ -12595,7 +13021,7 @@
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
         // Refused too: the reason is what the person needs.
-        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" : chosen === "1" || chosen === true;
+        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
@@ -13952,11 +14378,20 @@
     return Boolean(inputEl?.value.trim()) || files.length > 0;
   }
 
+  /**
+   * Whether the field's button is Stop: while a turn or a command's run goes on
+   * over an empty composer. With something typed it sends, and the host hands
+   * the message to the running turn (or queues it for the next one) instead of
+   * the work being thrown away.
+   */
+  function composerStops() {
+    return (busy || Boolean(commandRun)) && !composerHasDraft();
+  }
+
   function send() {
-    // While a turn runs, an empty composer's button is Stop. With something
-    // typed it sends, and the host hands the message to the running turn (or
-    // queues it for the next one) instead of the work being thrown away.
-    if (busy && !composerHasDraft()) {
+    if (composerStops()) {
+      // Enter pressed twice sends once, and stops nothing.
+      if (Date.now() - sendFacedAt < ASK_HOLD_MS) return;
       host.postMessage({ type: "cancelTurn" });
       return;
     }
@@ -14252,7 +14687,18 @@
     showCostPopover(!costPopoverOpen);
   });
 
-  sendBtn?.addEventListener("click", send);
+  // One button is Send and Stop by turns, at one place. A press is for what it
+  // said when it went down, if it had said it long enough to be read: a turn
+  // that ends under the finger must not send the draft.
+  const sendFace = () => ({ stops: composerStops(), heard: Date.now() - sendFacedAt >= ASK_HOLD_MS });
+  /** @type {null | {stops: boolean, heard: boolean}} */
+  let sendPress = null;
+  sendBtn?.addEventListener("pointerdown", () => (sendPress = sendFace()));
+  sendBtn?.addEventListener("click", (ev) => {
+    const press = (ev.detail && sendPress) || sendFace();
+    sendPress = null;
+    if (press.heard && press.stops === composerStops()) send();
+  });
   inputEl?.addEventListener("keydown", (e) => {
     if (paletteMode && paletteItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
       e.preventDefault();
@@ -14272,6 +14718,8 @@
         applyPaletteItem(paletteIndex);
         return;
       }
+      // The Enter was for the question that has just left (giveWordsBack).
+      if (Date.now() - wordsCameAt < ASK_HOLD_MS) return;
       send();
     }
     if (e.key === "Escape") {
@@ -14281,8 +14729,11 @@
   inputEl?.addEventListener("input", () => {
     autoGrow();
     onInputPalette();
-    // The button is Stop over an empty composer and Send over a draft.
-    if (busy) updateBusyUi();
+    // The button is Stop over an empty composer and Send over a draft. Who
+    // turned it by typing knows what it says.
+    const faced = sendFacedAt;
+    updateBusyUi();
+    if (sendFacedAt !== faced) sendFacedAt = 0;
   });
 
   modeBtn?.addEventListener("click", (e) => {
@@ -14802,6 +15253,7 @@
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
           turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
+          refused: Array.isArray(payload.refused) ? payload.refused.map(String) : [],
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -14864,11 +15316,11 @@
           break;
         }
         // Another chat's question is asked there; here only Auto answers it.
-        if (!msg.elsewhere) showPermissionOverlay(req);
+        if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker);
         break;
       case "asksDropped":
         hideOverlay();
@@ -14935,7 +15387,7 @@
           } else if (m.role === "system") {
             // A line a client kept in the chat: what a command answered, why
             // something did not go. Only the second is a failure.
-            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+            appendMsg(m.systemKind === "error" ? "error" : "system", noticeWords(m.text || ""));
           } else {
             drawSavedAnswer(m);
           }
@@ -15235,6 +15687,12 @@
         }
         break;
       }
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
+        setWorkflow("", false);
+        updateBusyUi();
+        break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
         break;
@@ -15555,7 +16013,8 @@
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
-   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
+   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
+   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -15596,6 +16055,13 @@
         painting: null,
         // What was to be said in a chat while another was open, by session; see tell.
         untold: new Map(),
+        // Why a chat's last turn did not get to its end, by session; see noteHalt.
+        halts: new Map(),
+        // The turn the core offers to go on with, as session.start named it.
+        resumable: { sessionId: "", turnId: "" },
+        // A workflow or a skill started by a command: it is no turn, and Stop
+        // needs its id.
+        commandRun: null,
         // The last session.start asked for, so an older answer is dropped.
         opening: null,
       };
@@ -15886,6 +16352,7 @@
     const wanted = st.sessionId;
     const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
     st.sessionId = started.session_id || "";
+    noteResumable(st, started);
     st.ready = true;
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
@@ -16089,6 +16556,13 @@
       toRenderer(msg);
     }
     st.untold.delete(sessionId);
+    const commanded = commandRunsIn(projectId, sessionId);
+    if (view && !running && !commanded) {
+      const halt = haltOf(st, sessionId, view);
+      if (halt) st.halts.set(sessionId, halt);
+      else st.halts.delete(sessionId);
+    }
+    postHalt(projectId, sessionId);
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -16100,6 +16574,7 @@
     if (!running) {
       toRenderer({ type: "turnComplete", ok: true });
     }
+    postCommandRun(projectId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -16276,9 +16751,113 @@
     }
   }
 
+  /**
+   * Why a chat's last turn did not get to its end.
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
+   *   raw: the core's own words, "" when nobody was left to say them;
+   *   canResume: the core has a checkpoint to go on from;
+   *   refused: why it did not go on just now, though it can
+   */
+
+  /** What the core says of a turn it will never go on with. Any other refusal passes. */
+  const NEVER_RESUMES = /no checkpoint|nothing to resume|belongs to session/i;
+
+  /**
+   * What stands after the core refused to begin a turn at all.
+   * @param {TurnHalt | undefined} before why the chat's last turn stopped
+   * @param {string} resume the turn that was to go on, "" for a message
+   * @param {string} message @returns {TurnHalt | null}
+   */
+  function haltAfterRefusal(before, resume, message) {
+    if (resume && NEVER_RESUMES.test(message)) return { turnId: resume, raw: message, interrupted: false, canResume: false };
+    if (before && resume) return { ...before, refused: message };
+    return before || null; // the chat says why the message was refused
+  }
+
+  /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
+  function noteHalt(projectId, sessionId, halt) {
+    const st = projectState(projectId);
+    if (halt) st.halts.set(sessionId, halt);
+    else st.halts.delete(sessionId);
+    if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /** @param {string} projectId @param {string} sessionId */
+  function postHalt(projectId, sessionId) {
+    toRenderer({ type: "turnHalt", sessionId, halt: projectState(projectId).halts.get(sessionId) || null });
+  }
+
+  /** Whether a workflow or a skill goes on that was started in this chat. @param {string} projectId @param {string} sessionId */
+  function commandRunsIn(projectId, sessionId) {
+    const run = peekProjectState(projectId)?.commandRun;
+    return Boolean(run) && run.sessionId === sessionId;
+  }
+
+  /**
+   * Tell the chat on screen of the run started in it, with the stages it has
+   * been through; or that there is none.
+   * @param {string} projectId
+   */
+  function postCommandRun(projectId) {
+    const st = projectState(projectId);
+    if (!sessionOnScreen(projectId, st.sessionId)) return;
+    const run = commandRunsIn(projectId, st.sessionId) ? st.commandRun : null;
+    toRenderer({ type: "commandRun", run: run && { name: run.name } });
+    (run ? run.stages : []).forEach((m) => toRenderer(m));
+  }
+
+  /** @param {any} st @param {any} started a session.start answer */
+  function noteResumable(st, started) {
+    st.resumable = { sessionId: started.session_id || "", turnId: String(started.resumable_turn_id || "") };
+  }
+
+  /**
+   * How the chat's last turn ended, when it did not end by itself. What this
+   * page saw is the best word on it; otherwise the saved chat's. The core
+   * names the newest turn it can go on with, and that may be an older one than
+   * the last: then there is nothing to offer.
+   * @param {any} st @param {string} sessionId @param {any} view a session.get answer
+   * @returns {TurnHalt | null}
+   */
+  function haltOf(st, sessionId, view) {
+    if (view.external_turn || view.running_turn_id) return null;
+    const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
+    const last = rows[rows.length - 1];
+    if (!last) return null;
+    const end = lastNotice(last);
+    // Another window may have gone on with the turn since, to its end.
+    const stands = (end && end.kind === "error") || last.role === "user";
+    const seen = st.halts.get(sessionId);
+    if (seen && seen.turnId === last.turn_id && stands) return seen;
+    const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
+    if (end && end.kind === "error") {
+      return { turnId: last.turn_id, raw: end.text, interrupted: false, canResume };
+    }
+    // The person stopped it: the core could go on with it, and nobody asked.
+    if (end && /^the turn was stopped/.test(end.text)) return null;
+    // Nothing under the message: its core died before the first answer.
+    return canResume || last.role === "user" ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
+  }
+
+  /** The notice a saved row ends with, if it ends with one. @param {any} row */
+  function lastNotice(row) {
+    if (row.role === "system") return { kind: String(row.system_kind || ""), text: String(row.text || "") };
+    const segment = (row.segments || []).slice(-1)[0];
+    if (segment) return segment.kind === "notice" ? { kind: String(segment.notice_kind || ""), text: String(segment.text || "") } : null;
+    const notice = (row.notices || []).slice(-1)[0];
+    return notice ? { kind: String(notice.kind || ""), text: String(notice.text || "") } : null;
+  }
+
   /** @param {string} projectId @param {string} sessionId */
   function stopTurn(projectId, sessionId) {
-    if (!turnRunsIn(projectId, sessionId)) return;
+    if (!turnRunsIn(projectId, sessionId)) {
+      const run = peekProjectState(projectId)?.commandRun;
+      if (run && run.sessionId === sessionId) {
+        run.stopped = true;
+        connFor(projectId)?.notify("$/cancelRequest", { id: run.id });
+      }
+      return;
+    }
     const st = projectState(projectId);
     // What the person sent during the turn goes back into the composer
     // rather than out as a turn they just stopped (62-send-queue.js).
@@ -16428,16 +17007,20 @@
     // project it belongs to.
     const projectId = currentProjectId;
     const st = projectState(projectId);
+    // The turn to go on with, for "Continue": it has its message already.
+    const resume = String(msg.resume || "");
     if (!chatReady(projectId)) {
       refuseSend(projectId, msg);
       return;
     }
     // A turn is running: the message goes to it, or waits for the next one —
-    // never over it (62-send-queue.js).
+    // never over it (62-send-queue.js). Going on is no message and waits for
+    // nobody: the button is there again when the other turn is over.
     if (st.inFlightTurnId !== null) {
-      void sendWhileBusy(projectId, msg);
+      if (!resume) void sendWhileBusy(projectId, msg);
       return;
     }
+    const haltedBefore = st.halts.get(st.sessionId);
     st.stopRequested = false;
     // The session this turn belongs to: the person can open another one while
     // it runs.
@@ -16459,11 +17042,13 @@
       return a;
     });
     const echoId = "e" + ++echoSeq;
-    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files }, echoId);
+    const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
+    beginTurnTrace(projectId, sessionId);
+    noteHalt(projectId, sessionId, null);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
-      toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
+      if (!resume) toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
     toRenderer({ type: "turnInFlight", inFlight: true });
@@ -16486,6 +17071,9 @@
     const turn = conn.sendCancellable("session.message", {
       session_id: sessionId,
       content: msg.text || "",
+      // The core goes on from the turn's checkpoint, in the turn's own mode;
+      // what it may do is said anew, below.
+      ...(resume ? { resume } : {}),
       // The composer has offered a mode pill since it was written — Build,
       // Plan, Explore, Ask, Debug, Architecture, Agent — and this call dropped
       // it, so every turn ran in the core's default mode. Picking "Plan" in the
@@ -16538,6 +17126,15 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
+      if (failed && err && err.rpcCode !== undefined) {
+        // The core says whether it can go on; one before v29 does not, and has
+        // the turn once it has named it.
+        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
+        noteHalt(projectId, sessionId, record.turnId ? began : haltAfterRefusal(haltedBefore, resume, message));
+      } else if (failed && haltedBefore) {
+        // The connection went before the turn was there again.
+        noteHalt(projectId, sessionId, haltedBefore);
+      }
       if (record.turnId && err && err.rpcCode !== undefined) {
         // The core has written why into the chat; this is the same line, live.
         showIn(projectId, sessionId, [
@@ -16570,6 +17167,8 @@
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
+      // One that was stopped, or goes on with the next message, tells nobody.
+      if (st.stopRequested !== true && !(queuedNext && st.sessionId === sessionId)) notices.ended(projectId, sessionId, failed);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
         // renderer runs a live estimate per step and replaces it with this
@@ -16615,6 +17214,7 @@
         return; // the person has asked for another chat since
       }
       st.sessionId = started.session_id || "";
+      noteResumable(st, started);
       st.ready = true;
       if (projectId === currentProjectId) {
         toRenderer({ type: "clearMessages" });
@@ -16650,8 +17250,9 @@
   /**
    * What the map needs of the same turns: every agent's calls, their places and
    * times, and no text (turnTrace, 74-map-line.js). Every session's too, so a chat
-   * one comes back to has the whole of its turn. ended: the turn is over here.
-   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean}>}
+   * one comes back to has the whole of its turn. ended: the turn is over here;
+   * own: this page has begun it, and will hear its end.
+   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean, own?: boolean}>}
    */
   const turnTraces = new Map();
 
@@ -16665,6 +17266,11 @@
     if (trace?.ended && !begins) return;
     if (!trace || trace.ended) turnTraces.set(key, (trace = turnTrace()));
     if (trace.add({ type: msg.method, data: msg.params || {} }, Date.now()) && sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
+  /** This page has begun a turn, and will hear its end. @param {string} projectId @param {string} sessionId */
+  function beginTurnTrace(projectId, sessionId) {
+    turnTraces.set(turnKey(projectId, sessionId), Object.assign(turnTrace(), { own: true }));
   }
 
   /** The turn is over. @param {string} projectId @param {string} sessionId */
@@ -16690,7 +17296,6 @@
   function beginTurnRecord(projectId, sessionId, prompt, echoId) {
     const rec = new TurnRecord(prompt, echoId || "");
     turnRecords.set(turnKey(projectId, sessionId), rec);
-    if (prompt) turnTraces.set(turnKey(projectId, sessionId), turnTrace());
     return rec;
   }
 
@@ -16757,13 +17362,15 @@
 
   /**
    * @param {string} projectId @param {string} sessionId
-   * @param {{ops: any[], diff: any[], turnPaths?: string[]} | null} payload null: nothing waits
+   * @param {{ops: any[], diff: any[], turnPaths?: string[], refused?: string[]} | null} payload
+   *   null: nothing waits; refused: the files whose edits could not be applied,
+   *   because they changed on the disk
    */
   function keepPending(projectId, sessionId, payload) {
     const st = projectState(projectId);
     st.pendingSeq++;
     if (payload) {
-      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths });
+      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths, refused: payload.refused });
     } else {
       st.pending.delete(sessionId);
     }
@@ -16781,7 +17388,7 @@
       type: "pendingOps",
       projectId,
       sessionId,
-      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths },
+      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths, refused: held.refused },
       ...(how || {}),
     });
   }
@@ -16819,12 +17426,13 @@
   }
 
   /**
-   * The session a notification belongs to. One that names none — a workflow's
-   * stages — is taken for the one on screen.
+   * The session a notification belongs to. One that names none is of the run a
+   * command started — a workflow's stages — and belongs to the chat that did.
    * @param {string} projectId @param {any} params
    */
   function sessionOfEvent(projectId, params) {
-    return String((params && params.session_id) || "") || projectState(projectId).sessionId;
+    const st = projectState(projectId);
+    return String((params && params.session_id) || "") || st.commandRun?.sessionId || st.sessionId;
   }
 
   /**
@@ -16854,6 +17462,7 @@
     const st = projectState(projectId);
     const before = st.status;
     const agentsBefore = st.activeChildren.size;
+    if (msg.method === "$/cancelRequest") return withdrawAsk(projectId, msg.params?.id);
     const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
@@ -16937,17 +17546,17 @@
     // host ever fed it (panel.ts, onWorkflow). In the browser a workflow ran
     // with nothing on screen to say which stage it was on.
     if (msg.method === "workflow/stage_start" || msg.method === "workflow/stage_done") {
-      show({
-        type: "workflowStage",
-        phase: msg.method === "workflow/stage_start" ? "start" : "done",
-        stage: msg.params || {},
-      });
+      const stage = { type: "workflowStage", phase: msg.method === "workflow/stage_start" ? "start" : "done", stage: msg.params || {} };
+      // Kept, so the chat it was started in shows them when it is opened again.
+      projectState(projectId).commandRun?.stages.push(stage);
+      show(stage);
       return;
     }
     if (msg.method !== "agent/event") {
       return;
     }
-    traceTurn(projectId, sessionId, msg);
+    // What a command runs names no chat, is in no chat's log and tells no end.
+    if (msg.params?.session_id) traceTurn(projectId, sessionId, msg);
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);
@@ -16965,10 +17574,8 @@
     if (subagent) show(subagent);
 
     switch (ev.type) {
-      // The checklist bar above the composer. #todos-bar, #todos-chip and
-      // #todos-list are in index.src.html and the renderer draws them from a
-      // todosUpdate message — this host never produced one, so the markup sat
-      // there permanently empty while the agent kept a checklist nobody saw.
+      // The checklist: the renderer keeps it from a todosUpdate message, and the
+      // strip over the message field draws it (63-stages.js).
       case "todos_updated": {
         const message = todosMessage(ev);
         if (message) {
@@ -17034,18 +17641,17 @@
   // workflow or a skill run by a command — is shown wherever the person is.
 
   /**
-   * The ask on screen. The renderer's reply carries no project and no request
-   * id, so this is the only thing that can tell who a click belongs to:
-   * resolved against currentProjectId, a switch mid-prompt would answer
-   * another project's.
+   * The ask on screen: whose a reply is that names none.
    * @type {{projectId: string, ask: any} | null}
    */
   let displayedAsk = null;
 
-  /** @param {string} projectId */
-  function isDisplayedAskFor(projectId) {
-    return Boolean(displayedAsk && displayedAsk.projectId === projectId);
-  }
+  /**
+   * Numbers the asks for the page. The core's own ids will not do: every core
+   * counts from one, so two projects ask under the same id, and so does a core
+   * that was started again.
+   */
+  let askSeq = 0;
 
   /** @param {any} st a project's state @param {any} ask */
   function belongsOnScreen(st, ask) {
@@ -17070,19 +17676,42 @@
       return;
     }
     const st = projectState(projectId);
-    const ask = st.asks.find((a) => belongsOnScreen(st, a)) || null;
-    if (displayedAsk ? displayedAsk.ask === ask : !ask) {
-      return;
+    const mine = st.asks.filter((a) => belongsOnScreen(st, a));
+    const ask = mine[0] || null;
+    if (displayedAsk ? displayedAsk.ask !== ask : ask) {
+      if (displayedAsk) {
+        toRenderer({ type: "asksDropped" });
+      }
+      displayedAsk = null;
+      if (ask) {
+        // Named first: under Auto the renderer can answer as soon as it is told.
+        displayedAsk = { projectId, ask };
+        toRenderer(ask.rendererMessage);
+      }
     }
-    if (displayedAsk) {
-      toRenderer({ type: "asksDropped" });
+    if (asksSaid !== mine.length) {
+      asksSaid = mine.length;
+      toRenderer({ type: "asksWaiting", count: mine.length });
     }
-    displayedAsk = null;
-    if (ask) {
-      // Named first: under Auto the renderer can answer as soon as it is told.
-      displayedAsk = { projectId, ask };
-      toRenderer(ask.rendererMessage);
-    }
+  }
+
+  /** How many questions the page was last told its chat has. */
+  let asksSaid = 0;
+
+  /**
+   * The core takes back a question of its own: what asked is gone, and an
+   * answer would go nowhere. The id is the core's, so it is this project's.
+   * @param {string} projectId @param {any} id
+   * @returns {boolean} whether it was still waiting
+   */
+  function withdrawAsk(projectId, id) {
+    const st = projectState(projectId);
+    const left = st.asks.filter((a) => String(a.id) !== String(id));
+    if (left.length === st.asks.length) return false;
+    st.asks = left;
+    st.status = askStatus(st);
+    showAsk(projectId);
+    return true;
   }
 
   /** What the rail says of a project, from what it waits for. @param {any} st */
@@ -17110,11 +17739,11 @@
   function handleServerRequest(projectId, msg) {
     const st = projectState(projectId);
     const params = msg.params || {};
-    const ask = { id: msg.id, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
+    const ask = { id: msg.id, key: "ask-" + ++askSeq, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
     switch (msg.method) {
       case "permission/request":
         ask.kind = "permission";
-        ask.rendererMessage = { type: "permissionRequest", request: params };
+        ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
         // Auto is the person's answer whichever chat of the project they look
         // at; the renderer gives it only for the ask it is shown.
         if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params)) {
@@ -17124,7 +17753,7 @@
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [] };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
@@ -17144,6 +17773,7 @@
         return;
     }
     st.asks.push(ask);
+    notices.asked(projectId, ask);
     st.status = "asking";
     showAsk(projectId);
     renderProjects();
@@ -17154,12 +17784,18 @@
   // fragment. It used to be a window "message" listener, which only the test
   // seam ever reached — in the page the renderer calls host.postMessage
   // directly, so an answered question never went back and the turn waited.
-  /** @param {any} p */
+  /**
+   * The answer goes to the question it names, whatever is on screen by the time
+   * it arrives; without a name, to the one on screen. A question that waits no
+   * longer takes none.
+   * @param {any} p
+   */
   function answerDisplayedAsk(p) {
-    if (!displayedAsk) {
-      return; // stale click; nothing is on screen to answer
+    const found = p.askId === undefined ? displayedAsk : askNamed(p.askId);
+    if (!found) {
+      return; // stale click; nothing waits for it
     }
-    const { projectId, ask } = displayedAsk;
+    const { projectId, ask } = found;
     const st = projectState(projectId);
     if (!st.asks.includes(ask)) {
       return; // its connection is gone; answering some other id would be worse
@@ -17176,6 +17812,15 @@
     showAsk(projectId);
     renderProjects();
   }
+
+  /** @param {string} key */
+  function askNamed(key) {
+    for (const [projectId, st] of perProject) {
+      const ask = st.asks.find((a) => a.key === key);
+      if (ask) return { projectId, ask };
+    }
+    return null;
+  }
   // The projects module: the rail, one connection per open project, and the
   // switch between them.
   //
@@ -17190,61 +17835,6 @@
   let known = [];
   /** Each project's sessions, as last listed. @type {Map<string, Array<any>>} */
   const sessionsByProject = new Map();
-  /**
-   * The search over saved chats. query "" means "not searching", so the menu
-   * draws its tree; hits is what the open cores found in the chats' text, null
-   * while they are asked.
-   * failed: a core could not be asked, so the hits are not all there may be.
-   * @type {{query: string, hits: Array<any>|null, failed: boolean}}
-   */
-  const sessionSearch = { query: "", hits: null, failed: false };
-
-  /**
-   * Full-text search across the saved chats of every open project
-   * (session.search). A closed project is matched by its chats' names alone:
-   * its files are not read for text, and no core is opened to look.
-   * @param {string} query
-   */
-  async function showSessionSearch(query) {
-    const q = String(query || "").trim();
-    sessionSearch.query = q;
-    sessionSearch.hits = null;
-    sessionSearch.failed = false;
-    renderProjects();
-    if (!q) return;
-    const asked = known
-      .filter((p) => p.state === "ready" && !p.missing)
-      // Its core is asked over a socket of its own if it has none, which
-      // opens no chat there.
-      .map((p) =>
-        // One another window holds is not dialled for: that would be fighting
-        // for it. Its text is among what could not be searched.
-        (heldElsewhere.has(p.id) ? Promise.reject() : openCore(p.id))
-          .then((conn) => conn.send("session.search", { query: q, insensitive: true, limit: 50 }))
-          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: p.id })))
-          .catch(() => null)
-      );
-    const answers = await Promise.all(asked);
-    const found = answers.filter(Boolean).flat();
-    // A slow search that lands after the person typed on is not an answer.
-    if (sessionSearch.query !== q) {
-      return;
-    }
-    // One row per chat: a chat matching six times is one chat to open, and the
-    // first hit carries the snippet worth showing.
-    const seen = new Set();
-    sessionSearch.failed = answers.includes(null);
-    sessionSearch.hits = found.filter((h) => {
-      const key = chatKey(h.project_id, String((h && h.session_id) || ""));
-      if (!h.session_id || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-    renderProjects();
-  }
-
   /**
    * How each project's list was got: from its core or, for a closed one, from
    * its files (closed). partial: the server ran out of time before the end.
@@ -17664,9 +18254,6 @@
       },
       onServerRequest: (id, msg) => {
         handleServerRequest(id, msg);
-        if (projectState(id).status === "asking") {
-          notifyAsking(id);
-        }
       },
     };
     const conn = createConn(projectId, handlers, background);
@@ -18080,7 +18667,7 @@
    */
   function chatStatus(projectId, s) {
     if (sessionAsks(projectId, s.id)) return "waiting";
-    if (turnRunsIn(projectId, s.id)) return "running";
+    if (turnRunsIn(projectId, s.id) || commandRunsIn(projectId, s.id)) return "running";
     return s.status || "idle";
   }
 
@@ -18359,37 +18946,6 @@
   // to "waiting" or "pinned" is the same node in another place, with its focus
   // and its open name field. The folded menu is the strip of projects instead.
   // What is done to a row is in 42-projects-chrome.js.
-
-  // ---- the rail ----------------------------------------------------------
-
-  /**
-   * Tell the person a chat they are not looking at needs an answer.
-   *
-   * Only the desktop shell can raise a Windows notification, and only because
-   * capabilities/core-page.json grants this page exactly that call; in a plain
-   * browser there is nothing to call and the rail's badge is the whole signal.
-   * One whose prompt is on screen never notifies.
-   * @param {string} projectId
-   */
-  function notifyAsking(projectId) {
-    if (isDisplayedAskFor(projectId)) {
-      return;
-    }
-    const entry = known.find((p) => p.id === projectId);
-    const name = (entry && (entry.name || entry.path)) || projectId;
-    const t = window.__TAURI__;
-    if (!t || !t.notification || !t.notification.sendNotification) {
-      return;
-    }
-    try {
-      t.notification.sendNotification({
-        title: "Orchestra",
-        body: i18n("web.waiting_for_answer", { name }),
-      });
-    } catch (e) {
-      // A notification that cannot be raised is not worth an error in the chat.
-    }
-  }
 
   // ---- repainting without throwing the rail away ---------------------------
 
@@ -18729,7 +19285,7 @@
   /** The state a folded project shows. @param {any[]} chats @param {any} st */
   function projectStatusOf(chats, st) {
     if (chats.some((c) => c.status === "waiting") || st?.asks.length) return "waiting";
-    if (chats.some((c) => c.status === "running") || st?.status === "working") return "running";
+    if (chats.some((c) => c.status === "running") || st?.status === "working" || st?.commandRun) return "running";
     return "";
   }
 
@@ -18781,49 +19337,8 @@
     }
   }
 
-  /** The search's answer: chats whose name matches, then those whose text does. */
-  function searchEntries(rows) {
-    const out = [{ key: "cap:found", kind: "cap", text: i18n("menu.found") }];
-    const needle = sessionSearch.query.toLocaleLowerCase();
-    const seen = new Set();
-    const chats = [];
-    for (const row of rows) {
-      wantList(row.id);
-      for (const chat of menuChats(row.id)) {
-        chats.push(chat);
-        if (chat.title.toLocaleLowerCase().includes(needle)) {
-          seen.add(chat.key);
-          out.push({ key: "c:" + chat.key, kind: "chat", chat, project: row.name });
-        }
-      }
-    }
-    for (const hit of sessionSearch.hits || []) {
-      const id = String(hit.session_id);
-      const key = chatKey(hit.project_id, id);
-      if (seen.has(key) || deletions.has(key)) continue;
-      seen.add(key);
-      // A hit carries no marks: the list has them.
-      const listed = chats.find((c) => c.key === key);
-      const chat = listed || menuChat(hit.project_id, { id, title: hit.title, updated_at: hit.updated_at }, true);
-      const row = rows.find((r) => r.id === hit.project_id);
-      out.push({ key: "c:" + key, kind: "chat", chat, project: row?.name || "", snippet: String(hit.snippet || "").trim() });
-    }
-    const found = out.length > 1;
-    // "Nothing matches" is said only when everything has been looked at.
-    const busy = sessionSearch.hits === null || rows.some((r) => listStates.get(r.id)?.busy);
-    const short = rows.some((r) => listStates.get(r.id)?.error || listStates.get(r.id)?.partial);
-    if (busy) out.push({ key: "searching", kind: "note", text: i18n("menu.searching") });
-    else if (sessionSearch.failed) out.push({ key: "unsearched", kind: "note", text: i18n("menu.search_failed") });
-    for (const row of rows) listNotes(out, row.id, 1, row.name);
-    if (!found && !busy && !short && !sessionSearch.failed) {
-      out.push({ key: "no-hits", kind: "note", text: i18n("rail.no_match", { q: sessionSearch.query }) });
-    }
-    return out;
-  }
-
   /** @param {any[]} rows the projects, as renderProjects has them */
   function menuEntries(rows) {
-    if (sessionSearch.query) return searchEntries(rows);
     const out = [];
     const all = new Map(rows.map((r) => [r.id, menuChats(r.id)]));
     const names = new Map(rows.map((r) => [r.id, r.name]));
@@ -19081,7 +19596,7 @@
     // A repaint happens at every turn of status; three hundred rows that did
     // not change are left alone.
     const when = whenLabel(chat.at);
-    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, entry.snippet, note, editing, currentUiLang()]);
+    const sig = JSON.stringify([chat.title, chat.status, chat.archived, chat.pinned, chat.listed, when, entry.project, note, editing, currentUiLang()]);
     if (node.orchSig === sig) return;
     node.orchSig = sig;
     node.dataset.status = chat.status;
@@ -19097,7 +19612,7 @@
     }
     title.hidden = editing;
     title.textContent = chat.title;
-    node.title = chat.title + (entry.project ? " — " + entry.project : "") + (entry.snippet ? "\n" + entry.snippet : "");
+    node.title = chat.title + (entry.project ? " — " + entry.project : "");
     state.textContent = chat.archived
       ? i18n("menu.in_archive")
       : STATUS_WORD[chat.status]
@@ -19108,7 +19623,7 @@
     more.dataset.off = String(!chat.listed);
     labelButton(more, i18n("menu.chat_actions"));
     const line = parts.note;
-    line.textContent = note?.text || entry.snippet || "";
+    line.textContent = note?.text || "";
     line.hidden = !line.textContent;
     node.dataset.busy = String(Boolean(note?.busy));
   }
@@ -19198,6 +19713,8 @@
       drawnProject = currentProjectId;
     }
     syncViews();
+    search.changed();
+    notices.changed();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);
@@ -19220,10 +19737,6 @@
     const list = document.getElementById("project-rail-list");
     if (!list) {
       return;
-    }
-    const search = document.getElementById("mn-search");
-    if (search && document.activeElement !== search && search.value !== sessionSearch.query) {
-      search.value = sessionSearch.query;
     }
     const before = treeItems(list);
     const held = before.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));
@@ -19500,11 +20013,9 @@
       }
       // A menu that is over the chat is raised; one the person folded stays so.
       if (railAlone()) showRail(true);
-      // The search field does not scroll away and has room under it; a folded
+      // The search row does not scroll away and has room under it; a folded
       // menu has only its mark.
-      const field = document.getElementById("mn-search");
-      const row = field?.hidden ? "mn-seek" : "mn-search";
-      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : row);
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : "mn-seek");
       if (anchor && openRecent(anchor, true)) ev.preventDefault();
     });
     document.addEventListener("keyup", (ev) => {
@@ -19709,51 +20220,6 @@
     const b = ev.target?.closest?.(".mn-undo-act");
     if (b) undoDelete(b.dataset.key);
   });
-
-  const searchEl = document.getElementById("mn-search");
-  const seekEl = document.getElementById("mn-seek");
-
-  /** Search is a row of the menu until it is used, then the field. @param {boolean} on */
-  function showSearchField(on) {
-    if (!searchEl || !seekEl) return;
-    searchEl.hidden = !on;
-    seekEl.hidden = on;
-  }
-
-  seekEl?.addEventListener?.("click", () => {
-    showSearchField(true);
-    searchEl.focus();
-  });
-  searchEl?.addEventListener?.("blur", () => {
-    if (!searchEl.value.trim()) showSearchField(false);
-  });
-  if (searchEl && searchEl.addEventListener) {
-    let debounce = 0;
-    const clear = () => {
-      clearTimeout(debounce);
-      searchEl.value = "";
-      void showSessionSearch("");
-    };
-    searchEl.addEventListener("input", () => {
-      clearTimeout(debounce);
-      const text = String(searchEl.value || "");
-      const link = parseChatLink(text);
-      if (link) {
-        clear();
-        void openChatLink(link.projectId, link.sessionId);
-        return;
-      }
-      // Each search reads every saved chat, so let the typing settle first.
-      debounce = setTimeout(() => void showSessionSearch(text), 200);
-    });
-    searchEl.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault?.();
-      ev.stopPropagation?.();
-      if (searchEl.value) clear();
-      showSearchField(false);
-    });
-  }
 
   // The folded menu: the strip of projects. (The whole <nav>, so the add button
   // under the tiles is heard too.)
@@ -20630,6 +21096,248 @@
       await openChatLink(startupId, startupChat);
     }
   })();
+  // ---- what can be done from anywhere, and the keys that do it --------------------
+  //
+  // One table: the search offers its rows, the keys run them, the settings page
+  // shows and changes them. A row:
+  //   id, name    name is a key of the catalogue
+  //   run, when   when: whether it can be done now; what cannot is not offered
+  //   keys        its shortcut until the person picks another, or none
+  //   terminal    the key is the window's even while the terminal has the focus
+  //   listed      false: the search does not offer what it is itself
+  //
+  // A shortcut is written "Ctrl+Shift+K". Ctrl in it is the key commands are given
+  // with, so on a Mac it is Cmd, and the Mac's own Ctrl is "Control". A letter goes
+  // by its place where the layout has no Latin one, so К on a Russian keyboard is R.
+  //
+  // This file stands before the panel's in the bundle: the panel names the keys
+  // on its buttons as it is built.
+  //
+  //   shortcuts.list()           [{id, name, keys, own}], for the settings page
+  //   shortcuts.set(id, keys)    "" when it is kept, or a sentence why it is not
+  //   shortcuts.reset(id)        the usual one again; without an id, all of them
+  //   shortcuts.read(event)      what is being pressed, written as above
+  //   shortcuts.say(id)          the shortcut as the person reads it, or ""
+
+  /** @param {{mac: boolean, shell: boolean}} at shell: the desktop window, where no browser takes keys first */
+  function createShortcuts(at) {
+    /** A project is on screen. */
+    const here = () => Boolean(currentProjectId) && document.getElementById("app")?.hidden !== true;
+    const view = (id, name) => ({ id, name, run: () => panel.open(id), when: here });
+
+    const table = [
+      { id: "new", name: "chrome.new_chat", keys: at.shell ? "Ctrl+N" : "Ctrl+Shift+O", run: newChatHere, when: here },
+      { id: "find", name: "sr.everything", keys: "Ctrl+K", run: () => search.open(), when: () => true, listed: false },
+      { id: "file", name: "sr.find_file", keys: "Ctrl+P", run: () => search.open({ only: "files" }), when: here },
+      view("changes", "panel.changes"),
+      view("map", "panel.map"),
+      { id: "state", name: "sr.project_state", run: () => panel.open("map", { check: true }), when: here },
+      view("files", "files.title"),
+      { ...view("browser", "browser.title"), when: () => here() && browserPanelAvailable() },
+      // The three that fold and unfold the window are its own in the terminal
+      // too: they are wanted most while a program runs there. What it costs is
+      // that a shell's Ctrl+B and Ctrl+J do not reach it (tmux's prefix, a second
+      // Enter). Ctrl+K and Ctrl+P stay the shell's: it cuts a line with the one
+      // and goes back in its history with the other.
+      { id: "terminal", name: "panel.terminal", keys: at.mac ? "Control+`" : "Ctrl+`", run: () => panel.toggleTerminal(), when: here, terminal: true },
+      { id: "menu", name: "sr.side_menu", keys: "Ctrl+B", run: () => showRail(!railShown()), when: here, terminal: true },
+      { id: "panel", name: "panel.aria", keys: "Ctrl+J", run: () => panel.toggle(), when: here, terminal: true },
+      { id: "model", name: "sr.pick_model", keys: "Alt+M", run: pickModel, when: here },
+      { id: "add", name: "rail.add_workspace", run: () => void addProject(), when: () => true },
+      { id: "theme", name: "sr.other_theme", run: otherTheme, when: () => true },
+      { id: "settings", name: "chrome.settings", keys: "Ctrl+,", run: () => showRailSettings(true, "general"), when: () => true },
+    ];
+
+    function newChatHere() {
+      panel.showChat();
+      void newSessionIn(currentProjectId);
+      document.getElementById("input")?.focus();
+    }
+
+    function pickModel() {
+      panel.showChat();
+      document.getElementById("model-pill")?.click();
+    }
+
+    function otherTheme() {
+      const now = savedTheme();
+      const dark = now === "system" ? !window.matchMedia?.("(prefers-color-scheme: light)")?.matches : now === "dark";
+      const next = dark ? "light" : "dark";
+      chooseTheme(next);
+      postToSettings({ type: "theme", theme: next });
+    }
+
+    // ---- reading a key ---------------------------------------------------------------
+
+    /** Keys named by their place: what they print differs from layout to layout. */
+    const PLACES = {
+      Backquote: "`", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[",
+      BracketRight: "]", Backslash: "\\", Minus: "-", Equal: "=", Space: "Space",
+    };
+    const MODIFIERS = ["Control", "Meta", "Alt", "AltGraph", "Shift", "CapsLock", "Dead", "Process", "Unidentified"];
+
+    /** @param {any} e */
+    function keyOf(e) {
+      const code = String(e.code || "");
+      const key = String(e.key || "");
+      if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+      if (/^Key[A-Z]$/.test(code)) return code[3];
+      if (/^Digit\d$/.test(code)) return code[5];
+      if (PLACES[code]) return PLACES[code];
+      if (MODIFIERS.includes(key)) return "";
+      // The plus joins the parts of a shortcut.
+      return key === "+" ? "Plus" : key;
+    }
+
+    /** What is pressed, or "" for a modifier alone and for AltGr, which types. @param {any} e */
+    function read(e) {
+      const key = keyOf(e);
+      if (!key || e.isComposing || e.getModifierState?.("AltGraph")) return "";
+      const main = e.metaKey || (!at.mac && e.ctrlKey);
+      return [main && "Ctrl", at.mac && e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean).join("+");
+    }
+
+    // ---- what the person has chosen ------------------------------------------------------
+
+    /** Only what differs from the table. @returns {Record<string, string>} */
+    function chosen() {
+      try {
+        const kept = JSON.parse(prefs.get("keys", "{}"));
+        return kept && typeof kept === "object" && !Array.isArray(kept) ? kept : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    /** One chosen in the desktop window may be the browser's here: then the usual one. */
+    function keysOf(row, kept = chosen()) {
+      const own = kept[row.id];
+      return typeof own === "string" && own && !refusal(own) ? own : row.keys || "";
+    }
+
+    /** What moves in a text, chooses or closes, with any modifier. */
+    const TAKEN = /(^|\+)(Escape|Enter|Tab|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+|ContextMenu)$/;
+    const EDITING = ["A", "C", "V", "X", "Y", "Z", "Shift+V", "Shift+Z"].map((k) => "Ctrl+" + k);
+    const SYSTEM = ["Alt+F4", "F5", "Ctrl+F5", "Ctrl+R", "Ctrl+Shift+R", ...(at.mac ? ["Ctrl+Q", "Ctrl+W", "Ctrl+H", "Ctrl+M", "Ctrl+`"] : [])];
+    const BROWSERS = ["Ctrl+N", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+N", "Ctrl+Shift+T", "Ctrl+Shift+W", "Ctrl+-", "Ctrl+=", "Ctrl+Shift+=", "Ctrl+Plus", "Ctrl+0", "F11", "F12", "Ctrl+Shift+I"];
+
+    /** Why no action may have it, or "". @param {string} keys */
+    function refusal(keys) {
+      const f = /^(Shift\+)?F\d+$/.test(keys);
+      if (TAKEN.test(keys) || EDITING.includes(keys)) return i18n("keys.editing", { keys: spell(keys) });
+      if (!f && !/(^|\+)(Ctrl|Control|Alt)\+/.test(keys)) return i18n("keys.bare", { ctrl: at.mac ? "⌘" : "Ctrl", alt: at.mac ? "⌥" : "Alt" });
+      if (SYSTEM.includes(keys)) return i18n("keys.system", { keys: spell(keys) });
+      if (!at.shell && BROWSERS.includes(keys)) return i18n("keys.browser", { keys: spell(keys) });
+      return "";
+    }
+
+    /** @param {string} id @param {string} keys @returns {string} */
+    function set(id, keys) {
+      const row = table.find((r) => r.id === id);
+      if (!row || !keys) return i18n("keys.none");
+      const why = refusal(keys);
+      if (why) return why;
+      const kept = chosen();
+      const other = table.find((r) => r !== row && keysOf(r, kept) === keys);
+      if (other) return i18n("keys.clash", { keys: spell(keys), name: i18n(other.name) });
+      if (keys === row.keys) delete kept[id];
+      else kept[id] = keys;
+      keep(kept);
+      return "";
+    }
+
+    /** @param {string} [id] @returns {string} as set: the usual one may be another's by now */
+    function reset(id) {
+      if (id) return set(id, table.find((r) => r.id === id)?.keys || "");
+      keep({});
+      return "";
+    }
+
+    function keep(kept) {
+      prefs.set("keys", JSON.stringify(kept));
+      // The buttons name their keys.
+      panel.renamed();
+      search.renamed();
+    }
+
+    // ---- saying a key --------------------------------------------------------------------------
+
+    /** @param {string} keys */
+    function spell(keys) {
+      if (!at.mac) return keys.split("+").join(" ");
+      const sign = { Ctrl: "⌘", Control: "⌃", Alt: "⌥", Shift: "⇧" };
+      return keys.split("+").map((k) => sign[k] || k).join("");
+    }
+
+    /** @param {string} id */
+    function say(id) {
+      const row = table.find((r) => r.id === id);
+      return row ? spell(keysOf(row)) : "";
+    }
+
+    /** What a button does, with its key. @param {string} words @param {string} id */
+    function tip(words, id) {
+      const keys = say(id);
+      return keys ? `${words} (${keys})` : words;
+    }
+
+    // ---- pressing one ------------------------------------------------------------------------------
+
+    /** The row whose shortcut this is. @param {any} e */
+    function rowOf(e) {
+      const keys = read(e);
+      if (!keys) return null;
+      const kept = chosen();
+      return table.find((r) => keysOf(r, kept) === keys) || null;
+    }
+
+    /** Without the key commands are given with, it may be a letter. */
+    const commands = (e) => Boolean(e.ctrlKey || e.metaKey);
+
+    /** Whether the terminal leaves this key to the window. @param {any} e */
+    function overTerminal(e) {
+      const row = commands(e) ? rowOf(e) : null;
+      return Boolean(row?.terminal && row.when());
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.target?.closest?.(".desk-console")) {
+        if (!overTerminal(e)) return;
+      } else if (!commands(e) && isTextField(e.target)) return;
+      const row = rowOf(e);
+      if (!row || !row.when()) return;
+      // What was left open in a part that is covered since is seen by nobody.
+      if ([...document.querySelectorAll(UI.MODAL)].some((n) => !n.closest("[inert]"))) return;
+      e.preventDefault();
+      if (!e.repeat) row.run();
+    });
+
+    return {
+      list: () => {
+        const kept = chosen();
+        return table.filter((r) => r.keys).map((r) => ({ id: r.id, name: i18n(r.name), keys: spell(keysOf(r, kept)), own: keysOf(r, kept) !== r.keys }));
+      },
+      /** What can be done now, for the search. */
+      actions: () => table.filter((r) => r.listed !== false && r.when()),
+      set,
+      reset,
+      read,
+      say,
+      tip,
+      overTerminal,
+      /** Which action a key means. @param {any} e */
+      of: (e) => rowOf(e)?.id || "",
+    };
+  }
+
+  const shortcuts = createShortcuts({
+    mac: /Mac|iPhone|iPad/.test(window.navigator?.platform || window.navigator?.userAgent || ""),
+    shell: Boolean(window.__TAURI__),
+  });
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchKeys = shortcuts;
   // ---- how the panel and the menu move ------------------------------------------
   //
   // The columns take their new widths at once and what is on screen glides from
@@ -20726,12 +21434,6 @@
   /** What the chat's markup holds and lays over the whole window. */
   const OVER_ALL = ["diff-viewer", "image-preview"];
 
-  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
-  function isTextField(node) {
-    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
-    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
-  }
-
   /**
    * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
    *   overlay: the question the chat waits with; button: what brings the panel
@@ -20799,7 +21501,8 @@
       const ask = was && asks()
         ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
         : null;
-      for (const n of [ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
+      // The strip shows the question here, and the card the overlay draws is not seen.
+      for (const n of [ask && stageView?.first(), ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
         if (!n?.isConnected) continue;
         n.focus({ preventScroll: true });
         // What is hidden does not take it.
@@ -20933,7 +21636,9 @@
 
     return { tell, leave, enter, move, translate, up: () => up, moving: () => moving };
   }
-  // ---- the keys of the window's frame ---------------------------------------------
+  // ---- Escape, one step at a time ---------------------------------------------------
+  //
+  // The shortcuts, those of the window's frame included, are in 83-keys.js.
 
   /**
    * What is open for a moment. An entry has to say that the thing is open and not
@@ -20947,30 +21652,13 @@
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
   /**
-   * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,
-   *   holdsEscape: () => boolean, stepBack: () => boolean}} o
+   * @param {{ready: () => boolean, holdsEscape: () => boolean, stepBack: () => boolean}} o
    *   holdsEscape: the view in front has a use for the key; stepBack: one step
    *   back towards the chat, and whether there was one
-   * @returns {(e: any) => (() => void) | null} what a key does to the frame
    */
   function createPanelKeys(o) {
     // What was left open in a part that is covered since is seen by nobody.
     const shows = (what) => [...document.querySelectorAll(what)].some((n) => !n.closest("[inert]"));
-
-    /**
-     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
-     * terminal too: folding a side is wanted most while a program runs there.
-     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
-     * (tmux's prefix, a second Enter).
-     * @param {any} e
-     */
-    function hotkey(e) {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
-      if (e.code === "KeyB") return () => showRail(!railShown());
-      if (e.code === "KeyJ") return o.toggle;
-      if (e.code === "Backquote" && e.ctrlKey) return o.terminal;
-      return null;
-    }
 
     /**
      * Whether an Escape is for something further in than the frame: what is
@@ -20987,16 +21675,8 @@
     document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && inner(e.target)), true);
     document.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.isComposing || !o.ready()) return;
-      const run = hotkey(e);
-      if (run) {
-        if (shows(UI.MODAL)) return;
-        e.preventDefault();
-        if (!e.repeat) run();
-      } else if (e.key === "Escape" && !taken && o.stepBack()) {
-        e.preventDefault();
-      }
+      if (e.key === "Escape" && !taken && o.stepBack()) e.preventDefault();
     });
-    return hotkey;
   }
   // ---- the frame of the window: the menu, the chat, the panel with its tabs ----
   //
@@ -21242,7 +21922,7 @@
       back.setAttribute("aria-label", words);
       const said = asked && cover.on() ? words : "";
       if (news.textContent !== said) news.textContent = said;
-      name(showPanel, i18n("panel.show") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
+      name(showPanel, shortcuts.tip(i18n("panel.show"), "panel") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
       showPanel.dataset.news = String(behind.size > 0);
       const shown = tabNode(want.id)?.parentNode;
       if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -21710,8 +22390,9 @@
       strip.setAttribute("aria-label", i18n("panel.tabs_aria"));
       line.setAttribute("aria-label", i18n("panel.width"));
       name(add, i18n("panel.add"));
-      name(fold, i18n("panel.fold"));
-      name(showMenu, i18n("rail.show"));
+      name(fold, shortcuts.tip(i18n("panel.fold"), "panel"));
+      name(showMenu, shortcuts.tip(i18n("rail.show"), "menu"));
+      if (railFold) name(railFold, shortcuts.tip(i18n("rail.fold"), "menu"));
       back.children[1].textContent = i18n("chrome.view_chat");
       back.lastElementChild.textContent = i18n("rail.asks");
       views.translate();
@@ -21743,10 +22424,8 @@
       remember();
     }
 
-    const hotkey = createPanelKeys({
+    createPanelKeys({
       ready: () => Boolean(drawn && project && !app.hidden),
-      toggle: () => toggle(),
-      terminal: toggleTerminal,
       holdsEscape: () => Boolean(current() && views.tell(current(), "holdsEscape")),
       stepBack,
     });
@@ -21793,7 +22472,9 @@
       layout,
       menuMoves,
       setWidth,
-      hotkey,
+      toggleTerminal,
+      /** A shortcut is another one now: the buttons name it. */
+      renamed: translate,
       /** Sliding or being dragged: what lies over the page keeps away. */
       moving: views.moving,
       /** The panel or the menu lies over the chat. */
@@ -23168,7 +23849,7 @@
         });
         return;
       case "/search":
-        await searchSessions(arg || "");
+        search.open({ text: arg || "" });
         return;
       case "/workflows":
         await listWorkflows();
@@ -23195,6 +23876,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
@@ -23218,49 +23900,42 @@
     }
   }
 
+  /** One such run at a time: Stop is for the one that goes on. Says so when there is one. @param {string} projectId */
+  function runGoesOn(projectId) {
+    const run = projectState(projectId).commandRun;
+    if (run) toRenderer({ type: "systemNote", text: i18n("web.run_goes_on", { name: run.name }) });
+    return Boolean(run);
+  }
+
   /**
    * A skill or a workflow run by a command. What it asks the person names no
    * chat, and goes with it.
    * @param {any} conn @param {string} method @param {any} params
    */
   async function sendRun(conn, method, params) {
+    const st = projectState(conn.projectId);
+    const call = conn.sendCancellable(method, params);
+    const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
+    st.commandRun = run;
+    // The person goes on past what stopped the last turn.
+    noteHalt(conn.projectId, run.sessionId, null);
+    postCommandRun(conn.projectId);
+    renderProjects();
+    let failed = false;
     try {
-      return (await conn.send(method, params)) || {};
+      const r = (await call.done) || {};
+      failed = Boolean(r.failure_reason);
+      return r;
+    } catch (err) {
+      failed = true;
+      throw run.stopped && saysCancelled(reasonOf(err)) ? new Error(i18n("turn.stopped")) : err;
     } finally {
+      if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
+      postCommandRun(conn.projectId);
       renderProjects();
+      if (!run.stopped) notices.ended(conn.projectId, run.sessionId, failed);
     }
-  }
-
-  /* ---- searching saved chats --------------------------------------------- */
-
-  /**
-   * Full-text search across this workspace's saved sessions. The core has
-   * shipped session.search since protocol v14 and no interface ever called
-   * it, so a conversation you remembered having could only be found by
-   * opening chats one at a time.
-   *
-   * Results land in the sidebar, where the chats already live and a row is
-   * already clickable — a list of titles in a chat note would name them
-   * without being able to open them.
-   * @param {string} query
-   */
-  async function searchSessions(query) {
-    const q = String(query || "").trim();
-    if (!q) {
-      showSessionSearch("");
-      toRenderer({ type: "systemNote", text: i18n("web.search_usage") });
-      return;
-    }
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
-      return;
-    }
-    // The results are drawn in the menu, which may be folded or off screen.
-    showRail(true);
-    showSearchField(true);
-    await showSessionSearch(q);
   }
 
   /* ---- workflows --------------------------------------------------------- */
@@ -23315,6 +23990,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {
@@ -23486,19 +24162,30 @@
     const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
-    const r = await composerRpc(
-      method,
+    const say = chatNow();
+    let r;
+    try {
       // backup asks the applier for .orchestra.bak. The same call in VS Code
       // asks for one; this host wrote without it, so a user whose files are
       // not in git had no way back from an applied change.
-      {
+      r = await liveConn(projectId).send(method, {
         session_id: sessionId,
         ...(apply ? { backup: true } : {}),
         ...(only.length ? { paths: only } : {}),
-      },
-      i18n(apply ? "web.do_apply" : "web.do_discard"),
-      projectId
-    );
+      });
+    } catch (err) {
+      const held = st.pending.get(sessionId);
+      const changed = err && err.rpcData && err.rpcData.data && err.rpcData.data.paths;
+      if (apply && held && Array.isArray(changed) && changed.length) {
+        // The files changed on the disk under the edits. Nothing was written
+        // and all of them still wait; the strip says which stand in the way.
+        keepPending(projectId, sessionId, { ...held, refused: changed.map(String) });
+        if (sessionOnScreen(projectId, sessionId)) postPending(projectId, sessionId, { restored: true });
+        return;
+      }
+      say({ type: "systemNote", text: actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err) });
+      return;
+    }
     if (!r) {
       return;
     }
@@ -23516,8 +24203,8 @@
       const kept = new Set(remaining.map((op) => normPendingPath(op && op.path)));
       const held = st.pending.get(sessionId) || { ops: [], diff: [] };
       const diff = held.diff.filter((d) => kept.has(normPendingPath(d.path)));
-      const turnPaths = held.turnPaths && held.turnPaths.filter((p) => kept.has(normPendingPath(p)));
-      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths });
+      const [turnPaths, refused] = [held.turnPaths, held.refused].map((list) => list && list.filter((p) => kept.has(normPendingPath(p))));
+      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths, refused });
       if (onScreen) {
         // restored: what is left was there before, for Auto too.
         postPending(projectId, sessionId, { restored: true });
@@ -24329,6 +25016,775 @@
     });
     return true;
   }
+  // ---- what the stage strip is made of -----------------------------------------
+  //
+  // The drawings of the strip over the message field (63-stages.js) and the hold
+  // its buttons keep. They remember nothing of the stage: what is asked, run and
+  // changed is the renderer's own state, and which stage is on is the strip's.
+
+  const stageParts = (() => {
+    const el = UI.el;
+
+    /** @param {string} cls @param {string} text @param {() => void} run */
+    function button(cls, text, run) {
+      const b = el("button", "sg-btn " + cls, text);
+      b.type = "button";
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    /** @param {any} b @param {string} name @param {string} label */
+    function iconButton(b, name, label) {
+      if (b.dataset.icon !== name) {
+        b.dataset.icon = name;
+        b.innerHTML = orchIconMarkup(name, { size: "sm" });
+      }
+      put(b, "title", label);
+      if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label);
+    }
+
+    /** Written only when it is news, so nothing is read out or selected anew. */
+    function put(node, prop, value) {
+      if (node[prop] !== value) node[prop] = value;
+    }
+
+    /** @param {...any} buttons */
+    function acts(...buttons) {
+      const row = el("div", "sg-acts");
+      row.append(...buttons.filter(Boolean));
+      return row;
+    }
+
+    /** A field for the person's own words. @param {string} hint @param {(words: string) => void} send */
+    function ownWords(hint, send) {
+      const form = el("form", "sg-own");
+      const input = el("input", "sg-input");
+      input.type = "text";
+      input.placeholder = hint;
+      input.setAttribute("aria-label", hint);
+      const go = el("button", "sg-btn", i18n("stage.answer"));
+      go.type = "submit";
+      form.append(input, go);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        send(String(input.value || "").trim());
+      });
+      return form;
+    }
+
+    // ---- a question -------------------------------------------------------------
+
+    /** Who asks when it is not the chat's own agent. @param {any} request */
+    function askerOf(request) {
+      if (!request.agent && !request.task_id) return "";
+      const label = subagentByTask.get(request.task_id)?.label || "";
+      const role = subagentRoleName(request.agent || "agent");
+      return i18n("stage.helper_asks", { name: label ? role + " · " + clipText(label, 80) : role });
+    }
+
+    function permissionTitle(request) {
+      if (isLspAsk(request)) return i18n("perm.install_lsp");
+      if (/^(bash|exec|exec\.run)$/.test(request.tool || "")) return i18n("stage.allow_command");
+      return i18n("perm.allow_tool", { tool: request.tool ? toolDisplayName(request.tool) : i18n("perm.tool") });
+    }
+
+    function questionHead(title) {
+      const head = el("div", "sg-head");
+      head.append(el("p", "sg-q", title));
+      const count = el("span", "sg-count");
+      count.id = "sg-count";
+      const key = el("kbd", "sg-key", "Alt+Q");
+      key.title = i18n("stage.key_title");
+      head.append(count, key);
+      return head;
+    }
+
+    function drawPermission() {
+      const request = askState.request;
+      const box = document.createDocumentFragment();
+      box.append(questionHead(permissionTitle(request)));
+      const asker = askerOf(request);
+      if (asker) box.append(el("p", "sg-who", asker));
+      if (request.description) {
+        // Whole, and as text: it is what the yes is given to.
+        const pre = el("pre", "sg-cmd");
+        pre.tabIndex = 0;
+        pre.setAttribute("aria-label", i18n("stage.what_runs"));
+        pre.append(el("code", "", request.description));
+        box.append(pre);
+      }
+      const extra = isLspAsk(request) ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
+      for (const text of [request.reason, extra]) if (text) box.append(el("p", "sg-note", text));
+      box.append(
+        acts(...permissionChoices(request).map((c) => button(c.main ? "sg-main" : c.always ? "sg-quiet" : "", c.label, () => answerPermission(c))))
+      );
+      return box;
+    }
+
+    function drawQuestion() {
+      const q = askState.questions[askState.index];
+      const box = document.createDocumentFragment();
+      const asker = askerOf(askState.asker || {});
+      // The core writes the helper's department before the question, for clients
+      // that show the question alone.
+      box.append(questionHead(asker ? String(q.question || "").replace(/^\[[^\]]+\] /, "") : q.question || ""));
+      if (asker) box.append(el("p", "sg-who", asker));
+      const options = q.options || [];
+      if (options.length) {
+        const list = el("div", "sg-options");
+        options.forEach((opt, i) => {
+          const b = button("sg-option", "", () => answerQuestion(opt));
+          if (i < 9) b.append(el("span", "sg-digit", String(i + 1)));
+          b.append(el("span", "", opt));
+          list.append(b);
+        });
+        box.append(list);
+      }
+      // Nothing written answers nothing where there is something to pick.
+      box.append(ownWords(i18n(options.length ? "stage.own_answer" : "stage.your_answer"), (words) => (words || !options.length) && answerQuestion(words)));
+      return box;
+    }
+
+    /** The plan's text, when the agent wrote one where this chat can see it. */
+    function planText() {
+      const blocks = Array.from(toolBlocks.values()).filter((b) => /(^|[\\/])\.orchestra[\\/]plans[\\/][^\\/]+\.md$/.test(b.dataset?.filePath || ""));
+      return blocks.length ? String(blockDiff(blocks[blocks.length - 1])?.after || "") : "";
+    }
+
+    // ---- the work ---------------------------------------------------------------
+
+    /** @param {any[]} list @param {string} label */
+    function checklist(list, label) {
+      const ol = el("ol", "sg-list");
+      ol.setAttribute("aria-label", label);
+      ol.tabIndex = 0;
+      fillChecklist(ol, list);
+      return ol;
+    }
+
+    /** @param {any} ol @param {{id: string, content?: string, status: string}[]} list */
+    function fillChecklist(ol, list) {
+      UI.list(
+        ol,
+        list.map((t, i) => ({ ...t, key: (t.id || "") + "#" + i })),
+        (t) => t.key,
+        () => {
+          const li = el("li", "sg-step");
+          li.append(el("span", "sg-icon"), el("span", "sg-text"), el("span", "sg-said"));
+          return li;
+        },
+        (li, t) => {
+          if (li.dataset.status !== t.status) {
+            li.dataset.status = t.status;
+            li.children[0].innerHTML = orchIconMarkup(todoGlyph(t.status), { size: "sm" });
+          }
+          put(li.children[1], "textContent", t.content || t.id);
+          put(li.children[2], "textContent", i18n("stage.step." + (t.status === "done" ? "done" : t.status === "in_progress" ? "now" : "next")));
+        }
+      );
+    }
+
+    /** A workflow's stages as steps. */
+    const flowSteps = () =>
+      Array.from(workflowStages.values()).map((s) => ({ id: s.id, content: s.name, status: s.state === "running" || s.state === "redo" ? "in_progress" : s.state === "done" ? "done" : "pending" }));
+
+    // ---- the edits -------------------------------------------------------------------
+
+    const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
+
+    function statsInto(node, stats) {
+      const html = diffStatsHtml(stats);
+      if (node.dataset.html !== html) {
+        node.dataset.html = html;
+        node.innerHTML = html;
+      }
+    }
+
+    /** @param {string} path */
+    function fileRow(path) {
+      const li = el("li", "sg-file");
+      const name = el("button", "sg-name");
+      name.type = "button";
+      name.title = path + " — " + i18n("diff.open_file");
+      const cut = path.lastIndexOf("/") + 1;
+      name.append(el("span", "", path.slice(cut) || path), el("span", "sg-dim", path.slice(0, Math.max(0, cut - 1))));
+      name.addEventListener("click", (e) => {
+        const d = pendingState.diff.find((x) => x.path === path);
+        if (d) openDiffMessage(path, d.before || "", d.after || "", e.shiftKey);
+      });
+      const keep = button("sg-small", i18n("diff.keep"), () => applyPendingChanges([path]));
+      keep.title = i18n("diff.keep_title");
+      const drop = button("sg-small sg-quiet", i18n("diff.drop"), () => discardPendingChanges([path]));
+      drop.title = i18n("diff.drop_title");
+      for (const [b, word] of [[keep, "diff.keep"], [drop, "diff.drop"]]) b.setAttribute("aria-label", i18n(word) + " " + path);
+      li.append(name, el("span", "sg-stats"), acts(drop, keep));
+      return li;
+    }
+
+    return { button, iconButton, put, acts, ownWords, askerOf, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow };
+  })();
+
+  // ---- what a press can hit ------------------------------------------------------
+  //
+  // The strip changes under the person's hand: the work ends and "Apply" comes
+  // up, the menu closes and "Allow always" stands where "Deny" was. A press is
+  // for what the person saw, so a button takes one only when it has stood at
+  // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
+  // it goes down, a key's when it presses.
+
+  /** @param {any} root the strip @returns {(places: boolean) => void} to be called when its buttons may have changed */
+  function holdPresses(root) {
+    /** What each button said, where, and since when. @type {WeakMap<any, {says: string, at: string, since: number}>} */
+    const stood = new WeakMap();
+    /** @type {{button: any, says: string, heard: boolean} | null} */
+    let down = null;
+
+    /** What runs now is said on a button that does the same whatever it says. */
+    const sayOf = (b) => (b.hidden ? "hidden" : b.classList.contains("sg-now") ? "" : b.textContent + "|" + (b.getAttribute("aria-label") || ""));
+
+    /** Where a button stands; the person's own scrolling moves nothing. */
+    function placeOf(b) {
+      const r = b.getBoundingClientRect();
+      let scrolled = 0;
+      for (let n = b.parentNode; n && n !== root; n = n.parentNode) scrolled += n.scrollTop || 0;
+      return [r.left, b.classList.contains("sg-now") ? r.left : r.right, r.top + scrolled].map(Math.round).join(" ");
+    }
+
+    /** Note what the buttons say, and where they stand when `places`: that costs a layout. */
+    function look(places) {
+      for (const b of root.querySelectorAll("button")) {
+        const was = stood.get(b);
+        const says = sayOf(b);
+        const at = places ? placeOf(b) : was?.at || "";
+        const same = was && was.says === says && (!was.at || was.at === at);
+        stood.set(b, { says, at, since: same ? was.since : Date.now() });
+      }
+    }
+
+    /** Whether a press now is for this button as it is. */
+    function stands(b) {
+      look(true);
+      return Date.now() - (stood.get(b)?.since ?? Infinity) >= ASK_HOLD_MS;
+    }
+
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest?.("button");
+      down = b ? { button: b, says: sayOf(b), heard: stands(b) } : null;
+    }, true);
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest?.("button");
+      const press = down;
+      down = null;
+      if (!b) return;
+      const heard = e.detail && press ? press.heard && press.button === b && press.says === sayOf(b) : stands(b);
+      if (heard) {
+        // The second half of a double click is not a second answer.
+        const was = stood.get(b);
+        if (was) was.since = Date.now();
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    return look;
+  }
+  // ---- the strip over the message field ---------------------------------------
+  //
+  // What the chat is doing and what it wants of the person, in one place: the
+  // plan that waits for a word, the work and what runs now, a question, why the
+  // work stopped, the edits to settle. The renderer keeps the state and its own
+  // elements for the editor's panel; this page hides those (css/stages.css) and
+  // draws the strip from the same state, after every message that changes it.
+
+  /**
+   * The stage the strip stands at. What needs the person goes before what goes
+   * on by itself. "commit" has nothing to stand on yet and is never returned.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
+   */
+  function stageOf(state) {
+    const s = state && typeof state === "object" ? state : {};
+    if (s.ask && typeof s.ask === "object") return s.ask.kind === "plan" ? "plan" : "ask";
+    if (s.error) return "error";
+    if (s.running === true) return "work";
+    if (Number(s.edits) > 0) return "edits";
+    return null;
+  }
+
+  /** Why a turn ended, by what the core said of it. The first that fits. */
+  const HALT_REASONS = [
+    [/no checkpoint|nothing to resume|belongs to session/i, "no_resume"],
+    // Before the connection: "unexpected EOF" is where the answer was cut.
+    [/invalid json format|repeatedly produced invalid output|tool call name is empty|LLM response is nil|cut off at the output token limit/i, "unreadable"],
+    [/unauthori[sz]ed|invalid.{0,12}api.?key|authentication|\b(401|403)\b/i, "key"],
+    [/insufficient|\bbalance\b|\bcredits?\b|\bquota\b|\b402\b/i, "balance"],
+    [/rate.?limit|too many requests|\b429\b/i, "limit"],
+    [/context (length|window)|maximum context|too many tokens/i, "window"],
+    [/deadline exceeded|timed? ?out/i, "timeout"],
+    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+  ];
+
+  /** @param {{raw: string, interrupted: boolean}} halt */
+  function haltReason(halt) {
+    if (halt.interrupted) return i18n("stage.halt.interrupted");
+    const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
+    return i18n("stage.halt." + (known ? known[1] : "other"));
+  }
+
+  /** @param {any} wrap the message field's own box @param {any} field what the strip stands on */
+  function createStages(wrap, field) {
+    const el = UI.el;
+    const { button, iconButton, put, acts, ownWords, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow } = stageParts;
+    const root = el("section", "sg");
+    root.id = "stages";
+    root.hidden = true;
+    root.tabIndex = -1;
+    const line = el("ol", "sg-line");
+    const body = el("div", "sg-body");
+    root.append(line, body);
+    // Outside what is hidden: a screen reader hears only what changes in a
+    // region that was there.
+    const said = el("p", "sg-said");
+    said.setAttribute("role", "status");
+    wrap.insertBefore(root, field);
+    wrap.insertBefore(said, field);
+    wrap.dataset.stages = "";
+    const look = holdPresses(root);
+    /** When the body was last drawn anew or the list of files changed: the list's keys wait too. */
+    let changedAt = 0;
+
+    /** Why the last turn of the chat on screen stopped. @type {any} */
+    let halt = null;
+    /** The person went on to the edits past the reason. */
+    let haltRead = false;
+    /** How many questions of this chat wait, the one on screen among them. */
+    let waiting = 0;
+    /** The checklist under the work is unfolded. */
+    let listOpen = false;
+    /** The person has said what is wrong with the plan, or is about to. */
+    let mending = false;
+    /** Discarding everything waits for a second word. */
+    let confirming = false;
+    /** When the workflow on screen began: the renderer's clock is a turn's. */
+    let flowSince = 0;
+
+    // ---- what is shown -------------------------------------------------------
+
+    const editCount = () => pendingState.diff.length || pendingState.ops.length || (pendingState.unlisted ? 1 : 0);
+    const steps = () => todos.map((t) => ({ ...t, status: normalizeTodoStatus(t.status) })).filter((t) => t.status !== "cancelled");
+
+    function stateNow() {
+      return {
+        ask: askState,
+        error: haltRead ? null : halt,
+        running: busy || Boolean(commandRun),
+        edits: editCount(),
+      };
+    }
+
+    // ---- the plan ----------------------------------------------------------------
+
+    function drawPlan() {
+      const [yes, no] = askState.questions[askState.index].options;
+      const box = document.createDocumentFragment();
+      box.append(questionHead(i18n("stage.plan_ready")));
+      const list = steps();
+      if (list.length) {
+        box.append(checklist(list, i18n("stage.plan")));
+      } else if (planText()) {
+        const text = el("div", "sg-plan md-body");
+        text.tabIndex = 0;
+        text.innerHTML = renderMarkdownToHtml(planText());
+        box.append(text);
+      }
+      if (mending) {
+        // A no in the core's own words comes first: "yes, but…" would be read
+        // as a yes, and a single word would be lost.
+        box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
+        return box;
+      }
+      const foot = el("div", "sg-row");
+      foot.append(
+        el("span", "sg-dim", i18n("stage.plan_note")),
+        acts(
+          button("", i18n("stage.mend"), () => {
+            mending = true;
+            draw();
+            body.querySelector("input")?.focus({ preventScroll: true });
+          }),
+          button("sg-main", i18n("stage.start"), () => answerQuestion(yes))
+        )
+      );
+      box.append(foot);
+      return box;
+    }
+
+    // ---- the work ---------------------------------------------------------------
+
+    /** What runs now, in the words of its row in the chat. */
+    function nowText() {
+      if (workflowActiveName) {
+        const at = Array.from(workflowStages.values()).filter((s) => s.state === "running").pop();
+        return at ? workflowActiveName + ": " + at.name : workflowActiveName;
+      }
+      const row = Array.from(toolBlocks.values()).filter((b) => b.isConnected && b.classList?.contains("running")).pop();
+      const name = row?.querySelector(".tr-name")?.textContent;
+      if (name) return (name + " " + (row.querySelector(".tr-detail")?.textContent || "")).trim();
+      return (!busy && commandRun?.name) || busyStatusText || i18n("turn.working");
+    }
+
+    function clockText() {
+      const from = busySince || flowSince;
+      const sec = from ? Math.floor((Date.now() - from) / 1000) : 0;
+      if (sec < 1) return "";
+      return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
+    }
+
+    /** @type {any} the nodes of the work's row, while it is shown */
+    let work = null;
+
+    function drawWork() {
+      const row = el("div", "sg-row");
+      const sign = el("span", "sg-mark");
+      sign.innerHTML = mark("live");
+      const now = el("button", "sg-now");
+      now.type = "button";
+      now.title = i18n("desk.trace");
+      now.addEventListener("click", () => setView("trajectory"));
+      const meta = el("span", "sg-dim sg-meta");
+      const clock = el("span", "sg-dim sg-clock");
+      const fold = el("button", "sg-fold");
+      fold.type = "button";
+      fold.addEventListener("click", () => {
+        listOpen = !listOpen;
+        draw();
+      });
+      // Stop is the message field's own button: were it here too, the next stage
+      // would put "Apply" or "Allow" under a press meant for it.
+      row.append(sign, now, meta, clock, fold);
+      const list = checklist([], i18n("todos.aria"));
+      work = { now, meta, clock, fold, list };
+      const box = document.createDocumentFragment();
+      box.append(row, list);
+      return box;
+    }
+
+    function updateWork() {
+      const list = workflowActiveName ? flowSteps() : steps();
+      const helpers = Array.from(subagentByTask.values()).filter((n) => n.status === "running" || n.status === "waiting").length;
+      put(work.now, "textContent", nowText());
+      const meta = [helpers ? i18nCount("stage.helpers", helpers) : "", list.length ? i18n("stage.x_of_y", { x: list.filter((t) => t.status === "done").length, y: list.length }) : ""];
+      put(work.meta, "textContent", meta.filter(Boolean).join(" · "));
+      put(work.clock, "textContent", clockText());
+      work.fold.hidden = !list.length;
+      iconButton(work.fold, listOpen ? "chevron-up" : "chevron-down", i18n(listOpen ? "stage.hide_steps" : "stage.show_steps"));
+      work.fold.setAttribute("aria-expanded", String(listOpen));
+      work.list.hidden = !listOpen || !list.length;
+      if (!work.list.hidden) fillChecklist(work.list, list);
+    }
+
+    // ---- why it stopped ------------------------------------------------------------
+
+    function drawHalt() {
+      const box = document.createDocumentFragment();
+      box.append(el("p", "sg-q", haltReason(halt)));
+      const words = [halt.raw, halt.refused].filter(Boolean).join("\n");
+      if (words) {
+        const more = el("details", "sg-more");
+        const pre = el("pre", "sg-cmd");
+        pre.append(el("code", "", words));
+        more.append(el("summary", "", i18n("stage.details")), pre);
+        box.append(more);
+      }
+      // One turn at a time in a project: another chat's has to end first.
+      const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
+      const goes = halt.canResume && !elsewhere;
+      const foot = el("div", "sg-row");
+      const what = !halt.canResume ? "stage.write_to_go_on" : elsewhere ? "stage.wait_other" : halt.refused ? "stage.try_again" : "stage.goes_on_from";
+      foot.append(
+        el("span", "sg-dim", i18n(what)),
+        acts(
+          editCount()
+            ? button("", i18n("stage.to_edits"), () => {
+                haltRead = true;
+                draw();
+              })
+            : null,
+          goes
+            ? button("sg-main", i18n("stage.continue"), () =>
+                host.postMessage({ type: "send", text: "", mode: "", profile: "", files: [], resume: halt.turnId, ...accessFlags() })
+              )
+            : null
+        )
+      );
+      box.append(foot);
+      return box;
+    }
+
+    // ---- the edits -------------------------------------------------------------------
+
+    /** @type {any} the nodes of the edits, while they are shown */
+    let edits = null;
+
+    function drawEdits() {
+      const box = document.createDocumentFragment();
+      if (confirming) {
+        const row = el("div", "sg-row");
+        row.append(
+          el("span", "sg-q", i18n("stage.discard_all")),
+          acts(
+            button("", i18n("stage.keep_edits"), () => {
+              confirming = false;
+              draw();
+            }),
+            button("sg-danger", i18n("pending.discard_aria"), () => {
+              confirming = false;
+              discardPendingChanges();
+              draw();
+            })
+          )
+        );
+        box.append(row);
+        edits = null;
+        return box;
+      }
+      const row = el("div", "sg-row");
+      const label = el("button", "sg-now");
+      label.type = "button";
+      const fold = el("button", "sg-fold");
+      fold.type = "button";
+      const toggle = () => {
+        pendingExpanded = !pendingExpanded;
+        draw();
+      };
+      label.addEventListener("click", toggle);
+      fold.addEventListener("click", toggle);
+      const stats = el("span", "sg-stats");
+      const drop = button("", i18n("pending.discard_aria"), () => {
+        confirming = true;
+        draw();
+      });
+      const apply = button("sg-main", "", () => {
+        // What changed on the disk holds back all of them: the rest go without it.
+        const free = pendingState.diff.map((d) => String(d.path || "")).filter((p) => !isRefused(p));
+        applyPendingChanges(pendingState.refused?.length ? free : undefined);
+      });
+      row.append(label, stats, fold, acts(drop, apply));
+      const note = el("p", "sg-note sg-warn");
+      const list = el("ul", "sg-files");
+      list.setAttribute("aria-label", i18n("stage.files"));
+      box.append(row, note, list);
+      edits = { label, stats, fold, apply, note, list };
+      return box;
+    }
+
+    function updateEdits() {
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: countDiffStats(d.before, d.after) }));
+      const n = files.length || pendingState.ops.length;
+      put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
+      statsInto(edits.stats, files.reduce((sum, f) => ({ add: sum.add + (f.stats.add || 0), del: sum.del + (f.stats.del || 0) }), { add: 0, del: 0 }));
+      const open = pendingExpanded && files.length > 0;
+      edits.fold.hidden = !files.length;
+      iconButton(edits.fold, open ? "chevron-up" : "chevron-down", i18n(open ? "pending.collapse" : "pending.expand"));
+      edits.fold.setAttribute("aria-expanded", String(open));
+      const refused = files.filter((f) => isRefused(f.path));
+      edits.note.hidden = !refused.length;
+      const free = files.length - refused.length;
+      const note = [i18n("stage.refused", { files: refused.map((f) => f.path).join(", ") }), free ? i18n("stage.others_wait") : ""];
+      put(edits.note, "textContent", refused.length ? note.filter(Boolean).join(" ") : "");
+      edits.apply.hidden = refused.length > 0 && free === 0;
+      put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
+      edits.list.hidden = !open;
+      if (!open) return;
+      UI.list(
+        edits.list,
+        files,
+        (f) => f.path,
+        (f) => fileRow(f.path),
+        (li, f) => {
+          const at = files.indexOf(f);
+          li.classList.toggle("is-at", at === diffReviewCursor);
+          li.dataset.refused = String(isRefused(f.path));
+          statsInto(li.querySelector(".sg-stats"), f.stats);
+        }
+      );
+      edits.list.querySelector(".is-at")?.scrollIntoView({ block: "nearest" });
+    }
+
+    // ---- the line of stages -------------------------------------------------------------
+
+    /** @param {string} stage */
+    function drawLine(stage) {
+      const planned = stage === "plan" || todos.length > 0;
+      const changed = editCount() > 0;
+      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
+      const at = stage === "plan" || stage === "edits" ? stage : "work";
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
+      line.classList.toggle("sg-slim", all.length < 2);
+      UI.list(
+        line,
+        all,
+        (id) => id,
+        () => {
+          const li = el("li", "sg-seg");
+          li.append(el("i", "sg-bar"), el("span", "sg-label"));
+          return li;
+        },
+        (li, id) => {
+          const state = id === at ? tone : all.indexOf(id) < all.indexOf(at) ? "done" : "next";
+          put(li.children[1], "textContent", i18n("stage." + id));
+          li.dataset.state = state;
+          if (id === at) li.setAttribute("aria-current", "step");
+          else li.removeAttribute("aria-current");
+        }
+      );
+    }
+
+    // ---- all of it --------------------------------------------------------------------------
+
+    let shown = "";
+    /** @type {string | null} */
+    let stage = null;
+    let ticker = 0;
+    let watcher = 0;
+    let filesShown = "";
+
+    /** What the body holds: drawn anew only when this changes. */
+    function bodyKey() {
+      const lang = currentUiLang();
+      if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      return [lang, stage, stage === "edits" && confirming].join("|");
+    }
+
+    /** Whether the plan's question has the two answers its buttons stand for. */
+    const isPlan = () => stage === "plan" && (askState.questions[askState.index]?.options || []).length === 2;
+
+    function drawBody() {
+      if (stage === "ask" && askState.kind === "permission") return drawPermission();
+      if (stage === "ask" || stage === "plan") return isPlan() ? drawPlan() : drawQuestion();
+      if (stage === "error") return drawHalt();
+      return stage === "work" ? drawWork() : drawEdits();
+    }
+
+    /** What a screen reader is told of a new stage. Not of what goes on inside it. */
+    function sayStage() {
+      if (!stage) return "";
+      if (stage === "plan") return i18n("stage.plan_ready") + " " + i18n("stage.key_hint");
+      if (stage === "ask") {
+        const what = askState.kind === "permission" ? permissionTitle(askState.request) : askState.questions[askState.index]?.question || "";
+        return what + " " + i18n("stage.key_hint");
+      }
+      if (stage === "error") return haltReason(halt);
+      return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
+    }
+
+    /** @param {any} state see stageOf */
+    function render(state) {
+      stage = stageOf(state);
+      if (stage === "ask" && !askState.request && !askState.questions[askState.index]) return; // between the last answer and its sending
+      if (stage !== "edits") confirming = false;
+      const key = stage ? bodyKey() : "";
+      if (key !== shown) {
+        const held = root.contains(document.activeElement);
+        const wasStage = root.dataset.stage;
+        shown = key;
+        changedAt = Date.now();
+        work = edits = null;
+        body.replaceChildren(...(stage ? [drawBody()] : []));
+        root.hidden = !stage;
+        root.dataset.stage = stage || "";
+        root.setAttribute("aria-label", i18n("stage.aria"));
+        // The person's keys were here: they stay, or go to the message field.
+        if (held && !root.contains(document.activeElement)) {
+          const safe = stage === wasStage ? body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
+          (stage ? safe || root : inputEl)?.focus({ preventScroll: true });
+        }
+        put(said, "textContent", sayStage());
+      }
+      if (stage === "work" && !ticker) {
+        flowSince = Date.now();
+        ticker = setInterval(() => work && put(work.clock, "textContent", clockText()), 1000);
+        // Under Node a live interval keeps the process from ending.
+        ticker?.unref?.();
+      } else if (stage !== "work" && ticker) {
+        clearInterval(ticker);
+        ticker = 0;
+        flowSince = 0;
+      }
+      if (stage && !watcher) {
+        // Nothing tells of a move that changes no size: the menu slides away
+        // beside a wide window, the page beside the chat closes.
+        watcher = setInterval(() => look(true), 100);
+        watcher?.unref?.();
+      } else if (!stage && watcher) {
+        clearInterval(watcher);
+        watcher = 0;
+      }
+      if (!stage) return;
+      drawLine(stage);
+      if (work) updateWork();
+      if (edits) {
+        updateEdits();
+        const files = pendingState.diff.map((d) => d.path).join("\n");
+        if (files !== filesShown) changedAt = Date.now();
+        filesShown = files;
+      }
+      const count = body.querySelector("#sg-count");
+      if (count) {
+        const parts = askState.questions.length > 1 ? [i18n("stage.x_of_y", { x: askState.index + 1, y: askState.questions.length })] : [];
+        if (waiting > 1) parts.push(i18n("stage.more_wait", { n: waiting - 1 }));
+        put(count, "textContent", parts.join(" · "));
+      }
+      look(false);
+    }
+
+    function draw() {
+      render(stateNow());
+    }
+
+    /** What takes the focus of a question. For a permission, the refusal: a yes is not given by the way. */
+    function first() {
+      if (stage !== "ask" && stage !== "plan") return null;
+      return body.querySelector(".sg-options button") || body.querySelector(".sg-own input") || body.querySelector(".sg-acts button");
+    }
+
+    // What streams changes nothing here, and comes many times a second.
+    const STREAMS = new Set(["delta", "deltaSync", "reasoningDelta", "execChunk", "stepUsage", "trajectoryEvent", "trajectory", "highlightResult"]);
+
+    onRendererMessage((e) => {
+      const msg = e.data;
+      if (!msg || STREAMS.has(msg.type)) return;
+      if (msg.type === "turnHalt") {
+        halt = msg.halt || null;
+        haltRead = false;
+      } else if (msg.type === "asksWaiting") {
+        waiting = Number(msg.count) || 0;
+      } else if (msg.type === "clearMessages") {
+        halt = null;
+        listOpen = false;
+      } else if (msg.type === "permissionRequest" || msg.type === "questionAsk") {
+        mending = false;
+      }
+      draw();
+    });
+
+    const reviewing = () => stage === "edits" && !confirming && Date.now() - changedAt >= ASK_HOLD_MS;
+    const own = () => body.querySelector(".sg-own input");
+    stageView = { draw, first, own, place: root, reviewing };
+    return { render, draw };
+  }
+
+  const stages = (() => {
+    const wrap = document.getElementById("composer-wrap");
+    const field = document.getElementById("composer");
+    // A page that cannot be drawn into (the tests' stub) keeps the renderer's own.
+    if (!wrap?.prepend || !field) return { render() {}, draw() {} };
+    return createStages(wrap, field);
+  })();
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchStages = { stageOf, render: stages.render };
   // The message field's controls: what stands where in its bottom row, and the
   // menus they open. State and its setters belong to the shared renderer
   // (chat-src/06-composer.js): a menu reads them when it is drawn and keeps
@@ -28774,12 +30230,11 @@
 
   /**
    * What a call was asked: a command as the feed says it (toolRowParts), or what
-   * it looks for. One line, cut short. A command's arguments may hold a secret,
-   * and the feed does not show them.
+   * it looks for. One line, cut short.
    */
   function turnAsked(argsRaw) {
     const args = parseToolArgs(argsRaw) || {};
-    const said = [args.command && args.description, args.command, args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
+    const said = [args.command && args.description, commandLine(args), args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
     return clipText(said.replace(/\s+/g, " ").trim(), TURN_WORDS);
   }
 
@@ -30529,7 +31984,7 @@
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
    *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
-   *   held: boolean, under?: any, check?: any}} MapState
+   *   held: boolean, under?: any, check?: any, goal?: any}} MapState
    *   held: the person has taken the map somewhere; a turn does not move it
    */
   /** @type {Map<string, MapState>} */
@@ -30855,6 +32310,7 @@
     drawMap();
     mapUnder.draw();
     mapUnder.reread();
+    reachGoal();
   }
 
   const mapEmpty = (st) => !st.data || !st.data.nodes.length;
@@ -30923,6 +32379,16 @@
     mapUnder.enter(at, lines);
     drawMap();
     mapUnder.draw();
+  }
+
+  /** Go where the map was opened for, once there is a map. */
+  function reachGoal() {
+    const st = mapState();
+    if (!st.goal || !st.data) return;
+    const { path, to } = st.goal;
+    st.goal = null;
+    goToPlace(path, to);
+    mapUnder.pick("inside");
   }
 
   // ---- drawing ---------------------------------------------------------------------------
@@ -31080,9 +32546,15 @@
       ensureGraphView();
       host.append(graphPane);
     },
-    /** @param {{check?: boolean}} [args] check: the project's state beside the map */
+    /**
+     * @param {{check?: boolean, path?: string, to?: {fqn?: string, line?: number}}} [args]
+     *   check: the project's state beside the map; path, to: a place and what to open in it
+     */
     onShow(args) {
-      if (args?.check) {
+      if (args?.path) {
+        mapState().goal = args;
+        reachGoal();
+      } else if (args?.check) {
         goToPlace("");
         mapUnder.pick("state");
       }
@@ -31224,45 +32696,6 @@
       scheduleTurnRail();
     }
   });
-  // Mirror only the lifecycle of live calls. Restoring a transcript is silent.
-  function bindActivityStrip() {
-    const wrap = document.getElementById("composer-wrap");
-    if (!wrap?.prepend) return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "desk-activity";
-    button.hidden = true;
-    button.addEventListener("click", () => setView("trajectory"));
-    wrap.prepend(button);
-    let count = 0;
-    const active = new Map();
-    onRendererMessage(event => {
-      const msg = event.data;
-      if (!msg || msg.restored) return;
-      if (["clearMessages","turnStart","turnComplete","error","history"].includes(msg.type)) {
-        button.hidden = true;
-        count = 0;
-        active.clear();
-        return;
-      }
-      if (msg.type !== "toolBlock" || !["start","complete"].includes(msg.phase)) return;
-      const key = msg.toolCallId || msg.toolName;
-      if (msg.phase === "start") {
-        count++;
-        active.set(key, msg.toolName || "");
-      } else active.delete(key);
-      if (!count) return;
-      button.hidden = false;
-      button.title = i18n("desk.trace");
-      button.classList.toggle("is-live", !!active.size);
-      const label = document.createElement("span");
-      label.textContent = active.size ? toolDisplayName(Array.from(active.values()).pop()) : i18n("desk.activity");
-      const counter = document.createElement("b");
-      counter.textContent = Math.max(0, count - active.size) + " / " + count;
-      button.replaceChildren(label, counter, i18n("desk.trace") + " ↗");
-    });
-  }
-  bindActivityStrip();
   // The terminal belongs to the current browser session, never to the model.
   function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
@@ -31382,8 +32815,8 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      // The window's own keys go on to the page (44-panel.js says which and why).
-      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
+      // The window's own keys go on to the page (83-keys.js says which and why).
+      term.attachCustomKeyEventHandler(e => !shortcuts.overTerminal(e));
     }
 
     function useTerminal() {
@@ -31688,10 +33121,9 @@
       icon: "folder",
       titleKey: "files.title",
       mount: (host) => host.append(view),
-      /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
+      /** @param {{file?: string, line?: number}} [args] a file to read */
       onShow(args) {
         if (args?.file) preview(args.file, args.line);
-        else if (args?.find) browse();
         else redraw();
       },
     });
@@ -31921,14 +33353,865 @@
       }
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-console")) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
-        if (document.getElementById("app").hidden) return;
-        e.preventDefault();
-        panel.open("files", { find: true });
-      }
-    });
     return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
   })();
+  // ---- one search over everything ---------------------------------------------------
+  //
+  // Chats, files, functions and actions in one window, over whatever is open.
+  // Ctrl+K and the menu's "Search" show all of it, Ctrl+P the files alone.
+  //
+  //   search.open({only, text})   only: "chats" | "files" | "funcs" | "actions"
+  //   search.changed()            the projects or their chats may be others now
+  //
+  // Each group is told as soon as it is known and says in its own place that it
+  // is still looking, or could not. What this page has (the names of chats, the
+  // list of files, the actions) is filtered at once; a core is asked when the
+  // typing rests. An answer to an older text is dropped.
+  //
+  // The focus stays in the field: the list is worked with the arrows and named to
+  // a screen reader through aria-activedescendant. It is a dialog of its own and
+  // not UI.popup, which has to stand at an anchor.
+  //
+  // Everything found is another's words: it goes in as text.
+
+  function createSearch() {
+    /** So many of each while all are shown, and of one alone. */
+    const SHORT = 6;
+    const LONG = 100;
+    const WAIT = 150;
+    /** What a core is asked for at most; that many may not be all. */
+    const LIMIT = 50;
+    const FILES = 25000;
+    const GROUPS = ["chats", "files", "funcs", "actions"];
+
+    let only = "";
+    /** The key of the row Enter would take: rows that come later do not move it. */
+    let picked = "";
+    /** The one last brought into view: a repaint leaves the list where the wheel took it. */
+    let brought = "";
+    /** Goes up with every text and when the window closes. */
+    let asked = 0;
+    let waiting = 0;
+    /** What the cores were asked for with this text: null before the first. */
+    let sought = { text: /** @type {string | null} */ (null), chats: false, funcs: false };
+    /** What was found in the chats' text, by project: rows, null while looked for, false when it failed. */
+    let inText = new Map();
+    let files = noFiles();
+    let funcs = noFuncs();
+    /** The files that fit, best first: a repaint does not go through them all again. */
+    let fitting = { list: files.list, q: "", found: /** @type {{path: string, rank: number}[]} */ ([]) };
+    /** The project the window was opened in: another one shows other files. */
+    let project = "";
+    /** @type {{key: string, id: string, run: () => void}[]} */
+    let options = [];
+    const ids = new Map();
+
+    function noFiles() {
+      return { state: "", list: /** @type {string[]} */ ([]), error: "" };
+    }
+    function noFuncs() {
+      return { state: "", rows: /** @type {any[]} */ ([]), error: "" };
+    }
+
+    // ---- the window ------------------------------------------------------------------
+
+    /** @type {any} */ let dialog = null;
+    /** @type {any} */ let field, scope, list, foot, live;
+
+    function build() {
+      dialog = UI.el("dialog", "sr");
+      const card = UI.el("div", "sr-card");
+      const top = UI.el("div", "sr-top");
+      scope = UI.el("button", "sr-scope");
+      scope.type = "button";
+      scope.addEventListener("click", () => show(""));
+      field = UI.el("input", "sr-field");
+      field.type = "text";
+      field.autocomplete = "off";
+      field.spellcheck = false;
+      for (const [k, v] of [["role", "combobox"], ["aria-expanded", "true"], ["aria-controls", "sr-list"], ["aria-autocomplete", "list"]]) {
+        field.setAttribute(k, v);
+      }
+      list = UI.el("div", "sr-list");
+      list.id = "sr-list";
+      list.setAttribute("role", "listbox");
+      // A browser stops with Tab at what scrolls; this is worked from the field.
+      list.tabIndex = -1;
+      foot = UI.el("p", "sr-none");
+      live = UI.el("div", "sr-live");
+      live.setAttribute("role", "status");
+      top.append(scope, field);
+      card.append(top, list, foot, live);
+      dialog.append(card);
+      document.body.append(dialog);
+
+      field.addEventListener("input", typed);
+      dialog.addEventListener("keydown", pressed);
+      // A press on a row leaves the focus in the field.
+      list.addEventListener("pointerdown", (ev) => ev.preventDefault());
+      list.addEventListener("mousedown", (ev) => ev.preventDefault());
+      dialog.addEventListener("click", (ev) => ev.target === dialog && close());
+      // Closed by the browser itself. It says so late: the window may be open again.
+      dialog.addEventListener("close", () => dialog.open || closed());
+    }
+
+    /** @param {{only?: string, text?: string}} [what] */
+    function open(what = {}) {
+      if (!dialog) build();
+      if (!dialog.open) {
+        dialog.setAttribute("aria-label", i18n("sr.everything"));
+        list.setAttribute("aria-label", i18n("sr.found"));
+        inText = new Map();
+        files = noFiles();
+        funcs = noFuncs();
+        project = currentProjectId;
+        sought.text = null;
+        field.value = "";
+        // A menu left open under the window would take the first Escape.
+        UI.closeAll();
+        dialog.showModal();
+        browserModalChanged();
+      }
+      if (what.text !== undefined) field.value = what.text;
+      only = what.only || "";
+      field.focus();
+      typed();
+    }
+
+    function close() {
+      if (dialog?.open) dialog.close();
+      closed();
+    }
+
+    function closed() {
+      asked++;
+      clearTimeout(waiting);
+      browserModalChanged();
+      notices.reachable();
+    }
+
+    /** One group alone, or all of them again, with what was found already. @param {string} group @param {string} [at] the row to stand on */
+    function show(group, at = "") {
+      only = group;
+      picked = at;
+      brought = "";
+      field.focus();
+      ask(false);
+    }
+
+    /** @param {any} ev */
+    function pressed(ev) {
+      // The page under the window has uses of its own for plain keys: Enter
+      // accepts edits there.
+      ev.stopPropagation();
+      if (ev.isComposing) return;
+      const action = ev.ctrlKey || ev.metaKey ? shortcuts.of(ev) : "";
+      if (action) {
+        // The browser's own use of the key is not meant either.
+        ev.preventDefault();
+        if (action === "find") show("");
+        if (action === "file" && project) show("files");
+        return;
+      }
+      const at = options.findIndex((o) => o.key === picked);
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        close();
+      } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (!options.length) return;
+        const n = options.length;
+        picked = options[(at + (ev.key === "ArrowDown" ? 1 : -1) + n) % n].key;
+        mark();
+      } else if (ev.key === "Enter" && ev.target === field) {
+        ev.preventDefault();
+        if (!ev.repeat) options[at]?.run();
+      } else if (ev.key === "Tab") {
+        // Round inside the window: past its last button there is the browser.
+        ev.preventDefault();
+        (ev.target === field && !scope.hidden ? scope : field).focus();
+      } else if (ev.key === "Backspace" && only && ev.target === field && !field.value) {
+        ev.preventDefault();
+        show("");
+      }
+    }
+
+    // ---- asking ----------------------------------------------------------------------------
+
+    const text = () => String(field.value || "").trim();
+
+    function typed() {
+      const link = parseChatLink(field.value);
+      if (link) {
+        close();
+        void openChatLink(link.projectId, link.sessionId);
+        return;
+      }
+      const anew = text() !== sought.text;
+      if (anew) picked = brought = "";
+      ask(anew);
+    }
+
+    /** Whether this group is on show. @param {string} group */
+    const wants = (group) => !only || only === group;
+
+    /** @param {boolean} anew another text or project; else only what was never asked is asked */
+    function ask(anew) {
+      const q = text();
+      if (anew) {
+        asked++;
+        clearTimeout(waiting);
+        sought = { text: q, chats: false, funcs: false };
+        inText = new Map();
+      }
+      const mine = asked;
+      const now = () => mine === asked && Boolean(dialog?.open);
+      if (wants("chats")) for (const p of known) wantList(p.id);
+      if (project && wants("files") && (q || only) && !files.state) void readFiles();
+      const chats = Boolean(q) && wants("chats") && !sought.chats;
+      const code = Boolean(q && project) && wants("funcs") && !sought.funcs;
+      if (chats) {
+        sought.chats = true;
+        inText = new Map(known.filter((p) => p.state === "ready" && !p.missing).map((p) => [p.id, null]));
+      }
+      if (code) {
+        sought.funcs = true;
+        // Those that still fit stay meanwhile, so the list does not jump.
+        funcs = { state: "asked", rows: funcs.rows.filter((s) => fits(s.name, wordsOf(q))), error: "" };
+      } else if (anew) funcs = noFuncs();
+      draw();
+      if (!chats && !code) return;
+      waiting = setTimeout(() => {
+        if (!now()) return;
+        if (chats) for (const id of inText.keys()) void askText(id, q, now);
+        if (code) void askFuncs(q, now);
+      }, WAIT);
+    }
+
+    /**
+     * What the chats of one open project say. Its core is asked over a socket of
+     * its own if it has none, which opens no chat there. One that another window
+     * holds is not dialled for: that would be fighting for it.
+     */
+    async function askText(id, q, now) {
+      /** @type {any} */ let rows = false;
+      try {
+        if (!heldElsewhere.has(id)) {
+          const r = await (await openCore(id)).send("session.search", { query: q, insensitive: true, limit: LIMIT });
+          rows = Array.isArray(r?.hits) ? r.hits : [];
+        }
+      } catch (err) {
+        // Said in the group's place: the names were looked through all the same.
+      }
+      if (!now()) return;
+      inText.set(id, rows);
+      draw();
+    }
+
+    async function askFuncs(q, now) {
+      let next = noFuncs();
+      try {
+        const r = (await liveConn(project).send("index.search", { query: q, limit: LIMIT })) || {};
+        next = { state: r.available === false ? "none" : "done", rows: Array.isArray(r.symbols) ? r.symbols : [], error: "" };
+      } catch (err) {
+        next = { state: "failed", rows: [], error: reasonOf(err) };
+      }
+      if (!now()) return;
+      funcs = next;
+      draw();
+    }
+
+    /** Once for each time the window is open, whatever is typed meanwhile. */
+    async function readFiles() {
+      const mine = (files = { state: "asked", list: [], error: "" });
+      try {
+        const r = (await liveConn(project).send("tool.call", { name: "glob", input: { pattern: "**/*", limit: FILES } })) || {};
+        mine.list = (Array.isArray(r.files) ? r.files : []).map((f) => String(f?.path || "").replace(/\\/g, "/")).filter(Boolean);
+        mine.state = "done";
+      } catch (err) {
+        mine.state = "failed";
+        mine.error = reasonOf(err);
+      }
+      if (mine === files && dialog?.open) draw();
+    }
+
+    // ---- what fits ------------------------------------------------------------------------------
+
+    const low = (s) => String(s || "").toLocaleLowerCase();
+    const wordsOf = (q) => low(q).split(/\s+/);
+    /** Every word of the question is somewhere in it. */
+    const fits = (what, words) => {
+      const whole = low(what);
+      return words.every((word) => whole.includes(word));
+    };
+
+    /** @returns {{rows: any[], n?: number, more?: boolean, note?: string, busy?: boolean, bad?: boolean, hint?: string}} */
+    function chatsFound(q) {
+      const words = wordsOf(q);
+      const seen = new Set();
+      const all = [];
+      const names = new Map(known.map((p) => [p.id, p.name || p.path]));
+      const row = (chat, snippet = "") => {
+        seen.add(chat.key);
+        all.push({ chat, snippet });
+      };
+      const chats = new Map();
+      for (const p of known) for (const chat of menuChats(p.id)) chats.set(chat.key, chat);
+      for (const chat of chats.values()) {
+        if (q ? fits(chat.title, words) : !chat.archived && (chat.listed || chat.status !== "idle")) row(chat);
+      }
+      const rank = (r) => (r.chat.status === "waiting" ? 1 : 0);
+      all.sort((a, b) => rank(b) - rank(a) || (b.chat.at || 0) - (a.chat.at || 0));
+      let capped = false;
+      for (const [id, hits] of inText) {
+        if (!hits) continue;
+        capped ||= hits.length >= LIMIT;
+        for (const h of hits) {
+          const key = chatKey(id, String(h?.session_id || ""));
+          // One row for a chat, however often it says it; one that is being
+          // deleted is not offered.
+          if (!h?.session_id || seen.has(key) || deletions.has(key)) continue;
+          const chat = chats.get(key) || menuChat(id, { id: String(h.session_id), title: h.title, updated_at: h.updated_at }, true);
+          row(chat, String(h.snippet || "").replace(/\s+/g, " ").trim());
+        }
+      }
+      const notes = [];
+      const failed = [...inText].filter(([, hits]) => hits === false).map(([id]) => names.get(id));
+      if (failed.length) notes.push(i18n("sr.text_failed", { names: failed.join(", ") }));
+      const lists = known.filter((p) => !p.missing).map((p) => ({ name: names.get(p.id), at: listStates.get(p.id) }));
+      for (const { name, at } of lists) {
+        if (at?.error) notes.push(i18n("menu.note_of", { name, note: i18n("menu.list_failed", { reason: at.error }) }));
+        else if (at?.partial) notes.push(i18n("menu.note_of", { name, note: i18n("menu.partial") }));
+      }
+      const busy = [...inText.values()].includes(null) || lists.some(({ at }) => at?.busy);
+      return {
+        rows: all.map(({ chat, snippet }) => ({
+          key: "c:" + chat.key,
+          icon: "chat",
+          text: chat.title,
+          side: [chat.projectId !== currentProjectId && names.get(chat.projectId), snippet || (!STATUS_WORD[chat.status] && !chat.archived && whenLabel(chat.at))].filter(Boolean).join(" · "),
+          state: chat.archived ? "" : STATUS_WORD[chat.status] && chat.status,
+          word: chat.archived ? i18n("menu.in_archive") : STATUS_WORD[chat.status] ? i18n(STATUS_WORD[chat.status]) : "",
+          run: () => openFoundChat(chat),
+        })),
+        capped,
+        bad: notes.length > 0,
+        busy,
+        note: [...notes, busy && i18n(q ? "sr.text_busy" : "menu.loading")].filter(Boolean).join(" "),
+        // A closed project's chats are known by their names alone.
+        hint: q && known.some((p) => p.state === "closed" && !p.missing) ? i18n("sr.closed_names") : "",
+      };
+    }
+
+    function openFoundChat(chat) {
+      // Whatever lies over the chat goes: it was asked for.
+      panel.showChat();
+      void openSessionRow(chat.projectId, chat.id);
+    }
+
+    const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+    /** @param {string} q */
+    function fittingFiles(q) {
+      if (fitting.list === files.list && fitting.q === q) return fitting.found;
+      const words = wordsOf(q);
+      const last = words[words.length - 1];
+      const rank = (path) => {
+        const n = low(fileName(path));
+        return !last || n === last || n.replace(/\.[^.]*$/, "") === last ? 0 : n.startsWith(last) ? 1 : n.includes(last) ? 2 : 3;
+      };
+      const found = files.list
+        .filter((path) => !q || fits(path, words))
+        .map((path) => ({ path, rank: rank(path) }))
+        .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || (a.path < b.path ? -1 : 1));
+      fitting = { list: files.list, q, found };
+      return found;
+    }
+
+    function filesFound(q) {
+      const found = q || only ? fittingFiles(q) : [];
+      const busy = files.state === "asked";
+      return {
+        rows: found.slice(0, LONG).map(({ path }) => ({
+          key: "f:" + path,
+          icon: "read",
+          text: fileName(path),
+          side: path.slice(0, -fileName(path).length - 1),
+          title: path,
+          run: () => workspaceFiles.preview(path),
+        })),
+        n: found.length,
+        busy,
+        bad: files.state === "failed",
+        note: busy ? i18n("sr.files_busy") : files.state === "failed" ? i18n("sr.files_failed", { reason: files.error }) : files.list.length >= FILES ? i18n("sr.files_capped") : "",
+        hint: inProject(),
+      };
+    }
+
+    function funcsFound() {
+      const busy = funcs.state === "asked";
+      return {
+        rows: funcs.rows.map((s) => ({
+          key: "s:" + s.path + "\n" + s.fqn + "\n" + s.line,
+          icon: "symbols",
+          text: String(s.name || ""),
+          word: mapKind(s.kind),
+          side: s.path + ":" + s.line,
+          run: () => panel.open("map", { path: s.path, to: { fqn: s.fqn, line: s.line } }),
+        })),
+        capped: funcs.rows.length >= LIMIT,
+        busy,
+        bad: funcs.state === "failed" || funcs.state === "none",
+        note: busy ? i18n("mu.finding") : funcs.state === "failed" ? i18n("mu.find_failed", { detail: funcs.error }) : funcs.state === "none" ? i18n("sr.no_map") : "",
+        hint: inProject(),
+      };
+    }
+
+    /** The files and the functions are of the project on screen, where there are more. */
+    const inProject = () => (known.length > 1 ? i18n("sr.only_in", { name: known.find((p) => p.id === project)?.name || project }) : "");
+
+    function actionsFound(q) {
+      // By either language's words: a person may know the other one's.
+      const words = wordsOf(q);
+      const said = (key) => Object.values(I18N_CATALOGUE).some((language) => fits(language[key], words));
+      return {
+        rows: shortcuts.actions().filter((a) => !q || said(a.name)).map((a) => ({
+          key: "a:" + a.id,
+          icon: "bolt",
+          text: i18n(a.name),
+          keys: shortcuts.say(a.id),
+          run: a.run,
+        })),
+      };
+    }
+
+    // ---- drawing -----------------------------------------------------------------------------------
+
+    function draw() {
+      const q = text();
+      const found = { chats: chatsFound, files: filesFound, funcs: funcsFound, actions: actionsFound };
+      const idle = !q && !only;
+      const groups = GROUPS.filter((g) => wants(g) && !(idle && (g === "files" || g === "funcs")))
+        .filter((g) => project || (g !== "files" && g !== "funcs"))
+        .map((id) => ({ id, ...found[id](q) }))
+        .filter((g) => g.rows.length || g.note);
+      options = [];
+      field.placeholder = i18n(only ? "sr.ask." + only : "sr.ask");
+      field.setAttribute("aria-label", field.placeholder);
+      scope.hidden = !only;
+      if (only) {
+        scope.textContent = i18n("sr.group." + only);
+        scope.title = i18n("sr.all_again");
+        scope.setAttribute("aria-label", scope.textContent + ". " + scope.title);
+      }
+      UI.draw(list, groups.map((g) => groupSpec(g, idle)));
+      const quiet = !groups.some((g) => g.rows.length || g.busy || g.bad);
+      foot.hidden = !quiet;
+      foot.textContent = quiet ? (q ? i18n("sr.nothing", { q }) : i18n("sr.nothing_yet")) : "";
+      say(groups, quiet);
+      if (!options.some((o) => o.key === picked)) picked = options[0]?.key || "";
+      mark();
+    }
+
+    /** One group: its name, its rows, the way to the rest, and what it has to say. */
+    function groupSpec(g, idle) {
+      const most = only ? LONG : SHORT;
+      const rows = g.rows.slice(0, most);
+      const n = g.n ?? g.rows.length;
+      const kids = rows.map((r) => ({
+        key: r.key,
+        cls: "sr-row",
+        attrs: { role: "option", id: idOf(r.key), title: r.title || null, "data-state": r.state || null },
+        on: () => run(r.run),
+        kids: [
+          { key: "icon", tag: "span", cls: "sr-icon", icon: r.icon },
+          { key: "text", tag: "span", cls: "sr-text", text: r.text },
+          r.word && { key: "word", tag: "span", cls: "sr-word", text: r.word },
+          r.side && { key: "side", tag: "span", cls: "sr-side", text: r.side },
+          r.keys && { key: "keys", tag: "kbd", cls: "sr-key", text: r.keys },
+        ],
+      }));
+      options.push(...rows.map((r) => ({ key: r.key, id: idOf(r.key), run: () => run(r.run) })));
+      if (!only && n > most) {
+        const key = "more:" + g.id;
+        const on = () => show(g.id, g.rows[most]?.key);
+        // Where a core stopped at its limit nobody knows how many there are.
+        const words = g.capped ? i18n("sr.more") : i18n("menu.more", { n: n - most });
+        kids.push({
+          key,
+          cls: "sr-row sr-more",
+          attrs: { role: "option", id: idOf(key), "aria-label": i18n("sr.group." + g.id) + ". " + words },
+          on,
+          kids: [{ key: "icon", tag: "span", cls: "sr-icon", icon: "chevron-down" }, { key: "text", tag: "span", cls: "sr-text", text: words }],
+        });
+        options.push({ key, id: idOf(key), run: on });
+      }
+      const cut = only && (g.capped || n > most) ? i18n("sr.first", { n: rows.length }) : "";
+      const note = [g.note, cut].filter(Boolean).join(" ");
+      const cap = idle && g.id === "chats" ? i18n("menu.recent") : i18n("sr.group." + g.id);
+      return {
+        key: g.id,
+        cls: "sr-group",
+        attrs: { role: "group", "aria-label": cap + (g.hint ? ", " + g.hint : "") },
+        kids: [
+          { key: "cap", cls: "sr-cap", attrs: { "aria-hidden": "true" }, kids: [{ tag: "span", text: cap }, g.hint && { tag: "span", cls: "sr-hint", text: g.hint }] },
+          ...kids,
+          // For the eye; the live region says the same aloud.
+          note && { key: "note", cls: "sr-note", attrs: { "aria-hidden": "true", "data-bad": g.bad ? "true" : null }, text: note },
+        ],
+      };
+    }
+
+    /** @param {string} key */
+    function idOf(key) {
+      if (!ids.has(key)) ids.set(key, "sr-o" + ids.size);
+      return ids.get(key);
+    }
+
+    /** Aloud: how many there are, once all have answered, and what went wrong. */
+    function say(groups, quiet) {
+      if (groups.some((g) => g.busy)) return;
+      const n = groups.reduce((sum, g) => sum + Math.min(g.rows.length, only ? LONG : SHORT), 0);
+      const words = [quiet ? foot.textContent : i18n("sr.shown", { n }), ...groups.map((g) => g.note)].filter(Boolean).join(" ");
+      if (live.textContent !== words) live.textContent = words;
+    }
+
+    /** Show which row Enter would take. */
+    function mark() {
+      const at = options.find((o) => o.key === picked);
+      for (const node of list.querySelectorAll('[role="option"]')) {
+        const on = node.id === at?.id;
+        node.setAttribute("aria-selected", String(on));
+        if (on && brought !== picked) node.scrollIntoView({ block: "nearest" });
+      }
+      // The first row brings the name of its group along.
+      if (at && at === options[0] && brought !== picked) list.scrollTop = 0;
+      brought = picked;
+      if (at) field.setAttribute("aria-activedescendant", at.id);
+      else field.removeAttribute("aria-activedescendant");
+    }
+
+    /** The window goes first and gives the focus back, so what comes may take it. */
+    function run(what) {
+      close();
+      what();
+    }
+
+    /** The menu was drawn anew. */
+    function changed() {
+      if (!dialog?.open) return;
+      // Another project came on screen under the window: nothing of the last stays.
+      if (project !== currentProjectId) {
+        project = currentProjectId;
+        files = noFiles();
+        funcs = noFuncs();
+        ask(true);
+      } else draw();
+    }
+
+    /** The menu's row names the key. */
+    function renamed() {
+      const key = document.getElementById("mn-seek-key");
+      if (key) key.textContent = shortcuts.say("find");
+    }
+
+    document.getElementById("mn-seek")?.addEventListener?.("click", () => open());
+    renamed();
+    return { open, close, changed, renamed, isOpen: () => Boolean(dialog?.open) };
+  }
+
+  const search = createSearch();
+  // ---- saying that a chat wants the person ---------------------------------------------
+  //
+  // A chat asks something, its edits wait, or its turn is over, and nobody looks
+  // at it: the window is not in front, or another chat is on screen. The chat on
+  // screen in a window in front never tells.
+  //
+  //   notices.asked(projectId, ask)              a permission, a question, a plan
+  //   notices.ended(projectId, sessionId, bad)   a turn is over
+  //   notices.changed()                          what was told may be settled by now
+  //   notices.reachable()                        the search no longer lies over the cards
+  //
+  // In the window it is a card. Out of it the system says it as well, and the card
+  // stays until the person is back: the desktop's notice cannot be pressed (its
+  // plugin does not hear of it), so the card is what leads to the chat. In a
+  // browser both lead there.
+  //
+  // Only the chat's name and what is wanted: a command, a file or an answer may be
+  // read by whoever stands beside the screen.
+  //
+  // Settings, both on unless "0": notify.ask, notify.done.
+
+  // The search takes every press of the window while it is open: a card that comes
+  // meanwhile stands there once it is closed.
+
+  function createNotices() {
+    /** What comes within this time is one notice. An ask that is answered at once is none. */
+    const BURST = 400;
+    const STAYS = 10000;
+    const MOST = 3;
+
+    /**
+     * kind: permission, question, plan, edits, failed, done.
+     * @typedef {{projectId: string, sessionId: string, kind: string, ask: any}} Notice
+     */
+    /** @type {Notice[]} */
+    let queue = [];
+    let waiting = 0;
+    /** What came while the search was open. @type {Notice[]} */
+    let held = [];
+    /** @type {{events: Notice[], node: any, close: () => void, wait: () => void}[]} */
+    let cards = [];
+
+    // There from the start: a screen reader announces what appears in a live region.
+    const box = UI.el("div", "nt-notes");
+    box.setAttribute("role", "status");
+    document.body?.appendChild(box);
+
+    // ---- what has happened --------------------------------------------------------------------
+
+    /** @param {string} projectId @param {any} ask */
+    function asked(projectId, ask) {
+      const plan = ask.kind === "question" && ask.rendererMessage?.kind === "plan";
+      // One that names no chat is put to the one its project shows.
+      add({ projectId, sessionId: ask.sessionId || projectState(projectId).sessionId, kind: plan ? "plan" : ask.kind, ask });
+    }
+
+    /** @param {string} projectId @param {string} sessionId @param {boolean} bad */
+    function ended(projectId, sessionId, bad) {
+      const edits = projectState(projectId).pending.get(sessionId)?.ops?.length && prefs.get("notify.ask", "1") !== "0";
+      add({ projectId, sessionId, kind: bad ? "failed" : edits ? "edits" : "done", ask: null });
+    }
+
+    /** Nothing is wanted of the person. @param {Notice} e */
+    const isOver = (e) => e.kind === "done" || e.kind === "failed";
+
+    /** @param {Notice} event */
+    function add(event) {
+      if (prefs.get(isOver(event) ? "notify.done" : "notify.ask", "1") === "0") return;
+      queue.push(event);
+      if (!waiting) waiting = setTimeout(() => void tell(), BURST);
+    }
+
+    /** Whether there is still something to tell of. @param {Notice} e */
+    function stands(e) {
+      const st = peekProjectState(e.projectId);
+      if (!st || deletions.has(chatKey(e.projectId, e.sessionId))) return false;
+      if (e.ask) return st.asks.includes(e.ask);
+      return e.kind !== "edits" || st.pending.has(e.sessionId);
+    }
+
+    /** The chat is what the window shows. @param {Notice} e */
+    const shown = (e) =>
+      e.projectId === currentProjectId &&
+      e.sessionId === peekProjectState(e.projectId)?.sessionId &&
+      document.getElementById("rail-settings-modal")?.hidden !== false;
+
+    /** Whether the person has this window in front. */
+    async function inFront() {
+      if (document.hidden) return false;
+      if (typeof document.hasFocus !== "function" || document.hasFocus()) return true;
+      // The page in the browser view is a window of its own to this one: the
+      // focus may be there, and only that page knows.
+      if (!browserPanelAvailable() || !browserViewActive()) return false;
+      const answer = await Promise.race([
+        browserCdp("Runtime.evaluate", { expression: "document.hasFocus()", returnByValue: true }, true),
+        new Promise((r) => setTimeout(r, 500)),
+      ]);
+      return answer?.result?.value === true;
+    }
+
+    async function tell() {
+      const came = queue;
+      queue = [];
+      waiting = 0;
+      if (!came.some(stands)) return;
+      const front = await inFront();
+      const events = pick(came, front);
+      if (!events.length) return;
+      if (search.isOpen()) held.push(...events);
+      else addCard(events, say(events));
+      if (!front) void outside(events, say(events));
+    }
+
+    /** What is still to be told, the most urgent first. @param {Notice[]} came @param {boolean} front */
+    function pick(came, front) {
+      /** One for a chat: what it asks is more than that its turn is over. */
+      const byChat = new Map();
+      for (const e of came) {
+        if (!stands(e) || (front && shown(e))) continue;
+        const key = chatKey(e.projectId, e.sessionId);
+        const had = byChat.get(key);
+        if (!had || URGENT.indexOf(e.kind) < URGENT.indexOf(had.kind)) byChat.set(key, e);
+      }
+      return [...byChat.values()].sort((a, b) => URGENT.indexOf(a.kind) - URGENT.indexOf(b.kind));
+    }
+
+    function reachable() {
+      const events = pick(held, looks());
+      held = [];
+      if (events.length) addCard(events, say(events));
+    }
+
+    const URGENT = ["permission", "question", "plan", "edits", "failed", "done"];
+
+    // ---- the words ---------------------------------------------------------------------------------
+
+    /** @param {Notice} e */
+    function nameOf(e) {
+      const chat = (sessionsByProject.get(e.projectId) || []).find((s) => s.id === e.sessionId);
+      const title = String(chat?.title || "").trim() || i18n("chrome.new_chat");
+      const project = e.projectId === currentProjectId ? "" : known.find((p) => p.id === e.projectId)?.name;
+      return project ? title + " · " + project : title;
+    }
+
+    /** @param {Notice[]} events @returns {{what: string, who: string, state: string}} */
+    function say(events) {
+      const first = events[0].kind;
+      const state = first === "failed" ? "bad" : first === "done" ? "done" : "asks";
+      const failed = events.filter((e) => e.kind === "failed").length;
+      const done = events.filter((e) => e.kind === "done").length;
+      const counts = [["nt.many_ask", events.length - failed - done], ["nt.many_failed", failed], ["nt.many", done]];
+      const what = events.length === 1 ? i18n("nt." + first) : counts.filter(([, n]) => n).map(([key, n]) => i18n(String(key), { n })).join(" · ");
+      return { what, who: events.map(nameOf).join(", "), state };
+    }
+
+    /** To the chat, the most urgent of several. @param {Notice[]} events */
+    function go(events) {
+      const e = events.find(stands) || events[0];
+      // Pressed out of the window: the search would lie over the chat.
+      held = held.filter((h) => !events.includes(h));
+      search.close();
+      if (document.getElementById("rail-settings-modal")?.hidden === false) showRailSettings(false);
+      panel.showChat();
+      void openSessionRow(e.projectId, e.sessionId);
+    }
+
+    // ---- in the window --------------------------------------------------------------------------------
+
+    /** @param {Notice[]} events @param {{what: string, who: string, state: string}} words */
+    function addCard(events, words) {
+      const same = (e) => events.some((n) => n.projectId === e.projectId && n.sessionId === e.sessionId);
+      for (const old of cards.slice()) if (old.events.every(same)) old.close();
+      while (cards.length >= MOST) {
+        const finished = cards.find((c) => c.events.every(isOver));
+        // One that waits for the person stays, whatever else has ended since.
+        if (!finished && events.every(isOver)) return;
+        (finished || cards[0]).close();
+      }
+
+      const node = UI.el("div", "nt-card");
+      const open = UI.el("button", "nt-go");
+      open.type = "button";
+      const what = UI.el("span", "nt-what", words.what);
+      what.dataset.state = words.state;
+      open.append(what, UI.el("b", "nt-who", words.who));
+      const x = UI.el("button", "nt-close");
+      x.type = "button";
+      labelButton(x, i18n("nt.close"));
+      x.innerHTML = orchIconMarkup("close", { size: "sm" });
+      node.append(open, x);
+
+      let timer = 0;
+      const holding = new Set();
+      const card = {
+        events,
+        node,
+        close() {
+          clearTimeout(timer);
+          if (!cards.includes(card)) return;
+          cards = cards.filter((c) => c !== card);
+          // The keys go on in the chat and not nowhere.
+          const held = node.contains?.(document.activeElement);
+          node.remove();
+          if (held) document.getElementById("input")?.focus();
+          sink();
+        },
+        /** It goes by itself, once somebody has had the time to see it. */
+        wait() {
+          clearTimeout(timer);
+          if (holding.size) return;
+          timer = setTimeout(async () => (!search.isOpen() && (await inFront()) ? card.close() : card.wait()), STAYS);
+        },
+      };
+      for (const [by, on, off] of [["pointer", "pointerenter", "pointerleave"], ["focus", "focusin", "focusout"]]) {
+        node.addEventListener(on, () => (holding.add(by), card.wait()));
+        node.addEventListener(off, () => (holding.delete(by), card.wait()));
+      }
+      open.addEventListener("click", () => {
+        card.close();
+        go(events);
+      });
+      x.addEventListener("click", () => card.close());
+      cards.push(card);
+      box.append(node);
+      const sink = UI.float(node);
+      card.wait();
+    }
+
+    const looks = () => !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+
+    /** The person came to the chat, or somebody answered. */
+    function changed() {
+      const front = looks();
+      for (const card of cards.slice()) {
+        if (card.events.every((e) => !stands(e) || (front && shown(e)))) card.close();
+      }
+    }
+    window.addEventListener?.("focus", () => {
+      changed();
+      // Whoever comes back has the whole time to read what is left.
+      for (const card of cards) card.wait();
+    });
+
+    // ---- out of the window --------------------------------------------------------------------------------
+
+    /** @param {Notice[]} events @param {{what: string, who: string}} words */
+    async function outside(events, words) {
+      const plugin = window.__TAURI__?.notification?.sendNotification;
+      try {
+        // Its page may send and may not ask: the desktop has no question to put.
+        if (plugin) return void plugin({ title: words.what, body: words.who });
+        if (window.__TAURI__ || typeof window.Notification !== "function") return;
+        if (window.Notification.permission === "default") askLater();
+        if (window.Notification.permission !== "granted") return;
+        const note = new window.Notification(words.what, { body: words.who });
+        note.onclick = () => {
+          window.focus();
+          note.close();
+          for (const card of cards.slice()) if (card.events === events) card.close();
+          go(events);
+        };
+      } catch (e) {
+        // A notice that cannot be raised is not worth an error in the chat.
+      }
+    }
+
+    let willAsk = false;
+
+    /**
+     * The browser's question, once, at the first press after the first need: some
+     * browsers refuse one that no press led to. Who said no is not asked again.
+     * Who said yes is, at another address: the permission is the address's, and
+     * the port is a new one at every start.
+     */
+    function askLater() {
+      if (willAsk || prefs.get("notify.system", "") === "no") return;
+      willAsk = true;
+      const ask = async () => {
+        if (!willAsk) return;
+        willAsk = false;
+        // Written first: a question left open is a question asked.
+        const before = prefs.get("notify.system", "");
+        prefs.set("notify.system", "no");
+        const said = await Promise.resolve(window.Notification.requestPermission()).catch(() => "default");
+        if (said === "granted" || before === "yes") prefs.set("notify.system", said === "denied" ? "no" : "yes");
+      };
+      document.addEventListener("click", () => void ask(), { once: true, capture: true });
+    }
+
+    return { asked, ended, changed, reachable };
+  }
+
+  const notices = createNotices();
 })();

@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="css/panel.css" />
   <link rel="stylesheet" href="css/talk.css" />
   <link rel="stylesheet" href="css/composer.css" />
+  <link rel="stylesheet" href="css/stages.css" />
+  <link rel="stylesheet" href="css/search.css" />
   <link rel="stylesheet" href="css/settings-window.css" />
   <title>Orchestra</title>
   <!-- The saved settings, then theme, scale and language stamped from them
@@ -39,7 +41,7 @@
         <g><path d="M4.66 8.54L16.00 2.00L27.34 8.54L21.79 11.74L16.00 8.40L10.21 11.74z"/></g>
       </svg></span>
       <span class="rail-word">Orchestra</span>
-      <button type="button" id="rail-fold" class="pn-tool rail-fold" data-i18n-title="rail.fold" title="Fold the menu" data-i18n-aria-label="rail.fold" aria-label="Fold the menu">
+      <button type="button" id="rail-fold" class="pn-tool rail-fold" title="Fold the menu" aria-label="Fold the menu">
         <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg>
       </button>
     </div>
@@ -51,11 +53,11 @@
         </button>
       </div>
       <div class="rail-pane">
-        <button type="button" id="mn-seek" class="mn-seek">
+        <button type="button" id="mn-seek" class="mn-seek" aria-haspopup="dialog">
           <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-          <span data-i18n="menu.search">Search</span>
+          <span class="mn-seek-word" data-i18n="menu.search">Search</span>
+          <kbd id="mn-seek-key" class="sr-key"></kbd>
         </button>
-        <input type="search" id="mn-search" class="mn-search" hidden autocomplete="off" data-i18n-placeholder="rail.search_chats" placeholder="Search chats" data-i18n-aria-label="menu.search_aria" aria-label="Search the chats, or paste a chat link" />
         <div id="project-rail-list" class="mn-tree" role="tree" data-i18n-aria-label="rail.aria" aria-label="Projects and sessions"></div>
         <div id="mn-undo" class="mn-undo" role="status"></div>
       </div>

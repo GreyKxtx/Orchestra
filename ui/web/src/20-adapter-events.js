@@ -13,8 +13,9 @@
   /**
    * What the map needs of the same turns: every agent's calls, their places and
    * times, and no text (turnTrace, 74-map-line.js). Every session's too, so a chat
-   * one comes back to has the whole of its turn. ended: the turn is over here.
-   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean}>}
+   * one comes back to has the whole of its turn. ended: the turn is over here;
+   * own: this page has begun it, and will hear its end.
+   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean, own?: boolean}>}
    */
   const turnTraces = new Map();
 
@@ -28,6 +29,11 @@
     if (trace?.ended && !begins) return;
     if (!trace || trace.ended) turnTraces.set(key, (trace = turnTrace()));
     if (trace.add({ type: msg.method, data: msg.params || {} }, Date.now()) && sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
+  /** This page has begun a turn, and will hear its end. @param {string} projectId @param {string} sessionId */
+  function beginTurnTrace(projectId, sessionId) {
+    turnTraces.set(turnKey(projectId, sessionId), Object.assign(turnTrace(), { own: true }));
   }
 
   /** The turn is over. @param {string} projectId @param {string} sessionId */
@@ -53,7 +59,6 @@
   function beginTurnRecord(projectId, sessionId, prompt, echoId) {
     const rec = new TurnRecord(prompt, echoId || "");
     turnRecords.set(turnKey(projectId, sessionId), rec);
-    if (prompt) turnTraces.set(turnKey(projectId, sessionId), turnTrace());
     return rec;
   }
 
@@ -120,13 +125,15 @@
 
   /**
    * @param {string} projectId @param {string} sessionId
-   * @param {{ops: any[], diff: any[], turnPaths?: string[]} | null} payload null: nothing waits
+   * @param {{ops: any[], diff: any[], turnPaths?: string[], refused?: string[]} | null} payload
+   *   null: nothing waits; refused: the files whose edits could not be applied,
+   *   because they changed on the disk
    */
   function keepPending(projectId, sessionId, payload) {
     const st = projectState(projectId);
     st.pendingSeq++;
     if (payload) {
-      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths });
+      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths, refused: payload.refused });
     } else {
       st.pending.delete(sessionId);
     }
@@ -144,7 +151,7 @@
       type: "pendingOps",
       projectId,
       sessionId,
-      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths },
+      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths, refused: held.refused },
       ...(how || {}),
     });
   }
@@ -182,12 +189,13 @@
   }
 
   /**
-   * The session a notification belongs to. One that names none — a workflow's
-   * stages — is taken for the one on screen.
+   * The session a notification belongs to. One that names none is of the run a
+   * command started — a workflow's stages — and belongs to the chat that did.
    * @param {string} projectId @param {any} params
    */
   function sessionOfEvent(projectId, params) {
-    return String((params && params.session_id) || "") || projectState(projectId).sessionId;
+    const st = projectState(projectId);
+    return String((params && params.session_id) || "") || st.commandRun?.sessionId || st.sessionId;
   }
 
   /**
@@ -217,6 +225,7 @@
     const st = projectState(projectId);
     const before = st.status;
     const agentsBefore = st.activeChildren.size;
+    if (msg.method === "$/cancelRequest") return withdrawAsk(projectId, msg.params?.id);
     const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
@@ -300,17 +309,17 @@
     // host ever fed it (panel.ts, onWorkflow). In the browser a workflow ran
     // with nothing on screen to say which stage it was on.
     if (msg.method === "workflow/stage_start" || msg.method === "workflow/stage_done") {
-      show({
-        type: "workflowStage",
-        phase: msg.method === "workflow/stage_start" ? "start" : "done",
-        stage: msg.params || {},
-      });
+      const stage = { type: "workflowStage", phase: msg.method === "workflow/stage_start" ? "start" : "done", stage: msg.params || {} };
+      // Kept, so the chat it was started in shows them when it is opened again.
+      projectState(projectId).commandRun?.stages.push(stage);
+      show(stage);
       return;
     }
     if (msg.method !== "agent/event") {
       return;
     }
-    traceTurn(projectId, sessionId, msg);
+    // What a command runs names no chat, is in no chat's log and tells no end.
+    if (msg.params?.session_id) traceTurn(projectId, sessionId, msg);
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);
@@ -328,10 +337,8 @@
     if (subagent) show(subagent);
 
     switch (ev.type) {
-      // The checklist bar above the composer. #todos-bar, #todos-chip and
-      // #todos-list are in index.src.html and the renderer draws them from a
-      // todosUpdate message — this host never produced one, so the markup sat
-      // there permanently empty while the agent kept a checklist nobody saw.
+      // The checklist: the renderer keeps it from a todosUpdate message, and the
+      // strip over the message field draws it (63-stages.js).
       case "todos_updated": {
         const message = todosMessage(ev);
         if (message) {

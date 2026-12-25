@@ -208,7 +208,9 @@ func TestRemoteClient_TellsItsOwnErrorsFromTheServers(t *testing.T) {
 		foreign bool
 		want    string
 	}{
-		"refused": {nil, false, "could not be reached"},
+		// The kept connection is found closed, or a new one is refused: whichever is
+		// seen first is named. "a redirect to a name" below is always the second.
+		"the server is gone": {nil, false, `mcp server "s" `},
 		"503": {func(w http.ResponseWriter, _ json.RawMessage) {
 			http.Error(w, said, http.StatusServiceUnavailable)
 		}, false, "503 Service Unavailable"},

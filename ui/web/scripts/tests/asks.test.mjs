@@ -357,48 +357,6 @@ test("switching away from a raised overlay hides it, and switching back re-raise
   );
 });
 
-test("a background project that starts asking raises one notification", async () => {
-  const b = loadBundle({ search: "?project=A" });
-  const notified = [];
-  b.setTauri({
-    notification: {
-      sendNotification: (opts) => {
-        notified.push(opts);
-      },
-    },
-  });
-  b.setFetchResponder(() => ({
-    projects: [
-      { id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 },
-      { id: "B", path: "/b", name: "b", state: "ready", error: "", opened_at: 2 },
-    ],
-  }));
-  await tick();
-  await handshakeFor(b, "A");
-  await openBackground(b, "B");
-
-  b.deliverTo("B", {
-    jsonrpc: "2.0",
-    id: 5,
-    method: "permission/request",
-    params: { tool: "bash", command: "ls" },
-  });
-  await tick();
-
-  assert.equal(notified.length, 1, "a background project's prompt raised no notification");
-  assert.match(notified[0].body || "", /b/i, "the notification does not name the project");
-
-  // The active project's own prompt must NOT notify — it is already on screen.
-  b.deliverTo("A", {
-    jsonrpc: "2.0",
-    id: 6,
-    method: "permission/request",
-    params: { tool: "bash", command: "ls" },
-  });
-  await tick();
-  assert.equal(notified.length, 1, "the active project's prompt raised a notification");
-});
-
 test("switching between two asking projects raises the incoming prompt before the round trip, and a reply resolves against it, not the outgoing one", async () => {
   const b = loadBundle({ search: "?project=A" });
   b.setFetchResponder(() => ({
@@ -573,4 +531,103 @@ test("a permission has neither the options nor the field of a question the perso
     assert.deepEqual(promptButtons(b), []);
     assert.ok(b.elementById("overlay-input").classList.contains("hidden"), "a field for typing stands under a permission");
   }
+});
+
+// ---- whose answer it is -----------------------------------------------------
+
+const replyTo = (b, id) => b.sent.find((m) => m.id === id && m.result !== undefined);
+const lastAsk = (b) => b.inbound.filter((m) => m.type === "permissionRequest" || m.type === "questionAsk").pop();
+
+test("an answer goes to the chat that asked, after a switch", async () => {
+  const b = await handshake(loadBundle());
+  askPermission(b, "srv-1", "s-1");
+  const first = lastAsk(b).askId;
+  await openChat(b, "s-2");
+  askPermission(b, "srv-2", "s-2");
+  const second = lastAsk(b).askId;
+  assert.notEqual(first, second);
+
+  // The click was made in s-1 and is read here after the switch.
+  dispatch(b, { type: "permissionReply", approved: true, always: false, askId: first });
+  assert.equal(replyTo(b, "srv-1")?.result.approved, true);
+  assert.equal(replyTo(b, "srv-2"), undefined, "the answer went to the chat on screen");
+
+  dispatch(b, { type: "permissionReply", approved: true, always: false, askId: first });
+  assert.equal(replyTo(b, "srv-2"), undefined, "a second click answered the other question");
+  dispatch(b, { type: "permissionReply", approved: false, always: false, askId: second });
+  assert.equal(replyTo(b, "srv-2").result.approved, false);
+});
+
+test("two projects that ask under one id are told apart", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  b.setFetchResponder(() => ({
+    projects: ["A", "B"].map((id, i) => ({ id, path: "/" + id, name: id, state: "ready", error: "", opened_at: i })),
+  }));
+  await tick();
+  await handshakeFor(b, "A");
+  await openBackground(b, "B");
+  const ask = (project) =>
+    b.deliverTo(project, { jsonrpc: "2.0", id: "srv-1", method: "permission/request", params: { tool: "bash", kind: "taint" } });
+  ask("A");
+  const inA = lastAsk(b).askId;
+  ask("B");
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await tick();
+  assert.notEqual(lastAsk(b).askId, inA);
+  dispatch(b, { type: "permissionReply", approved: true, always: false, askId: inA });
+  const replies = b.sent.filter((m) => m.id === "srv-1" && m.result);
+  assert.equal(replies.length, 1);
+  assert.match(replies[0].url, /project=A/, "B's question was answered with A's click");
+});
+
+test("two questions are answered one after another", async () => {
+  const b = await handshake(loadBundle());
+  const waiting = () => b.inbound.filter((m) => m.type === "asksWaiting").pop()?.count;
+  askQuestion(b, "srv-1", "s-1", { question: "First?", options: ["A", "B"] });
+  askQuestion(b, "srv-2", "s-1", { question: "Second?", options: ["C", "D"] });
+  assert.equal(waiting(), 2, "nothing says that two wait");
+  const first = lastAsk(b);
+  assert.equal(first.questions[0].question, "First?");
+  dispatch(b, { type: "questionReply", answers: ["B"], askId: first.askId });
+  assert.deepEqual(replyTo(b, "srv-1").result.answers, ["B"]);
+  assert.equal(lastAsk(b).questions[0].question, "Second?");
+  assert.equal(waiting(), 1);
+  // The second half of a double click carries the name of the question it was made on.
+  dispatch(b, { type: "questionReply", answers: ["B"], askId: first.askId });
+  assert.equal(replyTo(b, "srv-2"), undefined);
+  dispatch(b, { type: "questionReply", answers: ["D"], askId: lastAsk(b).askId });
+  assert.deepEqual(replyTo(b, "srv-2").result.answers, ["D"]);
+  assert.equal(waiting(), 0);
+});
+
+test("a request about someone else's text is never answered by the access level", async () => {
+  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+  await openChat(b, "s-2");
+  for (const kind of ["taint", "risk"]) {
+    for (const session of ["s-1", "s-2"]) {
+      b.deliver({ jsonrpc: "2.0", id: kind + session, method: "permission/request", params: { tool: "bash", kind, session_id: session, turn_id: "t" } });
+      assert.equal(replyTo(b, kind + session), undefined, `Auto answered ${kind} in ${session}`);
+    }
+  }
+});
+
+test("a question the core takes back goes away, and the next one comes up", async () => {
+  const b = await handshake(loadBundle());
+  const row = (id) => byClass(b.elementById("project-rail-list"), "mn-row mn-chat").find((n) => n.dataset.sessionId === id);
+  await answerLast(b, "session.list", { sessions: [{ id: "s-1", title: "one" }, { id: "s-2", title: "two" }] });
+  const withdraw = (id) => b.deliver({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id } });
+  askPermission(b, "srv-1", "s-1");
+  askQuestion(b, "srv-2", "s-1", { question: "Which?", options: ["A"] });
+  askPermission(b, "srv-3", "s-2");
+  assert.equal(row("s-2").dataset.status, "waiting");
+  const gone = lastAsk(b).askId;
+  withdraw("srv-9");
+  assert.equal(b.inbound.filter((m) => m.type === "asksDropped").length, 0, "another question's id took this one down");
+  withdraw("srv-1");
+  assert.equal(lastAsk(b).type, "questionAsk");
+  dispatch(b, { type: "permissionReply", approved: true, always: false, askId: gone });
+  assert.equal(replyTo(b, "srv-1"), undefined, "a question nobody waits with was answered");
+  withdraw("srv-3");
+  assert.equal(row("s-2").dataset.status, "idle", "the menu still says that s-2 waits");
+  assert.equal(b.sent.some((m) => m.id === "srv-1" || m.id === "srv-3"), false, "no reply is expected");
 });

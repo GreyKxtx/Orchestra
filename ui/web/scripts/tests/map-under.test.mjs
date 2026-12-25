@@ -954,3 +954,20 @@ test("in Russian what is under the map has no English words, and names are text"
   assert.match(m.text(), /пакет/);
   clean();
 });
+
+test("opened at a function, the map goes to its file and opens the function there", async () => {
+  const goal = { path: "internal/core/core.go", to: { fqn: "core.Core.run", line: 10 } };
+  // On a map that is there already.
+  const m = await openMap();
+  m.b.globalFn("__orchPanel").open("map", goal);
+  await settled();
+  assert.deepEqual(m.crumbs().at(-1), "core.go");
+  assert.ok(m.tab("Code").getAttribute("aria-selected") === "true");
+  // And on one that is only being read.
+  const b = await ready(loadBundle({ dom: true }));
+  b.globalFn("__orchPanel").open("map", goal);
+  await answerLast(b, "index.graph", project());
+  await settled();
+  const crumbs = b.elementById("work").querySelectorAll(".map-crumb").map((c) => c.textContent);
+  assert.equal(crumbs.at(-1), "core.go");
+});

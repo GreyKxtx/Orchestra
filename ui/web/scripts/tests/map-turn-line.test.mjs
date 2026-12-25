@@ -163,7 +163,7 @@ test("a helper's end does not end the turn; a command that exits with a code has
   assert.equal(tl.steps[0].ok, false);
 });
 
-test("a command is said as the feed says it: by its description, and without its arguments", () => {
+test("a command is said as the feed says it: by its description, or whole", () => {
   const events = [
     ev(0, "tool_call_start", call("c1", "bash")),
     ev(10, "tool_call_delta", call("c1", "bash", { args_delta: '{"command":"curl","args":["-H","token"]}' })),
@@ -174,7 +174,7 @@ test("a command is said as the feed says it: by its description, and without its
   ];
   const trace = turnTrace();
   for (const e of events) trace.add(e, e.time_ms);
-  for (const list of [events, trace.events]) assert.deepEqual(line(list).steps.map((s) => s.what), ["curl", "Check the code"]);
+  for (const list of [events, trace.events]) assert.deepEqual(line(list).steps.map((s) => s.what), ["curl -H token", "Check the code"]);
 });
 
 test("an old record without targets says that it names no places", () => {

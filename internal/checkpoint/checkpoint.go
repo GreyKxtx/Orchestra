@@ -76,7 +76,8 @@ type Checkpoint struct {
 	// as the core records them. Consent (exec, web, browser) is not taken
 	// from here on resume: it is the resuming request's to give.
 	Params json.RawMessage `json:"params"`
-	// History is the top-level agent's history after its last completed step.
+	// History is the top-level agent's history after its last completed step;
+	// before the first one, what a session's turn began from.
 	History []llm.Message `json:"history,omitempty"`
 	// Staged is the turn's staged edits: its own and those its tasks
 	// committed. A task's uncommitted edits die with it.

@@ -117,9 +117,6 @@
 
 
 /* Live transcript. data-started-at is absent when history is restored. */
-.desk-activity:not([hidden]) { display:flex; align-items:center; gap:9px; margin:0 auto 9px; padding:7px 12px; font:inherit; font-size:12px; color:var(--fg-dim); background:var(--surface); border:1px solid var(--border-soft); border-radius:20px; cursor:pointer; }
-.desk-activity::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--success); }
-.desk-activity b { font-weight:500; color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
 #messages .tool-trace { margin:8px 0 12px; }
 #messages .tool-trace-list { position:relative; gap:3px; }
 #messages .tool-trace-list::before { content:""; position:absolute; inset:13px auto 13px 14px; width:1px; background:var(--border); }
@@ -134,11 +131,9 @@
 #messages .diff-u-row.add { box-shadow:inset 2px 0 var(--success); }
 #messages .diff-u-row.del { box-shadow:inset 2px 0 var(--destructive); }
 @media (prefers-reduced-motion:no-preference) {
-  .desk-activity:not([hidden]),
 .tool-block.st-new,
 .tool-block .tool-body:not(.hidden,.tool-diff-body),
 .traj-panel:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
-  .desk-activity.is-live::before { animation:desk-beat 1.35s infinite; }
   .tool-block.st-done:not(.tool-failed) .tool-icon { animation:desk-settle .24s ease-out; }
   .tool-block.st-done .diff-preview-card { animation:desk-arrive .22s ease-out; }
   :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(-n+18) { animation:desk-diff .15s ease-out backwards; }

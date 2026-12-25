@@ -284,6 +284,7 @@ function menuItem(b, button, key) {
 }
 /** What the next message is sent with. */
 async function sentWith(b) {
+  b.read();
   b.elementById("input").value = "go";
   b.elementById("send").click();
   await settled();
@@ -446,6 +447,7 @@ test("every text the menus put together by key is there in both languages", () =
 // ---- a turn runs under an open menu -------------------------------------------
 
 const running = async (b, text = "go") => {
+  b.read();
   b.elementById("input").value = text;
   b.elementById("send").click();
   await settled();

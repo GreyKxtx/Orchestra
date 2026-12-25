@@ -16,6 +16,67 @@ import { miniDocument } from "../mini-dom.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.join(__dirname, "..", "..");
 
+// ---- a failed check on a node of the page --------------------------------------
+//
+// Node prints both sides of a failed comparison, and a node leads to the whole
+// page: tens of gigabytes, outside of what --max-old-space-size limits. So a
+// comparison of nodes, or of what holds nodes, is made on names that stand for
+// them. `assert` is one object for every file that imports this one.
+
+const isNode = (v) => !!v && typeof v === "object" && ("parentNode" in v || typeof v.createElement === "function");
+
+/** @type {WeakMap<object, string>} the same node has the same name, no two share one */
+const nodeNames = new WeakMap();
+let nodesNamed = 0;
+
+function nodeName(node) {
+  let name = nodeNames.get(node);
+  if (!name) {
+    const tag = node.tagName ? node.tagName.toLowerCase() : node.createElement ? "document" : "text";
+    const classes = String(node.className || "").split(/\s+/).filter(Boolean).map((c) => "." + c).join("");
+    name = `<${tag}${node.id ? "#" + node.id : ""}${classes}>`.slice(0, 120) + ` (node ${++nodesNamed})`;
+    nodeNames.set(node, name);
+  }
+  return name;
+}
+
+/** The value with names in place of nodes; the value itself when it holds none. */
+function withoutNodes(value) {
+  const copies = new Map();
+  let found = false;
+  const copy = (v) => {
+    if (!v || typeof v !== "object") return v;
+    if (isNode(v)) return (found = true), nodeName(v);
+    if (copies.has(v)) return copies.get(v);
+    const kind = Object.prototype.toString.call(v);
+    if (kind === "[object Map]" || kind === "[object Set]") {
+      const into = kind === "[object Map]" ? new Map() : new Set();
+      copies.set(v, into);
+      for (const item of v) kind === "[object Map]" ? into.set(copy(item[0]), copy(item[1])) : into.add(copy(item));
+      return into;
+    }
+    if (kind !== "[object Object]" && kind !== "[object Array]") return v;
+    const into = Array.isArray(v) ? [] : {};
+    copies.set(v, into);
+    Object.setPrototypeOf(into, Object.getPrototypeOf(v));
+    for (const key of Object.keys(v)) Object.defineProperty(into, key, { value: copy(v[key]), writable: true, enumerable: true, configurable: true });
+    if (Array.isArray(v)) into.length = v.length;
+    return into;
+  };
+  const named = copy(value);
+  return found ? named : value;
+}
+
+for (const name of ["equal", "strictEqual", "notEqual", "notStrictEqual", "deepEqual", "deepStrictEqual"]) {
+  const compare = assert[name];
+  assert[name] = function (actual, expected, ...message) {
+    // Two objects are the same or not before they are copied.
+    if (!name.startsWith("deep") && Object.is(actual, expected) !== name.startsWith("not")) return;
+    const a = withoutNodes(actual);
+    compare(a, Object.is(actual, expected) ? a : withoutNodes(expected), ...message);
+  };
+}
+
 /** The page as it is served: what is open and what is hidden when it loads. */
 const pageMarkup = fs.readFileSync(path.join(root, "index.src.html"), "utf8");
 
@@ -38,6 +99,7 @@ export const WIRE_MIN = Number(/\n\s*MIN_PROTOCOL_VERSION: (\d+)/.exec(wireSrc)[
 export function loadBundle(opts = {}) {
   const src = fs.readFileSync(path.join(root, "static", "web.bundle.js"), "utf8");
 
+  let ahead = 0;
   const sent = [];
   const inbound = [];
   const sockets = [];
@@ -293,7 +355,11 @@ export function loadBundle(opts = {}) {
     URLSearchParams,
     TextEncoder,
     crypto: { randomUUID: () => "test-uuid" },
-    Date,
+    Date: class extends Date {
+      static now() {
+        return super.now() + ahead;
+      }
+    },
     Math,
     JSON,
     Promise,
@@ -402,6 +468,8 @@ export function loadBundle(opts = {}) {
     sent,
     inbound,
     body: sandbox.document.body,
+    /** The page's clock goes on by a second: what is on screen has been there long enough to be read. */
+    read: () => (ahead += 1000),
     /** The window has its new width and has not told of it yet. */
     resizedUntold: (innerWidth) => {
       sandbox.innerWidth = innerWidth;

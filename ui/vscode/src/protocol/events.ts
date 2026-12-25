@@ -461,10 +461,10 @@ export type WebviewToHost =
       type: "permissionReply";
       approved: boolean;
       always?: boolean;
-      /** Auto's answer names the question; a click answers the one on screen. */
+      /** The question it answers; without it, the one on screen. */
       askId?: number | string;
     }
-  | { type: "questionReply"; answers: string[] }
+  | { type: "questionReply"; answers: string[]; askId?: number | string }
   | { type: "mentionSearch"; query: string }
   | { type: "rewindToMessage"; uiIndex: number }
   // Branch a new chat from that checkpoint, leaving this one intact.

@@ -1148,6 +1148,16 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       }
       return;
     }
+    if (method === "$/cancelRequest") {
+      // The core has withdrawn a question of its own: nobody waits for the answer.
+      const id = String((params as { id?: unknown } | undefined)?.id ?? "");
+      const gone = [...this.asks.keys()].filter((k) => String(k) === id);
+      gone.forEach((k) => this.asks.delete(k));
+      if (gone.length > 0) {
+        this.emit("asksDropped", gone);
+      }
+      return;
+    }
     this.output.appendLine(`[notify] ${method} ${JSON.stringify(params)}`);
   }
 

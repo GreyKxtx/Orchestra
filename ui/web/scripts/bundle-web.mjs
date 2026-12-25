@@ -60,6 +60,8 @@ const order = [
   [webDir, "41-projects-rail.js"],
   [webDir, "42-projects-chrome.js"],
   [webDir, "43-start-screen.js"],
+  // Before the panel, which names the keys on its buttons as it is built.
+  [webDir, "83-keys.js"],
   [webDir, "44-panel-motion.js"],
   [webDir, "44-panel-cover.js"],
   [webDir, "44-panel-views.js"],
@@ -72,6 +74,8 @@ const order = [
   [webDir, "60-composer.js"],
   [webDir, "61-model-menu.js"],
   [webDir, "62-send-queue.js"],
+  [webDir, "63-stage-parts.js"],
+  [webDir, "63-stages.js"],
   [webDir, "63-composer-menus.js"],
   [webDir, "65-browser-panel.js"],
   // Before 70, which registers the map's tab as it loads: one remembered as
@@ -84,10 +88,11 @@ const order = [
   [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],
-  [webDir, "76-activity.js"],
   [webDir, "78-workspace.js"],
   [webDir, "79-git.js"],
   [webDir, "80-workspace-files.js"],
+  [webDir, "81-search.js"],
+  [webDir, "82-notify.js"],
   [sharedDir, "99-footer.txt"],
 ];
 

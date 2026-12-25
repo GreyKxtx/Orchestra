@@ -21,6 +21,22 @@ type QuestionAsker interface {
 	Ask(ctx context.Context, questions []QuestionItem) ([]string, error)
 }
 
+// AskingAs is ctx for what a subagent, skill or stage asks under it: its
+// question names it, as a permission's does (permission.AskingAs).
+func AskingAs(ctx context.Context, agent, taskID string) context.Context {
+	return context.WithValue(ctx, askerKey{}, asker{agent, taskID})
+}
+
+// AskerFrom is who asks under ctx; empty when the turn's own agent does.
+func AskerFrom(ctx context.Context) (agent, taskID string) {
+	a, _ := ctx.Value(askerKey{}).(asker)
+	return a.agent, a.taskID
+}
+
+type askerKey struct{}
+
+type asker struct{ agent, taskID string }
+
 type StdinQuestionAsker struct{}
 
 func (s *StdinQuestionAsker) Ask(_ context.Context, questions []QuestionItem) ([]string, error) {
