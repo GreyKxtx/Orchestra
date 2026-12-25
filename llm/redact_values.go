@@ -65,7 +65,7 @@ func namedValues(s string) []place {
 		found = append(found, place{i, to})
 		// The value can go up to the quote of the next one: A=a,B="b". One in
 		// quotes is looked through, as it may be read wrongly.
-		if s[i] == '"' || s[i] == '\'' || s[i] == '\\' {
+		if quote := i + backslashes(s, i); quote < len(s) && (s[quote] == '"' || s[quote] == '\'') {
 			continue
 		}
 		i = to
@@ -156,7 +156,7 @@ func envValueEnd(s string, i int, parts *jsonParts) int {
 // valueEnd is where the value ends that begins at i without a quote: at a
 // space, a quote or one of the characters in stops. Those that JSON writes as
 // \u0026 count as themselves. Any other backslash ends the value too, unless
-// it may have some.
+// it may have some: then only the end of a line or a tab does.
 func valueEnd(s string, i int, stops string, slashes bool) int {
 	for i < len(s) {
 		if s[i] != '\\' {
@@ -174,7 +174,7 @@ func valueEnd(s string, i int, stops string, slashes bool) int {
 			i = next + 5
 			continue
 		}
-		if !slashes || next < len(s) && (s[next] == '"' || s[next] == '\'') {
+		if !slashes || next < len(s) && strings.IndexByte("\"'nrt", s[next]) >= 0 {
 			return i
 		}
 		_, size := utf8.DecodeRuneInString(s[next:])

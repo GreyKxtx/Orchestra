@@ -147,16 +147,18 @@ func TestRedactSecrets_KeyWithoutItsBeginning(t *testing.T) {
 
 func TestRedactSecrets_AssignedValues(t *testing.T) {
 	for in, want := range map[string]string{
-		`API_TOKEN=""-`:                             `API_TOKEN=***`,
-		`A_TOKEN="a b",B_TOKEN="c d",N="e"`:         `A_TOKEN=***"e"`,
-		`A_TOKEN=a,B_TOKEN='c d' z`:                 `A_TOKEN=*** z`,
-		`API_TOKEN=""`:                              `API_TOKEN=""`,
-		`API_TOKEN="a b"c d`:                        `API_TOKEN=*** d`,
-		`log {"x":"API_TOKEN=","y":"b"}`:            `log {"x":"API_TOKEN=","y":"b"}`,
-		`log {"x":"API_TOKEN=\"a b\" z"}`:           `log {"x":"API_TOKEN=*** z"}`,
-		`log {"api_key":"a\"b","y":"b"}`:            `log {"api_key":"***","y":"b"}`,
-		`log "{\"api_key\":\"abc\",\"y\":\"b\"}"`:   `log "{\"api_key\":\"***\",\"y\":\"b\"}"`,
-		`log {"u":"https://h/?token=abc\u0026y=b"}`: `log {"u":"https://h/?token=***\u0026y=b"}`,
+		`API_TOKEN=""-`:                     `API_TOKEN=***`,
+		`A_TOKEN="a b",B_TOKEN="c d",N="e"`: `A_TOKEN=***"e"`,
+		`A_TOKEN=a,B_TOKEN='c d' z`:         `A_TOKEN=*** z`,
+		`API_TOKEN=""`:                      `API_TOKEN=""`,
+		`API_TOKEN="a b"c d`:                `API_TOKEN=*** d`,
+		`log {"x":"API_TOKEN=","y":"b"}`:    `log {"x":"API_TOKEN=","y":"b"}`,
+		`log {"x":"API_TOKEN=\"a b\" z"}`:   `log {"x":"API_TOKEN=*** z"}`,
+		`{"m":"GET /x?token=abc\nDB_PASSWORD=s3cr\u0026etword9\nPORT=1"}`: `{"m":"GET /x?token=***\nDB_PASSWORD=***\nPORT=1"}`,
+		`{"m":"{\"u\":\"/x?token=abc\\r\\nA_SECRET=d\\tnext\"}"}`:         `{"m":"{\"u\":\"/x?token=***\\r\\nA_SECRET=***\\tnext\"}"}`,
+		`log {"api_key":"a\"b","y":"b"}`:                                  `log {"api_key":"***","y":"b"}`,
+		`log "{\"api_key\":\"abc\",\"y\":\"b\"}"`:                         `log "{\"api_key\":\"***\",\"y\":\"b\"}"`,
+		`log {"u":"https://h/?token=abc\u0026y=b"}`:                       `log {"u":"https://h/?token=***\u0026y=b"}`,
 	} {
 		if got := RedactSecrets(in); got != want {
 			t.Errorf("%s became %s, want %s", in, got, want)
@@ -281,7 +283,7 @@ func TestRedactSecrets_AnyJSON(t *testing.T) {
 
 // The time grows with the text, not with its square, whatever a text repeats.
 func TestRedactSecrets_RepeatedBeginningsTakeNoLongTime(t *testing.T) {
-	begins := []string{"eyJ", "SG.", "AKIA", "0Q~", "Q~", "a://b:", "bearer ", "Basic ", "API_TOKEN=", `API_TOKEN="`, `"api_key":"`, `"api_key":`, "?key=", `\n`, "[", `["`, `{"a":`, "\"", "[\"\\\"",
+	begins := []string{"eyJ", "SG.", "AKIA", "0Q~", "Q~", "a://b:", "bearer ", "Basic ", "API_TOKEN=", `API_TOKEN="`, `"api_key":"`, `"api_key":`, "?key=", `?key=\`, `A_TOKEN=\u0026`, `A_TOKEN=\n`, `\n`, `["` + "-----BEGIN " + "PRIVATE KEY-----" + `","`, `","` + made(madeWord, 64, 9), "[", `["`, `{"a":`, "\"", "[\"\\\"",
 		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "[]\n x\n"}
 	for _, f := range keyForms {
 		begins = append(begins, f.prefixes[0]) // the others are read the same way
@@ -306,8 +308,12 @@ func TestRedactSecrets_RepeatedBeginningsTakeNoLongTime(t *testing.T) {
 				continue
 			}
 			// Four times the text: 4 times as long, 16 when it is the square.
+			// Other work on the machine can make one pair look like that, so it is
+			// held against a longer text; the square shows there as well.
 			if short := took(repeat(4 << 10)); long > 9*short {
-				t.Errorf("%q: 4 KiB take %v and 16 KiB %v", unit, short, long)
+				if longer := took(repeat(64 << 10)); longer > 9*long {
+					t.Errorf("%q: 4 KiB take %v, 16 KiB %v and 64 KiB %v", unit, short, long, longer)
+				}
 			}
 		}
 	}
@@ -339,4 +345,75 @@ func FuzzRedactSecrets(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A program can give a key as a list of its lines, and the text can end before
+// the key does.
+func TestRedactSecrets_CutListOfKeyLines(t *testing.T) {
+	name := "PRIVATE" + " KEY-----"
+	lines := []string{"-----BEGIN " + name}
+	for i := range 48 {
+		lines = append(lines, made(madeWord+"+/", 64, uint32(300+i)))
+	}
+	lines = append(lines, "-----END "+name)
+	left := func(text string, size int) (n int) {
+		for _, line := range lines[1:49] {
+			for at := 0; at+size <= len(line); at++ {
+				if strings.Contains(text, line[at:at+size]) || strings.Contains(text, strings.ReplaceAll(line[at:at+size], "/", "\\/")) {
+					n++
+					break
+				}
+			}
+		}
+		return n
+	}
+	ends := make([]string, len(lines))
+	for i, line := range lines {
+		ends[i] = line + "\n"
+	}
+	encrypted := append([]string{lines[0], "Proc-Type: 4,ENCRYPTED", "DEK-Info: AES-128-CBC,0123456789ABCDEF", ""}, lines[1:]...)
+	forms := map[string]string{
+		"python":            "['" + strings.Join(lines, "', '") + "']",
+		"python, encrypted": "['" + strings.Join(encrypted, "', '") + "']",
+	}
+	for name, list := range map[string][]string{"list": lines, "line ends": ends, "encrypted": encrypted} {
+		line, _ := json.Marshal(map[string]any{"lines": list})
+		indented, _ := json.MarshalIndent(map[string]any{"lines": list}, "", "    ")
+		forms[name], forms[name+", indented"] = string(line), string(indented)
+		for _, inner := range []string{string(line), string(indented)} {
+			nested, _ := json.Marshal(map[string]string{"content": inner})
+			forms[name+fmt.Sprintf(" in a string of %d", len(inner))] = string(nested)
+		}
+	}
+	for name, text := range forms {
+		for cut := 200; cut < len(text); cut += 37 {
+			// What cuts a text can say so.
+			if n := left(RedactSecrets(text[:cut]), 12) + left(RedactSecrets(text[:cut]+"...(truncated)"), 20); n > 0 {
+				t.Errorf("%s, cut at %d: %d lines are left: %.300q", name, cut, n, RedactSecrets(text[:cut]+"...(truncated)"))
+				break
+			}
+		}
+		if n := left(RedactSecrets(strings.Replace(text, lines[0], "first", 1)), 12); n > 0 {
+			t.Errorf("%s, without its first line: %d lines are left", name, n)
+		}
+		if n := left(truncateAndSanitize(text, 2048), 12); n > 0 {
+			t.Errorf("%s: %d lines are left in a preview", name, n)
+		}
+	}
+
+	// The list ends with the key: what stands behind it is not of the key.
+	commit, id := made(madeHex, 40, 1), made(madeWord, 20, 2)
+	for _, c := range []struct{ in, want []string }{
+		{append(lines[:4:4], commit, "end"), []string{"***", "***", "***", "***", commit, "end"}},
+		{append(lines[:2:2], made("abcdefghABCDEFGH", 18, 3)+"==", "end"), []string{"***", "***", "***", "end"}},
+		{append(lines[:4:4], "id "+id, lines[5]), []string{"***", "***", "***", "***", "id " + id, lines[5]}},
+		{[]string{"want " + lines[0], commit, id}, []string{"want " + lines[0], commit, id}},
+		{[]string{"want " + lines[0], id, "end"}, []string{"want " + lines[0], id, "end"}},
+	} {
+		in, _ := json.Marshal(c.in)
+		want, _ := json.Marshal(c.want)
+		if got := RedactSecrets(string(in)); got != string(want) {
+			t.Errorf("%s became %s", in, got)
+		}
+	}
 }

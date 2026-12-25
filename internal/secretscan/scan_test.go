@@ -766,7 +766,7 @@ func TestMask_LongLinesTakeNoLongTime(t *testing.T) {
 		masked, _ := Mask(c.path, c.text)
 		took := time.Since(began)
 		t.Logf("%s: %v", name, took)
-		if took > 12*time.Second {
+		if took > 10*time.Second {
 			t.Errorf("%s: %v for 128 KiB", name, took)
 		}
 		if strings.HasPrefix(name, "one") && strings.Contains(masked, "ab12") {

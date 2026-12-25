@@ -15,7 +15,7 @@ const (
 	pemHeader = `(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset|MessageID): [^\r\n\\"]*`
 	// Two strings that a program puts together, or lists.
 	pemPlus = "\\\\*[\"'`][\\s+\\\\]*[\"'`]"
-	pemJoin = "\\\\*[\"'`][\\s,+\\\\]*[\"'`]"
+	pemJoin = "\\\\*[\"'`](?:\\\\+[rnt]|[\\s,+\\\\])*[\"'`]"
 	// What a program or a tool puts between the lines.
 	pemGap = "(?:\\\\+[rnt]|[\\s|>#*+,]|"
 )
@@ -29,10 +29,14 @@ var (
 	rePEMWord = regexp.MustCompile(`\\+[rnt]|` + pemChar + `+`)
 	// What still reads as a key that is cut short: lines of base64 and the
 	// headers before them, and at the end of the text a line that is only
-	// begun, be it the last one. A list is not followed: what comes next in
-	// it need not belong to the key.
+	// begun, be it the last one. What comes next in a list need not belong to the
+	// key: listedLines looks at it string by string.
 	rePEMCut = regexp.MustCompile(`^(?:` + pemGap + pemPlus + `)*(?:` + pemHeader + `|` + pemChar + `{16,}))+` +
 		`(?:` + pemGap + pemPlus + `)*(?:-[A-Z0-9 \-]*|[A-Za-z0-9+/=\\]*)$)?`)
+	// From the end of a string of a list to the next one.
+	rePEMNext = regexp.MustCompile("^(?:\\\\+[rnt]|\\s)*\\\\*[\"'`](?:\\\\+[rnt]|[\\s,+])*\\\\*[\"'`]")
+	// A string that is a line of a key or a header, and one that is empty.
+	rePEMString = regexp.MustCompile("^(?:\\\\+[rnt]|\\s)*(?:[A-Z][A-Za-z\\-]{3,}: [^\r\n\\\\\"'`]*|(" + pemChar + "+))?(?:\\\\+[rnt]|\\s)*")
 	// What stands behind the name of a field.
 	reFieldName = regexp.MustCompile(`^\\*["']\s*:`)
 	// The line behind a cut key that is only begun, at the end of a string.
@@ -86,10 +90,19 @@ func privateKeys(found []place, s string) []place {
 			found = appendPieces(found, s, from, last)
 			continue
 		}
-		if cut := cutKey(body); cut > 0 {
+		cut := cutKey(body)
+		if cut > 0 {
 			last = to + cut
 			found = appendPieces(found, s, from, last)
-		} else if whole && pemTail(s, to, stop) == stop {
+		}
+		if lines := listedLines(s[last : to+len(body)]); len(lines) > 0 {
+			found = append(found, place{from, to})
+			for _, line := range lines {
+				found = append(found, place{last + line.from, last + line.to})
+			}
+			last += lines[len(lines)-1].to
+		}
+		if cut == 0 && whole && pemTail(s, to, stop) == stop {
 			for _, line := range fieldLines(body) {
 				found = append(found, place{to + line.from, to + line.to})
 			}
@@ -153,6 +166,55 @@ func cutKey(body string) int {
 		return len(cut) + m[3]
 	}
 	return len(cut)
+}
+
+// listedLines are the lines of a key that is cut short and written as a list
+// of strings: those behind the string that body begins in, up to the first one
+// that is no line of a key.
+func listedLines(body string) []place {
+	var lines []place
+	kept := 0     // lines up to the last one that is of a key for certain
+	full := false // the line before is a whole one: the last line can be short
+	for at := 0; ; {
+		next := rePEMNext.FindString(body[at:])
+		if next == "" {
+			break
+		}
+		at += len(next)
+		m := rePEMString.FindStringSubmatchIndex(body[at:])
+		from, to := at, at+m[1]
+		end := to + backslashes(body, to)
+		// The text ends in the string, or something else goes on in it: a
+		// program that cuts a text can say so.
+		cut := end == len(body) || strings.IndexByte("\"'`", body[end]) < 0
+		if reFieldName.MatchString(body[to:]) {
+			break
+		}
+		at = to
+		if to > from {
+			lines = append(lines, place{from, to})
+		}
+		if m[2] < 0 {
+			continue // a header, or nothing: what follows says whose it is
+		}
+		before := full
+		line := body[from+m[2] : from+m[3]]
+		size, random := len(line), isRandom(line)
+		full = size >= 40 && random
+		// A piece of a line need not have a digit.
+		random = random || before && cut && isRandom(line+"0")
+		last := before && strings.HasSuffix(line, "=")
+		// Behind a whole line a short one is the last, and at the end of the
+		// text a line is only begun.
+		if !full && !last && !(before && end == len(body)) && !(size >= 16 && random && (before || cut)) {
+			break
+		}
+		kept = len(lines)
+		if cut {
+			break
+		}
+	}
+	return lines[:kept]
 }
 
 // isKeyBody says whether what stands between the first and the last line of a
