@@ -95,7 +95,8 @@ func (o ImpactOptions) normalized() ImpactOptions {
 //
 // The graph walked is the disk's, from before the changes: a function they
 // remove has no node after them, and those that call it do. So the context
-// must not carry an overlay. The graph is not refreshed here.
+// must not carry an overlay. The graph is not refreshed here, and its lock is
+// not held while files are read.
 func (o *Orchestrator) Impact(ctx context.Context, changes []FileChange, opts ImpactOptions) (*Impact, error) {
 	if sc, ok := ctx.Value(overlayKey{}).(*overlayScope); ok && sc != nil {
 		return nil, errors.New("impact: asked under an overlay, and it is walked on the graph from before the edits")
@@ -104,13 +105,13 @@ func (o *Orchestrator) Impact(ctx context.Context, changes []FileChange, opts Im
 	if err != nil {
 		return nil, fmt.Errorf("impact: %w", err)
 	}
-	defer o.store.readLock(ctx)()
-	if o.store.db == nil {
-		return nil, errStoreClosed
-	}
 	w := &impactWalk{o: o, opts: opts.normalized(), diff: d, files: map[string]*ImpactFile{}, possible: map[string]*ImpactFile{},
-		texts: map[string][]byte{}, through: map[string]map[string]int{}}
-	if err := w.run(ctx); err != nil {
+		texts: map[string][]byte{}, through: map[string]map[string]int{}, pages: map[string][]string{}}
+	levels, err := w.gather(ctx)
+	if err == nil {
+		err = w.follow(ctx, levels)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("impact: %w", err)
 	}
 	if len(d.blind) > 0 {
@@ -142,12 +143,12 @@ type impactWalk struct {
 	opts    ImpactOptions
 	diff    *impactDiff
 	files   map[string]*ImpactFile
-	symbols int
 	stopped bool
 
 	// What else to say of files (impact_names.go).
 	possible  map[string]*ImpactFile
-	packages  map[string]string          // of every file; nil until readFiles
+	packages  map[string]string          // of every file
+	pages     map[string][]string        // script or stylesheet → the pages that load it
 	goNames   []string                   // the Go packages' full names
 	importsGo map[string]map[string]bool // directory → the files that import the package in it
 	imports   map[string][]string        // file → the files that import it, but for Go
@@ -173,7 +174,38 @@ const impactCallersQuery = `
 
 type impactCaller struct{ fqn, name, file string }
 
-func (w *impactWalk) run(ctx context.Context) error {
+// impactLevel is one step of the walk as the graph has it.
+type impactLevel struct {
+	of      []impactCaller // the symbols
+	calls   []namedCall    // that have the name of one, and may be to it
+	callers []impactCaller // of them, not seen before
+	cut     bool           // there are more callers than are followed
+}
+
+// gather reads all that the answer needs of the graph, under one lock, so that
+// it is of one state of it. What takes reading files is left to follow: they
+// can be many, and those who write to the graph would wait for the disk.
+func (w *impactWalk) gather(ctx context.Context) ([]impactLevel, error) {
+	defer w.o.store.readLock(ctx)()
+	if w.o.store.db == nil {
+		return nil, errStoreClosed
+	}
+	if len(w.diff.changed) == 0 && len(w.diff.imported) == 0 {
+		return nil, ctx.Err()
+	}
+	if err := w.readFiles(ctx); err != nil {
+		return nil, err
+	}
+	for what := range w.diff.imported {
+		if what.goDir {
+			continue
+		}
+		pages, err := pagesWith(ctx, w.o.store.q(ctx), what.path)
+		if err != nil {
+			return nil, err
+		}
+		w.pages[what.path] = pages
+	}
 	seen := map[string]bool{}
 	var frontier []impactCaller
 	for _, s := range w.diff.changed {
@@ -182,41 +214,65 @@ func (w *impactWalk) run(ctx context.Context) error {
 			frontier = append(frontier, impactCaller{s.FQN, s.Name, s.File})
 		}
 	}
-	for depth := 1; ; depth++ {
-		callers, err := w.callers(ctx, frontier, seen)
-		if err != nil {
-			return err
+	var levels []impactLevel
+	symbols := 0
+	for {
+		l := impactLevel{of: frontier}
+		var err error
+		if l.callers, err = w.callers(ctx, frontier, seen); err != nil {
+			return nil, err
 		}
-		if depth > w.opts.MaxDepth { // looked at only to say whether there is more
-			w.stopped = w.stopped || len(callers) > 0
+		if len(levels) == w.opts.MaxDepth { // looked at only to say whether there is more
+			return append(levels, l), nil
+		}
+		if l.calls, err = w.namedCalls(ctx, frontier, seen); err != nil {
+			return nil, err
+		}
+		if room := w.opts.MaxSymbols - symbols; len(l.callers) > room {
+			l.callers, l.cut = l.callers[:room], true
+		}
+		symbols += len(l.callers)
+		for _, c := range l.callers {
+			seen[c.fqn] = true
+		}
+		levels, frontier = append(levels, l), l.callers
+		if l.cut || len(frontier) == 0 {
+			return levels, nil
+		}
+	}
+}
+
+// follow makes the answer of what was gathered, the nearest first, and of the
+// text of the files.
+func (w *impactWalk) follow(ctx context.Context, levels []impactLevel) error {
+	for i, l := range levels {
+		depth := i + 1
+		if depth > w.opts.MaxDepth {
+			w.stopped = w.stopped || len(l.callers) > 0
 			return nil
 		}
-		if err := w.calledByName(ctx, frontier, seen, depth); err != nil {
+		if err := w.calledByName(ctx, l, depth); err != nil {
 			return err
 		}
-		frontier = nil
-		for _, c := range callers {
-			if w.symbols == w.opts.MaxSymbols || !w.reach(c.file, depth, "calls", c.name) {
+		w.stopped = w.stopped || l.cut
+		for _, c := range l.callers {
+			if !w.reach(c.file, depth, "calls", c.name) {
 				w.stopped = true
 				break
 			}
-			w.symbols++
-			seen[c.fqn] = true
-			frontier = append(frontier, c)
 			w.diff.notFollowed[NotFollowedCallersAsValues] = true
 		}
 		if depth == 1 {
-			if err := w.importers(ctx); err != nil {
-				return err
-			}
+			w.importers()
 			if err := w.search(ctx); err != nil {
 				return err
 			}
 		}
-		if w.stopped || len(frontier) == 0 {
+		if w.stopped {
 			return nil
 		}
 	}
+	return nil
 }
 
 func (w *impactWalk) callers(ctx context.Context, of []impactCaller, seen map[string]bool) ([]impactCaller, error) {
@@ -250,13 +306,7 @@ func (w *impactWalk) callers(ctx context.Context, of []impactCaller, seen map[st
 }
 
 // importers adds the files that import what changed and cannot be called.
-func (w *impactWalk) importers(ctx context.Context) error {
-	if len(w.diff.imported) == 0 {
-		return nil
-	}
-	if err := w.readFiles(ctx); err != nil {
-		return err
-	}
+func (w *impactWalk) importers() {
 	direct, further := map[string]bool{}, map[string]int{}
 	for what := range w.diff.imported {
 		if what.goDir {
@@ -264,11 +314,7 @@ func (w *impactWalk) importers(ctx context.Context) error {
 			continue
 		}
 		// Pages: what they link is no import of the script's or the sheet's own.
-		pages, err := pagesWith(ctx, w.o.store.q(ctx), what.path)
-		if err != nil {
-			return err
-		}
-		for _, p := range pages {
+		for _, p := range w.pages[what.path] {
 			direct[p] = true
 		}
 		for f, depth := range w.importersOf(what.path) {
@@ -282,16 +328,15 @@ func (w *impactWalk) importers(ctx context.Context) error {
 	for _, f := range slices.Sorted(maps.Keys(direct)) {
 		if !w.reach(f, 1, "imports", "") {
 			w.stopped = true
-			return nil
+			return
 		}
 	}
 	for _, f := range slices.Sorted(maps.Keys(further)) {
 		if !w.mayReach(f, further[f], "imports", "") {
 			w.stopped = true
-			return nil
+			return
 		}
 	}
-	return nil
 }
 
 // reach notes a file, and is false when there is no room for it. The first to

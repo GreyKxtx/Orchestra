@@ -2,6 +2,7 @@ package ckg
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -221,5 +222,47 @@ func TestImpact_ACallTiedToAnotherOfTheName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The files are read when the graph has been: a slow disk is not to hold out
+// those who write to it.
+func TestImpact_ReadsNoFileUnderTheGraphsLock(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"k/k.go": "package k\n\ntype T struct{}\n\nfunc (T) Save() {}\n\nconst Size = 1\n",
+		"k/b.go": "package k\n\nvar b = Size\n",
+		"v/v.go": "package v\n\nimport \"ex.com/m/k\"\n\ntype mine struct{}\n\nfunc (mine) Save() {}\n\nfunc V(t k.T) { t.Save() }\n",
+		"c.ts":   "export class C { m() {} }\nexport const n = 1\n",
+		"all.ts": "export * from './c'\n",
+		"u.ts":   "import { C } from './all'\nfunction m() {}\nexport function u(c: C) { c.m() }\n",
+	}
+	root, store, orch := indexTree(t, files)
+	read, held := map[string]bool{}, []string{}
+	readFile := orch.scanner.readFile
+	orch.scanner.readFile = func(name string) ([]byte, error) {
+		rel, _ := filepath.Rel(root, name)
+		read[filepath.ToSlash(rel)] = true
+		if store.indexMu.TryLock() {
+			store.indexMu.Unlock()
+		} else {
+			held = append(held, filepath.ToSlash(rel))
+		}
+		return readFile(name)
+	}
+	got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{
+		"k/k.go": strings.NewReplacer("Save() {}", "Save() { println() }", "= 1", "= 2").Replace(files["k/k.go"]),
+		"c.ts":   strings.NewReplacer("m() {}", "m() { return 1 }", "= 1", "= 2").Replace(files["c.ts"]),
+	})
+	if len(held) > 0 {
+		t.Errorf("read under the lock: %q", held)
+	}
+	for _, f := range []string{"k/b.go", "v/v.go", "all.ts", "u.ts"} {
+		if !read[f] {
+			t.Errorf("%s was not read at all", f)
+		}
+	}
+	if f := said(got); !slices.Equal(f, []string{"1 imports all.ts", "1 package k/b.go: Size", "1 imports v/v.go"}) {
+		t.Errorf("files %q", f)
 	}
 }

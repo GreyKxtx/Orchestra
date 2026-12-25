@@ -98,11 +98,8 @@ type namedCall struct {
 	tied                          bool // to another symbol
 }
 
-// calledByName notes who calls a name that is a symbol's of the level, where
-// the graph does not know that it is that one: as possible where the caller's
-// file is of the symbol's package or imports it, and as not followed elsewhere.
-// Calls to what was seen are in the walk.
-func (w *impactWalk) calledByName(ctx context.Context, level []impactCaller, seen map[string]bool, depth int) error {
+// calledAlike are the symbols whose bare name a call may have, by that name.
+func calledAlike(level []impactCaller) map[string][]impactCaller {
 	byName := map[string][]impactCaller{}
 	for _, s := range level {
 		// A Go function is called by its full name: a bare one is a method.
@@ -112,17 +109,15 @@ func (w *impactWalk) calledByName(ctx context.Context, level []impactCaller, see
 		name := lastDotSegment(s.name)
 		byName[name] = append(byName[name], s)
 	}
-	if len(byName) == 0 {
-		return ctx.Err()
-	}
-	if err := w.readFiles(ctx); err != nil {
-		return err
-	}
-	calls, err := w.namedCalls(ctx, byName, seen)
-	if err != nil {
-		return err
-	}
-	for _, c := range calls {
+	return byName
+}
+
+// calledByName notes who calls a name that is a symbol's of the level, where
+// the graph does not know that it is that one: as possible where the caller's
+// file is of the symbol's package or imports it, and as not followed elsewhere.
+func (w *impactWalk) calledByName(ctx context.Context, l impactLevel, depth int) error {
+	byName := calledAlike(l.of)
+	for _, c := range l.calls {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -151,7 +146,13 @@ func (w *impactWalk) calledByName(ctx context.Context, level []impactCaller, see
 	return nil
 }
 
-func (w *impactWalk) namedCalls(ctx context.Context, byName map[string][]impactCaller, seen map[string]bool) ([]namedCall, error) {
+// namedCalls are the calls that have the name of a symbol of the level, but for
+// those to what was seen: these are in the walk.
+func (w *impactWalk) namedCalls(ctx context.Context, level []impactCaller, seen map[string]bool) ([]namedCall, error) {
+	byName := calledAlike(level)
+	if len(byName) == 0 {
+		return nil, ctx.Err()
+	}
 	names := map[string]string{} // as a call has it → the bare one
 	for name, symbols := range byName {
 		names[name] = name
@@ -235,11 +236,8 @@ func exported(name string) bool {
 
 // ---- who imports a file ----
 
-// readFiles reads which files there are and what they import, once.
+// readFiles reads which files there are and what they import.
 func (w *impactWalk) readFiles(ctx context.Context) error {
-	if w.packages != nil {
-		return nil
-	}
 	links, err := w.o.importLinks(ctx)
 	if err != nil {
 		return err
@@ -361,14 +359,8 @@ type soughtName struct {
 // without an import. A function can be taken for a value anywhere it is seen;
 // a method is also looked for where it is called, since the graph may have tied
 // that call to another of the name.
-func (w *impactWalk) sought(ctx context.Context) (map[string][]soughtName, error) {
+func (w *impactWalk) sought() map[string][]soughtName {
 	out := map[string][]soughtName{}
-	if len(w.diff.declared) == 0 && len(w.diff.callables) == 0 {
-		return out, nil
-	}
-	if err := w.readFiles(ctx); err != nil {
-		return nil, err
-	}
 	inDir := map[string][]string{}
 	for file := range w.packages {
 		if isGo(file) {
@@ -420,15 +412,12 @@ func (w *impactWalk) sought(ctx context.Context) (map[string][]soughtName, error
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // search looks for the names and notes the files that have one.
 func (w *impactWalk) search(ctx context.Context) error {
-	sought, err := w.sought(ctx)
-	if err != nil {
-		return err
-	}
+	sought := w.sought()
 	for _, file := range slices.Sorted(maps.Keys(sought)) {
 		if err := ctx.Err(); err != nil {
 			return err
