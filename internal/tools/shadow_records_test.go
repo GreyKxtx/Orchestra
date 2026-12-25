@@ -229,3 +229,34 @@ func TestShadow_OwnedValueInALargeOrBinaryConfig(t *testing.T) {
 		}
 	}
 }
+
+// A folder of dependencies that holds a repository is open, with links to what
+// is in it. A folder of records is none of those, also when it comes to be one.
+func TestShadow_RecordsInAnOpenedFolderAreNoLink(t *testing.T) {
+	r, root := newShadowRunner(t)
+	writeUnder(t, root, map[string]string{
+		"node_modules/lib/.git/HEAD": "ref: refs/heads/main\n", "node_modules/plain/a.js": "a\n", "node_modules/tasks/ORC-1.md": "ours\n",
+	})
+	linkTo(t, filepath.Join(root, "node_modules", "tasks"), filepath.Join(root, "node_modules", "other"))
+	sh := syncedShadow(t, r)
+	if !sh.throughLink("node_modules/tasks/ORC-1.md") {
+		t.Fatal("no link to begin with")
+	}
+	r.SetRecords(r.Records().With([]plan.Record{{Path: "node_modules/tasks", Dir: true, Route: "x"}}, nil))
+	sh = syncedShadow(t, r)
+	for _, rel := range []string{"node_modules/tasks/ORC-1.md", "node_modules/other/ORC-1.md"} {
+		if sh.throughLink(rel) {
+			t.Errorf("%s leads into the project", rel)
+		}
+	}
+	if !sh.throughLink("node_modules/plain/a.js") {
+		t.Error("what holds no record is no longer linked")
+	}
+	writeUnder(t, sh.Root(), map[string]string{"node_modules/tasks/ORC-1.md": "forged\n"})
+	if staged, note := collected(r, sh); len(staged) != 0 || !strings.Contains(note, "changed only by its own tool") {
+		t.Errorf("staged %v: %q", staged, note)
+	}
+	if got := readUnder(t, root, "node_modules/tasks/ORC-1.md"); got != "ours\n" {
+		t.Errorf("the record: %q", got)
+	}
+}
