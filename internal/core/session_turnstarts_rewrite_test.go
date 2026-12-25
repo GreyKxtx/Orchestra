@@ -64,9 +64,9 @@ func setupRewriteCore(t *testing.T, root string, client llm.Client, compactPct i
 // setupRewriteCoreWithBudget is setupRewriteCore with the context budget under
 // test control. The trigger is not purely a function of history size: the
 // estimator adds a fixed ~32 KB stand-in for system prompt and tool schemas
-// (agent/context_estimate.go), so at a 4 KB budget EVERY turn with any history
-// at all compacts. A test that needs an ordinary append-only turn to follow a
-// compacted one has to give the budget enough room for that.
+// (agent/context_estimate.go), so at a 4 KB budget any turn with something old
+// enough to summarise compacts. A test that needs an ordinary append-only turn
+// to follow a compacted one has to give the budget enough room for that.
 func setupRewriteCoreWithBudget(t *testing.T, root string, client llm.Client, compactPct, contextKB int) *Core {
 	t.Helper()
 	cfg := config.DefaultConfig(root)
@@ -108,10 +108,12 @@ func seedPriorTurn(t *testing.T, c *Core, root, sid string, atoms int, atomSize 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Tool results: a summary has something to replace only in a history with
+	// more of them than compaction keeps word for word.
 	hist := make([]llm.Message, 0, atoms)
 	for i := 0; i < atoms; i++ {
 		hist = append(hist, llm.Message{
-			Role:    llm.RoleAssistant,
+			Role:    llm.RoleTool,
 			Content: strings.Repeat("x", atomSize),
 		})
 	}
