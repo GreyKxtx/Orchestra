@@ -145,7 +145,7 @@
       sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {

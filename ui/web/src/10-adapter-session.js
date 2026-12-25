@@ -10,7 +10,8 @@
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
-   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
+   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
+   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, sessionId: string, stopped: boolean} | null}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -51,6 +52,13 @@
         painting: null,
         // What was to be said in a chat while another was open, by session; see tell.
         untold: new Map(),
+        // Why a chat's last turn did not get to its end, by session; see noteHalt.
+        halts: new Map(),
+        // The turn the core offers to go on with, as session.start named it.
+        resumable: { sessionId: "", turnId: "" },
+        // A workflow or a skill started by a command: it is no turn, and Stop
+        // needs its id.
+        commandRun: null,
         // The last session.start asked for, so an older answer is dropped.
         opening: null,
       };
@@ -341,6 +349,7 @@
     const wanted = st.sessionId;
     const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
     st.sessionId = started.session_id || "";
+    noteResumable(st, started);
     st.ready = true;
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
@@ -527,6 +536,12 @@
       toRenderer(msg);
     }
     st.untold.delete(sessionId);
+    if (view && !running) {
+      const halt = haltOf(st, sessionId, view);
+      if (halt) st.halts.set(sessionId, halt);
+      else st.halts.delete(sessionId);
+    }
+    postHalt(projectId, sessionId);
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -714,9 +729,75 @@
     }
   }
 
+  /**
+   * Why a chat's last turn did not get to its end.
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean}} TurnHalt
+   *   raw: the core's own words, "" when nobody was left to say them;
+   *   canResume: the core has a checkpoint to go on from
+   */
+
+  /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
+  function noteHalt(projectId, sessionId, halt) {
+    const st = projectState(projectId);
+    if (halt) st.halts.set(sessionId, halt);
+    else st.halts.delete(sessionId);
+    if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /** @param {string} projectId @param {string} sessionId */
+  function postHalt(projectId, sessionId) {
+    toRenderer({ type: "turnHalt", sessionId, halt: projectState(projectId).halts.get(sessionId) || null });
+  }
+
+  /** @param {any} st @param {any} started a session.start answer */
+  function noteResumable(st, started) {
+    st.resumable = { sessionId: started.session_id || "", turnId: String(started.resumable_turn_id || "") };
+  }
+
+  /**
+   * How the chat's last turn ended, when it did not end by itself. What this
+   * page saw is the best word on it; otherwise the saved chat's. The core
+   * names the newest turn it can go on with, and that may be an older one than
+   * the last: then there is nothing to offer.
+   * @param {any} st @param {string} sessionId @param {any} view a session.get answer
+   * @returns {TurnHalt | null}
+   */
+  function haltOf(st, sessionId, view) {
+    if (view.external_turn || view.running_turn_id) return null;
+    const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
+    const last = rows[rows.length - 1];
+    if (!last) return null;
+    const seen = st.halts.get(sessionId);
+    if (seen && (!seen.turnId || seen.turnId === last.turn_id)) return seen;
+    const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
+    const end = lastNotice(last);
+    if (end && end.kind === "error") {
+      return { turnId: last.turn_id, raw: end.text, interrupted: false, canResume };
+    }
+    // The person stopped it: the core could go on with it, and nobody asked.
+    if (end && /^the turn was stopped/.test(end.text)) return null;
+    return canResume ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
+  }
+
+  /** The notice a saved row ends with, if it ends with one. @param {any} row */
+  function lastNotice(row) {
+    if (row.role === "system") return { kind: String(row.system_kind || ""), text: String(row.text || "") };
+    const segment = (row.segments || []).slice(-1)[0];
+    if (segment) return segment.kind === "notice" ? { kind: String(segment.notice_kind || ""), text: String(segment.text || "") } : null;
+    const notice = (row.notices || []).slice(-1)[0];
+    return notice ? { kind: String(notice.kind || ""), text: String(notice.text || "") } : null;
+  }
+
   /** @param {string} projectId @param {string} sessionId */
   function stopTurn(projectId, sessionId) {
-    if (!turnRunsIn(projectId, sessionId)) return;
+    if (!turnRunsIn(projectId, sessionId)) {
+      const run = peekProjectState(projectId)?.commandRun;
+      if (run && run.sessionId === sessionId) {
+        run.stopped = true;
+        connFor(projectId)?.notify("$/cancelRequest", { id: run.id });
+      }
+      return;
+    }
     const st = projectState(projectId);
     // What the person sent during the turn goes back into the composer
     // rather than out as a turn they just stopped (62-send-queue.js).
@@ -863,16 +944,20 @@
     // project it belongs to.
     const projectId = currentProjectId;
     const st = projectState(projectId);
+    // The turn to go on with, for "Continue": it has its message already.
+    const resume = String(msg.resume || "");
     if (!chatReady(projectId)) {
       refuseSend(projectId, msg);
       return;
     }
     // A turn is running: the message goes to it, or waits for the next one —
-    // never over it (62-send-queue.js).
+    // never over it (62-send-queue.js). Going on is no message and waits for
+    // nobody: the button is there again when the other turn is over.
     if (st.inFlightTurnId !== null) {
-      void sendWhileBusy(projectId, msg);
+      if (!resume) void sendWhileBusy(projectId, msg);
       return;
     }
+    const haltedBefore = st.halts.get(st.sessionId);
     st.stopRequested = false;
     // The session this turn belongs to: the person can open another one while
     // it runs.
@@ -894,11 +979,12 @@
       return a;
     });
     const echoId = "e" + ++echoSeq;
-    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files }, echoId);
+    const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
+    noteHalt(projectId, sessionId, null);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
-      toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
+      if (!resume) toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
     toRenderer({ type: "turnInFlight", inFlight: true });
@@ -921,6 +1007,9 @@
     const turn = conn.sendCancellable("session.message", {
       session_id: sessionId,
       content: msg.text || "",
+      // The core goes on from the turn's checkpoint, in the turn's own mode;
+      // what it may do is said anew, below.
+      ...(resume ? { resume } : {}),
       // The composer has offered a mode pill since it was written — Build,
       // Plan, Explore, Ask, Debug, Architecture, Agent — and this call dropped
       // it, so every turn ran in the core's default mode. Picking "Plan" in the
@@ -973,6 +1062,19 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
+      if (failed && err && err.rpcCode !== undefined) {
+        noteHalt(projectId, sessionId, {
+          // The core has the turn once it has named it. A refusal to go on
+          // names none, and is not offered again.
+          turnId: record.turnId,
+          raw: message,
+          interrupted: false,
+          canResume: record.turnId !== "",
+        });
+      } else if (failed && haltedBefore) {
+        // The connection went before the turn was there again.
+        noteHalt(projectId, sessionId, haltedBefore);
+      }
       if (record.turnId && err && err.rpcCode !== undefined) {
         // The core has written why into the chat; this is the same line, live.
         showIn(projectId, sessionId, [
@@ -1046,6 +1148,7 @@
         return; // the person has asked for another chat since
       }
       st.sessionId = started.session_id || "";
+      noteResumable(st, started);
       st.ready = true;
       if (projectId === currentProjectId) {
         toRenderer({ type: "clearMessages" });

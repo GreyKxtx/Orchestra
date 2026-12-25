@@ -325,7 +325,6 @@
       "desk.all": "All criteria",
       "desk.trace": "Open the log",
       "desk.empty": "No active findings",
-      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -686,6 +685,60 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "stage.aria": "What the chat is doing",
+      "stage.plan": "Plan",
+      "stage.work": "Work",
+      "stage.edits": "Edits",
+      "stage.allow_command": "Allow this command?",
+      "stage.what_runs": "What will run",
+      "stage.helper_asks": "A helper asks: {name}",
+      "stage.key_title": "Go to the question",
+      "stage.key_hint": "Alt+Q leads to it.",
+      "stage.more_wait": "{n} more waiting",
+      "stage.x_of_y": "{x} of {y}",
+      "stage.answer": "Answer",
+      "stage.own_answer": "Your own answer",
+      "stage.your_answer": "Your answer",
+      "stage.plan_ready": "The plan is ready.",
+      "stage.plan_note": "The agent starts changing files only after your word.",
+      "stage.mend": "Correct",
+      "stage.start": "Start",
+      "stage.plan_what": "What to change in the plan",
+      "stage.stop": "Stop",
+      "stage.show_steps": "Show the tasks",
+      "stage.hide_steps": "Hide the tasks",
+      "stage.step.done": "done",
+      "stage.step.now": "now",
+      "stage.step.next": "ahead",
+      "stage.helpers.one": "{n} helper",
+      "stage.helpers.other": "{n} helpers",
+      "stage.seconds": "{n}s",
+      "stage.minutes": "{m}m {s}s",
+      "stage.say_work": "The agent is working.",
+      "stage.say_edits": "The edits wait for your decision.",
+      "stage.details": "Details",
+      "stage.continue": "Continue",
+      "stage.to_edits": "To the edits",
+      "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.write_to_go_on": "Send a message to go on.",
+      "stage.wait_other": "Another chat is working. This one can go on after it.",
+      "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
+      "stage.halt.other": "The turn broke off.",
+      "stage.halt.no_resume": "This turn cannot be continued.",
+      "stage.halt.key": "The provider did not accept the key.",
+      "stage.halt.balance": "The provider's account has run out of funds.",
+      "stage.halt.limit": "The provider asks to wait: too many requests.",
+      "stage.halt.window": "The conversation no longer fits the model's window.",
+      "stage.halt.timeout": "The model took too long to answer.",
+      "stage.halt.no_server": "There is no connection to the model's server.",
+      "stage.changed.one": "{n} file changed",
+      "stage.changed.other": "{n} files changed",
+      "stage.files": "Changed files",
+      "stage.discard_all": "Discard all the edits? They cannot be brought back.",
+      "stage.keep_edits": "Keep them",
+      "stage.apply_rest": "Apply the rest",
+      "stage.refused": "Not applied, changed on the disk since: {files}. The other edits still wait.",
+      "turn.resumed": "The turn goes on from where it stopped.",
       "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
@@ -1700,7 +1753,6 @@
       "desk.all": "Все критерии",
       "desk.trace": "Открыть журнал",
       "desk.empty": "Нет открытых замечаний",
-      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -2082,6 +2134,64 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "stage.aria": "Что происходит в чате",
+      "stage.plan": "План",
+      "stage.work": "Работа",
+      "stage.edits": "Правки",
+      "stage.allow_command": "Разрешить команду?",
+      "stage.what_runs": "Что будет выполнено",
+      "stage.helper_asks": "Спрашивает помощник: {name}",
+      "stage.key_title": "Перейти к вопросу",
+      "stage.key_hint": "Перейти к нему: Alt+Q.",
+      "stage.more_wait": "ещё ждут: {n}",
+      "stage.x_of_y": "{x} из {y}",
+      "stage.answer": "Ответить",
+      "stage.own_answer": "Свой ответ",
+      "stage.your_answer": "Ваш ответ",
+      "stage.plan_ready": "План готов.",
+      "stage.plan_note": "Агент начнёт менять файлы только после вашего слова.",
+      "stage.mend": "Поправить",
+      "stage.start": "Начать",
+      "stage.plan_what": "Что изменить в плане",
+      "stage.stop": "Стоп",
+      "stage.show_steps": "Показать дела",
+      "stage.hide_steps": "Скрыть дела",
+      "stage.step.done": "сделано",
+      "stage.step.now": "сейчас",
+      "stage.step.next": "впереди",
+      "stage.helpers.one": "{n} помощник",
+      "stage.helpers.few": "{n} помощника",
+      "stage.helpers.many": "{n} помощников",
+      "stage.helpers.other": "{n} помощника",
+      "stage.seconds": "{n} с",
+      "stage.minutes": "{m} мин {s} с",
+      "stage.say_work": "Агент работает.",
+      "stage.say_edits": "Правки ждут вашего решения.",
+      "stage.details": "Подробнее",
+      "stage.continue": "Продолжить",
+      "stage.to_edits": "К правкам",
+      "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
+      "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
+      "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
+      "stage.halt.other": "Ход прервался.",
+      "stage.halt.no_resume": "Этот ход продолжить нельзя.",
+      "stage.halt.key": "Провайдер не принял ключ.",
+      "stage.halt.balance": "На счёте у провайдера кончились средства.",
+      "stage.halt.limit": "Провайдер просит подождать: слишком много запросов.",
+      "stage.halt.window": "Разговор больше не помещается в окно модели.",
+      "stage.halt.timeout": "Модель слишком долго не отвечала.",
+      "stage.halt.no_server": "Нет связи с сервером модели.",
+      "stage.changed.one": "Изменён {n} файл",
+      "stage.changed.few": "Изменено {n} файла",
+      "stage.changed.many": "Изменено {n} файлов",
+      "stage.changed.other": "Изменено {n} файла",
+      "stage.files": "Изменённые файлы",
+      "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
+      "stage.keep_edits": "Оставить",
+      "stage.apply_rest": "Применить остальные",
+      "stage.refused": "Не применено, файл изменился на диске: {files}. Остальные правки ждут.",
+      "turn.resumed": "Ход продолжается с того места, где остановился.",
       "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
@@ -3413,7 +3523,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -4826,6 +4936,7 @@
   }
 
   async function renderPendingReviewList() {
+    if (stageView) return stageView.draw();
     if (!pendingReviewListEl) return;
     bindPendingReviewListEvents();
     pendingReviewListEl.innerHTML = "";
@@ -5330,7 +5441,14 @@
     ["контекст переполнен", "notice.compaction"],
     ["MAX_STEPS", "notice.max_steps"],
     ["the turn was stopped", "turn.stopped"],
+    ["the turn was resumed", "turn.resumed"],
   ];
+
+  /** The core's housekeeping line in the reader's words; any other text as it is. @param {string} text */
+  function noticeWords(text) {
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    return known ? i18n(known[1], { detail: text }) : text;
+  }
 
   /**
    * One line about the turn itself, where it happened: live from the event,
@@ -5912,6 +6030,8 @@
    * @param {KeyboardEvent} e
    */
   function isDiffReviewKey(e) {
+    // On the web page the list is the strip's, and out of sight behind a question.
+    if (stageView && !stageView.reviewing()) return false;
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
     if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
@@ -6028,18 +6148,20 @@
   }
   /**
    * What the agent asks the person now, or null. One question, whoever draws
-   * it: the card over the composer, or the web page's stage strip (askView).
+   * it: the card over the composer, or the web page's stage strip (stageView).
    * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, questions: any[], index: number, answers: string[], since: number}}
    */
   let askState = null;
 
   /**
-   * The page's own place for the question, in place of the card.
-   * draw: the question or its step has changed; first: what takes the focus in
-   * it; place: the element it stands in.
-   * @type {null | {draw: () => void, first: () => any, place: any}}
+   * The web page's strip over the message field, which says in one place what
+   * the card, the line under the chat, the checklist and the bar of edits say
+   * here. draw: what it shows has changed; first: what takes the focus of a
+   * question; place: the element it stands in; reviewing: whether it lists the
+   * edits now.
+   * @type {null | {draw: () => void, first: () => any, place: any, reviewing: () => boolean}}
    */
-  let askView = null;
+  let stageView = null;
 
   /** How long a question that has just come takes no answer: the press may be for the one before it. */
   const ASK_HOLD_MS = 400;
@@ -6055,7 +6177,7 @@
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
     askState = null;
-    askView?.draw();
+    stageView?.draw();
   }
 
   /** @param {any} request */
@@ -6127,7 +6249,7 @@
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
-    askView?.draw();
+    stageView?.draw();
   }
 
   /** @param {any[]} questions @param {any} [askId] @param {string} [kind] "plan" for the plan's own question */
@@ -6181,7 +6303,7 @@
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    askView?.draw();
+    stageView?.draw();
     // The question takes the focus so the keyboard answers it (a digit picks
     // an option, Enter sends a typed answer), but never out of a text the
     // person is writing: the next key would be the answer.
@@ -6190,13 +6312,13 @@
 
   /** Where the question stands. */
   function askPlace() {
-    return askView ? askView.place : overlay;
+    return stageView ? stageView.place : overlay;
   }
 
   /** Put the focus where the question is answered; for a permission, on the refusal. */
   function focusAsk() {
     const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
-    const at = askView ? askView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    const at = stageView ? stageView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
     at?.focus({ preventScroll: true });
   }
 
@@ -6385,7 +6507,7 @@
       sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {
@@ -11629,6 +11751,7 @@
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
           turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
+          refused: Array.isArray(payload.refused) ? payload.refused.map(String) : [],
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -11759,7 +11882,7 @@
           } else if (m.role === "system") {
             // A line a client kept in the chat: what a command answered, why
             // something did not go. Only the second is a failure.
-            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+            appendMsg(m.systemKind === "error" ? "error" : "system", noticeWords(m.text || ""));
           } else {
             drawSavedAnswer(m);
           }
@@ -12059,6 +12182,9 @@
         }
         break;
       }
+      case "workflowOver":
+        setWorkflow("", false);
+        break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
         break;

@@ -87,13 +87,15 @@
 
   /**
    * @param {string} projectId @param {string} sessionId
-   * @param {{ops: any[], diff: any[], turnPaths?: string[]} | null} payload null: nothing waits
+   * @param {{ops: any[], diff: any[], turnPaths?: string[], refused?: string[]} | null} payload
+   *   null: nothing waits; refused: the files whose edits could not be applied,
+   *   because they changed on the disk
    */
   function keepPending(projectId, sessionId, payload) {
     const st = projectState(projectId);
     st.pendingSeq++;
     if (payload) {
-      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths });
+      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths, refused: payload.refused });
     } else {
       st.pending.delete(sessionId);
     }
@@ -111,7 +113,7 @@
       type: "pendingOps",
       projectId,
       sessionId,
-      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths },
+      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths, refused: held.refused },
       ...(how || {}),
     });
   }

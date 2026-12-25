@@ -1,17 +1,19 @@
   /**
    * What the agent asks the person now, or null. One question, whoever draws
-   * it: the card over the composer, or the web page's stage strip (askView).
+   * it: the card over the composer, or the web page's stage strip (stageView).
    * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, questions: any[], index: number, answers: string[], since: number}}
    */
   let askState = null;
 
   /**
-   * The page's own place for the question, in place of the card.
-   * draw: the question or its step has changed; first: what takes the focus in
-   * it; place: the element it stands in.
-   * @type {null | {draw: () => void, first: () => any, place: any}}
+   * The web page's strip over the message field, which says in one place what
+   * the card, the line under the chat, the checklist and the bar of edits say
+   * here. draw: what it shows has changed; first: what takes the focus of a
+   * question; place: the element it stands in; reviewing: whether it lists the
+   * edits now.
+   * @type {null | {draw: () => void, first: () => any, place: any, reviewing: () => boolean}}
    */
-  let askView = null;
+  let stageView = null;
 
   /** How long a question that has just come takes no answer: the press may be for the one before it. */
   const ASK_HOLD_MS = 400;
@@ -27,7 +29,7 @@
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
     askState = null;
-    askView?.draw();
+    stageView?.draw();
   }
 
   /** @param {any} request */
@@ -99,7 +101,7 @@
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
-    askView?.draw();
+    stageView?.draw();
   }
 
   /** @param {any[]} questions @param {any} [askId] @param {string} [kind] "plan" for the plan's own question */
@@ -153,7 +155,7 @@
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    askView?.draw();
+    stageView?.draw();
     // The question takes the focus so the keyboard answers it (a digit picks
     // an option, Enter sends a typed answer), but never out of a text the
     // person is writing: the next key would be the answer.
@@ -162,13 +164,13 @@
 
   /** Where the question stands. */
   function askPlace() {
-    return askView ? askView.place : overlay;
+    return stageView ? stageView.place : overlay;
   }
 
   /** Put the focus where the question is answered; for a permission, on the refusal. */
   function focusAsk() {
     const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
-    const at = askView ? askView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    const at = stageView ? stageView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
     at?.focus({ preventScroll: true });
   }
 

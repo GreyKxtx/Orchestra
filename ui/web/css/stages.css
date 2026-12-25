@@ -1,0 +1,153 @@
+/* The strip over the message field (63-stages.js): what the chat is doing and
+   what it wants. It stands on the field without a gap and is as wide, so the
+   two read as one thing. */
+
+/* What the strip says here in one place. The elements stay for the editor's
+   panel, which has no strip, and the shared renderer keeps their state. */
+#app:has(#composer-wrap[data-stages]) :is(#overlay, #pending-bar, #todos-bar, #workflow-bar) { display: none; }
+
+.sg {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  outline: none;
+}
+.sg [hidden], .sg[hidden] { display: none; }
+#composer-wrap[data-stages] > .sg:not([hidden]) ~ #composer { border-top-left-radius: 0; border-top-right-radius: 0; }
+/* Read, not seen. */
+.sg-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- the line of stages -------------------------------------------------- */
+
+.sg-line { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; container-type: inline-size; }
+.sg-seg { flex: 1; min-width: 0; text-align: center; color: var(--muted-foreground); font-size: var(--fs-sm); }
+.sg-bar { display: block; height: 2px; background: var(--border-hover); }
+.sg-label { display: block; overflow: hidden; height: 24px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.sg-slim .sg-label { display: none; }
+.sg-seg[data-state="done"] .sg-bar { background: var(--muted-foreground); }
+.sg-seg:not([data-state="done"], [data-state="next"]) .sg-label { color: var(--foreground); font-weight: 500; }
+.sg-seg[data-state="now"] .sg-bar { background: var(--foreground); }
+.sg-seg[data-state="run"] .sg-bar { background: var(--success); }
+.sg-seg[data-state="ask"] .sg-bar { background: var(--warning); }
+.sg-seg[data-state="err"] .sg-bar { background: var(--destructive); }
+.sg-seg[data-state="ask"] .sg-label { color: var(--warning); }
+.sg-seg[data-state="err"] .sg-label { color: var(--destructive); }
+
+/* ---- what stands under it ------------------------------------------------ */
+
+/* Its height has a bound: a long command, plan or list of files scrolls. */
+.sg-body { max-height: min(46vh, 420px); padding: var(--sp-1) var(--sp-2) var(--sp-1-5) var(--sp-4); overflow-y: auto; }
+.sg-body p { margin: 0; }
+.sg-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1-5) var(--sp-3); min-height: 34px; }
+.sg-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); margin-left: auto; padding: var(--sp-0-5) 0; }
+.sg-dim { color: var(--muted-foreground); }
+.sg-head { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-1) var(--sp-1) var(--sp-1-5) 0; }
+.sg-q { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sg-row > .sg-q { flex: 0 1 auto; }
+.sg-count { color: var(--muted-foreground); font-size: var(--fs-sm); white-space: nowrap; }
+.sg-key { padding: 0 var(--sp-1); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--muted-foreground); font-family: inherit; font-size: var(--fs-micro); white-space: nowrap; }
+.sg:focus-within .sg-key { visibility: hidden; }
+.sg-who { padding-bottom: var(--sp-1-5); color: var(--warning); }
+.sg-note { padding: 0 var(--sp-2) var(--sp-1-5) 0; color: var(--muted-foreground); overflow-wrap: anywhere; white-space: pre-wrap; }
+.sg-warn { color: var(--warning); }
+.sg-cmd {
+  max-height: min(22vh, 180px);
+  margin: 0 var(--sp-2) var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sg-cmd code { padding: 0; background: none; font: inherit; }
+
+.sg-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.sg-btn:hover { background: var(--accent); border-color: var(--border-hover); }
+.sg-main { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); font-weight: 500; }
+.sg-main:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 88%, var(--card)); }
+.sg-quiet { border-color: transparent; color: var(--muted-foreground); }
+.sg-quiet:hover { color: var(--foreground); }
+.sg-danger { border-color: var(--destructive); color: var(--destructive); }
+.sg-small { min-height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.sg :is(button, input, summary, pre, ol, .sg-plan):focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+
+.sg-options { display: grid; gap: var(--sp-1); padding: 0 var(--sp-2) var(--sp-2) 0; }
+.sg-option { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: left; overflow-wrap: anywhere; }
+.sg-digit { flex: none; min-width: 1.4em; color: var(--muted-foreground); font-size: var(--fs-sm); text-align: center; }
+.sg-own { display: flex; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-1-5) 0; }
+.sg-input { flex: 1; min-width: 0; min-height: 28px; padding: 0 var(--sp-2); border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; }
+.sg-input::placeholder { color: var(--muted-foreground); }
+
+/* ---- the work ------------------------------------------------------------ */
+
+.sg-mark, .sg-mark svg { display: block; flex: none; width: 18px; height: 18px; }
+.sg-now { flex: 0 1 auto; min-width: 0; padding: var(--sp-0-5) var(--sp-1); overflow: hidden; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sg-now:hover { background: var(--accent); }
+.sg-mark + .sg-now { flex: 1 1 120px; }
+.sg-meta, .sg-clock { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sg-meta:empty, .sg-clock:empty { display: none; }
+.sg-fold { display: grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
+.sg-fold:hover { background: var(--accent); color: var(--foreground); }
+.sg-list, .sg-files { max-height: min(28vh, 240px); margin: 0; padding: 0 var(--sp-2) var(--sp-1) 0; overflow-y: auto; list-style: none; }
+.sg-step { display: flex; position: relative; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-0-5) 0; color: var(--muted-foreground); }
+.sg-icon { display: grid; flex: none; place-items: center; height: 1.45em; }
+.sg-text { min-width: 0; overflow-wrap: anywhere; }
+.sg-step[data-status="in_progress"] { color: var(--foreground); font-weight: 500; }
+.sg-step:is([data-status="in_progress"], [data-status="done"]) .sg-icon { color: var(--success); }
+.sg-plan { max-height: min(28vh, 240px); padding: 0 var(--sp-2) var(--sp-1) 0; overflow-y: auto; }
+.sg-more { padding: 0 0 var(--sp-1-5); }
+.sg-more summary { width: fit-content; color: var(--muted-foreground); font-size: var(--fs-sm); cursor: pointer; }
+.sg-more .sg-cmd { margin-top: var(--sp-1-5); }
+
+/* ---- the edits ----------------------------------------------------------- */
+
+.sg-stats { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sg-stats:empty { display: none; }
+.sg-file { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-1); border-radius: var(--radius-sm); }
+.sg-file.is-at { background: var(--accent); }
+.sg-file[data-refused="true"] .sg-name > :first-child { color: var(--warning); }
+.sg-name { display: flex; flex: 0 1 auto; gap: var(--sp-2); min-width: 0; padding: var(--sp-0-5) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sg-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-name > :first-child { flex: none; max-width: 100%; }
+.sg-name:hover > :first-child { text-decoration: underline; }
+
+/* A finger-wide column: the words go under each other, the buttons stay whole. */
+@container (max-width: 430px) {
+  .sg-seg:not([aria-current]) .sg-label { font-size: 0; }
+}
+@media (max-width: 760px) {
+  .sg-body { padding-left: var(--sp-3); }
+  .sg-key { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sg-bar { transition: background var(--t-slow); }
+}

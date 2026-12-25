@@ -75,7 +75,7 @@
         ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
         : null;
       // The strip shows the question here, and the card the overlay draws is not seen.
-      for (const n of [ask && askView?.first(), ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
+      for (const n of [ask && stageView?.first(), ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
         if (!n?.isConnected) continue;
         n.focus({ preventScroll: true });
         // What is hidden does not take it.
