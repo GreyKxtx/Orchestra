@@ -457,6 +457,15 @@ func TestSecurityTainted_TheWorkHasAnEnd(t *testing.T) {
 		}
 	}
 
+	// A long table of what the program makes itself loses nothing by it.
+	table := "var table = []entry{"
+	for i := range taintedAbout + 100 {
+		table += fmt.Sprintf("made(%d), made(a%d), ", i, i)
+	}
+	if o := outcomeOf(t, registered(t, "security.tainted_path"), inGo("", table+"}")); o.State != rules.StateDone || len(o.Unseen) > 0 {
+		t.Errorf("a table: %s, unseen %q, partial %q", o.State, o.Unseen, o.Partial)
+	}
+
 	var got []rules.Got
 	c := registered(t, "security.tainted_path")
 	join := *c.Join

@@ -60,6 +60,7 @@ type taintedKey struct {
 	in      int // the key of what it is in, 0 for nothing
 	name    string
 	checked bool
+	made    bool // by a function of the package that was given nothing from outside
 }
 
 // taintedVar is one variable. Another of its name further in is another.
@@ -172,7 +173,8 @@ func (w *taintedWalk) union(a, b []int) []int {
 	slices.Sort(out)
 	out = slices.Compact(out)
 	if len(out) > taintedAbout {
-		w.fact.cut = true
+		// A table of what the program makes itself loses nothing by it.
+		w.fact.cut = w.fact.cut || slices.ContainsFunc(out, func(k int) bool { return !w.keys[k].made })
 		w.check(out)
 		out = out[:1]
 	}
@@ -1104,6 +1106,7 @@ func (w *taintedWalk) own(name string, c *ast.CallExpr, args []taintedValue, lin
 		from.given = append(from.given, p)
 	}
 	from.key = w.key(in, written)
+	w.keys[from.key].made = len(from.given) == 0
 	return taintedValue{from: &from, shape: taintedShape{lead: true}}
 }
 
