@@ -553,8 +553,10 @@ test("a queued message goes out with the lower of its own access and the present
   await running(b, "four");
   reply(b, asked(b, "session.interject").pop(), { accepted: false });
   menuItem(b, "access-btn", "ask").click();
+  await settled();
+  // Behind one that waits: not offered to the turn, or it would overtake it.
   await running(b, "five");
-  reply(b, asked(b, "session.interject").pop(), { accepted: false });
+  assert.equal(asked(b, "session.interject").length, 0);
   menuItem(b, "access-btn", "auto").click();
   turn = await next(turn);
   assert.deepEqual(flags(turn), ["four\n\nfive", false, false]);
@@ -703,6 +705,49 @@ test("a lost connection is not blamed on the provider, and does not check withou
   b.elementById("model-pill").click();
   await settled();
   assert.doesNotMatch(shown(b).textContent, /Checking/);
+});
+
+test("an open list is read again when the connection returns", async () => {
+  const b = await page();
+  await openList(b, [LMSTUDIO, ROUTER], { lmstudio: models("qwen") });
+  b.close();
+  await settled();
+  assert.match(shown(b).textContent, /The project is not connected/);
+  b.sent.length = 0;
+  // The first redial comes after a second.
+  await new Promise((r) => setTimeout(r, 1300));
+  await handshake(b);
+  await settled();
+  const again = asked(b, "runtime.list_providers", (p) => !p.probe_key);
+  assert.equal(again.length, 1, "it says there is no connection, over one");
+  // On the new socket: the project has had two.
+  b.deliver({ jsonrpc: "2.0", id: again[0].id, result: { providers: [LMSTUDIO, ROUTER], active_provider: "lmstudio" } });
+  await settled();
+  assert.doesNotMatch(shown(b).textContent, /not connected/);
+});
+
+test("what could not be read of the kept models is not written over", async () => {
+  const wrote = [];
+  let down = true;
+  const kept = { openrouter: { base: "https://openrouter.ai/api/v1", models: [["x", "", 1000]] } };
+  const b = await page({
+    opts: { uiState: {} },
+    fetch: (url, init) => {
+      if (!url.includes("scope=p-default")) return { projects: [{ id: "p-default", path: "/w", name: "w", state: "ready", sessions: 0 }] };
+      if (init.method === "PATCH") wrote.push(JSON.parse(init.body));
+      if (down) return { __httpStatus: 500 };
+      return init.method === "PATCH" ? {} : { "models.known": JSON.stringify(kept) };
+    },
+  });
+  const later = () => new Promise((r) => setTimeout(r, 400));
+  await openList(b, [LMSTUDIO, ROUTER], { lmstudio: models("qwen") });
+  await later();
+  assert.deepEqual(wrote.filter((w) => "models.known" in w), [], "one answer replaced the whole store");
+  down = false;
+  shown(b) && b.elementById("model-pill").click();
+  await openList(b, [LMSTUDIO, ROUTER], { lmstudio: models("qwen", "gemma") });
+  await later();
+  assert.deepEqual(Object.keys(JSON.parse(wrote.pop()["models.known"])).sort(), ["lmstudio", "openrouter"]);
 });
 
 test("providers that could not be read are not said to be none", async () => {

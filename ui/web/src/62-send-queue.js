@@ -11,6 +11,73 @@
 
   let sendQueueSeq = 0;
 
+  // ---- what a running turn may do ----
+
+  const ACCESS_FLAGS = ["allowExec", "allowBrowser", "allowBrowserDrive", "allowBrowserEval"];
+
+  /**
+   * A turn keeps the access and the mode of the message it was sent with. The
+   * access menu changes both for what comes next, in every chat of the window,
+   * so it has to know what still runs under the old ones.
+   * @param {string} projectId @param {any} msg
+   */
+  function noteTurnAccess(projectId, msg) {
+    const st = projectState(projectId);
+    st.turnMode = msg.mode || "";
+    st.turnAccess = { ownBrowser: browserPanelAvailable() };
+    for (const flag of ACCESS_FLAGS) {
+      st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
+    }
+    postTurnAccess();
+  }
+
+  let turnAccessSaid = "[]";
+
+  /** Tell the renderer which turns run, where, and what each may do. */
+  function postTurnAccess() {
+    const turns = [];
+    for (const [projectId, st] of perProject) {
+      if (st.inFlightTurnId === null || !st.turnAccess) continue;
+      const here = projectId === currentProjectId && st.sessionId === st.turnSessionId;
+      const chat = (sessionsByProject.get(projectId) || []).find((s) => s.id === st.turnSessionId);
+      const project = projectId === currentProjectId ? "" : known.find((p) => p.id === projectId)?.name;
+      const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
+      const turn = { projectId, sessionId: st.turnSessionId, title, here };
+      for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
+      turns.push(turn);
+    }
+    const said = JSON.stringify(turns);
+    if (said === turnAccessSaid) return;
+    turnAccessSaid = said;
+    toRenderer({ type: "turnAccess", turns });
+  }
+
+  /**
+   * A switch of the browser was turned off. This window's own browser view
+   * refuses at once what is no longer allowed; it is never given more, because
+   * a turn was sent with what it has.
+   * @param {any} now the menu's flags
+   */
+  function lowerTurnBrowser(now) {
+    browserAgentLower({ drive: now.allowBrowserDrive === true, eval: now.allowBrowserEval === true });
+    for (const st of perProject.values()) {
+      if (!st.turnAccess || !st.turnAccess.ownBrowser) continue;
+      for (const flag of ["allowBrowserDrive", "allowBrowserEval"]) {
+        if (now[flag] !== true) st.turnAccess[flag] = false;
+      }
+    }
+    postTurnAccess();
+  }
+
+  /**
+   * Whether the running turn can take this message as if it had been its own:
+   * the same mode, and no permission the message was not typed with.
+   * @param {any} st @param {any} msg
+   */
+  function turnSuits(st, msg) {
+    return st.turnMode === (msg.mode || "") && !ACCESS_FLAGS.some((flag) => st.turnAccess[flag] && msg[flag] !== true);
+  }
+
   /** @param {string} projectId */
   function sendQueueOf(projectId) {
     const st = projectState(projectId);
@@ -61,35 +128,34 @@
       coreId: "",
       // Its turn was stopped: it goes back to the composer, not out.
       held: false,
+      // It is for a turn of its own, and so is all that was typed after it.
+      waits: false,
     };
     const queue = sendQueueOf(projectId);
+    const behind = queue.some((it) => it.waits && it.sessionId === item.sessionId);
     queue.push(item);
     postSendQueue(projectId);
-    if (!turnRunsIn(projectId, item.sessionId)) {
+    const here = turnRunsIn(projectId, item.sessionId);
+    // session.interject carries text: a message with attachments waits too.
+    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
       }
       return;
     }
-    // The turn has the access it was sent with. Typed under a lower one, the
-    // message would be carried out without the questions it was to raise.
-    if (st.turnFullAccess && msg.allowExec !== true) {
-      return;
-    }
-    // session.interject carries text: a message with attachments waits for a
-    // turn of its own.
-    if (item.files.length || !item.text.trim()) {
-      return;
-    }
+    if (item.waits) return;
     let res = null;
     try {
       res = await connFor(projectId).send("session.interject", { session_id: item.sessionId, content: item.text });
     } catch (err) {
-      return; // an older core: the message waits for the next turn
+      // An older core: the message waits for the next turn.
     }
-    if (!res || !res.accepted || !res.id || !queue.includes(item)) {
+    if (!res || !res.accepted || !res.id) {
+      item.waits = true;
       return;
     }
+    if (!queue.includes(item)) return;
     const id = String(res.id);
     // The model can reach its next step before this answer is read here.
     if (st.deliveredEarly.has(id)) {
@@ -134,7 +200,9 @@
 
   /**
    * After a turn: what it never took waits no longer. Stopped by the person,
-   * it goes back into the composer; otherwise it goes out as one next turn.
+   * it goes back into the composer; otherwise it goes out as the next turn,
+   * together with what was typed after it in the same mode. A message of
+   * another mode is a turn of its own: what was typed under Plan never builds.
    * Only the chat on screen sends: a message typed in another one keeps waiting
    * until that chat is opened again. Reports whether a next turn is coming.
    * @param {string} projectId @param {boolean} stopped
@@ -144,6 +212,7 @@
     const queue = sendQueueOf(projectId);
     for (const it of queue) {
       it.coreId = "";
+      it.waits = true;
       if (stopped && it.sessionId === ended) {
         it.held = true;
       }
@@ -158,11 +227,15 @@
     if (!mine.length) {
       return false;
     }
-    for (const it of mine) {
+    const held = mine.filter((it) => it.held);
+    const waiting = mine.filter((it) => !it.held);
+    const mode = (/** @type {any} */ it) => it.msg.mode || "";
+    const other = waiting.findIndex((it) => mode(it) !== mode(waiting[0]));
+    const items = other < 0 ? waiting : waiting.slice(0, other);
+    for (const it of [...held, ...items]) {
       queue.splice(queue.indexOf(it), 1);
     }
     postSendQueue(projectId);
-    const held = mine.filter((it) => it.held);
     if (held.length) {
       toRenderer({
         type: "restoreDraft",
@@ -170,7 +243,6 @@
         files: held.flatMap((it) => it.files),
       });
     }
-    const items = mine.filter((it) => !it.held);
     if (!items.length) {
       return false;
     }
@@ -190,7 +262,7 @@
       if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
         void sendTurn(next);
       } else {
-        queue.push(...items);
+        queue.unshift(...items);
         postSendQueue(projectId);
       }
     });

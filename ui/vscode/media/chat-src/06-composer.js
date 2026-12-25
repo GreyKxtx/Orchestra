@@ -729,9 +729,13 @@
     if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
     if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
     if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
-    if (target.closest(".access-held-stop")) {
+    const heldRow = /** @type {HTMLElement | null} */ (target.closest(".access-held-row"));
+    if (heldRow) {
+      const sessionId = heldRow.dataset.session || "";
+      const act = target.closest(".access-held-stop") ? "cancelTurn" : target.closest(".access-held-go") ? "openSession" : "";
+      if (!act) return;
       closeMenus();
-      host.postMessage({ type: "cancelTurn" });
+      host.postMessage({ type: act, sessionId });
       return;
     }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
@@ -742,7 +746,7 @@
     if (id) {
       chooseAccess(id);
       // It stays open to say what the running turn still has.
-      if (!accessHeldByTurn()) closeMenus();
+      if (!heldTurns().length) closeMenus();
     }
   });
 
