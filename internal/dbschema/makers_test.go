@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ordinary is a schema with three things that are missing: a key of logs, an
@@ -320,6 +321,8 @@ func TestRead_ManyModules(t *testing.T) {
 	}
 }
 
+func never() bool { return false }
+
 // A script has a hand in the schema when it calls a client, however that is
 // written, and not when it only names one.
 func TestMakersInScript(t *testing.T) {
@@ -338,9 +341,16 @@ func TestMakersInScript(t *testing.T) {
 		"$db = \"psql\"\n& $db -c x": "open", "set DB=mysql\r\n%DB% -e x": "open", "@docker exec -it db psql -U x -c x": "open",
 		"sudo -u postgres psql -c x": "open", "P='C:\\x y\\psql.exe' \n$P -c x": "open", "A=psql\nB=\"$A -h x\"\n$B -c x": "open", "DB=\"psql -h x -c\"\n$DB 'ALTER TABLE a ADD b INT'": "open",
 
+		// Behind what is not known.
+		"up:\n\t$(COMPOSE) exec db psql -c \"ALTER TABLE a ADD b INT\"": "open", "retry 5 psql -c 'ALTER TABLE a ADD b INT'": "open", "$SUDO psql -f x": "open",
+		"find . -name x -exec psql -f {} \\;": "open", "x := $(shell psql -c x)": "open", "$(COMPOSE) exec db psql -U x app": "", "$(COMPOSE) up -d mysql": "",
+		"sudo sudo sudo sudo sudo sudo sudo sudo sudo sudo psql -c x": "open",
+
 		// It is only opened, for a person.
 		"psql": "", "x:\n\t@psql $(DATABASE_URL)": "", "docker compose exec db psql -U postgres app": "", "sqlite3 app.db": "", "PGPASSWORD=x psql -h h": "",
 		"bash -c \"psql app\"": "", "until psql -c '\\q'; do sleep 1; done": "", "mysql -uroot -psecret app > /dev/null 2>&1": "", "psql app < /dev/null": "",
+		"psql \"${ARGS[@]}\"": "open", "psql {{.CLI_ARGS}}": "open", "psql -d app ^\r\n  -c \"ALTER TABLE a ADD b INT\"": "open",
+		"psql \"$(" + strings.Repeat("x", 2000) + ")\" -c 'ALTER TABLE a ADD b INT'": "open",
 		"psql \"$@\"": "open", "psql() { command psql \"$URL\" $*; }": "open",
 
 		// What it runs is read.
@@ -372,7 +382,7 @@ func TestMakersInScript(t *testing.T) {
 		"echo -e \"\\\\\\\\c app\\nALTER TABLE a ADD b INT\" | psql": "open", "psql <<EOF\nDO \\$\\$ BEGIN x; END \\$\\$;\nEOF": "open", "sqlite3 app.db 'ALTER TABLE a ADD b INT'": "open",
 		"sqlite3 app.db \".import x.csv a\"": "open", "psql -c \"\nALTER TABLE a ADD b INT\n\"": "open", "psql -c 'SELECT 1' -c 'DROP TABLE a'": "open", "psql <<EOF\nSELECT 1": "open",
 	} {
-		m, runs := makersInScript("a.sh", src)
+		m, runs := makersInScript("a.sh", src, never)
 		got := strings.Join(runs, ",")
 		if len(m) > 0 {
 			got = "open"
@@ -394,8 +404,72 @@ func TestMakersInScript_AnyText(t *testing.T) {
 		for range r.Intn(14) {
 			b.WriteString(bits[r.Intn(len(bits))])
 		}
-		makersInScript("a.sh", b.String())
-		makersInScript("package.json", scriptsOfNPM("\"scripts\": {"+b.String()))
+		makersInScript("a.sh", b.String(), never)
+		makersInScript("package.json", scriptsOfNPM("\"scripts\": {"+b.String()), never)
 		modulesIn("a/go.mod", b.String())
+	}
+}
+
+// A script is read in the time its length takes, however it is put together.
+// The bound is wide: what is read again and again takes several times as long.
+func TestReader_LongScripts(t *testing.T) {
+	const kb = 1 << 10
+	fill := func(size int, piece string) string { return strings.Repeat(piece, size/len(piece)+1) }
+	numbered := func(size int, piece string) string {
+		var b strings.Builder
+		for i := 0; b.Len() < size; i++ {
+			fmt.Fprintf(&b, piece, i)
+		}
+		return b.String()
+	}
+	for name, src := range map[string]string{
+		"a here-document":           "psql <<EOF\n" + fill(1000*kb, "1\t2\n") + "EOF\n",
+		"commands in one another":   fill(25*kb, "sudo ") + "psql\n",
+		"behind a --":               fill(25*kb, "a -- ") + "psql\n",
+		"clients on one line":       fill(250*kb, "psql;") + "\n",
+		"$( with no end":            "psql \"" + fill(250*kb, "$(") + "\"\n",
+		"a variable of itself":      "A=psql\n" + fill(100*kb, "A=\"$A x\"\n") + fill(50*kb, "$A\n"),
+		"every value of a variable": fill(50*kb, "F=a.sql\n") + fill(50*kb, "psql -f $F\n"),
+		"pipes on one line":         fill(250*kb, "echo 'SELECT 1' | psql;") + "\n",
+		"names of a case":           fill(250*kb, "psql|cat|") + "\n",
+		"here-documents of one end": fill(30*kb, "psql <<E;") + "\n" + fill(100*kb, "SELECT 1;\n") + "E\n",
+		"calls in calls":            "psql -c 'SELECT " + fill(100*kb, "f(") + " FROM a'\n",
+		"\\gexec after \\gexec":     "psql <<EOF\n" + fill(100*kb, "SELECT 'SELECT 1' \\gexec\n") + "EOF\n",
+		"files with other names":    numbered(100*kb, "F=a%d.sql\n") + fill(100*kb, "psql -f $F;psql -f ./$F\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			start := time.Now()
+			readAll(t, files{"m/a.sql": ordinary, "load.sh": src}.input())
+			if took := time.Since(start); took > 3*time.Second {
+				t.Errorf("%d KB took %v", len(src)/kb, took)
+			}
+		})
+	}
+}
+
+// A pass that is given up stops inside of a script, and keeps nothing of it.
+func TestReader_CancelInsideAScript(t *testing.T) {
+	f := files{"m/a.sql": ordinary, "q/q.go": ordinaryQuery}
+	looks := func() int {
+		ctx := &stops{Context: context.Background(), left: 1 << 30}
+		if _, err := NewReader().Read(ctx, f.input()); err != nil {
+			t.Fatal(err)
+		}
+		return 1<<30 - ctx.left
+	}
+	without := looks()
+	f["load.sh"] = strings.Repeat("psql -c 'SELECT 1'\n", 3000) + "psql -c 'ALTER TABLE users ADD nick INT'\n"
+	total := looks()
+	if total < without+5 {
+		t.Fatalf("the context is looked at %d times, %d without the script", total, without)
+	}
+	for left := range total {
+		r, ctx := NewReader(), &stops{Context: context.Background(), left: left}
+		if dbs, err := r.Read(ctx, f.input()); err != context.Canceled || dbs != nil {
+			t.Fatalf("stopped after %d of %d looks: %d databases, %v", left, total, len(dbs), err)
+		}
+		if dbs, err := r.Read(context.Background(), f.input()); err != nil || strings.Join(openAt(dbs), ", ") != "not_read load.sh" {
+			t.Errorf("read again after %d looks: %v, open by %v", left, err, openAt(dbs))
+		}
 	}
 }

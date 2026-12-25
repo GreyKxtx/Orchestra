@@ -14,7 +14,7 @@ var scripts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".ksh": 
 
 var (
 	clients   = regexp.MustCompile(`(?i)^(?:psql|mysql|mariadb|sqlite3|sqlcmd|pg_restore|usql|pgcli|mysqlsh)(?:\.exe)?$`)
-	wrapped   = regexp.MustCompile("[\\\\`]\r?\n")
+	wrapped   = regexp.MustCompile("[\\\\`^]\r?\n")
 	makeVar   = regexp.MustCompile(`\$\((\w+)\)`)
 	commands  = regexp.MustCompile("[^\n;|&()`]+")
 	shellWord = regexp.MustCompile(`(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"'])+`)
@@ -48,9 +48,23 @@ var optionsAlone = wordSet(`--RM --INTERACTIVE --TTY --DETACH --PRIVILEGED --INI
 // clientIn finds the client that a command runs. at is where the command
 // begins, and vars the names that stand for one.
 func clientIn(command string, at int, vars map[string]string) (from, to int, ok bool) {
+	return clientAt(command, at, vars, 8)
+}
+
+// clientAt looks through so many commands that run another. Below them it is
+// not asked any more what runs what: the first client there is taken.
+func clientAt(command string, at int, vars map[string]string, deep int) (from, to int, ok bool) {
 	words := shellWord.FindAllStringIndex(command, -1)
 	word := func(i int) string { return command[words[i][0]:words[i][1]] }
-	rest := func(i int) (int, int, bool) { return clientIn(command[words[i][0]:], at+words[i][0], vars) }
+	if deep == 0 {
+		for i, w := range words {
+			if clients.MatchString(clientName(word(i))) {
+				return at + w[0], at + w[1], true
+			}
+		}
+		return 0, 0, false
+	}
+	rest := func(i int) (int, int, bool) { return clientAt(command[words[i][0]:], at+words[i][0], vars, deep-1) }
 	for i := 0; i < len(words); i++ {
 		w := word(i)
 		start := words[i][0]
@@ -82,13 +96,17 @@ func clientIn(command string, at int, vars map[string]string) (from, to int, ok 
 			i++
 			continue
 		case w != bare && strings.ContainsAny(bare, " \t"):
-			return clientIn(bare, at+start+strings.Index(w, bare), vars)
+			return clientAt(bare, at+start+strings.Index(w, bare), vars, deep-1)
 		}
 		by, runs := wrappers[strings.TrimSuffix(name, ".exe")]
 		if !runs {
 			for ; i+1 < len(words); i++ {
 				if word(i) == "--" { // dotenv -- psql
 					return rest(i + 1)
+				}
+				// Whatever runs it: $(COMPOSE) exec db psql -c, retry 5 psql -c.
+				if next := word(i + 1); i+2 < len(words) && clients.MatchString(clientName(next)) && strings.HasPrefix(word(i+2), "-") {
+					return at + words[i+1][0], at + words[i+1][1], true
 				}
 			}
 			return 0, 0, false
@@ -135,7 +153,7 @@ func isScript(file string) bool {
 }
 
 // callsForMore is one that is given the arguments of who called the script.
-var callsForMore = regexp.MustCompile(`\$[@*]|%\*|\$\{[@*]\}`)
+var callsForMore = regexp.MustCompile(`\$[@*]|%\*|\$\{(?:\w+\[)?[@*]\]?\}|\{\{[^}]*\bCLI_ARGS\b[^}]*\}\}`)
 
 // call is what a client is told, as far as a script says it.
 type call struct {
@@ -206,12 +224,13 @@ func readCall(src string, at int, outer byte) (c call) {
 				i += len(m[0]) - 1
 				from := max(body, i)
 				n := strings.IndexByte(src[from:], '\n')
-				text, found := "", false
+				start := min(from+n+1, len(src))
+				stop, found := start, false
 				for n >= 0 && !found {
 					from += n + 1
 					line, _, more := strings.Cut(src[from:], "\n")
 					if found = strings.TrimSpace(line) == m[1]; !found {
-						text += line + "\n"
+						stop = min(from+len(line)+1, len(src))
 					}
 					if n = len(line); !more {
 						break
@@ -220,7 +239,7 @@ func readCall(src string, at int, outer byte) (c call) {
 				if body = from; !found {
 					c.opaque = true
 				}
-				c.texts = append(c.texts, text)
+				c.texts = append(c.texts, src[start:stop])
 			} else {
 				mode = aFile
 			}
@@ -246,7 +265,10 @@ func readCall(src string, at int, outer byte) (c call) {
 			has = true
 			i += len(quote) + n - 1
 		case '$':
-			if n := substitution(src[i:]); n > 0 {
+			if n := substitution(src[i:]); n < 0 {
+				c.opaque, c.end = true, len(src)
+				return c
+			} else if n > 0 {
 				b.WriteString(hole)
 				i += n - 1
 			} else {
@@ -264,6 +286,10 @@ func readCall(src string, at int, outer byte) (c call) {
 	return c
 }
 
+// longest is how far is looked for the end of a $( … ), and how much of a
+// variable is kept: both may be read again at every place they stand in.
+const longest = 1024
+
 var hereDocument = regexp.MustCompile(`^<<[-~]?[ \t]*["'\\]?(\w+)["']?`)
 
 // quotedText reads to the quote that closes, and gives how long it was with it.
@@ -276,7 +302,9 @@ func quotedText(src, quote string) (text string, n int, ok bool) {
 		if quote != "'" {
 			if src[i] == '\\' && i+1 < len(src) && strings.IndexByte("\"$`\\", src[i+1]) >= 0 {
 				i++
-			} else if m := substitution(src[i:]); m > 0 {
+			} else if m := substitution(src[i:]); m < 0 {
+				return "", 0, false
+			} else if m > 0 {
 				b.WriteString(hole)
 				i += m - 1
 				continue
@@ -287,13 +315,14 @@ func quotedText(src, quote string) (text string, n int, ok bool) {
 	return "", 0, false
 }
 
-// substitution gives how long the $( … ) is that begins there, 0 for none.
+// substitution gives how long the $( … ) is that begins there, 0 for none and
+// -1 when it is too long to look for its end.
 func substitution(src string) int {
 	if !strings.HasPrefix(src, "$(") {
 		return 0
 	}
 	depth := 0
-	for i := range len(src) {
+	for i := range min(len(src), longest) {
 		switch src[i] {
 		case '(':
 			depth++
@@ -302,6 +331,9 @@ func substitution(src string) int {
 				return i + 1
 			}
 		}
+	}
+	if len(src) > longest {
+		return -1
 	}
 	return 0
 }
@@ -401,6 +433,36 @@ type script struct {
 	src     string
 	clients map[string]string   // what a variable that stands for a client is
 	files   map[string][]string // the files of SQL a variable stands for, "" for others
+	done    map[string]bool     // what runsOf has answered, by the word
+	given   map[string]bool     // the names it gave
+
+	left    int // how much may still be read
+	since   int // how much was read since stopped was asked
+	stopped func() bool
+}
+
+// read counts what is read, as some of it may be read more than once: a line for
+// every pipe in it, a here-document for every client that has the same. It
+// reports whether to go on: a script that takes many times its length cannot be
+// read, and the pass may have been given up.
+func (s *script) read(n int) bool {
+	s.left -= n
+	if s.since += n; s.since >= 32<<10 {
+		if s.since = 0; s.stopped() {
+			s.left = 0
+		}
+	}
+	return s.left > 0
+}
+
+func (s *script) readCall(at int, outer byte) call {
+	c := readCall(s.src, at, outer)
+	n := c.end - at
+	for _, text := range c.texts {
+		n += len(text)
+	}
+	c.opaque = !s.read(n) || c.opaque
+	return c
 }
 
 var (
@@ -430,9 +492,16 @@ func (s *script) runsOf(file string) (runs []string, ok bool) {
 	if file == "/dev/null" || file == "-" {
 		return nil, true
 	}
+	if known, seen := s.done[file]; seen {
+		return nil, known
+	}
+	defer func() { s.done[file] = ok }()
 	all := []string{file}
 	if m := oneOf.FindStringSubmatch(file); m != nil {
 		all = s.files[m[1]]
+	}
+	if !s.read(8 * len(all)) {
+		return nil, false
 	}
 	for _, f := range all {
 		f = strings.ReplaceAll(f, `\`, "/")
@@ -447,7 +516,10 @@ func (s *script) runsOf(file string) (runs []string, ok bool) {
 		if !strings.EqualFold(path.Ext(known), ".sql") || strings.ContainsAny(known, "${}%"+hole) {
 			return nil, false
 		}
-		runs = append(runs, known)
+		if !s.given[known] {
+			s.given[known] = true
+			runs = append(runs, known)
+		}
 	}
 	return runs, len(all) > 0
 }
@@ -473,6 +545,9 @@ func (s *script) changesNothing(told string) (runs []string, ok bool) {
 		runs = append(runs, more...)
 		return known
 	}
+	if !s.read(16 * len(told)) { // SQL takes longer than the shell
+		return nil, false
+	}
 	var sql strings.Builder
 	for line := range strings.Lines(told) {
 		line = strings.TrimSpace(line)
@@ -482,8 +557,10 @@ func (s *script) changesNothing(told string) (runs []string, ok bool) {
 			}
 			return nil, false
 		}
+		quotes, counted := 0, 0
 		for _, m := range command.FindAllStringIndex(line, -1) {
-			if strings.Count(line[:m[0]], "'")%2 > 0 {
+			quotes, counted = quotes+strings.Count(line[counted:m[0]], "'"), m[0]
+			if quotes%2 > 0 {
 				continue
 			}
 			switch what := line[m[0]:m[1]]; {
@@ -493,8 +570,8 @@ func (s *script) changesNothing(told string) (runs []string, ok bool) {
 				}
 			case what == `\gexec`:
 				// What the query before it writes is run.
-				before := sql.String() + line[:m[0]]
-				toks, _ := lex(before[strings.LastIndexByte(before, ';')+1:])
+				before := sql.String()
+				toks, _ := lex(before[strings.LastIndexByte(before, ';')+1:] + line[:m[0]])
 				if toks = code("", toks); len(toks) > 3 && (toks[1].is("FORMAT") || toks[1].is("CONCAT")) {
 					toks = toks[2:]
 				}
@@ -546,8 +623,8 @@ func (s *script) piped(at int, outer func(int) (byte, int), c *call) {
 	pipe := len(before) - 1
 	quote, from := outer(pipe)
 	for {
-		by := readCall(s.src, from, quote)
-		if by.end < pipe {
+		by := s.readCall(from, quote)
+		if by.end < pipe && s.left > 0 {
 			from = by.end + 1
 			continue
 		}
@@ -584,8 +661,8 @@ var pushes = regexp.MustCompile(`\b(?:drizzle-kit(?:@[\w.-]+)?|prisma(?:@[\w.-]+
 // makersInScript looks for a client that is called and is told to change a
 // table, or something that cannot be read. One that is only opened is for a
 // person, and one that runs the project's own files of SQL does nothing that was
-// not read: read says which there are.
-func makersInScript(file, src string) (out []maker, runs []string) {
+// not read: read says which there are. When it was stopped, the answer is none.
+func makersInScript(file, src string, stopped func() bool) (out []maker, runs []string) {
 	src = withoutComments(".sh", src)
 	lines := linesOf(src)
 	// All of it keeps its place.
@@ -597,7 +674,8 @@ func makersInScript(file, src string) (out []maker, runs []string) {
 	if m := pushes.FindStringIndex(src); m != nil {
 		out = append(out, maker{WhyOtherMaker, "", placesIn(file, lines, 0)(m[0], m[1])})
 	}
-	s := &script{src: src, clients: map[string]string{}, files: map[string][]string{}}
+	s := &script{src: src, clients: map[string]string{}, files: map[string][]string{}, done: map[string]bool{}, given: map[string]bool{},
+		left: 1<<20 + 64*len(src), stopped: stopped}
 	for _, m := range assigned.FindAllStringSubmatch(src, -1) {
 		if from, to, ok := clientIn(m[2], 0, s.clients); ok {
 			rest := strings.TrimSpace(m[2][to:])
@@ -608,6 +686,10 @@ func makersInScript(file, src string) (out []maker, runs []string) {
 			if v := variable.FindStringSubmatch(strings.Trim(m[2][from:to], `"'`)); v != nil {
 				name = s.clients[v[1]+v[2]]
 			}
+			if len(name)+len(rest) > longest {
+				name, _, _ = strings.Cut(name, " ")
+				rest = "$@" // it cannot be told
+			}
 			s.clients[m[1]] = name + " " + rest
 		}
 		s.files[m[1]] = append(s.files[m[1]], strings.Trim(m[2], "\"' \t\r"))
@@ -617,37 +699,50 @@ func makersInScript(file, src string) (out []maker, runs []string) {
 	}
 	// outer tells the quote that is open at a place, and where the text in it,
 	// or the line, begins.
+	begins := make([]int32, len(src)+1) // found once for all places
+	for i, line, from, quote := 0, 0, 0, byte(0); i < len(src); i++ {
+		begins[i] = int32(from)
+		switch c := src[i]; {
+		case c == '\n':
+			line, from, quote = i+1, i+1, 0
+		case c == '\\' && i+1 < len(src) && src[i+1] != '\n':
+			i++
+			begins[i] = int32(from)
+		case quote == 0 && (c == '"' || c == '\''):
+			quote, from = c, i+1
+		case quote != 0 && c == quote:
+			quote, from = 0, line
+		}
+		begins[i+1] = int32(from)
+	}
 	outer := func(at int) (quote byte, from int) {
-		from = strings.LastIndexByte(src[:at], '\n') + 1
-		for i := from; i < at; i++ {
-			switch c := src[i]; {
-			case c == '\\':
-				i++
-			case quote == 0 && (c == '"' || c == '\''):
-				quote, from = c, i+1
-			case quote != 0 && c == quote:
-				quote, from = 0, strings.LastIndexByte(src[:at], '\n')+1
-			}
+		if from = int(begins[at]); from > 0 && src[from-1] != '\n' {
+			quote = src[from-1]
 		}
 		return quote, from
 	}
 	for _, m := range commands.FindAllStringIndex(src, -1) {
 		from, to, ok := clientIn(src[m[0]:m[1]], m[0], s.clients)
+		if !s.read(m[1] - m[0] + 1) {
+			return append(out, maker{WhyNotRead, "", placesIn(file, lines, 0)(m[0], m[1])}), nil
+		}
 		if !ok {
 			continue
 		}
-		line := strings.LastIndexByte(src[:from], '\n') + 1
-		if !strings.Contains(src[line:from], "(") && ofCase.MatchString(src[to:]) {
+		near := max(0, from-longest)
+		line := near + strings.LastIndexByte(src[near:from], '\n') + 1
+		if !strings.Contains(src[line:from], "(") && ofCase.MatchString(src[to:min(len(src), to+256)]) {
 			continue // case $1 in mysql)
 		}
 		quote, _ := outer(from)
 		if quote != 0 && strings.HasSuffix(src[from:to], string(quote)) {
 			quote = 0 // "C:\…\psql.exe"
 		}
-		c := readCall(src, to, quote)
+		c := s.readCall(to, quote)
 		first := []string{clientName(src[from:to])}
 		if v := variable.FindStringSubmatch(strings.Trim(src[from:to], `"'`)); v != nil {
-			if first = readCall(s.clients[v[1]+v[2]], 0, 0).words; len(first) == 0 {
+			value := s.clients[v[1]+v[2]]
+			if first = readCall(value, 0, 0).words; len(first) == 0 || !s.read(len(value)) {
 				return append(out, maker{WhyNotRead, "", placesIn(file, lines, 0)(from, to)}), nil
 			}
 		}

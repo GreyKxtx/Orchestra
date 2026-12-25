@@ -280,13 +280,14 @@ var harmlessCalls = wordSet(`COUNT SUM MIN MAX AVG COALESCE IFNULL NULLIF NVL LO
 
 // unknownCalls gives what the functions that are not known are given.
 func unknownCalls(stmt []token) (given [][]token) {
-	for i := range stmt {
-		if i == 0 || stmt[i].text != "(" || stmt[i].kind != punct || !isName(stmt[i-1]) || stmt[i-1].in(harmlessCalls) ||
+	for i := 1; i < len(stmt); i++ {
+		if stmt[i].text != "(" || stmt[i].kind != punct || !isName(stmt[i-1]) || stmt[i-1].in(harmlessCalls) ||
 			strings.HasPrefix(strings.ToUpper(stmt[i-1].text), "PG_") { // of the server itself
 			continue
 		}
 		args, _ := (&cursor{toks: stmt, i: i}).group()
 		given = append(given, args)
+		i += len(args) // what is called in it is given with it
 	}
 	return given
 }

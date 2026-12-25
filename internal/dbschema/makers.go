@@ -405,7 +405,7 @@ func (p *project) findMakers() {
 			case language != "":
 				facts.makers = makersInManifest(file, language, src)
 				if path.Base(file) == "package.json" {
-					more, runs := makersInScript(file, scriptsOfNPM(src))
+					more, runs := makersInScript(file, scriptsOfNPM(src), p.stopped)
 					facts.makers, facts.runs = append(facts.makers, more...), runs
 				}
 			case path.Base(file) == "db_schema.xml": // of Magento
@@ -415,13 +415,16 @@ func (p *project) findMakers() {
 					facts.makers = []maker{{WhyNotRead, "atlas", placesIn(file, linesOf(src), 0)(m[0], m[1])}}
 				}
 			case script:
-				facts.makers, facts.runs = makersInScript(file, src)
+				facts.makers, facts.runs = makersInScript(file, src, p.stopped)
 			case strings.Contains(src, "databaseChangeLog"):
 				start := strings.Index(src, "databaseChangeLog")
 				facts.makers = []maker{{WhyNotRead, "", placesIn(file, linesOf(src), 0)(start, start+len("databaseChangeLog"))}}
 			}
 			if isManifest || list {
 				facts.modules = modulesIn(file, src)
+			}
+			if p.stopped() {
+				return // what a script says may not be all
 			}
 		}
 		p.now.sql[file] = facts

@@ -83,7 +83,23 @@
 //     is a builder of statements the project wrote for itself.
 //   - A client that is called anywhere else is not seen: by a program, as with
 //     Go's exec.Command, in a Dockerfile, in the files of compose or CI, in a
-//     script whose name has no ending, through a function or an alias.
+//     script whose name has no ending, through a function or an alias. Nor is
+//     one that is not on the list, as duckdb or cockroach sql.
+//   - Behind a command that is not known, as $(COMPOSE) exec db or retry 5, a
+//     client is seen when an option follows it: $(COMPOSE) exec db psql < up.txt
+//     is not. Nor is one a variable has from a command or a default:
+//     PSQL=$(which psql), PSQL=${PSQL:-psql}.
+//   - Of a client only what stands in its command is read. The next line of a
+//     folded text of YAML (>-) is not a part of it, and neither *args of a
+//     justfile nor a variable alone, psql $OPTS, is taken for more options.
+//   - What follows a command of the client in its line is left out, as after
+//     \t on \\ or \g. A function that a query with FROM or an INSERT calls is
+//     taken to change nothing, unless it is given a text.
+//   - A file of SQL that a script runs is known by its name alone: one of the
+//     same name that the script makes elsewhere is taken for the project's.
+//   - A script that takes many times its length to read is given up, and counts
+//     as one that cannot be read.
+//   - Thousands of modules that name each other in one chain take long.
 //   - In the text between the tags of JSX a "/*" or "//" after a space begins a
 //     comment, and what it hides leaves no words.
 //   - A text in a file of another kind that a program takes in, as Go does with
