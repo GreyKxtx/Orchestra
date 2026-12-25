@@ -91,18 +91,17 @@ func GoMod(path string, src []byte) ([]Dep, error) {
 	if line > 0 && !module && len(bytes.TrimSpace(src)) > 0 {
 		return nil, fmt.Errorf("%s: no module is named: this is not a go.mod", path)
 	}
-	byName := map[string][]replacement{}
+	// Both lists may be long, and all of one name.
+	by := make(map[[2]string]string, len(replaced))
 	for _, r := range replaced {
-		byName[r.name] = append(byName[r.name], r)
+		by[[2]string{r.name, r.version}] = r.by
 	}
 	for i, d := range deps {
-		general := true
-		for _, r := range byName[d.Name] {
-			// One for this very version goes before one for all.
-			if r.version == d.Version || r.version == "" && general {
-				deps[i].Version = r.by
-				general = r.version == ""
-			}
+		// One for this very version goes before one for all.
+		if with, ok := by[[2]string{d.Name, d.Version}]; ok {
+			deps[i].Version = with
+		} else if with, ok := by[[2]string{d.Name, ""}]; ok {
+			deps[i].Version = with
 		}
 	}
 	return append(deps, tools...), nil
@@ -171,7 +170,7 @@ func modWords(line string) (words []string, comment string, ok bool) {
 			if end < 0 {
 				end = len(line)
 			}
-			if c := strings.Index(line, "//"); c >= 0 && c < end {
+			if c := strings.Index(line[:end], "//"); c >= 0 {
 				end = c
 			}
 			words, line = append(words, line[:end]), line[end:]

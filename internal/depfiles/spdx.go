@@ -9,14 +9,15 @@ import (
 type licenseKind int
 
 const (
-	unknown licenseKind = iota
-	free                // the program's own code may stay closed
-	copyleft
+	unknown  licenseKind = iota
+	free                 // named, with nothing to say of the program's own code
+	copyleft             // the program's own code has to be opened
 )
 
-// permissive are the licenses, in lower case, that ask nothing of a program's
-// own code; the last ones ask to open changes of the library itself.
-var permissive = func() map[string]bool {
+// others are the licenses, in lower case, that are known and have no mark.
+// Some of the last ones ask to open the library, or a work made from it: that
+// is for a person to read.
+var others = func() map[string]bool {
 	ids := map[string]bool{}
 	for _, id := range strings.Fields(`
 		mit mit-0 x11 isc 0bsd bsd bsd-1-clause bsd-2-clause bsd-2-clause-views bsd-3-clause bsd-3-clause-clear
@@ -25,20 +26,22 @@ var permissive = func() map[string]bool {
 		blueoak-1.0.0 upl-1.0 ncsa ms-pl postgresql unicode-dfs-2015 unicode-dfs-2016 unicode-3.0 curl openssl
 		json afl-2.1 afl-3.0 ofl-1.1 ftl hpnd ijg w3c w3c-20150513 zpl-2.1 vim ruby php-3.01 mulanpsl-2.0
 		mpl-1.1 mpl-2.0 mpl-2.0-no-copyleft-exception epl-1.0 epl-2.0 cddl-1.0 cddl-1.1 ms-rl
-		lgpl-2.0 lgpl-2.1 lgpl-3.0`) {
+		lgpl-2.0 lgpl-2.1 lgpl-3.0
+		osl-1.0 osl-2.0 osl-2.1 osl-3.0 eupl-1.0 eupl-1.1 eupl-1.2 cecill-1.0 cecill-1.1 cecill-2.0 cecill-2.1
+		cpal-1.0 rpl-1.1 rpl-1.5 sleepycat qpl-1.0 cc-by-sa-3.0 cc-by-sa-4.0`) {
 		ids[id] = true
 	}
 	return ids
 }()
 
-var opening = regexp.MustCompile(`^(gpl-[123]\.0|agpl-[13]\.0|sspl-1\.0|osl-[123]\.[01]|eupl-1\.[012]|cecill-[12]\.[01]|cecill-2\.0|cpal-1\.0|rpl-1\.[15]|sleepycat|qpl-1\.0|cc-by-sa-[34]\.0)$`)
+var opening = regexp.MustCompile(`^(gpl-[123]\.0|agpl-[13]\.0|sspl-1\.0)$`)
 
 func kindOf(id string) licenseKind {
 	id = strings.ToLower(id)
 	id = strings.TrimSuffix(id, "+")
 	id = strings.TrimSuffix(strings.TrimSuffix(id, "-only"), "-or-later")
 	switch {
-	case permissive[id]:
+	case others[id]:
 		return free
 	case opening.MatchString(id):
 		return copyleft
@@ -158,89 +161,13 @@ func (e *expr) one(depth int) (licenseKind, bool) {
 		if len(e.words) == 0 {
 			return unknown, false
 		}
-		if k == copyleft && slices.Contains(linking, strings.ToLower(e.words[0])) {
-			k = free
+		if k == copyleft {
+			// What another exception allows is not known here.
+			if k = unknown; slices.Contains(linking, strings.ToLower(e.words[0])) {
+				k = free
+			}
 		}
 		e.words = e.words[1:]
 	}
 	return k, true
-}
-
-// marks are the words by which a text is known, after its marks and line ends
-// are taken out; the narrower stand first. without is what must not be there as well.
-var marks = []struct {
-	id, has, and, without string
-}{
-	{"MIT", "permission is hereby granted, free of charge, to any person obtaining a copy", "the above copyright notice and this permission notice", "used for good, not evil"},
-	{"JSON", "permission is hereby granted, free of charge, to any person obtaining a copy", "used for good, not evil", ""},
-	{"MIT-0", "permission is hereby granted, free of charge, to any person obtaining a copy", "", "subject to the following"},
-	{"ISC", "distribute this software for any purpose with or without fee is hereby granted", "provided that the above copyright notice", ""},
-	{"0BSD", "distribute this software for any purpose with or without fee is hereby granted", "", "provided that"},
-	{"BSD-4-Clause", "redistribution and use in source and binary forms", "all advertising materials mentioning", ""},
-	{"BSD-3-Clause", "redistribution and use in source and binary forms", "neither the name", ""},
-	{"BSD-3-Clause", "redistribution and use in source and binary forms", "may not be used to endorse", ""},
-	{"BSD-2-Clause", "redistribution and use in source and binary forms", "", ""},
-	{"Apache-2.0", "apache license version 2.0", "", ""},
-	{"Apache-2.0", "apache license, version 2.0", "", ""},
-	{"Unlicense", "this is free and unencumbered software released into the public domain", "", ""},
-	{"CC0-1.0", "cc0 1.0 universal", "", ""},
-	{"CC-BY-4.0", "attribution 4.0 international", "", "sharealike"},
-	{"Zlib", "altered source versions must be plainly marked as such", "", ""},
-	{"BSL-1.0", "boost software license - version 1.0", "", ""},
-	{"WTFPL", "do what the fuck you want to public license", "", ""},
-}
-
-// Of the licenses that name each other the first in the text is the one it is.
-var (
-	titled = regexp.MustCompile(`(gnu (affero |lesser |library )?general public license|mozilla public license|eclipse public license)` +
-		`(?: as published by the free software foundation)?[,;:]?(?: -)? (?:either )?\(?v(?:ersion |\.? ?)([0-9](?:\.[0-9])?)`)
-	gnu        = regexp.MustCompile(`gnu (affero |lesser |library )?general public license`)
-	restricted = []string{"commons clause", "business source license", "server side public license", "elastic license",
-		"attribution-noncommercial", "attribution-sharealike", "polyform"}
-	noise = regexp.MustCompile("[\\s*#>_=`\"“”‘’']+")
-)
-
-// recognise tells the licenses whose texts a file holds.
-func recognise(data []byte) (ids []string, why string) {
-	text := noise.ReplaceAllString(strings.ToLower(string(data)), " ")
-	if strings.TrimSpace(text) == "" {
-		return nil, "the file is empty"
-	}
-	for _, word := range restricted {
-		if strings.Contains(text, word) {
-			return nil, "its text has conditions this program does not know"
-		}
-	}
-	told := map[string]bool{} // of one text the first that fits
-	for _, m := range marks {
-		if !told[m.has] && strings.Contains(text, m.has) && strings.Contains(text, m.and) && (m.without == "" || !strings.Contains(text, m.without)) &&
-			!slices.Contains(ids, m.id) {
-			told[m.has] = true
-			ids = append(ids, m.id)
-		}
-	}
-	m := titled.FindStringSubmatch(text)
-	if m == nil && gnu.MatchString(text) {
-		return nil, "its text names a license of GNU, but not which"
-	}
-	if m != nil {
-		id := map[string]string{
-			"gnu general public license": "GPL-", "gnu affero general public license": "AGPL-",
-			"gnu lesser general public license": "LGPL-", "gnu library general public license": "LGPL-",
-			"mozilla public license": "MPL-", "eclipse public license": "EPL-",
-		}[m[1]] + m[3]
-		if !strings.Contains(m[3], ".") {
-			id += ".0"
-		}
-		ids = append(ids, id)
-	}
-	if len(ids) == 0 {
-		return nil, "its text is not one of a license this program knows"
-	}
-	for _, id := range ids {
-		if kindOf(id) == unknown {
-			return nil, "its text is not one of a license this program knows"
-		}
-	}
-	return ids, ""
 }

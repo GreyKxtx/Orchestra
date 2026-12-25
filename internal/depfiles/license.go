@@ -12,8 +12,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
@@ -30,9 +32,9 @@ type License struct {
 	// by side ("Apache-2.0, MIT").
 	ID   string
 	File string // where it is said, from the project's root
-	// Copyleft is a license that asks whoever passes a program on to open the
-	// program's own code, with no other to choose. Licenses that ask it of the
-	// library alone (LGPL, MPL, EPL) are not meant.
+	// Copyleft is the GPL, the AGPL or the SSPL with no other to choose and no
+	// exception for linking: a program with the library in it has to be opened.
+	// Others that ask for something (LGPL, MPL, OSL) are told by ID alone.
 	Copyleft bool
 	Unknown  string // why the license is not known, "" when it is or there is none
 }
@@ -49,6 +51,9 @@ const (
 // mostRead is what is read for all libraries together, in bytes.
 var mostRead int64 = 256 << 20
 
+// lookFor is how long all of it may take.
+var lookFor = 30 * time.Second
+
 // Licenses looks at the libraries that lie in the project, in vendor and
 // node_modules next to the file that asks for them or above it. A library that
 // is not there, or that cannot be looked at, is in unseen with the reason in
@@ -59,7 +64,9 @@ func Licenses(ctx context.Context, root string, deps []Dep) (found []License, un
 	if err != nil {
 		return nil, nil, errors.New("the project's folder has no path")
 	}
-	l := looker{ctx: ctx, root: root, vendored: map[string]modules{}, left: mostRead}
+	within, cancel := context.WithTimeout(ctx, lookFor)
+	defer cancel()
+	l := looker{ctx: within, root: root, parents: map[string]parent{}, vendored: map[string]modules{}, left: mostRead}
 	type key struct{ dir, name, version, kind string }
 	seen := map[key]bool{}
 	folders := map[[2]string]bool{}
@@ -76,9 +83,12 @@ func Licenses(ctx context.Context, root string, deps []Dep) (found []License, un
 			continue
 		}
 		seen[k] = true
-		license, folder, why := l.look(file, d)
-		if l.left <= 0 { // the last one may have been cut short
-			license, folder, why = License{}, "", "there is too much to read in the libraries"
+		license, folder, why := License{}, "", l.over()
+		if why == "" {
+			license, folder, why = l.look(file, d)
+		}
+		if over := l.over(); over != "" { // it may have been cut short
+			license, folder, why = License{}, "", over
 		}
 		if why != "" {
 			d.Unseen = why
@@ -106,6 +116,7 @@ func Licenses(ctx context.Context, root string, deps []Dep) (found []License, un
 type looker struct {
 	ctx      context.Context // of the one call it is made for
 	root     string
+	parents  map[string]parent  // the folders libraries lie in
 	vendored map[string]modules // by the folder of vendor
 	left     int64              // bytes that may still be read
 }
@@ -114,6 +125,32 @@ const (
 	outside    = "it leads outside the project"
 	unreadable = "it could not be read"
 )
+
+type parent struct {
+	there bool
+	why   string
+}
+
+// parent is folder for one that is asked for by many libraries.
+func (l *looker) parent(rel string) (there bool, why string) {
+	p, ok := l.parents[rel]
+	if !ok {
+		p.there, p.why = l.folder(rel)
+		l.parents[rel] = p
+	}
+	return p.there, p.why
+}
+
+// over says why no more is read.
+func (l *looker) over() string {
+	switch {
+	case l.left <= 0:
+		return "there is too much to read in the libraries"
+	case l.ctx.Err() != nil:
+		return "there was no time to look at it"
+	}
+	return ""
+}
 
 // look finds the library of one line. Either folder or unseen is set.
 func (l *looker) look(file string, d Dep) (license License, folder, unseen string) {
@@ -136,8 +173,12 @@ func (l *looker) look(file string, d Dep) (license License, folder, unseen strin
 		return l.vendor(from, d.Name)
 	case "package.json":
 		for dir := from; ; dir = path.Dir(dir) {
-			folder = path.Join(dir, "node_modules", d.Name)
-			there, why := l.folder(folder)
+			modules := path.Join(dir, "node_modules")
+			there, why := l.parent(modules)
+			if there {
+				folder = path.Join(modules, d.Name)
+				there, why = l.folder(folder)
+			}
 			if why != "" {
 				return License{}, "", why
 			}
@@ -200,7 +241,7 @@ func ownWords(license License) License {
 func (l *looker) vendor(from, name string) (License, string, string) {
 	for dir := from; ; dir = path.Dir(dir) {
 		vendor := path.Join(dir, "vendor")
-		there, why := l.folder(vendor)
+		there, why := l.parent(vendor)
 		if why != "" {
 			return License{}, "", "of vendor: " + why
 		}
@@ -356,10 +397,16 @@ func (l *looker) texts(folder string) License {
 	}
 	l.left -= int64(len(entries)) * 100
 	var files []string
+	unread := ""
 	for _, e := range entries {
 		if isLicenseFile(e.Name()) {
 			files = append(files, e.Name())
+		} else if aboutLicense.MatchString(e.Name()) && (unread == "" || e.Name() < unread) {
+			unread = e.Name()
 		}
+	}
+	if len(files) == 0 && unread != "" {
+		return License{File: path.Join(folder, unread), Unknown: "by its name it may be a license, and it is not read"}
 	}
 	if len(files) > mostTexts {
 		return License{File: folder, Unknown: "it has too many license files"}
@@ -413,31 +460,26 @@ func together(all []License) License {
 	return one
 }
 
-// isLicenseFile reports a text of a license, but not a program about them nor
-// the licenses of others.
+var (
+	aboutLicense = regexp.MustCompile(`(?i)licen[cs]|copying`)
+	licenseName  = regexp.MustCompile(`(?i)^copying|(?:^|[-_. ])(?:un)?licen[cs]e`)
+	ofOthers     = regexp.MustCompile(`(?i)(?:3rd|third)[-_. ]?part(?:y|ies)`)
+)
+
+// isLicenseFile reports a text of a license by its name, but not a program
+// about them nor the licenses of others.
 func isLicenseFile(name string) bool {
-	name = strings.ToLower(name)
-	if !strings.HasPrefix(name, "license") && !strings.HasPrefix(name, "licence") &&
-		!strings.HasPrefix(name, "copying") && !strings.HasPrefix(name, "unlicense") {
-		return false
-	}
-	switch path.Ext(name) {
+	switch strings.ToLower(path.Ext(name)) {
 	case ".go", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".map", ".json", ".py", ".css", ".png", ".svg":
 		return false
 	}
-	return !strings.Contains(name, "3rd") && !strings.Contains(name, "third")
+	return licenseName.MatchString(name) && !ofOthers.MatchString(name)
 }
 
 func read(file string, data []byte) License {
-	ids, why := recognise(data)
-	if why != "" {
-		return License{File: file, Unknown: why}
-	}
-	var all []License
-	for _, id := range ids {
-		all = append(all, License{ID: id, File: file, Copyleft: kindOf(id) == copyleft})
-	}
-	return together(all)
+	license := recognise(data)
+	license.File = file
+	return license
 }
 
 // folder says whether a folder is there; why, that it cannot be told.

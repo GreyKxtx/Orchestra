@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGoMod_Blocks(t *testing.T) {
@@ -90,6 +91,25 @@ func TestGoMod_BrokenIsAnError(t *testing.T) {
 	}
 	if deps, err := GoMod("go.mod", nil); len(deps) != 0 || err != nil {
 		t.Errorf("nothing: %v, %v", deps, err)
+	}
+}
+
+func TestGoMod_ManyLinesOfOneName(t *testing.T) {
+	const n = 60_000
+	src := "module m\n" + strings.Repeat("require a.b/c v1.0.0\n", n) + strings.Repeat("replace a.b/c => ./x\n", n-1) + "replace a.b/c v1.0.0 => ./y\n"
+	started := time.Now()
+	deps, err := GoMod("go.mod", []byte(src))
+	if err != nil || len(deps) != n || deps[n-1].Version != "./y" {
+		t.Errorf("%d, %v", len(deps), err)
+	}
+	if d := time.Since(started); d > 10*time.Second {
+		t.Errorf("it took %v", d)
+	}
+	// And one line of many words.
+	started = time.Now()
+	_, err = GoMod("go.mod", []byte("module m\nexclude "+strings.Repeat("a ", mostManifest/2-20)))
+	if d := time.Since(started); err != nil || d > 10*time.Second {
+		t.Errorf("it took %v, %v", d, err)
 	}
 }
 

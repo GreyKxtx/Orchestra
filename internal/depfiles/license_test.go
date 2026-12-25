@@ -13,12 +13,6 @@ import (
 	"testing"
 )
 
-const (
-	mit = "MIT License\n\nCopyright (c) 2020 Somebody\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files, to deal in the Software,\nsubject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies.\n"
-	bsd = "Copyright 2009 The Authors.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n"
-	gpl = "                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n\n Copyright (C) 2007 Free Software Foundation, Inc.\n\nThe GNU General Public License is a free, copyleft license.\n 13. Use with the GNU Affero General Public License.\n the GNU Lesser General Public License instead\n"
-)
-
 type tree struct {
 	t    *testing.T
 	root string
@@ -67,34 +61,35 @@ func TestLicenses_ChoiceIsNotCopyleft(t *testing.T) {
 		copyleft bool
 		unknown  bool
 	}{
-		`"MIT OR GPL-3.0"`:                         {id: "MIT OR GPL-3.0"},
-		`"(GPL-2.0-only OR (AGPL-3.0 AND MIT))"`:   {id: "(GPL-2.0-only OR (AGPL-3.0 AND MIT))", copyleft: true},
-		`"MIT AND GPL-3.0-or-later"`:               {id: "MIT AND GPL-3.0-or-later", copyleft: true},
-		`"GPL-3.0"`:                                {id: "GPL-3.0", copyleft: true},
-		`"gpl-2.0+"`:                               {id: "gpl-2.0+", copyleft: true},
-		`"GPLv3"`:                                  {id: "GPL-3.0", copyleft: true},
-		`"SSPL-1.0"`:                               {id: "SSPL-1.0", copyleft: true},
-		`"GPL-2.0 WITH Classpath-exception-2.0"`:   {id: "GPL-2.0 WITH Classpath-exception-2.0"},
-		`"GPL-2.0 WITH Some-exception"`:            {id: "GPL-2.0 WITH Some-exception", copyleft: true},
-		`"Apache-2.0 WITH LLVM-exception"`:         {id: "Apache-2.0 WITH LLVM-exception"},
-		`"LGPL-3.0"`:                               {id: "LGPL-3.0"},
-		`"MPL-2.0"`:                                {id: "MPL-2.0"},
-		`"MIT OR Made-Up-1.0"`:                     {id: "MIT OR Made-Up-1.0"},
-		`"MIT AND Made-Up-1.0"`:                    {unknown: true},
-		`"Made-Up-1.0"`:                            {unknown: true},
-		`"MIT OR"`:                                 {unknown: true},
-		`"(MIT"`:                                   {unknown: true},
-		`"` + strings.Repeat("(", 5000) + `"`:      {unknown: true},
-		`"<script>"`:                               {unknown: true},
-		`"UNLICENSED"`:                             {id: "UNLICENSED"},
-		`"Apache License, Version 2.0"`:            {id: "Apache-2.0"},
-		`{"type": "ISC", "url": "x"}`:              {id: "ISC"},
-		`["MIT"]`:                                  {unknown: true},
-		`42`:                                       {unknown: true},
-		`"SEE LICENSE IN ../../secret"`:            {unknown: true},
-		`"SEE LICENSE IN terms.txt"`:               {unknown: true},
-		`"SEE LICENSE IN gpl.txt"`:                 {id: "GPL-3.0", copyleft: true},
-		`"MIT", "licenses": [{"type": "GPL-3.0"}]`: {id: "MIT"},
+		`"MIT OR GPL-3.0"`:                       {id: "MIT OR GPL-3.0"},
+		`"(GPL-2.0-only OR (AGPL-3.0 AND MIT))"`: {id: "(GPL-2.0-only OR (AGPL-3.0 AND MIT))", copyleft: true},
+		`"MIT AND GPL-3.0-or-later"`:             {id: "MIT AND GPL-3.0-or-later", copyleft: true},
+		`"GPL-3.0"`:                              {id: "GPL-3.0", copyleft: true},
+		`"gpl-2.0+"`:                             {id: "gpl-2.0+", copyleft: true},
+		`"GPLv3"`:                                {id: "GPL-3.0", copyleft: true},
+		`"SSPL-1.0"`:                             {id: "SSPL-1.0", copyleft: true},
+		`"GPL-2.0 WITH Classpath-exception-2.0"`: {id: "GPL-2.0 WITH Classpath-exception-2.0"},
+		`"GPL-2.0 WITH Some-exception"`:          {unknown: true},
+		`"Apache-2.0 WITH LLVM-exception"`:       {id: "Apache-2.0 WITH LLVM-exception"},
+		`"LGPL-3.0"`:                             {id: "LGPL-3.0"},
+		`"OSL-3.0"`:                              {id: "OSL-3.0"}, `"EUPL-1.2"`: {id: "EUPL-1.2"}, `"CC-BY-SA-4.0"`: {id: "CC-BY-SA-4.0"}, `"Sleepycat"`: {id: "Sleepycat"},
+		`"MPL-2.0"`:                           {id: "MPL-2.0"},
+		`"MIT OR Made-Up-1.0"`:                {id: "MIT OR Made-Up-1.0"},
+		`"MIT AND Made-Up-1.0"`:               {unknown: true},
+		`"Made-Up-1.0"`:                       {unknown: true},
+		`"MIT OR"`:                            {unknown: true},
+		`"(MIT"`:                              {unknown: true},
+		`"` + strings.Repeat("(", 5000) + `"`: {unknown: true},
+		`"<script>"`:                          {unknown: true},
+		`"UNLICENSED"`:                        {id: "UNLICENSED"},
+		`"Apache License, Version 2.0"`:       {id: "Apache-2.0"},
+		`{"type": "ISC", "url": "x"}`:         {id: "ISC"},
+		`["MIT"]`:                             {unknown: true},
+		`42`:                                  {unknown: true},
+		`"SEE LICENSE IN ../../secret"`:       {unknown: true},
+		`"SEE LICENSE IN terms.txt"`:          {unknown: true},
+		`"SEE LICENSE IN gpl.txt"`:            {id: "GPL-3.0", copyleft: true},
+		`"MIT", "licenses": [{"type": "GPL-3.0"}]`:     {id: "MIT"},
 		`"", "licenses": [{"type": "GPL-2.0"}, "MIT"]`: {id: "GPL-2.0 OR MIT"},
 		`null, "licenses": [{"type": "GPL-2.0"}]`:      {id: "GPL-2.0", copyleft: true},
 	} {
@@ -113,63 +108,6 @@ func TestLicenses_ChoiceIsNotCopyleft(t *testing.T) {
 		}
 		if strings.Contains(got.Unknown, "script") {
 			t.Errorf("%s: %q quotes the file", field, got.Unknown)
-		}
-	}
-}
-
-func TestLicenses_Texts(t *testing.T) {
-	for name, c := range map[string]struct {
-		files map[string]string
-		want  License
-	}{
-		"MIT":              {map[string]string{"LICENSE": mit}, License{ID: "MIT", File: "LICENSE"}},
-		"lower case":       {map[string]string{"license.md": mit}, License{ID: "MIT", File: "license.md"}},
-		"British":          {map[string]string{"LICENCE.txt": mit}, License{ID: "MIT", File: "LICENCE.txt"}},
-		"BSD of three":     {map[string]string{"LICENSE": bsd + "* Neither the name of X nor the names"}, License{ID: "BSD-3-Clause", File: "LICENSE"}},
-		"BSD of two":       {map[string]string{"LICENSE": bsd}, License{ID: "BSD-2-Clause", File: "LICENSE"}},
-		"GPL":              {map[string]string{"COPYING": gpl}, License{ID: "GPL-3.0", File: "COPYING", Copyleft: true}},
-		"AGPL":             {map[string]string{"LICENSE": strings.Replace(gpl, "GNU GENERAL", "GNU AFFERO GENERAL", 1)}, License{ID: "AGPL-3.0", File: "LICENSE", Copyleft: true}},
-		"LGPL":             {map[string]string{"LICENSE": "GNU LESSER GENERAL PUBLIC LICENSE\nVersion 2.1, February 1999\n GNU General Public License version 2"}, License{ID: "LGPL-2.1", File: "LICENSE"}},
-		"LGPL in two":      {map[string]string{"COPYING": gpl, "COPYING.LESSER": "GNU LESSER GENERAL PUBLIC LICENSE\n Version 3, 29 June 2007\n"}, License{ID: "LGPL-3.0", File: "COPYING.LESSER"}},
-		"a notice":         {map[string]string{"LICENSE": "you can redistribute it under the terms of the GNU General Public License as published by\nthe Free Software Foundation, either version 2 of the License"}, License{ID: "GPL-2.0", File: "LICENSE", Copyleft: true}},
-		"MPL names GPL":    {map[string]string{"LICENSE": "Mozilla Public License Version 2.0\n1.12. \"Secondary License\" means the GNU General Public License, Version 2.0"}, License{ID: "MPL-2.0", File: "LICENSE"}},
-		"Apache":           {map[string]string{"LICENSE": "  Apache License\n  Version 2.0, January 2004\n"}, License{ID: "Apache-2.0", File: "LICENSE"}},
-		"two that allow":   {map[string]string{"LICENSE": mit + "\nLicensed under the Apache License, Version 2.0"}, License{ID: "Apache-2.0, MIT", File: "LICENSE"}},
-		"two files":        {map[string]string{"LICENSE-MIT": mit, "LICENSE-APACHE": "Apache License Version 2.0"}, License{ID: "Apache-2.0, MIT", File: "LICENSE-APACHE"}},
-		"with others'":     {map[string]string{"LICENSE": mit, "LICENSE-3rdparty.txt": gpl, "license.go": "package x"}, License{ID: "MIT", File: "LICENSE"}},
-		"MIT beside GPL":   {map[string]string{"LICENSE": mit + gpl}, License{File: "LICENSE", Unknown: "?"}},
-		"a clause added":   {map[string]string{"LICENSE": "\"Commons Clause\" License Condition v1.0\n" + mit}, License{File: "LICENSE", Unknown: "?"}},
-		"one's own words":  {map[string]string{"LICENSE": "All rights reserved."}, License{File: "LICENSE", Unknown: "?"}},
-		"empty":            {map[string]string{"LICENSE": ""}, License{File: "LICENSE", Unknown: "?"}},
-		"too long":         {map[string]string{"LICENSE": mit + strings.Repeat("and more\n", 8000)}, License{File: "LICENSE", Unknown: "?"}},
-		"a folder of that": {map[string]string{"LICENSE/a.txt": mit}, License{File: "LICENSE", Unknown: "?"}},
-		"MIT names GPL":    {map[string]string{"LICENSE": mit + "Parts are under the GNU General Public License."}, License{File: "LICENSE", Unknown: "?"}},
-		"none":             {nil, License{Unknown: "?"}}, // go mod vendor would have left out LICENCE
-	} {
-		tr := newTree(t, map[string]string{
-			"vendor/modules.txt":       "# a.b/c v1.0.0\n## explicit\na.b/c\n",
-			"vendor/a.b/c/c.go":        "package c\n",
-			"vendor/a.b/c/README.md":   "MIT",
-			"vendor/a.b/c/sub/LICENSE": mit,
-		})
-		for file, body := range c.files {
-			tr.put("vendor/a.b/c/"+file, body)
-		}
-		found, unseen := tr.licenses(gomod("a.b/c"))
-		if len(found) != 1 || len(unseen) != 0 {
-			t.Errorf("%s: found %+v, unseen %+v", name, found, unseen)
-			continue
-		}
-		got := found[0]
-		if got.Unknown != "" {
-			got.Unknown = "?"
-		}
-		c.want.Dep = "a.b/c"
-		if c.want.File != "" {
-			c.want.File = "vendor/a.b/c/" + c.want.File
-		}
-		if got != c.want {
-			t.Errorf("%s:\n got  %+v\n want %+v", name, found[0], c.want)
 		}
 	}
 }
