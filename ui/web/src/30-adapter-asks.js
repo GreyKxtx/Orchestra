@@ -108,7 +108,9 @@
         // has open. No overlay and no waiting on the person: the permission
         // was given when the turn was sent, and the panel answers or refuses.
         const conn = connFor(projectId);
-        void browserPanelOp(String(params.op || ""), params.params || {})
+        // The project stands for its turn: it has one at a time (sendTurn ends it).
+        const turn = projectState(projectId).inFlightTurnId !== null ? projectId : undefined;
+        void browserPanelOp(String(params.op || ""), params.params || {}, projectId, turn)
           .then((result) => conn.reply(msg.id, result || {}))
           .catch((err) => conn.reply(msg.id, { error: String((err && err.message) || err) }));
         return;

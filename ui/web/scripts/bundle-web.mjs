@@ -17,6 +17,7 @@ const root = path.join(__dirname, "..");
 const repo = path.join(root, "..", "..");
 const sharedDir = path.join(repo, "ui", "vscode", "media", "chat-src");
 const mediaDir = path.join(repo, "ui", "vscode", "media");
+const settingsDir = path.join(mediaDir, "settings-src");
 const webDir = path.join(root, "src");
 const outDir = path.join(root, "static");
 
@@ -59,18 +60,24 @@ const order = [
   [webDir, "41-projects-rail.js"],
   [webDir, "42-projects-chrome.js"],
   [webDir, "43-start-screen.js"],
+  [webDir, "44-panel-motion.js"],
+  [webDir, "44-panel-cover.js"],
+  [webDir, "44-panel-views.js"],
+  [webDir, "44-panel-keys.js"],
   [webDir, "44-panel.js"],
   [webDir, "45-account.js"],
   [webDir, "46-chat-views.js"],
   [webDir, "50-settings.js"],
+  [settingsDir, "01c-provider-logos.js"],
   [webDir, "60-composer.js"],
+  [webDir, "61-model-menu.js"],
   [webDir, "62-send-queue.js"],
+  [webDir, "63-composer-menus.js"],
   [webDir, "65-browser-panel.js"],
   [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],
   [webDir, "76-activity.js"],
-  [webDir, "77-composer-options.js"],
   [webDir, "78-workspace.js"],
   [webDir, "79-git.js"],
   [webDir, "80-workspace-files.js"],

@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dispatch, handshakeFor, loadBundle, plain, ready, settled, tick } from "./harness.mjs";
+import { answer, dispatch, handshakeFor, loadBundle, plain, ready, settled, tick } from "./harness.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -163,7 +163,8 @@ function desktop() {
       core: {
         invoke: async (command, args) => {
           said.push(command);
-          if (command === "browser_bounds") bounds.push(args.rect.width);
+          // What of it is seen: outside the window it stands for the agent alone.
+          if (command === "browser_bounds") bounds.push(args.rect.x < 1440 ? args.rect.width : 0);
           return command === "browser_cdp" ? { data: "" } : null;
         },
       },
@@ -361,13 +362,15 @@ test("the columns keep their least widths, in the page's own pixels", async () =
   assert.equal(fit({ page: 760 }).fit, "single");
   assert.equal(fit({ page: 761 }).fit, "over");
   assert.equal(fit({ page: 1100 }).fit, "over");
-  for (const page of [1101, 1200, 1440, 2560]) {
+  for (const page of [761, 800, 1000, 1100, 1101, 1200, 1440, 2560]) {
     for (const menu of [74, 208, 282, 420]) {
       for (const want of [0, 100, 380, 5000]) {
         const got = fit({ page, menu, want, open: true });
-        assert.equal(got.fit, "wide");
+        assert.equal(got.fit, page > 1100 ? "wide" : "over");
         assert.ok(got.panel >= 380, `panel ${got.panel} at ${page}`);
-        assert.ok(page - Math.min(menu, got.menuMax) - got.panel >= 420, `chat too narrow at ${page}/${menu}/${want}`);
+        // Over the chat the panel has all that the menu leaves; so has the chat.
+        const chat = page - Math.min(menu, got.menuMax) - (got.fit === "wide" ? got.panel : 0);
+        assert.ok(chat >= 420, `chat too narrow at ${page}/${menu}/${want}`);
         assert.ok(got.menuMax >= 208);
       }
     }
@@ -445,4 +448,630 @@ test("the tabs are worked from the keyboard", async () => {
   at().dispatchEvent({ type: "keydown", key: "Delete" });
   assert.deepEqual(names(), ["changes", "map"]);
   assert.ok(doc.activeElement === at(), "the focus was lost with the tab");
+});
+
+/** What the console is told while `run` goes on. */
+async function complaints(b, run) {
+  const said = [];
+  const real = console.error;
+  console.error = (...a) => said.push(a.map(String).join(" "));
+  try {
+    await run();
+    await settled();
+  } finally {
+    console.error = real;
+  }
+  return said;
+}
+
+for (const hook of ["mount", "onShow", "onHide", "onMove", "onClose", "badge"]) {
+  for (const [how, fail] of [["throws", () => { throw new Error("broken view"); }], ["rejects", () => Promise.reject(new Error("broken view"))]]) {
+    test(`a view whose ${hook} ${how} does not lock the panel`, async () => {
+      const { b, panel, calls, add } = await shell();
+      add("bad", { [hook]: fail });
+      const running = animated(b, side(b));
+      const said = await complaints(b, async () => {
+        panel.toggle(false);
+        await wait(300);
+        panel.open("bad");
+        await wait(300);
+        panel.open("one");
+        await settled();
+        panel.open("bad");
+        await settled();
+        panel.close("bad");
+        await settled();
+        panel.open("two");
+      });
+      assert.ok(said.some((l) => l.includes("bad." + hook)), "nobody was told: " + said.join("; "));
+      assert.ok(running.length);
+      assert.equal(panel.moving(), false);
+      assert.equal(panel.current(), "two");
+      assert.equal(calls.at(-1), "show two");
+    });
+  }
+}
+
+for (const hook of ["mount", "onShow"]) {
+  for (const later of [false, true]) {
+    test(`a tab says that its view did not open and tries again: ${hook}${later ? ", later" : ""}`, async () => {
+      const { b, panel, add } = await shell();
+      let sound = false;
+      const got = [];
+      add("bad", {
+        mount(host) {
+          host.append("half");
+          if (hook === "mount" && !sound) {
+            if (!later) throw new Error("no");
+            return Promise.reject(new Error("no"));
+          }
+        },
+        onShow(args) {
+          got.push(args);
+          if (hook === "onShow" && !sound) {
+            if (!later) throw new Error("no");
+            return Promise.reject(new Error("no"));
+          }
+        },
+      });
+      await complaints(b, async () => panel.open("bad", { file: "a" }));
+      const host = side(b).querySelector("#pn-view-bad");
+      assert.match(host.querySelector(".pn-broken").textContent, /could not open/);
+      sound = true;
+      host.querySelector(".pn-broken button").click();
+      await settled();
+      assert.ok(!host.querySelector(".pn-broken"));
+      assert.equal(host.textContent, "half", "a failed mount left its half behind");
+      assert.deepEqual(plain(got.at(-1)), { file: "a" });
+    });
+  }
+}
+
+test("a view that takes longer to go than the panel to move does not hold the panel", async () => {
+  const { b, panel, add } = await shell();
+  let gone = () => {};
+  add("slow", { onHide: () => new Promise((r) => (gone = r)) });
+  panel.toggle(false);
+  await settled();
+  const running = animated(b, side(b));
+  panel.open("slow");
+  assert.equal(panel.moving(), true);
+  panel.open("one");
+  running[0].onfinish();
+  await settled();
+  gone();
+  await settled();
+  assert.equal(panel.moving(), false, "the end came while nobody listened");
+  assert.equal(panel.current(), "one");
+});
+
+test("a menu folded back before it has moved leaves nothing moving", async () => {
+  const { b, panel, key } = await shell();
+  const app = b.elementById("app");
+  animated(b, side(b), app);
+  const lefts = [282, 74, 282, 282];
+  app.getBoundingClientRect = () => ({ left: lefts.shift() ?? 282, top: 0, width: 500, height: 500, right: 0, bottom: 0 });
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(panel.moving(), true);
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(panel.moving(), false);
+});
+
+test("after a project switch the next tab waits for the last one to be gone", async () => {
+  const b = loadBundle({ dom: true, window: { innerWidth: 1440 } });
+  b.setFetchResponder((url) => (/ui-state/.test(url) ? {} : TWO));
+  const panel = b.globalFn("__orchPanel");
+  const calls = [];
+  let gone = () => {};
+  panel.register({ id: "one", icon: "read", titleKey: "files.title", mount() {}, onShow() {},
+    onHide: () => new Promise((r) => (gone = () => (calls.push("gone"), r()))) });
+  panel.register({ id: "changes", icon: "diff", titleKey: "panel.changes", fixed: true, mount() {}, onShow: () => calls.push("changes") });
+  await settled();
+  await handshakeFor(b, "A");
+  panel.open("one");
+  await settled();
+  calls.length = 0;
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await settled();
+  assert.deepEqual(calls, [], "the next tab came up under the page of the last");
+  gone();
+  await settled();
+  assert.deepEqual(calls, ["gone", "changes"]);
+});
+
+test("what is done before the project's settings arrive is added to them", async () => {
+  let answer = () => {};
+  const store = {};
+  const b = loadBundle({ dom: true, window: { innerWidth: 1440 }, uiState: { theme: "dark" } });
+  b.setFetchResponder((url, init) => {
+    if (!/ui-state/.test(url)) return { projects: [{ id: "p-default", path: "/w", name: "w", state: "ready", sessions: 0 }] };
+    if (init.method === "PATCH") return Object.assign(store, JSON.parse(init.body)), {};
+    return /scope=p-default/.test(url) ? new Promise((r) => (answer = r)) : {};
+  });
+  const panel = b.globalFn("__orchPanel");
+  for (const id of ["one", "two", "three"]) panel.register({ id, icon: "read", titleKey: "files.title", mount() {} });
+  await settled();
+  panel.open("three");
+  panel.setWidth(500);
+  await wait(350);
+  assert.equal(store["panel.tabs"], undefined, "the saved tabs were written over");
+  answer({ "panel.tabs": '["one","two"]', "panel.current": "one", "panel.open": "1", "panel.width": "700" });
+  await wait(350);
+  assert.deepEqual(plain(panel.tabs()), ["changes", "map", "one", "two", "three"]);
+  assert.equal(panel.current(), "three");
+  assert.equal(panel.width(), 500);
+  assert.deepEqual(JSON.parse(store["panel.tabs"]), ["one", "two", "three"]);
+});
+
+test("a terminal opened by a click has nothing to go back to", async () => {
+  const { window } = shellProgram();
+  const { panel, key } = await shell({ window });
+  const tick = { code: "Backquote", key: "`", ctrlKey: true };
+  panel.open("map");
+  key(tick);
+  panel.open("one");
+  panel.open("terminal");
+  key(tick);
+  assert.equal(panel.current(), "", "it went back to what was there the time before");
+});
+
+test("one Escape does one thing, the innermost first", async () => {
+  const { b, panel, key, doc } = await shell({ window: { innerWidth: 760 } });
+  const rail = b.elementById("project-rail");
+  const esc = { key: "Escape", code: "Escape" };
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  const search = rail.appendChild(doc.createElement("input"));
+  search.value = "core";
+  search.addEventListener("keydown", () => (search.value = ""));
+  key(esc, search);
+  assert.equal(rail.dataset.over, "true", "clearing the search closed the menu as well");
+  key(esc, search);
+  assert.notEqual(rail.dataset.over, "true");
+
+  let selected = true;
+  panel.register({ id: "pick", icon: "read", titleKey: "files.title", mount() {}, holdsEscape: () => selected });
+  doc.addEventListener("keydown", () => (selected = false));
+  panel.open("pick");
+  key(esc);
+  assert.equal(panel.current(), "pick", "dropping the selection closed the panel as well");
+  key(esc);
+  assert.equal(panel.current(), "");
+});
+
+test("what is covered cannot be reached, and gets its focus back", async () => {
+  const { b, panel, doc, key } = await shell({ window: { innerWidth: 1100 } });
+  const [app, wrap, input, viewer] = ["app", "composer-wrap", "input", "diff-viewer"].map((id) => b.elementById(id));
+  const ask = b.elementById("overlay");
+  ask.classList.add("hidden");
+  wrap.append(input);
+  app.append(wrap, viewer);
+  input.focus();
+  panel.open("one");
+  assert.equal(wrap.inert, true, "a message can be sent from under the panel");
+  assert.ok(!viewer.inert, "what lies over everything is shut as well");
+  assert.ok(side(b).contains(doc.activeElement));
+  assert.equal(side(b).inert, false);
+  const said = () => side(b).querySelector('.pn-head [role="status"]').textContent;
+  assert.equal(said(), "");
+  ask.classList.remove("hidden");
+  panel.refresh("one");
+  assert.equal(said(), "Chat asks you");
+  assert.equal(side(b).querySelector(".pn-back-ask").hidden, false);
+  ask.classList.add("hidden");
+  key({ key: "Escape", code: "Escape" });
+  assert.equal(wrap.inert, false);
+  assert.ok(doc.activeElement === input, "the focus did not come back");
+
+  // A question that came meanwhile is what the person goes back for.
+  panel.open("one");
+  ask.classList.remove("hidden");
+  const answer = doc.createElement("button");
+  ask.querySelector = () => answer;
+  wrap.append(answer);
+  side(b).querySelector(".pn-back").click();
+  assert.ok(doc.activeElement === answer);
+  ask.classList.add("hidden");
+
+  // The menu over the chat, and the widened panel.
+  b.resizeWindow(760);
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(wrap.inert, true, "the chat takes keys under the menu");
+  key({ key: "Escape", code: "Escape" });
+  assert.equal(wrap.inert, false);
+  b.resizeWindow(1440);
+  panel.open("one");
+  assert.equal(wrap.inert, false);
+  side(b).querySelector(".pn-max").click();
+  assert.equal(wrap.inert, true);
+  side(b).querySelector(".pn-back").click();
+  assert.equal(wrap.inert, false);
+  assert.equal(panel.current(), "one");
+});
+
+test("a menu folded in a wide window is whole where there is room for one thing", async () => {
+  const { b, key } = await shell();
+  const rail = b.elementById("project-rail");
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(rail.dataset.collapsed, "true");
+  b.resizeWindow(760);
+  assert.equal(rail.dataset.collapsed, "false", "only the strip of projects would fill the window");
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(rail.dataset.over, "true");
+  b.resizeWindow(1440);
+  assert.equal(rail.dataset.collapsed, "true", "the wide window forgot that its menu was folded");
+});
+
+test("the review list's keys are not pressed from beside the chat, nor under what covers it", async () => {
+  const { b, panel, doc, views } = await shell();
+  b.deliver({ jsonrpc: "2.0", method: "agent/event", params: { type: "pending_ops", session_id: "s-1", data: {
+    ops: [{ op: "file.write_atomic", path: "a.go" }], diff: [{ path: "a.go", before: "", after: "a" }], applied: false } } });
+  await tick();
+  b.elementById("pending-toggle-btn").click();
+  const count = () => b.sent.filter((m) => /session\.(apply|discard)_pending/.test(m.method)).length;
+  panel.open("one");
+  const menuButton = b.elementById("project-rail").appendChild(doc.createElement("button"));
+  for (const from of [views.one, side(b).querySelector('[role="tab"]'), menuButton]) {
+    for (const k of ["x", "a", "Enter"]) from.dispatchEvent({ type: "keydown", key: k });
+  }
+  await tick();
+  assert.equal(count(), 0, "a key pressed beside the chat settled its files");
+  b.resizeWindow(1100);
+  panel.open("one");
+  doc.body.dispatchEvent({ type: "keydown", key: "x" });
+  await tick();
+  assert.equal(count(), 0, "a key settled files nobody sees");
+  panel.toggle(false);
+  doc.body.dispatchEvent({ type: "keydown", key: "x" });
+  await tick();
+  assert.equal(count(), 1);
+});
+
+/** A desktop whose agent may drive the browser; every command is written down with what it was given. */
+async function driven(innerWidth, opts = {}) {
+  const said = [];
+  const tauri = { core: { invoke: async (command, args) => {
+    said.push([command, args]);
+    return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
+  } } };
+  const s = await shell({ tauri, ...opts, window: { ...opts.window, innerWidth } });
+  // The page as it is nested.
+  s.b.elementById("app").append(s.b.elementById("input"));
+  s.b.elementById("input").tagName = "TEXTAREA";
+  let calls = 0;
+  /** What the agent asks of the browser, as the core sends it. */
+  const op = async (name, args = {}) => {
+    // Not the last socket: that may be the terminal's.
+    s.b.deliverTo("p-default", { jsonrpc: "2.0", id: "call-" + ++calls, method: "browser/call", params: { op: name, params: args } });
+    await settled();
+    await wait(20);
+  };
+  dispatch(s.b, { type: "send", text: "look", mode: "build", profile: "", allowBrowser: true, allowBrowserDrive: true, files: [] });
+  const over = async () => {
+    answer(s.b, "session.message", {});
+    await settled();
+    await wait(20);
+  };
+  const tab = () => side(s.b).querySelector('.pn-tab[data-id="browser"] .pn-pick');
+  return {
+    ...s,
+    said,
+    tab,
+    op,
+    /** The turn ends. */
+    over,
+    navigate: (url = "https://example.com") => op("navigate", { url }),
+    marked: () => Boolean(tab()) && /agent opened a page/i.test(tab().getAttribute("aria-label")) && tab().querySelector(".pn-badge").hidden === false,
+    last: (command) => said.filter(([c]) => c === command).at(-1)?.[1],
+  };
+}
+
+test("the agent opens a page and the person's focus stays", async () => {
+  for (const url of ["https://example.com", "   "]) {
+    const s = await driven(1440);
+    const input = s.b.elementById("input");
+    input.focus();
+    await s.navigate(url);
+    assert.equal(s.panel.current(), "browser", "beside the chat it covers nothing");
+    assert.ok(!s.marked());
+    assert.ok(s.doc.activeElement === input);
+  }
+  const s = await driven(1100);
+  await s.navigate();
+  assert.equal(s.panel.current(), "browser", "nobody was typing");
+  const { tauri } = desktop();
+  const { b, panel, doc } = await shell({ tauri });
+  panel.open("browser");
+  assert.ok(doc.activeElement === side(b).querySelector(".browser-url"), "a person who opens it types an address");
+});
+
+test("the agent's page stays behind what the person is typing in, and is marked", async () => {
+  for (const innerWidth of [1100, 760]) {
+    const s = await driven(innerWidth);
+    const input = s.b.elementById("input");
+    const button = s.b.elementById("chrome-inner").querySelector(".sh-panel");
+    input.focus();
+    await s.navigate();
+    assert.equal(s.panel.current(), "", `the page covered the composer at ${innerWidth}`);
+    assert.ok(s.doc.activeElement === input);
+    assert.ok(!input.inert);
+    assert.ok(s.marked(), "nothing says that a page was opened");
+    assert.match(button.getAttribute("aria-label"), /agent opened a page/i, "the folded panel does not say it");
+    assert.equal(button.dataset.news, "true");
+    // Opening the panel shows what was there, and the mark waits for its tab.
+    button.click();
+    await settled();
+    assert.equal(s.panel.current(), "changes");
+    assert.ok(s.marked());
+    s.tab().click();
+    await settled();
+    assert.equal(s.panel.current(), "browser");
+    assert.ok(!s.marked(), "the mark stayed after the tab was opened");
+    assert.doesNotMatch(button.getAttribute("aria-label"), /agent/i);
+  }
+});
+
+test("the agent's page does not take the panel from under a field there", async () => {
+  const { window } = shellProgram();
+  const s = await driven(1440, { window });
+  s.panel.open("terminal");
+  const typing = side(s.b).querySelector(".desk-console").appendChild(s.doc.createElement("textarea"));
+  typing.focus();
+  await s.navigate();
+  assert.equal(s.panel.current(), "terminal", "the terminal went from under the person's keys");
+  assert.ok(s.doc.activeElement === typing);
+  assert.ok(s.marked());
+
+  s.panel.open("one");
+  const field = s.views.one.appendChild(s.doc.createElement("input"));
+  field.focus();
+  await s.navigate();
+  assert.equal(s.panel.current(), "one");
+  assert.ok(s.marked());
+  // What is not typed in may give way.
+  field.type = "checkbox";
+  await s.navigate();
+  assert.equal(s.panel.current(), "browser");
+  assert.ok(!s.marked());
+  // Its own address field is in no danger.
+  side(s.b).querySelector(".browser-url").focus();
+  await s.navigate();
+  assert.equal(s.panel.current(), "browser");
+});
+
+test("a page behind its tab has a place to be drawn in, outside the window", async () => {
+  const s = await driven(1100);
+  s.b.elementById("input").focus();
+  await s.navigate();
+  const opened = s.last("browser_open");
+  assert.equal(opened.focus, false, "the new page takes the keyboard of the whole window");
+  for (const rect of [opened.rect, s.last("browser_bounds").rect]) {
+    assert.ok(rect.x >= 3 * 1100, "a window that grows would show the page before it is moved");
+    assert.ok(rect.x + rect.width < 32768, "further than the system counts");
+    assert.ok(rect.width >= 380 && rect.height >= 380, "the page has no size to be laid out in");
+  }
+  assert.ok(!s.said.some(([c]) => c === "browser_hide"));
+  s.panel.close("browser");
+  await wait(20);
+  assert.equal(s.last("browser_bounds").rect.width, 0, "a closed tab left its page running at full size");
+
+  await s.navigate();
+  assert.ok(s.last("browser_bounds").rect.x >= 1100);
+  s.panel.open("browser");
+  await wait(20);
+  assert.ok(s.last("browser_bounds").rect.x < 1100, "the opened page is still outside the window");
+
+  const person = await driven(1440);
+  person.panel.open("browser");
+  side(person.b).querySelector(".browser-url").value = "https://example.com";
+  person.b.globalFn("__orchBrowserAgentSet")({ drive: true });
+  side(person.b).querySelector(".browser-url").dispatchEvent({ type: "keydown", key: "Enter" });
+  await settled();
+  assert.equal(person.last("browser_open")?.focus, true);
+});
+
+test("back to the chat from the widened panel, by the keyboard", async () => {
+  const { b, panel, doc } = await shell();
+  const [app, wrap, input] = ["app", "composer-wrap", "input"].map((id) => b.elementById(id));
+  const ask = b.elementById("overlay");
+  ask.classList.add("hidden");
+  const other = doc.createElement("button");
+  wrap.append(input, other);
+  app.append(wrap);
+  panel.open("one");
+  const [max, back] = [".pn-max", ".pn-back"].map((c) => side(b).querySelector(c));
+  /** As Enter does it: the button has the focus first. */
+  const press = (node) => (node.focus(), node.click());
+
+  other.focus();
+  press(max);
+  assert.equal(wrap.inert, true);
+  press(back);
+  assert.equal(wrap.inert, false);
+  assert.ok(doc.activeElement === other, "the focus stayed on a button that is gone");
+
+  press(max);
+  const answer = doc.createElement("button");
+  wrap.append(answer);
+  ask.querySelector = () => answer;
+  ask.classList.remove("hidden");
+  press(back);
+  assert.ok(doc.activeElement === answer, "the question waits");
+  ask.classList.add("hidden");
+
+  // Nothing of the chat was ever held: then what the chat is there for.
+  const fresh = await shell();
+  fresh.b.elementById("overlay").classList.add("hidden");
+  fresh.b.elementById("app").append(fresh.b.elementById("input"));
+  fresh.panel.open("one");
+  press(side(fresh.b).querySelector(".pn-max"));
+  press(side(fresh.b).querySelector(".pn-back"));
+  assert.ok(fresh.doc.activeElement === fresh.b.elementById("input"));
+
+  // The other way back moves nothing: its button is still there.
+  press(max);
+  press(max);
+  assert.ok(doc.activeElement === max);
+});
+
+test("a digit answers the question only from the chat, and only when it is seen", async () => {
+  const { b, panel, doc, views } = await shell();
+  let n = 0;
+  const ask = async () => {
+    b.deliver({ jsonrpc: "2.0", id: "ask-" + ++n, method: "question/ask", params: { questions: [{ question: "Which?", options: ["A", "B"] }] } });
+    await tick();
+    assert.ok(!b.elementById("overlay").classList.contains("hidden"));
+  };
+  const answered = () => b.sent.some((m) => m.id === "ask-" + n && m.result);
+  await ask();
+  panel.open("one");
+  const at = (parent, tag = "button", set = {}) => {
+    const box = Object.assign(doc.createElement(tag), set);
+    parent.append(box);
+    return box.appendChild(doc.createElement("button"));
+  };
+  const dialog = at(doc.body, "dialog");
+  const settings = at(doc.body, "div", { className: "rail-modal", hidden: true });
+  const from = {
+    "the panel": views.one,
+    "a tab": side(b).querySelector('[role="tab"]'),
+    "the menu": at(b.elementById("project-rail")),
+    "a popup": at(doc.body, "div", { className: "ui-popup" }),
+    "a menu of the composer": at(b.elementById("app"), "div", { className: "menu open" }),
+  };
+  for (const [where, node] of Object.entries(from)) {
+    node.dispatchEvent({ type: "keydown", key: "1" });
+    await tick();
+    assert.ok(!answered(), "answered from " + where);
+  }
+  dialog.parentNode.setAttribute("open", "");
+  dialog.dispatchEvent({ type: "keydown", key: "1" });
+  dialog.parentNode.removeAttribute("open");
+  settings.parentNode.hidden = false;
+  settings.dispatchEvent({ type: "keydown", key: "1" });
+  settings.parentNode.hidden = true;
+  await tick();
+  assert.ok(!answered(), "answered from a dialog");
+  side(b).querySelector(".pn-max").click();
+  doc.body.dispatchEvent({ type: "keydown", key: "1" });
+  await tick();
+  assert.ok(!answered(), "a covered question was answered");
+  side(b).querySelector(".pn-back").click();
+  // A dialog is open and the focus is on nothing in it.
+  dialog.parentNode.setAttribute("open", "");
+  doc.body.dispatchEvent({ type: "keydown", key: "1" });
+  await tick();
+  assert.ok(!answered(), "answered from under a dialog");
+  dialog.parentNode.removeAttribute("open");
+  doc.body.dispatchEvent({ type: "keydown", key: "2" });
+  await tick();
+  assert.deepEqual(plain(b.sent.find((m) => m.id === "ask-" + n && m.result).result.answers), ["B"]);
+});
+
+test("an Escape elsewhere leaves the selection of an agent nobody looks at", async () => {
+  const { b, panel, doc } = await shell();
+  b.post({ type: "toolBlock", phase: "start", toolName: "task_spawn", toolCallId: "c1", args: JSON.stringify({ description: "look", goal: "look" }) });
+  panel.open("agents");
+  await settled();
+  // Whether one is selected shows in whom the next Escape is for.
+  const agent = b.elementById("subagents-tree").querySelectorAll("[data-key]").at(-1);
+  assert.ok(agent, "no agent was drawn");
+  agent.click();
+  panel.open("one");
+  await settled();
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  panel.open("agents");
+  await settled();
+  b.resizeWindow(1100);
+  panel.open("agents");
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  assert.equal(panel.current(), "agents", "the selection was dropped while another tab was in front");
+});
+
+test("Escape leads back to the chat in a session that has had an agent", async () => {
+  const esc = { type: "keydown", key: "Escape", code: "Escape" };
+  for (const innerWidth of [1100, 1440, 760]) {
+    const { b, panel, doc, key } = await shell({ window: { innerWidth } });
+    b.post({ type: "toolBlock", phase: "start", toolName: "task_spawn", toolCallId: "c1", args: JSON.stringify({ description: "look", goal: "look" }) });
+    panel.open("agents");
+    await settled();
+    assert.ok(b.elementById("subagents-tree").querySelector(".sa-pop"), "the agent's card was not made");
+    panel.open("one");
+    if (innerWidth === 1440) side(b).querySelector(".pn-max").click();
+    if (innerWidth === 760) key({ code: "KeyB", key: "b", ctrlKey: true });
+    assert.equal(panel.covers(), true);
+    doc.body.dispatchEvent(esc);
+    await settled();
+    assert.equal(panel.covers(), false, "Escape did nothing at " + innerWidth);
+  }
+});
+
+test("what was left open under the panel does not hold its Escape", async () => {
+  const { b, panel, doc, key } = await shell({ window: { innerWidth: 1100 } });
+  const wrap = b.elementById("composer-wrap");
+  b.elementById("app").append(wrap);
+  const [menu, cost] = [b.elementById("mode-menu"), b.elementById("cost-popover")];
+  wrap.append(menu, cost);
+  menu.className = "menu open";
+  cost.classList.remove("hidden");
+  key({ key: "Escape", code: "Escape" });
+  panel.open("one");
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  assert.equal(panel.current(), "", "a menu nobody sees took the key");
+  // Seen, it is the innermost thing.
+  b.resizeWindow(1440);
+  panel.open("one");
+  side(b).querySelector(".pn-max").click();
+  const popup = doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "ui-popup" }));
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  assert.equal(panel.covers(), true);
+  popup.remove();
+});
+
+test("a page behind its tab is drawn only while a turn uses it", async () => {
+  const s = await driven(1100);
+  const place = () => s.last("browser_bounds");
+  s.b.elementById("input").focus();
+  await s.navigate();
+  assert.ok(place().rect.x > 1100);
+  assert.equal(place().muted, false);
+  await s.over();
+  assert.equal(place().rect.width, 0, "the turn is over and its page is still drawn");
+  assert.equal(place().muted, true, "a page nobody has opened can be heard");
+  assert.ok(s.marked(), "the mark went with the turn");
+  s.tab().click();
+  await settled();
+  await wait(20);
+  assert.equal(place().muted, false);
+  assert.ok(s.last("browser_bounds").rect.x < 1100);
+  assert.ok(!s.marked());
+
+  // Looked at and left while the turn goes on.
+  const t = await driven(1440);
+  await t.navigate();
+  assert.equal(t.panel.current(), "browser");
+  const at = () => t.last("browser_bounds").rect;
+  t.panel.open("one");
+  await settled();
+  await wait(20);
+  assert.ok(at().x > 1440 && at().width >= 380, "the agent's page is not drawn once its tab is left");
+  await t.over();
+  assert.equal(at().width, 0);
+  assert.equal(t.last("browser_bounds").muted, false, "the person has opened it: its sound is theirs");
+});
+
+test("a page the person left is drawn again before the agent looks at it", async () => {
+  const s = await driven(1440);
+  await s.navigate();
+  await s.over();
+  s.panel.open("one");
+  await settled();
+  await wait(20);
+  assert.equal(s.last("browser_bounds").rect.width, 0, "nobody works in it");
+  dispatch(s.b, { type: "send", text: "again", mode: "build", profile: "", allowBrowser: true, files: [] });
+  s.said.length = 0;
+  await s.op("screenshot");
+  const at = (what) => s.said.findIndex(what);
+  const placed = at(([c, a]) => c === "browser_bounds" && a.rect.x > 1440);
+  assert.ok(placed >= 0, "a picture is taken of a page that is not drawn");
+  assert.ok(placed < at(([c]) => c === "browser_cdp"));
 });

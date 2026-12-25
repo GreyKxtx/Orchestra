@@ -11,7 +11,8 @@
    is part of the styles. */
 :root {
   /* The sidebar's width, dragged by the handle on its edge and remembered in
-     (src/42-projects-chrome.js). */
+     the client's own settings (src/42-projects-chrome.js). A custom property, so
+     the handle sets one number and the column follows it. */
   --rail-w: 282px; /* RAIL_OWN in 42-projects-chrome.js */
   /* The strip of workspace tiles down the sidebar's left edge, and the tile
      itself. The strip is wider than the tile by the room a label under it

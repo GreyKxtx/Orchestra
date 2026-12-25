@@ -50,6 +50,8 @@ export const PAIRS = [
   ...["primary", ...states].map((s) => [`${s}-foreground`, s, 4.5]),
   ...["background", "card", "muted"].flatMap((g) => ["kw", "str", "num", "key", "cm", "cyan"].map((k) => [`syn-${k}`, g, 4.5])),
   ...["background", "card", "popover"].map((g) => ["ring", g, 3]),
+  // The message field in focus: its border says so in place of an outline.
+  ["ring", "input", 3],
 ];
 
 /** The rules of a sheet, those inside @media too: { selectors, body }. */

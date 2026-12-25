@@ -184,6 +184,7 @@
       modelLabelEl.title = currentModel || i18n("model.pick_hint");
     }
     if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    composerMenus?.redraw();
   }
 
   function currentMode() {
@@ -205,6 +206,33 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
   }
 
+  /** The running turns that may still do what the menu no longer allows. */
+  function heldTurns() {
+    const now = accessFlags();
+    return runningTurns.filter((t) => Object.keys(now).some((flag) => t[flag] === true && !now[flag]));
+  }
+
+  /** The turn in this chat is one of them, and runs commands without asking. */
+  function accessHeldByTurn() {
+    return accessId !== "auto" && heldTurns().some((t) => t.here && t.allowExec);
+  }
+
+  /** What such a turn still has, in words. @param {any} t */
+  function heldText(t) {
+    const what = t.allowExec && accessId !== "auto" ? "access.held" : "access.held.browser";
+    return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
+  }
+
+  /** What the access menu allows now, as a message carries it. */
+  function accessFlags() {
+    return {
+      allowExec: accessId === "auto",
+      allowBrowser: browserOn,
+      allowBrowserDrive: browserDriveOn,
+      allowBrowserEval: browserEvalOn,
+    };
+  }
+
   function initAccessMenu() {
     if (!accessMenu) {
       return;
@@ -214,6 +242,10 @@
     head.className = "menu-section";
     head.textContent = i18n("access.section");
     accessMenu.appendChild(head);
+    const held = document.createElement("div");
+    held.id = "access-held";
+    held.className = "access-held hidden";
+    accessMenu.appendChild(held);
     ACCESS_MODES.forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -222,7 +254,7 @@
       btn.title = i18n(m.hintKey);
       btn.innerHTML =
         `<span class="mi access-icon access-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>` +
-        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(m.label)}</span>` +
+        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(i18n(m.labelKey))}</span>` +
         `<span class="access-item-hint">${escapeAttr(i18n(m.hintKey))}</span></span>`;
       accessMenu.appendChild(btn);
     });
@@ -261,19 +293,46 @@
     }
   }
 
+  /** The turns still held, in the editor's menu: each with its Stop. @param {any[]} turns */
+  function drawHeldTurns(turns) {
+    const box = accessMenu?.querySelector(".access-held");
+    if (!box) return;
+    box.classList.toggle("hidden", !turns.length);
+    const markup = turns
+      .map(
+        (t) =>
+          `<div class="menu-hint access-held-row" data-session="${escapeAttr(t.sessionId)}"><span>${escapeHtml(heldText(t))}</span>` +
+          `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>` +
+          (t.here ? "" : `<button type="button" class="access-held-go">${escapeHtml(i18n("access.held.go"))}</button>`) +
+          "</div>"
+      )
+      .join("");
+    // Left alone when it says the same: a button replaced under a press gets no click.
+    if (heldMarkup === markup && box.firstChild) return;
+    heldMarkup = markup;
+    box.innerHTML = markup;
+  }
+  let heldMarkup = "";
+
   function syncAccessUi() {
     const m = currentAccess();
+    const turns = heldTurns();
+    const held = accessHeldByTurn();
+    // The control says what is in force, not what the next turn will have.
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
     if (accessLabel) {
-      accessLabel.textContent = m.label;
+      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
     }
+    drawHeldTurns(turns);
     const icon = document.getElementById("access-icon");
     if (icon) {
-      icon.innerHTML = orchIconMarkup(m.icon, { size: "sm" });
-      icon.className = `ico access-icon access-${m.id}`;
+      icon.innerHTML = orchIconMarkup(drawn.icon, { size: "sm" });
+      icon.className = `ico access-icon access-${drawn.id}`;
     }
     if (accessBtn) {
-      accessBtn.dataset.access = accessId;
-      accessBtn.title = i18n(m.hintKey);
+      accessBtn.dataset.access = drawn.id;
+      // "turn": the control itself says so; "mark": something else is held.
+      accessBtn.dataset.held = held ? "turn" : turns.length ? "mark" : "";
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
@@ -290,11 +349,14 @@
       toggle.setAttribute("aria-checked", on ? "true" : "false");
     }
     if (accessBtn) {
-      accessBtn.title = browserOn
-        ? i18n("access.browser.on", { hint: i18n(m.hintKey) })
-        : i18n(m.hintKey);
+      const said = turns.map(heldText);
+      const hint = held ? said.join(" ") : [i18n(m.hintKey), ...said].join(". ");
+      accessBtn.title = browserOn ? i18n("access.browser.on", { hint }) : hint;
+      // Read aloud also where a narrow row leaves only the icon.
+      accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    composerMenus?.redraw();
   }
 
   function statsHtml(stats) {

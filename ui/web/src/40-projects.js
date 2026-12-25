@@ -82,6 +82,7 @@
   function noteSessionList(projectId, sessions) {
     sessionsByProject.set(projectId, Array.isArray(sessions) ? sessions : []);
     listStates.set(projectId, { closed: false });
+    postTurnAccess();
     renderProjects();
   }
 
@@ -427,6 +428,7 @@
           // recover, and nothing to reconnect to.
           closingOnPurpose.delete(id);
           forgetProjectState(id);
+          postTurnAccess();
           renderProjects();
           return;
         }
@@ -443,6 +445,7 @@
         st.inFlightTurnId = null;
         st.activeChildren.clear();
         st.turnSessionId = "";
+        postTurnAccess();
         st.asks = [];
         showAsk(id);
         forgetTurnRecords(id);

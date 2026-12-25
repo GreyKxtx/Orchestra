@@ -174,8 +174,8 @@
   globalThis.__orchBrowserStore = { save: saveBrowserLink };
   // The agent's side of the panel, so it can be exercised in a real window
   // without a model in the loop.
-  globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params);
-  globalThis.__orchBrowserAgentSet = (may) => browserAgentSet(may);
+  globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params, currentProjectId);
+  globalThis.__orchBrowserAgentSet = (may) => browserAgentSet(currentProjectId, may);
 
   /**
    * The width the dock takes when asked for `want` out of `room`: its own
@@ -413,6 +413,52 @@
     };
   }
 
+  /** The turns under way whose agent has used the page. @type {Set<any>} */
+  const browserTurns = new Set();
+
+  /** The agent opened the page and the person has not looked at it yet. */
+  let browserUnseen = false;
+
+  /**
+   * Where the page is to be drawn: over its stage, or nowhere. While a turn works
+   * in it and it is not on screen it stands far outside the window, as large as it
+   * would be in the panel: a page that is hidden is not drawn and has no size, so
+   * no picture could be taken of it and a click would miss.
+   * @param {boolean} [showing] the stage is there for it
+   */
+  function browserPlace(showing = browserViewActive()) {
+    if (showing) return browserRect();
+    const inner = window.innerWidth || 0;
+    // A window without a width has no outside.
+    if (!browserTurns.size || !inner) return BROWSER_NOWHERE;
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(panel.width() * rootZoom() * dpr);
+    // Screens away: the window may grow before the page is placed anew. The
+    // system counts a window's place in 16 bits, so no further than that.
+    const away = 4 * Math.max(inner, window.screen?.width || 0) * dpr;
+    return {
+      x: Math.round(Math.min(away, 32000 - width)),
+      y: 0,
+      width,
+      height: Math.round((window.innerHeight || inner) * dpr),
+    };
+  }
+
+  /** What the shell is told of the page: a page nobody has seen makes no sound once its turn is over. */
+  const browserBounds = (rect) => ({ rect, muted: browserUnseen && !browserTurns.size });
+
+  /** The agent of a turn begins to work in the page: it is drawn before anything is done to it. @param {any} turn */
+  async function browserTurnUses(turn) {
+    if (browserTurns.has(turn)) return;
+    browserTurns.add(turn);
+    if (browserOpened && !browserViewActive()) await browserInvoke("browser_bounds", browserBounds(browserPlace(false)));
+  }
+
+  /** That turn has ended. @param {any} turn */
+  function browserTurnOver(turn) {
+    if (browserTurns.delete(turn)) placeBrowser();
+  }
+
   /** The dock's rectangle, in the same physical pixels as the stage's. */
   function browserDockRect() {
     if (!browserDockEl || browserDockEl.hidden || !browserDockEl.getBoundingClientRect) {
@@ -428,10 +474,7 @@
     };
   }
 
-  /** What the page itself opens over everything; the chat beside the view can. */
-  const BROWSER_MODALS = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
-
-  /** One of them came or went. */
+  /** A dialog over the whole window came or went (UI.MODAL). */
   function browserModalChanged() {
     if (browserViewActive() && browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
     else placeBrowser();
@@ -444,8 +487,7 @@
       if (el && !el.hidden && el.getBoundingClientRect) out.push(el.getBoundingClientRect());
     };
     add(browserSuggestEl);
-    add(document.querySelector?.(".studio-options:popover-open"));
-    for (const el of document.querySelectorAll?.(BROWSER_MODALS) || []) add(el);
+    for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -538,9 +580,7 @@
       const up = browserViewActive();
       const pageShowing = up && !browserPopupsOver(browserStage);
       const dockShowing = up && browserDockOpen && !browserPopupsOver(browserDockEl);
-      void browserInvoke("browser_bounds", {
-        rect: pageShowing ? browserRect() : BROWSER_NOWHERE,
-      });
+      void browserInvoke("browser_bounds", browserBounds(browserPlace(pageShowing)));
       if (pageShowing) browserUncover();
       void browserInvoke("browser_devtools", {
         on: dockShowing,
@@ -551,14 +591,15 @@
     });
   }
 
-  async function openBrowserAt(url) {
+  /** @param {any} url @param {boolean} [agent] who asked: the person's focus is not the agent's to move */
+  async function openBrowserAt(url, agent = false) {
     const address = browserAddress(url);
     if (!address) {
-      if (browserUrlEl && browserUrlEl.focus) browserUrlEl.focus();
+      if (!agent) browserUrlEl?.focus?.();
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
-    if (await browserInvoke("browser_open", { url: address, rect: browserViewActive() ? browserRect() : BROWSER_NOWHERE })) {
+    if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
       // Opened while the panel was on its way: it had no place yet.
       placeBrowser();
@@ -683,18 +724,29 @@
     return { image: String(data) };
   }
 
-  /** What this turn's sender allowed. Read is implied by having a panel. */
-  let browserAgentMay = { drive: false, eval: false };
+  /**
+   * What the sender of each project's turn allowed: several projects run turns
+   * at once over one view. Read is implied by having a panel.
+   * @type {Map<string, {drive: boolean, eval: boolean}>}
+   */
+  const browserAgentMay = new Map();
 
   /**
    * Remember what the turn being sent was allowed to do, so this side can
    * refuse an op above it. The core checks the same thing; this is the half
    * that cannot be talked out of it, because it is the half that owns the
    * browser.
-   * @param {{drive?: boolean, eval?: boolean}} may
+   * @param {string} projectId @param {{drive?: boolean, eval?: boolean}} may
    */
-  function browserAgentSet(may) {
-    browserAgentMay = { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) };
+  function browserAgentSet(projectId, may) {
+    browserAgentMay.set(projectId, { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) });
+  }
+
+  /** Take back what is no longer allowed, from every turn; nothing is given by it. @param {{drive: boolean, eval: boolean}} may */
+  function browserAgentLower(may) {
+    for (const [projectId, had] of browserAgentMay) {
+      browserAgentSet(projectId, { drive: had.drive && may.drive, eval: had.eval && may.eval });
+    }
   }
 
   /** Say in the toolbar what is being done to the page, and by whom. */
@@ -824,15 +876,16 @@
     const url = String((params && params.url) || "");
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
-    // see is the thing every switch here exists to prevent.
-    panel.open("browser");
+    // see is the thing every switch here exists to prevent. It stays behind,
+    // marked, only where it would hide what the person is typing in.
+    panel.open("browser", undefined, { agent: true });
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
     browserSnapRefs.clear();
     if (again) {
       await browserCdp("Page.reload", { ignoreCache: true }, true);
     } else {
-      await openBrowserAt(url);
+      await openBrowserAt(url, true);
     }
     const loaded = await browserPanelSettled();
     const after = await browserPanelStatus();
@@ -913,19 +966,22 @@
 
   /**
    * One op from the core.
-   * @param {string} op @param {any} params
+   * @param {string} op @param {any} params @param {string} projectId whose turn asks
+   * @param {any} [turn] the turn that asks, which browserTurnOver() will name;
+   *   without one the page is in use for this op alone
    */
-  async function browserPanelOp(op, params) {
+  async function browserPanelOp(op, params, projectId, turn) {
+    const may = browserAgentMay.get(projectId);
     // What the turn was granted comes first, before whether there is a panel:
     // a permission is a property of the turn and does not change under it,
     // while a view can be opened mid-turn — and answering "open the view"
     // to an op that would still be refused afterwards sends the model after
     // the wrong thing. The core checks the same; this is the half that owns
     // the browser, and so the half that cannot be talked out of it.
-    if (op === "eval" && !browserAgentMay.eval) {
+    if (op === "eval" && !may?.eval) {
       return { error: "this turn may not run script in the browser panel" };
     }
-    if (BROWSER_DRIVE_OPS.has(op) && !browserAgentMay.drive) {
+    if (BROWSER_DRIVE_OPS.has(op) && !may?.drive) {
       return { error: "this turn may look at the browser panel but not act in it" };
     }
     // Navigating is how a first page arrives, so it needs the view, not a
@@ -938,7 +994,9 @@
       };
     }
     browserAgentBusy(BROWSER_DRIVE_OPS.has(op) || op === "eval" ? "driving" : "reading");
+    const user = turn || {};
     try {
+      await browserTurnUses(user);
       switch (op) {
         case "status":
           return await browserPanelStatus();
@@ -967,6 +1025,7 @@
       return { error: String((err && err.message) || err) };
     } finally {
       browserAgentBusy("");
+      if (!turn) browserTurnOver(user);
     }
   }
 
@@ -1690,9 +1749,10 @@
       icon: "access-browser",
       titleKey: "browser.title",
       mount: (host) => host.append(browserPane),
-      onShow(_, { restored }) {
+      onShow(_, { restored, agent }) {
+        browserUnseen = false;
         placeBrowser();
-        if (!browserOpened && !restored) browserUrlEl?.focus?.({ preventScroll: true });
+        if (!browserOpened && !restored && !agent) browserUrlEl?.focus?.({ preventScroll: true });
       },
       // The page goes out of sight but stays loaded, so coming back does not
       // load it again. The panel waits: it must be gone before anything moves.
@@ -1701,7 +1761,19 @@
         if (!browserOpened) return undefined;
         browserPickArmed = false;
         syncBrowserPickButton();
-        return browserInvoke("browser_hide", {});
+        return browserInvoke("browser_hide", {}).then(() => {
+          // The agent goes on in it.
+          if (browserTurns.size) placeBrowser();
+        });
+      },
+      onBehind() {
+        browserUnseen = true;
+        placeBrowser();
+      },
+      // Until the agent asks for it again.
+      onClose() {
+        browserTurns.clear();
+        placeBrowser();
       },
       // Its picture stands in for it while the panel is dragged.
       onMove(moving) {
