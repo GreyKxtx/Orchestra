@@ -332,7 +332,7 @@ func TestRegistry_NameIsTheDirectoryName(t *testing.T) {
 - [x] **Step 2: Run the tests to verify they fail**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestRegistry -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestRegistry -v
 ```
 
 Expected: FAIL to build — `undefined: NewRegistry`, `undefined: ErrAlreadyOpen`.
@@ -588,7 +588,7 @@ add that guard:
 - [x] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestRegistry -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestRegistry -v
 ```
 
 Expected: PASS, all five.
@@ -613,13 +613,13 @@ projects resolved to the SAME core". **Restore** and re-run to confirm PASS.
 - [x] **Step 6: Race check and full verification**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/projects/... && go test -count=1 -timeout 300s ./... > /tmp/t1.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/projects/... && go test -count=1 -timeout 300s ./... > /tmp/t1.log 2>&1 && echo GREEN || echo RED
 ```
 
 - [x] **Step 7: Commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add internal/projects/ && git commit -m "feat(projects): registry of open projects, one core each"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add internal/projects/ && git commit -m "feat(projects): registry of open projects, one core each"
 ```
 
 ---
@@ -723,7 +723,7 @@ func TestStorePath_IsUnderTheOrchestraHome(t *testing.T) {
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestStore -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestStore -v
 ```
 
 Expected: FAIL to build — `undefined: SavePaths`.
@@ -789,7 +789,7 @@ func SavePaths(path string, paths []string) error {
 - [x] **Step 4: Run to verify it passes**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestStore -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/projects/ -run TestStore -v
 ```
 
 Expected: PASS, all four.
@@ -803,8 +803,8 @@ with "a corrupt list must not stop the server from starting". Restore, re-run.
 - [x] **Step 6: Full verification and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -count=1 ./internal/projects/... && go test -count=1 -timeout 300s ./... > /tmp/t2.log 2>&1 && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add internal/projects/ && git commit -m "feat(projects): remember open projects across restarts"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -count=1 ./internal/projects/... && go test -count=1 -timeout 300s ./... > /tmp/t2.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add internal/projects/ && git commit -m "feat(projects): remember open projects across restarts"
 ```
 
 ---
@@ -895,7 +895,7 @@ func TestInitProject_IsIdempotent(t *testing.T) {
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run TestInitProject -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run TestInitProject -v
 ```
 
 Expected: FAIL to build — `undefined: initProject`, `undefined: InitOptions`.
@@ -952,7 +952,7 @@ Remove imports from `init.go` that are now unused, and add the ones
 - [x] **Step 4: Run the new tests AND the three existing callers**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run "TestInitProject|OrchestraMD|MemoryStats" -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run "TestInitProject|OrchestraMD|MemoryStats" -v
 ```
 
 Expected: PASS. **The three pre-existing tests that call `runInit(initCmd, nil)`
@@ -976,8 +976,8 @@ Run `-run TestInitProject_InitialisesAnArbitraryDirectory`; expected FAIL with
 - [x] **Step 6: Full verification and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -count=1 ./internal/cli/... && go test -count=1 -timeout 300s ./... > /tmp/t3.log 2>&1 && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add internal/cli/init.go internal/cli/init_project.go internal/cli/init_project_test.go && git commit -m "refactor(cli): lift initProject out of the cobra command"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -count=1 ./internal/cli/... && go test -count=1 -timeout 300s ./... > /tmp/t3.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add internal/cli/init.go internal/cli/init_project.go internal/cli/init_project_test.go && git commit -m "refactor(cli): lift initProject out of the cobra command"
 ```
 
 ---
@@ -1192,7 +1192,7 @@ Add `"os"` to the imports.
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestAPI -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestAPI -v
 ```
 
 Expected: FAIL to build — `unknown field Registry in struct literal`.
@@ -1308,7 +1308,7 @@ the imports.
 - [x] **Step 4: Run to verify it passes**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestAPI -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestAPI -v
 ```
 
 Expected: PASS, all five.
@@ -1322,8 +1322,8 @@ GET = 200, want 401". Restore and re-run.
 - [x] **Step 6: Full verification and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/webtransport/... && go test -count=1 -timeout 300s ./... > /tmp/t4.log 2>&1 && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add internal/webtransport/ && git commit -m "feat(web): /api/projects — open, list and close projects"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/webtransport/... && go test -count=1 -timeout 300s ./... > /tmp/t4.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add internal/webtransport/ && git commit -m "feat(web): /api/projects — open, list and close projects"
 ```
 
 ---
@@ -1507,7 +1507,7 @@ func TestWS_UnknownProjectIs404(t *testing.T) {
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestWS_ -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestWS_ -v
 ```
 
 Expected: FAIL to build — `unknown field NewProjectHandler`.
@@ -1588,7 +1588,7 @@ Add `"sync"` and `"strings"` (already imported) and `"github.com/orchestra/orche
 - [x] **Step 4: Run to verify it passes**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -v
 ```
 
 Expected: PASS — the three new tests **and** every test from the v15 transport
@@ -1625,8 +1625,8 @@ served the same workspace". Restore and re-run.
 - [x] **Step 7: Full verification and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/webtransport/... && go test -count=1 -timeout 300s ./... > /tmp/t5.log 2>&1 && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add internal/webtransport/ && git commit -m "feat(web): route /ws by project and make the connection guard per project"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/webtransport/... && go test -count=1 -timeout 300s ./... > /tmp/t5.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add internal/webtransport/ && git commit -m "feat(web): route /ws by project and make the connection guard per project"
 ```
 
 ---
@@ -1769,7 +1769,7 @@ func TestCookie_NoCredentialIsRejected(t *testing.T) {
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestCookie -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -run TestCookie -v
 ```
 
 Expected: FAIL — `TestCookie_PageLoadSetsCookieAndRedirects` gets 200 with no
@@ -1828,7 +1828,7 @@ Replace the asset registration with a wrapper:
 - [x] **Step 4: Run to verify it passes**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/webtransport/ -v
 ```
 
 Expected: PASS — the four cookie tests and everything already there.
@@ -1853,8 +1853,8 @@ matters: it is the difference between a credential and a decoration.
 - [x] **Step 6: Full verification and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/webtransport/... && go test -count=1 -timeout 300s ./... > /tmp/t6.log 2>&1 && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add internal/webtransport/ && git commit -m "feat(web): authenticate the browser with an HttpOnly cookie"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/webtransport/... && go test -count=1 -timeout 300s ./... > /tmp/t6.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add internal/webtransport/ && git commit -m "feat(web): authenticate the browser with an HttpOnly cookie"
 ```
 
 ---
@@ -1922,7 +1922,7 @@ Add the imports `"context"`, `"github.com/orchestra/orchestra/internal/config"`,
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run TestRestoreProjects -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run TestRestoreProjects -v
 ```
 
 Expected: FAIL to build — `undefined: restoreProjects`.
@@ -2016,7 +2016,7 @@ and enough for v1 — the list is a convenience, not a transaction log.
 - [x] **Step 4: Run to verify it passes**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run "TestRestoreProjects|TestWriteWebDiscovery|TestCleanupStaleDiscovery|TestWebAssets" -v
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go test ./internal/cli/ -run "TestRestoreProjects|TestWriteWebDiscovery|TestCleanupStaleDiscovery|TestWebAssets" -v
 ```
 
 Expected: PASS.
@@ -2030,7 +2030,7 @@ must still be listed, not dropped silently". Restore and re-run.
 - [x] **Step 6: Smoke-test by hand**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build -o /tmp/ow.exe ./cmd/orchestra
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build -o /tmp/ow.exe ./cmd/orchestra
 rm -rf /tmp/p1 /tmp/p2 && mkdir -p /tmp/p1 /tmp/p2
 cd /tmp/p1 && /tmp/ow.exe init >/dev/null 2>&1
 cd /tmp/p1 && /tmp/ow.exe web --no-open --port 7799 > /tmp/reg.log 2>&1 &
@@ -2052,8 +2052,8 @@ two listed. Record what you saw in the task report. Kill the process and clean u
 - [x] **Step 7: Full verification and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/cli/... ./internal/webtransport/... ./internal/projects/... && go test -count=1 -timeout 300s ./... > /tmp/t7.log 2>&1 && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add internal/cli/ && git commit -m "feat(cli): orchestra web serves a registry of projects"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -race -count=1 ./internal/cli/... ./internal/webtransport/... ./internal/projects/... && go test -count=1 -timeout 300s ./... > /tmp/t7.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add internal/cli/ && git commit -m "feat(cli): orchestra web serves a registry of projects"
 ```
 
 ---
@@ -2112,7 +2112,7 @@ Change the existing `location` line from `search: "?token=t"` to
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && node ui/web/scripts/adapter-test.mjs 2>&1 | grep -E "^✖|^✔" | head -15
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && node ui/web/scripts/adapter-test.mjs 2>&1 | grep -E "^✖|^✔" | head -15
 ```
 
 Expected: the two new tests fail — the URL still contains `token=`.
@@ -2205,7 +2205,7 @@ console.log("watching for changes — Ctrl+C to stop");
 - [x] **Step 5: Rebundle and run everything**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && node ui/web/scripts/bundle-web.mjs && node ui/web/scripts/adapter-test.mjs 2>&1 | grep -cE "^✔" && node ui/web/scripts/check-web.mjs 2>&1 | tail -2
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && node ui/web/scripts/bundle-web.mjs && node ui/web/scripts/adapter-test.mjs 2>&1 | grep -cE "^✔" && node ui/web/scripts/check-web.mjs 2>&1 | tail -2
 ```
 
 Expected: 13 passing tests, `web checks passed`.
@@ -2224,7 +2224,7 @@ token". Restore, rebundle, re-run.
 - [x] **Step 7: Commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add ui/web/ && git commit -m "feat(web): dial /ws by project, with the cookie as the credential"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add ui/web/ && git commit -m "feat(web): dial /ws by project, with the cookie as the credential"
 ```
 
 ---
@@ -2304,8 +2304,8 @@ against the tree as it now stands, and fix any that drifted.
 - [x] **Step 6: Full verification and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./... > /tmp/t9-root.log 2>&1; echo "root=$?"
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-project-registry" && git add docs/ README.md README.ru.md ui/desktop/ && git commit -m "docs: multi-project registry, cookie auth, and the Tauri decision"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./... > /tmp/t9-root.log 2>&1; echo "root=$?"
+cd "C:/path/to/Orchestra/.worktrees/feat-project-registry" && git add docs/ README.md README.ru.md ui/desktop/ && git commit -m "docs: multi-project registry, cookie auth, and the Tauri decision"
 ```
 
 ---
