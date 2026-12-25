@@ -80,7 +80,7 @@ func resolve(workspaceRoot, p string) (abs, relSlash, realSlash string, _ error)
 		return "", "", "", fmt.Errorf("failed to get absolute path: %w", err)
 	}
 
-	real, err := realTarget(absAbs)
+	real, err := RealTarget(absAbs)
 	if err != nil {
 		return "", "", "", protocol.NewError(protocol.PathTraversal, "cannot resolve path (symlink/junction)", map[string]any{
 			"path":  p,
@@ -114,9 +114,9 @@ func resolve(workspaceRoot, p string) (abs, relSlash, realSlash string, _ error)
 	return absAbs, relSlash, realSlash, nil
 }
 
-// realTarget is abs with its links resolved, those to what does not exist yet
+// RealTarget is abs with its links resolved, those to what does not exist yet
 // included: what is written there now lands where the link leads later.
-func realTarget(abs string) (string, error) {
+func RealTarget(abs string) (string, error) {
 	links := maxLinks
 	return destination(map[string]string{}, abs, &links)
 }

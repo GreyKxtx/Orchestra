@@ -71,7 +71,7 @@ func TestBuiltinRecords_KeepsWhatWasOwned(t *testing.T) {
 func TestBuiltinRecords_WhatTheProgramWrites(t *testing.T) {
 	r := plan.BuiltinRecords()
 	for _, p := range []string{
-		".orchestra/tasks/ORC-1.md", ".orchestra/backlog.json", ".orchestra/backlog.lock",
+		".orchestra/tasks/ORC-1.md", ".orchestra/backlog.lock",
 		".orchestra/check.json", ".orchestra/arch_baseline.json",
 		".orchestra/sessions/a.json", ".orchestra/sessions/a.events.jsonl", ".orchestra/runs/r.checkpoint.json",
 		".orchestra/proofs", ".orchestra/proofs/ORC-1/a.json",

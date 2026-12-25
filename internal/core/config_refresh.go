@@ -56,6 +56,9 @@ func (c *Core) RefreshConfigIfChanged() {
 	if st.ModTime().Equal(c.knownConfigMTime()) {
 		return
 	}
+	// Not with the rest: a turn that is running has to know where the tasks
+	// are now, and its config stays what it started with.
+	c.refreshRecords()
 	if !c.runMu.TryLock() {
 		return // agent turn in flight; retried on the next RPC
 	}
@@ -81,6 +84,7 @@ func (c *Core) RefreshConfigIfChanged() {
 		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
 	}
 	c.publishSamplingTarget()
+	c.refreshRecords()
 	// Push refreshed exclude dirs + embed credentials into the tools runner.
 	c.applyEmbedRuntime()
 }

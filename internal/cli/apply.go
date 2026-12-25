@@ -388,6 +388,7 @@ func (r *applyRun) runFromPlan(ctx context.Context, out *applyOutcome) error {
 		return err
 	}
 	defer runner.Close()
+	runner.SetRecords(projectRecords(r.cfg))
 
 	resp, err := runner.FSApplyOps(ctx, tools.FSApplyOpsRequest{
 		Ops:    out.plan.Ops,

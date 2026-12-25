@@ -181,6 +181,7 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer runner.Close()
+	runner.SetRecords(projectRecords(cfg))
 	runner.SetAppliesAtEnd(applyAtEnd)
 
 	usageTracker := newUsageTracker("workflow:"+w.Name, cfg)

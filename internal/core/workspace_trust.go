@@ -69,6 +69,7 @@ func (c *Core) WorkspaceTrust(ctx context.Context, p WorkspaceTrustParams) (*Wor
 		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
 	}
 	c.publishSamplingTarget()
+	c.refreshRecords()
 	c.applyEmbedRuntime()
 	c.noteConfigMTime()
 	return &WorkspaceTrustResult{WorkspaceTrust: fresh.Trust(), Warnings: warnings}, nil

@@ -109,7 +109,9 @@ Orchestra читает чужой код, передаёт его модели �
 | `.orchestra/decisions.md`, `decisions.archive.md` | рантайм, по ответам пользователя |
 | `.orchestra/contract/EPOCH.yaml` | `contract_freeze`, рантайм |
 | `.orchestra/agency/` | `send_message`, `agent_post` |
-| `.orchestra/tasks/`, `backlog.json`, `backlog.lock` | место задач проекта: только их инструмент |
+| `.orchestra/tasks/`, `backlog.lock` | место задач проекта: только их инструмент |
+| файлы с именем задачи (`ORC-7.md`) в папке `backlog.dir` | только инструмент задач; остальные файлы этой папки — проекта, их править можно |
+| раздел `backlog` в `.orchestra.yml` | человек: он выбирает, где лежат задачи |
 | `.orchestra/check.json`, `arch_baseline.json` | `project_check`, `orchestra check`, `project.check` |
 | `.orchestra/sessions/`, `runs/` | программа: чаты, журналы и точки продолжения |
 | `.orchestra/proofs/`, `model_outcomes.jsonl`, `model_outcomes.jsonl.lock` | только сама программа, инструмента для них нет: записи доказательств и счёт оставленных правок |

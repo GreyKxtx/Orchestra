@@ -85,6 +85,10 @@ type coreState struct {
 	mcpManager   *mcp.Manager
 	mcpStartErrs map[string]string // last ReplaceMCP/New failures by server name
 
+	// recordsMu is held while the list of protected records is put together
+	// and handed to the tools (refreshRecords).
+	recordsMu sync.Mutex
+
 	// sampling is the (client, model) an MCP server samples with: a published
 	// snapshot, read by an MCP goroutine outside every lock above. Writers
 	// call publishSamplingTarget.
@@ -179,6 +183,7 @@ func (c *Core) enterTurn(ctx context.Context) (leave func(), err error) {
 		return nil, err
 	}
 	c.turns.Add(1)
+	c.refreshRecords()
 	return func() {
 		c.turns.Add(-1)
 		release()
@@ -355,6 +360,7 @@ func (e *configEdit) publish() {
 	}
 	c.cfgMu.Unlock()
 	c.publishSamplingTarget()
+	c.refreshRecords()
 	if !reflect.DeepEqual(e.was.cfg.ExcludeDirs, e.cfg.ExcludeDirs) || !reflect.DeepEqual(e.was.cfg.ResolvedEmbed(), e.cfg.ResolvedEmbed()) {
 		c.indexStale.Store(true)
 	}

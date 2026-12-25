@@ -165,6 +165,7 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 	// from now should get the model configured then, not the one at startup.
 	// It reads the published snapshot, not the fields — see Core.sampling.
 	c.publishSamplingTarget()
+	c.refreshRecords()
 	c.mcpHost = newMCPHost(c.samplingModel)
 
 	// Start MCP servers (non-fatal: errors are logged but don't abort Core startup).

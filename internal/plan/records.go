@@ -93,7 +93,6 @@ var builtinRecords = Records{}.With([]Record{
 	{Path: ".orchestra/contract/EPOCH.yaml", Route: "the runtime maintains it: contract_freeze freezes the artifacts, and an owner's write to an artifact moves the epoch"},
 	{Path: ".orchestra/agency", Dir: true, Route: "agents talk through send_message and agent_post"},
 	{Path: ".orchestra/tasks", Dir: true, Route: backlogTool},
-	{Path: ".orchestra/backlog.json", Route: backlogTool},
 	{Path: ".orchestra/backlog.lock", Route: backlogTool},
 	{Path: ".orchestra/check.json", Route: "project_check writes it: run the check again"},
 	{Path: ".orchestra/arch_baseline.json", Route: "project_check keeps in it what was known before, and the user accepts a finding; if it cannot be read, ask the user to mend or delete it"},
