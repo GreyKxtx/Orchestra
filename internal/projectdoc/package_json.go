@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"path"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 // maxMembers is the most patterns of a workspace that are read.
@@ -134,15 +132,49 @@ func membersOf(root, dir string, field json.RawMessage) []string {
 		}
 	}
 	if text, ok := readManifest(root, path.Join(dir, "pnpm-workspace.yaml")); ok {
-		var pnpm struct {
-			Packages []string `yaml:"packages"`
+		named := pnpmPackages(text)
+		if len(named) == 0 {
+			named = []string{"**"} // it takes all when none is named
 		}
-		if yaml.Unmarshal([]byte(text), &pnpm) == nil && len(pnpm.Packages) == 0 {
-			pnpm.Packages = []string{"**"} // it takes all when none is named
-		}
-		members = append(members, pnpm.Packages...)
+		members = append(members, named...)
 	}
 	return members[:min(len(members), maxMembers)]
+}
+
+// pnpmPackages reads the list "packages" of a pnpm-workspace.yaml, one a line
+// or all in brackets.
+func pnpmPackages(text string) []string {
+	var named []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" && (s[0] == '"' || s[0] == '\'') {
+			s, _, _ = strings.Cut(s[1:], s[:1])
+		} else {
+			s, _, _ = strings.Cut(s, " #")
+		}
+		if s = strings.TrimSpace(s); s != "" {
+			named = append(named, s)
+		}
+	}
+	inside := false
+	for line := range strings.SplitSeq(text, "\n") {
+		item, isItem := strings.CutPrefix(strings.TrimSpace(line), "- ")
+		switch rest, here := strings.CutPrefix(line, "packages:"); {
+		case here:
+			inside = true
+			if list, ok := strings.CutPrefix(strings.TrimSpace(rest), "["); ok {
+				list, _, _ = strings.Cut(list, "]")
+				for s := range strings.SplitSeq(list, ",") {
+					add(s)
+				}
+			}
+		case inside && isItem:
+			add(item)
+		case line != "" && line[0] != ' ' && line[0] != '#':
+			inside = false
+		}
+	}
+	return named
 }
 
 // managerOf goes by the nearest lock file, from the folder up to the root: a

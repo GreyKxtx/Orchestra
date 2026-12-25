@@ -83,7 +83,8 @@ func TestPackage_OwnsWhatItsWorkspacesName(t *testing.T) {
 		{map[string]string{"package.json": `{"workspaces": ["packages/*", "./tools/", "!packages/old"]}`},
 			[]string{"packages/a", "tools"}, []string{"packages/a/b", "packages/old", "examples/app", "packages"}},
 		{map[string]string{"package.json": `{"workspaces": {"packages": ["apps/**"]}}`}, []string{"apps/a", "apps/a/b"}, []string{"x"}},
-		{map[string]string{"package.json": "{}", "pnpm-workspace.yaml": "packages:\n  - 'libs/*'\n"}, []string{"libs/a"}, []string{"apps/a"}},
+		{map[string]string{"package.json": "{}", "pnpm-workspace.yaml": "packages:\n  # ours\n  - 'libs/*' # all\n- \"!libs/old\"\n  - tools\ncatalog:\n  - apps/a\n"}, []string{"libs/a", "tools"}, []string{"apps/a", "libs/old"}},
+		{map[string]string{"package.json": "{}", "pnpm-workspace.yaml": "packages: ['a', b/*]\n"}, []string{"a", "b/c"}, []string{"c"}},
 		{map[string]string{"package.json": "{}", "pnpm-workspace.yaml": ""}, []string{"any/where"}, nil},
 		{map[string]string{"package.json": "{}"}, nil, []string{"a"}},
 	} {
