@@ -1221,6 +1221,7 @@
       "st.mcp.env_value": "Variable value",
       "st.mcp.env_add": "Add a variable",
       "st.mcp.env_lines": "{n} lines",
+      "st.mcp.env_twice": "{name} is given twice. Keep one of them.",
       "st.mcp.env_remove": "Remove",
       "st.index.graph": "Code graph",
       "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
@@ -2432,6 +2433,7 @@
       "st.mcp.env_value": "Значение переменной",
       "st.mcp.env_add": "Добавить переменную",
       "st.mcp.env_lines": "строк: {n}",
+      "st.mcp.env_twice": "{name} указана дважды. Оставьте одну.",
       "st.mcp.env_remove": "Убрать",
       "st.index.graph": "Граф кода",
       "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
@@ -3355,15 +3357,17 @@
     return field;
   }
 
-  /** A select's options, rebuilt only when they change, so an open list stays. */
+  /** A select's options, rebuilt only when they change, so an open list stays.
+   * A third `true` leaves an option there to be shown, not picked. */
   function stOptions(select, options) {
     const sig = JSON.stringify(options);
     if (select.getAttribute("data-options") === sig) return;
     select.setAttribute("data-options", sig);
     select.textContent = "";
-    for (const [value, label] of options) {
+    for (const [value, label, shown] of options) {
       const o = stEl("option", "", label);
       o.value = value;
+      if (shown) o.disabled = true;
       select.appendChild(o);
     }
   }
@@ -4541,7 +4545,7 @@
         return;
       }
       const command = st.drafts.get("mcpCommand:+new");
-      const env = JSON.parse(st.drafts.get("mcpEnv:+new") || "{}");
+      const env = stEnvNamed(JSON.parse(st.drafts.get("mcpEnv:+new") || "{}"));
       stForgetServer("+new");
       stSend(
         { type: "upsertMCP", name, command, env, allowed_tools: "", call_timeout_s: 0, disabled: false },
@@ -4621,6 +4625,9 @@
   /** The variables as the editor holds them: one text a draft can be kept in. */
   const stEnvText = (env) => JSON.stringify(typeof env === "string" ? stEnvLines(env.split("\n")) : env || {});
 
+  /** The variables as they are sent: a name loses its outer spaces, a value nothing. */
+  const stEnvNamed = (env) => Object.fromEntries(Object.entries(env).map(([name, value]) => [name.trim(), value]));
+
   /**
    * The variables as a row each, the value covered until it is asked for. A
    * value that was not typed over goes back exactly as it came, whatever a
@@ -4636,10 +4643,29 @@
       JSON.stringify(
         Object.fromEntries(
           Array.from(rows.children)
-            .map((row) => [row.stRaw === null || row.stTyped ? row.stName.value : row.stKey, valueOf(row)])
+            .map((row) => [nameOf(row), valueOf(row)])
             .filter(([name, value]) => name || value)
         )
       );
+
+    const nameOf = (row) => (row.stRaw === null || row.stTyped ? row.stName.value : row.stKey);
+    /** Says at its row every name that is there already: one value would be lost. */
+    function repeated() {
+      const seen = new Set();
+      let found = false;
+      for (const row of rows.children) {
+        const name = nameOf(row).trim();
+        const again = Boolean(name) && seen.has(name);
+        row.stWhy.textContent = again ? i18n("st.mcp.env_twice", { name }) : "";
+        row.stWhy.hidden = !again;
+        seen.add(name);
+        found = found || again;
+      }
+      return found;
+    }
+    const recheck = () => {
+      if (Array.from(rows.children).some((row) => !row.stWhy.hidden)) repeated();
+    };
 
     function line(name, value) {
       const row = stEl("div", "st-env-row");
@@ -4659,7 +4685,14 @@
       row.stTyped = false;
       row.stRaw = value;
       row.stName = field("input", "text", name, "data-env-name", i18n("st.mcp.env_name"));
-      row.stName.addEventListener("input", () => (row.stTyped = true));
+      row.stName.addEventListener("input", () => {
+        row.stTyped = true;
+        recheck();
+      });
+      row.stWhy = stEl("p", "st-why st-env-why");
+      row.stWhy.setAttribute("data-env-why", "");
+      row.stWhy.setAttribute("role", "alert");
+      row.stWhy.hidden = true;
       row.stValue = several
         ? field("textarea", "", value, "data-env-value", i18n("st.mcp.env_value"))
         : field("input", "password", value, "data-env-value", i18n("st.mcp.env_value"));
@@ -4690,6 +4723,7 @@
       const remove = stButton(i18n("st.mcp.env_remove"), () => {
         const at = Array.from(rows.children).indexOf(row);
         row.remove();
+        recheck();
         changed();
         // A field, never a button: the key that removed this can still be down.
         // With none left an empty row stands in; it is not part of the value.
@@ -4698,7 +4732,7 @@
       remove.setAttribute("data-env-remove", "");
       row.append(row.stName, row.stValue);
       if (cover) row.append(cover);
-      row.append(show, remove);
+      row.append(show, remove, row.stWhy);
       rows.appendChild(row);
       return row;
     }
@@ -4714,6 +4748,7 @@
         for (const [name, value] of Object.entries(JSON.parse(text || "{}"))) line(name, String(value));
       },
     });
+    node.stRepeated = repeated;
     node.focus = () => {
       const first = rows.children[0];
       (first ? (first.stValue.hidden ? first.stName : first.stValue) : add).focus();
@@ -4816,14 +4851,14 @@
     const payload = () => ({
       name: (st.fields.get("mcpName:" + id).control.value || "").trim(),
       command: command.input.value,
-      env: JSON.parse(env.input.value),
+      env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
 
     const actions = stActions(body);
     const check = stButton(i18n("st.mcp.check"), () => {
       const p = payload();
-      if (!p.name && !p.command) return;
+      if ((!p.name && !p.command) || env.input.stRepeated()) return;
       asked = p.name || "test"; // as SettingsHost names it
       found = null;
       showTools();
@@ -4833,6 +4868,7 @@
     const save = stButton(i18n("set.save"), () => {
       const allowed = allowedTools();
       if (!allowed) return stSay(actions.status, i18n("set.mcp.none_allowed"), "error");
+      if (env.input.stRepeated()) return;
       const s = stServer(name);
       const unsent = stSent(list);
       stSend(
@@ -5492,10 +5528,12 @@
         return tiers().find((name) => name.toLowerCase() === set.toLowerCase()) || set;
       };
       const tier = stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
-        read: () => (tiers().includes(picked()) ? picked() : ""), save: save("defaultTier") });
+        read: () => (tiers().includes(picked()) ? picked() : ""),
+        // None is not something the core can be told: it keeps the tier it has.
+        save: (name) => (name ? save("defaultTier")(name) : null) });
       const offer = () =>
         stOptions(tier.input, [
-          ...(tiers().includes(picked()) ? [] : [["", "—"]]),
+          ...(tiers().includes(picked()) ? [] : [["", "—", true]]),
           ...tiers().map((name) => [name, ST_WORKER_TIERS[name] || name]),
         ]);
 

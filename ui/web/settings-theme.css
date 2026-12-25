@@ -954,6 +954,12 @@ textarea.st-input {
   min-width: 140px;
 }
 
+.st-env-why {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--destructive);
+}
+
 .st-env > .st-btn {
   align-self: flex-start;
 }

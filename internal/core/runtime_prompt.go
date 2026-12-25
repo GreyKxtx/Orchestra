@@ -42,7 +42,7 @@ func (c *Core) RuntimeSetSystemPrompt(ctx context.Context, params RuntimeSetSyst
 		defer e.done()
 		family = strings.TrimSpace(*params.PromptFamily)
 		e.cfg.LLM.PromptFamily = family
-		if err := e.check(); err != nil {
+		if err := e.check(persistDefaultTrue(params.Persist)); err != nil {
 			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist prompt_family: "+err.Error(), nil)
 		}
 	}

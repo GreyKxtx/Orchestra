@@ -985,12 +985,13 @@ func Load(path string) (*ProjectConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	return loadLayers(path, layers, nil)
+	return loadLayers(path, layers, nil, "")
 }
 
 // loadLayers is Load over files already read. next, when not nil, stands for
 // the project's file, under the trust the file has as it is (CheckSave).
-func loadLayers(path string, layers configLayers, next []byte) (*ProjectConfig, error) {
+// without names a layer (layerNames) to leave out, once the trust is judged.
+func loadLayers(path string, layers configLayers, next []byte, without string) (*ProjectConfig, error) {
 	// Settings that act on this machine take effect only in a trusted
 	// workspace (trust.go); the user's own global config always does.
 	gate, err := layers.evaluateTrust()
@@ -1009,6 +1010,7 @@ func loadLayers(path string, layers configLayers, next []byte) (*ProjectConfig, 
 		}
 		layers.projectData = next
 	}
+	layers.drop(without)
 	data := layers.projectData
 	var untrustedLeaves [][]string
 	if !gate.trust.Trusted {
@@ -1073,7 +1075,7 @@ func loadLayers(path string, layers configLayers, next []byte) (*ProjectConfig, 
 		cfg.MCP.Servers = MergeMCPServers(cfg.MCP.Servers, fromMCPJSON)
 	}
 
-	if err := cfg.Validate(); err != nil {
+	if err := cfg.Validate(); err != nil && !layers.unchecked {
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}
 
@@ -1097,7 +1099,7 @@ func loadLayers(path string, layers configLayers, next []byte) (*ProjectConfig, 
 		return nil, err
 	}
 	if routing != nil {
-		if err := routing.Validate(cfg.Providers); err != nil {
+		if err := routing.Validate(cfg.Providers); err != nil && !layers.unchecked {
 			return nil, err
 		}
 		cfg.Routing = routing
@@ -1116,8 +1118,10 @@ func (c *ProjectConfig) Trust() WorkspaceTrust {
 }
 
 // CheckSave says why the file Save would write at path for cfg would not load;
-// nil when it would. Nothing is written. A file Save could not write over at
-// all is Save's to report.
+// nil when it would, and when the file as it is fails for the same reason: that
+// fault is not the save's. A reason that comes from another layer names it.
+// Nothing is written. A file Save could not write over at all is Save's to
+// report.
 func CheckSave(path string, cfg *ProjectConfig) error {
 	existing, err := readSavable(path)
 	if err != nil {
@@ -1137,7 +1141,21 @@ func CheckSave(path string, cfg *ProjectConfig) error {
 	if merged, ok := mergeChangesIntoFile(path, existing, data); ok {
 		data = merged
 	}
-	_, err = loadLayers(path, layers, data)
+	_, err = loadLayers(path, layers, data, "")
+	if err == nil {
+		return nil
+	}
+	if _, before := loadLayers(path, layers, nil, ""); before != nil && sameReason(before, err) {
+		return nil
+	}
+	for _, name := range layerNames {
+		if strings.Contains(err.Error(), name) {
+			break
+		}
+		if _, without := loadLayers(path, layers, data, name); without == nil {
+			return fmt.Errorf("with %s: %w", name, err)
+		}
+	}
 	return err
 }
 

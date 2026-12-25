@@ -245,10 +245,12 @@
         return tiers().find((name) => name.toLowerCase() === set.toLowerCase()) || set;
       };
       const tier = stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
-        read: () => (tiers().includes(picked()) ? picked() : ""), save: save("defaultTier") });
+        read: () => (tiers().includes(picked()) ? picked() : ""),
+        // None is not something the core can be told: it keeps the tier it has.
+        save: (name) => (name ? save("defaultTier")(name) : null) });
       const offer = () =>
         stOptions(tier.input, [
-          ...(tiers().includes(picked()) ? [] : [["", "—"]]),
+          ...(tiers().includes(picked()) ? [] : [["", "—", true]]),
           ...tiers().map((name) => [name, ST_WORKER_TIERS[name] || name]),
         ]);
 

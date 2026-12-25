@@ -1093,6 +1093,13 @@ test("the default tier is picked among the tiers the config has", () => {
   w.send(orchestra({ tiers: ["complex"], defaultTier: "focused" }));
   assert.deepEqual(offered(), ["", "complex"]);
   assert.equal(w.field("orchDefaultTier").value, "");
+  // It stands for what is there, and is not something to pick: the core keeps
+  // the tier it has when it is sent none.
+  assert.equal(w.field("orchDefaultTier").querySelector("option").disabled, true);
+  w.posted.length = 0;
+  w.change(w.field("orchDefaultTier"), "");
+  assert.equal(w.last("saveOrchestra"), undefined, "nothing is sent");
+  assert.doesNotMatch(w.row("orchDefaultTier").textContent, /Saved|Saving/);
 });
 
 const PEM = "-----BEGIN KEY-----\nSECRETBODY\n-----END KEY-----";
@@ -1129,6 +1136,31 @@ test("a value of several lines is covered, counted, and goes back as it came", (
   assert.doesNotMatch(onScreen(), /SECRETBODY/);
   assert.match(row.textContent, /4 lines/);
   assert.equal(save().PEM, PEM + "\nmore");
+});
+
+test("a variable's name goes without its outer spaces, and no name goes twice", () => {
+  const w = filled();
+  w.send(withEnv({ PLAIN: "  kept as is  " }));
+  w.open("server:gh");
+  const row = w.row("mcpEnv:gh");
+  const inputs = () => row.querySelectorAll("input");
+  const act = (name) => w.row("server:gh").querySelector(`[data-act="${name}"]`).click();
+  const why = () => row.querySelectorAll("[data-env-why]").filter((n) => !n.hidden);
+  row.querySelector("[data-env-add]").click();
+  w.type(inputs()[2], " PLAIN ");
+  w.type(inputs()[3], "second");
+  w.posted.length = 0;
+  act("upsertMCP");
+  act("testMCP");
+  assert.equal(w.last("upsertMCP"), undefined, "one of the two would be lost");
+  assert.equal(w.last("testMCP"), undefined);
+  assert.equal(why().length, 1);
+  assert.match(why()[0].textContent, /PLAIN/);
+  assert.equal(why()[0].parentNode.querySelector("[data-env-name]").value, " PLAIN ", "at the row that repeats it");
+  w.type(inputs()[2], " OTHER ");
+  assert.equal(why().length, 0, "typing a name takes the line away");
+  act("upsertMCP");
+  assert.deepEqual(w.last("upsertMCP").env, { PLAIN: "  kept as is  ", OTHER: "second" });
 });
 
 test("variables reach the core as they are, from the page and from the editor's text", async () => {

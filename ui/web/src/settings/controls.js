@@ -175,15 +175,17 @@
     return field;
   }
 
-  /** A select's options, rebuilt only when they change, so an open list stays. */
+  /** A select's options, rebuilt only when they change, so an open list stays.
+   * A third `true` leaves an option there to be shown, not picked. */
   function stOptions(select, options) {
     const sig = JSON.stringify(options);
     if (select.getAttribute("data-options") === sig) return;
     select.setAttribute("data-options", sig);
     select.textContent = "";
-    for (const [value, label] of options) {
+    for (const [value, label, shown] of options) {
       const o = stEl("option", "", label);
       o.value = value;
+      if (shown) o.disabled = true;
       select.appendChild(o);
     }
   }

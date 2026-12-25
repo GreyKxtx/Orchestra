@@ -2,9 +2,11 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -86,7 +88,8 @@ func (r *OrchestraRouting) Validate(providers map[string]LLMConfig) error {
 	if r.Version != 0 && r.Version != 1 {
 		return fmt.Errorf("%s: unsupported version %d (want 1)", RoutingFileName, r.Version)
 	}
-	for key, role := range r.Roles {
+	for _, key := range slices.Sorted(maps.Keys(r.Roles)) {
+		role := r.Roles[key]
 		k := strings.TrimSpace(key)
 		if !tierKeyRe.MatchString(k) {
 			return fmt.Errorf("%s: roles key %q must match L1–L5 with optional suffix (e.g. L4_product)", RoutingFileName, key)
@@ -97,12 +100,14 @@ func (r *OrchestraRouting) Validate(providers map[string]LLMConfig) error {
 			}
 		}
 	}
-	for legacy, tier := range r.LegacyMap {
+	for _, legacy := range slices.Sorted(maps.Keys(r.LegacyMap)) {
+		tier := r.LegacyMap[legacy]
 		if !tierKeyRe.MatchString(strings.TrimSpace(tier)) {
 			return fmt.Errorf("%s: legacy_map.%s → %q is not a valid tier", RoutingFileName, legacy, tier)
 		}
 	}
-	for taskType, rule := range r.Routing {
+	for _, taskType := range slices.Sorted(maps.Keys(r.Routing)) {
+		rule := r.Routing[taskType]
 		if strings.TrimSpace(taskType) == "" {
 			return fmt.Errorf("%s: routing has an empty task_type key", RoutingFileName)
 		}

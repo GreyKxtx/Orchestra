@@ -22,6 +22,9 @@
   /** The variables as the editor holds them: one text a draft can be kept in. */
   const stEnvText = (env) => JSON.stringify(typeof env === "string" ? stEnvLines(env.split("\n")) : env || {});
 
+  /** The variables as they are sent: a name loses its outer spaces, a value nothing. */
+  const stEnvNamed = (env) => Object.fromEntries(Object.entries(env).map(([name, value]) => [name.trim(), value]));
+
   /**
    * The variables as a row each, the value covered until it is asked for. A
    * value that was not typed over goes back exactly as it came, whatever a
@@ -37,10 +40,29 @@
       JSON.stringify(
         Object.fromEntries(
           Array.from(rows.children)
-            .map((row) => [row.stRaw === null || row.stTyped ? row.stName.value : row.stKey, valueOf(row)])
+            .map((row) => [nameOf(row), valueOf(row)])
             .filter(([name, value]) => name || value)
         )
       );
+
+    const nameOf = (row) => (row.stRaw === null || row.stTyped ? row.stName.value : row.stKey);
+    /** Says at its row every name that is there already: one value would be lost. */
+    function repeated() {
+      const seen = new Set();
+      let found = false;
+      for (const row of rows.children) {
+        const name = nameOf(row).trim();
+        const again = Boolean(name) && seen.has(name);
+        row.stWhy.textContent = again ? i18n("st.mcp.env_twice", { name }) : "";
+        row.stWhy.hidden = !again;
+        seen.add(name);
+        found = found || again;
+      }
+      return found;
+    }
+    const recheck = () => {
+      if (Array.from(rows.children).some((row) => !row.stWhy.hidden)) repeated();
+    };
 
     function line(name, value) {
       const row = stEl("div", "st-env-row");
@@ -60,7 +82,14 @@
       row.stTyped = false;
       row.stRaw = value;
       row.stName = field("input", "text", name, "data-env-name", i18n("st.mcp.env_name"));
-      row.stName.addEventListener("input", () => (row.stTyped = true));
+      row.stName.addEventListener("input", () => {
+        row.stTyped = true;
+        recheck();
+      });
+      row.stWhy = stEl("p", "st-why st-env-why");
+      row.stWhy.setAttribute("data-env-why", "");
+      row.stWhy.setAttribute("role", "alert");
+      row.stWhy.hidden = true;
       row.stValue = several
         ? field("textarea", "", value, "data-env-value", i18n("st.mcp.env_value"))
         : field("input", "password", value, "data-env-value", i18n("st.mcp.env_value"));
@@ -91,6 +120,7 @@
       const remove = stButton(i18n("st.mcp.env_remove"), () => {
         const at = Array.from(rows.children).indexOf(row);
         row.remove();
+        recheck();
         changed();
         // A field, never a button: the key that removed this can still be down.
         // With none left an empty row stands in; it is not part of the value.
@@ -99,7 +129,7 @@
       remove.setAttribute("data-env-remove", "");
       row.append(row.stName, row.stValue);
       if (cover) row.append(cover);
-      row.append(show, remove);
+      row.append(show, remove, row.stWhy);
       rows.appendChild(row);
       return row;
     }
@@ -115,6 +145,7 @@
         for (const [name, value] of Object.entries(JSON.parse(text || "{}"))) line(name, String(value));
       },
     });
+    node.stRepeated = repeated;
     node.focus = () => {
       const first = rows.children[0];
       (first ? (first.stValue.hidden ? first.stName : first.stValue) : add).focus();
@@ -217,14 +248,14 @@
     const payload = () => ({
       name: (st.fields.get("mcpName:" + id).control.value || "").trim(),
       command: command.input.value,
-      env: JSON.parse(env.input.value),
+      env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
 
     const actions = stActions(body);
     const check = stButton(i18n("st.mcp.check"), () => {
       const p = payload();
-      if (!p.name && !p.command) return;
+      if ((!p.name && !p.command) || env.input.stRepeated()) return;
       asked = p.name || "test"; // as SettingsHost names it
       found = null;
       showTools();
@@ -234,6 +265,7 @@
     const save = stButton(i18n("set.save"), () => {
       const allowed = allowedTools();
       if (!allowed) return stSay(actions.status, i18n("set.mcp.none_allowed"), "error");
+      if (env.input.stRepeated()) return;
       const s = stServer(name);
       const unsent = stSent(list);
       stSend(

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
@@ -18,6 +19,42 @@ type configLayers struct {
 	project, local, global map[string]any
 	projectData, localData []byte
 	mcpJSON                []byte
+	// unchecked reads the settings without asking whether they are valid.
+	unchecked bool
+}
+
+// layerNames is what each file layered on the project's is called in a reason.
+var layerNames = []string{LocalOverlayName, "~/.orchestra/" + GlobalConfigName, MCPJSONName}
+
+// drop empties the layer of that name (layerNames), if it is one.
+func (l *configLayers) drop(name string) {
+	switch name {
+	case layerNames[0]:
+		l.local, l.localData = nil, nil
+	case layerNames[1]:
+		l.global = nil
+	case layerNames[2]:
+		l.mcpJSON = nil
+	}
+}
+
+// reasonLine is where in a file the parser met a fault: a save that adds a key
+// above it moves it, and it is the same fault.
+var reasonLine = regexp.MustCompile(`line \d+: `)
+
+func sameReason(a, b error) bool {
+	return reasonLine.ReplaceAllString(a.Error(), "") == reasonLine.ReplaceAllString(b.Error(), "")
+}
+
+// loadUnchecked is Load for what a save compares with: the file as it reads,
+// valid or not. A fault in one file must not cost another its comments.
+func loadUnchecked(path string) (*ProjectConfig, error) {
+	layers, err := readLayers(path)
+	if err != nil {
+		return nil, err
+	}
+	layers.unchecked = true
+	return loadLayers(path, layers, nil, "")
 }
 
 // readLayers reads the files Load layers. One that does not exist is empty.

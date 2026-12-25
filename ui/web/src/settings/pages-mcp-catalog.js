@@ -65,7 +65,7 @@
         return;
       }
       const command = st.drafts.get("mcpCommand:+new");
-      const env = JSON.parse(st.drafts.get("mcpEnv:+new") || "{}");
+      const env = stEnvNamed(JSON.parse(st.drafts.get("mcpEnv:+new") || "{}"));
       stForgetServer("+new");
       stSend(
         { type: "upsertMCP", name, command, env, allowed_tools: "", call_timeout_s: 0, disabled: false },

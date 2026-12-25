@@ -163,34 +163,159 @@ func TestOnlyAChangedRowSetsItsProvidersModel(t *testing.T) {
 	}
 }
 
-// A refused save of the prompt's family takes the override file with it.
-func TestARefusedPromptSaveLeavesTheOverrideAlone(t *testing.T) {
-	c, path := coreWithTiers(t, "focused", "complex", "focused")
-	root := filepath.Dir(path)
-	text, family := "as before", "local"
-	if _, err := c.RuntimeSetSystemPrompt(context.Background(), core.RuntimeSetSystemPromptParams{Content: &text}); err != nil {
+// writeLayer writes a file the config is layered from while the core runs, so
+// that the core's own copy does not have it.
+func writeLayer(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	override := filepath.Join(root, ".orchestra", "system.txt")
-	before, err := os.ReadFile(override)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const unloadableLayer = "orchestra:\n  default_tier: nowhere\n"
+
+// A fault that was there before a change is not the change's: the save is
+// taken, and what the file had beside the change stays.
+func TestAFaultThatWasThereDoesNotRefuseAChange(t *testing.T) {
+	c, path := coreWithTiers(t, "focused", "complex", "focused")
+	was, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Another layer stops loading.
-	local := filepath.Join(root, ".orchestra.local.yml")
-	if err := os.WriteFile(local, []byte("orchestra:\n  default_tier: nowhere\n"), 0o600); err != nil {
+	writeLayer(t, path, "# the team's note\n"+string(was))
+	writeLayer(t, filepath.Join(filepath.Dir(path), config.LocalOverlayName), unloadableLayer)
+	_, err = c.RuntimeConfigureOrchestra(context.Background(), core.RuntimeConfigureOrchestraParams{
+		ProviderPatches: []core.RuntimeConfigureOrchestraProviderPatch{{Key: "spare", APIBase: "http://127.0.0.1:9/v1", Model: "added"}},
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	for name, params := range map[string]core.RuntimeSetSystemPromptParams{
-		"content": {Content: &family, PromptFamily: &family},
-		"clear":   {Clear: true, PromptFamily: &family},
-	} {
-		if _, err := c.RuntimeSetSystemPrompt(context.Background(), params); err == nil {
-			t.Fatalf("%s: saved", name)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "added") || !strings.Contains(string(data), "# the team's note") {
+		t.Fatalf("not written as a change to the file:\n%s", data)
+	}
+}
+
+// The parser names the line of a fault, and a change that adds a key above it
+// moves it.
+func TestAFaultThatMovedDownTheFileIsTheSameFault(t *testing.T) {
+	c, path := coreWithTiers(t, "focused", "complex", "focused")
+	writeLayer(t, filepath.Join(filepath.Dir(path), config.LocalOverlayName), "web:\n  fetch_timeout_s: soon\n")
+	if _, err := c.RuntimeConfigureOrchestra(context.Background(), core.RuntimeConfigureOrchestraParams{
+		ProviderPatches: []core.RuntimeConfigureOrchestraProviderPatch{{Key: "spare", APIBase: "http://127.0.0.1:9/v1", Model: "added"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFaultThatWasThereDoesNotHideANewOne(t *testing.T) {
+	c, path := coreWithTiers(t, "focused", "complex", "focused")
+	writeLayer(t, filepath.Join(filepath.Dir(path), config.LocalOverlayName), unloadableLayer)
+	wantNothingWritten(t, c, path, core.RuntimeConfigureOrchestraParams{DefaultTier: "micro"})
+}
+
+// rows are tier rows as the settings window saves them.
+func rows(keys ...string) core.RuntimeConfigureOrchestraParams {
+	p := core.RuntimeConfigureOrchestraParams{}
+	for _, key := range keys {
+		p.Roles = append(p.Roles, core.RuntimeOrchestraRole{Key: key, Model: "x"})
+	}
+	return p
+}
+
+// A change that clashes with what another layer says is refused, and the
+// reason names that layer's file without saying where it is.
+func TestARefusalNamesTheLayerThatClashes(t *testing.T) {
+	const micro = "orchestra:\n  default_tier: micro\n"
+	refused := func(t *testing.T, c *core.Core, path, shown, home string) {
+		t.Helper()
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
 		}
-		after, err := os.ReadFile(override)
+		_, err = c.RuntimeConfigureOrchestra(context.Background(), rows("lead", "complex", "focused"))
+		if err == nil {
+			t.Fatal("saved")
+		}
+		if !strings.Contains(err.Error(), shown) {
+			t.Fatalf("the reason does not name %s: %v", shown, err)
+		}
+		for _, dir := range []string{filepath.Dir(path), home} {
+			if strings.Contains(err.Error(), dir) || strings.Contains(err.Error(), filepath.ToSlash(dir)) {
+				t.Fatalf("the reason says where the file is: %v", err)
+			}
+		}
+		after, err := os.ReadFile(path)
 		if err != nil || string(after) != string(before) {
-			t.Fatalf("%s: the override changed to %q (%v)", name, after, err)
+			t.Fatalf("the file was written (%v):\n%s", err, after)
 		}
+	}
+	ownHome := func(t *testing.T) string {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		return home
+	}
+	t.Run("the machine's overlay", func(t *testing.T) {
+		home := ownHome(t)
+		c, path := coreWithTiers(t, "complex", "lead", "complex", "focused", "micro")
+		writeLayer(t, filepath.Join(filepath.Dir(path), config.LocalOverlayName), micro)
+		refused(t, c, path, config.LocalOverlayName, home)
+	})
+	t.Run("the user's own file", func(t *testing.T) {
+		home := ownHome(t)
+		writeLayer(t, config.GlobalConfigPath(), micro)
+		c, path := coreWithTiers(t, "", "lead", "complex", "focused", "micro")
+		refused(t, c, path, "~/.orchestra/config.yml", home)
+	})
+}
+
+// With nothing to persist there is no file to check, but a value that is wrong
+// in itself is still refused.
+func TestAChangeThatIsNotKeptIsCheckedByItselfOnly(t *testing.T) {
+	keep := false
+	t.Run("no file check", func(t *testing.T) {
+		c, path := coreWithTiers(t, "complex", "lead", "complex", "focused", "micro")
+		writeLayer(t, filepath.Join(filepath.Dir(path), config.LocalOverlayName), "orchestra:\n  default_tier: micro\n")
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		params := rows("lead", "complex", "focused")
+		params.Persist = &keep
+		if _, err := c.RuntimeConfigureOrchestra(context.Background(), params); err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("the file was written (%v):\n%s", err, after)
+		}
+	})
+	t.Run("a wrong value", func(t *testing.T) {
+		c, path := coreWithTiers(t, "focused", "complex", "focused")
+		wantNothingWritten(t, c, path, core.RuntimeConfigureOrchestraParams{DefaultTier: "micro", Persist: &keep})
+	})
+}
+
+// The prompt's family and the override file are saved over a fault that was
+// there before.
+func TestAPromptSaveIsTakenOverAFaultThatWasThere(t *testing.T) {
+	c, path := coreWithTiers(t, "focused", "complex", "focused")
+	root := filepath.Dir(path)
+	writeLayer(t, filepath.Join(root, config.LocalOverlayName), unloadableLayer)
+	text, family := "as written", "local"
+	got, err := c.RuntimeSetSystemPrompt(context.Background(), core.RuntimeSetSystemPromptParams{Content: &text, PromptFamily: &family})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(filepath.Join(root, ".orchestra", "system.txt"))
+	if err != nil || !got.Persisted || !strings.Contains(string(after), text) {
+		t.Fatalf("persisted = %v, override %q (%v)", got.Persisted, after, err)
 	}
 }

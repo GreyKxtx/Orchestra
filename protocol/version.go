@@ -98,7 +98,8 @@ const (
 	//      runtime.configure_orchestra reads default_tier without tier rows and
 	//      keeps the embeddings' endpoint while their model stays.
 	//      runtime.get_orchestra names the configured tiers, and a settings
-	//      save the config could not be loaded with is refused with the reason.
+	//      change that would itself leave the config invalid is refused with
+	//      the reason.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still
