@@ -133,7 +133,7 @@ func TestDepsOf_TakesTheStatesItNames(t *testing.T) {
 			t.Errorf("%q with target %q: %+v", c.link.State, c.link.Target, got)
 		}
 		r := &Report{Coverage: arch.Coverage{}}
-		g, n := r.imports([]ckg.ImportLink{c.link})
+		g, n := r.imports([]ckg.ImportLink{c.link}), linkedPairs([]ckg.ImportLink{c.link})
 		if got := r.Coverage["go"]; !reflect.DeepEqual(g.Deps, c.want) || n != c.linked || got != (arch.Links{Linked: c.linked, External: c.external, Unresolved: c.unresolved}) || len(g.Units) != 2*len(c.want) {
 			t.Errorf("%q in the report: %+v, %d, %+v", c.link.State, g, n, got)
 		}

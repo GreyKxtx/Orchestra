@@ -39,6 +39,9 @@ type Baseline struct {
 	Checks map[string]int `json:"checks,omitempty"`
 	// Boundaries are those a check has already met, by ID.
 	Boundaries []string `json:"boundaries,omitempty"`
+	// Lost are crossings a check found new whose code went out of sight since.
+	// They are not known: one that is seen again is new still.
+	Lost []Known `json:"lost,omitempty"`
 }
 
 // BaselineOf makes the findings the state to compare with. What was accepted
@@ -48,7 +51,7 @@ func BaselineOf(findings []Finding, was Baseline) Baseline {
 	for _, k := range was.Findings {
 		had[k.ID] = k
 	}
-	b := Baseline{Findings: make([]Known, 0, len(findings)), Checks: maps.Clone(was.Checks), Boundaries: slices.Clone(was.Boundaries)}
+	b := Baseline{Findings: make([]Known, 0, len(findings)), Checks: maps.Clone(was.Checks), Boundaries: slices.Clone(was.Boundaries), Lost: slices.Clone(was.Lost)}
 	for _, f := range findings {
 		k := knownOf(f)
 		k.Accepted, k.Confirmed = had[f.ID].Accepted, had[f.ID].Confirmed

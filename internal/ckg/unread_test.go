@@ -123,6 +123,27 @@ func TestCodeUnder_LooksOnlySoFar(t *testing.T) {
 	}
 }
 
+// What is code though nothing here parses it, and which folders bear a name of
+// a build's output.
+func TestCodeUnder_OtherCodeAndOutputs(t *testing.T) {
+	p := newUnreadProject(t, []string{"old"}, "web/n.ipynb", "web/w.pyw", "web/old/a.ts", "web/dist/a.ts", "web/vendor/a.ts", "web/.venv/a.py", "web/old/build/a.ts")
+	if err := p.o.UpdateGraph(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	code, said := p.under("web")
+	if want := []string{"web/.venv never_entered", "web/dist never_entered", "web/n.ipynb language", "web/old left_out", "web/vendor never_entered", "web/w.pyw language"}; !reflect.DeepEqual(said, want) {
+		t.Errorf("%q, want %q", said, want)
+	}
+	for _, u := range code.Unread {
+		if want := u.Path == "web/.venv" || u.Path == "web/dist"; u.Output != want {
+			t.Errorf("%+v", u)
+		}
+	}
+	if code, _ := p.under("web/dist"); code.Unread[0].Output {
+		t.Error("a folder that is asked for by name is no output")
+	}
+}
+
 func TestCodeUnder_ALinkIsNotFollowed(t *testing.T) {
 	p := newUnreadProject(t, nil, "web/a.ts", "far/f.ts", "far/deep/g.ts")
 	for link, to := range map[string]string{"web/far": "far", "web/f.ts": "far/f.ts", "near": "far"} {

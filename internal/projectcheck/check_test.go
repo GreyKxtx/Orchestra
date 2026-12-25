@@ -227,3 +227,14 @@ func TestRun_TwoModulesOfOneName(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+// exclude gives the project a graph anew, with these exclude_dirs.
+func (p *project) exclude(dirs ...string) {
+	p.t.Helper()
+	store, err := ckg.NewStore(filepath.Join(p.t.TempDir(), "ckg.db"))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Cleanup(func() { _ = store.Close() })
+	p.o = ckg.NewOrchestratorWithIgnores(store, p.root, dirs)
+}

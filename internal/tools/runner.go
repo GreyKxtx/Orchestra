@@ -43,9 +43,7 @@ type Runner struct {
 	execEnvPassthrough []string
 	// architecture is what project_check judges the structure by. The core puts
 	// new rules in while turns run (SetArchitecture); never nil.
-	architecture atomic.Pointer[arch.Rules]
-	// movedRoot: the settings name another project root than the runner has.
-	movedRoot atomic.Bool
+	architecture atomic.Pointer[architecture]
 
 	mcpCaller MCPCaller
 
@@ -300,7 +298,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		astGate:                 !opts.DisableASTGate,
 		turns:                   map[*Turn]struct{}{},
 	}
-	r.SetArchitecture(opts.Architecture)
+	r.SetArchitecture(opts.Architecture, false)
 	r.initFSClient(rootAbs, exclude, opts.DryRun, !opts.DisableASTGate)
 	r.turn = newTurn(r, r.fsTools.Overlay, TurnOptions{DryRun: opts.DryRun, Memory: memory.DefaultConfig()})
 	if lspMgr != nil {

@@ -44,7 +44,8 @@ type Criterion struct {
 	Hints    int    `json:"hints,omitempty"`
 	New      int    `json:"new,omitempty"`
 	Accepted int    `json:"accepted,omitempty"` // not counted among the problems and the hints
-	Why      string `json:"why,omitempty"`      // it was not checked, or not all of it
+	// Why is what the check did not see. Beside "good" it is a note.
+	Why string `json:"why,omitempty"`
 }
 
 // Report is a project's state.
@@ -97,11 +98,15 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		return nil, fmt.Errorf("update the code graph: %w", err)
 	}
 	r := &Report{At: time.Now().UTC(), First: !had, Coverage: arch.Coverage{}, Unread: map[string]int{}}
+	var last *Report
+	if had {
+		last, _ = Last(o.Root) // one that cannot be read tells nothing, and is written anew
+	}
 	g, sources, links, err := r.gather(ctx, o)
 	if err != nil {
 		return nil, err
 	}
-	if r.unseen, err = unseenOf(ctx, o, sources); err != nil {
+	if r.unseen, err = unseenOf(ctx, o, sources, links); err != nil {
 		return nil, err
 	}
 	r.Findings = arch.Analyze(g, o.Rules)
@@ -111,11 +116,11 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	base, met := base.MeetBoundaries(r.Findings, o.Rules.Deny)
 	// What crossed a boundary that was not checked whole is there for all
 	// anybody knows: it stays known and is not mended.
-	gone := slices.DeleteFunc(arch.Compare(r.Findings, base), r.unseen.mayHave)
+	base, gone, moved := r.keep(base, arch.Compare(r.Findings, base), last)
 	r.Fixed = mended(gone, o.Rules.Deny)
 	r.Criteria = r.judge()
-	r.measure(sources, links)
-	if r.First || met || len(gone) > 0 {
+	r.measure(sources, linkedPairs(links))
+	if r.First || met || moved || len(gone) > 0 {
 		if err := writeBaseline(o.Root, without(base, gone)); err != nil {
 			return nil, err
 		}
@@ -174,22 +179,21 @@ func (r *Report) measure(sources []source, links int) {
 }
 
 // gather makes the graph package arch looks at, and counts what it lacks. It
-// also returns the files as read, and the number of links between them and
-// what they import.
-func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, int, error) {
+// also returns the files as read, and what became of their imports.
+func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, []ckg.ImportLink, error) {
 	links, err := o.Graph.ImportLinks(ctx)
 	if err != nil {
-		return arch.Graph{}, nil, 0, err
+		return arch.Graph{}, nil, nil, err
 	}
-	g, imported := r.imports(links)
+	g := r.imports(links)
 
 	files, err := o.Graph.ProjectFiles(ctx)
 	if err != nil {
-		return g, nil, 0, err
+		return g, nil, nil, err
 	}
 	sources, err := readSources(ctx, o.Root, files)
 	if err != nil {
-		return g, nil, 0, err
+		return g, nil, nil, err
 	}
 	generated := map[string]bool{}
 	for _, s := range sources {
@@ -197,7 +201,7 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, i
 	}
 	funcs, err := o.Graph.Functions(ctx, arch.MinComplexity)
 	if err != nil {
-		return g, nil, 0, err
+		return g, nil, nil, err
 	}
 	for _, f := range funcs {
 		g.Funcs = append(g.Funcs, arch.Func{
@@ -208,7 +212,7 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, i
 
 	languages, err := o.Graph.Languages(ctx)
 	if err != nil {
-		return g, nil, 0, err
+		return g, nil, nil, err
 	}
 	for lang, n := range languages {
 		switch {
@@ -220,15 +224,13 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, i
 			r.Unread[lang] = n
 		}
 	}
-	return g, sources, imported, nil
+	return g, sources, links, nil
 }
 
-// imports makes the units and the dependencies of the graph, counts what became
-// of the imports, and returns the number of links between a file and what it
-// imports.
-func (r *Report) imports(links []ckg.ImportLink) (arch.Graph, int) {
+// imports makes the units and the dependencies of the graph, and counts what
+// became of the imports.
+func (r *Report) imports(links []ckg.ImportLink) arch.Graph {
 	var g arch.Graph
-	linked := map[[2]string]bool{} // a file and what it imports, once
 	units := map[string]string{}
 	for _, l := range links {
 		c := r.Coverage[l.Language]
@@ -237,9 +239,6 @@ func (r *Report) imports(links []ckg.ImportLink) (arch.Graph, int) {
 			c.External++
 		case ckg.ImportLinked:
 			c.Linked++
-			if l.File != l.Target {
-				linked[[2]string{l.File, l.Target}] = true
-			}
 		default: // meant for the project, and nobody can say for what in it
 			c.Unresolved++
 		}
@@ -253,7 +252,18 @@ func (r *Report) imports(links []ckg.ImportLink) (arch.Graph, int) {
 		g.Units = append(g.Units, arch.Unit{ID: id, Language: lang, Door: isDoor(id)})
 	}
 	sort.Slice(g.Units, func(a, b int) bool { return g.Units[a].ID < g.Units[b].ID })
-	return g, len(linked)
+	return g
+}
+
+// linkedPairs counts the links between a file and what it imports, each once.
+func linkedPairs(links []ckg.ImportLink) int {
+	linked := map[[2]string]bool{}
+	for _, l := range links {
+		if l.State == ckg.ImportLinked && l.File != l.Target {
+			linked[[2]string{l.File, l.Target}] = true
+		}
+	}
+	return len(linked)
 }
 
 // judge sums the findings up by criterion.
@@ -299,6 +309,12 @@ func (r *Report) judge() []Criterion {
 			c.State = StateHints
 		case c.Why != "":
 			c.State = StateUnchecked
+		}
+		if note := r.unseen.note(); note != "" && c.Name == arch.CriterionArch {
+			if c.Why != "" {
+				c.Why += "; "
+			}
+			c.Why += note
 		}
 	}
 	return out

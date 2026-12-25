@@ -21,8 +21,7 @@ func (c *Core) putConfig(cfg *config.ProjectConfig, beside func()) {
 	c.cfgMu.Lock()
 	defer c.cfgMu.Unlock()
 	c.root.cfg = cfg
-	c.tools.SetArchitecture(rules)
-	c.tools.SetMovedRoot(!samePath(cfg.ProjectRoot, c.tools.WorkspaceRoot()))
+	c.tools.SetArchitecture(rules, !samePath(cfg.ProjectRoot, c.tools.WorkspaceRoot()))
 	if beside != nil {
 		beside()
 	}

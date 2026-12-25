@@ -14,13 +14,22 @@ import (
 // unseen is what a check cannot answer for. A boundary holds only where both of
 // its sides have code and all of that was read.
 type unseen struct {
-	stale      string // Options.Stale
-	boundaries []unseenBoundary
+	stale      string           // Options.Stale
+	boundaries []unseenBoundary // not checked whole
+	noted      []notedBoundary  // checked but for what builds wrote
+	read       map[string]bool  // the files whose imports were read, without the tests
 }
 
 type unseenBoundary struct {
 	arch.Boundary
 	why []string
+}
+
+// notedBoundary has folders under it that hold code nobody read, which git
+// takes for no part of the project. One boundary may be in both lists.
+type notedBoundary struct {
+	arch.Boundary
+	folders []string
 }
 
 func (u unseen) any() bool { return u.stale != "" || len(u.boundaries) > 0 }
@@ -37,11 +46,42 @@ func (u unseen) mayHave(k arch.Known) bool {
 	return u.stale != "" || crosses(k, deny)
 }
 
+// partly reports a crossing of a boundary with code under it that was not read.
+func (u unseen) partly(k arch.Known) bool {
+	return u.mayHave(k) || k.Kind == arch.KindBoundary && slices.ContainsFunc(u.noted, func(b notedBoundary) bool { return crosses(k, []arch.Boundary{b.Boundary}) })
+}
+
+// holds reports a crossing not found that cannot be called mended. Beside a
+// build's output it is, if what it was in was read without it.
+func (u unseen) holds(k arch.Known) bool {
+	return u.mayHave(k) || u.partly(k) && len(u.outOfSight(k)) > 0
+}
+
+// lose makes the boundaries a crossing was lost at ones not checked whole.
+func (u *unseen) lose(k arch.Known) {
+	for _, b := range u.noted {
+		if !crosses(k, []arch.Boundary{b.Boundary}) {
+			continue
+		}
+		why := fmt.Sprintf("%s was there, and its file is gone: it may be in %q now, so check once without that folder", k.Subject, b.folders[0])
+		if i := slices.IndexFunc(u.boundaries, func(x unseenBoundary) bool { return x.ID() == b.ID() }); i >= 0 {
+			u.boundaries[i].why = append(u.boundaries[i].why, why)
+		} else {
+			u.boundaries = append(u.boundaries, unseenBoundary{b.Boundary, []string{why}})
+		}
+	}
+}
+
 // crosses reports whether a crossing that was is one of these boundaries'.
 func crosses(k arch.Known, deny []arch.Boundary) bool {
-	from, to, _ := strings.Cut(k.Subject, " → ")
+	from, to := unitsOf(k)
 	_, ok := arch.Crossed(from, to, deny)
 	return ok
+}
+
+func unitsOf(k arch.Known) (from, to string) {
+	from, to, _ = strings.Cut(k.Subject, " → ")
+	return from, to
 }
 
 // text says it in a sentence for each boundary, or "".
@@ -53,15 +93,47 @@ func (u unseen) text() string {
 			parts = append(parts, fmt.Sprintf("and %d more boundaries", len(u.boundaries)-most))
 			break
 		}
-		parts = append(parts, fmt.Sprintf("the boundary %q → %q was not checked whole: %s", b.From, b.To, strings.Join(b.why, ", ")))
+		why := b.why
+		if len(why) > maxWhy {
+			why = append(slices.Clone(why[:maxWhy]), fmt.Sprintf("and %d more", len(why)-maxWhy))
+		}
+		parts = append(parts, fmt.Sprintf("the boundary %q → %q was not checked whole: %s", b.From, b.To, strings.Join(why, ", ")))
 	}
 	return strings.Join(parts, "; ")
 }
 
+// maxWhy is the most that is told of one boundary.
+const maxWhy = 8
+
+// note names what was passed over as a build's output, or is "".
+func (u unseen) note() string {
+	const most = 3
+	var folders []string
+	for _, b := range u.noted {
+		folders = append(folders, b.folders...)
+	}
+	slices.Sort(folders)
+	folders = slices.Compact(folders)
+	if len(folders) == 0 {
+		return ""
+	}
+	var said []string
+	for _, f := range folders[:min(most, len(folders))] {
+		said = append(said, fmt.Sprintf("%q", f))
+	}
+	if n := len(folders) - most; n > 0 {
+		said = append(said, fmt.Sprintf("%d more", n))
+	}
+	return "code passed over as a build's output, which git ignores: " + strings.Join(said, ", ")
+}
+
 // unseenOf looks for what the graph does not have of the code under the
 // boundaries. Tests are held to none and are not missed.
-func unseenOf(ctx context.Context, o Options, sources []source) (unseen, error) {
-	u := unseen{stale: o.Stale}
+func unseenOf(ctx context.Context, o Options, sources []source, links []ckg.ImportLink) (unseen, error) {
+	u := unseen{stale: o.Stale, read: map[string]bool{}}
+	for _, s := range sources {
+		u.read[s.Path] = !s.test && !s.unreadable && ckg.LinksImports(s.Language)
+	}
 	if len(o.Rules.Deny) == 0 {
 		return u, nil
 	}
@@ -73,8 +145,12 @@ func unseenOf(ctx context.Context, o Options, sources []source) (unseen, error) 
 	if err != nil {
 		return u, fmt.Errorf("look for code that is not read: %w", err)
 	}
+	outputs, err := buildsOutputs(ctx, o.Root, code)
+	if err != nil {
+		return u, err
+	}
 	for _, b := range o.Rules.Deny {
-		var why []string
+		var why, folders []string
 		var unread []ckg.Unread
 		sides := []string{b.From, b.To}
 		matched := unitsOn(sides, sources)
@@ -83,7 +159,17 @@ func unseenOf(ctx context.Context, o Options, sources []source) (unseen, error) 
 			if len(c.Unread) == 0 && !matched[i] {
 				why = append(why, whyNoCode(side, c))
 			}
-			unread = append(unread, c.Unread...)
+			for _, x := range c.Unread {
+				// A side needs code that was read.
+				if x.Output && outputs[x.Path] && matched[i] {
+					folders = append(folders, x.Path)
+				} else {
+					unread = append(unread, x)
+				}
+			}
+		}
+		if len(folders) > 0 {
+			u.noted = append(u.noted, notedBoundary{b, folders})
 		}
 		for _, s := range sources {
 			// The graph keeps what it had of a file it cannot read any more.
@@ -91,7 +177,8 @@ func unseenOf(ctx context.Context, o Options, sources []source) (unseen, error) 
 				unread = append(unread, ckg.Unread{Path: s.Path, Why: ckg.UnreadFailed})
 			}
 		}
-		if why = append(why, whyUnread(unread)...); len(why) > 0 {
+		why = append(why, whyUnread(unread)...)
+		if why = append(why, whyUnplaced(o.Root, b, links, folders)...); len(why) > 0 {
 			u.boundaries = append(u.boundaries, unseenBoundary{b, why})
 		}
 	}
@@ -102,21 +189,33 @@ func unseenOf(ctx context.Context, o Options, sources []source) (unseen, error) 
 // inside the other, the inner one's units are its alone.
 func unitsOn(sides []string, sources []source) (on [2]bool) {
 	for _, s := range sources {
-		if !ckg.LinksImports(s.Language) {
+		if s.test || !ckg.LinksImports(s.Language) {
 			continue
 		}
-		unit := s.Path
-		if s.Language == "go" {
-			unit = path.Dir(s.Path)
+		if i := sideOf(unitOf(s.Path, s.Language), sides); i >= 0 {
+			on[i] = true
 		}
-		from, to := under(unit, sides[0]), under(unit, sides[1])
-		if from && to {
-			from = len(sides[0]) > len(sides[1])
-			to = !from
-		}
-		on[0], on[1] = on[0] || from, on[1] || to
 	}
 	return on
+}
+
+// sideOf is the side a path belongs to, or -1.
+func sideOf(p string, sides []string) int {
+	from, to := under(p, sides[0]), under(p, sides[1])
+	switch {
+	case from && (!to || len(sides[0]) > len(sides[1])):
+		return 0
+	case to:
+		return 1
+	}
+	return -1
+}
+
+func unitOf(file, language string) string {
+	if language == "go" {
+		return path.Dir(file)
+	}
+	return file
 }
 
 func under(p, folder string) bool { return p == folder || strings.HasPrefix(p, folder+"/") }
@@ -157,7 +256,11 @@ func whyUnread(list []ckg.Unread) (out []string) {
 			continue
 		}
 		if places++; places <= most {
-			out = append(out, fmt.Sprintf("%q was not read (%s)", x.Path, unreadText[x.Why]))
+			text := unreadText[x.Why]
+			if x.Output {
+				text += ", and git does not say that it is one"
+			}
+			out = append(out, fmt.Sprintf("%q was not read (%s)", x.Path, text))
 		}
 	}
 	if places > most {

@@ -31,6 +31,9 @@ type Unread struct {
 	Path     string
 	Why      UnreadWhy
 	Language string // of a file: as the graph names it, or its extension
+	// Output is a directory with a name tools give to what they write. That it
+	// is no source is not settled by the name.
+	Output bool
 }
 
 // FolderCode is what a folder of the project is to somebody who judges it by
@@ -152,7 +155,7 @@ func (l *codeLook) entry(rel string, mode fs.FileMode, asked bool) error {
 	case !l.rules.ignored(rel, true):
 		return l.walk(rel)
 	case asked || !silentDirs[pathpkg.Base(rel)]:
-		return l.hidden(rel)
+		return l.hidden(rel, asked)
 	}
 	return nil
 }
@@ -226,7 +229,7 @@ func (l *codeLook) isLink(rel string, mode fs.FileMode) bool {
 }
 
 // hidden notes a directory that is not entered if there is code in it.
-func (l *codeLook) hidden(dir string) error {
+func (l *codeLook) hidden(dir string, asked bool) error {
 	why := UnreadLeftOut
 	for _, name := range strings.Split(dir, "/") {
 		if outputDirs[name] || l.rules.never(name) {
@@ -267,7 +270,9 @@ func (l *codeLook) hidden(dir string) error {
 		return nil
 	})
 	if code {
-		l.note(dir, why)
+		name := pathpkg.Base(dir)
+		output := !asked && why == UnreadNeverEntered && (outputDirs[name] || name == "build" || name == "dist")
+		l.found = append(l.found, Unread{Path: dir, Why: why, Output: output})
 	}
 	return err
 }
@@ -280,7 +285,7 @@ var otherCode = map[string]bool{
 	".mjs": true, ".cjs": true, ".mts": true, ".cts": true, ".vue": true, ".svelte": true, ".astro": true, ".pyi": true, ".pyx": true,
 	".dart": true, ".m": true, ".mm": true, ".hh": true, ".hxx": true, ".lua": true, ".pl": true, ".pm": true, ".r": true, ".jl": true,
 	".hs": true, ".clj": true, ".cljs": true, ".cljc": true, ".fs": true, ".fsx": true, ".vb": true, ".groovy": true, ".zig": true,
-	".nim": true, ".erl": true, ".ml": true, ".mli": true, ".cr": true, ".sol": true, ".coffee": true, ".proto": true,
+	".nim": true, ".erl": true, ".ml": true, ".mli": true, ".cr": true, ".sol": true, ".ipynb": true, ".pyw": true, ".coffee": true, ".proto": true,
 }
 
 // codeLanguage names the language of a file of code, "" for any other file, and
