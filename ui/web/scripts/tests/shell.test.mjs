@@ -1447,3 +1447,28 @@ test("an address that would not open is not put back as the page", async () => {
   s.url.dispatchEvent({ type: "blur" });
   assert.equal(s.url.value, "https://example.com", "the bar names a page that is not open");
 });
+
+test("an address the agent could not open does not stay over the old page", async () => {
+  const s = await browsing();
+  await settled();
+  s.refused.add("https://nowhere.example");
+  s.b.elementById("input").focus();
+  await s.navigate("https://nowhere.example");
+  assert.equal(s.url.value, "https://example.com", "the bar names a page that is not open");
+});
+
+test("a panel closed as the window narrows is remembered as closed", async () => {
+  for (const by of ["button", "terminal key"]) {
+    const kept = new Map();
+    const localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)) };
+    const s = by === "button" ? await shell({ localStorage }) : await live({ localStorage });
+    if (by === "button") s.panel.open("one");
+    await settled();
+    assert.equal(kept.get("orchestra.project.p-default.panel.open"), "1", by);
+    s.b.resizedUntold(1100);
+    if (by === "button") s.panel.toggle(false);
+    else s.key({ code: "Backquote", key: "`", ctrlKey: true });
+    await settled();
+    assert.equal(kept.get("orchestra.project.p-default.panel.open"), "0", by);
+  }
+});

@@ -442,7 +442,7 @@
       const changes = on !== want.on;
       const wasWide = caughtUp();
       if (!changes) return;
-      if (wasWide) wideOn = on;
+      if (wasWide) keepBeside(on);
       if (early) early.folded = true;
       wish({ on, id: want.id, args: undefined, restored: false, agent: false, jump: false });
       if (on) takeFocus();
@@ -560,6 +560,16 @@
       if (!drawn || !inner || panelFit({ page: inner / rootZoom() }).fit === was) return false;
       layout();
       return was === "wide";
+    }
+
+    /**
+     * What was chosen as the window stopped being wide is what it has when wide
+     * again, and after a restart: remember() no longer sees a wide window.
+     * @param {boolean} on
+     */
+    function keepBeside(on) {
+      wideOn = on;
+      if (scope && !early) scope.set("panel.open", on ? "1" : "0");
     }
 
     /** Measure the window and set the widths. Called whenever one of them may change. */
@@ -728,7 +738,7 @@
       }
       if (early) early.folded = true;
       // Put away as it was seen: beside the chat, so it stays away there.
-      if (wasWide) wideOn = false;
+      if (wasWide) keepBeside(false);
       wish({ on: false, id, args: undefined, restored: false, agent: false, jump: false });
       remember();
     }

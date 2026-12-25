@@ -634,8 +634,10 @@
       browserStatus("");
       void rememberBrowserUrl(address);
     } else if (browserPageAddress === address) {
-      // Nothing opened: the page is still the one that was there.
-      browserPageAddress = open;
+      // Nothing opened: the page is still the one that was there. A field
+      // somebody is in is theirs.
+      if (document.activeElement === browserUrlEl) browserPageAddress = open;
+      else showBrowserAddress(open);
     }
   }
 
