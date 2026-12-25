@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -44,14 +45,14 @@ func DetectCommands(root string) Commands {
 		c.Lines, c.From = append(c.Lines, lines...), c.From+", "+from
 	}
 
-	if _, ok := readGoMod(root); ok {
+	if _, ok := readGoMod(root, "."); ok {
 		if name := onlyProgram(root); name != "" {
 			add(CommandDev, "go.mod", "go run ./cmd/"+name)
 		}
 		add(CommandTest, "go.mod", "go test ./...")
 		add(CommandCheck, "go.mod", "go vet ./...")
 	}
-	if p, ok := readPackageJSON(root); ok {
+	if p, ok := readPackageJSON(root, "."); ok {
 		run := func(kind CommandKind, most int, names ...string) {
 			var lines []string
 			for _, n := range names {
@@ -141,10 +142,10 @@ func DetectStack(root, lang string, maxRunes int) string {
 		}
 	}
 
-	if m, ok := readGoMod(root); ok {
+	if m, ok := readGoMod(root, "."); ok {
 		add("go.mod", m.direct, versioned("Go", m.version))
 	}
-	if p, ok := readPackageJSON(root); ok {
+	if p, ok := readPackageJSON(root, "."); ok {
 		language := "JavaScript"
 		if v, ok := p.versions["typescript"]; ok {
 			language = versioned("TypeScript", v)
@@ -196,17 +197,20 @@ func versioned(language, version string) string {
 // readManifest reads a build file of the project's root. One that is not
 // there, leads out of the project, is not text or is too large is skipped.
 func readManifest(root, name string) (string, bool) {
-	path := filepath.Join(root, name)
-	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() || st.Size() > maxManifestBytes {
+	file := filepath.Join(root, name)
+	if st, err := os.Stat(file); err != nil || !st.Mode().IsRegular() || st.Size() > maxManifestBytes {
 		return "", false
 	}
-	data, err := fsutil.ReadInWorkspace(root, path)
+	data, err := fsutil.ReadInWorkspace(root, file)
 	if err != nil || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 		return "", false
 	}
 	text := strings.TrimPrefix(string(data), byteOrderMark)
 	return strings.ReplaceAll(text, "\r\n", "\n"), true
 }
+
+// IsFile reports whether a path of the project leads to a file inside it.
+func IsFile(root, name string) bool { return isFile(root, name) }
 
 func isFile(root, name string) bool {
 	abs, _, err := fsutil.ResolveInWorkspace(root, name)
@@ -222,8 +226,45 @@ type goModule struct {
 	direct  []string
 }
 
-func readGoMod(root string) (goModule, bool) {
-	text, ok := readManifest(root, "go.mod")
+// IsGoModule reports whether a folder of the project, "." for its root, is a
+// Go module.
+func IsGoModule(root, dir string) bool {
+	_, ok := readGoMod(root, dir)
+	return ok
+}
+
+// ReadGoWork gives the folders a folder's go.work uses, as it writes them;
+// false when it has none.
+func ReadGoWork(root, dir string) ([]string, bool) {
+	text, ok := readManifest(root, path.Join(dir, "go.work"))
+	if !ok {
+		return nil, false
+	}
+	var dirs []string
+	block := ""
+	for _, line := range strings.Split(text, "\n") {
+		line, _, _ = strings.Cut(line, "//")
+		line = strings.TrimSpace(line)
+		verb, rest, _ := strings.Cut(line, " ")
+		switch {
+		case line == ")":
+			block = ""
+			continue
+		case block != "":
+			verb, rest = block, line
+		case strings.TrimSpace(rest) == "(":
+			block = verb
+			continue
+		}
+		if rest = strings.Trim(strings.TrimSpace(rest), "\"`"); verb == "use" && rest != "" {
+			dirs = append(dirs, rest)
+		}
+	}
+	return dirs, true
+}
+
+func readGoMod(root, dir string) (goModule, bool) {
+	text, ok := readManifest(root, path.Join(dir, "go.mod"))
 	if !ok {
 		return goModule{}, false
 	}

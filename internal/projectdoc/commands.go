@@ -247,6 +247,15 @@ func indentOf(line string) int {
 	return n
 }
 
+// KindNamed is the kind called so: its identifier, or its row's name in either
+// language; "" for no kind.
+func KindNamed(name string) CommandKind {
+	if slices.Contains(CommandKinds, CommandKind(name)) {
+		return CommandKind(name)
+	}
+	return commandKind(name)
+}
+
 func commandKind(name string) CommandKind {
 	for kind, names := range commandNames {
 		for _, n := range names {
