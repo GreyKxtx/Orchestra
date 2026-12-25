@@ -391,19 +391,25 @@ func fencedLines(lines []line) (in []bool, open string) {
 	in = make([]bool, len(lines))
 	fence := ""
 	for i, l := range lines {
-		m := fenceRe.FindStringSubmatch(l.text)
-		switch {
-		case fence != "":
-			in[i] = true
-			if m != nil && strings.HasPrefix(m[1], fence) && strings.TrimSpace(m[2]) == "" {
-				fence = ""
-			}
-		case m != nil && !(m[1][0] == '`' && strings.Contains(m[2], "`")):
-			in[i] = true
-			fence = m[1]
-		}
+		in[i], fence = fenced(l.text, fence)
 	}
 	return in, fence
+}
+
+// fenced tells of one line whether it is code or a fence, and which fence is open
+// after it, when fence is open before it.
+func fenced(text, fence string) (in bool, after string) {
+	m := fenceRe.FindStringSubmatch(text)
+	switch {
+	case fence != "":
+		if m != nil && strings.HasPrefix(m[1], fence) && strings.TrimSpace(m[2]) == "" {
+			return true, ""
+		}
+		return true, fence
+	case m != nil && !(m[1][0] == '`' && strings.Contains(m[2], "`")):
+		return true, m[1]
+	}
+	return false, ""
 }
 
 func (d *document) readBody() {

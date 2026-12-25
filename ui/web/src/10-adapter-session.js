@@ -84,12 +84,16 @@
     try {
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
+      // What is not known widens nothing.
+      newChatAccess.trustKnown(projectId);
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
     state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
       ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
       : [];
+    state.trusted = st.trusted === true || st.enforced === false;
+    newChatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
@@ -293,6 +297,7 @@
         tools_version: WIRE.TOOLS_VERSION,
       });
       st.initialized = true;
+      st.protocol = protocolVersion;
       // The core on this connection may not be the one that lacked a method.
       settingsMissing.delete(projectId);
       st.model = health.model || "";
@@ -340,6 +345,26 @@
     return conn.starting;
   }
 
+  /**
+   * The chat a project opens with when nobody has asked for one: the last it
+   * was worked in, if the person has chosen so. "" for a new chat.
+   * @param {string} projectId @param {any} conn
+   */
+  async function chatToOpen(projectId, conn) {
+    const st = projectState(projectId);
+    const asked = st.wantsNew;
+    st.wantsNew = false;
+    if (asked || prefs.get("start.chat", "new") !== "last") return "";
+    try {
+      const res = (await conn.send("session.list", {})) || {};
+      const last = (res.sessions || []).filter((s) => s.id && !s.archived).sort(byRecent)[0];
+      // Another chat may have been asked for meanwhile.
+      return st.sessionId || (st.wantsNew ? "" : last?.id || "");
+    } catch (err) {
+      return st.sessionId;
+    }
+  }
+
   /** @param {string} projectId @param {any} conn */
   async function openShownSession(projectId, conn) {
     const st = projectState(projectId);
@@ -347,12 +372,25 @@
     // for: reopen it instead of silently starting an empty one beside it. The
     // core loads it from disk, so the history survives even a core that was
     // restarted under us.
-    const wanted = st.sessionId;
-    const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const asked = Boolean(st.sessionId);
+    if (!asked) st.sessionId = await chatToOpen(projectId, conn);
+    let wanted = st.sessionId;
+    let unopened = "";
+    const start = () => conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const started = await start().catch((err) => {
+      if (asked || !wanted) throw err;
+      // Nobody asked for this chat by name: it must not keep the project closed.
+      unopened = String((err && err.message) || err);
+      if (st.sessionId === wanted) st.sessionId = "";
+      wanted = st.sessionId;
+      return start();
+    });
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
+    if (!wanted) newChatAccess.born(projectId, st.sessionId);
     if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
+    newChatAccess.show();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
@@ -378,6 +416,7 @@
         sessionId: st.sessionId,
       });
       toRenderer({ type: "ready" });
+      if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
         // Repaint from the core rather than trust what is on screen. The
         // turn that was streaming died with the socket, so the last bubble
@@ -593,7 +632,9 @@
     // An open menu is about the project that is leaving.
     composerMenus?.close();
     currentProjectId = projectId;
-    // Before anything is drawn or read: which turn is this chat's has changed.
+    // Before anything is drawn or read: which turn is this chat's has changed,
+    // and what the chat may do, by which a question can be answered at once.
+    newChatAccess.show();
     postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -1062,6 +1103,7 @@
     // and sends synchronously, so the id handed back and the id in the wire
     // frame are provably the same value.
     const conn = connFor(projectId);
+    const access = newChatAccess.take(projectId, sessionId);
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
     browserAgentSet(projectId, {
@@ -1095,6 +1137,9 @@
       // is the only way back for a user whose files are not in git.
       backup: true,
       allow_exec: Boolean(msg.allowExec),
+      // A chat that began with a level of its own: the core goes by it alone.
+      // One before v29 has the two words above.
+      ...(access && st.protocol >= 29 ? { access } : {}),
       // The composer's browser switch (access menu): browser.* for this turn.
       // With a browser view of our own open, those tools act on it — the page
       // the person is looking at — instead of on one the core starts.
@@ -1111,7 +1156,7 @@
     });
     st.inFlightTurnId = turn.id;
     st.turnSessionId = sessionId;
-    noteTurnAccess(projectId, msg);
+    noteTurnAccess(projectId, msg, access);
     // Whether the person still looks at the chat this turn runs in. Another
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
@@ -1216,8 +1261,10 @@
       st.sessionId = started.session_id || "";
       noteResumable(st, started);
       st.ready = true;
+      if (!sessionId) newChatAccess.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
         if (!sessionId) browserSettings.startChat();
+        newChatAccess.show();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }

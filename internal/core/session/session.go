@@ -34,7 +34,7 @@ type Session struct {
 	planPath   string             // per-session plan markdown path (relative)
 
 	// UI projection (v2 unified session schema).
-	marks      sessionfile.Marks // title, pinned, archived
+	marks      sessionfile.Marks // title, pinned, archived, task
 	model      string
 	uiMessages []sessionfile.UIMessage
 	// turnRows is the running turn's part of uiMessages, while it is recorded:
@@ -320,6 +320,10 @@ func (s *Session) Title() string { return s.marks.Title }
 // SetTitle names a chat that has no name yet, after its first message. What a
 // person says goes through ChangeMarks. Must be called with lock held.
 func (s *Session) SetTitle(title string) { s.marks.Title = strings.TrimSpace(title) }
+
+// BacklogID is the project's task the chat belongs to, "" for none. The person
+// sets it through ChangeMarks.
+func (s *Session) BacklogID() string { return s.marks.BacklogID }
 
 // Model returns the last-used model name for this session.
 func (s *Session) Model() string { return s.model }

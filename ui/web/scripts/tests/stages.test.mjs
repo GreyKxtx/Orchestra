@@ -265,7 +265,7 @@ test("a question leaves the focus in the field the person types in", async () =>
   assert.equal(c.stage(), "ask");
   const said = c.root.nextElementSibling;
   assert.equal(said.getAttribute("role"), "status");
-  assert.match(said.textContent, /Which\?.*Alt\+Q/, "nobody is told of the question");
+  assert.match(said.textContent, /Which\?.*Alt Q/, "nobody is told of the question");
   c.read();
   field.dispatchEvent({ type: "keydown", key: "1" });
   await tick();
@@ -438,7 +438,7 @@ test("the field's button does not turn a press on Stop into Send, nor Send into 
   c.b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
   await settled();
   c.b.post({ type: "restoreDraft", text: "not yet" });
-  assert.equal(c.send.title, "Send");
+  assert.equal(c.send.title, "Send (Enter)");
   c.send.dispatchEvent({ type: "click", detail: 1 });
   await tick();
   assert.equal(c.sent("session.message"), 1, "a press on Stop sent the draft");
@@ -457,7 +457,7 @@ test("the field's button does not turn a press on Stop into Send, nor Send into 
     input.dispatchEvent({ type: "input" });
   };
   type("more");
-  assert.equal(c.send.title, "Send");
+  assert.equal(c.send.title, "Send (Enter)");
   c.press(c.send);
   await settled();
   assert.equal(c.sent("session.interject"), 1);

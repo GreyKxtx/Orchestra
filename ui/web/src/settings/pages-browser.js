@@ -86,12 +86,6 @@
     };
   }
 
-  /** The button was off while its work ran and lost the focus: it gets it back, unless the person has moved on. */
-  function stRefocus(button) {
-    const at = document.activeElement;
-    if (!at || at === document.body) button.focus();
-  }
-
   /** What to clear and for how long back; one question, which names it. */
   function stBrowserClear(card, send) {
     const head = stRow(card, { key: "browser:clear", name: i18n("brs.clear"), hint: i18n("brs.clear_hint"), scope: "app" });

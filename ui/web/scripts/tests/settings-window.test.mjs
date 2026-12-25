@@ -10,118 +10,10 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { miniDocument } from "../mini-dom.mjs";
+import { PROVIDERS, appState, filled, host, loadWindow, state } from "./settings-page.mjs";
 import { loadBundle, dispatch, tick, handshake, handshakeFor, plain, attachSettingsFrame, answerLast, settled, byClass, root, repoRoot } from "./harness.mjs";
 
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8");
-
-// ---- the page on its own ----------------------------------------------------
-
-/** The window's page: what it is told, what it asks for, what it shows. */
-function loadWindow() {
-  const document = miniDocument();
-  const html = read(root, "static", "settings.html");
-  document.parseInto(document.body, html.slice(html.indexOf("<body>") + 6, html.indexOf('<script src="settings.bundle.js">')));
-  const made = document.getElementById;
-  document.getElementById = (id) => document.body.descendants().find((n) => n.id === id) || made.call(document, id);
-  document.querySelectorAll = (s) => document.body.querySelectorAll(s);
-  const listeners = [];
-  const posted = [];
-  const page = {
-    document,
-    console,
-    setTimeout,
-    clearTimeout,
-    navigator: { language: "en" },
-    localStorage: { getItem: () => null, setItem() {} },
-    location: { origin: "http://x" },
-    addEventListener: (type, f) => type === "message" && listeners.push(f),
-    removeEventListener() {},
-  };
-  page.window = page;
-  page.parent = { postMessage: (m) => posted.push(plain(m)) };
-  vm.createContext(page);
-  vm.runInContext(read(root, "static", "settings.bundle.js"), page);
-
-  const all = (s) => document.body.querySelectorAll(s);
-  const one = (s) => {
-    const n = document.body.querySelector(s);
-    assert.ok(n, "nothing on the page matches " + s);
-    return n;
-  };
-  const send = (msg, from = {}) => listeners.forEach((f) => f({ data: plain(msg), source: page.parent, origin: "http://x", ...from }));
-  const fire = (node, type, more) => node.dispatchEvent({ type, ...more });
-  const row = (key) => one(`[data-row="${key}"]`);
-  const w = {
-    page,
-    document,
-    posted,
-    send,
-    all,
-    one,
-    row,
-    fire,
-    /** The control of a row. */
-    field: (key) => row(key).querySelector("input, textarea, select"),
-    type(node, value) {
-      node.value = value;
-      fire(node, "input");
-    },
-    change(node, value) {
-      if (node.getAttribute("type") === "checkbox" || node.type === "checkbox") node.checked = value;
-      else node.value = value;
-      fire(node, "input");
-      fire(node, "change");
-    },
-    open: (key) => one(`[data-open="${key}"]`).click(),
-    /** The last message of a type the page posted. */
-    last: (type) => [...posted].reverse().find((m) => m.type === type),
-    settle: (type, ok = true, error, more) => send({ type: "settled", rid: w.last(type).rid, ok, error, ...more }),
-    status: (key) => row(key).querySelector(".st-status").textContent,
-    shownPage: () => all("[data-page]").find((p) => !p.hidden)?.getAttribute("data-page"),
-    pages: () => all("[data-go]").map((b) => b.getAttribute("data-go")),
-    escape: () => fire(document.body, "keydown", { key: "Escape" }),
-    search(q) {
-      w.type(one("#st-search"), q);
-      return all(".st-result").map((r) => r.querySelector(".st-row-name").textContent);
-    },
-  };
-  return w;
-}
-
-const PROVIDERS = [
-  { key: "p", name: "Local One", category: "Local", active: true, ready: true, configured: true, current_model: "old", api_base: "http://one", models: [{ id: "old" }, { id: "new", context_tokens: 128000 }, { id: "nomic-embed" }] },
-  { key: "q", name: "Cloud Two", category: "Cloud", needs_key: true, models: [] },
-];
-
-const role = (key) => ({ key, label: key, provider: "", model: "old", models: ["old"] });
-
-/** Everything SettingsHost sends, with something in every list. */
-function state(over = {}) {
-  return {
-    type: "state",
-    llm: { temperature: 0.2, maxTokens: 0, timeoutS: 60, promptFamily: "local", multimodal: false },
-    prompt: { content: "be brief" },
-    agents: { agents: [{ name: "reviewer", system_prompt: "review", tools: ["read"] }], availableTools: ["read", "write", "grep"] },
-    mcp: { servers: [{ name: "gh", command: ["npx", "gh"], allowed_tools: ["read_*"], status: "running", tools: ["read_issue", "close_issue"], tool_count: 2 }] },
-    index: { excludeDirs: [".git", "node_modules"], contextLimitKB: 64, limits: { max_files: 100 }, embed: { batch_size: 16, semantic_auto_explore: true }, graph: { available: true, files: 3 } },
-    skills: [{ name: "debugger", description: "finds the cause", origin: "user" }],
-    providerCatalog: { providers: PROVIDERS, activeProvider: "p", activeModel: "old" },
-    orchestra: { roles: ["planner", "focused", "embed"].map(role), defaultTier: "focused", maxWorkerRetries: 3, maxWorkerVerifyRetries: 1, workerVerifyEnabled: true, workerLLMVerifyEnabled: false, mainProvider: "p" },
-    workspaceRoot: "/w",
-    mcpCatalog: { entries: [{ id: "files", name: "files", title: "Files", description: "read files", command: "npx files ${workspaceRoot}", homepage: "http://docs", source: "local" }, { id: "hub", name: "hub", command: "npx hub", env: ["TOKEN="], envRequired: true }] },
-    ...over,
-  };
-}
-
-const host = (over = {}) => ({ type: "host", host: { project: true, missing: [], trust: { trusted: false, enforced: true, ignored: ["mcp.servers"] }, turnRunning: false, ...over } });
-
-function filled() {
-  const w = loadWindow();
-  w.send({ type: "workspace", name: "w", path: "/w" });
-  w.send(state());
-  w.send(host());
-  return w;
-}
 
 // ---- every setting of the old page ------------------------------------------
 
@@ -152,7 +44,7 @@ const FIELD_AT = {
   agentName: (w) => (w.open("agent:reviewer"), w.field("agentName:reviewer")),
   agentPrompt: (w) => w.field("agentPrompt:reviewer"),
   mcpCatalogSearch: (w) => w.one("#st-mcp-search"),
-  mcpEnabled: (w) => w.one('[data-server="gh"]'),
+  mcpEnabled: (w) => (w.one('[data-menu="server:gh"]').click(), w.one('[role="menu"] [data-act="setMCPDisabled"]')),
   mcpName: (w) => (w.open("server:gh"), w.field("mcpName:gh")),
   mcpCommand: (w) => w.field("mcpCommand:gh"),
   // With no variable yet, the row is its "add" button.
@@ -193,13 +85,13 @@ const SENDS = {
   },
   upsertMCP: (w) => (w.open("server:gh"), w.row("server:gh").querySelector('[data-act="upsertMCP"]').click()),
   testMCP: (w) => (w.open("server:gh"), w.row("server:gh").querySelector('[data-act="testMCP"]').click()),
-  setMCPDisabled: (w) => w.change(w.one('[data-server="gh"]'), false),
+  setMCPDisabled: (w) => (w.one('[data-menu="server:gh"]').click(), w.one('[role="menu"] [data-act="setMCPDisabled"]').click()),
   deleteMCP: (w) => {
     w.open("server:gh");
     w.one('[data-act="deleteMCP"]').click();
     w.one("[data-yes]").click();
   },
-  openExternal: (w) => w.one('[data-act="openExternal"]').click(),
+  openExternal: (w) => (w.one('[data-open-plugin="files"]').click(), w.one('[data-act="openExternal"]').click()),
 };
 
 const SENDS_NOT_HERE = {
@@ -431,12 +323,15 @@ test("one server's switch waits for its own answer only", () => {
   const w = filled();
   const servers = [{ name: "gh", command: ["npx"], status: "running" }, { name: "docs", command: ["npx"], status: "running" }];
   w.send(state({ mcp: { servers } }));
-  const box = (name) => w.one(`[data-server="${name}"]`);
-  w.change(box("gh"), false);
+  const says = (name) => w.row("server:" + name).querySelector(".st-pip").textContent;
+  w.one('[data-menu="server:gh"]').click();
+  w.one('[role="menu"] [data-act="setMCPDisabled"]').click();
+  assert.equal(w.last("setMCPDisabled").disabled, true);
   // Something else is pending; docs still follows the core.
   w.send(state({ mcp: { servers: [servers[0], { ...servers[1], disabled: true }] } }));
-  assert.equal(box("docs").checked, false);
-  assert.equal(box("gh").checked, false, "the one being saved is left alone");
+  assert.equal(says("docs"), "Off");
+  assert.match(w.status("server:gh"), /Saving/, "the one being saved is left alone");
+  assert.equal(w.status("server:docs"), "");
 });
 
 test("opening a provider changes nothing, and a model goes with its own provider", () => {
@@ -500,24 +395,18 @@ test("the tools of one server are not drawn in another's form", () => {
   assert.deepEqual(tools("gh"), ["read_issue"]);
 });
 
-test("a server from the catalogue that needs a variable waits for it", () => {
-  const w = filled();
-  w.posted.length = 0;
-  w.one('[data-install="hub"]').click();
-  assert.equal(w.last("upsertMCP"), undefined);
-  assert.equal(w.field("mcpName:+new").value, "hub");
-  assert.equal(w.row("mcpEnv:+new").querySelector("[data-env-name]").value, "TOKEN");
-  w.one('[data-install="files"]').click();
-  assert.equal(w.last("upsertMCP").command, "npx files /w");
-});
-
 // ---- what is shown ------------------------------------------------------------
 
 test("a page without a method in this core is not shown", () => {
   const w = filled();
-  assert.ok(w.pages().includes("skills"));
+  assert.ok(w.pages().includes("agents"));
+  w.send(host({ missing: ["agents.list"] }));
+  assert.ok(!w.pages().includes("agents"), w.pages().join(", "));
+  // The skills are a tab of the plugins: the rest of that page stays.
+  assert.equal(w.one('[data-tab="skills"]').hidden, false);
   w.send(host({ missing: ["skill.list"] }));
-  assert.ok(!w.pages().includes("skills"), w.pages().join(", "));
+  assert.equal(w.one('[data-tab="skills"]').hidden, true);
+  assert.ok(w.pages().includes("plugins"));
   assert.deepEqual(w.search("debugger"), []);
 });
 
@@ -541,6 +430,7 @@ test("every row says what it belongs to", () => {
 
 test("trust is granted and revoked only by its buttons", () => {
   const w = filled();
+  w.send(host({ trust: { trusted: false, enforced: true, ignored: ["mcp.servers"] } }));
   w.send({ type: "navigate", section: "trust" });
   assert.equal(w.shownPage(), "trust");
   assert.match(w.one('[data-page="trust"]').textContent, /not trusted.*mcp\.servers/);
@@ -631,7 +521,7 @@ test("what was typed for one project is not there for another", () => {
 
 test("an older name of a page still opens it", () => {
   const w = filled();
-  for (const [name, page] of [["tools", "mcp"], ["agent", "agents"], ["models", "providers"], ["index", "index"]]) {
+  for (const [name, page] of [["tools", "plugins"], ["mcp", "plugins"], ["skills", "plugins"], ["agent", "agents"], ["models", "providers"], ["index", "index"]]) {
     w.send({ type: "navigate", section: name });
     assert.equal(w.shownPage(), page, name);
   }
@@ -691,6 +581,25 @@ test("a save from the page is answered with how it went", async () => {
   assert.equal(settled.ok, false);
   assert.match(settled.error, /a turn is running/);
   assert.equal(s.posted.find((m) => m.type === "error"), undefined, "said twice");
+});
+
+test("a server from the page reaches the core with its address, and a check comes back with what is missing", async () => {
+  const s = await inChat({ "mcp.test": { ok: true, name: "far", tools: ["t"], elapsed: "1s", missing_env: ["FAR_TOKEN"] } });
+  const params = (method) => plain(s.b.sent.filter((m) => m.method === method).at(-1).params);
+  const far = { url: "https://far.example/mcp", env: {}, disabled: false, call_timeout_s: 0, allowed_tools: [] };
+  s.b.postFromFrame("settings-frame", { type: "upsertMCP", rid: 1, name: "far", command: "", bearer_token_env: "FAR_TOKEN", ...far });
+  await s.answer();
+  const token = params("mcp.upsert");
+  assert.equal(token.persist, true);
+  assert.deepEqual([token.server.name, token.server.url, token.server.bearer_token_env, token.server.oauth], ["far", far.url, "FAR_TOKEN", undefined]);
+  s.b.postFromFrame("settings-frame", { type: "upsertMCP", rid: 2, name: "far", command: "", oauth: true, ...far });
+  await s.answer();
+  const signIn = params("mcp.upsert").server;
+  assert.deepEqual([signIn.oauth, "bearer_token_env" in signIn], [true, false]);
+  s.b.postFromFrame("settings-frame", { type: "testMCP", rid: 3, name: "far" });
+  await s.answer();
+  assert.deepEqual(params("mcp.test"), { name: "far" });
+  assert.deepEqual(s.posted.find((m) => m.type === "mcpTestResult").result.missingEnv, ["FAR_TOKEN"]);
 });
 
 test("trust from the settings page is the core's workspace.trust", async () => {
@@ -1046,13 +955,14 @@ test("removing a variable leaves the focus where a held key presses nothing", ()
 
 test("a skill of the person's own is not said to belong to the project", () => {
   const w = filled();
+  w.send({ type: "navigate", section: "skills" });
   const skills = [{ name: "mine", origin: "user" }, { name: "theirs", origin: "project" }, { name: "packed", origin: "pack:x" }];
   w.send(state({ skills }));
   const tag = (name) => w.row("skill:" + name).querySelector(".st-scope").getAttribute("data-scope");
   assert.deepEqual(["mine", "theirs", "packed"].map(tag), ["app", "project", "app"]);
-  assert.equal(headScope(w, "skills"), "");
+  assert.equal(headScope(w, "plugins"), "");
   w.send(state({ skills: [skills[0]] }));
-  assert.equal(headScope(w, "skills"), "All projects");
+  assert.equal(headScope(w, "plugins"), "All projects");
   assert.doesNotMatch(w.row("skill:mine").textContent, /\buser\b/);
 });
 
@@ -1493,4 +1403,220 @@ test("a folder that is gone is said to be, and the system's one can be taken bac
   assert.equal(w.last("browser").act, "folder");
   w.one('[data-act="browserFolderReset"]').click();
   assert.deepEqual(w.last("browser"), { type: "browser", act: "set", key: "folder", value: "", rid: w.last("browser").rid });
+});
+
+// ---- the application itself -----------------------------------------------------
+
+/** The pages stand without a project: they are about the window. */
+function appWindow(page, over) {
+  const w = loadWindow();
+  w.send({ type: "host", host: { project: false } });
+  w.send(appState(over));
+  w.one(`[data-go="${page}"]`).click();
+  return w;
+}
+/** The keys of an action, as its button has them. */
+const keysAt = (w, id) => w.row("key:" + id).querySelector(".st-btn-keys");
+const pressIn = (w, more) => w.fire(w.document.activeElement || w.document.body, "keydown", { code: "Key" + more.key.toUpperCase(), ...more });
+
+test("a clash of shortcuts is named where it is set", () => {
+  const w = appWindow("shortcuts");
+  keysAt(w, "map").focus();
+  keysAt(w, "map").click();
+  assert.equal(keysAt(w, "map").textContent, "Press the keys");
+  // A modifier alone is the beginning of a shortcut.
+  pressIn(w, { key: "Control", code: "ControlLeft", ctrlKey: true });
+  assert.equal(w.last("app"), undefined);
+  let reached = false;
+  w.document.addEventListener("keydown", () => (reached = true));
+  pressIn(w, { key: "j", ctrlKey: true });
+  assert.equal(reached, false, "the key did what it does elsewhere as well");
+  assert.deepEqual(w.last("app"), {
+    type: "app", act: "press", id: "map", rid: w.last("app").rid,
+    press: { key: "j", code: "KeyJ", ctrlKey: true, altGraph: false },
+  });
+  w.settle("app", false, "Ctrl J is taken: “Side panel”. Pick another.");
+  w.send(appState());
+  assert.equal(w.status("key:map"), "Ctrl J is taken: “Side panel”. Pick another.");
+  assert.equal(w.status("key:panel"), "", "it was said at the other action");
+  assert.equal(keysAt(w, "panel").textContent, "Ctrl J", "the keys were taken from their action");
+  // It still listens; keys that are free end it and what was said.
+  assert.equal(keysAt(w, "map").textContent, "Press the keys");
+  pressIn(w, { key: "m", ctrlKey: true });
+  // They may be the action's by now: what follows before the answer is not heard.
+  pressIn(w, { key: "y", ctrlKey: true });
+  assert.equal(w.last("app").press.key, "m");
+  w.settle("app");
+  w.send(appState({ keys: [{ id: "question", name: "Go to the question", group: "chat", keys: "Alt Q" }, { id: "map", name: "Map", group: "project", keys: "Ctrl M", own: true }, { id: "panel", name: "Side panel", group: "window", keys: "Ctrl J" }] }));
+  assert.equal(keysAt(w, "map").textContent, "Ctrl M");
+  assert.equal(w.status("key:map"), "");
+});
+
+test("the shortcuts are named in the language that was chosen", () => {
+  const w = appWindow("shortcuts");
+  // The pages are built anew before the page around has said the new names.
+  w.send({ type: "language", lang: "ru" });
+  w.send(appState({ keys: appState().app.keys.map((k) => (k.id === "map" ? { ...k, name: "Карта", keys: "Ctrl M", own: true } : k)) }));
+  const row = w.row("key:map");
+  assert.equal(row.querySelector(".st-row-name").textContent, "Карта");
+  for (const b of row.querySelectorAll("button")) assert.match(b.getAttribute("aria-label"), /Карта/);
+  for (const act of ["clearKey", "resetKey"]) assert.match(row.querySelector(`[data-act="${act}"]`).title, /Карта/);
+});
+
+test("Escape and leaving the button end the wait for keys, and the window stays", () => {
+  const w = appWindow("shortcuts");
+  for (const end of [() => pressIn(w, { key: "Escape", code: "Escape" }), () => (pressIn(w, { key: "Tab", code: "Tab" }), w.fire(keysAt(w, "panel"), "blur")), () => w.fire(keysAt(w, "panel"), "blur"), () => keysAt(w, "panel").click()]) {
+    keysAt(w, "panel").focus();
+    keysAt(w, "panel").click();
+    assert.equal(keysAt(w, "panel").getAttribute("aria-pressed"), "true");
+    end();
+    assert.equal(keysAt(w, "panel").textContent, "Ctrl J");
+    assert.equal(w.last("backToChat"), undefined, "the window was closed");
+  }
+  pressIn(w, { key: "x", ctrlKey: true });
+  assert.equal(w.last("app"), undefined, "it listens after its end");
+  w.escape();
+  assert.ok(w.last("backToChat"));
+});
+
+test("a shortcut can be taken away and brought back, and so can all of them", () => {
+  const w = appWindow("shortcuts");
+  assert.equal(keysAt(w, "map").textContent, "Not set");
+  assert.equal(w.row("key:map").querySelector('[data-act="clearKey"]').hidden, true);
+  assert.equal(w.row("key:panel").querySelector('[data-act="resetKey"]').hidden, true);
+  assert.equal(w.one('[data-act="resetKeys"]').closest(".st-sect").hidden, true, "there is nothing to bring back");
+  w.row("key:panel").querySelector('[data-act="clearKey"]').click();
+  assert.deepEqual([w.last("app").act, w.last("app").id], ["clearKey", "panel"]);
+  w.settle("app");
+  const gone = appState().app.keys.map((k) => (k.id === "panel" ? { ...k, keys: "", own: true } : k));
+  w.send(appState({ keys: gone }));
+  w.row("key:panel").querySelector('[data-act="resetKey"]').click();
+  assert.deepEqual([w.last("app").act, w.last("app").id], ["resetKey", "panel"]);
+  w.settle("app", false, "Ctrl J is taken: “Map”. Pick another.");
+  assert.match(w.status("key:panel"), /is taken: “Map”/);
+  w.one('[data-act="resetKeys"]').click();
+  assert.equal(w.last("app").act, "resetKey", "all are dropped only once that is asked");
+  w.one("[data-yes]").click();
+  assert.equal(w.last("app").act, "resetKeys");
+});
+
+test("the key that sends is one choice, and the shortcuts name the same", () => {
+  const w = appWindow("common");
+  const pick = (key, v) => w.row(key).querySelector(`[data-value="${v}"]`);
+  assert.match(w.row("app:send").querySelector(".st-row-hint").textContent, /Shift Enter/);
+  pick("app:send", "ctrl").click();
+  assert.deepEqual(w.last("app"), { type: "app", act: "set", key: "send", value: "ctrl", rid: w.last("app").rid });
+  assert.equal(pick("app:send", "ctrl").getAttribute("aria-checked"), "true");
+  // Not kept: back to what is so.
+  w.settle("app", false, "the app could not keep the setting");
+  assert.equal(pick("app:send", "enter").getAttribute("aria-checked"), "true");
+  assert.match(w.status("app:send"), /Not saved.*could not keep/);
+  w.send(appState({ send: { value: "ctrl", ctrl: "Ctrl Enter", send: "Ctrl Enter", line: "Enter" } }));
+  const said = (key) => w.row("app:keys." + key).querySelector("kbd").textContent;
+  assert.deepEqual([said("send"), said("line")], ["Ctrl Enter", "Enter"]);
+  assert.equal(w.all('[data-page="shortcuts"] [data-value]').length, 0, "a second control for one setting");
+  // The arrows move and choose nothing.
+  const before = w.posted.length;
+  pick("app:start", "new").focus();
+  w.fire(pick("app:start", "new"), "keydown", { key: "ArrowRight" });
+  assert.ok(w.document.activeElement === pick("app:start", "last"));
+  assert.equal(w.posted.length, before);
+});
+
+test("the language is chosen in one place and changes once it is kept", () => {
+  const w = appWindow("common");
+  assert.equal(w.all('[data-row="uiLanguage"]').length, 1);
+  w.change(w.field("uiLanguage"), "ru");
+  assert.equal(w.one('[data-page="common"] h1').textContent, "General");
+  w.settle("setLanguage", false, "the app could not keep the setting");
+  assert.equal(w.field("uiLanguage").value, "");
+  w.send({ type: "language", lang: "ru" });
+  assert.equal(w.one('[data-page="common"] h1').textContent, "Общие");
+});
+
+test("a refusal of the browser stands on the page for as long as it is so", () => {
+  const w = appWindow("notices");
+  w.change(w.field("app:system"), true);
+  assert.deepEqual([w.last("app").key, w.last("app").value], ["system", true]);
+  const refused = appState({ notices: { ask: true, done: true, system: { where: "browser", on: false, refused: true } } });
+  w.settle("app", false, "x");
+  w.send(refused);
+  assert.equal(w.field("app:system").checked, false);
+  assert.match(w.status("app:system"), /refuses.*site settings/i);
+  const later = loadWindow();
+  later.send(refused);
+  assert.match(later.status("app:system"), /refuses/, "it is said only to the one who has just pressed");
+  // Allowed since in the browser's own settings.
+  later.send(appState({ notices: { ask: true, done: true, system: { where: "browser", on: true, refused: false } } }));
+  assert.equal(later.status("app:system"), "", "the refusal outlived itself");
+  // Where there is none, there is no switch either.
+  const none = appWindow("notices", { notices: { ask: true, done: true, system: { where: "none", on: false, refused: false } } });
+  assert.ok(!none.row("app:system").querySelector("input"));
+});
+
+test("full access by default is asked about once and says what it means", () => {
+  const w = appWindow("access");
+  const pick = (v) => w.row("app:access").querySelector(`[data-value="${v}"]`);
+  const asked = () => w.all('[role="alertdialog"]');
+  assert.equal(asked().length, 0);
+  pick("full").click();
+  assert.match(asked()[0].textContent, /delete.*install.*without asking/i);
+  assert.ok(w.document.activeElement === w.one("[data-no]"), "a key that is still down would say yes");
+  assert.equal(w.last("app"), undefined);
+  w.escape();
+  assert.equal(asked().length, 0);
+  assert.equal(w.last("backToChat"), undefined);
+  pick("full").click();
+  w.one("[data-yes]").click();
+  assert.deepEqual(w.last("app"), { type: "app", act: "access", level: "full", rid: w.last("app").rid });
+  w.settle("app");
+  w.send(appState({ access: "full" }));
+  assert.equal(pick("full").getAttribute("aria-checked"), "true");
+  pick("auto").click();
+  assert.equal(w.last("app").level, "auto", "less is asked about");
+  const said = w.one('[data-page="access"]').textContent;
+  assert.match(said, /Only chats started from now on/);
+  assert.match(said, /not trusted/);
+});
+
+const arcWindow = (over) => appWindow("archive", over);
+const titles = (w) => w.all('[data-page="archive"] .st-arc .st-row-name').map((n) => n.textContent);
+
+test("the archive finds, returns, and asks before it deletes", () => {
+  const w = arcWindow();
+  assert.deepEqual(titles(w), ["Put away", "At work"]);
+  w.type(w.one("[data-archive-search]"), "work");
+  assert.deepEqual(titles(w), ["At work"]);
+  w.one('.st-arc [data-act="delete"]').click();
+  assert.match(w.one(".st-arc .st-confirm span").textContent, /stopped.*for good/);
+  assert.equal(w.last("app"), undefined);
+  w.one("[data-yes]").click();
+  assert.deepEqual(w.last("app"), { type: "app", act: "delete", project: "A", chat: "a-2", rid: w.last("app").rid });
+  w.settle("app", false, "Could not delete the chat: held");
+  assert.match(w.one(".st-arc .st-status").textContent, /held/);
+  w.type(w.one("[data-archive-search]"), "");
+  w.one('.st-arc [data-act="unarchive"]').click();
+  assert.deepEqual([w.last("app").act, w.last("app").chat], ["unarchive", "a-1"]);
+  w.settle("app");
+  const [a, b] = appState().app.archive;
+  w.send(appState({ archive: [{ ...a, chats: a.chats.slice(1) }, b] }));
+  assert.deepEqual(titles(w), ["At work"]);
+  assert.match(w.status("app:archive"), /“Put away” is back in “alpha”/);
+});
+
+test("an empty archive says so only when all of it was read", () => {
+  const b = { id: "B", name: "beta", chats: [], busy: false, error: "", partial: false };
+  const words = (over) => {
+    const w = arcWindow({ archive: [{ ...b, ...over }] });
+    return w.one('[data-page="archive"]').textContent;
+  };
+  assert.match(words({}), /The archive is empty/);
+  assert.doesNotMatch(words({ busy: true }), /is empty/);
+  assert.match(words({ error: "no answer" }), /could not be read: no answer/);
+  assert.doesNotMatch(words({ error: "no answer" }), /is empty/);
+  assert.match(words({ partial: true }), /Not all chats/);
+  assert.doesNotMatch(words({ partial: true }), /is empty/);
+  const w = arcWindow({ archive: [{ ...b, partial: true }] });
+  w.one('[data-act="relist"]').click();
+  assert.deepEqual([w.last("app").act, w.last("app").project], ["relist", "B"]);
 });

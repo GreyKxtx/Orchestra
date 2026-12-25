@@ -296,11 +296,12 @@
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
   // beside the chat or over it. Alt+Q leads to the question from anywhere,
-  // a text field included.
+  // a text field included; a host that lets the person choose the keys has it
+  // in its own table (83-keys.js).
   document.addEventListener("keydown", (ev) => {
     if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
     if (ev.altKey) {
-      if (ev.code === "KeyQ" && !ev.shiftKey) {
+      if (!fieldHost && ev.code === "KeyQ" && !ev.shiftKey) {
         ev.preventDefault();
         focusAsk();
       }

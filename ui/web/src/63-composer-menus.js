@@ -272,8 +272,10 @@
           ...ACCESS_MODES.map((m) => ({
             key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
             run: () => {
-              // Asked once for a window: it holds for every chat in it.
-              if (m.id === "auto" && accessId !== "auto" && !host.getState()?.fullAccessOk) {
+              // Asked once for a window: it holds for every chat in it, those
+              // that have less than the one on screen as well.
+              const widens = accessId !== "auto" || newChatAccess.widens();
+              if (m.id === "auto" && widens && !host.getState()?.fullAccessOk) {
                 asking = true;
                 draw();
                 walkButtons(node)[0].focus();

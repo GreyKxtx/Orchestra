@@ -78,7 +78,8 @@
       head.append(el("p", "sg-q", title));
       const count = el("span", "sg-count");
       count.id = "sg-count";
-      const key = el("kbd", "sg-key", "Alt+Q");
+      const key = el("kbd", "sg-key", shortcuts.say("question"));
+      key.hidden = !key.textContent;
       key.title = i18n("stage.key_title");
       head.append(count, key);
       return head;
