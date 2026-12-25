@@ -411,9 +411,10 @@ func TestMakersInScript_AnyText(t *testing.T) {
 }
 
 // A script is read in the time its length takes, however it is put together.
-// The bound is wide: what is read again and again takes several times as long.
+// What is read again and again for each of its lines takes sixteen times as long
+// for four times the length; only one that takes long is measured twice, so the
+// speed of the machine does not matter.
 func TestReader_LongScripts(t *testing.T) {
-	const kb = 1 << 10
 	fill := func(size int, piece string) string { return strings.Repeat(piece, size/len(piece)+1) }
 	numbered := func(size int, piece string) string {
 		var b strings.Builder
@@ -422,26 +423,38 @@ func TestReader_LongScripts(t *testing.T) {
 		}
 		return b.String()
 	}
-	for name, src := range map[string]string{
-		"a here-document":           "psql <<EOF\n" + fill(1000*kb, "1\t2\n") + "EOF\n",
-		"commands in one another":   fill(25*kb, "sudo ") + "psql\n",
-		"behind a --":               fill(25*kb, "a -- ") + "psql\n",
-		"clients on one line":       fill(250*kb, "psql;") + "\n",
-		"$( with no end":            "psql \"" + fill(250*kb, "$(") + "\"\n",
-		"a variable of itself":      "A=psql\n" + fill(100*kb, "A=\"$A x\"\n") + fill(50*kb, "$A\n"),
-		"every value of a variable": fill(50*kb, "F=a.sql\n") + fill(50*kb, "psql -f $F\n"),
-		"pipes on one line":         fill(250*kb, "echo 'SELECT 1' | psql;") + "\n",
-		"names of a case":           fill(250*kb, "psql|cat|") + "\n",
-		"here-documents of one end": fill(30*kb, "psql <<E;") + "\n" + fill(100*kb, "SELECT 1;\n") + "E\n",
-		"calls in calls":            "psql -c 'SELECT " + fill(100*kb, "f(") + " FROM a'\n",
-		"\\gexec after \\gexec":     "psql <<EOF\n" + fill(100*kb, "SELECT 'SELECT 1' \\gexec\n") + "EOF\n",
-		"files with other names":    numbered(100*kb, "F=a%d.sql\n") + fill(100*kb, "psql -f $F;psql -f ./$F\n"),
-	} {
+	shapes := func(kb int) map[string]string {
+		return map[string]string{
+			"a here-document":           "psql <<EOF\n" + fill(1000*kb, "1\t2\n") + "EOF\n",
+			"commands in one another":   fill(25*kb, "sudo ") + "psql\n",
+			"behind a --":               fill(25*kb, "a -- ") + "psql\n",
+			"clients on one line":       fill(250*kb, "psql;") + "\n",
+			"$( with no end":            "psql \"" + fill(250*kb, "$(") + "\"\n",
+			"a variable of itself":      "A=psql\n" + fill(100*kb, "A=\"$A x\"\n") + fill(50*kb, "$A\n"),
+			"every value of a variable": fill(50*kb, "F=a.sql\n") + fill(50*kb, "psql -f $F\n"),
+			"pipes on one line":         fill(250*kb, "echo 'SELECT 1' | psql;") + "\n",
+			"names of a case":           fill(250*kb, "psql|cat|") + "\n",
+			"here-documents of one end": fill(30*kb, "psql <<E;") + "\n" + fill(100*kb, "SELECT 1;\n") + "E\n",
+			"calls in calls":            "psql -c 'SELECT " + fill(100*kb, "f(") + " FROM a'\n",
+			"\\gexec after \\gexec":     "psql <<EOF\n" + fill(100*kb, "SELECT 'SELECT 1' \\gexec\n") + "EOF\n",
+			"files with other names":    numbered(100*kb, "F=a%d.sql\n") + fill(100*kb, "psql -f $F;psql -f ./$F\n"),
+		}
+	}
+	took := func(t *testing.T, src string) time.Duration {
+		start := time.Now()
+		readAll(t, files{"m/a.sql": ordinary, "load.sh": src}.input())
+		return time.Since(start)
+	}
+	short := shapes((1 << 8) / part)
+	for name, src := range shapes((1 << 10) / part) {
 		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			readAll(t, files{"m/a.sql": ordinary, "load.sh": src}.input())
-			if took := time.Since(start); took > 3*time.Second {
-				t.Errorf("%d KB took %v", len(src)/kb, took)
+			whole := took(t, src)
+			if whole < 3*time.Second {
+				return
+			}
+			quarter := took(t, short[name])
+			if whole = min(whole, took(t, src)); whole > 9*quarter {
+				t.Errorf("%d KB took %v, a quarter of it %v", len(src)>>10, whole, quarter)
 			}
 		})
 	}
