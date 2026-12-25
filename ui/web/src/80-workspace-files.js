@@ -120,7 +120,7 @@
 
     // The connection came up, or the agent has just written: what was read of
     // the changes may be old.
-    window.addEventListener("message", (e) => {
+    onRendererMessage((e) => {
       const type = e.data?.type;
       if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
       read = false;

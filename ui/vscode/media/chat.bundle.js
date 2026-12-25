@@ -10669,7 +10669,10 @@
   effortMenu?.addEventListener("click", (e) => e.stopPropagation());
   sessionMenu?.addEventListener("click", (e) => e.stopPropagation());
   modelMenu?.addEventListener("click", (e) => e.stopPropagation());
-  window.addEventListener("message", (event) => {
+  // The web page hears only itself here (onRendererMessage, its prelude); in
+  // the editor the host's messages come from another window.
+  const hear = typeof onRendererMessage === "function" ? onRendererMessage : (fn) => window.addEventListener("message", fn);
+  hear((event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") {
       return;

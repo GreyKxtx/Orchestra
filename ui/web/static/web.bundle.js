@@ -3154,10 +3154,23 @@
     true
   );
 
+  /**
+   * The one door for what is said to the renderer. Only the page itself is
+   * heard (toRenderer posts to its own window): a frame inside it posts to the
+   * same window, and its "ready" is not the host's. Whoever listens to a frame
+   * of its own says so itself (08-replay.js, 50-settings.js).
+   * @param {(event: any) => void} fn
+   */
+  function onRendererMessage(fn) {
+    window.addEventListener("message", (event) => {
+      if (event.source === window) fn(event);
+    });
+  }
+
   // Test seam: scripts/tests drives the outbound path by posting a window
   // message, because `host` lives inside this IIFE and nothing outside can
   // reach it. Harmless in a real page — no renderer fragment posts this type.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     if (ev.data && ev.data.type === "__host_dispatch__") {
       host.postMessage(ev.data.payload);
     }
@@ -13202,7 +13215,10 @@
   effortMenu?.addEventListener("click", (e) => e.stopPropagation());
   sessionMenu?.addEventListener("click", (e) => e.stopPropagation());
   modelMenu?.addEventListener("click", (e) => e.stopPropagation());
-  window.addEventListener("message", (event) => {
+  // The web page hears only itself here (onRendererMessage, its prelude); in
+  // the editor the host's messages come from another window.
+  const hear = typeof onRendererMessage === "function" ? onRendererMessage : (fn) => window.addEventListener("message", fn);
+  hear((event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") {
       return;
@@ -25813,7 +25829,7 @@
   // the project's, so it follows the same signal rather than activateProject.
   // "ready" is the project's connection coming up: a graph opened before that
   // had nothing to read and said so.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
       void loadGraph(false);
       if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
@@ -26946,7 +26962,7 @@
   }
   // The transcript changes wholesale on these; the observer above sees the
   // children, this sees the moment.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     const t = ev.data && ev.data.type;
     if (t === "clearMessages" || t === "history" || t === "userEcho") {
       scheduleTurnRail();
@@ -26964,8 +26980,7 @@
     wrap.prepend(button);
     let count = 0;
     const active = new Map();
-    window.addEventListener("message", event => {
-      if (event.source !== window) return;
+    onRendererMessage(event => {
       const msg = event.data;
       if (!msg || msg.restored) return;
       if (["clearMessages","turnStart","turnComplete","error","history"].includes(msg.type)) {
@@ -27432,7 +27447,7 @@
 
     // The connection came up, or the agent has just written: what was read of
     // the changes may be old.
-    window.addEventListener("message", (e) => {
+    onRendererMessage((e) => {
       const type = e.data?.type;
       if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
       read = false;

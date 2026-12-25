@@ -328,7 +328,8 @@ export function loadBundle(opts = {}) {
     inbound.push(cloned);
     for (const fn of handlers.slice()) {
       try {
-        fn({ data: cloned });
+        // A window's message to itself names itself as the source.
+        fn({ data: cloned, source: sandbox, origin: sandbox.location?.origin });
       } catch (e) {
         // A renderer fragment tripping over the stub DOM must not mask what the
         // adapter did; the adapter's own listeners are registered first.
@@ -422,6 +423,11 @@ export function loadBundle(opts = {}) {
     },
     post: (msg) => sandbox.window.postMessage(msg),
     pagehide: () => hideHandlers.forEach((fn) => fn({})),
+    /** A message from a frame the page knows nothing about. */
+    postForeign: (msg) => {
+      const ev = { data: JSON.parse(JSON.stringify(msg)), source: {}, origin: sandbox.location.origin };
+      for (const fn of handlers.slice()) fn(ev);
+    },
     /**
      * A message from an iframe: same-origin, with the frame's contentWindow as
      * its source. 50-settings.js accepts nothing else on the window's message
