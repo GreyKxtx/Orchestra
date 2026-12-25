@@ -3,6 +3,8 @@ package nav
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/ckg"
@@ -16,6 +18,20 @@ type ExploreCodebaseRequest struct {
 
 type ExploreCodebaseResponse struct {
 	Content string `json:"content"`
+}
+
+// unreadNote says which files the turn has edited are not in the answer as they
+// are now; "" when there are none.
+func unreadNote(files map[string]error) string {
+	if len(files) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Note: the edited version of these files could not be parsed. What is said of them here is from before the edit; use grep and read for them.\n")
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		fmt.Fprintf(&b, "- %s: %v\n", path, files[path])
+	}
+	return b.String() + "\n"
 }
 
 func (c *Client) ExploreCodebase(ctx context.Context, req ExploreCodebaseRequest) (*ExploreCodebaseResponse, error) {
@@ -37,10 +53,14 @@ func (c *Client) ExploreCodebase(ctx context.Context, req ExploreCodebaseRequest
 			Depth:     req.Depth,
 			Direction: req.Direction,
 		})
+		note := unreadNote(ckg.UnreadStaged(octx))
 		if err != nil {
+			if note != "" {
+				return fmt.Errorf("explore symbol: %w\n%s", err, note)
+			}
 			return fmt.Errorf("explore symbol: %w", err)
 		}
-		out = &ExploreCodebaseResponse{Content: content}
+		out = &ExploreCodebaseResponse{Content: note + content}
 		return nil
 	})
 	if err != nil {

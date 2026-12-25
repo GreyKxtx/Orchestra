@@ -1,15 +1,12 @@
 // Package treeparse is the one place source text meets tree-sitter.
 //
-// The library's cost for a file has no bound of its own, and what goes wrong
-// inside it takes the process along: C has no recover. Four things bound it:
+// A text gets a tree or a refusal, and either within bounds:
 //
-//   - look (look.go) refuses text nested deeper than MaxNesting before the
-//     parser sees it, and the few other chains whose cost the parser cannot be
-//     stopped in;
-//   - the parse runs on a thread whose stack is sized for the text (stack.go):
-//     the parser recurses once per ambiguous entry of its own stack, which has
-//     no more entries than the text has bytes, whatever the text looks like;
+//   - a text longer than MaxSize is not read;
+//   - the parser gives up a text whose readings, or whose grammar's own
+//     scanner, need more than their share (the core in ./sitter counts it);
 //   - the parse ends with its context and after a fixed time;
+//   - no more than maxParallel texts are parsed at once;
 //   - a tree deeper than MaxDepth is not handed out, so a caller may walk any
 //     tree it gets by recursion.
 package treeparse
@@ -18,23 +15,33 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"time"
 
-	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/smacker/go-tree-sitter/kotlin"
+	"github.com/smacker/go-tree-sitter/ruby"
+
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 var (
-	// ErrTooDeep is the refusal of text, or of a tree, nested too deep.
+	// ErrTooLarge is the refusal of a text of more than MaxSize bytes.
+	ErrTooLarge = errors.New("treeparse: too large to parse")
+	// ErrTooDeep is the refusal of a tree of more than MaxDepth levels.
 	ErrTooDeep = errors.New("treeparse: nested too deep to parse")
+	// ErrTooComplex is a parse the parser gave up: the text can be read in too
+	// many ways, or has more strings open than its grammar keeps.
+	ErrTooComplex = errors.New("treeparse: too complex to parse")
 	// ErrTooSlow is a parse that did not end within the time a file gets.
 	ErrTooSlow = errors.New("treeparse: took too long to parse")
 )
 
 const (
-	// MaxNesting is how deep brackets may nest in a text.
-	MaxNesting = 500
+	// MaxSize is how long a text may be, in bytes. A tree takes up to a
+	// thousand times its text while it is made.
+	MaxSize = 1 << 20
 	// MaxDepth is how deep a tree may be. A sum of a thousand terms is a
-	// thousand levels, so this is far above MaxNesting.
+	// thousand levels.
 	MaxDepth = 5_000
 
 	// timeLimit is what one text gets. The parser looks at the clock between
@@ -43,14 +50,32 @@ const (
 )
 
 // Refused reports an error that says nothing about the text but that it was
-// not parsed: whether it is correct, and what is in it, stays unknown. The
-// same text is refused again, so there is no use in trying it twice.
+// not parsed: whether it is correct, and what is in it, stays unknown.
 func Refused(err error) bool {
-	return errors.Is(err, ErrTooDeep) || errors.Is(err, ErrTooSlow)
+	return Settled(err) || errors.Is(err, ErrTooSlow)
 }
 
-// Parse parses src. The error is ctx's own when that ended the parse,
-// ErrTooDeep or ErrTooSlow when src was refused. The caller closes the tree.
+// Settled reports a refusal that depends on the text alone, so there is no use
+// in trying the same one twice. One for time is not: the computer may have
+// been busy.
+func Settled(err error) bool {
+	return errors.Is(err, ErrTooLarge) || errors.Is(err, ErrTooDeep) || errors.Is(err, ErrTooComplex)
+}
+
+// maxParallel is how many texts are parsed at once, for the memory each takes.
+var maxParallel = min(max(runtime.GOMAXPROCS(0), 2), 4)
+
+var parsing = make(chan struct{}, maxParallel)
+
+// scannerChecks are the grammars whose own scanner has a bound on what it
+// keeps, by their tables.
+var scannerChecks = map[sitter.Language]sitter.ScannerCheck{
+	*sitter.Grammar(kotlin.GetLanguage()): sitter.ScannerCheckRoom,
+	*sitter.Grammar(ruby.GetLanguage()):   sitter.ScannerCheckRuby,
+}
+
+// Parse parses src. The error is ctx's own when that ended the parse, and one
+// that Refused knows when src was refused. The caller closes the tree.
 func Parse(ctx context.Context, lang *sitter.Language, src []byte) (*sitter.Tree, error) {
 	return parse(ctx, lang, src, timeLimit)
 }
@@ -62,14 +87,17 @@ func parse(ctx context.Context, lang *sitter.Language, src []byte, limit time.Du
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := look(lang, src); err != nil {
-		return nil, err
+	if len(src) > MaxSize {
+		return nil, fmt.Errorf("%w: %d bytes, and %d are read", ErrTooLarge, len(src), MaxSize)
 	}
-	var tree *sitter.Tree
-	var err error
-	if serr := onStack(stackFor(len(src)), func() { tree, err = run(ctx, lang, src, limit) }); serr != nil {
-		return nil, serr
+	// The wait for a place is not the text's time.
+	select {
+	case parsing <- struct{}{}:
+		defer func() { <-parsing }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
+	tree, err := run(ctx, lang, src, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -82,12 +110,12 @@ func parse(ctx context.Context, lang *sitter.Language, src []byte, limit time.Du
 
 // run is one parse by a parser of its own. An interrupted parser holds
 // everything it had read and would go on from there with the next text, so
-// none is used twice; it is closed here and not by its finalizer, because
-// letting go of what it holds recurses as deep as the parse did.
+// none is used twice.
 func run(ctx context.Context, lang *sitter.Language, src []byte, limit time.Duration) (*sitter.Tree, error) {
 	p := sitter.NewParser()
 	defer p.Close()
 	p.SetLanguage(lang)
+	p.SetScannerCheck(scannerChecks[*lang])
 	p.SetOperationLimit(int(limit.Microseconds()))
 	tree, err := p.ParseCtx(ctx, nil, src)
 	if cerr := ctx.Err(); cerr != nil {
@@ -96,7 +124,10 @@ func run(ctx context.Context, lang *sitter.Language, src []byte, limit time.Dura
 		}
 		return nil, cerr
 	}
-	if errors.Is(err, sitter.ErrOperationLimit) {
+	switch {
+	case errors.Is(err, sitter.ErrTooComplex):
+		return nil, ErrTooComplex
+	case errors.Is(err, sitter.ErrOperationLimit):
 		return nil, fmt.Errorf("%w: more than %v", ErrTooSlow, limit)
 	}
 	return tree, err

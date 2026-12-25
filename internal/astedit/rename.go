@@ -11,10 +11,9 @@ import (
 	"sort"
 	"strings"
 
-	sitter "github.com/smacker/go-tree-sitter"
-
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/treeparse"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 // RenameResult summarises one rename pass over a single file's contents.

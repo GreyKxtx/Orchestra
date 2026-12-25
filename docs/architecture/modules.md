@@ -39,7 +39,8 @@ Shared UI DTOs (client-neutral):
 | `protocol/`, `protocol/jsonrpc`, `protocol/schema` | stdlib, each other | `agent`, `tools`, `core`, `ui/*` |
 | `patch/*` (ops, patches, resolver, applier, fsutil) | protocol, stdlib | `agent`, `llm`, `ui/*` |
 | `internal/uimodel`, `sessionfile` | stdlib | `ui/*`, `agent`, `tools` |
-| `internal/treeparse` | tree-sitter, stdlib | anything of ours; no other package parses (`TestOnlyTreeparseParses`) |
+| `internal/treeparse` | `internal/treeparse/sitter`, the grammars of `go-tree-sitter`, stdlib | anything else of ours; no other package parses (`TestOnlyTreeparseParses`) |
+| `internal/treeparse/sitter` | `go-tree-sitter` (for its grammars' type), stdlib | anything of ours. A copy of the library's core with bounds of its own; its README lists what was changed |
 | `internal/tools` | patch, llm, lsp, ckg, config, … | `ui/*`, `cli` |
 | `internal/agent` | tools, llm, prompt, … | `ui/*`, `cli`, `core` |
 | `internal/app` | agent, tools, config, llm | its callers: `core`, `cli`, `tasks`, `skillrun`, `workflow` |

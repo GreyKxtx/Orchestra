@@ -56,7 +56,7 @@ type Store struct {
 	sizes  map[string]sizedFile
 
 	// refused holds the texts the parser refused (refused.go).
-	refused sync.Map
+	refused refusals
 }
 
 // SetChangeFeed gives the scanner a source of changed paths (a Watcher);

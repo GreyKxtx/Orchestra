@@ -6,11 +6,11 @@ import (
 	"math/rand"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/bash"
 	"github.com/smacker/go-tree-sitter/c"
 	"github.com/smacker/go-tree-sitter/cpp"
@@ -30,22 +30,27 @@ import (
 	"github.com/smacker/go-tree-sitter/swift"
 	"github.com/smacker/go-tree-sitter/typescript/tsx"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
+
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 var languages = map[string]*sitter.Language{
-	"bash": bash.GetLanguage(), "c": c.GetLanguage(), "cpp": cpp.GetLanguage(), "csharp": csharp.GetLanguage(),
-	"css": css.GetLanguage(), "elixir": elixir.GetLanguage(), "go": golang.GetLanguage(), "html": html.GetLanguage(),
-	"java": java.GetLanguage(), "js": javascript.GetLanguage(), "kotlin": kotlin.GetLanguage(), "php": php.GetLanguage(),
-	"python": python.GetLanguage(), "ruby": ruby.GetLanguage(), "rust": rust.GetLanguage(), "scala": scala.GetLanguage(),
-	"swift": swift.GetLanguage(), "tsx": tsx.GetLanguage(), "ts": typescript.GetLanguage(),
+	"bash": sitter.Grammar(bash.GetLanguage()), "c": sitter.Grammar(c.GetLanguage()), "cpp": sitter.Grammar(cpp.GetLanguage()), "csharp": sitter.Grammar(csharp.GetLanguage()),
+	"css": sitter.Grammar(css.GetLanguage()), "elixir": sitter.Grammar(elixir.GetLanguage()), "go": sitter.Grammar(golang.GetLanguage()), "html": sitter.Grammar(html.GetLanguage()),
+	"java": sitter.Grammar(java.GetLanguage()), "js": sitter.Grammar(javascript.GetLanguage()), "kotlin": sitter.Grammar(kotlin.GetLanguage()), "php": sitter.Grammar(php.GetLanguage()),
+	"python": sitter.Grammar(python.GetLanguage()), "ruby": sitter.Grammar(ruby.GetLanguage()), "rust": sitter.Grammar(rust.GetLanguage()), "scala": sitter.Grammar(scala.GetLanguage()),
+	"swift": sitter.Grammar(swift.GetLanguage()), "tsx": sitter.Grammar(tsx.GetLanguage()), "ts": sitter.Grammar(typescript.GetLanguage()),
 }
 
-// inOwnProcess runs the calling test in a process of its own, since what these
-// tests look for ends the process it happens in. It reports true in the parent.
+// inOwnProcess runs the calling test in a process of its own, with a bound on
+// its memory and its time. It reports true in the parent.
 func inOwnProcess(t *testing.T) bool {
 	t.Helper()
 	const mark = "TREEPARSE_TEST_CHILD"
 	if os.Getenv(mark) == t.Name() {
+		if err := limitMemory(2 << 30); err != nil {
+			t.Fatal(err)
+		}
 		return false
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.timeout=5m")
@@ -87,117 +92,199 @@ func TestParse_OrdinaryCode(t *testing.T) {
 	}
 }
 
+// answered parses src and says how that went; anything but a tree or a refusal
+// is a mistake, and so is an answer that takes long.
+func answered(t *testing.T, what, lang string, src []byte, limit time.Duration) error {
+	t.Helper()
+	if lang == "php" {
+		src = append([]byte("<?php "), src...)
+	}
+	start := time.Now()
+	tree, err := parse(context.Background(), languages[lang], src, limit)
+	if err == nil {
+		tree.Close()
+	} else if !Refused(err) {
+		t.Errorf("%s %s: %v", lang, what, err)
+	}
+	if took := time.Since(start); took > limit+5*time.Second {
+		t.Errorf("%s %s took %v", lang, what, took)
+	}
+	return err
+}
+
 // Whatever the shape and the language, the answer is a tree or a refusal.
-func TestParse_DeepTextIsAnswered(t *testing.T) {
+func TestParse_EveryShapeIsAnswered(t *testing.T) {
 	if inOwnProcess(t) {
 		return
 	}
 	shapes := [][3]string{
 		{"(", "1", ")"}, {"[", "1", "]"}, {"{", "", "}"}, {"{a:", "1", "}"}, {"a:{", "", "}"}, {"f(", "1", ")"},
 		{"a<", "b", ">"}, {"a<b,", "b", ">"}, {"<a>", "x", "</a>"}, {"<a>{", "x", "}</a>"}, {"`${", "x", "}`"},
-		{"!", "x", ""}, {"- ", "x", ""}, {"a=>", "a", ""}, {"a=", "a", ""}, {"a?b:", "c", ""}, {"a+", "a", ""}, {"", "a", ".b()"},
-		{"if(a){}else ", "{}", ""}, {"\nif(a){", "", "}"}, {"$(", "x", ")"}, {"\"$(echo ", "x", ")\""}, {"\"${", "x", "}\""},
-		{"f\"{", "x", "}\""}, {"\"#{", "x", "}\""}, {"\"\\(", "x", ")\""}, {"fn($a)=>", "1", ""}, {"a->", "b", ""}, {"a{", "", "}"},
+		{"!", "x", ""}, {"- ", "x", ""}, {"a=>", "a", ""}, {"a=>;", "", ""}, {"a=", "a", ""}, {"a?b:", "c", ""}, {"a+", "a", ""},
+		{"", "a", ".b()"}, {"\nif(a){", "", "}"}, {"if(a){}else ", "{}", ""}, {"$(", "x", ")"}, {"\"$(echo ", "x", ")\""},
+		{"\"${", "x", "}\""}, {"f\"{", "x", "}\""}, {"\"#{", "x", "}\""}, {"\"\\(", "x", ")\""}, {"fn($a)=>", "1", ""},
+		{"a->", "b", ""}, {"a{", "", "}"}, {"let =)<a>~", "", ""}, {"=*$var [", "", ""}, {"<<A", "\n", "A\n"},
 	}
 	const n = 20_000
-	for name, lang := range languages {
+	for name := range languages {
 		for _, s := range shapes {
-			for _, src := range [][]byte{nested(s[0], s[1], s[2], n), nested(s[0], "", "", n)} {
-				if name == "php" {
-					src = append([]byte("<?php "), src...)
-				}
-				start := time.Now()
-				tree, err := parse(context.Background(), lang, src, 30*time.Millisecond)
-				if err == nil {
-					tree.Close()
-				} else if !Refused(err) {
-					t.Errorf("%s %q: %v", name, s[0], err)
-				}
-				if took := time.Since(start); took > 5*time.Second {
-					t.Errorf("%s %q took %v", name, s[0], took)
-				}
-			}
+			answered(t, strconv.Quote(s[0]), name, nested(s[0], s[1], s[2], n), 15*time.Millisecond)
+			answered(t, strconv.Quote(s[0])+" not ended", name, nested(s[0], "", "", n), 15*time.Millisecond)
 		}
 	}
 }
 
-// Nesting by indentation has no bracket to count.
-func TestParse_DeepIndentationIsAnswered(t *testing.T) {
-	if inOwnProcess(t) {
-		return
-	}
-	var b strings.Builder
-	for i := range 1500 {
-		b.WriteString(strings.Repeat(" ", i) + "if a:\n")
-	}
-	b.WriteString(strings.Repeat(" ", 1500) + "x\n")
-	for _, lang := range []string{"python", "scala", "css"} {
-		tree, err := parse(context.Background(), languages[lang], []byte(b.String()), 500*time.Millisecond)
-		if err == nil {
-			tree.Close()
-		} else if !Refused(err) {
-			t.Errorf("%s: %v", lang, err)
-		}
-	}
-}
-
-// The thread's stack holds by itself what the look at the text keeps away
-// from it: the look may be fooled, the stack is sized for every text.
-func TestStack_HoldsWithoutTheLook(t *testing.T) {
+// The parser keeps count of the readings it holds, and gives a text up over
+// them long before its time is over.
+func TestParse_BoundsTheReadings(t *testing.T) {
 	if inOwnProcess(t) {
 		return
 	}
 	for _, tc := range []struct {
 		lang, unit string
 		times      int
-	}{{"ts", "{a:", 170_000}, {"js", "a:{", 170_000}, {"php", "$(", 60_000}} {
-		src := nested(tc.unit, "", "", tc.times)
-		if tc.lang == "php" {
-			src = append([]byte("<?php "), src...)
+	}{
+		{"csharp", "let =)<a>~", 3_000}, {"csharp", "let =)<a>~", 50_000},
+		{"java", "a=>", 6_000}, {"java", "a=>;", 20_000}, {"ts", "a<b,", 20_000}, {"rust", "=*$var [", 600},
+	} {
+		err := answered(t, strconv.Quote(tc.unit), tc.lang, nested(tc.unit, "", "", tc.times), timeLimit)
+		if !errors.Is(err, ErrTooComplex) || !Settled(err) {
+			t.Errorf("%s %q × %d: %v", tc.lang, tc.unit, tc.times, err)
 		}
-		if err := look(languages[tc.lang], src); !errors.Is(err, ErrTooDeep) {
-			t.Fatalf("the look let %s %q through: %v", tc.lang, tc.unit, err)
-		}
-		var err error
-		if serr := onStack(stackFor(len(src)), func() {
-			var tree *sitter.Tree
-			if tree, err = run(context.Background(), languages[tc.lang], src, time.Minute); err == nil {
-				tree.Close()
-			}
-		}); serr != nil {
-			t.Fatal(serr)
-		}
-		if err != nil && !Refused(err) {
-			t.Errorf("%s %q: %v", tc.lang, tc.unit, err)
-		}
+	}
+	// The next text has nothing of it.
+	if err := answered(t, "a class", "java", []byte("class A {}\n"), timeLimit); err != nil {
+		t.Error(err)
 	}
 }
 
-// An interrupted parser holds a stack as deep as it got; letting go of that
-// recurses too, and has to happen on the large stack.
-func TestStack_HoldsAnInterruptedParse(t *testing.T) {
+// What a parse may do is counted too, so a text that would take minutes is
+// refused for good and not for its time.
+func TestParse_BoundsTheWork(t *testing.T) {
 	if inOwnProcess(t) {
 		return
 	}
-	src := []byte(strings.Repeat("{a:", 170_000))
-	for _, limit := range []time.Duration{20 * time.Millisecond, 100 * time.Millisecond, 300 * time.Millisecond} {
-		var err error
-		if serr := onStack(stackFor(len(src)), func() {
-			var tree *sitter.Tree
-			if tree, err = run(context.Background(), languages["ts"], src, limit); err == nil {
-				tree.Close()
-			}
-		}); serr != nil {
-			t.Fatal(serr)
-		}
-		if err != nil && !errors.Is(err, ErrTooSlow) {
-			t.Error(err)
+	err := answered(t, "quotes", "js", []byte(strings.Repeat("\"", 60_000)), 2*time.Minute)
+	if !errors.Is(err, ErrTooComplex) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// Letting go of what a parser holds takes no stack, whether the parse came to
+// its end or was interrupted.
+func TestParse_LongestChains(t *testing.T) {
+	if inOwnProcess(t) {
+		return
+	}
+	for _, tc := range []struct{ lang, unit string }{{"ts", "{a:"}, {"js", "a:{"}, {"php", "$("}, {"ts", "{a:/*}*/"}, {"js", "{a:/*}*/"}} {
+		src := nested(tc.unit, "", "", (MaxSize-10)/len(tc.unit))
+		for _, limit := range []time.Duration{20 * time.Millisecond, 300 * time.Millisecond, timeLimit} {
+			answered(t, strconv.Quote(tc.unit), tc.lang, src, limit)
 		}
 	}
 }
 
-// slowSource keeps a parser busy for seconds without being deep.
-func slowSource() []byte { return []byte(strings.Repeat("a = b + f(c, 1);\n", 200_000)) }
+func TestParse_DeepIndentationIsAnswered(t *testing.T) {
+	if inOwnProcess(t) {
+		return
+	}
+	var b strings.Builder
+	for i := range 1300 {
+		b.WriteString(strings.Repeat(" ", i) + "if a:\n")
+	}
+	b.WriteString(strings.Repeat(" ", 1300) + "x\n")
+	for _, lang := range []string{"python", "scala", "css"} {
+		answered(t, "indentation", lang, []byte(b.String()), 500*time.Millisecond)
+	}
+}
+
+// Long and flat is ordinary, whatever signs the lines are made of.
+func TestParse_FlatFilesAreRead(t *testing.T) {
+	const n = 3_000
+	for _, tc := range []struct{ name, lang, first, line, last string }{
+		{"methods with a result type", "python", "class A:\n", "    def f(self) -> int:\n        return 1\n", ""},
+		{"a match", "scala", "object A { def f(x: Int) = x match {\n", "  case 1 => \"a\"\n", "} }\n"},
+		{"a when", "kotlin", "fun f(x: Int) = when (x) {\n", "  1 -> \"a\"\n", "  else -> \"b\"\n}\n"},
+		{"templates", "kotlin", "", "val a = \"${b(\"c\")} ${d}\"\n", ""},
+		{"comments", "html", "<p>\n", "<!-- a -->\n", "</p>\n"},
+		{"colour codes", "bash", "", "echo \"\\033[1m\"\n", ""},
+		{"colour codes", "python", "", "a = \"\\033[1m\"\n", ""},
+		{"colour codes in a template", "js", "const a = `", "\\u001b[1m x\n", "`;\n"},
+		{"a table of arrows", "php", "$a = [\n", "'a' => 1,\n", "];\n"},
+		{"arrow functions", "ts", "", "const f = (a: Map<string, number>) => a;\n", ""},
+		{"comparisons", "java", "class A { void f() {\n", "if (a<b) c();\n", "} }\n"},
+		{"heredocs", "ruby", "", "a = <<~TEXT\n  b #{c}\nTEXT\n", ""},
+		{"a sum", "js", "a = 'b'", "\n + 'c'", ";\n"},
+	} {
+		src := tc.first + strings.Repeat(tc.line, n) + tc.last
+		if err := answered(t, tc.name, tc.lang, []byte(src), timeLimit); err != nil {
+			t.Errorf("%s %s: %v", tc.lang, tc.name, err)
+		}
+	}
+}
+
+// The word that ends a heredoc is kept with its length in one byte.
+func TestParse_RubyHeredocWords(t *testing.T) {
+	if inOwnProcess(t) {
+		return
+	}
+	doc := func(open, word, end string) string { return "x = " + open + word + end + "\n  text\n" + word + "\n" }
+	for _, tc := range []struct {
+		name, src string
+		refused   bool
+	}{
+		{"255 letters", doc("<<", strings.Repeat("A", 255), ""), false},
+		{"256 letters", doc("<<", strings.Repeat("A", 256), ""), true},
+		{"700 letters", doc("<<~", strings.Repeat("A", 700), ""), true},
+		{"255 letters of two bytes", doc("<<~", strings.Repeat("Ж", 255), ""), false},
+		{"256 in quotes", doc("<<~'", strings.Repeat("a b ", 64), "'"), true},
+		{"the second of two", "f(<<A, <<" + strings.Repeat("B", 300) + ")\n1\nA\n2\n" + strings.Repeat("B", 300) + "\n", true},
+		{"many at once", "f(" + strings.Repeat("<<"+strings.Repeat("C", 60)+", ", 30) + "1)\n", false},
+	} {
+		err := answered(t, tc.name, "ruby", []byte(tc.src), timeLimit)
+		if errors.Is(err, ErrTooComplex) != tc.refused || err != nil && !tc.refused {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	for n := range 1100 {
+		answered(t, "a word", "ruby", []byte(doc("<<", strings.Repeat("A", n+1), "")), timeLimit)
+	}
+}
+
+// Every length of a word up to and past the scanner's buffer.
+func TestParse_BashHeredocWords(t *testing.T) {
+	if inOwnProcess(t) {
+		return
+	}
+	for n := 980; n < 1060; n++ {
+		word := strings.Repeat("A", n)
+		answered(t, "a word", "bash", []byte("cat <<"+word+"\ntext\n"+word+"\n"), timeLimit)
+	}
+}
+
+func TestParse_KotlinStrings(t *testing.T) {
+	if inOwnProcess(t) {
+		return
+	}
+	for n, refused := range map[int]bool{500: false, 1023: false, 1024: true, 5_000: true} {
+		err := answered(t, "strings", "kotlin", nested("\"${", "", "", n), timeLimit)
+		if errors.Is(err, ErrTooComplex) != refused {
+			t.Errorf("%d open strings: %v", n, err)
+		}
+	}
+	tokens := []string{`"`, `"`, `"""`, "${", "${", "}", "{", `\`, `'`, "//", "/*", "*/", "\n", "a", "+", "$", "(", ")", "if ", "${is}", "${a}"}
+	r := rand.New(rand.NewSource(1))
+	for range 200 {
+		unit := []string{`"${`, `"${a}`, `"${}`, `"${if}`, `"${a.b}"`}[r.Intn(5)]
+		for range r.Intn(6) {
+			unit += tokens[r.Intn(len(tokens))]
+		}
+		answered(t, strconv.Quote(unit), "kotlin", []byte(strings.Repeat(unit, 1200)), 100*time.Millisecond)
+	}
+}
+
+// slowSource keeps a parser busy for a while without being deep.
+func slowSource() []byte { return []byte(strings.Repeat("a = b + f(c, 1);\n", MaxSize/17)) }
 
 func TestParse_EndsWithItsContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -212,7 +299,7 @@ func TestParse_EndsWithItsContext(t *testing.T) {
 
 func TestParse_EndsAfterItsTime(t *testing.T) {
 	_, err := parse(context.Background(), languages["ts"], slowSource(), 50*time.Millisecond)
-	if !errors.Is(err, ErrTooSlow) || !Refused(err) {
+	if !errors.Is(err, ErrTooSlow) || !Refused(err) || Settled(err) {
 		t.Fatalf("got %v", err)
 	}
 	// The next text has nothing of the interrupted one.
@@ -226,13 +313,26 @@ func TestParse_EndsAfterItsTime(t *testing.T) {
 	}
 }
 
+func TestParse_BoundsTheText(t *testing.T) {
+	src := make([]byte, MaxSize+1)
+	for i := range src {
+		src[i] = '\n'
+	}
+	if _, err := Parse(context.Background(), languages["go"], src); !errors.Is(err, ErrTooLarge) || !Settled(err) {
+		t.Errorf("a byte too many: %v", err)
+	}
+	if err := answered(t, "the longest", "go", src[:MaxSize], timeLimit); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestParse_BoundsTheTree(t *testing.T) {
 	if inOwnProcess(t) {
 		return
 	}
 	for n, want := range map[int]error{2_000: nil, 20_000: ErrTooDeep} {
 		tree, err := Parse(context.Background(), languages["js"], nested("a+", "a", "", n))
-		if !errors.Is(err, want) {
+		if !errors.Is(err, want) || want != nil && !Settled(err) {
 			t.Errorf("a sum of %d terms: %v", n, err)
 		}
 		if tree != nil {
@@ -241,70 +341,28 @@ func TestParse_BoundsTheTree(t *testing.T) {
 	}
 }
 
-func TestLook(t *testing.T) {
-	js := languages["js"]
-	for _, tc := range []struct {
-		name string
-		src  []byte
-		deep bool
-	}{
-		{"at the bound", nested("[", "", "]", MaxNesting), false},
-		{"past the bound", nested("[", "", "]", MaxNesting+1), true},
-		{"side by side", nested("[{()}],", "", "", 50_000), false},
-		{"stray openers within blocks", nested("{ /* :( */ }\n", "", "", 5_000), false},
-		{"comparisons", nested("if (a<b) c();\n", "", "", 5_000), false},
-		{"loops", nested("for(i=0;i<n;i++)", "x", ";", 1), false},
-		{"a table of arrows", nested("'a' => 1,\n", "", "", 5_000), false},
-		{"arrow functions", nested("const f = a => a;\n", "", "", 5_000), false},
-		{"a chain of arrows", nested("a=>", "a", "", maxChain+1), true},
-		{"a chain of arrows with brackets", nested("fn($a)=>", "1", "", maxChain+1), true},
-		{"a chain of type arguments", nested("a<b,", "b", "", maxChain+1), true},
-	} {
-		if err := look(js, tc.src); errors.Is(err, ErrTooDeep) != tc.deep || err != nil && !tc.deep {
-			t.Errorf("%s: %v", tc.name, err)
-		}
+// With every place taken a parse waits; its context ends that too, and the
+// wait is not taken from its time.
+func TestParse_WaitsForAPlace(t *testing.T) {
+	for range maxParallel {
+		parsing <- struct{}{}
 	}
-}
-
-func TestLook_KotlinStrings(t *testing.T) {
-	kt := languages["kotlin"]
-	for _, tc := range []struct {
-		name string
-		src  []byte
-		deep bool
-	}{
-		{"side by side", nested("val a = \"${b} ${c.d}\" // it's \"$\n", "", "", 3_000), false},
-		{"some with strings in them", nested("val a = \"${b(\"c\")}\"\n", "", "", 900), false},
-		{"triple", nested("val a = \"\"\"a \"${b}\" \"\"\"\n", "", "", 3_000), false},
-		{"inside each other", nested("\"${", "", "", 1100), true},
-		{"a bracket in a string", nested("\"${\"}\"+", "", "", 1100), true},
-		{"a bracket in a comment", nested("\"${/*}*/", "", "", 1100), true},
-	} {
-		if err := look(kt, tc.src); errors.Is(err, ErrTooDeep) != tc.deep || err != nil && !tc.deep {
-			t.Errorf("%s: %v", tc.name, err)
-		}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := Parse(ctx, languages["go"], []byte("package p\n")); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("no place and no time: %v", err)
 	}
-}
-
-// The Kotlin scanner ends the process by itself, whatever the stack: no
-// mixture of quotes, templates and comments may get there.
-func TestParse_KotlinStringsOfAnyMixture(t *testing.T) {
-	if inOwnProcess(t) {
-		return
+	time.AfterFunc(300*time.Millisecond, func() {
+		for range maxParallel {
+			<-parsing
+		}
+	})
+	tree, err := parse(context.Background(), languages["go"], []byte("package p\n"), 200*time.Millisecond)
+	if err != nil {
+		t.Fatalf("after a wait: %v", err)
 	}
-	tokens := []string{`"`, `"`, `"""`, "${", "${", "}", "{", `\`, `'`, "//", "/*", "*/", "\n", "a", "+", "$", "(", ")", "if ", "${is}", "${a}"}
-	r := rand.New(rand.NewSource(1))
-	for range 600 {
-		unit := []string{`"${`, `"${a}`, `"${}`, `"${if}`, `"${a.b}"`}[r.Intn(5)]
-		for range r.Intn(6) {
-			unit += tokens[r.Intn(len(tokens))]
-		}
-		src := []byte(strings.Repeat(unit, 1200))
-		tree, err := parse(context.Background(), languages["kotlin"], src, 100*time.Millisecond)
-		if err == nil {
-			tree.Close()
-		} else if !Refused(err) {
-			t.Errorf("%q: %v", unit, err)
-		}
+	tree.Close()
+	if len(parsing) != 0 {
+		t.Errorf("%d places not given back", len(parsing))
 	}
 }

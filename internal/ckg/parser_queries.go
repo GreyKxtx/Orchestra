@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 // What the parsers ask tree-sitter for, per language. Every query is

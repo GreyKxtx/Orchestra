@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/c"
 	"github.com/smacker/go-tree-sitter/cpp"
 	"github.com/smacker/go-tree-sitter/csharp"
@@ -25,6 +24,7 @@ import (
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 
 	"github.com/orchestra/orchestra/internal/treeparse"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 // LanguageFromExt maps file extension to the language name stored in the DB.
@@ -101,37 +101,37 @@ func SitterLanguageFor(ext string) *sitter.Language { return sitterLanguageFor(e
 func sitterLanguageFor(ext string) *sitter.Language {
 	switch ext {
 	case ".go":
-		return golang.GetLanguage()
+		return sitter.Grammar(golang.GetLanguage())
 	case ".ts":
-		return typescript.GetLanguage()
+		return sitter.Grammar(typescript.GetLanguage())
 	case ".tsx":
-		return tsx.GetLanguage()
+		return sitter.Grammar(tsx.GetLanguage())
 	case ".js", ".jsx":
-		return javascript.GetLanguage()
+		return sitter.Grammar(javascript.GetLanguage())
 	case ".py":
-		return python.GetLanguage()
+		return sitter.Grammar(python.GetLanguage())
 	case ".rs":
-		return rust.GetLanguage()
+		return sitter.Grammar(rust.GetLanguage())
 	case ".java":
-		return java.GetLanguage()
+		return sitter.Grammar(java.GetLanguage())
 	case ".c", ".h":
-		return c.GetLanguage()
+		return sitter.Grammar(c.GetLanguage())
 	case ".cpp", ".cc", ".cxx", ".hpp":
-		return cpp.GetLanguage()
+		return sitter.Grammar(cpp.GetLanguage())
 	case ".cs":
-		return csharp.GetLanguage()
+		return sitter.Grammar(csharp.GetLanguage())
 	case ".kt", ".kts":
-		return kotlin.GetLanguage()
+		return sitter.Grammar(kotlin.GetLanguage())
 	case ".scala":
-		return scala.GetLanguage()
+		return sitter.Grammar(scala.GetLanguage())
 	case ".rb":
-		return ruby.GetLanguage()
+		return sitter.Grammar(ruby.GetLanguage())
 	case ".php":
-		return php.GetLanguage()
+		return sitter.Grammar(php.GetLanguage())
 	case ".ex", ".exs":
-		return elixir.GetLanguage()
+		return sitter.Grammar(elixir.GetLanguage())
 	case ".swift":
-		return swift.GetLanguage()
+		return sitter.Grammar(swift.GetLanguage())
 	default:
 		return nil
 	}

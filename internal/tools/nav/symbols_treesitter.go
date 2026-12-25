@@ -9,14 +9,14 @@ import (
 	"context"
 	"strings"
 
-	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/golang"
 
 	"github.com/orchestra/orchestra/internal/treeparse"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 func goSymbolsViaTreeSitter(ctx context.Context, src []byte) ([]Symbol, bool) {
-	tree, err := treeparse.Parse(ctx, golang.GetLanguage(), src)
+	tree, err := treeparse.Parse(ctx, sitter.Grammar(golang.GetLanguage()), src)
 	if err != nil {
 		return nil, false
 	}

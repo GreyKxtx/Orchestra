@@ -70,6 +70,9 @@ func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*File
 	if clean == "" {
 		return out, nil
 	}
+	if _, unread := UnreadStaged(ctx)[clean]; unread {
+		return out, nil // the graph's symbols are of the version before the edit
+	}
 
 	var fileID int64
 	var lang string

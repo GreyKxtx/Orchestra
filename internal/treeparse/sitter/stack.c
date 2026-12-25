@@ -11,6 +11,11 @@
 #define MAX_LINK_COUNT 8
 #define MAX_NODE_POOL_SIZE 50
 #define MAX_ITERATOR_COUNT 64
+// How many subtrees the ways through an ambiguous stack may copy in one walk.
+#define MAX_ITERATOR_COPIES 1000000
+// How deep, and how far, two stacks are merged link by link.
+#define MAX_MERGE_DEPTH 1000
+#define MAX_MERGE_STEPS 100000
 
 #if defined _WIN32 && !defined __GNUC__
 #define forceinline __forceinline
@@ -35,6 +40,7 @@ struct StackNode {
   unsigned error_cost;
   unsigned node_count;
   int dynamic_precedence;
+  StackNode *next_released;
 };
 
 typedef struct {
@@ -68,6 +74,9 @@ struct Stack {
   StackNodeArray node_pool;
   StackNode *base_node;
   SubtreePool *subtree_pool;
+  uint32_t merge_steps;
+  uint64_t work;
+  bool too_complex;
 };
 
 typedef unsigned StackAction;
@@ -92,32 +101,32 @@ static void stack_node_release(
   StackNodeArray *pool,
   SubtreePool *subtree_pool
 ) {
-recur:
   assert(self->ref_count != 0);
   self->ref_count--;
   if (self->ref_count > 0) return;
 
-  StackNode *first_predecessor = NULL;
-  if (self->link_count > 0) {
-    for (unsigned i = self->link_count - 1; i > 0; i--) {
+  // The nodes to let go of are a list through the nodes themselves, so this
+  // takes no stack and no memory however long the way down is.
+  self->next_released = NULL;
+  while (self) {
+    StackNode *next = self->next_released;
+    for (unsigned i = 0; i < self->link_count; i++) {
       StackLink link = self->links[i];
       if (link.subtree.ptr) ts_subtree_release(subtree_pool, link.subtree);
-      stack_node_release(link.node, pool, subtree_pool);
+      assert(link.node->ref_count != 0);
+      link.node->ref_count--;
+      if (link.node->ref_count == 0) {
+        link.node->next_released = next;
+        next = link.node;
+      }
     }
-    StackLink link = self->links[0];
-    if (link.subtree.ptr) ts_subtree_release(subtree_pool, link.subtree);
-    first_predecessor = self->links[0].node;
-  }
 
-  if (pool->size < MAX_NODE_POOL_SIZE) {
-    array_push(pool, self);
-  } else {
-    ts_free(self);
-  }
-
-  if (first_predecessor) {
-    self = first_predecessor;
-    goto recur;
+    if (pool->size < MAX_NODE_POOL_SIZE) {
+      array_push(pool, self);
+    } else {
+      ts_free(self);
+    }
+    self = next;
   }
 }
 
@@ -198,11 +207,17 @@ static bool stack__subtree_is_equivalent(Subtree left, Subtree right) {
 }
 
 static void stack_node_add_link(
+  Stack *stack,
   StackNode *self,
   StackLink link,
-  SubtreePool *subtree_pool
+  unsigned depth
 ) {
+  SubtreePool *subtree_pool = stack->subtree_pool;
   if (link.node == self) return;
+  if (depth > MAX_MERGE_DEPTH || ++stack->merge_steps > MAX_MERGE_STEPS) {
+    stack->too_complex = true;
+    return;
+  }
 
   for (int i = 0; i < self->link_count; i++) {
     StackLink *existing_link = &self->links[i];
@@ -232,7 +247,7 @@ static void stack_node_add_link(
         existing_link->node->error_cost == link.node->error_cost
       ) {
         for (int j = 0; j < link.node->link_count; j++) {
-          stack_node_add_link(existing_link->node, link.node->links[j], subtree_pool);
+          stack_node_add_link(stack, existing_link->node, link.node->links[j], depth + 1);
         }
         int32_t dynamic_precedence = link.node->dynamic_precedence;
         if (link.subtree.ptr) {
@@ -339,6 +354,7 @@ static StackSliceArray stack__iter(
     .is_pending = true,
   };
 
+  uint32_t copies = 0;
   bool include_subtrees = false;
   if (goal_subtree_count >= 0) {
     include_subtrees = true;
@@ -351,10 +367,15 @@ static StackSliceArray stack__iter(
     for (uint32_t i = 0, size = self->iterators.size; i < size; i++) {
       StackIterator *iterator = &self->iterators.contents[i];
       StackNode *node = iterator->node;
+      self->work++;
 
       StackAction action = callback(payload, iterator);
       bool should_pop = action & StackActionPop;
       bool should_stop = action & StackActionStop || node->link_count == 0;
+
+      // Past the bound only the first way is followed to its end: the caller
+      // needs one, and the parse is given up after it.
+      if (self->too_complex && i > 0) should_pop = false, should_stop = true;
 
       if (should_pop) {
         SubtreeArray subtrees = iterator->subtrees;
@@ -387,8 +408,13 @@ static StackSliceArray stack__iter(
           next_iterator = &self->iterators.contents[i];
         } else {
           if (self->iterators.size >= MAX_ITERATOR_COUNT) continue;
+          if (copies > MAX_ITERATOR_COPIES) {
+            self->too_complex = true;
+            continue;
+          }
           link = node->links[j];
           StackIterator current_iterator = self->iterators.contents[i];
+          copies += current_iterator.subtrees.size;
           array_push(&self->iterators, current_iterator);
           next_iterator = array_back(&self->iterators);
           ts_subtree_array_copy(next_iterator->subtrees, &next_iterator->subtrees);
@@ -397,6 +423,7 @@ static StackSliceArray stack__iter(
         next_iterator->node = link.node;
         if (link.subtree.ptr) {
           if (include_subtrees) {
+            if (i > 0 && ++copies > MAX_ITERATOR_COPIES) self->too_complex = true;
             array_push(&next_iterator->subtrees, link.subtree);
             ts_subtree_retain(link.subtree);
           }
@@ -454,6 +481,14 @@ void ts_stack_delete(Stack *self) {
   }
   array_delete(&self->heads);
   ts_free(self);
+}
+
+uint64_t ts_stack_work(const Stack *self) {
+  return self->work;
+}
+
+bool ts_stack_too_complex(const Stack *self) {
+  return self->too_complex;
 }
 
 uint32_t ts_stack_version_count(const Stack *self) {
@@ -696,8 +731,9 @@ bool ts_stack_merge(Stack *self, StackVersion version1, StackVersion version2) {
   if (!ts_stack_can_merge(self, version1, version2)) return false;
   StackHead *head1 = &self->heads.contents[version1];
   StackHead *head2 = &self->heads.contents[version2];
+  self->merge_steps = 0;
   for (uint32_t i = 0; i < head2->node->link_count; i++) {
-    stack_node_add_link(head1->node, head2->node->links[i], self->subtree_pool);
+    stack_node_add_link(self, head1->node, head2->node->links[i], 0);
   }
   if (head1->node->state == ERROR_STATE) {
     head1->node_count_at_last_error = head1->node->node_count;
@@ -751,6 +787,8 @@ Subtree ts_stack_resume(Stack *self, StackVersion version) {
 }
 
 void ts_stack_clear(Stack *self) {
+  self->too_complex = false;
+  self->work = 0;
   stack_node_retain(self->base_node);
   for (uint32_t i = 0; i < self->heads.size; i++) {
     stack_head_delete(&self->heads.contents[i], &self->node_pool, self->subtree_pool);

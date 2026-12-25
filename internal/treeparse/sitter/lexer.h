@@ -28,7 +28,8 @@ typedef struct {
   uint32_t lookahead_size;
   bool did_get_column;
 
-  char debug_buffer[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
+  // A scanner's last entry may end a few bytes past the size it is told.
+  char debug_buffer[TREE_SITTER_SERIALIZATION_BUFFER_SIZE + 16];
 } Lexer;
 
 void ts_lexer_init(Lexer *);

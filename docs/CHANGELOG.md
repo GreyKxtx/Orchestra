@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed — reading source files (2026-12)
 
-- **Parsing has a bound on depth and time.** A file nested too deep, or one that takes longer than ten seconds, is left out like one that cannot be read: the code graph goes on with the others, and an edit of it is not refused for that.
+- **Parsing has a bound on size, depth, work and time.** A file past one of them is left out like one that cannot be read: the code graph keeps what it had of it and goes on with the others, pages keep their links to a stylesheet that is left out, and an edit of the file is not refused for that. When a turn's own edit is such a file, `explore` says that it shows the version before the edit.
 
 ### Added — access levels (2026-12)
 

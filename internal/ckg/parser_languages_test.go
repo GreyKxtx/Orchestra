@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 var parsedExts = strings.Fields(".go .py .ts .tsx .js .jsx .java .rs .c .h .cpp .cc .cxx .hpp .cs .kt .kts .scala .rb .php .ex .exs .swift")

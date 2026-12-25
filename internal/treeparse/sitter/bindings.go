@@ -161,6 +161,10 @@ func (p *Parser) ParseInputCtx(ctx context.Context, oldTree *Tree, input Input) 
 // see: https://github.com/tree-sitter/tree-sitter/blob/7890a29db0b186b7b21a0a95d99fa6c562b8316b/lib/include/tree_sitter/api.h#L209-L246
 func (p *Parser) convertTSTree(ctx context.Context, tsTree *C.TSTree) (*Tree, error) {
 	if tsTree == nil {
+		if bool(C.ts_parser_too_complex(p.c)) {
+			return nil, ErrTooComplex
+		}
+
 		if ctx.Err() != nil {
 			// reset cancellation flag so the parse can be re-used
 			atomic.StoreUintptr(p.cancel, 0)

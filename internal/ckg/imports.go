@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
 // Import is one import as a file has it. Where it leads is worked out when it

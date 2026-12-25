@@ -43,6 +43,9 @@ type overlayScope struct {
 	store *Store
 	conn  *sql.Conn
 	read  func(rel string) ([]byte, bool)
+	// unread are the staged files the parser refused, by path: for these the
+	// graph has the version before the edit.
+	unread map[string]error
 }
 
 type overlayKey struct{}
@@ -56,12 +59,25 @@ func (s *Store) q(ctx context.Context) queryer {
 	return s.db
 }
 
+// UnreadStaged are the staged files that ctx's view of the graph has not: the
+// parser refused their content (internal/treeparse), so what the graph says of
+// them is of the version before the edit, if there was one.
+func UnreadStaged(ctx context.Context) map[string]error {
+	if sc, ok := ctx.Value(overlayKey{}).(*overlayScope); ok && sc != nil {
+		return sc.unread
+	}
+	return nil
+}
+
 // overlayRead is the staged content of rel when the context carries an
 // overlay that has it.
 func overlayRead(ctx context.Context, rel string) ([]byte, bool) {
 	sc, ok := ctx.Value(overlayKey{}).(*overlayScope)
 	if !ok || sc == nil || sc.read == nil {
 		return nil, false
+	}
+	if _, unread := sc.unread[rel]; unread {
+		return nil, false // the graph's lines are not lines of it
 	}
 	return sc.read(rel)
 }
@@ -137,8 +153,8 @@ DROP TABLE IF EXISTS temp.ov_replaced_nodes;
 // rows. read serves the staged content for the snippets the answers quote.
 // release ends it: the temp schema is dropped before the connection returns
 // to the pool, since a pooled connection that kept the views would shadow
-// the graph for whoever got it next. A file the parser does not know, or
-// cannot parse, stays as the graph has it.
+// the graph for whoever got it next. A file the parser does not know stays as
+// the graph has it; so does one it refused, and UnreadStaged tells of that.
 //
 // The store is one connection (NewStore), and the overlay holds it until
 // release, with the graph's writers kept out: a read under the returned
@@ -181,26 +197,31 @@ func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, r
 		_ = conn.Close()
 		unlock()
 	})
-	if err := o.buildOverlay(ctx, conn, indexable, modules); err != nil {
+	scope := &overlayScope{store: o.store, conn: conn, read: read, unread: map[string]error{}}
+	octx := context.WithValue(ctx, overlayKey{}, scope)
+	if err := o.buildOverlay(octx, scope, indexable, modules); err != nil {
 		release()
 		return ctx, none, fmt.Errorf("graph overlay: %w", err)
 	}
-	return context.WithValue(ctx, overlayKey{}, &overlayScope{store: o.store, conn: conn, read: read}), release, nil
+	return octx, release, nil
 }
 
-// buildOverlay fills the temp schema on conn: the staged files parsed, their
+// buildOverlay fills the temp schema on the scope's connection: the staged files parsed, their
 // paths' rows in the graph set aside, their edges resolved against the
 // graph as the views now show it. Rows get negative ids so they never
-// collide with the graph's.
-func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files []StagedFile, modules map[string]string) error {
+// collide with the graph's. The files the parser refused go to scope.unread.
+func (o *Orchestrator) buildOverlay(ctx context.Context, scope *overlayScope, files []StagedFile, modules map[string]string) error {
+	conn := scope.conn
 	if _, err := conn.ExecContext(ctx, overlayDDL); err != nil {
 		return err
 	}
 	var parsed []parsedFile
+	pctx := withSheetRules(ctx, o.store.newSheetRules(true))
 	for _, f := range files {
 		rel := f.Path
-		p, err := o.parseSource(ctx, rel, f.Content, modules)
+		p, err := o.parseSource(pctx, rel, f.Content, modules)
 		if err != nil {
+			scope.unread[rel] = err
 			continue
 		}
 		if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO temp.ov_replaced_files SELECT id FROM main.files WHERE path = ?`, rel); err != nil {

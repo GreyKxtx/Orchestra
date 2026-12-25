@@ -34,6 +34,12 @@ Stack *ts_stack_new(SubtreePool *);
 // Release the memory reserved for a given stack.
 void ts_stack_delete(Stack *);
 
+// How many entries were walked since the stack was last cleared.
+uint64_t ts_stack_work(const Stack *);
+
+// Whether a bound of the stack's was reached since it was last cleared.
+bool ts_stack_too_complex(const Stack *);
+
 // Get the stack's current number of versions.
 uint32_t ts_stack_version_count(const Stack *);
 

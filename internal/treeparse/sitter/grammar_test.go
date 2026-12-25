@@ -3,6 +3,7 @@ package sitter
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	library "github.com/smacker/go-tree-sitter"
@@ -48,5 +49,25 @@ func TestGrammar_SameTreeFromBothCores(t *testing.T) {
 		if got, want := l.SymbolCount(), tc.lang.SymbolCount(); got != want {
 			t.Errorf("%d symbols, want %d", got, want)
 		}
+	}
+}
+
+// A core left with a scanner's state it cannot read back gives the text up,
+// and the parser goes on with the next one as if it were new.
+func TestBounds_TheParserStaysUsable(t *testing.T) {
+	p := NewParser()
+	defer p.Close()
+	p.SetLanguage(Grammar(kotlin.GetLanguage()))
+	p.SetScannerCheck(ScannerCheckRoom)
+	ctx := context.Background()
+	if _, err := p.ParseCtx(ctx, nil, []byte(strings.Repeat("\"${", 1024))); err != ErrTooComplex {
+		t.Fatalf("got %v", err)
+	}
+	tree, err := p.ParseCtx(ctx, nil, []byte("val a = 1\n"))
+	if err != nil || tree.RootNode().HasError() {
+		t.Fatalf("the next text: %v", err)
+	}
+	if w := p.Work(); w == 0 || w > 10_000 {
+		t.Errorf("%d of work for a line", w)
 	}
 }

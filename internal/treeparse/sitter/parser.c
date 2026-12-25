@@ -22,6 +22,7 @@
 #include "./subtree.h"
 #include "./tree.h"
 #include "./wasm_store.h"
+#include "./bounds.h"
 
 #define LOG(...)                                                                            \
   if (self->lexer.logger.log || self->dot_graph_file) {                                     \
@@ -81,6 +82,12 @@ static const unsigned MAX_SUMMARY_DEPTH = 16;
 static const unsigned MAX_COST_DIFFERENCE = 16 * ERROR_COST_PER_SKIPPED_TREE;
 static const unsigned OP_COUNT_PER_TIMEOUT_CHECK = 100;
 
+// What one parse may do, and what a step and an entry of the stack walked count
+// for beside a skipped subtree taken along, by the time each takes.
+static const uint64_t MAX_WORK = 200000000;
+static const unsigned WORK_PER_STEP = 32;
+static const unsigned WORK_PER_ENTRY = 10;
+
 typedef struct {
   Subtree token;
   Subtree last_external_token;
@@ -111,6 +118,11 @@ struct TSParser {
   TSRangeArray included_range_differences;
   unsigned included_range_difference_index;
   bool has_scanner_error;
+  bool too_complex;
+  uint64_t steps;
+  uint64_t recovered;
+  uint64_t work;
+  TSScannerCheck scanner_check;
 };
 
 typedef struct {
@@ -404,6 +416,31 @@ static unsigned ts_parser__external_scanner_serialize(
   }
 }
 
+// Whether the state the scanner has just written is one it can read again.
+static bool ts_parser__external_scanner_state_is_sound(
+  const TSParser *self,
+  unsigned length
+) {
+  const uint8_t *state = (const uint8_t *)self->lexer.debug_buffer;
+  switch (self->scanner_check) {
+    case TSScannerCheckRoom:
+      return length < TREE_SITTER_SERIALIZATION_BUFFER_SIZE;
+    case TSScannerCheckRuby: {
+      if (length == 0) return true;
+      unsigned size = 1 + 5 * (unsigned)state[0];
+      if (size >= length) return false;
+      unsigned heredocs = state[size++];
+      for (unsigned i = 0; i < heredocs; i++) {
+        if (size + 4 > length) return false;
+        size += 4 + (unsigned)state[size + 3];
+      }
+      return size == length;
+    }
+    default:
+      return true;
+  }
+}
+
 static void ts_parser__external_scanner_deserialize(
   TSParser *self,
   Subtree external_token
@@ -541,6 +578,11 @@ static Subtree ts_parser__lex(
 
       if (found_token) {
         external_scanner_state_len = ts_parser__external_scanner_serialize(self);
+        if (!ts_parser__external_scanner_state_is_sound(self, external_scanner_state_len)) {
+          self->too_complex = true;
+          self->has_scanner_error = true;
+          return NULL_SUBTREE;
+        }
         external_scanner_state_changed = !ts_external_scanner_state_eq(
           ts_subtree_external_scanner_state(external_token),
           self->lexer.debug_buffer,
@@ -1215,6 +1257,7 @@ static bool ts_parser__recover_to_state(
     ts_subtree_array_remove_trailing_extras(&slice.subtrees, &self->trailing_extras);
 
     if (slice.subtrees.size > 0) {
+      self->recovered += slice.subtrees.size;
       Subtree error = ts_subtree_new_error_node(&slice.subtrees, true, self->language);
       ts_stack_push(self->stack, slice.version, error, false, goal_state);
     } else {
@@ -1507,6 +1550,14 @@ static void ts_parser__handle_error(
   LOG_STACK();
 }
 
+static bool ts_parser__past_bounds(TSParser *self) {
+  self->work =
+    self->steps * WORK_PER_STEP +
+    ts_stack_work(self->stack) * WORK_PER_ENTRY +
+    self->recovered;
+  return ts_stack_too_complex(self->stack) || self->work > MAX_WORK;
+}
+
 static bool ts_parser__advance(
   TSParser *self,
   StackVersion version,
@@ -1556,6 +1607,15 @@ static bool ts_parser__advance(
         ts_language_table_entry(self->language, state, ts_builtin_sym_end, &table_entry);
       }
     }
+
+    if (ts_parser__past_bounds(self)) {
+      if (lookahead.ptr) {
+        ts_subtree_release(&self->tree_pool, lookahead);
+      }
+      return false;
+    }
+
+    self->steps++;
 
     // If a cancellation flag or a timeout was provided, then check every
     // time a fixed number of parse actions has been processed.
@@ -1964,6 +2024,18 @@ const TSRange *ts_parser_included_ranges(const TSParser *self, uint32_t *count) 
   return ts_lexer_included_ranges(&self->lexer, count);
 }
 
+void ts_parser_set_scanner_check(TSParser *self, TSScannerCheck check) {
+  self->scanner_check = check;
+}
+
+uint64_t ts_parser_work(const TSParser *self) {
+  return self->work;
+}
+
+bool ts_parser_too_complex(const TSParser *self) {
+  return self->too_complex;
+}
+
 void ts_parser_reset(TSParser *self) {
   ts_parser__external_scanner_destroy(self);
   if (self->wasm_store) {
@@ -2007,6 +2079,10 @@ TSTree *ts_parser_parse(
   if (ts_parser_has_outstanding_parse(self)) {
     LOG("resume_parsing");
   } else {
+    self->too_complex = false;
+    self->steps = 0;
+    self->recovered = 0;
+    self->work = 0;
     ts_parser__external_scanner_create(self);
     if (self->has_scanner_error) goto exit;
 
@@ -2057,7 +2133,12 @@ TSTree *ts_parser_parse(
           ts_stack_position(self->stack, version).extent.column
         );
 
-        if (!ts_parser__advance(self, version, allow_node_reuse)) {
+        bool advanced = ts_parser__advance(self, version, allow_node_reuse);
+        if (ts_parser__past_bounds(self)) {
+          self->too_complex = true;
+          goto exit;
+        }
+        if (!advanced) {
           if (self->has_scanner_error) goto exit;
           return NULL;
         }
@@ -2075,6 +2156,10 @@ TSTree *ts_parser_parse(
     // After advancing each version of the stack, re-sort the versions by their cost,
     // removing any versions that are no longer worth pursuing.
     unsigned min_error_cost = ts_parser__condense_stack(self);
+    if (ts_parser__past_bounds(self)) {
+      self->too_complex = true;
+      goto exit;
+    }
 
     // If there's already a finished parse tree that's better than any in-progress version,
     // then terminate parsing. Clear the parse stack to remove any extra references to subtrees

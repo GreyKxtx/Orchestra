@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/css"
 	"github.com/smacker/go-tree-sitter/html"
 	"github.com/smacker/go-tree-sitter/javascript"
 
 	"github.com/orchestra/orchestra/internal/treeparse"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
@@ -79,7 +79,7 @@ type cssCompound struct {
 // cssRules reads a stylesheet's rules. lineOffset moves them onto the lines
 // of the file that holds the stylesheet (an inline <style>).
 func cssRules(ctx context.Context, rel string, src []byte, lineOffset int) ([]cssRule, error) {
-	tree, err := treeparse.Parse(ctx, css.GetLanguage(), src)
+	tree, err := treeparse.Parse(ctx, sitter.Grammar(css.GetLanguage()), src)
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +336,7 @@ var domLookups = map[string]string{
 
 // parseHTMLSource parses a page.
 func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) ([]Node, []Edge, string, error) {
-	tree, err := treeparse.Parse(ctx, html.GetLanguage(), src)
+	tree, err := treeparse.Parse(ctx, sitter.Grammar(html.GetLanguage()), src)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -386,9 +386,7 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 			continue
 		}
 		if data, err := os.ReadFile(real); err == nil {
-			// A sheet that is not parsed is a gap of its own file, not of the page.
-			linked, _ := cssRules(ctx, r, data, 0)
-			rules = append(rules, linked...)
+			rules = append(rules, linkedRules(ctx, r, data)...)
 		}
 	}
 
@@ -458,7 +456,7 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 // parsePageScript parses one inline script. Its symbols are the page's
 // ("index.html::draw"); calls and DOM lookups become relations.
 func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []byte, lineOffset int, elems map[string]int) ([]Node, []Edge, error) {
-	lang := javascript.GetLanguage()
+	lang := sitter.Grammar(javascript.GetLanguage())
 	tree, err := treeparse.Parse(ctx, lang, src)
 	if err != nil {
 		return nil, nil, err

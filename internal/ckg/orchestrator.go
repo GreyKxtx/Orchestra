@@ -2,7 +2,9 @@ package ckg
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -191,7 +193,8 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	if !locked {
 		o.store.indexMu.RLock()
 	}
-	changes.ToParse = append(changes.ToParse, o.pagesLinking(ctx, changes)...)
+	linking := o.pagesLinking(ctx, changes)
+	changes.ToParse = append(changes.ToParse, slices.Sorted(maps.Keys(linking))...)
 	changes.ToParse = append(changes.ToParse, o.filesOfAnotherModule(ctx, changes)...)
 	if !locked {
 		o.store.indexMu.RUnlock()
@@ -204,21 +207,27 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	st.Walked = changes.Walked
 
 	var parsed []parsedFile
+	sheets := o.store.newSheetRules(locked)
 	for _, relPath := range changes.ToParse {
+		if sheets.allUnread(linking[relPath]) {
+			continue // the graph still has the rules its links point at
+		}
 		absPath := filepath.Join(o.root, filepath.FromSlash(relPath))
 		src, stamp, err := o.scanner.readStamped(absPath)
 		if err != nil {
 			// The scan could read it; the graph keeps what it had until the
 			// next pass can.
 			changes.unread(relPath, err)
+			sheets.unread[relPath] = true
 			continue
 		}
-		f, err := o.parseSource(ctx, relPath, src, nil)
+		f, err := o.parseSource(withSheetRules(ctx, sheets), relPath, src, nil)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err != nil {
 			changes.unread(relPath, err)
+			sheets.unread[relPath] = true
 			continue
 		}
 		f.stamp = stamp
@@ -311,8 +320,9 @@ func (o *Orchestrator) filesOfAnotherModule(ctx context.Context, changes *ScanRe
 }
 
 // pagesLinking returns the indexed pages that link a stylesheet this pass
-// parses or deletes, and that the pass would not parse anyway.
-func (o *Orchestrator) pagesLinking(ctx context.Context, changes *ScanResult) []string {
+// parses or deletes, and that the pass would not parse anyway, each with those
+// stylesheets.
+func (o *Orchestrator) pagesLinking(ctx context.Context, changes *ScanResult) map[string][]string {
 	if o.store.db == nil {
 		return nil
 	}
@@ -330,7 +340,7 @@ func (o *Orchestrator) pagesLinking(ctx context.Context, changes *ScanResult) []
 			sheets = append(sheets, p)
 		}
 	}
-	var out []string
+	out := map[string][]string{}
 	for _, sheet := range sheets {
 		rows, err := o.store.db.QueryContext(ctx, `
 			SELECT DISTINCT f.path FROM edges e
@@ -343,8 +353,7 @@ func (o *Orchestrator) pagesLinking(ctx context.Context, changes *ScanResult) []
 		for rows.Next() {
 			var page string
 			if rows.Scan(&page) == nil && !busy[page] {
-				busy[page] = true
-				out = append(out, page)
+				out[page] = append(out[page], sheet)
 			}
 		}
 		rows.Close()

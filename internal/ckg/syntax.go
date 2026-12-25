@@ -6,11 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	sitter "github.com/smacker/go-tree-sitter"
-
 	"github.com/orchestra/orchestra/internal/treeparse"
+	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 	"github.com/orchestra/orchestra/protocol"
 )
+
+// unchecked are the texts ValidateSyntax had refused: an edit goes through more
+// than one check.
+var unchecked refusals
 
 // ValidateSyntax parses content with tree-sitter and rejects files that contain
 // ERROR or MISSING nodes. Returns nil when the extension has no CKG grammar
@@ -24,8 +27,13 @@ func ValidateSyntax(relPath string, content []byte) error {
 		return nil
 	}
 
+	key := refusalKey(ext, content)
+	if err := unchecked.get(key); err != nil {
+		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
+	}
 	tree, err := treeparse.Parse(context.Background(), lang, content)
 	if err != nil {
+		unchecked.note(key, err)
 		return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
 	}
 	defer tree.Close()

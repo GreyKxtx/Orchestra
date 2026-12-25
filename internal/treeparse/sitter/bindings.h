@@ -2,6 +2,7 @@
 #define TREE_SITTER_BINDINGS_H_
 
 #include "api.h"
+#include "bounds.h"
 
 TSLogger stderr_logger_new(bool include_lexing);
 
