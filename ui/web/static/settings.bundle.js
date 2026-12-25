@@ -6082,9 +6082,11 @@
    */
   function stBadVariable(text) {
     if (!text) return i18n("st.plug.var_missing");
-    // The marks of a key: how the known ones begin, or a part no word is as long as.
+    // The marks of a key: how the known ones begin, a part no word is as long
+    // as, or small letters in one piece, which a short key has and hardly a name.
     const known = /^(gh[pousr]_|github_pat_|(sk|pk|rk)(-|_live_|_test_)|AKIA|AIza)/.test(text);
-    if (known || text.split("_").some((part) => part.length >= 20 || (part.length >= 16 && /\d/.test(part)))) return i18n("st.plug.var_key");
+    const piece = /^[A-Za-z][A-Za-z0-9]*$/.test(text) && /[a-z]/.test(text);
+    if (known || piece || text.split("_").some((part) => part.length >= 20 || (part.length >= 16 && /\d/.test(part)))) return i18n("st.plug.var_key");
     return /^[A-Za-z_][A-Za-z0-9_]*$/.test(text) ? "" : i18n("st.plug.var_form");
   }
 

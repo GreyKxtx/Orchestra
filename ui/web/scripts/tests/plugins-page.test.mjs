@@ -100,11 +100,12 @@ test("an entry with keys is not added without them", () => {
   assert.equal(add.disabled, true);
   assert.doesNotMatch(view.textContent, /looks like the key itself/);
   assert.match(view.textContent, /letters, digits and _/);
-  for (const pasted of ["ghp_abcdefghijklmnop", "github_pat_11ABC", "sk_live_abc", "npm_a1B2c3D4e5F6g7H8i9J0", "abcdefghijklmnopqrstuvwxyz"]) {
+  for (const pasted of ["ghp_abcdefghijklmnop", "github_pat_11ABC", "sk_live_abc", "npm_a1B2c3D4e5F6g7H8i9J0", "abcdefghijklmnopqrstuvwxyz", "a1b2c3d4e5f6", "hunter2secret", "Token2"]) {
     w.type(key, pasted);
+    assert.equal(add.disabled, true, pasted);
     assert.match(view.textContent, /looks like the key itself/, pasted);
   }
-  for (const name of ["github_token", "_TOKEN", "npm_token", "Token2"]) {
+  for (const name of ["github_token", "_TOKEN", "npm_token", "TOKEN2"]) {
     w.type(key, name);
     assert.equal(add.disabled, false, name);
   }
