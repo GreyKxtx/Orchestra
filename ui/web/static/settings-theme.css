@@ -110,6 +110,12 @@ code {
   gap: 1px;
 }
 
+.st-nav-entry {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
 .st-nav-item {
   display: flex;
   align-items: center;
@@ -930,6 +936,16 @@ textarea.st-input {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
+}
+
+.st-env-cover {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.st-env-row > textarea.st-input {
+  resize: vertical;
 }
 
 .st-env-row > .st-input {
