@@ -129,16 +129,21 @@ func (c *ProjectConfig) MayEmbed(e EmbedConfig) bool {
 	if !c.loaded || !c.trust.Enforced {
 		return true
 	}
-	name, base := strings.TrimSpace(e.Provider), embedAddress(e)
-	if sameEndpoint(base, at) && (name == "" || strings.EqualFold(name, chosen)) {
+	name := strings.TrimSpace(e.Provider)
+	if sameEndpoint(embedAddress(e), at) && (name == "" || strings.EqualFold(name, chosen)) {
 		return true // the chat's own provider has the text already
 	}
-	own, err := c.ownEndpoints()
-	theirs := err == nil && own.embedsAt() == base
-	if !theirs && c.vouchedRecord().Addresses[embedsAddress] != base && (name == "" || !c.helperAddress(name, base)) {
-		return false
+	return c.embedAddressVouched(e) && (name == "" || c.helperName(name, byEmbed))
+}
+
+// embedAddressVouched reports whether the person has vouched for the address of
+// e, as that of the service that embeds or as that of the provider it names.
+func (c *ProjectConfig) embedAddressVouched(e EmbedConfig) bool {
+	name, base := strings.TrimSpace(e.Provider), embedAddress(e)
+	if own, err := c.ownEndpoints(); err == nil && own.embedsAt() == base {
+		return true
 	}
-	return name == "" || c.helperName(name, byEmbed)
+	return c.vouchedRecord().Addresses[embedsAddress] == base || name != "" && c.helperAddress(name, base)
 }
 
 // helperAddress reports whether the person has vouched for base as the address
@@ -195,6 +200,9 @@ var helperPaths = [][]string{
 	{"embed", "provider"},
 }
 
+// helperLists are the lists whose entries each may name one.
+var helperLists = [][]string{{"orchestra", "tiers"}, {"agents"}}
+
 // helpersIn are the helpers a layer names. A list may have a name twice, and then
 // both are here.
 func helpersIn(m map[string]any) []namedHelper {
@@ -210,7 +218,7 @@ func helpersIn(m map[string]any) []namedHelper {
 			add(strings.Join(p, "."), blockMap(m, p[:len(p)-1]), p[len(p)-1])
 		}
 	}
-	for _, list := range [][]string{{"orchestra", "tiers"}, {"agents"}} {
+	for _, list := range helperLists {
 		v, _ := getPath(m, list)
 		entries, _ := v.([]any)
 		for i, e := range entries {
