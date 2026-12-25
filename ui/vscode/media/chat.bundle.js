@@ -163,6 +163,8 @@
       "refuse.trust_only": "Trust the project",
       "refuse.trust_failed": "The core did not take the trust. “Details” has its reason.",
       "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
+      "refuse.trust_changed": "The project's settings have changed, and it is not trusted yet. Look at what the trust turns on now.",
+      "refuse.trust_unread": "The project is not trusted yet: what it would turn on could not be read. Try again.",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
@@ -2269,6 +2271,8 @@
       "refuse.trust_only": "Доверять проекту",
       "refuse.trust_failed": "Ядро не приняло доверие. Причину откроет «Подробнее».",
       "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
+      "refuse.trust_changed": "Настройки проекта изменились, доверия ему ещё нет. Посмотрите, что заработает с доверием теперь.",
+      "refuse.trust_unread": "Доверия проекту ещё нет: не удалось прочитать, что с ним заработает. Попробуйте ещё раз.",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
@@ -7196,9 +7200,6 @@
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
   }
 
-  /** The person has trusted the project since this page is open. */
-  let projectTrusted = false;
-
   /**
    * Another provider answers than the one that was asked: its server is silent,
    * or one that only a project nobody has trusted names was not asked.
@@ -7208,15 +7209,13 @@
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
     // In a chat that is read again it is what happened, not something to do.
-    if (!el || feedRestoring || projectTrusted) return;
+    if (!el || feedRestoring) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";
     trust.textContent = i18n("refuse.trust_only");
-    trust.addEventListener("click", () => {
-      trust.disabled = true;
-      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
-    });
+    // Leads to the offer that names what the trust turns on; that one gives it.
+    trust.addEventListener("click", () => postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() }));
     el.append(" ", trust);
   }
 
@@ -14262,8 +14261,7 @@
       }
       case "trusted":
         // Given anywhere, it is not asked for again in the feed.
-        projectTrusted = msg.yes === true;
-        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        if (msg.yes === true) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
         break;
       case "echoGone": {
         // The core took no such message: the host keeps its words.

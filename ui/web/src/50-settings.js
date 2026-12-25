@@ -213,7 +213,19 @@
     const conn = id ? connFor(id) : null;
     try {
       if (!conn || !conn.isOpen()) throw new Error(SETTINGS_OPENING_NOTE());
-      const answer = (await conn.send("workspace.trust", msg.revoke ? { revoke: true } : {})) || {};
+      let answer;
+      if (msg.revoke) {
+        answer = (await conn.send("workspace.trust", { revoke: true })) || {};
+      } else {
+        // For what the page has named, as at the other places it is given.
+        answer = await giveTrust(id, Array.isArray(msg.named) ? msg.named.map(String) : []);
+        if (answer.said) {
+          const { said, why } = answer;
+          postToSettings({ type: "settled", rid: msg.rid, ok: false, error: said === "failed" ? i18n("studio.trustFailed", { reason: why }) : i18n("refuse.trust_" + said) });
+          await postSettingsHost();
+          return;
+        }
+      }
       postToSettings({ type: "settled", rid: msg.rid, ok: true });
       if (answer.warnings && answer.warnings.length) {
         postToSettings({ type: "toast", kind: "info", message: answer.warnings.join("; ") });
@@ -222,8 +234,10 @@
       postToSettings({ type: "settled", rid: msg.rid, ok: false, error: String((err && err.message) || err) });
       return;
     }
-    trustGiven(id, !msg.revoke);
-    void refreshTrustStatus(id);
+    if (msg.revoke) {
+      trustGiven(id, false);
+      void refreshTrustStatus(id);
+    }
     void pushLLMInfo(id);
     await pushSettingsState();
   }

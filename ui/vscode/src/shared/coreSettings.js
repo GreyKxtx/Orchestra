@@ -41,6 +41,12 @@ function heldSettings(st) {
   return [...new Set(listOf(st.ignored).map((name) => String(name).replace(/ \((?!allow\)).*\)$/, "")))];
 }
 
+/** Whether two lists name the same settings, in whatever order. @param {string[]} a @param {string[]} b */
+function sameSettings(a, b) {
+  const [one, two] = [new Set(a), new Set(b)];
+  return one.size === two.size && [...one].every((name) => two.has(name));
+}
+
 /** How a sign-in ended: the code is for the panel's own words, error for one it does not know. @param {any} r @returns {SignInEnd} */
 function signInEnd(r) {
   const text = (/** @type {unknown} */ v) => String(v || "");
@@ -298,4 +304,4 @@ function coreSettings(request) {
   };
 }
 
-module.exports = { contextLimitOf, coreSettings, heldSettings };
+module.exports = { contextLimitOf, coreSettings, heldSettings, sameSettings };

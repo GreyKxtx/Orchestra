@@ -642,6 +642,7 @@
         noteHalt(projectId, sessionId, {
           turnId: "", raw: reasonOf(err), interrupted: false, canResume: false, offer: { ...offer, pick: chatModel.picked(projectId, sessionId), compact: query || "", before: before?.offer ? null : before },
         });
+        if (offer.act === "trust") void refreshTrustStatus(projectId);
       } else say({ type: "systemNote", text: actionFailed(i18n("web.do_compact"), err) });
     }
     compacting.delete(sessionId);
@@ -774,14 +775,15 @@
       case "/trust": {
         // The workspace's own settings take effect (or, with revoke, stop)
         // without restarting the core (docs/security.md).
-        const revoke = (arg || "").trim().toLowerCase() === "revoke";
+        // Giving it is the offer's, which names what it turns on.
+        if ((arg || "").trim().toLowerCase() !== "revoke") return void workspaceFiles.offerTrust();
         const projectId = currentProjectId;
-        const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
+        const r = await composerRpc("workspace.trust", { revoke: true }, i18n("web.do_trust"));
         if (r) {
-          trustGiven(projectId, !revoke);
+          trustGiven(projectId, false);
           void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
-          toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
+          toRenderer({ type: "systemNote", text: i18n("web.trust_revoked") + warnings });
         }
         return;
       }

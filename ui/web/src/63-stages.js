@@ -211,7 +211,7 @@
       }
       if (halt.offer) {
         // Over the buttons, not under "Details": the press had no other answer.
-        if (halt.refused) box.append(el("p", "sg-note sg-warn", i18n(/a turn is running/.test(halt.refused) ? "refuse.trust_busy" : "refuse.trust_failed")));
+        if (halt.trustSaid) box.append(el("p", "sg-note sg-warn", i18n("refuse.trust_" + halt.trustSaid)));
         box.append(offerRow(halt.offer));
         return box;
       }
@@ -253,7 +253,7 @@
       const ready = offerReady();
       if (offer.act === "trust" && !ready) {
         const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
-        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
+        const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust(more));
         yes.disabled = offer.busy === true;
         foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(toEdits(), back, yes));
         return foot;
@@ -409,7 +409,7 @@
     function bodyKey() {
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
-      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.trustSaid, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
       if (stage === "commit") return [lang, stage, commits.key()].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }

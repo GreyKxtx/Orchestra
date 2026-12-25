@@ -9,7 +9,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
-   *   trustSeq: number, trustGiven?: boolean, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
    *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
@@ -74,25 +74,37 @@
     forgetTurnRecords(projectId);
   }
 
-  /** Keep the restriction on its project, outside the chat history. */
-  async function refreshTrustStatus(projectId) {
-    const conn = connFor(projectId);
-    const state = peekProjectState(projectId);
-    if (!conn || !state) return;
+  /**
+   * Ask the core what it holds back of a project, and keep that on the project,
+   * outside the chat history. Throws when the core does not say.
+   * @param {string} projectId @returns {Promise<{trusted: boolean, held: string[]}>}
+   */
+  async function readTrust(projectId) {
+    const state = projectState(projectId);
+    const conn = liveConn(projectId);
     const seq = ++state.trustSeq;
-    let st;
+    const st = (await conn.send("workspace.trust_status", {})) || {};
+    const now = { trusted: st.trusted === true || st.enforced === false, held: heldSettings(st) };
+    if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return now;
+    state.ignoredSettings = now.held;
+    state.trusted = now.trusted;
+    chatAccess.trustKnown(projectId);
+    if (projectId === currentProjectId) {
+      workspaceFiles.sync();
+      // An offer over the field names them too.
+      if (state.halts.get(state.sessionId)?.offer) postHalt(projectId, state.sessionId);
+    }
+    return now;
+  }
+
+  async function refreshTrustStatus(projectId) {
+    if (!connFor(projectId) || !peekProjectState(projectId)) return;
     try {
-      st = (await conn.send("workspace.trust_status", {})) || {};
+      await readTrust(projectId);
     } catch (err) {
       // What is not known widens nothing.
       chatAccess.trustKnown(projectId);
-      return;
     }
-    if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
-    state.ignoredSettings = heldSettings(st);
-    state.trusted = st.trusted === true || st.enforced === false;
-    chatAccess.trustKnown(projectId);
-    if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
   /**
@@ -208,7 +220,6 @@
    */
   function postLLMInfo(projectId) {
     const st = projectState(projectId);
-    toRenderer({ type: "trusted", yes: st.trustGiven === true });
     const now = chatModel.of(projectId, st.sessionId);
     if (!now) {
       const unread = chatModel.unread(projectId, st.sessionId);
@@ -853,10 +864,11 @@
 
   /**
    * Why a chat's last turn did not get to its end.
-   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, offer?: any}} TurnHalt
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string, trustSaid?: string, offer?: any}} TurnHalt
    *   raw: the core's own words, "" when nobody was left to say them;
    *   canResume: the core has a checkpoint to go on from;
    *   refused: why it did not go on just now, though it can;
+   *   trustSaid: what became of a trust that was not given (giveTrust);
    *   offer: what the person can do about the provider (offerOf)
    */
 
@@ -1269,6 +1281,7 @@
       }
       if (offer) {
         noteHalt(projectId, sessionId, { turnId: record.turnId || resume, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false, offer });
+        if (offer.act === "trust") void refreshTrustStatus(projectId);
       } else if (failed && err && err.rpcCode !== undefined) {
         // The core says whether it can go on; one before v29 does not, and has
         // the turn once it has named it.

@@ -69,9 +69,9 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "memory.source.model": "the model's own summary",
     "memory.source.digest": "the turn digest",
     "refuse.trust":
-      "Only the files of this project say where {name} is, and the project is not trusted yet. Trusting it also turns on its other settings: programs it starts, addresses, keys.",
+      "Only the files of this project say where {name} is, and the project is not trusted yet.",
     "refuse.fallback":
-      "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet. Trusting it also turns on its other settings: programs it starts, addresses, keys.",
+      "{name} does not answer. The spare provider, {spare}, is named only by this project, and the project is not trusted yet.",
     "refuse.trust_and_send":
       "Trust the project and send",
     "refuse.trust_and_continue":
@@ -79,6 +79,10 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "refuse.back": "Put the message back",
     "refuse.not_now": "Not now",
     "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
+    "refuse.trust_changed": "The project's settings have changed, and it is not trusted yet. Look at what the trust turns on now.",
+    "refuse.trust_unread": "The project is not trusted yet: what it would turn on could not be read. Try again.",
+    "trust.ask": "Trust this project? Do it if the project is yours.",
+    "trust.turns_on_all": "The trust turns on the project's own settings: programs it starts, addresses, keys.",
     "refuse.trust_failed": "The core did not take the trust. Its reason is in the Orchestra output channel.",
     "notice.chat_deleted": "The chat was deleted, so the message was not sent. Its words are in the field.",
     "refuse.moved":
@@ -141,9 +145,9 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "memory.source.model": "сводка модели",
     "memory.source.digest": "из дайджеста хода",
     "refuse.trust":
-      "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют. С доверием заработают и другие его настройки: программы, которые он запускает, адреса, ключи.",
+      "Адрес {name} есть только в файлах проекта, а проекту ещё не доверяют.",
     "refuse.fallback":
-      "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют. С доверием заработают и другие его настройки: программы, которые он запускает, адреса, ключи.",
+      "{name} не отвечает. Запасного провайдера, {spare}, назвал только сам проект, а ему ещё не доверяют.",
     "refuse.trust_and_send":
       "Доверять проекту и отправить",
     "refuse.trust_and_continue":
@@ -151,6 +155,10 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "refuse.back": "Вернуть в поле",
     "refuse.not_now": "Не сейчас",
     "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
+    "refuse.trust_changed": "Настройки проекта изменились, доверия ему ещё нет. Посмотрите, что заработает с доверием теперь.",
+    "refuse.trust_unread": "Доверия проекту ещё нет: не удалось прочитать, что с ним заработает. Попробуйте ещё раз.",
+    "trust.ask": "Доверять этому проекту? Соглашайтесь, если он ваш.",
+    "trust.turns_on_all": "С доверием заработают собственные настройки проекта: программы, которые он запускает, адреса, ключи.",
     "refuse.trust_failed": "Ядро не приняло доверие. Причина, как её назвало ядро, — в канале вывода Orchestra.",
     "notice.chat_deleted": "Чат удалён, поэтому сообщение не отправлено. Его текст в поле.",
     "refuse.moved":

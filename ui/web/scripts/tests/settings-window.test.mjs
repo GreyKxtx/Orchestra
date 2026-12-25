@@ -689,8 +689,16 @@ test("a sign-in and a search from the page reach the core, and only the panel he
 });
 
 test("trust from the settings page is the core's workspace.trust", async () => {
-  const s = await inChat({ "workspace.trust": { trusted: true } });
-  s.b.postFromFrame("settings-frame", { type: "trust", rid: 3 });
+  const s = await inChat({ "workspace.trust": { trusted: true }, "workspace.trust_status": { trusted: false, enforced: true, ignored: ["hooks", "mcp.servers"] } });
+  // Only for what the page had named.
+  s.b.postFromFrame("settings-frame", { type: "trust", named: ["mcp.servers"], rid: 2 });
+  await s.answer();
+  assert.equal(s.b.sent.some((m) => m.method === "workspace.trust"), false);
+  const no = s.posted.find((m) => m.type === "settled" && m.rid === 2);
+  assert.equal(no.ok, false);
+  assert.match(no.error, /changed/);
+  s.posted.length = 0;
+  s.b.postFromFrame("settings-frame", { type: "trust", named: ["mcp.servers", "hooks"], rid: 3 });
   await s.answer();
   assert.deepEqual(plain(s.b.sent.find((m) => m.method === "workspace.trust").params), {});
   assert.equal(s.posted.find((m) => m.type === "settled").ok, true);

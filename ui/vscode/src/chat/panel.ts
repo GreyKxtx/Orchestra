@@ -28,7 +28,7 @@ import { SettingsView } from "./settings";
 import { matchSkillCommand, skillSlashNames } from "./skillCommands";
 import { memoryNoticeText } from "./memoryNotice";
 import { attachmentError, parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage } from "../shared/coreEvents";
-import { contextLimitOf, heldSettings } from "../shared/coreSettings";
+import { contextLimitOf } from "../shared/coreSettings";
 import { restoredUsage, savedMessage, savedText, type RawUIMessage } from "../shared/savedChat";
 import { looksLikeCorruptedStream, sanitizeAssistantStream, stripFinalEnvelope } from "../shared/streamSanitize";
 import { TurnRecord } from "../shared/turnRecord";
@@ -1601,17 +1601,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   /**
    * Trust the project if the person says so. A dialog, not a note in the corner:
    * that one hides by itself, and the message it is about would be nowhere.
-   * It can come up under an Enter meant for the field, so the first button, the
-   * one Enter presses, is the no.
    * @returns whether it is trusted now
    */
   private async askTrust(sessionId: string, text: string, yes: string, no = t("refuse.not_now")): Promise<boolean> {
     try {
-      const held = heldSettings(await this.session.workspaceTrustStatus().catch(() => undefined));
-      const detail = held.length ? t("trust.turns_on", { names: held.join(", ") }) : undefined;
-      if ((await vscode.window.showWarningMessage(text, { modal: true, detail }, no, yes)) !== yes) return false;
-      await this.session.trustWorkspace(false);
-      return true;
+      return Boolean(await this.session.trustByDialog(text, yes, no));
     } catch (err) {
       this.tell(sessionId, { type: "error", message: this.session.trustRefused(err) });
       return false;
@@ -2206,7 +2200,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       case "/trust": {
         const revoke = (arg || "").trim().toLowerCase() === "revoke";
         try {
-          const res = await this.session.trustWorkspace(revoke);
+          // Giving it is the dialog's, which names what it turns on.
+          const res = revoke ? await this.session.trustWorkspace(true) : await this.session.askForTrust();
+          if (!res) break;
           const warnings = res.warnings?.length ? " " + res.warnings.join("; ") : "";
           this.post({ type: "systemNote", text: t(revoke ? "trust.revoked" : "trust.granted") + warnings });
         } catch (err) {

@@ -418,8 +418,7 @@
       }
       case "trusted":
         // Given anywhere, it is not asked for again in the feed.
-        projectTrusted = msg.yes === true;
-        if (projectTrusted) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
+        if (msg.yes === true) messagesEl?.querySelectorAll(".notice-act").forEach((n) => n.remove());
         break;
       case "echoGone": {
         // The core took no such message: the host keeps its words.

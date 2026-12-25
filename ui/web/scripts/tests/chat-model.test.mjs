@@ -74,6 +74,16 @@ const press = async (b, re) => {
   await settled();
 };
 const feed = (b) => b.elementById("messages").textContent;
+/** What a core holds back of a project nobody trusted. */
+const held = (...ignored) => ({ trusted: false, enforced: true, ignored });
+/** Every open question about the trust gets this answer. */
+const trustIs = async (b, st) => {
+  const asked = open(b, "workspace.trust_status");
+  assert.ok(asked.length, "the core was not asked what it holds back");
+  for (const req of asked) await reply(b, req, st);
+};
+const panelOf = (b) => byClass(b.body, "trust-panel")[0];
+const giveIn = (b) => panelOf(b).querySelectorAll("button").find((n) => /Trust the project/.test(n.textContent));
 
 test("a picked model is the chat's, goes with the next message and with no other", async () => {
   const b = await page();
@@ -211,6 +221,7 @@ test("a project nobody trusts is offered to be, and the message goes again untyp
   assert.match(strip(b).textContent, /was not sent/);
   assert.equal(b.elementById("messages").querySelectorAll(".msg.user").length, 0, "a message that was not sent stands in the chat");
   await press(b, /Trust the project and send/);
+  await trustIs(b, held());
   await reply(b, open(b, "workspace.trust")[0], { trusted: true });
   const again = open(b, "session.message").pop();
   assert.equal(again.params.content, "sort the list");
@@ -252,6 +263,7 @@ test("a message already in the chat is gone on with after the trust, not sent tw
   await reply(b, turn, null, { code: -32603, message: "openrouter does not answer", data: { code: "Internal", can_resume: true, data: { reason: "provider_unavailable", provider: "openrouter", fallback: "spare", needs_trust: true } } });
   assert.match(strip(b).textContent, /spare/);
   await press(b, /Trust the project and continue/);
+  await trustIs(b, held());
   await reply(b, open(b, "workspace.trust")[0], { trusted: true });
   const again = open(b, "session.message").pop();
   assert.equal(again.params.resume, "t-s-1");
@@ -265,12 +277,14 @@ test("a trust the core refuses is said where it is seen, and the message stays",
   const b = await page();
   await reply(b, await send(b, "keep me"), null, refusal("untrusted", { reason: "provider_unavailable", provider: "x", needs_trust: true }));
   await press(b, /Trust the project and send/);
+  await trustIs(b, held());
   await reply(b, open(b, "workspace.trust")[0], null, { code: -32000, message: "a turn is running" });
   assert.match(seen(strip(b)), /The project is not trusted yet: a turn is running/);
   assert.ok(act(b, /Trust the project and send/));
   assert.equal(open(b, "session.message").length, 0);
   // A reason nobody has words for is led to.
   await press(b, /Trust the project and send/);
+  await trustIs(b, held());
   await reply(b, open(b, "workspace.trust")[0], null, { code: -32000, message: "disk is full" });
   assert.match(seen(strip(b)), /did not take the trust/);
   assert.match(strip(b).textContent, /disk is full/);
@@ -367,6 +381,7 @@ test("compacting that needs the trust offers it and is done after", async () => 
   await settled();
   await reply(b, open(b, "session.compact")[0], null, { code: -32603, message: "down", data: { code: "Internal", data: { reason: "provider_unavailable", provider: "openrouter", fallback: "spare", needs_trust: true } } });
   await press(b, /Trust the project and compact/);
+  await trustIs(b, held());
   await reply(b, open(b, "workspace.trust")[0], { trusted: true });
   assert.equal(open(b, "session.compact")[0].params.query, "names");
 });
@@ -413,33 +428,113 @@ test("a helper nobody trusts is told of in plain words with the offer to trust",
   assert.match(feed(b), /fast was not asked/);
   assert.doesNotMatch(feed(b), /openrouter/);
   assert.doesNotMatch(feed(b), /does not answer/);
-  b.elementById("messages").querySelectorAll("button").find((n) => /Trust the project/.test(n.textContent)).click();
+  const offer = () => b.elementById("messages").querySelectorAll("button").find((n) => /Trust the project/.test(n.textContent));
+  offer().click();
   await settled();
-  assert.equal(open(b, "workspace.trust").length, 1);
+  await trustIs(b, held("hooks", "mcp.servers"));
+  assert.equal(open(b, "workspace.trust").length, 0, "trusted at one press, with nothing named");
+  assert.match(panelOf(b).textContent, /hooks.*mcp\.servers/);
+  // Its turn still runs: the core takes no trust then, and the offer stays one.
+  giveIn(b).click();
+  await settled();
+  await trustIs(b, held("mcp.servers", "hooks"));
+  await reply(b, open(b, "workspace.trust")[0], null, { code: -32603, message: "a turn is running; change workspace trust after it ends" });
+  assert.match(panelOf(b).textContent, /a turn is running\. Try again/);
+  assert.ok(offer() && !offer().disabled, "the offer in the feed is dead after a refusal");
+  offer().click();
+  await settled();
+  await trustIs(b, held("hooks", "mcp.servers"));
+  b.read();
+  giveIn(b).click();
+  await settled();
+  await trustIs(b, held("hooks", "mcp.servers"));
+  await reply(b, open(b, "workspace.trust")[0], { trusted: true });
+  await trustIs(b, { trusted: true, enforced: true });
+  assert.equal(offer(), undefined);
+  // Held back again since: what comes now is offered again.
+  b.deliver(switched("other", "openrouter", "untrusted"));
+  await settled();
+  assert.ok(offer(), "a new line has no offer");
+});
+
+test("a trust is for the settings that were named: with others by now it is asked again", async () => {
+  const b = await handshake(loadBundle({ dom: true }), WIRE_MAX);
+  await reply(b, open(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio", num_ctx: 20000 });
+  await trustIs(b, held("providers.lab.api_base"));
+  b.elementById("project-rail-list").querySelector(".desk-trust").click();
+  await settled();
+  // In the panel.
+  giveIn(b).click();
+  await settled();
+  await trustIs(b, held("providers.lab.api_base", "hooks"));
+  assert.equal(open(b, "workspace.trust").length, 0, "what was not named is trusted");
+  assert.match(panelOf(b).textContent, /providers\.lab\.api_base.*hooks/);
+  assert.match(panelOf(b).textContent, /changed/);
+  giveIn(b).click();
+  await settled();
+  assert.equal(open(b, "workspace.trust_status").length, 0, "the second half of a double press is a yes to a list nobody read");
+  // Over the field.
+  await reply(b, await send(b, "sort the list"), null, refusal("no", { reason: "provider_unavailable", provider: "lab", needs_trust: true }));
+  await trustIs(b, held("hooks", "providers.lab.api_base"));
+  await press(b, /Trust the project and send/);
+  await trustIs(b, held("hooks", "providers.lab.api_base", "mcp.servers"));
+  assert.equal(open(b, "workspace.trust").length, 0);
+  assert.equal(open(b, "session.message").length, 0);
+  assert.match(strip(b).textContent, /changed.*hooks, providers\.lab\.api_base, mcp\.servers/);
+  // The order is nobody's concern.
+  await press(b, /Trust the project and send/);
+  await trustIs(b, held("mcp.servers", "providers.lab.api_base", "hooks"));
+  await reply(b, open(b, "workspace.trust")[0], { trusted: true });
+  assert.equal(open(b, "session.message").pop().params.content, "sort the list");
+});
+
+test("without knowing what is held back nothing is trusted, and it is said", async () => {
+  const b = await page();
+  await reply(b, await send(b, "keep me"), null, refusal("no", { reason: "provider_unavailable", provider: "lab", needs_trust: true }));
+  await trustIs(b, held("hooks"));
+  await press(b, /Trust the project and send/);
+  await reply(b, open(b, "workspace.trust_status")[0], null, { code: -32603, message: "no such file" });
+  assert.equal(open(b, "workspace.trust").length, 0);
+  assert.match(seen(strip(b)), /could not be read/);
+  assert.ok(act(b, /Trust the project and send/));
+  b.elementById("project-rail-list").querySelector(".desk-trust").click();
+  await settled();
+  await trustIs(b, held("hooks"));
+  giveIn(b).click();
+  await settled();
+  await reply(b, open(b, "workspace.trust_status")[0], null, { code: -32603, message: "no such file" });
+  assert.equal(open(b, "workspace.trust").length, 0);
+  assert.match(panelOf(b).textContent, /could not be read/);
 });
 
 test("what the core holds back is named where the trust is offered, and is offered nowhere once it is given", async () => {
   const b = await handshake(loadBundle({ dom: true }), WIRE_MAX);
   await reply(b, open(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio", num_ctx: 20000 });
   const ignored = ["mcp.servers", "providers.openrouter.api_base (the project chose where it goes)"];
-  const held = { trusted: false, enforced: true, ignored };
-  await reply(b, open(b, "workspace.trust_status")[0], held);
+  const now = held(...ignored);
+  await trustIs(b, now);
   const shield = b.elementById("project-rail-list").querySelector(".desk-trust");
   const panel = () => byClass(b.body, "trust-panel")[0];
   assert.equal(shield.hidden, false);
   await reply(b, await send(b, "sort the list"), null, refusal("no", { reason: "provider_unavailable", provider: "openrouter", needs_trust: true }));
+  await trustIs(b, now);
   assert.match(strip(b).textContent, /mcp\.servers, providers\.openrouter\.api_base/);
   assert.doesNotMatch(strip(b).textContent, /the project chose/);
   shield.click();
+  await settled();
+  await trustIs(b, now);
   assert.match(panel().textContent, /mcp\.servers.*providers\.openrouter\.api_base/);
   const trust = () => panel().querySelectorAll("button").find((n) => /Trust the project/.test(n.textContent));
   trust().click();
   await settled();
   assert.equal(trust().disabled, true, "it can be asked twice");
+  await trustIs(b, now);
   await reply(b, open(b, "workspace.trust")[0], null, { code: -32603, message: "a turn is running; change workspace trust after it ends" });
   assert.match(panel().textContent, /a turn is running\. Try again/);
+  b.read();
   trust().click();
   await settled();
+  await trustIs(b, now);
   await reply(b, open(b, "workspace.trust")[0], { trusted: true });
   await reply(b, open(b, "workspace.trust_status")[0], { trusted: true, enforced: true });
   assert.equal(shield.hidden, true);
@@ -460,6 +555,10 @@ test("the offer in the feed goes once the project is trusted from elsewhere", as
   assert.equal(offers(), 1);
   dispatch(b, { type: "slashCommand", cmd: "/trust" });
   await settled();
+  await trustIs(b, held("hooks"));
+  giveIn(b).click();
+  await settled();
+  await trustIs(b, held("hooks"));
   await reply(b, open(b, "workspace.trust")[0], { trusted: true });
   await reply(b, open(b, "workspace.trust_status")[0], { trusted: true, enforced: true });
   assert.equal(offers(), 0);

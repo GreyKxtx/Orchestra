@@ -241,6 +241,19 @@ test("push is always asked", async () => {
   }
 });
 
+test("Stop while Git is asked where the branch stands is a no to the push", async () => {
+  const b = await offered();
+  await committed(b, "topic", "topic...origin/topic [ahead 1]");
+  await press(b, /^Push/);
+  await press(b, /^Send$/);
+  await press(b, /^Stop$/);
+  // The answer was on its way already.
+  await everyStatus(b, { output: "## topic...origin/topic [ahead 1]\n" });
+  assert.equal(tool(b, "git.push"), undefined, "it went out after a no");
+  assert.match(strip(b).textContent, /stopped/i);
+  assert.ok(act(b, /^Send$/));
+});
+
 test("a push names the branch the commit was made on, not the one it was offered on", async () => {
   const b = await offered();
   assert.match(strip(b).textContent, /1 file of this chat · main/);

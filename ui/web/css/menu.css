@@ -946,8 +946,9 @@
 .mn-project :is(.desk-quality, .desk-trust):hover { color: var(--fg); }
 .trust-panel {
   position:fixed; position-anchor:--trust-trigger; inset:auto; margin:0;
-  top:calc(anchor(bottom) + 6px); left:clamp(8px,anchor(left) - 8px,100vw - 320px);
-  width:min(312px,100vw - 16px); max-height:calc(100vh - anchor(bottom) - 16px); overflow:auto;
+  /* The shield is hidden with nothing held back, and with the rail closed. */
+  top:calc(anchor(bottom, 48px) + 6px); left:clamp(8px,anchor(left, 16px) - 8px,100vw - 320px);
+  width:min(312px,100vw - 16px); max-height:calc(100vh - 80px); overflow:auto;
   color:var(--fg); font-size:13px; line-height:1.5; padding:16px;
 }
 .trust-panel p { margin:8px 0 0; color:var(--fg-dim); }
