@@ -233,6 +233,45 @@ test("the waiting edits are of the chat on screen, and a late answer for another
   assert.equal(v.tree(WAIT).parentNode.hidden, true, "edits named as another chat's are on screen");
 });
 
+test("an answer the connection took away gives the buttons back, in the tab and in the strip", async () => {
+  const v = await opened({});
+  v.b.deliver(edits("s-1", [{ path: "a.go", before: "1\n", after: "2\n" }]));
+  await settled();
+  v.b.read();
+  const off = () => [v.button(v.row(WAIT, "a.go"), "Apply"), ...v.b.elementById("composer-wrap").querySelectorAll(".sg-acts button")].filter((x) => x.getAttribute("aria-disabled") === "true").length;
+  v.button(v.row(WAIT, "a.go"), "Apply").click();
+  await tick();
+  assert.ok(off() > 1);
+  v.b.close();
+  await settled();
+  assert.equal(off(), 0, "nothing can be answered any more");
+  assert.deepEqual(v.rows(WAIT), ["a.go"]);
+  assert.notEqual(v.page.querySelector(".cg-notes").textContent, "");
+  v.b.open();
+  await settled();
+  v.b.read();
+  v.button(v.row(WAIT, "a.go"), "Apply").click();
+  await settled();
+  assert.equal(v.sent("session.apply_pending").length, 2, "a press after the break was not sent");
+});
+
+test("an answer that came while another chat was on screen is what one finds on coming back", async () => {
+  const v = await opened({});
+  v.b.deliver(edits("s-1", [{ path: "a.go", before: "1\n", after: "2\n" }, { path: "b.go", before: "1\n", after: "2\n" }]));
+  await settled();
+  v.b.read();
+  v.button(v.row(WAIT, "a.go"), "Apply").click();
+  await tick();
+  await openChat(v.b, "s-2");
+  await answerLast(v.b, "session.apply_pending", { applied: true, remaining_ops: [{ op: "file.write_atomic", path: "b.go" }] });
+  await settled();
+  assert.equal(v.tree(WAIT).parentNode.hidden, true);
+  await openChat(v.b, "s-1", { has_pending: true });
+  await settled();
+  assert.deepEqual(v.rows(WAIT), ["b.go"]);
+  assert.equal(v.button(v.row(WAIT, "b.go"), "Apply").getAttribute("aria-disabled"), null);
+});
+
 test("changed words are marked, unchanged lines are folded and open, a long difference comes in parts", async () => {
   const lines = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("\n") + "\n";
   const v = await opened({});

@@ -25476,7 +25476,7 @@
 
     function updateEdits() {
       const told = new Map(waitingEdits().files.map((f) => [f.path, f]));
-      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || editTexts(d)) }));
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || { path: d.path, ...editTexts(d) }) }));
       const n = files.length || pendingState.ops.length;
       put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
       // The sum of what is not known for one of them would not be true.
@@ -32276,9 +32276,19 @@
     return { before: b, after: a, binary: false, cut: b !== before || a !== after, afterCut: a !== after };
   }
 
+  /** The counts of the edits last asked for: two places ask, at every redraw. @type {Map<string, any>} */
+  const countedEdits = new Map();
+
   /** Lines added and removed by an edit, or null where that is not known. */
   function editCounts(f) {
-    return f.binary || f.cut ? null : countDiffStats(f.before, f.after);
+    if (f.binary || f.cut) return null;
+    let c = countedEdits.get(f.path);
+    if (c?.before !== f.before || c.after !== f.after) {
+      if (countedEdits.size > 500) countedEdits.clear();
+      c = { before: f.before, after: f.after, counts: countDiffStats(f.before, f.after) };
+      countedEdits.set(f.path, c);
+    }
+    return c.counts;
   }
 
   /**

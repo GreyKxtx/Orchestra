@@ -290,7 +290,7 @@
 
     function updateEdits() {
       const told = new Map(waitingEdits().files.map((f) => [f.path, f]));
-      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || editTexts(d)) }));
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || { path: d.path, ...editTexts(d) }) }));
       const n = files.length || pendingState.ops.length;
       put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
       // The sum of what is not known for one of them would not be true.
