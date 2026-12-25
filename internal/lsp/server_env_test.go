@@ -177,7 +177,7 @@ func TestOnlyAServerThatRunsGitNeedsANewGit(t *testing.T) {
 	} else if vars["GIT_CONFIG_KEY_0"] != "core.fsmonitor" {
 		t.Errorf("python: %q", vars["GIT_CONFIG_KEY_0"])
 	}
-	if vars, err := startedFor(t, "go", root); vars != nil || err == nil || !strings.Contains(err.Error(), "git 2.26") {
+	if vars, err := startedFor(t, "go", root); vars != nil || err == nil || !strings.Contains(err.Error(), "git 2.31") {
 		t.Errorf("go: started %v, %v", vars != nil, err)
 	}
 }

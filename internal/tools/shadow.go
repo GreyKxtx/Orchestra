@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -761,6 +762,9 @@ func (r *Runner) makeShadow(ctx context.Context, overlay *toolsfs.Overlay) (*sha
 	if sh := r.shadowOf(overlay); sh != nil {
 		return sh, nil
 	}
+	if overlay.Ended() {
+		return nil, errors.New("the agent it was for is done")
+	}
 	sh, err := newShadowWorkspace(ctx, r.workspaceRoot, r.excludeDirs)
 	if err != nil {
 		return nil, err
@@ -815,7 +819,8 @@ func (r *Runner) readyShadow(ctx context.Context) (*shadowWorkspace, error) {
 }
 
 // closeShadowOf removes the shadow of overlay: a turn that closed, a task
-// layer that was dropped or committed. One that is being made is waited for.
+// layer that was dropped or committed. One that is being made or brought up to
+// date is waited for, and none is made afterwards.
 func (r *Runner) closeShadowOf(overlay *toolsfs.Overlay) {
 	if r == nil {
 		return
@@ -825,6 +830,7 @@ func (r *Runner) closeShadowOf(overlay *toolsfs.Overlay) {
 		return // never: this context does not end
 	}
 	defer leave()
+	overlay.End()
 	r.shadowMu.Lock()
 	sh := r.shadows[overlay]
 	delete(r.shadows, overlay)
@@ -837,11 +843,11 @@ func (r *Runner) closeShadows() {
 		return
 	}
 	r.shadowMu.Lock()
-	all := r.shadows
-	r.shadows, r.shadowsClosed = nil, true
+	r.shadowsClosed = true
+	all := slices.Collect(maps.Keys(r.shadows))
 	r.shadowMu.Unlock()
-	for _, sh := range all {
-		sh.Close()
+	for _, overlay := range all {
+		r.closeShadowOf(overlay)
 	}
 }
 

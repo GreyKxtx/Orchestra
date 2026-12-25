@@ -196,6 +196,55 @@ func TestOneAgentsCallsShareTheCopy(t *testing.T) {
 	}
 }
 
+// What still comes when the agent is done gets no copy: nobody would remove it.
+func TestNoCopyForAnAgentThatEnded(t *testing.T) {
+	r, layer, temp := stoppable(t, map[string]string{"a.txt": "a"})
+	ctx := layer()
+	turn := r.NewTurn(TurnOptions{DryRun: true})
+	r.DropLayer(context.Background(), r.overlayAt(ctx))
+	turn.Close()
+	for name, late := range map[string]context.Context{"a task": ctx, "a turn": WithTurn(context.Background(), turn)} {
+		if _, err := r.ExecRun(late, helperCommand(t, "cat-file", "a.txt")); err == nil {
+			t.Errorf("%s: the command ran", name)
+		}
+	}
+	if left := copiesIn(t, temp); len(left) > 0 {
+		t.Errorf("left behind: %q", left)
+	}
+}
+
+// A runner that ends while a copy is brought up to date removes it whole,
+// wherever that is by then.
+func TestACopyBroughtUpToDateAtTheEndIsRemoved(t *testing.T) {
+	for n := int64(1); ; n++ {
+		r, layer, temp := stoppable(t, map[string]string{"a.txt": "a", "src/b.txt": "b"})
+		ctx := layer()
+		if _, _, err := r.VerificationRoot(ctx); err != nil {
+			t.Fatal(err)
+		}
+		writeUnder(t, r.workspaceRoot, map[string]string{"new/c.txt": "c", "z.txt": "z"})
+		slow, reached, goOn := waitsAt(ctx, n)
+		made, ended := make(chan struct{}), make(chan struct{})
+		go func() { _, _, _ = r.VerificationRoot(slow); close(made) }()
+		select {
+		case <-reached:
+		case <-made:
+			if n < 5 {
+				t.Fatalf("asked %d times whether to go on", n-1)
+			}
+			return
+		}
+		go func() { _ = r.Close(); close(ended) }()
+		time.Sleep(50 * time.Millisecond) // most often it is at it by now; right either way
+		goOn()
+		<-made
+		<-ended
+		if left := copiesIn(t, temp); len(left) > 0 {
+			t.Fatalf("closed at %d: left behind: %q", n, left)
+		}
+	}
+}
+
 // An agent or a runner that ends while its copy is being made leaves none.
 func TestACopyOfOneThatEndedIsRemoved(t *testing.T) {
 	for name, end := range map[string]func(r *Runner, ctx context.Context){

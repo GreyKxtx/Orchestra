@@ -96,9 +96,9 @@ var (
 	// ErrConfigUnreadable: git cannot read its config in this folder. It reads
 	// the same config before anything it does, so no git command works there.
 	ErrConfigUnreadable = errors.New("git cannot read its config here")
-	// ErrFiltersUnknown: git did not say, and may well run. One before 2.26 has
-	// no --show-scope.
-	ErrFiltersUnknown = errors.New("git does not say which settings are the project's own (that takes git 2.26 or later)")
+	// ErrFiltersUnknown: git did not say, in time or at all, and may well run.
+	// One before 2.31 does not take the settings that would keep it safe.
+	ErrFiltersUnknown = errors.New("git does not say which settings are the project's own (that takes git 2.31 or later)")
 )
 
 // SafeEnvOver is SafeEnv over an environment of the caller's. With
@@ -139,31 +139,44 @@ func withConfig(env []string, settings []setting) []string {
 	return append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+len(settings)))
 }
 
+// asked is a setting that goes with the question about the filters, the way all
+// of them are passed. An answer without it is none: it comes from a git that
+// does not take settings that way (before 2.31), or was cut short.
+var asked = setting{"filter.orchestra-asked.known", "1"}
+
+// filtersTimeout is how long git may take to answer. A variable so a test can
+// lower it.
+var filtersTimeout = 15 * time.Second
+
 // repositoryFilters is the settings that undo what the repository at dir says
 // about filters. It asks git, which knows the files its config includes, the
 // one of a linked worktree, and whose each setting is; reading the config
 // starts nothing.
 func repositoryFilters(ctx context.Context, dir string) ([]setting, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, filtersTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", SafeArgs("--no-pager", "config", "--null", "--show-scope", "--get-regexp", `^filter\.`)...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, withConfig(os.Environ(), []setting{asked})
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	tree := subproc.NewTree(cmd)
 	tree.OnTerminal = true
 	if err := tree.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 1 {
-			return nil, nil // no filter, or no repository
+		if ctx.Err() != nil {
+			// First: a git that was stopped has an exit code too.
+			return nil, fmt.Errorf("%w: git config: %w", ErrFiltersUnknown, ctx.Err())
 		}
+		var exit *exec.ExitError
 		why := ErrFiltersUnknown
 		// 128 is git giving up, 3 its word for an invalid config.
-		if exit != nil && (exit.ExitCode() == 128 || exit.ExitCode() == 3) {
+		if errors.As(err, &exit) && (exit.ExitCode() == 128 || exit.ExitCode() == 3) {
 			why = ErrConfigUnreadable
 		}
 		said, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n") // the usage follows
 		return nil, fmt.Errorf("%w: git config: %w: %s", why, err, said)
+	}
+	if !strings.Contains("\x00"+out.String(), "\x00command\x00"+asked.key+"\n"+asked.value+"\x00") {
+		return nil, ErrFiltersUnknown
 	}
 	return undoFilters(out.String()), nil
 }
