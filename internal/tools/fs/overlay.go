@@ -644,7 +644,7 @@ func (c *Client) CommitStagedPath(ctx context.Context, path string, backup bool)
 	if !ok {
 		return nil, nil
 	}
-	resp, err := c.ApplyOps(ctx, FSApplyOpsRequest{
+	resp, err := c.ApplyStagedOps(ctx, FSApplyOpsRequest{
 		Ops:    []ops.AnyOp{op},
 		DryRun: false,
 		Backup: backup,

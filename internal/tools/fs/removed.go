@@ -344,7 +344,11 @@ func (c *Client) ApplyStaged(ctx context.Context, dryRun, backup bool) (resp *FS
 	}
 	gone, dirs := c.Overlay.ownRemovals()
 	if !dryRun {
+		checkPlace := c.checkPlaces(true)
 		for _, r := range gone {
+			if err := checkPlace(r.path); err != nil {
+				return nil, nil, err
+			}
 			info, err := os.Lstat(filepath.Join(c.Root, filepath.FromSlash(r.path)))
 			if err == nil && (info.Size() != r.size || !info.ModTime().Equal(r.modTime)) {
 				return nil, nil, protocol.NewError(protocol.StaleContent, r.path+" changed on disk since this run deleted it; nothing was written",
@@ -353,7 +357,7 @@ func (c *Client) ApplyStaged(ctx context.Context, dryRun, backup bool) (resp *FS
 		}
 	}
 	if staged := c.Overlay.StagedOps(); len(staged) > 0 {
-		if resp, err = c.ApplyOps(ctx, FSApplyOpsRequest{Ops: staged, DryRun: dryRun, Backup: backup}); err != nil {
+		if resp, err = c.ApplyStagedOps(ctx, FSApplyOpsRequest{Ops: staged, DryRun: dryRun, Backup: backup}); err != nil {
 			return nil, nil, err
 		}
 	}

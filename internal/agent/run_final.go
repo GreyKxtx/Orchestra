@@ -75,7 +75,7 @@ func (a *Agent) applyStaged(ctx context.Context, staged []ops.AnyOp) (*tools.FSA
 	if !a.opts.Apply {
 		return a.tools.PreviewOps(ctx, staged)
 	}
-	return a.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{Ops: staged, Backup: a.opts.Backup})
+	return a.tools.FSApplyStagedOps(ctx, tools.FSApplyOpsRequest{Ops: staged, Backup: a.opts.Backup})
 }
 
 // finalStepOutcome is the control-flow result of handleFinalStep.

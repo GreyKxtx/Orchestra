@@ -109,6 +109,43 @@ func (r *Runner) checkOwnedValues(_ context.Context, relSlash, before, after str
 	return nil
 }
 
+// checkPlaces is asked where edits lead when they are written, for a folder may
+// have come, or become a link, since they were made. None goes to a record under
+// another name. A record by its own name is refused to an edit that was staged:
+// the record's own tool does not stage. What a client sends is a person's.
+func (r *Runner) checkPlaces(staged bool) func(relSlash string) error {
+	var records plan.Records
+	var err error
+	asked := false
+	return func(relSlash string) error {
+		if !asked { // once for all the files of a write
+			records, err = r.PlacedRecords()
+			asked = true
+		}
+		refuse := func(why string) error {
+			return protocol.NewError(protocol.InvalidParams, why, map[string]any{"path": relSlash, "reason": "protected record"})
+		}
+		if err != nil {
+			return refuse(err.Error())
+		}
+		if !staged {
+			if _, own := r.Records().Owns(relSlash); own {
+				return nil
+			}
+		}
+		real, resolveErr := toolpath.RealRel(r.workspaceRoot, relSlash)
+		if resolveErr != nil {
+			return resolveErr
+		}
+		for _, name := range []string{relSlash, real} {
+			if rec, ok := records.Owns(name); ok {
+				return refuse(fmt.Sprintf("%s leads to a record (%s) that is not changed by editing the file: %s. Nothing was written", relSlash, name, rec.Route))
+			}
+		}
+		return nil
+	}
+}
+
 // leadsTo reports a path that is one of those by its name, or by the file the
 // name leads to in the project at root.
 func leadsTo(root, rel string, those func(string) bool) bool {

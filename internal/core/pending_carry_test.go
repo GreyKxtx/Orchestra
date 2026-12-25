@@ -570,3 +570,23 @@ func TestPending_SaysWhichEditsAreTheTurns(t *testing.T) {
 		t.Fatalf("after a restart nothing is a turn's own: %+v %v", got.Pending, err)
 	}
 }
+
+// An edit waits in a folder that is a link to the records by the time the user
+// accepts it: it is not written, and goes on waiting.
+func TestPending_AFolderThatBecameARecordsPlace(t *testing.T) {
+	r := newPendingRig(t, nil)
+	r.message(SessionMessageParams{}, writeCall("foo/ORC-9.md", "forged\n"))
+	tasks := filepath.Join(r.root, ".orchestra", "tasks")
+	if err := os.MkdirAll(tasks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(tasks, filepath.Join(r.root, "foo")); err != nil {
+		t.Skipf("symlinks need a privilege here: %v", err)
+	}
+	_, err := r.c.SessionApplyPending(context.Background(), SessionApplyPendingParams{SessionID: r.sid})
+	if err == nil || !strings.Contains(err.Error(), "foo/ORC-9.md") {
+		t.Errorf("want a refusal that names the file, got %v", err)
+	}
+	r.wantNoFile(".orchestra/tasks/ORC-9.md")
+	r.wantPending(map[string]string{"foo/ORC-9.md": "forged\n"})
+}
