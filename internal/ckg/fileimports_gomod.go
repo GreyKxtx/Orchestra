@@ -2,7 +2,6 @@ package ckg
 
 import (
 	"context"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -377,15 +376,22 @@ func (r *placer) placeGo(ctx context.Context, l *ImportLink) error {
 	case view.broken != "" && !own:
 		pendingOn(view.broken)
 		return nil
-	case l.State == ImportLinked || l.State == ImportUndecided || r.placeInModule(l, view):
+	case l.State == ImportLinked || l.State == ImportUndecided || own && r.placeInModule(l, view):
 		return nil
 	}
 	// What go.mod requires and nothing here stands for is fetched. For the
-	// rest, a module without a Go file is told by its go.mod alone.
+	// rest, a module without a Go file is told by its go.mod alone, and so is a
+	// second one of a name that is known.
+	fetched := false
 	for m := l.Raw; m != "." && m != "/"; m = path.Dir(m) {
-		if view.required[m] != "" {
-			return nil
+		if len(r.moduleDirs[m]) > 0 {
+			fetched = false
+			break
 		}
+		fetched = fetched || view.required[m] != ""
+	}
+	if fetched {
+		return nil
 	}
 	if err := r.walkModules(ctx); err != nil {
 		return err
@@ -447,7 +453,6 @@ func (r *placer) walkModules(ctx context.Context) error {
 	if r.walked {
 		return nil
 	}
-	known := maps.Clone(r.goModules)
 	for queue := []string{""}; len(queue) > 0; queue = queue[1:] {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -473,7 +478,7 @@ func (r *placer) walkModules(ctx context.Context) error {
 				continue
 			}
 			if text, there := r.goText(rel, true); there {
-				if s, _ := parseGoSettings(text); s.module != "" && !known[s.module] {
+				if s, _ := parseGoSettings(text); s.module != "" {
 					r.addModule(s.module, dir)
 				}
 			}

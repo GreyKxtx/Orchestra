@@ -771,6 +771,18 @@ func TestImportLinks_TwoModulesOfOneName(t *testing.T) {
 	}
 }
 
+// The second module of the name may have nothing but its go.mod yet.
+func TestFileImports_SecondModuleOfTheNameWithoutCode(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"ex1/go.mod": "module app\n", "ex1/db/d.go": "package db\n", "ex2/go.mod": "module app\n",
+		"lib/go.mod": "module lib\n", "lib/l.go": "package lib\n", "other/go.mod": "module other\n", "other/o.go": "package other\n",
+	})
+	const text = "package x\n\nimport (\n\t\"lib/new\"\n\t\"app/new\"\n\t\"app/db\"\n)\n"
+	wantLinks(t, fileImports(t, orch, staged("other/n.go", text), staged("ex1/n.go", text)),
+		"other/n.go:4 lib/new unresolved lib/new", "other/n.go:5 app/new undecided", "other/n.go:6 app/db linked ex1/db",
+		"ex1/n.go:4 lib/new unresolved lib/new", "ex1/n.go:5 app/new unresolved ex1/new", "ex1/n.go:6 app/db linked ex1/db")
+}
+
 func TestFileImports_AliasWithSeveralFolders(t *testing.T) {
 	_, _, orch := indexTree(t, map[string]string{
 		"tsconfig.json":   `{"compilerOptions": {"paths": {"@/*": ["./gen/*", "./src/*"], "one/*": ["./src/*", "src/*"]}}}`,
