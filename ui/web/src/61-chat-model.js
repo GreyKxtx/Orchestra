@@ -110,7 +110,7 @@
 
     const setNow = (projectId, sessionId) => {
       const now = of(projectId, sessionId);
-      return [now?.provider, now?.model, peekProjectState(projectId)?.llm?.contextLimit].join("\n");
+      return [now?.provider, now?.model].join("\n");
     };
     /**
      * The window of what answers in a chat, which may be a fallback: the core

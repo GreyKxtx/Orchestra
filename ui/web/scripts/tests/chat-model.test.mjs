@@ -24,9 +24,9 @@ const reply = async (b, req, result, error) => {
 /** The core's refusal, as it is nested on the wire. */
 const refusal = (message, data) => ({ code: -32602, message, data: { code: "InvalidParams", data } });
 
-async function page({ protocol = WIRE_MAX, ...opts } = {}) {
+async function page({ protocol = WIRE_MAX, num_ctx = 20000, ...opts } = {}) {
   const b = await handshake(loadBundle({ dom: true, ...opts }), protocol);
-  await reply(b, open(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio", num_ctx: 20000 });
+  await reply(b, open(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio", num_ctx });
   await reply(b, open(b, "workspace.trust_status")[0], { trusted: true, enforced: true });
   return b;
 }
@@ -167,8 +167,8 @@ test("the gauge goes by the window the core names, whoever answers", async () =>
   await openChat(b, "s-2");
   await openChat(b, "s-1", { model_choice: { provider: "openrouter", model: "opus" }, ui_messages: [{ role: "user", text: "go" }, { role: "assistant", text: "yes", prompt_ctx: 10000 }] });
   assert.match(label(), /50%/);
-  // Nor is it forgotten when the page is loaded again.
-  const later = await page({ state: b.windowState() });
+  // Nor is it forgotten when the page is loaded again, whatever the core has learned of the project's model since.
+  const later = await page({ state: b.windowState(), num_ctx: 32768 });
   await openChat(later, "s-2");
   await openChat(later, "s-1", { model_choice: { provider: "openrouter", model: "opus" }, ui_messages: [{ role: "user", text: "go" }, { role: "assistant", text: "yes", prompt_ctx: 10000 }] });
   assert.match(later.elementById("context-btn").textContent, /50%/);
