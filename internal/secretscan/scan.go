@@ -4,14 +4,8 @@
 // It errs towards hiding. What it does not recognise stays in the text, so a
 // caller that sends text away must not promise that no secret is in it. Unless
 // the value has a known form or is a long random string, it does not see
-//   - a value handed to a call: Setenv("API_TOKEN", "v");
+//   - a value handed to a call: Setenv("API_TOKEN", "v"), getenv("API_TOKEN", "v");
 //   - a second literal behind a fallback: token || "v" || "w" is hidden up to "v";
-//   - a literal behind a name and one more operand, when no name of a secret is
-//     given the result: return env.API_TOKEN || opts.t || "v";
-//   - the same behind a call with a default of its own: return get("API_TOKEN", "") or "v";
-//   - the same behind a name in braces: return $ENV{API_TOKEN} || "v";
-//   - a literal given only where there is none yet: token ??= "v", token ||= "v";
-//   - what a block returns: ENV.fetch("API_TOKEN") { "v" };
 //   - a value compared with: password == "v";
 //   - the text of an XML element: <password>v</password>;
 //   - a name and its value in fields of their own: {"name": "API_TOKEN", "value": "v"};
@@ -294,8 +288,10 @@ func (l language) valueForm(before string) *regexp.Regexp {
 func (l language) fallback(after, before string) []int {
 	form := reFallback
 	switch l.name {
-	case "py", "pyi", "rb", "lua", "pl", "pm", "php":
+	case "py", "pyi", "rb", "lua", "php":
 		form = reWordFallback
+	case "pl", "pm":
+		form = rePerlFallback
 	default:
 		if l.syntax != code && l.syntax != prose {
 			return nil
@@ -303,6 +299,9 @@ func (l language) fallback(after, before string) []int {
 	}
 	m := form.FindStringSubmatchIndex(after)
 	if m == nil {
+		if l.syntax == code && reFetch.MatchString(before) {
+			return reBlockValue.FindStringSubmatchIndex(after)
+		}
 		return nil
 	}
 	own := m[2] < 0 // the name itself is what may be empty
@@ -310,10 +309,30 @@ func (l language) fallback(after, before string) []int {
 		if own && !reGiven.MatchString(before) {
 			return nil
 		}
-	} else if own && isCondition(before) || isCompared(after[m[1]:], after[m[6]:m[7]]) {
-		return nil
+		return append(m[:2:2], m[4:]...)
+	}
+	behind := behindLiteral(after[m[1]:], after[m[6]:m[7]])
+	if reCompared.MatchString(behind) {
+		return nil // "x" === y, "x" in names
+	}
+	if own && !reValueCompared.MatchString(behind) {
+		if form == rePerlFallback {
+			before = rePerlIndex.ReplaceAllString(before, "$1[")
+		}
+		if isCondition(before) {
+			return nil
+		}
 	}
 	return append(m[:2:2], m[4:]...)
+}
+
+// behindLiteral is what follows the literal at the start of text, which quote
+// closes.
+func behindLiteral(text, quote string) string {
+	if end := strings.Index(text, quote); end >= 0 {
+		return text[end+len(quote):]
+	}
+	return ""
 }
 
 // isCondition says whether the name at the end of a line is a part of a
@@ -322,7 +341,7 @@ func (l language) fallback(after, before string) []int {
 // default in parentheses that something is compared with is a value as well:
 // key === (token || "literal").
 func isCondition(before string) bool {
-	if reNegated.MatchString(before[max(0, len(before)-96):]) { // near by: it is asked for every name
+	if isNegated(before) {
 		return true
 	}
 	m := reIf.FindStringIndex(before)
@@ -333,32 +352,80 @@ func isCondition(before string) bool {
 	if reStatement.MatchString(head) {
 		return false
 	}
-	var calls []bool // of the parentheses that are open: do they hold a value
+	var open []bool // the parentheses that are open: do they hold a value
 	for i := range len(head) {
 		switch head[i] {
 		case '(':
-			call := i > 0 && (isLetter(head[i-1]) || isDigit(head[i-1]) || strings.IndexByte("_>", head[i-1]) >= 0)
-			calls = append(calls, call || reCompares.MatchString(head[max(0, i-16):i]))
-		case ')':
-			if len(calls) > 0 {
-				calls = calls[:len(calls)-1]
+			left := strings.TrimRight(head[:i], " \t")
+			switch {
+			case len(open) > 0 && strings.HasSuffix(left, "("):
+				open = append(open, open[len(open)-1])
+			case i > 0 && (isWordByte(head[i-1]) || head[i-1] == '>'):
+				open = append(open, true) // a call
+			default:
+				open = append(open, endsInComparison(left))
 			}
-			if len(calls) == 0 && strings.HasPrefix(strings.TrimLeft(head, " \t"), "(") && reAfterIf.MatchString(head[i+1:]) && !reAndOr.MatchString(head[i+1:]) {
+		case ')':
+			if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
+			if len(open) == 0 && strings.HasPrefix(strings.TrimLeft(head, " \t"), "(") && reAfterIf.MatchString(head[i+1:]) && !reAndOr.MatchString(head[i+1:]) {
 				return false
 			}
 		}
 	}
-	if len(calls) > 0 && reGetter.MatchString(head) {
-		calls = calls[:len(calls)-1]
+	if len(open) > 0 && reGetter.MatchString(head) {
+		open = open[:len(open)-1]
 	}
-	return len(calls) == 0 || !calls[len(calls)-1]
+	return len(open) == 0 || !open[len(open)-1]
 }
 
-// isCompared says whether the literal at the start of text, which its quote
-// closes, is compared with something: "x" === y, "x" in names.
-func isCompared(text, quote string) bool {
-	end := strings.Index(text, quote)
-	return end >= 0 && reCompared.MatchString(text[end+len(quote):])
+func isWordByte(c byte) bool { return isLetter(c) || isDigit(c) || c == '_' }
+
+// isNegated says whether the name at the end of a line is only asked about:
+// !a.token, a === b["token, x in token. It goes back over the variable the
+// name is a member of and looks at what stands there.
+func isNegated(before string) bool {
+	i := len(before)
+	for i > 0 {
+		switch c := before[i-1]; {
+		case isWordByte(c) || strings.IndexByte("-.$?@[]:", c) >= 0:
+			i--
+		case c == '>' && strings.HasSuffix(before[:i], "->"), c == ')' && strings.HasSuffix(before[:i], "()"):
+			i -= 2
+		case (c == '"' || c == '\'' || c == '`') && i > 1 && (before[i-2] == '[' || before[i-2] == '('):
+			i -= 2
+		default:
+			left := strings.TrimRight(before[:i], " \t")
+			switch {
+			case strings.HasSuffix(left, "<") || strings.HasSuffix(left, ">"):
+				// Not an arrow, nor the bracket of a type.
+				return i > len(left) && !strings.HasSuffix(left, "=>") && !strings.HasSuffix(left, "->")
+			case endsInComparison(left):
+				return true
+			}
+			left = strings.TrimRight(left, "( \t")
+			return strings.HasSuffix(left, "!") || strings.HasSuffix(left, "not") && reNot.MatchString(before[max(0, i-24):i])
+		}
+	}
+	return false
+}
+
+// endsInComparison says whether text, which has no space at its end, ends in
+// a sign or a word that compares.
+func endsInComparison(text string) bool {
+	if text == "" {
+		return false
+	}
+	switch last := text[len(text)-1]; last {
+	case '=':
+		return len(text) > 1 && strings.IndexByte("=!~<>", text[len(text)-2]) >= 0
+	case '<', '>':
+		return true
+	case 's', 'n', 'q', 'e', 't':
+		return reCompares.MatchString(text[max(0, len(text)-12):])
+	}
+	return false
 }
 
 // references is what stands for a value from elsewhere between such quotes; 0
@@ -399,13 +466,18 @@ var (
 	reLineValue   = valueAfter(lineGap, lineGap, lineGap)
 	// From the end of a name to a literal that is used when there is nothing
 	// in the variable the name is given, or in the name itself.
-	reFallback     = fallbackAfter(`\|\||\?\?|\?:`)
-	reWordFallback = fallbackAfter(`\|\||\?\?|\?:|or\b`)
+	reFallback     = fallbackAfter(`\|\||\?\?|\?:`, `[\])]`, operand)
+	reWordFallback = fallbackAfter(`\|\||\?\?|\?:|or\b`, `[\])]`, operand)
+	rePerlFallback = fallbackAfter(`\|\||//|\?\?|\?:|or\b`, `[\])}]`, `(?:`+operand+`|\{[\w"']+\})+`)
+	// $ENV{ of Perl, where a brace is no block.
+	rePerlIndex = regexp.MustCompile(`([\w>])\{`)
+	// fetch("name") { "literal" }
+	reFetch      = regexp.MustCompile("\\bfetch\\([\"'][\\w.\\-]*$")
+	reBlockValue = regexp.MustCompile("^[\"']\\)[ \\t]*(?:\\{|do\\b)[ \\t]*(?:\\|\\w*\\|)?[ \\t]*(?:\\r?\\n[ \\t]*)?" + openQuote)
 	// What a line has before a name whose value goes to something.
-	reGiven = regexp.MustCompile("(?:(?:^|[^=!<>])=|:)[ \\t]*[\\w.$?(\\[\"'`| ]*$")
-	// What code has before a name that it only asks about.
-	reNegated  = regexp.MustCompile("(?:(?:!|(?:^|[^s \\t]|[^i]s)[ \\t]*\\bnot[ \\t])[ \\t]*\\(*|(?:[=!~<>]=|(?:^|[^=\\-])[<>][ \\t]|\\b(?:is[ \\t]+not|is|in|eq|ne)[ \\t])[ \\t]*)(?:[\\w.$?@\\[\\]:\\-]|->|\\(\\))*(?:[\\[(][\"'`])?[\\w.\\-]*$")
-	reCompares = regexp.MustCompile(`(?:[=!~<>]=|[<>]|\b(?:is[ \t]+not|is|in|eq|ne))[ \t]*$`)
+	reGiven    = regexp.MustCompile("(?:(?:^|[^=!<>])=|:)[ \\t]*[\\w.$?(\\[\"'`| ]*$")
+	reNot      = regexp.MustCompile(`(?:^|[^s \t]|[^i]s)[ \t]*\bnot[ \t]+\(*$`)
+	reCompares = regexp.MustCompile(`\b(?:is[ \t]+not|is|in|eq|ne)$`)
 	reIf       = regexp.MustCompile(`^[ \t]*(?:\}[ \t]*)?(?:else[ \t]+)?(?:if|elif|elsif|elseif|unless|while|until)\b`)
 	// Behind these the condition is over.
 	reStatement = regexp.MustCompile(`\b(?:return|throw|yield|then|do)\b|[{;]|[^=!<>~]=(?:[^=~>]|$)`)
@@ -413,7 +485,9 @@ var (
 	reAndOr     = regexp.MustCompile(`^[ \t]*(?:and|or|is|in|not|eq|ne)\b`)
 	// getenv("name
 	reGetter   = regexp.MustCompile("\\([\"'`][\\w.\\-]*$")
-	reCompared = regexp.MustCompile(`^[ \t]*(?:[=!~]=|=~|<|>|(?:not[ \t]+)?in\b|!in\b|is\b|eq\b|ne\b)`)
+	reCompared = regexp.MustCompile(`^[ \t]*` + comparison)
+	// The parentheses around a default close before it.
+	reValueCompared = regexp.MustCompile(`^[ \t]*\)[ \t)]*` + comparison)
 	// A name in quotes that begins a line or follows a bracket or a comma.
 	rePairName = regexp.MustCompile(`(?:^[ \t>]*|[{,][ \t]*)["'][\w.\-]+$`)
 	rePlus     = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
@@ -431,24 +505,30 @@ var (
 )
 
 const (
-	lineGap = `[ \t]*`
-	wrapGap = `[ \t]*(?:\\?\r?\n[ \t]*)?(?:\([ \t]*(?:\r?\n[ \t]*)?)?`
+	comparison = `(?:[=!~]=|=~|<|>|(?:not[ \t]+)?in\b|!in\b|is\b|eq\b|ne\b)`
+	lineGap    = `[ \t]*`
+	wrapGap    = `[ \t]*(?:\\?\r?\n[ \t]*)?(?:\([ \t]*(?:\r?\n[ \t]*)?)?`
 	// A call that only wraps the literal, a prefix such as b"", the quote.
 	openQuote = `(?:\[\]byte\(|Some\(|String::from\(|Buffer\.from\(|SecretStr\()?[A-Za-z]{0,2}` + "(\\\\*)(\"\"\"|'''|[\"'`])"
 	// A variable, a member, a call or an index: process.env["X"], getenv('X', '').
-	operand = "(?:[\\w.$!]|\\?\\.|\\((?:[^()\"'\n]|\"[^\"\n]*\"|'[^'\n]*')*\\)|\\[(?:[^\\[\\]\"'\n]|\"[^\"\n]*\"|'[^'\n]*')*\\])+"
+	operand = "(?:[\\w.$!]|->|\\?\\.|\\((?:[^()\"'\n]|\"[^\"\n]*\"|'[^'\n]*')*\\)|\\[(?:[^\\[\\]\"'\n]|\"[^\"\n]*\"|'[^'\n]*')*\\])+"
 )
 
 // valueAfter takes what may stand between "=", between the colon after a name
 // in quotes, between the colon after a bare one, and the value.
 func valueAfter(equals, quotedColon, bareColon string) *regexp.Regexp {
-	return regexp.MustCompile("^(?:\\\\*[\"'`]\\]?[ \\t]*(?:(?:=>|:=|=)" + equals + "|:" + quotedColon + ")" +
-		`|[ \t]*(?:(?:=>|:=|\?=|=|:?[ \t]*` + typeName + "=)" + equals + "|:" + bareColon + "))" + openQuote)
+	return regexp.MustCompile("^(?:\\\\*[\"'`]\\]?[ \\t]*(?:(?:=>|:=|\\|\\|=|\\?\\?=|=)" + equals + "|:" + quotedColon + ")" +
+		`|[ \t]*(?:(?:=>|:=|\|\|=|\?\?=|\?=|=|:?[ \t]*` + typeName + "=)" + equals + "|:" + bareColon + "))" + openQuote)
 }
 
-func fallbackAfter(sign string) *regexp.Regexp {
+// fallbackAfter takes the signs that give a default, the brackets that may
+// close behind a name, and what an operand between the two is.
+func fallbackAfter(sign, closing, operand string) *regexp.Regexp {
 	or := `[ \t]*(?:\r?\n[ \t]*)?(?:` + sign + `)[ \t]*(?:\r?\n[ \t]*)?`
-	return regexp.MustCompile("^[\"'`]?(?:\\]?[ \\t]*(?::=|=|:[ \\t]*" + typeName + "=|:)" + wrapGap + "(" + operand + or + ")+|[\\])]*" + or + ")" + openQuote)
+	more := "(?:" + operand + or + ")*"
+	return regexp.MustCompile("^(?:[\"'`]?(?:\\]?[ \\t]*(?::=|\\|\\|=|\\?\\?=|=|:[ \\t]*" + typeName + "=|:)" + wrapGap + "(" + operand + or + ")+|" + closing + "*" + or + more + ")" +
+		// get("name", None): the call has an empty default of its own.
+		"|[\"'][ \\t]*,[ \\t]*(?:\"\"|''|None|null|nil|undef)[ \\t]*" + closing + "+" + or + more + ")" + openQuote)
 }
 
 // appendNamed adds the values given to the names of secrets.
