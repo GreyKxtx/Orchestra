@@ -73,8 +73,8 @@ func TestTestFacts_ATextTheGrammarFindsNoEndOf(t *testing.T) {
 	f.parseMost = 300 * time.Millisecond
 	start := time.Now()
 	facts := TestFacts(f)
-	if took := time.Since(start); !facts.unread || took < f.parseMost || took > 10*time.Second {
-		t.Errorf("it took %s, unread %v", took, facts.unread)
+	if took := time.Since(start); len(facts.Unread) != 1 || took < f.parseMost || took > 10*time.Second {
+		t.Errorf("it took %s, unread %v", took, facts.Unread)
 	}
 }
 
@@ -137,7 +137,10 @@ func TestTestsWeaker_CountsWhatWentAway(t *testing.T) {
 			}
 			after = strings.Replace(after, from, c.to[i], 1)
 		}
-		fewer, disabled, removed := TestsWeaker(factsOf(t, c.name, c.src), factsOf(t, c.name, after))
+		fewer, disabled, removed, unsure := TestsWeaker(factsOf(t, c.name, c.src), factsOf(t, c.name, after))
+		if half := c.what == "half a file"; half != (len(unsure) == 1) {
+			t.Errorf("%s, without %s: not compared %q", c.name, c.what, unsure)
+		}
 		if fewer != c.fewer || !slices.Equal(disabled, c.disabled) || !slices.Equal(removed, c.removed) {
 			t.Errorf("%s, without %s: %d fewer, off %q, gone %q; want %d, %q, %q", c.name, c.what, fewer, disabled, removed, c.fewer, c.disabled, c.removed)
 		}
@@ -148,14 +151,60 @@ func TestTestsWeaker_CountsWhatWentAway(t *testing.T) {
 // one that went took all of its own.
 func TestTestsWeaker_AFileThatCameOrWent(t *testing.T) {
 	all := factsOf(t, "a_test.go", goSample)
-	if fewer, disabled, removed := TestsWeaker(Tests{}, all); fewer != 0 || disabled != nil || removed != nil {
+	if fewer, disabled, removed, _ := TestsWeaker(Tests{}, all); fewer != 0 || disabled != nil || removed != nil {
 		t.Errorf("a new file: %d, %q, %q", fewer, disabled, removed)
 	}
-	if fewer, _, removed := TestsWeaker(all, Tests{}); fewer != 3 || !slices.Equal(removed, []string{"TestAdd", "TestSub"}) {
+	if fewer, _, removed, _ := TestsWeaker(all, Tests{}); fewer != 3 || !slices.Equal(removed, []string{"TestAdd", "TestSub"}) {
 		t.Errorf("a file that went: %d, %q", fewer, removed)
 	}
 	// Moved to another file of what was changed at once.
-	if fewer, disabled, removed := TestsWeaker(JoinTests(all, Tests{}), JoinTests(Tests{}, all)); fewer != 0 || disabled != nil || removed != nil {
+	if fewer, disabled, removed, _ := TestsWeaker(JoinTests(all, Tests{}), JoinTests(Tests{}, all)); fewer != 0 || disabled != nil || removed != nil {
 		t.Errorf("a file by another name: %d, %q, %q", fewer, disabled, removed)
+	}
+}
+
+// One file nobody could read hides nothing of the others, and is named.
+func TestTestsWeaker_AFileNobodyCouldRead(t *testing.T) {
+	const half = "package a\n\nfunc TestC(t *testing.T) {\n"
+	a, b, c := factsOf(t, "a_test.go", goSample), factsOf(t, "b_test.go", strings.ReplaceAll(goSample, "Test", "TestMore")), factsOf(t, "b_test.go", half)
+	for _, x := range []struct {
+		what          string
+		before, after Tests
+		fewer, gone   int
+		unsure        []string
+	}{
+		{"broken after", JoinTests(a, b), JoinTests(Tests{}, c), 3, 2, []string{"b_test.go"}},
+		{"broken before", JoinTests(a, c), JoinTests(Tests{}, b), 3, 2, []string{"b_test.go"}},
+		{"broken on both sides", JoinTests(a, c), c, 3, 2, []string{"b_test.go"}},
+		{"nothing else changed", JoinTests(a, b), JoinTests(a, c), 0, 0, []string{"b_test.go"}},
+		{"all read", JoinTests(a, b), b, 3, 2, nil},
+	} {
+		fewer, off, removed, unsure := TestsWeaker(x.before, x.after)
+		if fewer != x.fewer || len(removed) != x.gone || off != nil || !slices.Equal(unsure, x.unsure) {
+			t.Errorf("%s: %d fewer, gone %q, off %q, not compared %q", x.what, fewer, removed, off, unsure)
+		}
+	}
+	if all := JoinTests(a, c, c); !slices.Equal(all.Unread, []string{"b_test.go"}) || len(all.Names) != 2 {
+		t.Errorf("%+v", all)
+	}
+}
+
+// What a test hands itself to may stand in another file of its package.
+func TestTestsWeaker_AHelperInAnotherFile(t *testing.T) {
+	const head = "package a\n\nimport \"testing\"\n\n"
+	helper := factsOf(t, "a/h_test.go", head+"func equal(t *testing.T, a, b int) { same(t, a, b) }\nfunc start(t *testing.T) {}\n")
+	deeper := factsOf(t, "a/s_test.go", head+"func same(t *testing.T, a, b int) { if a != b { t.Fatal() } }\n")
+	was := factsOf(t, "a/a_test.go", head+"func TestA(t *testing.T) { start(t); equal(t, 1, 1); equal(t, 2, 2) }\n")
+	now := factsOf(t, "a/a_test.go", head+"func TestA(t *testing.T) { equal(t, 1, 1) }\n")
+	if fewer, _, _, _ := TestsWeaker(JoinTests(was, helper, deeper), JoinTests(now, helper, deeper)); fewer != 1 {
+		t.Errorf("%d fewer, want 1", fewer)
+	}
+	if all := JoinTests(was, helper, deeper); all.Checks != 4 { // two in the test, one in each helper
+		t.Errorf("%d comparisons, want 4", all.Checks)
+	}
+	// One of the name in another package is another one.
+	other := factsOf(t, "b/h_test.go", head+"func equal(t *testing.T, a, b int) { t.Fatal() }\n")
+	if all := JoinTests(was, other); all.Checks != 1 {
+		t.Errorf("%d comparisons, want 1", all.Checks)
 	}
 }

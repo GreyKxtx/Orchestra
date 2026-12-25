@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -389,9 +390,9 @@ func (g *goTests) skips(list []ast.Stmt, t, name string, compared bool) (left bo
 		case *ast.BlockStmt:
 			left = g.skips(s.List, t, name, compared)
 		case *ast.ForStmt:
-			left = g.skips(s.Body.List, t, name, compared)
+			left = g.loop(s.Body, t, name, compared, s.Cond != nil)
 		case *ast.RangeStmt:
-			left = g.skips(s.Body.List, t, name, compared)
+			left = g.loop(s.Body, t, name, compared, true)
 		default:
 			left = g.mayLeave(s)
 		}
@@ -403,6 +404,19 @@ func (g *goTests) skips(list []ast.Stmt, t, name string, compared bool) (left bo
 		}
 	}
 	return false
+}
+
+// loop is skips for the body of a loop. One with a condition, or over a list,
+// may not run at all: what ends the test in it stands under that. Its parts
+// stay: they do not run, however many there are.
+func (g *goTests) loop(body *ast.BlockStmt, t, name string, compared, may bool) (left bool) {
+	had := len(g.code.Marks)
+	left = g.skips(body.List, t, name, compared)
+	if may {
+		parts := slices.DeleteFunc(slices.Clone(g.code.Marks[had:]), func(m TestMark) bool { return m.Name == name })
+		g.code.Marks = append(g.code.Marks[:had], parts...)
+	}
+	return left
 }
 
 // goPart is the name and the body of a part of a test: t.Run("empty", func…).

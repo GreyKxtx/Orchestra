@@ -9,16 +9,35 @@ import (
 	"unicode"
 )
 
-// Tests is what the tests of a file are, to be compared with what they were.
+// Tests is what the tests of a file, or of several, are, to be compared with
+// what they were.
+//
+// It does not see all that keeps a test from failing. Whoever says that tests
+// got no weaker knows: a build tag put above a file, a return as the first
+// statement of a test, a comparison made to hold always (another value to
+// compare with), and a helper that compares and stands in a file nobody handed
+// in. For the last, join the other test files of the package on both sides.
 type Tests struct {
 	Names []string // of a script with the names of the groups around: "add › of two"
-	// Checks is how many comparisons there are, those in the file's helpers too.
+	// Checks is how many comparisons there are, those in the helpers too.
 	Checks   int
 	Disabled []string // never run, whatever the machine; a part of a Go test as "TestA/part"
+	// Unread are the files that are no source one can read, half edited perhaps:
+	// nothing above is of them.
+	Unread []string
 
+	files []testFile
 	tests []testFact
-	// unread: the file is no source one can read, half edited perhaps.
-	unread bool
+}
+
+// testFile is what a file adds to Tests.
+type testFile struct {
+	path string
+	// near is where the helpers it calls by name may stand: in Go anywhere in
+	// the folder, of a script in the file itself.
+	near     string
+	funcs    []TestFunc
+	disabled []string
 }
 
 type testFact struct {
@@ -30,58 +49,91 @@ type testFact struct {
 // TestFacts looks at the tests of a file. One that holds none has none.
 func TestFacts(f *File) Tests {
 	c := TestCodeOf(f)
-	if c == nil {
+	switch {
+	case c == nil:
 		return Tests{}
+	case c.Unread:
+		return Tests{Unread: []string{f.Path}}
 	}
-	t := Tests{unread: c.Unread}
-	helpers := c.comparing()
-	for _, fn := range c.Funcs {
-		checks := slices.Clone(fn.checks)
-		for _, h := range fn.Handed {
-			if helpers[h.Name] {
-				checks = append(checks, h.text)
+	t := testFile{path: f.Path, near: f.Path, funcs: c.Funcs}
+	if f.Language == "go" { // where a part of a test may be off, too
+		t.near = path.Dir(f.Path)
+		for _, m := range c.Marks {
+			t.disabled = append(t.disabled, m.Name)
+		}
+	} else {
+		for _, fn := range c.Funcs {
+			if fn.Test && fn.Off {
+				t.disabled = append(t.disabled, fn.Name)
 			}
 		}
-		t.Checks += len(checks)
-		if !fn.Test {
-			continue
-		}
-		t.Names = append(t.Names, fn.Name)
-		t.tests = append(t.tests, testFact{fn.Name, fn.body, checks})
-		if f.Language != "go" && fn.Off {
-			t.Disabled = append(t.Disabled, fn.Name)
-		}
 	}
-	if f.Language == "go" { // where a part of a test may be off, too
-		for _, m := range c.Marks {
-			t.Disabled = append(t.Disabled, m.Name)
-		}
-	}
-	return t
+	return testsOf([]testFile{t}, nil)
 }
 
 // JoinTests is the tests of several files as one: a test that moved between
-// them is not gone.
+// them is not gone, and a helper in one of them is known to the others. What
+// could not be read is named and hides nothing of the rest.
 func JoinTests(of ...Tests) Tests {
-	var all Tests
+	var files []testFile
+	var unread []string
 	for _, t := range of {
-		all.Names = append(all.Names, t.Names...)
-		all.Checks += t.Checks
-		all.Disabled = append(all.Disabled, t.Disabled...)
-		all.tests = append(all.tests, t.tests...)
-		all.unread = all.unread || t.unread
+		files = append(files, t.files...)
+		unread = append(unread, t.Unread...)
+	}
+	return testsOf(files, unread)
+}
+
+func testsOf(files []testFile, unread []string) Tests {
+	slices.Sort(unread)
+	all := Tests{files: files, Unread: slices.Compact(unread)}
+	near := map[string][]TestFunc{}
+	for _, f := range files {
+		near[f.near] = append(near[f.near], f.funcs...)
+	}
+	helpers := map[string]map[string]bool{}
+	for at, funcs := range near {
+		helpers[at] = comparing(funcs)
+	}
+	for _, f := range files {
+		all.Disabled = append(all.Disabled, f.disabled...)
+		for _, fn := range f.funcs {
+			checks := slices.Clone(fn.checks)
+			for _, h := range fn.Handed {
+				if helpers[f.near][h.Name] {
+					checks = append(checks, h.text)
+				}
+			}
+			all.Checks += len(checks)
+			if fn.Test {
+				all.Names = append(all.Names, fn.Name)
+				all.tests = append(all.tests, testFact{fn.Name, fn.body, checks})
+			}
+		}
 	}
 	return all
+}
+
+// without is the tests of the other files.
+func (t Tests) without(files []string) Tests {
+	if len(files) == 0 {
+		return t
+	}
+	return testsOf(slices.DeleteFunc(slices.Clone(t.files), func(f testFile) bool { return slices.Contains(files, f.path) }), nil)
 }
 
 // TestsWeaker says what the tests lost: how many comparisons, which tests do
 // not run any more, and which are gone. A test with another name and the same
 // body is the same, and a comparison that moved to another test is not lost.
-// Of a file that could not be read, before or after, nothing is said.
-func TestsWeaker(before, after Tests) (fewerChecks int, disabled, removed []string) {
-	if before.unread || after.unread {
-		return 0, nil, nil
-	}
+//
+// unsure are the files that could not be read, before or after. They are left
+// out on both sides, and the rest is compared. With any of them the answer is
+// "at least" and never "nothing weaker": a test that is gone may stand there.
+func TestsWeaker(before, after Tests) (fewerChecks int, disabled, removed, unsure []string) {
+	unsure = slices.Concat(before.Unread, after.Unread)
+	slices.Sort(unsure)
+	unsure = slices.Compact(unsure)
+	before, after = before.without(unsure), after.without(unsure)
 	byName, byBody, taken := map[string][]int{}, map[uint64][]int{}, make([]bool, len(after.tests))
 	for i, t := range after.tests {
 		byName[t.name] = append(byName[t.name], i)
@@ -152,7 +204,7 @@ func TestsWeaker(before, after Tests) (fewerChecks int, disabled, removed []stri
 			disabled = append(disabled, name)
 		}
 	}
-	return min(lost, gone), disabled, removed
+	return min(lost, gone), disabled, removed, unsure
 }
 
 // TestCode is what the tests of a file and what they may call are made of, for
@@ -244,10 +296,10 @@ func IsScriptTestCode(file string) bool {
 
 // comparing are the functions that compare something, themselves or by one
 // they call.
-func (c *TestCode) comparing() map[string]bool {
+func comparing(funcs []TestFunc) map[string]bool {
 	yes, calledBy := map[string]bool{}, map[string][]string{}
 	var next []string
-	for _, fn := range c.Funcs {
+	for _, fn := range funcs {
 		if fn.Test || fn.Name == "" {
 			continue
 		}

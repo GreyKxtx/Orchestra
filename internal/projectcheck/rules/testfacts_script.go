@@ -65,6 +65,7 @@ func scriptTestCode(f *File) *TestCode {
 	var ones []bool                // by function, a test that is marked as the only one or is in such a group
 	above := []scriptIn{{to: uint32(len(f.Src)) + 1}}
 	tests := IsTestFile(f.Path) || strings.Contains(strings.ToLower(f.Path), ".cy.")
+	mine := scriptOwnWords(f)
 	add := func(fn TestFunc) int {
 		c.Funcs, refs, ones = append(c.Funcs, fn), append(refs, &distinct{}), append(ones, false)
 		return len(c.Funcs) - 1
@@ -114,6 +115,8 @@ func scriptTestCode(f *File) *TestCode {
 			refs[in.fn].add(name)
 		case "call_expression":
 			t, ok := scriptCaseOf(f, n)
+			root, _, _ := strings.Cut(t.how, ".")
+			ok = ok && !mine[root] && (c.Imports[root] == "" || !scriptWordSays(root))
 			if !ok || !tests {
 				scriptCall(f, n, fn, asserters)
 				// What a loop is given is called there and then; what anybody else
@@ -160,6 +163,21 @@ func scriptTestCode(f *File) *TestCode {
 		}
 	}
 	return c
+}
+
+// scriptWordSays reports fit, xit and the like. Imported from a file of the
+// project they are no words of a runner; it and test are, as one widens them.
+func scriptWordSays(word string) bool { return scriptTests[word].off || scriptTests[word].only }
+
+var scriptOwnRe = regexp.MustCompile(`\b(?:function|const|let|var)\s+(xit|xtest|xspecify|xdescribe|xcontext|fit|fdescribe)\b`)
+
+// scriptOwnWords are the words like fit that the file declares itself.
+func scriptOwnWords(f *File) map[string]bool {
+	mine := map[string]bool{}
+	for _, m := range scriptOwnRe.FindAllSubmatch(f.Src, 100) {
+		mine[string(m[1])] = true
+	}
+	return mine
 }
 
 func scriptTitle(around, own string) string {

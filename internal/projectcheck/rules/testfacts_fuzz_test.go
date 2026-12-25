@@ -40,11 +40,11 @@ func FuzzTestFacts(f *testing.F) {
 		}
 		was, _ := facts(src)
 		now, code := facts(again)
-		fewer, _, removed := TestsWeaker(was, now)
+		fewer, _, removed, _ := TestsWeaker(was, now)
 		if fewer < 0 || len(removed) > len(was.Names) {
 			t.Errorf("%d fewer, %d of %d gone\n%s", fewer, len(removed), len(was.Names), again)
 		}
-		if f, d, r := TestsWeaker(now, now); f != 0 || d != nil || r != nil {
+		if f, d, r, _ := TestsWeaker(now, now); f != 0 || d != nil || r != nil {
 			t.Errorf("weaker than itself: %d, %q, %q\n%s", f, d, r, again)
 		}
 		for _, m := range code.Marks {
