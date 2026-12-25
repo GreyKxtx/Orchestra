@@ -1,0 +1,265 @@
+[
+ {
+  "id": "db/migrations",
+  "name": "database",
+  "from": "migrations",
+  "tool": "migrate",
+  "dialect": "postgres",
+  "sources": [
+   {
+    "file": "db/migrations/000001_users.down.sql",
+    "line": 1
+   },
+   {
+    "file": "db/migrations/000001_users.up.sql",
+    "line": 1
+   },
+   {
+    "file": "db/migrations/000002_posts.down.sql",
+    "line": 1
+   },
+   {
+    "file": "db/migrations/000002_posts.up.sql",
+    "line": 1
+   },
+   {
+    "file": "db/migrations/000010_nick.down.sql",
+    "line": 1
+   },
+   {
+    "file": "db/migrations/000010_nick.up.sql",
+    "line": 1
+   }
+  ],
+  "tables": [
+   {
+    "name": "users",
+    "columns": [
+     {
+      "name": "id",
+      "type": "bigserial",
+      "not_null": true,
+      "at": {
+       "file": "db/migrations/000001_users.up.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "email",
+      "type": "text",
+      "not_null": true,
+      "at": {
+       "file": "db/migrations/000001_users.up.sql",
+       "line": 3
+      }
+     },
+     {
+      "name": "nick",
+      "type": "text",
+      "at": {
+       "file": "db/migrations/000010_nick.up.sql",
+       "line": 1
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "db/migrations/000001_users.up.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "users_email",
+      "columns": [
+       "email"
+      ],
+      "unique": true,
+      "at": {
+       "file": "db/migrations/000001_users.up.sql",
+       "line": 6
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "db/migrations/000001_users.up.sql",
+     "line": 1
+    }
+   },
+   {
+    "name": "posts",
+    "columns": [
+     {
+      "name": "id",
+      "type": "bigserial",
+      "not_null": true,
+      "at": {
+       "file": "db/migrations/000002_posts.up.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "user_id",
+      "type": "bigint",
+      "not_null": true,
+      "at": {
+       "file": "db/migrations/000002_posts.up.sql",
+       "line": 3
+      }
+     },
+     {
+      "name": "title",
+      "type": "text",
+      "not_null": true,
+      "at": {
+       "file": "db/migrations/000002_posts.up.sql",
+       "line": 4
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "links": [
+     {
+      "columns": [
+       "user_id"
+      ],
+      "table": "users",
+      "to": [
+       "id"
+      ],
+      "on_delete": "CASCADE",
+      "at": {
+       "file": "db/migrations/000002_posts.up.sql",
+       "line": 3
+      }
+     }
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "db/migrations/000002_posts.up.sql",
+       "line": 2
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "db/migrations/000002_posts.up.sql",
+     "line": 1
+    }
+   }
+  ],
+  "migrations": [
+   {
+    "version": "000001",
+    "name": "users",
+    "up": {
+     "file": "db/migrations/000001_users.up.sql",
+     "line": 1
+    },
+    "down": {
+     "file": "db/migrations/000001_users.down.sql",
+     "line": 1
+    }
+   },
+   {
+    "version": "000002",
+    "name": "posts",
+    "up": {
+     "file": "db/migrations/000002_posts.up.sql",
+     "line": 1
+    },
+    "down": {
+     "file": "db/migrations/000002_posts.down.sql",
+     "line": 1
+    }
+   },
+   {
+    "version": "000010",
+    "name": "nick",
+    "up": {
+     "file": "db/migrations/000010_nick.up.sql",
+     "line": 1
+    },
+    "down": {
+     "file": "db/migrations/000010_nick.down.sql",
+     "line": 1
+    }
+   }
+  ],
+  "by_hand": [
+   {
+    "table": "users",
+    "reason": "built_query",
+    "at": {
+     "file": "internal/users/users.go",
+     "line": 24
+    }
+   }
+  ],
+  "version": "9d09f46ead113bd5b7af56932481d0063d800a95aa41560777fea4012146d086",
+  "queries": [
+   {
+    "At": {
+     "file": "internal/users/users.go",
+     "line": 13
+    },
+    "Func": "Store.ByEmail",
+    "Whole": true,
+    "Uses": [
+     "read users.id :13",
+     "read users. :13",
+     "lookup users.email :13"
+    ]
+   },
+   {
+    "At": {
+     "file": "internal/users/users.go",
+     "line": 18
+    },
+    "Func": "Store.Names",
+    "Whole": true,
+    "Uses": [
+     "read posts.title :19",
+     "read users. :20",
+     "read posts. :20",
+     "join posts.user_id :20",
+     "join users.id :20"
+    ],
+    "Missing": [
+     " users.name :19"
+    ]
+   },
+   {
+    "At": {
+     "file": "internal/users/users.go",
+     "line": 24
+    },
+    "Func": "Store.Search",
+    "Whole": false,
+    "Uses": [
+     "read users.id :24",
+     "read users.nick :24",
+     "read users. :24"
+    ]
+   }
+  ],
+  "whole": true
+ }
+]

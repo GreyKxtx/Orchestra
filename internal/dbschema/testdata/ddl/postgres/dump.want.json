@@ -1,0 +1,25 @@
+[
+ {"name": "users", "whole": true, "at": {"file": "dump.sql", "line": 7}, "key": ["id"],
+  "columns": [
+   {"name": "id", "type": "bigint", "not_null": true, "default": "nextval('public.users_id_seq'::regclass)", "at": {"file": "dump.sql", "line": 8}},
+   {"name": "email", "type": "character varying(255)", "not_null": true, "default": "'a'::character varying", "at": {"file": "dump.sql", "line": 9}},
+   {"name": "\"createdAt\"", "type": "timestamp with time zone", "not_null": true, "default": "now()", "at": {"file": "dump.sql", "line": 10}},
+   {"name": "tags", "type": "text[]", "default": "'{}'::text[]", "at": {"file": "dump.sql", "line": 11}},
+   {"name": "settings", "type": "jsonb", "default": "'{\"a\": 1}'::jsonb", "at": {"file": "dump.sql", "line": 12}},
+   {"name": "state", "type": "public.state", "default": "'new'::public.state", "at": {"file": "dump.sql", "line": 13}}
+  ],
+  "indexes": [
+   {"columns": ["id"], "unique": true, "implicit": true, "at": {"file": "dump.sql", "line": 28}},
+   {"columns": ["email"], "unique": true, "implicit": true, "at": {"file": "dump.sql", "line": 30}},
+   {"name": "\"users_createdAt_idx\"", "method": "btree", "columns": ["\"createdAt\""], "options": ["DESC NULLS LAST"], "at": {"file": "dump.sql", "line": 31}},
+   {"name": "users_low", "method": "btree", "columns": [""], "unique": true, "partial": true, "where": "(state = 'new'::public.state)", "at": {"file": "dump.sql", "line": 32}},
+   {"name": "users_tags", "method": "gin", "columns": ["tags", "settings"], "options": ["", "jsonb_path_ops"], "at": {"file": "dump.sql", "line": 33}}
+  ]},
+ {"name": "audit.entries", "whole": true, "at": {"file": "dump.sql", "line": 18},
+  "columns": [
+   {"name": "id", "type": "integer", "not_null": true, "at": {"file": "dump.sql", "line": 19}},
+   {"name": "user_id", "type": "bigint", "at": {"file": "dump.sql", "line": 20}},
+   {"name": "total", "type": "numeric(10, 2)", "generated": true, "at": {"file": "dump.sql", "line": 21}}
+  ],
+  "links": [{"columns": ["user_id"], "table": "users", "to": ["id"], "on_delete": "CASCADE", "at": {"file": "dump.sql", "line": 35}}]}
+]

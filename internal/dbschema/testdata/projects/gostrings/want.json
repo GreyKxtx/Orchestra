@@ -1,0 +1,85 @@
+[
+ {
+  "id": "store",
+  "name": "database",
+  "from": "go",
+  "dialect": "sqlite",
+  "sources": [
+   {
+    "file": "store/open.go",
+    "line": 9
+   }
+  ],
+  "tables": [
+   {
+    "name": "items",
+    "columns": [
+     {
+      "name": "id",
+      "type": "INTEGER",
+      "at": {
+       "file": "store/open.go",
+       "line": 11
+      }
+     },
+     {
+      "name": "name",
+      "type": "TEXT",
+      "not_null": true,
+      "at": {
+       "file": "store/open.go",
+       "line": 12
+      }
+     },
+     {
+      "name": "price",
+      "type": "INTEGER",
+      "not_null": true,
+      "default": "0",
+      "at": {
+       "file": "store/open.go",
+       "line": 16
+      }
+     },
+     {
+      "name": "note",
+      "type": "TEXT",
+      "at": {
+       "file": "store/open.go",
+       "line": 17
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "whole": true,
+    "at": {
+     "file": "store/open.go",
+     "line": 10
+    }
+   }
+  ],
+  "version": "1098dd50e499988f53b3170080280656691175cb0925cb62ebbcb02fcca23d19",
+  "queries": [
+   {
+    "At": {
+     "file": "store/items.go",
+     "line": 6
+    },
+    "Func": "cheap",
+    "Whole": true,
+    "Uses": [
+     "read items.id :6",
+     "read items.name :6",
+     "read items. :6",
+     "filter items.price :6"
+    ],
+    "Missing": [
+     " items.colour :6"
+    ]
+   }
+  ],
+  "whole": true
+ }
+]
