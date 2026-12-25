@@ -33,6 +33,10 @@ func TestResourceTools_OfferedOnlyByServersThatHaveResources(t *testing.T) {
 		}
 	}
 
+	if !withRes.ReadOnly("mcp:docs:resources_read") {
+		t.Error("reading a resource is no read")
+	}
+
 	// A server with no resources must not advertise the pair — two dead tools
 	// per server is a real cost in the tool list every request carries.
 	plain := &Manager{clients: []ServerClient{&richStub{}}}

@@ -42,6 +42,13 @@ func TestMCPManager_ToolsWithoutReadOnlyHintAreMutating(t *testing.T) {
 	if m, ok := got["mcp:testserver:echo"]; !ok || !m {
 		t.Errorf("echo has no annotations and must be Mutating (present=%v mutating=%v)", ok, m)
 	}
+	for name, want := range map[string]bool{
+		"mcp:testserver:cwd": true, "mcp:testserver:echo": false, "mcp:testserver:none": false, "mcp:none:cwd": false, "cwd": false,
+	} {
+		if mgr.ReadOnly(name) != want {
+			t.Errorf("ReadOnly(%s) = %v", name, !want)
+		}
+	}
 }
 
 func TestRemoteClient_CarriesReadOnlyHint(t *testing.T) {

@@ -253,6 +253,29 @@ func (m *Manager) ListToolDefs() []llm.ToolDef {
 	return out
 }
 
+// ReadOnly reports whether the tool's server says that it changes nothing
+// (ReadOnlyHint). Listing and reading resources are reads by the protocol. False
+// for a tool or a server that is not there.
+func (m *Manager) ReadOnly(prefixedName string) bool {
+	serverName, toolName, err := parseMCPToolName(prefixedName)
+	if m == nil || err != nil {
+		return false
+	}
+	m.mu.Lock()
+	c := m.findClient(serverName)
+	m.mu.Unlock()
+	if c == nil {
+		return false
+	}
+	for _, t := range c.Tools() {
+		if t.Name == toolName {
+			return t.Annotations.ReadOnlyHint
+		}
+	}
+	_, resources := c.(resourceServer)
+	return resources && (toolName == resourceListTool || toolName == resourceReadTool)
+}
+
 // Call routes "mcp:<server>:<tool>" calls to the appropriate server.
 // M26 in audit ledger: when the target client's subprocess has died, an
 // auto-restart is attempted (capped) before failing the call. A successful
