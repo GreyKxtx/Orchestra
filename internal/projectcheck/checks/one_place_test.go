@@ -38,7 +38,7 @@ func besideOwners(t *testing.T, c rules.Check, p *rules.Project) rules.Outcome {
 func lineIn(t *testing.T, files map[string]string) []string {
 	t.Helper()
 	got := []string{}
-	for _, sub := range []string{"security.weak_protection", "errors.swallowed", "errors.unclosed", "errors.no_timeout"} {
+	for _, sub := range []string{"security.tainted_path", "security.weak_protection", "errors.swallowed", "errors.unclosed", "errors.no_timeout"} {
 		if o := besideOwners(t, registered(t, sub), projectOf(t, files)); o.State == rules.StateDone {
 			for _, f := range o.Findings {
 				got = append(got, strings.TrimPrefix(sub, "errors.")+" "+f.Subject)
@@ -64,6 +64,8 @@ func TestOnePlaceIsOneFinding(t *testing.T) {
 		{"something else called rows", map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nimport \"example.com/a/index\"\n\nfunc f(x *index.Index) {\n\trows, _ := x.Query(\"a\")\n\tdefer rows.Close()\n\tfor rows.Next() {\n\t}\n}\n",
 			"index/index.go": "package index\n\ntype Index struct{}\n\nfunc (x *Index) Query(a string) (*Rows, bool) { return nil, false }\n"}, []string{}},
 		{"a field called so", inGo("database/sql example.com/index", "type S struct {\n\tx  *index.Index\n\tdb *sql.DB\n}\nfunc (s *S) f() {\n\trows, _ := s.x.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{}},
+		{"a command somebody else writes", inGo("net/http os/exec", "func f(w http.ResponseWriter, r *http.Request) {\n\tname := r.FormValue(\"a\")\n\tout, _ := exec.Command(\"sh\", \"-c\", \"ls \"+name).Output()\n\tw.Write(out)\n}"), []string{"security.tainted_path r.FormValue → exec.Command"}},
+		{"an address somebody else writes", inGo("net/http", "func f(w http.ResponseWriter, r *http.Request) {\n\ta := r.FormValue(\"a\")\n\tresp, err := http.Get(a)\n\tuse(resp.StatusCode, err)\n}"), []string{"security.tainted_path r.FormValue → http.Get"}},
 		{"rows of a query that is not in sight", inGo("database/sql", "type DB struct{ *sql.DB }\nfunc f(db *DB) {\n\trows, _ := db.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{"swallowed db.Query"}},
 		{"an answer of the project's own client", inGo("net/http", "type C struct{}\nfunc (c *C) Do(r *http.Request) (*http.Response, error) { return nil, failed }\nfunc f(c *C) int {\n\treq, err := http.NewRequest(\"GET\", \"a\", nil)\n\tuse(err)\n\tresp, _ := c.Do(req)\n\treturn resp.StatusCode\n}"),
 			[]string{"swallowed c.Do"}},

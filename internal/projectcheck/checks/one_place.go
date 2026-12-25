@@ -26,6 +26,7 @@ type placeOwner struct {
 // place is the next one's. Whoever adds a check that finds fault with calls
 // these look at adds it here, one of security.* before all of errors.*.
 var placeOwners = []placeOwner{
+	{"security.tainted_path", taintedFaults},
 	{"security.weak_protection", weakFaults},
 	{"errors.swallowed", swallowedFaults},
 	{"errors.unclosed", unclosedFaults},
