@@ -334,6 +334,16 @@ func WorkspaceTrustStatus(configPath string) (WorkspaceTrust, error) {
 	return g.trust, err
 }
 
+// TrustStoreTime is when the user's trust store was last written, zero when
+// there is none.
+func TrustStoreTime() time.Time {
+	st, err := os.Stat(trustStorePath())
+	if err != nil {
+		return time.Time{}
+	}
+	return st.ModTime()
+}
+
 // trustGate is Load's decision for one project.
 type trustGate struct {
 	trust WorkspaceTrust

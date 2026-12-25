@@ -36,13 +36,16 @@ type coreState struct {
 	// sides speak.
 	protocolVersion int
 
-	// cfgMu guards root.cfg, root.llmClient and cfgMTime, for the moment it
-	// takes to read or replace them: never across file I/O, a network call or
+	// cfgMu guards root.cfg, root.llmClient and the two times, for the moment
+	// it takes to read or replace them: never across file I/O, a network call or
 	// an MCP server's start. The config behind the pointer is immutable once
 	// published — a change is made to a clone (configEdit) — so a reader needs
 	// the lock only to pick the pointer up.
 	cfgMu    sync.RWMutex
 	cfgMTime time.Time
+	// trustMTime is the trust store's when it was last found to say what cfg
+	// was loaded with.
+	trustMTime time.Time
 	// cfgWriter is held (one token) by whoever changes the config, from the
 	// clone to the publish: two changes made at once both survive. A channel,
 	// not a mutex, because the wait has to heed the caller's context — a

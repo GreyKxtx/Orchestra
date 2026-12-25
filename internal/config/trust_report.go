@@ -8,7 +8,7 @@ import (
 
 // FileHelper is a provider or a model that a file of the project beside its
 // config names for work in a chat: a skill's. Provider is "" for a model named
-// alone.
+// alone, and then the file vouches for nothing: llm: says whose the model is.
 type FileHelper struct{ File, Provider string }
 
 // TrustReport is what the person is told of the trust in the project at
@@ -68,21 +68,19 @@ func (c *ProjectConfig) heldBack(files []FileHelper) []string {
 	asks := slices.Concat(named, helpersIn(c.layers.global))
 	alone := aloneIn(c.Routing, c.layers.global, c.layers.project, c.layers.local)
 	for _, f := range files {
-		if !rec.Whole {
-			out = append(out, f.File)
-		}
-		if name := strings.TrimSpace(f.Provider); name != "" {
-			asks = append(asks, namedHelper{f.File, name})
-		} else {
+		name := strings.TrimSpace(f.Provider)
+		if name == "" {
 			alone = true
+			continue
+		}
+		asks = append(asks, namedHelper{f.File, name})
+		if _, ok := c.FindProvider(name); ok && !rec.Whole {
+			out = append(out, f.File)
 		}
 	}
 	for _, h := range asks {
 		if h.Setting == string(byEmbed) || h.Setting == string(byLLM) && !alone {
 			continue
-		}
-		if slices.Contains(named, h) && !slices.Contains(rec.Helpers, h) {
-			out = append(out, h.settingName())
 		}
 		base := c.LLM.APIBase
 		if h.Setting != string(byLLM) {
@@ -91,6 +89,9 @@ func (c *ProjectConfig) heldBack(files []FileHelper) []string {
 				continue // it is an error to ask it, with trust or without
 			}
 			base = p.APIBase
+		}
+		if slices.Contains(named, h) && !slices.Contains(rec.Helpers, h) {
+			out = append(out, h.settingName())
 		}
 		if strings.TrimSpace(base) != "" && !c.helperAddress(h.Provider, base) {
 			out = append(out, c.addressSetting(h.Provider, base))

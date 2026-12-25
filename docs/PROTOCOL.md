@@ -26,6 +26,7 @@
   - `question/ask`: `kind: "plan"` у вопроса `plan_exit`; `agent` и `task_id` называют подагента, чей это вопрос.
   - Ошибка `session.message` говорит, можно ли продолжить ход: `data.can_resume`. Checkpoint хода пишется до первого ответа модели, так что продолжить можно и ход, прерванный на первом шаге.
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
+  - `workspace.trust_status`: `trusted: true` — ничего из проекта не удерживается из-за недоверия. `ignored` называет теперь и адрес, который проект дал провайдеру, и помощников, которых назвал только проект. Поля прежние.
   - `tool.call` с `git.status` отвечает ещё и `remotes` — имена удалённых репозиториев, без адресов.
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает. Уровень действует и на подагентов, скиллы и проверки хода, а `resume` продолжает ход на более строгом из двух уровней — записанном и присланном; без присланного ход с уровнем идёт на `ask`. `apply` и `patch_path` присылает сам запрос с `resume`. Тот же `access` принимают `skill.invoke` и `workflow.run`. `permission/request` называет подагента, который спрашивает: `agent` и `task_id`.

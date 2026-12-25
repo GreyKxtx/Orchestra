@@ -41,12 +41,12 @@ func TestTrustReport_AYesEndsTheQuestion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			files := []FileHelper{{"a skill", "lab"}, {"another", ""}}
+			files := []FileHelper{{"a skill", "lab"}, {"another", ""}, {"a third", "nobody"}}
 			before, err := TrustReport(path, files)
 			if err != nil || before.Trusted || len(before.Ignored) == 0 {
 				t.Fatalf("before: %+v %v", before, err)
 			}
-			if got := strings.Join(before.Ignored, " "); strings.Contains(got, "127.0.0.1") || strings.Contains(got, "NO_SUCH") {
+			if got := strings.Join(before.Ignored, " "); strings.Contains(got, "127.0.0.1") || strings.Contains(got, "NO_SUCH") || strings.Contains(got, "another") || strings.Contains(got, "a third") {
 				t.Fatalf("an address is named: %s", got)
 			}
 			if _, err := TrustWorkspace(path); err != nil {

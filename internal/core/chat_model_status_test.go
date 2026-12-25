@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -74,6 +76,9 @@ func TestTrustStatus_NeverContradictsAChat(t *testing.T) {
 			held: []string{"llm.api_base" + theirs, "llm.provider"}},
 		{name: "a skill", global: lab + "  spare: {api_base: \"MINE\", model: mc}\n", project: vllm,
 			files: map[string]string{".orchestra/skills/helper.md": "---\nname: helper\ndescription: d\nprovider: spare\n---\nhelp\n"}, do: invoke, held: []string{".orchestra/skills/helper.md"}},
+		{name: "a model of a skill, of the person's llm", global: "llm: {provider: vllm, api_base: \"MINE\", model: ma}\n" + lab,
+			files: map[string]string{".orchestra/skills/helper.md": "---\nname: helper\ndescription: d\nmodel: mc\n---\nhelp\n"}, do: invoke},
+		{name: "a fallback nobody has", global: lab, project: "llm: {provider: vllm, api_base: \"THEIRS\", model: ma, fallback_provider: nobody}\n", do: chosen("build")},
 		{name: "the embeddings", global: lab, project: vllm + "embed: {api_base: \"THEIRS\", model: em}\n", do: chosen("build"), held: []string{"embed.api_base" + theirs}, unheard: true},
 		{name: "a role of the routing file", global: lab, project: vllm + shop,
 			files: map[string]string{config.RoutingFileName: "version: 1\nroles:\n  L2: {provider: shop, model: ms}\n"}, do: chosen("build"), unheard: true,
@@ -187,4 +192,44 @@ func TestTrustStatus_AfterTheTrust(t *testing.T) {
 	_ = c.Close()
 	c = reopen(t, filepath.Dir(path))
 	agree("saved", true)
+}
+
+// The trust is given and taken back in a terminal while the core is open, and
+// the project's file is edited. The next request goes by what is so now, as the
+// status does.
+func TestTrustStatus_ChangedOutsideAnOpenCore(t *testing.T) {
+	mine, theirs := newProvider(t, nil), newProvider(t, nil)
+	t.Setenv("MADE_UP_KEY", "made-up")
+	project := fmt.Sprintf("llm: {provider: vllm, api_base: %q, model: ma}\nproviders:\n  openai: {api_key: \"${MADE_UP_KEY}\", model: mo}\n", mine.base())
+	c, path := servedCore(t, fmt.Sprintf("providers:\n  lab: {api_base: %[1]q, model: mb}\n  openai: {api_base: %[1]q}\n", mine.base()), project, false)
+	agree := func(when, provider string, trusted bool) {
+		t.Helper()
+		c.RefreshConfigIfChanged() // as before every request
+		st, err := c.WorkspaceTrustStatus()
+		if err != nil || st.Trusted != trusted {
+			t.Fatalf("%s: %+v %v", when, st, err)
+		}
+		if _, err := c.pinned().forChat(context.Background(), chosenModel{choice: sessionfile.ModelChoice{Provider: provider, Model: "m"}}, false); wantsTrusting(err) == trusted || trusted && err != nil {
+			t.Fatalf("%s: trusted is %v, and the chat was answered %v", when, trusted, err)
+		}
+	}
+	agree("at first", "openai", false)
+	if _, err := config.TrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	agree("trusted outside", "openai", true)
+	if err := config.UntrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	agree("taken back outside", "openai", false)
+	if _, err := config.TrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	agree("trusted once more", "openai", true)
+	put(t, path, quiet+project+fmt.Sprintf("  lab: {api_base: %q}\n", theirs.base()))
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	agree("the file was edited", "lab", false)
 }
