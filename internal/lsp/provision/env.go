@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/git"
+	"github.com/orchestra/orchestra/internal/gotool"
 )
 
 // CommandEnv is the environment of a language server that works in dir, and of
@@ -25,7 +26,7 @@ func CommandEnv(ctx context.Context, dir string, own map[string]string) ([]strin
 		ownFlags = ownFlags || sameName(name, "GOFLAGS")
 	}
 	if !ownFlags {
-		env = append(env, "GOFLAGS="+strings.TrimSpace(userGoFlags(ctx)+" -buildvcs=false"))
+		env = append(env, "GOFLAGS="+strings.TrimSpace(userGoFlags(ctx)+" "+strings.Join(gotool.NoStamp(), " ")))
 	}
 	return git.SafeEnvOver(ctx, dir, env)
 }

@@ -33,7 +33,7 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 	if err != nil {
 		return nil, err
 	}
-	req.Env = r.ShadowCommandEnv()
+	req.Env = r.ShadowCommandEnv(ctx)
 	resp, err := exec.Run(ctx, sh.Root(), r.execTimeout, r.execOutputLimit, req)
 	if _, note := sh.collect(r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
 		if resp.Stderr != "" && !strings.HasSuffix(resp.Stderr, "\n") {
@@ -69,9 +69,17 @@ func (r *Runner) CommandEnv() []string {
 }
 
 // ShadowCommandEnv is CommandEnv for a command that runs in a shadow: without
-// the variables that would lead git from there to a real repository.
-func (r *Runner) ShadowCommandEnv() []string {
-	return execpolicy.WithoutGitRepository(r.CommandEnv())
+// what would lead git from there to a real repository. The shadow is the one of
+// the agent behind ctx, which must have been made (VerificationRoot).
+func (r *Runner) ShadowCommandEnv(ctx context.Context) []string {
+	env := execpolicy.WithoutGitRepository(r.CommandEnv())
+	r.shadowMu.Lock()
+	sh := r.shadows[r.overlayAt(ctx)]
+	r.shadowMu.Unlock()
+	if sh == nil {
+		return env
+	}
+	return withCeilings(env, sh.ceilings())
 }
 
 // execBlockedInDryRun is the one "no side effects in a dry-run preview" check
@@ -126,7 +134,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 		if err != nil {
 			return nil, err
 		}
-		root, env = sh.Root(), r.ShadowCommandEnv()
+		root, env = sh.Root(), r.ShadowCommandEnv(ctx)
 	}
 	absDir := root
 	if w := strings.TrimSpace(req.Workdir); w != "" {

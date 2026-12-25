@@ -40,7 +40,7 @@ func TestACommandInTheCopyIsNotPointedAtTheRepository(t *testing.T) {
 	has := func(env []string) bool {
 		return strings.Contains(strings.Join(env, "\n"), "GIT_DIR=")
 	}
-	if has(r.ShadowCommandEnv()) || !has(r.CommandEnv()) {
+	if has(r.ShadowCommandEnv(context.Background())) || !has(r.CommandEnv()) {
 		t.Error("GIT_DIR belongs to the commands on the real tree alone")
 	}
 }

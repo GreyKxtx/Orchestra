@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,7 +27,7 @@ import (
 // changes nothing, which is what a remote client was promised when the core
 // refused every command in one.
 //
-// The copy leaves out .git and .orchestra. Of the project's exclude_dirs one
+// The copy leaves out .git and .orchestra (shadow_repos.go). Of the project's exclude_dirs one
 // that holds dependencies (node_modules) is linked in, so a command that
 // writes into it writes into the workspace's own; any other (dist, build) is
 // copied while it is small, since that is where a build writes, and left out
@@ -58,6 +59,9 @@ type shadowWorkspace struct {
 	linked map[string]bool
 	copied map[string]bool
 	unseen map[string]bool
+	// opened is the set of excluded directories that would be linked but hold a
+	// repository: real ones here, with what is in them linked or copied.
+	opened map[string]bool
 	// ignored is the ignored output commands left in the shadow, so that each
 	// is reported when it is written and not after every command since.
 	ignored map[string]fileStamp
@@ -95,12 +99,6 @@ const shadowMaxStagedBytes = 1 << 20
 
 var errShadowTooLarge = errors.New("the workspace is too large to copy for a preview")
 
-// shadowAlwaysSkipped are never part of the shadow, whatever exclude_dirs
-// says: the repository's own store and Orchestra's records. In a linked worktree
-// and a submodule .git is a file that names the repository; with it, git in the
-// shadow would work on the real one.
-var shadowAlwaysSkipped = map[string]bool{".git": true, ".orchestra": true}
-
 func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, error) {
 	s := &shadowWorkspace{
 		src:      src,
@@ -110,6 +108,7 @@ func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, err
 		staged:   make(map[string]bool),
 		linked:   make(map[string]bool),
 		copied:   make(map[string]bool),
+		opened:   make(map[string]bool),
 		unseen:   make(map[string]bool),
 		ignored:  make(map[string]fileStamp),
 	}
@@ -148,7 +147,7 @@ func (s *shadowWorkspace) Close() {
 // copy: the always-skipped ones and exclude_dirs, matched by name at any
 // depth and by workspace-relative path.
 func (s *shadowWorkspace) skipDir(rel, name string) bool {
-	return shadowAlwaysSkipped[name] || s.excludes[name] || s.excludes[rel]
+	return neverInShadow(name) || s.excludes[name] || s.excludes[rel]
 }
 
 // measure refuses a workspace past the limits, before anything is copied: the
@@ -193,6 +192,7 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	seen := make(map[string]bool, len(s.disk))
+	var links []string // what is in the opened directories
 	room := excludedRoom{files: shadowMaxExcludedFiles, bytes: shadowMaxExcludedBytes}
 	err := filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -210,16 +210,47 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 			return nil
 		}
 		if d.IsDir() {
-			if s.skipDir(rel, d.Name()) && !s.inCopied(rel) && !s.copyExcluded(rel, path, &room) {
+			if s.opened[parentOf(rel)] {
+				if s.opened[rel] {
+					return nil
+				}
+				if !neverInShadow(d.Name()) {
+					links = append(links, rel)
+				}
+				return filepath.SkipDir
+			}
+			if !s.skipDir(rel, d.Name()) || s.inCopied(rel) {
+				return nil
+			}
+			enter, err := s.copyExcluded(rel, path, &room)
+			if err != nil {
+				return err
+			}
+			if !enter {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() || shadowAlwaysSkipped[d.Name()] {
+		if neverInShadow(d.Name()) {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			if s.opened[parentOf(rel)] {
+				// A link, as package managers make them.
+				if info, err := os.Stat(path); err == nil && info.IsDir() {
+					links = append(links, rel)
+				} else {
+					s.cannotSee(rel)
+				}
+			}
 			return nil
 		}
 		info, err := d.Info()
 		if err != nil {
+			return nil
+		}
+		if s.opened[parentOf(rel)] && !room.takeFile(info) {
+			s.cannotSee(rel)
 			return nil
 		}
 		seen[rel] = true
@@ -243,6 +274,7 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 	if err != nil {
 		return err
 	}
+	s.linkExcluded(links...)
 	for rel := range s.disk {
 		if !seen[rel] && !s.staged[rel] {
 			s.remove(rel)
@@ -269,7 +301,7 @@ func (r *excludedRoom) take(path string, excludes map[string]bool) bool {
 			return nil
 		}
 		if d.IsDir() {
-			if name := d.Name(); p != path && (shadowAlwaysSkipped[name] || shadowLinkedDirs[name] && excludes[name]) {
+			if name := d.Name(); p != path && (neverInShadow(name) || shadowLinkedDirs[name] && excludes[name]) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -296,23 +328,22 @@ func (r *excludedRoom) take(path string, excludes map[string]bool) bool {
 // of the workspace. One of dependencies is linked instead. One that is neither
 // is left out, and collect says so: a command that fails for the lack of it
 // would otherwise read as the edit's fault.
-func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) bool {
+func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) (bool, error) {
 	name := filepath.Base(path)
-	if shadowAlwaysSkipped[name] {
-		return false
+	if neverInShadow(name) {
+		return false, nil
 	}
 	if shadowLinkedDirs[name] {
-		s.linkExcluded(rel, path)
-		return false
+		return s.linkOrOpen(rel, path)
 	}
 	if room.take(path, s.excludes) {
 		s.copied[rel] = true
 		delete(s.unseen, rel)
-		return true
+		return true, nil
 	}
 	delete(s.copied, rel)
 	s.cannotSee(rel)
-	return false
+	return false, nil
 }
 
 // inCopied reports a directory inside an excluded one that is copied: the
@@ -320,7 +351,7 @@ func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) boo
 // lie.
 func (s *shadowWorkspace) inCopied(rel string) bool {
 	name := rel[strings.LastIndexByte(rel, '/')+1:]
-	if shadowAlwaysSkipped[name] || shadowLinkedDirs[name] && s.excludes[name] {
+	if neverInShadow(name) || shadowLinkedDirs[name] && s.excludes[name] {
 		return false
 	}
 	for dir := parentOf(rel); dir != ""; dir = parentOf(dir) {
@@ -348,7 +379,7 @@ func (s *shadowWorkspace) excluded(rel string) bool {
 // holdsOurs reports whether the shadow's directory rel holds something this
 // side put there: a copy of an excluded directory, or a staged file.
 func (s *shadowWorkspace) holdsOurs(rel string) bool {
-	if s.copied[rel] || s.inCopied(rel) {
+	if s.copied[rel] || s.opened[rel] || s.inCopied(rel) {
 		return true
 	}
 	for path := range s.staged {
@@ -365,23 +396,25 @@ func (s *shadowWorkspace) cannotSee(rel string) {
 	}
 }
 
-// linkExcluded links an excluded directory into the shadow.
-func (s *shadowWorkspace) linkExcluded(rel, path string) {
-	if s.linked[rel] {
-		return
-	}
-	dst := filepath.Join(s.root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return
-	}
-	if err := linkDir(path, dst); err == nil {
-		s.linked[rel] = true
-		delete(s.unseen, rel)
-		return
-	}
-	// A directory of that name a command made is there to be used.
-	if _, err := os.Lstat(dst); err != nil {
-		s.cannotSee(rel)
+// linkExcluded links excluded directories into the shadow.
+func (s *shadowWorkspace) linkExcluded(rels ...string) {
+	rels = slices.DeleteFunc(rels, func(rel string) bool { return s.linked[rel] })
+	made := make([]bool, len(rels))
+	atOnce(len(rels), func(i int) {
+		dst := filepath.Join(s.root, filepath.FromSlash(rels[i]))
+		made[i] = os.MkdirAll(filepath.Dir(dst), 0o755) == nil &&
+			linkDir(filepath.Join(s.src, filepath.FromSlash(rels[i])), dst) == nil
+	})
+	for i, rel := range rels {
+		if made[i] {
+			s.linked[rel] = true
+			delete(s.unseen, rel)
+			continue
+		}
+		// A directory of that name a command made is there to be used.
+		if _, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(rel))); err != nil {
+			s.cannotSee(rel)
+		}
 	}
 }
 
