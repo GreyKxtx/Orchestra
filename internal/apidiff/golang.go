@@ -64,11 +64,10 @@ func (b *builder) golang(src []byte) string {
 					}
 				}
 			}
-		case *ast.CallExpr:
-			g.route(n)
 		}
 		return true
 	})
+	g.routes(file)
 	ast.Inspect(file, func(n ast.Node) bool {
 		if s, ok := n.(*ast.BasicLit); ok && s.Kind == token.STRING && !g.used[s] {
 			if text := unquote(s); len(text) <= longName && !strings.ContainsAny(text, " \n") {
@@ -91,7 +90,7 @@ func unquote(s *ast.BasicLit) string {
 	return text
 }
 
-func (g *goFile) line(n ast.Node) int { return g.fset.Position(n.Pos()).Line }
+func (g *goFile) line(n ast.Node) int { return g.fset.PositionFor(n.Pos(), false).Line }
 
 // named is the last name of an expression, "" when it has none.
 func named(e ast.Expr) string {
@@ -208,7 +207,7 @@ func (g *goFile) constants(d *ast.GenDecl) {
 			if d.Tok == token.CONST && isText && methodName.MatchString(name.Name) {
 				g.method(lit)
 			}
-			from, to := g.fset.Position(v.Values[i].Pos()).Offset, g.fset.Position(v.Values[i].End()).Offset
+			from, to := g.fset.PositionFor(v.Values[i].Pos(), false).Offset, g.fset.PositionFor(v.Values[i].End(), false).Offset
 			if from < to && to <= len(g.src) && to-from <= longName {
 				value := string(g.src[from:to])
 				if isText {
@@ -231,23 +230,3 @@ func (g *goFile) method(e ast.Expr) {
 
 // verbNames are the methods of HTTP itself: "switch r.Method" asks for them.
 var verbNames = map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "OPTIONS": true, "TRACE": true, "CONNECT": true}
-
-func (g *goFile) route(c *ast.CallExpr) {
-	f, ok := c.Fun.(*ast.SelectorExpr)
-	if !ok || len(c.Args) < 2 {
-		return
-	}
-	verb, ok := verbs[f.Sel.Name]
-	lit, isText := c.Args[0].(*ast.BasicLit)
-	if !ok || !isText || lit.Kind != token.STRING {
-		return
-	}
-	path := unquote(lit)
-	if m := aVerb.FindStringSubmatch(path); m != nil && verb == "" {
-		verb, path = m[1], m[2]
-	}
-	if strings.HasPrefix(path, "/") {
-		g.used[lit] = true
-		g.addRoute(verb, path, g.line(lit))
-	}
-}

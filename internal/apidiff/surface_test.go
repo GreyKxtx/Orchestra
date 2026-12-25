@@ -40,7 +40,7 @@ func TestOf_Names(t *testing.T) {
 		{"methods by name", "a.go", "package a\nconst (\n\tMethodA = \"a.b\"\n\tMethodless = \"c\"\n\tOther = \"d\"\n)", "method a.b"},
 		{"methods in a table", "a.go", "package a\nvar t = map[string]handler{\"a.b\": f, X: g}\nvar u = map[string]func(){\"c.d\": f}\nvar v = map[string]string{\"e.f\": \"\"}", "method a.b; method c.d"},
 		{"methods in a switch", "a.go", "package a\nfunc f() { switch r.Method { case \"a.b\", \"c.d\": }; switch x { case \"y\": } }", "method a.b; method c.d"},
-		{"routes", "a.go", "package a\nfunc f() { m.HandleFunc(\"GET /a/{id}\", h); m.Handle(\"/b\", h); r.POST(\"/c/:x/*y\", h); r.Get(\"/d\", h); http.Get(\"/e\"); m.HandleFunc(p, h) }",
+		{"routes", "a.go", "package a\nimport (\"net/http\"; \"github.com/gin-gonic/gin\")\nfunc f(m *http.ServeMux, r gin.IRouter) { m.HandleFunc(\"GET /a/{id}\", h); m.Handle(\"/b\", h); r.POST(\"/c/:x/*y\", h); r.Get(\"/d\", h); http.Get(\"/e\"); m.HandleFunc(p, h) }",
 			"route /b; route GET /a/{}; route GET /d; route POST /c/{}/{}"},
 		{"routes of a script", "a.ts", "app.get('/a/:id', h); router.post(`/b`, h); axios.get('/c', o); app.get(`/d/${x}`, h)", "route GET /a/{}; route POST /b"},
 		{"types", "a.ts", "export interface A<T> { readonly a?: string; 'b-c': {d: number}[]; m(): void }\ninterface B { x: 1 }\nexport type C = {e: 1} & {f: 1}\nexport enum E { P, Q = 2 }\nexport { B, B as D }",
@@ -180,7 +180,7 @@ var shapes = map[string]func(n int) (path, src string){
 	},
 	"lists in lists": func(n int) (string, string) { return "openapi.json", `{"openapi": ` + strings.Repeat("[", n*4) },
 	"long routes": func(n int) (string, string) {
-		return "a.go", "package a\nfunc f() { m.HandleFunc(\"" + strings.Repeat("/a", n) + "\", h) }"
+		return "a.go", "package a\nimport \"net/http\"\nfunc f(m *http.ServeMux) { m.HandleFunc(\"" + strings.Repeat("/a", n) + "\", h) }"
 	},
 	"many types": func(n int) (string, string) { return "a.ts", repeat(n, "export interface A# extends A { b: 1 }\n") },
 }
@@ -204,7 +204,7 @@ func TestOf_WorkGrowsWithTheFile(t *testing.T) {
 				if total > 64*len(src)+1<<20 {
 					t.Errorf("%d bytes of names for %d", total, len(src))
 				}
-				_, more := removed(s, Of(path, []byte("package a")))
+				_, more := removed(s, Of(path, []byte("package a")), mostCompare)
 				return s.worked + more, len(src)
 			}
 			small, one := work(1000)
@@ -233,7 +233,7 @@ func FuzzOf(f *testing.F) {
 		if again := Merge([]Surface{Of(path, []byte(src))}); !reflect.DeepEqual(s, again) {
 			t.Error("another answer")
 		}
-		if len(Removed(s, s)) != 0 || VersionRaised(s, s) {
+		if len(Removed(s, s).Names) != 0 || VersionRaised(s, s) {
 			t.Error("it differs from itself")
 		}
 	})

@@ -45,7 +45,7 @@ func (b *builder) data(src []byte) string {
 			if title := value(d.get(info, "title")); title != "" {
 				name += " (" + title[:min(len(title), 100)] + ")"
 			}
-			b.version(name, v)
+			b.version(b.file, name, v)
 		}
 		d.paths(d.get(top, "paths"))
 		d.types(d.get(d.get(top, "components"), "schemas"))
@@ -55,7 +55,7 @@ func (b *builder) data(src []byte) string {
 		name, _, _ := strings.Cut(path.Base(b.file), ".") // a title often has the version in it
 		name = cmp.Or(name, "schema")
 		if v := value(d.get(top, "version")); v != "" && b.fits(name) {
-			b.version("schema "+name, v)
+			b.version(b.file, "schema "+name, v)
 		}
 		if b.add(Schema, name, max(top.Line, 1)) {
 			b.s.types[key(Schema, name)] = true

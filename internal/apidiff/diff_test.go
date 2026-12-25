@@ -34,19 +34,19 @@ func TestRemoved_Go(t *testing.T) {
 		{"a method in another table", []string{"a.go", "package a\nconst MethodA = \"a.b\""}, []string{"a.go", "package a\nvar t = map[string]func(){\"a.b\": f}"}, ""},
 		{"a method that still stands", []string{"a.go", "package a\nconst MethodA = \"a.b\""}, []string{"a.go", "package a\nvar x = list(\"a.b\")"}, ""},
 		{"a method that a constant had before", []string{"a.go", "package a\nconst note = \"a.b\"\nfunc f() { switch method { case \"a.b\": } }"}, []string{"a.go", "package a\nconst note = \"a.b\"\nfunc f() { switch method { case note: } }"}, ""},
-		{"a route", []string{"a.go", `package a; func f() { m.HandleFunc("GET /a", h); m.HandleFunc("GET /b", h) }`}, []string{"a.go", `package a; func f() { m.HandleFunc("GET /a", h) }`}, "route GET /b"},
-		{"a route of any verb", []string{"a.go", `package a; func f() { m.HandleFunc("GET /a", h) }`}, []string{"a.go", `package a; func f() { m.HandleFunc("/a", h) }`}, ""},
-		{"another verb", []string{"a.go", `package a; func f() { m.HandleFunc("GET /a", h) }`}, []string{"a.go", `package a; func f() { m.HandleFunc("POST /a", h) }`}, "route GET /a"},
-		{"a parameter by another name", []string{"a.go", `package a; func f() { r.GET("/a/:id", h) }`}, []string{"a.go", `package a; func f() { r.HandleFunc("GET /a/{key}", h) }`}, ""},
-		{"into a group", []string{"a.go", `package a; func f() { r.GET("/v1/a", h) }`}, []string{"a.go", `package a; func f() { g := r.Group("/v1"); g.GET("/a", h) }`}, ""},
-		{"out of a group", []string{"a.go", `package a; func f() { g := r.Group("/v1"); g.GET("/a", h) }`}, []string{"a.go", `package a; func f() { r.GET("/v1/a", h) }`}, ""},
-		{"beside a group", []string{"a.go", `package a; func f() { r.GET("/v1/a", h); r.GET("/a", h) }`}, []string{"a.go", `package a; func f() { r.GET("/a", h) }`}, "route GET /v1/a"},
+		{"a route", []string{"a.go", `package a; import "net/http"; func f(m *http.ServeMux) { m.HandleFunc("GET /a", h); m.HandleFunc("GET /b", h) }`}, []string{"a.go", `package a; import "net/http"; func f(m *http.ServeMux) { m.HandleFunc("GET /a", h) }`}, "route GET /b"},
+		{"a route of any verb", []string{"a.go", `package a; import "net/http"; func f(m *http.ServeMux) { m.HandleFunc("GET /a", h) }`}, []string{"a.go", `package a; import "net/http"; func f(m *http.ServeMux) { m.HandleFunc("/a", h) }`}, ""},
+		{"another verb", []string{"a.go", `package a; import "net/http"; func f(m *http.ServeMux) { m.HandleFunc("GET /a", h) }`}, []string{"a.go", `package a; import "net/http"; func f(m *http.ServeMux) { m.HandleFunc("POST /a", h) }`}, "route GET /a"},
+		{"a parameter by another name", []string{"a.go", `package a; import "github.com/gin-gonic/gin"; func f(r *gin.Engine) { r.GET("/a/:id", h) }`}, []string{"a.go", `package a; import "net/http"; func f(r *http.ServeMux) { r.HandleFunc("GET /a/{key}", h) }`}, ""},
+		{"into a group", []string{"a.go", `package a; import "github.com/gin-gonic/gin"; func f(r *gin.Engine) { r.GET("/v1/a", h) }`}, []string{"a.go", `package a; import "github.com/gin-gonic/gin"; func f(r *gin.Engine) { g := r.Group("/v1"); g.GET("/a", h) }`}, ""},
+		{"out of a group", []string{"a.go", `package a; import "github.com/gin-gonic/gin"; func f(r *gin.Engine) { g := r.Group("/v1"); g.GET("/a", h) }`}, []string{"a.go", `package a; import "github.com/gin-gonic/gin"; func f(r *gin.Engine) { r.GET("/v1/a", h) }`}, ""},
+		{"beside a group", []string{"a.go", `package a; import "github.com/gin-gonic/gin"; func f(r *gin.Engine) { r.GET("/v1/a", h); r.GET("/a", h) }`}, []string{"a.go", `package a; import "github.com/gin-gonic/gin"; func f(r *gin.Engine) { r.GET("/a", h) }`}, "route GET /v1/a"},
 	} {
-		if got := names(Removed(of(c.then...), of(c.now...))); got != c.want {
+		if got := names(Removed(of(c.then...), of(c.now...)).Names); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
-	got := Removed(of("a.go", pair), of("a.go", alone))
+	got := Removed(of("a.go", pair), of("a.go", alone)).Names
 	if len(got) != 1 || got[0].File != "a.go" || got[0].Line != 4 {
 		t.Errorf("%+v", got)
 	}
@@ -61,7 +61,7 @@ func TestRemoved_RenamedIsRemoved(t *testing.T) {
 		{"a.proto", "message A { string b = 1; }", "message A { string c = 1; }", "proto A.b"},
 		{"a.yaml", "openapi: 3\npaths: {/a: {get: {}}}", "openapi: 3\npaths: {/b: {get: {}}}", "openapi GET /a"},
 	} {
-		if got := names(Removed(of(c.path, c.then), of(c.path, c.now))); got != c.want {
+		if got := names(Removed(of(c.path, c.then), of(c.path, c.now)).Names); got != c.want {
 			t.Errorf("%q: %q, want %q", c.now, got, c.want)
 		}
 	}
@@ -87,7 +87,7 @@ func TestRemoved_OtherFormats(t *testing.T) {
 		{"a method of a class", "a.ts", "export class A { b: 1; go() {} }", "export class A { b: 1 }", ""},
 		{"a whole message", "a.proto", "message A { string b = 1; message C { int32 d = 1; } }\nmessage E {}", "message E {}", "proto A"},
 	} {
-		if got := names(Removed(of(c.path, c.then), of(c.path, c.now))); got != c.want {
+		if got := names(Removed(of(c.path, c.then), of(c.path, c.now)).Names); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -107,7 +107,7 @@ func TestRemoved_UnreadIsNotRemoved(t *testing.T) {
 		"another file is broken": {of("a.go", alone, "b.go", "package a\ntype B struct { X int `json:\"x\"` }", "z.go", "package {"), "json A.c"},
 		"another format is":      {of("a.go", alone, "b.go", "package a\ntype B struct { X int `json:\"x\"` }", "z.proto", "message A { string c = 1;"), "json A.c"},
 	} {
-		if got := names(Removed(then, c.now)); got != c.want {
+		if got := names(Removed(then, c.now).Names); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
@@ -117,7 +117,7 @@ func TestRemoved_IntoANoteOfAScript(t *testing.T) {
 	then := of("a.ts", "export interface A { b: 1 }\nexport interface C { d: 1 }")
 	now := of("b.js", "/**\n * @typedef {{b: number,\n *   e?: {f: 1}}} A\n */\nx()", "a.ts", "")
 	now.Unread = nil
-	if got := names(Removed(then, now)); got != "typescript C" {
+	if got := names(Removed(then, now).Names); got != "typescript C" {
 		t.Errorf("%q", got)
 	}
 }
@@ -163,7 +163,7 @@ func TestMerge_OrderDoesNotMatter(t *testing.T) {
 	if names(got.Names) != names(want.Names) || got.Versions["api AVersion"] != "2" || want.Versions["api AVersion"] != "2" || len(got.Unread) != 1 {
 		t.Errorf("%+v\n%+v", got, want)
 	}
-	if len(Removed(of("a.go", pair), of("a.go", alone, "b.go", pair))) != 0 {
+	if len(Removed(of("a.go", pair), of("a.go", alone, "b.go", pair)).Names) != 0 {
 		t.Error("the name is still there")
 	}
 }

@@ -141,7 +141,7 @@ func (b *builder) statement(in block, words []string, line int) {
 			if m[1] == "" {
 				m[1] = "package"
 			}
-			b.version(m[1], m[2])
+			b.version(b.file, m[1], m[2])
 		}
 	case in.kind == "service" && words[0] == "rpc":
 		b.add(Proto, in.under(words[1]), line)

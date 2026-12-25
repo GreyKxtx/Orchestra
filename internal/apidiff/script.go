@@ -41,6 +41,7 @@ type scriptFile struct {
 	exported map[string]bool     // names a list gives out as they are
 	aliases  map[string][]string // and under others
 	out      bool                // the type that is read is exported
+	above    []string            // the kinds of the nodes around the one walk is at
 }
 
 func (b *builder) script(src []byte) string {
@@ -85,14 +86,18 @@ func (b *builder) script(src []byte) string {
 func (f *scriptFile) walk(root *sitter.Node, enter func(*sitter.Node) bool) {
 	c := sitter.NewTreeCursor(root)
 	defer c.Close()
+	f.above = nil
 	for f.spend(1) {
-		if enter(c.CurrentNode()) && c.GoToFirstChild() {
+		n := c.CurrentNode()
+		if enter(n) && c.GoToFirstChild() {
+			f.above = append(f.above, n.Type())
 			continue
 		}
 		for !c.GoToNextSibling() {
 			if !c.GoToParent() {
 				return
 			}
+			f.above = f.above[:len(f.above)-1]
 		}
 	}
 }
@@ -184,11 +189,11 @@ func (f *scriptFile) declared(n *sitter.Node) bool {
 	if name == "" || !f.fits(name) {
 		return true
 	}
-	above := n.Parent()
-	if above != nil && above.Type() == "ambient_declaration" {
-		above = above.Parent()
+	at := len(f.above) - 1
+	if at > 0 && f.above[at] == "ambient_declaration" {
+		at--
 	}
-	f.out = above != nil && above.Type() == "export_statement" || f.exported[name]
+	f.out = at >= 0 && f.above[at] == "export_statement" || f.exported[name]
 	f.s.types[key(TypeScript, name)] = true
 	f.name(name, line(n))
 	for _, as := range f.aliases[name] {

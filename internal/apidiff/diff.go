@@ -7,16 +7,36 @@ import (
 	"strings"
 )
 
-// Removed gives the names of then that are not in now, by kind and name, each
-// once. Of a type that is gone as a whole only the type is told, where it is a
-// name itself. Whatever may still be there is left out: see the package.
-func Removed(then, now Surface) []Name {
-	out, _ := removed(then, now)
+// Result is what a comparison found.
+type Result struct {
+	// Names are gone, by kind and name, each once. Of a type that is gone as a
+	// whole only the type is told, where it is a name itself.
+	Names []Name
+	// Early says that the comparison ended before all names were looked at: more
+	// may be gone than Names tells.
+	Early bool
+	// Unread are the files of both that were not read, or not whole. What only
+	// they name is not compared.
+	Unread []Gap
+}
+
+// Removed gives the names of then that are not in now. Whatever may still be
+// there is left out: see the package.
+func Removed(then, now Surface) Result {
+	out, _ := removed(then, now, mostCompare)
 	return out
 }
 
-// mostCompare is the work of one comparison; what is left then is not told.
-const mostCompare = 5_000_000
+// mostCompare is the work of one comparison.
+const mostCompare = 50_000_000
+
+// gaps are the files of a family that were not read.
+type gaps struct {
+	all     []Gap
+	files   map[string]bool
+	unknown bool             // nobody knows what stands in one of them
+	with    map[string][]int // a word of a name → those that have it
+}
 
 type comparison struct {
 	then, now Surface
@@ -24,7 +44,7 @@ type comparison struct {
 	was, is   map[string]bool // the names
 	files     map[string][]string
 	left      int
-	gaps      map[string][]Gap // of now by family
+	gaps      map[string]*gaps // of now by family
 	newRoutes map[string]bool  // "verb path" of routes that are new
 	newEnds   map[string]bool  // the same without their first parts
 	gone      map[string]bool
@@ -33,9 +53,9 @@ type comparison struct {
 	fieldsOf  map[string]map[string]bool
 }
 
-func removed(then, now Surface) ([]Name, int) {
+func removed(then, now Surface, most int) (Result, int) {
 	c := comparison{then: then, now: now, names: sorted(slices.Clone(then.Names)), was: map[string]bool{}, is: map[string]bool{}, files: map[string][]string{},
-		left: mostCompare, gaps: map[string][]Gap{}, newRoutes: map[string]bool{}, newEnds: map[string]bool{}, gone: map[string]bool{},
+		left: most, gaps: map[string]*gaps{}, newRoutes: map[string]bool{}, newEnds: map[string]bool{}, gone: map[string]bool{},
 		renamed: map[string]bool{}, typesWith: map[string][]string{}, fieldsOf: map[string]map[string]bool{}}
 	for _, n := range c.names {
 		k := key(n.Kind, n.Name)
@@ -45,9 +65,7 @@ func removed(then, now Surface) ([]Name, int) {
 	for _, n := range now.Names {
 		c.is[key(n.Kind, n.Name)] = true
 	}
-	for _, g := range now.Unread {
-		c.gaps[g.family] = append(c.gaps[g.family], g)
-	}
+	c.unreadWords()
 	c.index()
 	var out []Name
 	for i, n := range c.names {
@@ -59,7 +77,38 @@ func removed(then, now Surface) ([]Name, int) {
 			out = append(out, n)
 		}
 	}
-	return out, mostCompare - c.left
+	unread := slices.Concat(then.Unread, now.Unread)
+	slices.SortFunc(unread, byFile)
+	unread = slices.CompactFunc(unread, func(a, b Gap) bool { return byFile(a, b) == 0 })
+	return Result{Names: out, Early: c.left <= 0, Unread: unread}, most - c.left
+}
+
+// unreadWords makes the files that were not read ready to be asked for words.
+func (c *comparison) unreadWords() {
+	if len(c.now.Unread) == 0 {
+		return
+	}
+	asked := map[string]bool{}
+	for _, n := range c.names {
+		for _, at := range aWord.FindAllStringIndex(n.Name, -1) {
+			asked[n.Name[at[0]:at[1]]] = true
+		}
+	}
+	for _, gap := range c.now.Unread {
+		g := c.gaps[gap.family]
+		if g == nil {
+			g = &gaps{files: map[string]bool{}, with: map[string][]int{}}
+			c.gaps[gap.family] = g
+		}
+		g.files[gap.File] = true
+		g.unknown = g.unknown || gap.words == nil
+		for w := range gap.words {
+			if asked[w] {
+				g.with[w] = append(g.with[w], len(g.all))
+			}
+		}
+		g.all = append(g.all, gap)
+	}
 }
 
 func (c *comparison) spend(n int) bool {
@@ -142,9 +191,21 @@ func (c *comparison) isGone(n Name) bool {
 func (c *comparison) unread(n Name) bool {
 	words := aWord.FindAllString(n.Name, -1)
 	for _, family := range families[n.Kind] {
-		for _, g := range c.gaps[family] {
-			if !c.spend(1+len(words)) || g.words == nil || slices.Contains(c.files[key(n.Kind, n.Name)], g.File) ||
-				!slices.ContainsFunc(words, func(w string) bool { return !g.words[w] }) {
+		g := c.gaps[family]
+		if g == nil {
+			continue
+		}
+		if g.unknown || len(words) == 0 || slices.ContainsFunc(c.files[key(n.Kind, n.Name)], func(f string) bool { return g.files[f] }) {
+			return true
+		}
+		few := g.with[words[0]]
+		for _, w := range words {
+			if with := g.with[w]; len(with) < len(few) {
+				few = with
+			}
+		}
+		for _, i := range few {
+			if !c.spend(1+len(words)) || !slices.ContainsFunc(words, func(w string) bool { return !g.all[i].words[w] }) {
 				return true
 			}
 		}
@@ -161,6 +222,7 @@ func (c *comparison) otherRoute(name string) bool {
 		return true
 	}
 	parts := ends(path)
+	c.spend(len(parts))
 	for _, v := range same {
 		if c.newRoutes[v+" "+path] || c.newEnds[v+" "+path] ||
 			slices.ContainsFunc(parts, func(end string) bool { return c.newRoutes[v+" "+end] }) {
@@ -171,7 +233,8 @@ func (c *comparison) otherRoute(name string) bool {
 }
 
 // otherType reports that the type of a field has another name now: a new one
-// has all its fields. The name of a Go type is not on the wire.
+// has all its fields, and no others when they are only one or two, for many
+// types have an "id". The name of a Go type is not on the wire.
 func (c *comparison) otherType(name string) bool {
 	t, field, _ := strings.Cut(name, ".")
 	if c.now.types[key(JSON, t)] {
@@ -199,7 +262,10 @@ func (c *comparison) otherType(name string) bool {
 			few = all
 		}
 	}
-	found := slices.ContainsFunc(few[:min(len(few), 200)], func(other string) bool {
+	found := slices.ContainsFunc(few, func(other string) bool {
+		if len(fields) < 3 && len(c.fieldsOf[other]) != len(fields) && c.spend(1) {
+			return false
+		}
 		return !slices.ContainsFunc(fields, func(f string) bool { return !c.spend(1) || !c.fieldsOf[other][f] })
 	})
 	c.renamed[t] = found
@@ -276,6 +342,7 @@ func VersionRaised(then, now Surface) bool {
 	for k, v := range now.Versions {
 		byName[baseOf(k)] = append(byName[baseOf(k)], v)
 	}
+	unread := slices.ContainsFunc(now.Unread, func(g Gap) bool { return g.family != "" })
 	for k, had := range then.Versions {
 		if has, ok := now.Versions[k]; ok {
 			if compare(had, has) < 0 {
@@ -283,11 +350,29 @@ func VersionRaised(then, now Surface) bool {
 			}
 			continue
 		}
-		if len(now.Unread) > 0 || slices.ContainsFunc(byName[baseOf(k)], func(v string) bool { return compare(had, v) < 0 }) {
+		if unread || slices.ContainsFunc(byName[baseOf(k)], func(v string) bool { return compare(had, v) < 0 }) {
 			return true
 		}
 	}
 	return false
+}
+
+// RaisedFor is VersionRaised for one name of then: only the numbers count that
+// hold where it stood, which are those of its file, or else of the next folder
+// around it that has some. Where there are none, any number counts.
+func RaisedFor(n Name, then, now Surface) bool {
+	where := n.File
+	for then.numbers[where] == nil && now.numbers[where] == nil {
+		if where = strings.TrimSuffix(where, "/"); where == "" || !strings.Contains(where, "/") {
+			return VersionRaised(then, now)
+		}
+		where = where[:strings.LastIndexByte(where, '/')+1]
+	}
+	then.Versions = then.numbers[where]
+	if now.numbers[where] != nil { // else they stand elsewhere now
+		now.Versions = now.numbers[where]
+	}
+	return VersionRaised(then, now)
 }
 
 // baseOf is the name of a number without its folder or title.

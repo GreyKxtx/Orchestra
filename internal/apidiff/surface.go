@@ -20,8 +20,8 @@ import (
 const (
 	Method     = "method"     // of a table, a switch over a method, or a constant "Method…"
 	Route      = "route"      // "GET /a/{}", or "/a" for every verb
-	JSON       = "json"       // "Type.field" of a Go struct, by its tag
-	TypeScript = "typescript" // "Type" and "Type.field", exported; no methods of classes
+	JSON       = "json"       // "Type.field" of a Go struct, by its tag, also of those nobody outside reads
+	TypeScript = "typescript" // "Type" and "Type.field", exported, if only to another file of the program; no methods of classes
 	OpenAPI    = "openapi"    // "GET /a/{}", "GET /a/{} ?q", "Schema" and "Schema.field"
 	Proto      = "proto"      // "Message.field", "Service.Call", "Enum.VALUE"
 	Schema     = "schema"     // "file.field" of a JSON Schema, and "Type.field" of the types in it
@@ -36,7 +36,7 @@ type Name struct {
 // Gap is a file that was not read, or not whole.
 type Gap struct {
 	File, Why string
-	family    string
+	family    string          // "" when what was not understood is kept by its name
 	words     map[string]bool // that stand in it; nil when nobody knows
 }
 
@@ -55,6 +55,9 @@ type Surface struct {
 	hidden map[string]bool     // names of types that are not exported
 	loose  map[string]bool     // texts of Go code that are no method or route yet
 	worked int
+	// numbers are the Versions by where they hold: a file, or the folder of a
+	// contract with a "/" at its end.
+	numbers map[string]map[string]string
 }
 
 const (
@@ -81,6 +84,7 @@ func Of(path string, src []byte) Surface {
 	b := builder{file: path, left: mostWork}
 	b.s.Versions = map[string]string{}
 	b.s.links, b.s.types, b.s.quiet = map[string][]string{}, map[string]bool{}, map[string]bool{}
+	b.s.numbers = map[string]map[string]string{}
 	b.s.hidden, b.s.loose = map[string]bool{}, map[string]bool{}
 	read := b.reader()
 	if read == nil || leftOut(path) {
@@ -159,6 +163,14 @@ var (
 	aWord    = regexp.MustCompile(`[\w$-]+`)
 )
 
+func setOf(words string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		set[w] = true
+	}
+	return set
+}
+
 func leftOut(file string) bool { return otherDir.MatchString(file) || testFile.MatchString(file) }
 
 func (b *builder) spend(n int) bool {
@@ -217,15 +229,26 @@ func (b *builder) number(name, value string) {
 		return
 	}
 	dirs := strings.Split(path.Dir(b.file), "/")
-	for _, dir := range slices.Backward(dirs) {
+	for i, dir := range slices.Backward(dirs) {
 		if contract.MatchString(dir) {
-			b.version(dir+" "+name, value)
+			b.version(strings.Join(dirs[:i+1], "/")+"/", dir+" "+name, value)
 			return
 		}
 	}
 }
 
-func (b *builder) version(key, value string) { raise(b.s.Versions, key, value[:min(len(value), 100)]) }
+func (b *builder) version(where, key, value string) {
+	value = value[:min(len(value), 100)]
+	raise(b.s.Versions, key, value)
+	b.s.at(where, key, value)
+}
+
+func (s *Surface) at(where, key, value string) {
+	if s.numbers[where] == nil {
+		s.numbers[where] = map[string]string{}
+	}
+	raise(s.numbers[where], key, value)
+}
 
 // raise keeps the greater of two numbers with one name.
 func raise(all map[string]string, key, value string) {
@@ -245,13 +268,18 @@ func sorted(names []Name) []Name {
 // Merge joins the surfaces of files, in any order.
 func Merge(all []Surface) Surface {
 	out := Surface{Versions: map[string]string{}, links: map[string][]string{}, types: map[string]bool{},
-		quiet: map[string]bool{}, hidden: map[string]bool{}, loose: map[string]bool{}}
+		quiet: map[string]bool{}, hidden: map[string]bool{}, loose: map[string]bool{}, numbers: map[string]map[string]string{}}
 	for _, s := range all {
 		out.Names = append(out.Names, s.Names...)
 		out.Unread = append(out.Unread, s.Unread...)
 		out.worked += s.worked
 		for k, v := range s.Versions {
 			raise(out.Versions, k, v)
+		}
+		for where, all := range s.numbers {
+			for k, v := range all {
+				out.at(where, k, v)
+			}
 		}
 		for k, v := range s.links {
 			out.links[k] = append(out.links[k], v...)
@@ -266,8 +294,12 @@ func Merge(all []Surface) Surface {
 		out.links[k] = slices.Compact(v)
 	}
 	out.Names = slices.Compact(sorted(out.Names))
-	slices.SortFunc(out.Unread, func(a, b Gap) int { return cmp.Or(strings.Compare(a.File, b.File), strings.Compare(a.Why, b.Why)) })
+	slices.SortFunc(out.Unread, byFile)
 	return out
+}
+
+func byFile(a, b Gap) int {
+	return cmp.Or(strings.Compare(a.File, b.File), strings.Compare(a.Why, b.Why))
 }
 
 var (
