@@ -4539,7 +4539,9 @@ body {
 
 /* Refused or never run: nothing happened, so no colour of its own. */
 .tool-block.tool-skipped .tool-icon,
-.tool-block.tool-skipped .tool-label {
+.tool-block.tool-skipped .tool-label,
+.tool-block.tool-stopped .tool-icon,
+.tool-block.tool-stopped .tool-label {
   color: var(--fg-dim);
 }
 
@@ -4650,6 +4652,17 @@ body {
   padding: 5px 10px;
   border-bottom: 1px solid var(--border-soft);
   background: var(--well-bg);
+}
+
+/* Nothing to count over a result with no text: one line, not a bar. */
+.tool-body-bar.tool-body-line {
+  padding-bottom: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.tool-body-line > .tool-body-cmd {
+  padding: 0;
 }
 
 .tool-body-meta {
@@ -5779,4 +5792,45 @@ body {
   .context-btn.busy .context-ring-fill {
     animation: none;
   }
+}
+
+/* A picture a call left: small under its row, large when pressed. */
+.st-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px 22px;
+}
+
+.st-shot {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.st-shot:disabled {
+  padding: 4px 8px;
+  cursor: default;
+}
+
+.st-shot:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+
+.st-shot:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.st-shot img {
+  display: block;
+  max-width: min(280px, 100%);
+  max-height: 160px;
 }

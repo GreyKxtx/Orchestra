@@ -107,7 +107,7 @@
         text.innerHTML = renderMarkdownToHtml(planText());
         box.append(text);
       }
-      if (mending) {
+      if (mending || askState.begun) {
         // A no in the core's own words comes first: "yes, but…" would be read
         // as a yes, and a single word would be lost.
         box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
@@ -147,7 +147,7 @@
       const from = busySince || flowSince;
       const sec = from ? Math.floor((Date.now() - from) / 1000) : 0;
       if (sec < 1) return "";
-      return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
+      return formatSeconds(sec);
     }
 
     /** @type {any} the nodes of the work's row, while it is shown */
@@ -289,10 +289,13 @@
     }
 
     function updateEdits() {
-      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: countDiffStats(d.before, d.after) }));
+      const told = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || { path: d.path, ...editTexts(d) }) }));
       const n = files.length || pendingState.ops.length;
       put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
-      statsInto(edits.stats, files.reduce((sum, f) => ({ add: sum.add + (f.stats.add || 0), del: sum.del + (f.stats.del || 0) }), { add: 0, del: 0 }));
+      // The sum of what is not known for one of them would not be true.
+      const known = files.every((f) => f.stats);
+      statsInto(edits.stats, known ? files.reduce((sum, f) => ({ add: sum.add + f.stats.add, del: sum.del + f.stats.del }), { add: 0, del: 0 }) : null);
       const open = pendingExpanded && files.length > 0;
       edits.fold.hidden = !files.length;
       iconButton(edits.fold, open ? "chevron-up" : "chevron-down", i18n(open ? "pending.collapse" : "pending.expand"));
@@ -305,7 +308,12 @@
       edits.apply.hidden = refused.length > 0 && free === 0;
       put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
       edits.list.hidden = !open;
-      if (!open) return;
+      if (open) updateFiles(files);
+      const off = String(settleNow().waits > 0);
+      for (const b of body.querySelectorAll(".sg-acts button")) if ((b.getAttribute("aria-disabled") || "false") !== off) b.setAttribute("aria-disabled", off);
+    }
+
+    function updateFiles(files) {
       UI.list(
         edits.list,
         files,
@@ -462,6 +470,7 @@
     /** What takes the focus of a question. For a permission, the refusal: a yes is not given by the way. */
     function first() {
       if (stage !== "ask" && stage !== "plan") return null;
+      if (askState.begun) return body.querySelector(".sg-own input");
       return body.querySelector(".sg-options button") || body.querySelector(".sg-own input") || body.querySelector(".sg-acts button");
     }
 

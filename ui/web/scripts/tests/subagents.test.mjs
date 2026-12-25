@@ -70,6 +70,9 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   child("task_2", "cancelled", {});
   child("task_3", "some_new_status", { error: "why it ended" });
   child("task_4", "done", { result: "all edited" });
+  child("task_5", "cancelled", { error: "cancelled: parent stopped waiting (wait timeout or turn end)" });
+  child("task_6", "cancelled", { error: "context canceled" });
+  child("task_7", "timeout", { error: "chat request: context canceled" });
   await tick();
   b.elementById("view-subagents-btn").click();
   const tree = b.elementById("subagents-tree");
@@ -97,6 +100,9 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   assert.match(card("task_2").className, /status-error/, "a cancelled subagent is drawn as done");
   assert.match(card("task_3").className, /status-error/, "a status the page does not know is drawn as done");
   assert.match(card("task_4").className, /status-done/);
+  assert.match(card("task_5").className, /status-error/, "a subagent that was given up on is not the person's stop");
+  // The person's Stop, as the core says it now and as an older log has it.
+  for (const id of ["task_6", "task_7"]) assert.match(card(id).className, /status-stopped/, id);
 
   const read = (taskId) => {
     card(taskId).click();
@@ -106,7 +112,9 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   assert.match(read("task_1"), /two of three files edited/, "the card lost what it had done");
   assert.match(read("task_2"), /cancelled/, "the card does not say that it was cancelled");
   assert.match(read("task_3"), /why it ended/);
-  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 2 failed/, "the summary counts it wrong");
+  assert.match(read("task_5"), /parent stopped waiting/);
+  for (const id of ["task_6", "task_7"]) assert.doesNotMatch(read(id), /context canceled/, id);
+  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 2 stopped · 3 failed/, "the summary counts it wrong");
 });
 
 // A call that no child answered for has only its result to go by. It was drawn
@@ -139,6 +147,29 @@ test("a subagent call with no child of its own ends as its result says", async (
   await tick();
   b.elementById("view-subagents-btn").click();
   assert.match(head(), /3 done · 2 unfinished · 3 failed/, "the summary counts them wrong: " + head());
+});
+
+// One held back (a dependency, a slot) is first heard of when it ends. Its call
+// was drawn as done, and beside it stood a second one, named by its id.
+test("a subagent stopped before it started is its call's own, live and from the log", async () => {
+  const done = { task_id: "task_9", parent_tool_call_id: "c1", status: "cancelled", error: "context canceled" };
+  for (const live of [true, false]) {
+    const b = loadBundle({ search: "?project=A" });
+    await tick();
+    b.post({ type: "toolBlock", phase: "start", toolCallId: "c1", toolName: "task_spawn" });
+    b.post({ type: "toolBlock", phase: "update", toolCallId: "c1", toolName: "task_spawn", argsDelta: JSON.stringify({ subagent_type: "explore", goal: "look around" }) });
+    b.post({ type: "toolBlock", phase: "complete", toolCallId: "c1", toolName: "task_spawn", content: JSON.stringify({ status: "spawned", task_id: "task_9" }) });
+    if (live) b.post({ type: "childLifecycle", phase: "done", taskId: "task_9", parentToolCallId: "c1", status: done.status, error: done.error });
+    else b.post({ type: "trajectory", recorded: true, events: [{ seq: 1, ts_ms: 1000, type: "agent/event", data: { type: "child_done", ...done } }] });
+    await tick();
+    b.elementById("view-subagents-btn").click();
+    assert.match(b.elementById("subagents-head").innerHTML, />1 stopped</, "live: " + live + " " + b.elementById("subagents-head").innerHTML);
+    assert.doesNotMatch(b.elementById("subagents-head").innerHTML, /done/);
+    const said = (el) => (el.childNodes || []).map((c) => (c.innerHTML || "") + said(c)).join("");
+    const tree = said(b.elementById("subagents-tree"));
+    assert.match(tree, /look around/);
+    assert.doesNotMatch(tree, /task_9/, "it is named by its id");
+  }
 });
 
 test("a subagent's own calls fill its card: what it is doing and its files", async () => {

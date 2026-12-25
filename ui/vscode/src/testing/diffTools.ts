@@ -54,4 +54,8 @@ export const diffStats = (before: string, after: string): { add: number; del: nu
 export const diffRows = (before: string, after: string): Array<{ type: string; left?: string; right?: string }> =>
   call("alignDiffLines", before, after);
 
-export const callOutcome = (result: string): string => call("toolCallOutcome", result);
+export const callOutcome = (result: string, name?: string): string => call("toolCallOutcome", result, name);
+
+/** The changed places of a replaced line, old and new. */
+export const wordMarks = (left: string, right: string): { left: [number, number][]; right: [number, number][] } | null =>
+  call("diffWords", left, right);

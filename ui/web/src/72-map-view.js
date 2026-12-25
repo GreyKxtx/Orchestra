@@ -11,6 +11,12 @@
   //                                [] takes the kind away. A folder that is folded
   //                                away is marked on the one that stands for it.
   //                                opts.way joins the paths in their order.
+  //   view.marks({read: […]})      several kinds in one drawing
+  //   view.crew(list)              who works on the map now: a ring, the way there
+  //                                and a short word beside it, for each
+  //   view.locate(path)            the thing that shows a path now: its own dot, the
+  //                                circle it is folded into, or null
+  //   view.on("moved", fn)         the person took the picture somewhere else.
   //   view.on("open", fn)          fn(id, circle): a place was pressed, or Enter.
   //   view.on("more", fn)          fn(side): "in", "out", "inside" or "top", the next part.
   //   view.on("hover", fn)         fn(thing | null): pointed at, or in focus.
@@ -22,6 +28,8 @@
 
   /** What a mark says, the strongest last: one place shows one. */
   const MAP_MARKS = ["seen", "read", "near", "run", "edit", "found", "finding"];
+  /** Those of a turn: there may be thousands, so each kind is one path. */
+  const MAP_TURN_MARKS = ["seen", "read", "near", "run", "edit"];
 
   /**
    * @param {any} host
@@ -58,9 +66,14 @@
     const hub = make("g", "map-hub", svg);
     const nodes = make("g", "map-nodes", svg);
     const dots = make("g", "map-dots", svg);
+    const turnDots = make("g", "map-dots", dots);
+    const spots = make("g", "map-dots", dots);
     const words = make("g", "map-words", svg);
+    const crewLines = make("g", "map-crew-lines", svg);
+    const crewRings = make("g", "map-crew", svg);
+    const crewBoxes = make("g", "map-crew", svg);
     const tip = make("text", "map-tip", svg);
-    for (const quiet of [rings, spokes, web, rays, lines, dots, tip]) quiet.setAttribute("aria-hidden", "true");
+    for (const quiet of [rings, spokes, web, rays, lines, dots, crewLines, crewRings, crewBoxes, tip]) quiet.setAttribute("aria-hidden", "true");
 
     const refit = document.createElement("button");
     refit.type = "button";
@@ -189,7 +202,28 @@
       if (!layout.at) return standing(path) === thing;
       return thing.kind === "folder" ? MapModel.within(path, thing.id) : thing.kind === "root" && layout.rootFiles.has(path);
     }
-    const kindsOf = (thing) => MAP_MARKS.filter((kind) => marks.get(kind)?.paths.some((p) => holds(thing, p)));
+    /** What each kind of mark is on, found once for a drawing. @type {Map<string, Set<any>>} */
+    const marked = new Map();
+    /** The things of a drawing by their path; beside a place one path may be two. @type {Map<string, any[]>} */
+    let byPath = new Map();
+    function settleMarks(kinds = MAP_MARKS) {
+      for (const kind of kinds) {
+        const on = new Set();
+        for (const path of marks.get(kind)?.paths || []) for (const thing of thingsFor(path)) on.add(thing);
+        marked.set(kind, on);
+      }
+    }
+    /** Every circle that speaks for a path. */
+    function thingsFor(path) {
+      if (!layout.at) return [standing(path)].filter(Boolean);
+      const out = [];
+      for (let at = path; at; at = at.includes("/") ? MapModel.parentOf(at) : "") {
+        for (const thing of byPath.get(at) || []) if (holds(thing, path)) out.push(thing);
+      }
+      for (const thing of byPath.get(".") || []) if (path !== "." && holds(thing, path)) out.push(thing);
+      return out;
+    }
+    const kindsOf = (thing) => MAP_MARKS.filter((kind) => marked.get(kind)?.has(thing));
 
     /** @type {Map<string, any>} */
     let circleOf = new Map();
@@ -263,15 +297,29 @@
       });
     }
 
+    /** The files' own dots, by their path. */
+    let dotOf = { files: null, map: new Map() };
+    function dotsNow() {
+      if (dotOf.files !== layout.files) dotOf = { files: layout.files, map: new Map(layout.files.map((d) => [d.id, d])) };
+      return dotOf.map;
+    }
+
     function drawMarks() {
       const shown = [];
-      const files = new Map(layout.files.map((d) => [d.id, d]));
+      const files = dotsNow();
+      UI.list(turnDots, MAP_TURN_MARKS.filter((kind) => marks.has(kind)), (kind) => kind, () => make("path", ""), (node, kind) => {
+        const list = [];
+        for (const p of new Set(marks.get(kind)?.paths || [])) if (files.has(p)) list.push({ ...files.get(p), r: Math.max(2.6, files.get(p).r * 1.6) });
+        node.setAttribute("class", "map-mark map-is-" + kind);
+        node.setAttribute("d", dotPath(list));
+      });
       for (const kind of MAP_MARKS) {
+        if (MAP_TURN_MARKS.includes(kind)) continue;
         for (const p of new Set(marks.get(kind)?.paths || [])) {
           if (files.has(p)) shown.push({ kind, d: files.get(p) });
         }
       }
-      UI.list(dots, shown, (m) => m.kind + "\0" + m.d.id, () => make("circle", ""), (node, { kind, d }) => {
+      UI.list(spots, shown, (m) => m.kind + "\0" + m.d.id, () => make("circle", ""), (node, { kind, d }) => {
         setAll(node, { class: "map-mark map-is-" + kind, cx: f(d.x), cy: f(d.y), r: f(Math.max(2.6, d.r * 1.6)) });
       });
       for (const s of stops) if (s.thing.kind) dressNode(s.node, s.thing);
@@ -319,6 +367,95 @@
       });
     }
 
+    // ---- who works here now -----------------------------------------------------------------
+
+    /**
+     * @typedef {{id: string, path: string, trail: string[], who: string, what: string, kind: string}} CrewOne
+     *   path: where; trail: where before, the last first; who, what: the two lines
+     *   beside it, none without them; kind: "", "edit", "bad" or "past"
+     */
+    /** @type {CrewOne[]} */
+    let crew = [];
+
+    function locate(path) {
+      if (!layout || !path) return null;
+      const dot = dotsNow().get(path);
+      if (dot) return dot;
+      if (!layout.at) return standing(path);
+      if (path === layout.at) return { ...layout.hub, x: 0, y: 0, hub: true };
+      const thing = thingsFor(path)[0];
+      if (thing) return thing;
+      // In the open folder, on another page of what it has.
+      const inside = layout.at === "." ? !path.includes("/") : MapModel.within(path, layout.at);
+      return inside ? { ...layout.hub, x: 0, y: 0, hub: true } : null;
+    }
+
+    /** What of the picture is on the screen. */
+    function onScreen(p) {
+      const scale = Math.min((room.w || box[2]) / box[2], (room.h || box[3]) / box[3]);
+      const [w, h] = [(room.w || box[2]) / scale / 2, (room.h || box[3]) / scale / 2];
+      return Math.abs(p.x - box[0] - box[2] / 2) <= w && Math.abs(p.y - box[1] - box[3] / 2) <= h;
+    }
+
+    const BOXES = 4;
+    const BOX_HEIGHT = 34;
+    /** Rings round one place stand inside each other; the words lie towards the middle, none over another. */
+    function drawCrew() {
+      const at = [];
+      const same = new Map();
+      for (const one of crew) {
+        const p = locate(one.path);
+        if (!p) continue;
+        const key = f(p.x) + " " + f(p.y);
+        const n = same.get(key) || 0;
+        same.set(key, n + 1);
+        at.push({ one, x: p.x, y: p.y, r: Math.max(8, p.r + 4) + n * 4 });
+      }
+      UI.list(crewRings, at, (a) => a.one.id, () => make("g", ""), (node, a) => {
+        node.setAttribute("class", "map-crew-one" + (a.one.kind ? " map-crew-" + a.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(a.x)}px, ${f(a.y)}px)`);
+        const ring = node.firstChild || make("circle", "", node);
+        ring.setAttribute("r", f(a.r));
+      });
+
+      const boxes = at.filter((a) => a.one.who).slice(0, BOXES).map((a) => {
+        const width = Math.max(a.one.who.length * 6.1, a.one.what.length * 6.95) + 18;
+        const side = a.x > 0 ? -1 : 1;
+        const left = side > 0 ? a.x + a.r + 12 : a.x - a.r - 12 - width;
+        return { ...a, side, width, height: a.one.what ? BOX_HEIGHT : 20, left, top: a.y - (a.one.what ? BOX_HEIGHT : 20) / 2 };
+      });
+      boxes.sort((a, b) => a.top - b.top);
+      boxes.forEach((b, i) => {
+        for (const o of boxes.slice(0, i)) if (b.left < o.left + o.width && o.left < b.left + b.width && b.top < o.top + o.height + 4) b.top = o.top + o.height + 4;
+      });
+      UI.list(crewBoxes, boxes, (b) => b.one.id, () => {
+        const g = make("g", "");
+        make("rect", "", g).setAttribute("rx", "5");
+        make("text", "map-crew-who", g);
+        make("text", "map-crew-what", g);
+        return g;
+      }, (node, b) => {
+        node.setAttribute("class", "map-crew-box" + (b.one.kind ? " map-crew-" + b.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(b.left)}px, ${f(b.top)}px)`);
+        setAll(node.childNodes[0], { width: f(b.width), height: f(b.height) });
+        setAll(node.childNodes[1], { x: "9", y: "14" });
+        setAll(node.childNodes[2], { x: "9", y: "27" });
+        node.childNodes[1].textContent = b.one.who; // names and commands: text, never markup
+        node.childNodes[2].textContent = b.one.what;
+      });
+
+      const lines = [];
+      for (const a of at) {
+        const places = [a, ...a.one.trail.map(locate)].filter(Boolean);
+        for (let i = 1; i < places.length; i++) if (f(places[i].x) !== f(places[i - 1].x) || f(places[i].y) !== f(places[i - 1].y)) lines.push({ key: a.one.id + " " + i, cls: "map-trail map-trail-" + i, d: bow(places[i], places[i - 1]) });
+      }
+      for (const b of boxes) {
+        const from = b.x + b.side * b.r;
+        lines.push({ key: b.one.id + " lead", cls: "map-lead", d: `M${f(from)} ${f(b.y)}L${f(b.side > 0 ? b.left : b.left + b.width)} ${f(b.top + b.height / 2)}` });
+      }
+      UI.list(crewLines, lines, (l) => l.key, () => make("path", ""), (node, l) => setAll(node, { class: l.cls, d: l.d }));
+    }
+
     function drawHub() {
       const h = layout.hub;
       if (!h) return hub.replaceChildren();
@@ -339,6 +476,9 @@
       layout = next;
       hot = null;
       circleOf = new Map(next.circles.map((c) => [keyOf(c), c]));
+      byPath = new Map();
+      for (const c of next.circles) byPath.has(c.id) ? byPath.get(c.id).push(c) : byPath.set(c.id, [c]);
+      settleMarks();
       svg.setAttribute("aria-label", next.at ? i18n("map.at", { name: next.at === "." ? o.rootName() : next.at }) : i18n("map.title"));
       svg.classList.toggle("map-place", Boolean(next.at));
       settle(moved && Boolean(before));
@@ -363,6 +503,7 @@
       drawHeads();
       drawMarks();
       drawLines();
+      drawCrew();
       drawTip();
       emit("hover", null);
       keepFocus(before, held);
@@ -508,6 +649,7 @@
       if (!down.moved) {
         if (Math.hypot(dx, dy) < 5) return;
         down.moved = true;
+        emit("moved");
         svg.classList.add("map-drag");
         setHot(null);
         try {
@@ -548,6 +690,7 @@
         const k = width / box[2];
         // About the pointer: what is under it stays there.
         setBox([p.x - (p.x - box[0]) * k, p.y - (p.y - box[1]) * k, width, box[3] * k]);
+        emit("moved");
       },
       { passive: false }
     );
@@ -566,8 +709,40 @@
         if (paths.length) marks.set(kind, { paths: paths.slice(), way: Boolean(opts.way) });
         else marks.delete(kind);
         if (!layout) return;
+        settleMarks([kind]);
         drawMarks();
         drawLines();
+      },
+      /** @param {Record<string, string[]>} kinds */
+      marks(kinds) {
+        const names = Object.keys(kinds);
+        for (const kind of names) kinds[kind].length ? marks.set(kind, { paths: kinds[kind], way: false }) : marks.delete(kind);
+        if (!layout) return;
+        settleMarks(names);
+        drawMarks();
+      },
+      /** The marks of a turn that are to be seen now. */
+      turnMarks() {
+        if (!layout) return [];
+        const files = dotsNow();
+        const worn = new Set(stops.filter((s) => s.thing.kind).map((s) => kindsOf(s.thing).pop()));
+        return MAP_TURN_MARKS.filter((kind) => worn.has(kind) || (marks.get(kind)?.paths || []).some((p) => files.has(p)));
+      },
+      /** @param {CrewOne[]} list */
+      crew(list) {
+        crew = list;
+        if (layout) drawCrew();
+      },
+      locate,
+      /** Whether a path's place is drawn and on the screen. @param {string} path */
+      sees(path) {
+        const p = locate(path);
+        return Boolean(p) && onScreen(p);
+      },
+      /** Back to the whole picture, with the focus on it. */
+      home() {
+        svg.focus({ preventScroll: true });
+        fit(true);
       },
       /** @param {string} name @param {(...args: any[]) => void} fn */
       on(name, fn) {

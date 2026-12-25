@@ -152,19 +152,27 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
-  /**
-   * A row's words: the tool, then what it ran on — "Read · src/app.js",
-   * "Glob · *", "Shell · List files in the working directory". The detail is
-   * the path as the model gave it, the pattern, or a command's own
-   * description (the command itself when it has none, and in the tooltip).
-   * @returns {{ name: string; detail: string; title: string }}
-   */
   /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
   function commandLine(args) {
     const words = Array.isArray(args.args) ? args.args.map(String) : [];
     return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
   }
 
+  /** The checklist a call wrote, in words: "3 to-dos · 1 done". */
+  function todosWords(todos) {
+    if (!todos.length) return i18n("todos.none");
+    const done = todos.filter((t) => normalizeTodoStatus(t?.status) === "done").length;
+    return i18nCount("todos.count", todos.length) + (done ? " · " + i18n("todos.done", { n: done }) : "");
+  }
+
+  /**
+   * A row's words: the tool, then what it ran on — "Read · src/app.js",
+   * "Glob · *", "Shell · List files in the working directory". The detail is
+   * the path as the model gave it, the pattern, or a command's own
+   * description (the command itself when it has none, and in the tooltip).
+   * Of a result only plain words are shown, never JSON.
+   * @returns {{ name: string; detail: string; title: string }}
+   */
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -190,10 +198,14 @@
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
-    if (content && content.length < 80) {
-      return { name: disp, detail: content, title: "" };
+    if (kind === "todo" || kind === "task") {
+      const args = parseToolArgs(argsRaw);
+      const said = Array.isArray(args.todos) ? todosWords(args.todos) : String(args.description || args.goal || "");
+      if (said) return { name: disp, detail: said, title: said };
     }
-    return { name: disp, detail: "", title: "" };
+    const view = toolResultView(stoppedCall(content) ?? content);
+    const plain = view.kind === "text" && !/^\s*[[{]/.test(view.text) && view.text.length < 80;
+    return { name: disp, detail: plain ? view.text : "", title: "" };
   }
 
   /** The calls that put a question to the person: their rows keep the answer. */
@@ -248,19 +260,27 @@
     return { kind, path: typeof path === "string" ? path.trim() : "" };
   }
 
-  // formatToolDuration renders a tool's wall time the way the TUI does
-  // (ui/tui/view/tool_group.go): sub-second work in ms because "0.4s" hides
-  // the difference between 350ms and 450ms, seconds with one decimal, and
-  // anything past a minute in m/s because "91.4s" stops being readable.
+  // formatToolDuration renders a tool's own time the way the TUI does
+  // (ui/tui/view/tool_group.go), in the page's language: sub-second work in ms
+  // because "0.4s" hides the difference between 350ms and 450ms, seconds with
+  // one decimal, and anything past a minute in m/s because "91.4s" stops being
+  // readable.
   function formatToolDuration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return "";
-    if (ms < 1000) return Math.round(ms) + "ms";
+    if (ms < 999.5) return i18n("time.ms", { n: Math.round(ms) });
     // 59950+ rounds to "60.0s", which reads like a bug next to "1m 00s".
-    if (ms < 59950) return (ms / 1000).toFixed(1) + "s";
+    if (ms < 59950) {
+      const n = (ms / 1000).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return i18n("stage.seconds", { n });
+    }
     // Round to whole seconds BEFORE splitting: rounding the remainder
     // separately turns 59999ms into "0m 60s".
-    const totalSec = Math.round(ms / 1000);
-    return Math.floor(totalSec / 60) + "m " + String(totalSec % 60).padStart(2, "0") + "s";
+    return formatSeconds(Math.round(ms / 1000));
+  }
+
+  /** "12s", "1m 05s": how long something has been going on, in whole seconds. */
+  function formatSeconds(sec) {
+    return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
   }
 
   /* ---- a tool's result, made readable ------------------------------ *
@@ -359,10 +379,7 @@
   /** The quiet line above a command's output. */
   function commandNote(run) {
     const parts = [i18n("tool.cmd.code", { n: run.code })];
-    if (typeof run.ms === "number") {
-      const n = (run.ms / 1000).toLocaleString(uiLang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      parts.push(i18n("tool.cmd.seconds", { n }));
-    }
+    if (typeof run.ms === "number") parts.push(formatToolDuration(run.ms));
     if (run.cut) parts.push(i18n("tool.cmd.truncated"));
     return parts.join(" · ");
   }
@@ -428,15 +445,26 @@
     const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
     let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
     if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    // Of a call that was stopped, what it had printed, or that it was stopped.
+    const cutShort = printing ? null : stoppedCall(full);
+    if (cutShort !== null) view = { text: cutShort || i18n("tool.body.stopped"), kind: "text", unwrapped: false };
+    // What came with no text has nothing to count over it: the line of how the
+    // command ended takes the buttons, and the bar is not drawn as one.
+    const bar = body.querySelector(".tool-body-bar");
+    const silent = run ? !run.text : cutShort === "";
+    bar?.classList.toggle("tool-body-line", silent);
     let note = body.querySelector(".tool-body-cmd");
     if (run && !note) {
       note = document.createElement("div");
       note.className = "tool-body-cmd";
-      body.insertBefore(note, pre);
     }
     if (note) {
       note.hidden = !run;
-      if (run) note.textContent = commandNote(run);
+      if (run) {
+        note.textContent = commandNote(run);
+        if (silent && bar) bar.insertBefore(note, bar.firstChild);
+        else body.insertBefore(note, pre);
+      }
     }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
@@ -453,7 +481,7 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = run && !run.text ? "" : toolBodyMeta(lines.length, run ? run.text.length : full.length);
+    if (metaEl) metaEl.textContent = silent ? "" : toolBodyMeta(lines.length, (run ? run.text : cutShort ?? full).length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
       fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
@@ -488,7 +516,8 @@
    */
   function copyToolBody(block, btn) {
     const run = commandShown(block);
-    const full = run ? run.text : toolFullContent.get(block) || "";
+    const kept = toolFullContent.get(block) || "";
+    const full = run ? run.text : stoppedCall(kept) || kept;
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");
@@ -518,15 +547,6 @@
   function updateToolHead(block, name, argsRaw, content, running) {
     const head = block.querySelector(".tool-head");
     if (!head) return;
-    // Durations exist only for tools this session actually watched run.
-    // Restored history has none — the session snapshot does not persist
-    // them — and replaying a start/complete pair would time the replay, not
-    // the tool, printing "0ms" beside every historical call.
-    const durEl = head.querySelector(".tool-dur");
-    if (durEl) {
-      const ms = Number(block.dataset.durationMs);
-      durEl.textContent = block.dataset.durationMs ? formatToolDuration(ms) : "";
-    }
     const icon = head.querySelector(".tool-icon");
     const label = head.querySelector(".tool-label");
     const sub = head.querySelector(".tool-sub");
@@ -548,6 +568,7 @@
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
+      block.classList.toggle("tool-stopped", outcome === "stopped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
@@ -574,9 +595,13 @@
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
-    if (sub) {
-      const word = running ? (block === callThatWaits() ? wordOfWaiting() : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
-      sub.textContent = word ? i18n(`tool.${word}`) : "";
+    const word = running ? "" : refusedByPerson(content) ? "refused" : outcome === "ok" ? "" : outcome;
+    if (sub && running) sub.textContent = i18n(`tool.${block === callThatWaits() ? wordOfWaiting() : "running"}`);
+    if (!running) {
+      // Only these say something of their arguments in the page's own words.
+      const own = toolKind(name) === "todo" || isAskTool(name);
+      rowSaid.set(block, { word, detail: own ? () => toolRowParts(name, argsRaw, content).detail : null });
+      sayRow(block);
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
@@ -584,6 +609,23 @@
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
     }
+  }
+
+  /** What an ended row says in the page's language: how it ended, and the words of its detail when they are the page's own. */
+  const rowSaid = new WeakMap();
+
+  /** The words of an ended row, said now or, in another language, again. @param {any} block */
+  function sayRow(block) {
+    const said = rowSaid.get(block);
+    const head = block.querySelector(".tool-head");
+    if (!said || !head) return;
+    const put = (cls, text) => {
+      const el = head.querySelector(cls);
+      if (el) el.textContent = text;
+    };
+    put(".tool-sub", said.word ? i18n(`tool.${said.word}`) : "");
+    put(".tool-dur", block.dataset.durationMs ? formatToolDuration(Number(block.dataset.durationMs)) : "");
+    if (said.detail) put(".tr-detail", said.detail());
   }
 
   /**
@@ -1208,7 +1250,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "stopped" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -1719,7 +1761,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => e.data.type === "child_started" || e.data.type === "child_done")) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -1766,7 +1809,7 @@
             handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, parentToolCallId: d.parent_tool_call_id, turnId: d.turn_id, status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
@@ -1912,10 +1955,11 @@
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, stopped: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
       else if (s.status === "incomplete") count.incomplete++;
+      else if (s.status === "stopped") count.stopped++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -1925,6 +1969,7 @@
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
     if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
+    if (count.stopped) parts.push(i18nCount("subagents.stopped", count.stopped));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }
@@ -1941,6 +1986,7 @@
     const res = String(content || "").trim();
     const outcome = toolCallOutcome(res);
     if (outcome === "skipped") return null;
+    if (outcome === "stopped") return { status: "stopped", error: "" };
     let status = "";
     let error = "";
     if (res.startsWith("{")) {
@@ -2224,12 +2270,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
+    // A picture the runtime keeps is no file to open in an editor.
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -2248,8 +2293,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }

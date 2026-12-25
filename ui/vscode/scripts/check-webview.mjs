@@ -105,8 +105,11 @@ function extractFunction(fragment, name) {
   return null;
 }
 
-const formatToolDuration = extractFunction("05d-tools.js", "formatToolDuration");
-if (typeof formatToolDuration !== "function") {
+// They speak through the catalogue, so they run beside it.
+const timeWords = ["formatSeconds", "formatToolDuration"].map((name) => extractFunction("05d-tools.js", name));
+const formatToolDuration = timeWords.every(Boolean) &&
+  new Function("ms", "lang", fs.readFileSync(path.join(root, "media", "i18n.js"), "utf8") + "\n" + timeWords.join("\n") + "\nsetUiLang(lang); return formatToolDuration(ms);");
+if (!formatToolDuration) {
   fail("formatToolDuration could not be extracted from 05d-tools.js");
 } else {
   const cases = [
@@ -124,10 +127,14 @@ if (typeof formatToolDuration !== "function") {
     // (.tool-dur:empty) instead of printing "NaN".
     [NaN, ""],
     [-5, ""],
+    [999.7, "1.0s"],
+    [420, "420 мс", "ru"],
+    [11100, "11,1 с", "ru"],
+    [65000, "1 мин 05 с", "ru"],
   ];
   let bad = 0;
-  for (const [ms, want] of cases) {
-    const got = formatToolDuration(ms);
+  for (const [ms, want, lang = "en"] of cases) {
+    const got = formatToolDuration(ms, lang);
     if (got !== want) {
       fail(`formatToolDuration(${ms}) = ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
       bad++;

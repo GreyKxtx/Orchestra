@@ -10,6 +10,41 @@
   /** @type {Map<string, TurnRecord>} */
   const turnRecords = new Map();
 
+  /**
+   * What the map needs of the same turns: every agent's calls, their places and
+   * times, and no text (turnTrace, 74-map-line.js). Every session's too, so a chat
+   * one comes back to has the whole of its turn. ended: the turn is over here;
+   * own: this page has begun it, and will hear its end.
+   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean, own?: boolean}>}
+   */
+  const turnTraces = new Map();
+
+  /** @param {string} projectId @param {string} sessionId @param {any} msg */
+  function traceTurn(projectId, sessionId, msg) {
+    const key = turnKey(projectId, sessionId);
+    let trace = turnTraces.get(key);
+    const begins = msg.params?.type === "turn_started" && msg.params.scope !== "child";
+    // Of a turn that is over there is nothing more to tell; one begun in another
+    // window makes a trace of its own.
+    if (trace?.ended && !begins) return;
+    if (!trace || trace.ended) turnTraces.set(key, (trace = turnTrace()));
+    if (trace.add({ type: msg.method, data: msg.params || {} }, Date.now()) && sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
+  /** This page has begun a turn, and will hear its end. @param {string} projectId @param {string} sessionId */
+  function beginTurnTrace(projectId, sessionId) {
+    turnTraces.set(turnKey(projectId, sessionId), Object.assign(turnTrace(), { own: true }));
+  }
+
+  /** The turn is over. @param {string} projectId @param {string} sessionId */
+  function endTurnTrace(projectId, sessionId) {
+    const trace = turnTraces.get(turnKey(projectId, sessionId));
+    if (!trace || trace.ended) return;
+    trace.ended = true;
+    trace.end(Date.now());
+    if (sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
   /** @param {string} projectId @param {string} sessionId */
   function turnKey(projectId, sessionId) {
     return projectId + "\n" + sessionId;
@@ -66,6 +101,9 @@
       if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) {
         turnRecords.delete(key);
       }
+    }
+    for (const key of Array.from(turnTraces.keys())) {
+      if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) turnTraces.delete(key);
     }
   }
 
@@ -280,6 +318,8 @@
     if (msg.method !== "agent/event") {
       return;
     }
+    // What a command runs names no chat, is in no chat's log and tells no end.
+    if (msg.params?.session_id) traceTurn(projectId, sessionId, msg);
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);

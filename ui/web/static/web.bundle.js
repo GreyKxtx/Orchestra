@@ -227,8 +227,15 @@
       "tool.failed": "failed",
       "tool.refused": "you refused",
       "tool.skipped": "skipped",
+      "tool.stopped": "stopped",
+      "question.words_kept": "The question was withdrawn. The answer you had begun is in the message field.",
+      "tool.body.stopped": "Stopped before it gave a result",
+      "time.ms": "{n}ms",
+      "todos.none": "the list is empty",
+      "todos.count.one": "{n} to-do",
+      "todos.count.other": "{n} to-dos",
+      "todos.done": "{n} done",
       "tool.cmd.code": "exit {n}",
-      "tool.cmd.seconds": "{n} s",
       "tool.cmd.truncated": "output cut off",
       "tool.cmd.empty": "The command printed nothing",
       "tool.body.lines": "{n} lines",
@@ -296,7 +303,6 @@
       "studio.monitor": "Terminal",
       "studio.fileSearch": "Search files",
       "studio.tabs": "Open tabs",
-      "desk.git": "Git changes",
       "desk.quality": "Project quality",
       "desk.restart": "Restart shell",
       "desk.rights": "with your rights",
@@ -325,7 +331,6 @@
       "desk.working": "Working tree",
       "desk.staged": "Staged",
       "desk.untracked": "Untracked",
-      "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
       "desk.trace": "Open the log",
       "chrome.all_sessions": "All sessions",
@@ -420,6 +425,9 @@
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
       "subagents.status.incomplete": "unfinished",
+      "subagents.status.stopped": "stopped",
+      "subagents.stopped.one": "{n} stopped",
+      "subagents.stopped.other": "{n} stopped",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -631,6 +639,7 @@
       "feed.failed.other": "{n} failed",
       "feed.skipped.one": "{n} not run",
       "feed.skipped.other": "{n} not run",
+      "feed.stopped.other": "{n} stopped",
       "feed.latest": "To the latest",
       "tool.running": "running",
       "tool.waits": "waits for your yes",
@@ -903,13 +912,82 @@
       "files.empty": "No files found",
       "files.more": "Showing the first 25,000 files",
       "files.next": "Show more",
-      "files.partial": "Preview limited to 256 KiB",
-      "files.binary": "Only text files can be previewed",
+      "files.partial": "Only the first 256 KiB are shown",
+      "files.binary": "This is a binary file: there is no text in it to show",
       "files.attach": "Attach to chat",
       "files.reload": "Refresh",
       "files.home": "What shall we work on?",
       "files.graph": "Explore graph",
       "files.wait": "Loading…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Waiting for your decision",
+      "cg.not_on_disk.one": "{n} file, not on the disk yet",
+      "cg.not_on_disk.other": "{n} files, not on the disk yet",
+      "cg.on_disk": "Already on the disk",
+      "cg.files.one": "{n} file",
+      "cg.files.other": "{n} files",
+      "cg.badge.one": "{n} file waits for your decision",
+      "cg.badge.other": "{n} files wait for your decision",
+      "cg.said_add.one": "{n} line added",
+      "cg.said_add.other": "{n} lines added",
+      "cg.said_del.one": "{n} line removed",
+      "cg.said_del.other": "{n} lines removed",
+      "cg.kind.changed": "changed",
+      "cg.kind.new": "new",
+      "cg.kind.deleted": "deleted",
+      "cg.kind.renamed": "renamed",
+      "cg.kind.copied": "copied",
+      "cg.kind.type": "type changed",
+      "cg.kind.conflict": "conflict",
+      "cg.kind.folder": "new folder",
+      "cg.kind.refused": "changed on the disk",
+      "cg.was": "Was {path}",
+      "cg.branch": "Branch {name}",
+      "cg.no_branch": "No branch",
+      "cg.open_all": "Unfold all",
+      "cg.fold_all": "Fold all",
+      "cg.open_file": "Open the whole file",
+      "cg.diff_of": "Changes in {file}",
+      "cg.fold.one": "{n} unchanged line",
+      "cg.fold.other": "{n} unchanged lines",
+      "cg.fold_tail": "The rest of the file, unchanged",
+      "cg.more_lines.one": "Show more, {n} line left",
+      "cg.more_lines.other": "Show more, {n} lines left",
+      "cg.show_lines.one": "Show {n} line",
+      "cg.show_lines.other": "Show {n} lines",
+      "cg.show_diff": "Show the changes",
+      "cg.more_rows": "Show more, {n} left",
+      "cg.more_files": "Show more, files left: {n}",
+      "cg.no_newline": "no line break at the end",
+      "cg.line_ends": "Only the line endings differ.",
+      "cg.binary": "A binary file: it has no lines to compare.",
+      "cg.cut": "The file is long: only the changes in its beginning are shown.",
+      "cg.cut_same": "The file is long, and there are no changes in the beginning of it that could be compared.",
+      "cg.mode": "File permissions: were {from}, now {to}.",
+      "cg.mode_only": "Only the file's permissions change.",
+      "cg.empty_file": "The file is empty.",
+      "cg.emptied": "The file will be left empty.",
+      "cg.only_name": "Only the name has changed.",
+      "cg.not_compared": "This file cannot be compared with the earlier one here.",
+      "cg.same_lines": "Git marks the file as changed, but its lines are the same.",
+      "cg.fold_gone": "The file has changed since. Refresh the list to unfold these lines.",
+      "cg.fold_long": "The file is too long to unfold the unchanged lines here.",
+      "cg.no_git": "This project is not in Git, so what has been written to the disk is not listed here.",
+      "cg.clean": "Everything on the disk is committed.",
+      "cg.partial": "Too many files: only the first of them are shown.",
+      "cg.none": "No changes",
+      "cg.none_more": "When the agent changes files, they appear here.",
+      "cg.tree": "File tree",
+      "cg.waits": "waits",
+      "cg.waits_said": "an edit waits for your decision",
+      "cg.which": "Which text to show",
+      "cg.with_edit": "With the edit",
+      "cg.disk": "On the disk",
+      "cg.shown_edit": "Shown with the edit that waits for your decision",
+      "cg.shown_disk": "Shown as it is on the disk, without the edit",
+      "cg.shown_disk_only": "An edit of this file waits for your decision. Shown as it is on the disk",
+      "cg.shown_new": "The file is not on the disk yet: this is the edit that waits for your decision",
+      "cg.unreadable": "The file could not be read.",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
       "rail.chats_one": "1 chat",
@@ -1095,6 +1173,61 @@
       "mu.tab.objects": "Objects",
       "mu.tab.contents": "Contents",
       "mu.tab.code": "Code",
+      "shot.reading": "Reading the screenshot",
+      "shot.alt": "Screenshot of the page the agent had open",
+      "shot.open": "Open the screenshot",
+      "shot.missing": "The file of this screenshot is no longer there",
+      "shot.refused": "This screenshot cannot be shown: it is over 10 MB, or no picture",
+      "shot.failed": "The screenshot could not be read: {detail}",
+      "mu.tab.turn": "Turn",
+      "mt.agent": "Agent",
+      "mt.main": "Main",
+      "mt.now": "Now",
+      "mt.goes_on": "the turn is running",
+      "mt.do.read": "reads",
+      "mt.do.edit": "edits",
+      "mt.do.create": "creates",
+      "mt.do.delete": "deletes",
+      "mt.do.run": "runs",
+      "mt.do.search": "searches",
+      "mt.do.other": "works:",
+      "mt.thinks": "thinks",
+      "mt.asks": "waits for your answer",
+      "mt.done": "done",
+      "mt.failed": "did not finish",
+      "mt.step_failed": "failed",
+      "mt.over": "The turn is over",
+      "mt.cut": "The turn was broken off",
+      "mt.not_on_map": "not on the map",
+      "mt.play": "Play the turn",
+      "mt.pause": "Pause",
+      "mt.to_agent": "Show the agent",
+      "mt.to_now": "Back to now",
+      "mt.sec": "{n} s",
+      "mt.min": "{m} min {s} s",
+      "mt.of": "{t} of {all}",
+      "mt.slider": "Moment of the turn",
+      "mt.look.think": "thinks",
+      "mt.look.read": "reads, searches",
+      "mt.look.run": "runs a command",
+      "mt.look.edit": "edits",
+      "mt.look.bad": "failed",
+      "mt.on_map": "On the map:",
+      "mt.edited": "Edited",
+      "mt.reaches": "Folders that use what was edited",
+      "mt.read": "Read",
+      "mt.reading": "Reading the record of the turn",
+      "mt.log_failed": "The record of the turn could not be read: {detail}",
+      "mt.log_failed_seen": "The record of the turn could not be read ({detail}). Shown is what this window has seen.",
+      "mt.unrecorded": "This chat is older than the record of turns, so there is nothing to show of what was done in it. The next turn will be here.",
+      "mt.unrecorded_seen": "The turns of this chat are not recorded. Shown is what this window has seen.",
+      "mt.empty": "The record of this chat is empty. That is so for a copy of a chat until its first turn.",
+      "mt.unreadable": "Lines of the record that could not be read: {n}. The rest is shown.",
+      "mt.no_places": "This record is an old one and does not say where the agent worked, so nothing is marked on the map.",
+      "mt.no_times": "This record has no times. The steps stand in their order, all of one length.",
+      "mt.only_said": "The agent touched no files in this turn.",
+      "mt.broken_off": "The turn was broken off: its record has no end.",
+      "mt.shortened": "Long waits are played faster than they were.",
       "mu.split": "Height of what is under the map",
       "mu.find": "Folder, file, function",
       "mu.find_label": "Find a folder, a file or a function",
@@ -1106,6 +1239,7 @@
       "mu.first_n": "first {n}",
       "mu.checking": "Checking",
       "mu.stale": "Files have changed since the check",
+      "mu.decided": "Your decision was saved after the check",
       "mu.last_at": "Last checked {time}",
       "mu.total": "Overall mark {n} out of 10",
       "mu.of_ten": "out of 10",
@@ -1991,8 +2125,17 @@
       "tool.failed": "ошибка",
       "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
+      "tool.stopped": "остановлено",
+      "question.words_kept": "Вопрос снят. Ваш начатый ответ — в поле сообщения.",
+      "tool.body.stopped": "Вызов остановлен, результата нет",
+      "time.ms": "{n} мс",
+      "todos.none": "список пуст",
+      "todos.count.one": "{n} дело",
+      "todos.count.few": "{n} дела",
+      "todos.count.many": "{n} дел",
+      "todos.count.other": "{n} дела",
+      "todos.done": "сделано {n}",
       "tool.cmd.code": "код {n}",
-      "tool.cmd.seconds": "{n} с",
       "tool.cmd.truncated": "вывод обрезан",
       "tool.cmd.empty": "Команда ничего не вывела",
       "tool.body.lines": "строк: {n}",
@@ -2060,7 +2203,6 @@
       "studio.monitor": "Терминал",
       "studio.fileSearch": "Поиск по файлам",
       "studio.tabs": "Открытые вкладки",
-      "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
       "desk.restart": "Перезапустить оболочку",
       "desk.rights": "с вашими правами",
@@ -2089,7 +2231,6 @@
       "desk.working": "Рабочая папка",
       "desk.staged": "В индексе",
       "desk.untracked": "Новые файлы",
-      "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
       "desk.trace": "Открыть журнал",
       "chrome.all_sessions": "Все чаты",
@@ -2184,6 +2325,11 @@
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
+      "subagents.status.stopped": "остановлен",
+      "subagents.stopped.one": "{n} остановлен",
+      "subagents.stopped.few": "{n} остановлены",
+      "subagents.stopped.many": "{n} остановлены",
+      "subagents.stopped.other": "{n} остановлены",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} помощник",
       "subagents.count.few": "{n} помощника",
@@ -2419,6 +2565,7 @@
       "feed.skipped.few": "{n} не выполнены",
       "feed.skipped.many": "{n} не выполнены",
       "feed.skipped.other": "{n} не выполнены",
+      "feed.stopped.other": "остановлено: {n}",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
       "tool.waits": "ждёт разрешения",
@@ -2693,12 +2840,97 @@
       "files.more": "Показаны первые 25 000 файлов",
       "files.next": "Показать ещё",
       "files.partial": "Показаны первые 256 КиБ",
-      "files.binary": "Просмотр доступен только для текстовых файлов",
+      "files.binary": "Это двоичный файл: текста, который можно показать, в нём нет",
       "files.attach": "Прикрепить к чату",
       "files.reload": "Обновить",
       "files.home": "Над чем поработаем?",
       "files.graph": "Посмотреть граф",
       "files.wait": "Загрузка…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Ждут решения",
+      "cg.not_on_disk.one": "{n} файл, на диске этого ещё нет",
+      "cg.not_on_disk.few": "{n} файла, на диске этого ещё нет",
+      "cg.not_on_disk.many": "{n} файлов, на диске этого ещё нет",
+      "cg.not_on_disk.other": "{n} файла, на диске этого ещё нет",
+      "cg.on_disk": "Уже на диске",
+      "cg.files.one": "{n} файл",
+      "cg.files.few": "{n} файла",
+      "cg.files.many": "{n} файлов",
+      "cg.files.other": "{n} файла",
+      "cg.badge.one": "{n} файл ждёт решения",
+      "cg.badge.few": "{n} файла ждут решения",
+      "cg.badge.many": "{n} файлов ждут решения",
+      "cg.badge.other": "{n} файла ждут решения",
+      "cg.said_add.one": "добавлена {n} строка",
+      "cg.said_add.few": "добавлено {n} строки",
+      "cg.said_add.many": "добавлено {n} строк",
+      "cg.said_add.other": "добавлено {n} строки",
+      "cg.said_del.one": "удалена {n} строка",
+      "cg.said_del.few": "удалено {n} строки",
+      "cg.said_del.many": "удалено {n} строк",
+      "cg.said_del.other": "удалено {n} строки",
+      "cg.kind.changed": "изменён",
+      "cg.kind.new": "новый",
+      "cg.kind.deleted": "удалён",
+      "cg.kind.renamed": "переименован",
+      "cg.kind.copied": "скопирован",
+      "cg.kind.type": "сменился тип",
+      "cg.kind.conflict": "конфликт",
+      "cg.kind.folder": "новая папка",
+      "cg.kind.refused": "изменился на диске",
+      "cg.was": "Раньше: {path}",
+      "cg.branch": "Ветка {name}",
+      "cg.no_branch": "Без ветки",
+      "cg.open_all": "Развернуть все",
+      "cg.fold_all": "Свернуть все",
+      "cg.open_file": "Открыть файл целиком",
+      "cg.diff_of": "Изменения в {file}",
+      "cg.fold.one": "{n} строка без изменений",
+      "cg.fold.few": "{n} строки без изменений",
+      "cg.fold.many": "{n} строк без изменений",
+      "cg.fold.other": "{n} строки без изменений",
+      "cg.fold_tail": "Дальше до конца файла без изменений",
+      "cg.more_lines.one": "Показать ещё, осталась {n} строка",
+      "cg.more_lines.few": "Показать ещё, осталось {n} строки",
+      "cg.more_lines.many": "Показать ещё, осталось {n} строк",
+      "cg.more_lines.other": "Показать ещё, осталось {n} строки",
+      "cg.show_lines.one": "Показать {n} строку",
+      "cg.show_lines.few": "Показать {n} строки",
+      "cg.show_lines.many": "Показать {n} строк",
+      "cg.show_lines.other": "Показать {n} строки",
+      "cg.show_diff": "Показать изменения",
+      "cg.more_rows": "Показать ещё, осталось: {n}",
+      "cg.more_files": "Показать ещё, осталось файлов: {n}",
+      "cg.no_newline": "нет перевода строки в конце",
+      "cg.line_ends": "Отличаются только концы строк.",
+      "cg.binary": "Двоичный файл: сравнить по строкам нельзя.",
+      "cg.cut": "Файл длинный: показаны только правки в его начале.",
+      "cg.cut_same": "Файл длинный, а в той его части, которую можно сравнить, правок нет.",
+      "cg.mode": "Права на файл: были {from}, стали {to}.",
+      "cg.mode_only": "Меняются только права на файл.",
+      "cg.empty_file": "Файл пустой.",
+      "cg.emptied": "Файл станет пустым.",
+      "cg.only_name": "Изменилось только имя.",
+      "cg.not_compared": "Сравнить файл с прежним здесь нельзя.",
+      "cg.same_lines": "Git отмечает файл как изменённый, но строки в нём те же.",
+      "cg.fold_gone": "Файл с тех пор изменился. Обновите список, чтобы развернуть эти строки.",
+      "cg.fold_long": "Файл слишком длинный, строки без изменений здесь не развернуть.",
+      "cg.no_git": "Проект не в Git, поэтому записанное на диск здесь не перечислено.",
+      "cg.clean": "На диске всё закоммичено.",
+      "cg.partial": "Файлов слишком много, показаны только первые.",
+      "cg.none": "Изменений нет",
+      "cg.none_more": "Когда агент изменит файлы, они появятся здесь.",
+      "cg.tree": "Дерево файлов",
+      "cg.waits": "ждёт",
+      "cg.waits_said": "правка ждёт решения",
+      "cg.which": "Какой текст показать",
+      "cg.with_edit": "С правкой",
+      "cg.disk": "На диске",
+      "cg.shown_edit": "Показано с правкой, которая ждёт решения",
+      "cg.shown_disk": "Показано то, что на диске, без правки",
+      "cg.shown_disk_only": "Правка этого файла ждёт решения. Показано то, что на диске",
+      "cg.shown_new": "Файла на диске ещё нет: это правка, которая ждёт решения",
+      "cg.unreadable": "Прочитать файл не удалось.",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
       "rail.chats_one": "1 чат",
@@ -2884,6 +3116,61 @@
       "mu.tab.objects": "Объекты",
       "mu.tab.contents": "Содержимое",
       "mu.tab.code": "Код",
+      "shot.reading": "Читаю снимок",
+      "shot.alt": "Снимок страницы, которую открыл агент",
+      "shot.open": "Открыть снимок",
+      "shot.missing": "Файла этого снимка больше нет",
+      "shot.refused": "Этот снимок не показать: он больше 10 МБ или это не картинка",
+      "shot.failed": "Снимок не прочитался: {detail}",
+      "mu.tab.turn": "Ход",
+      "mt.agent": "Агент",
+      "mt.main": "Главный",
+      "mt.now": "Сейчас",
+      "mt.goes_on": "ход идёт",
+      "mt.do.read": "читает",
+      "mt.do.edit": "правит",
+      "mt.do.create": "создаёт",
+      "mt.do.delete": "удаляет",
+      "mt.do.run": "запускает",
+      "mt.do.search": "ищет",
+      "mt.do.other": "работает:",
+      "mt.thinks": "думает",
+      "mt.asks": "ждёт вашего ответа",
+      "mt.done": "готово",
+      "mt.failed": "не справился",
+      "mt.step_failed": "не вышло",
+      "mt.over": "Ход окончен",
+      "mt.cut": "Ход оборвался",
+      "mt.not_on_map": "нет на карте",
+      "mt.play": "Проиграть ход",
+      "mt.pause": "Пауза",
+      "mt.to_agent": "Показать агента",
+      "mt.to_now": "К тому, что сейчас",
+      "mt.sec": "{n} с",
+      "mt.min": "{m} мин {s} с",
+      "mt.of": "{t} из {all}",
+      "mt.slider": "Момент хода",
+      "mt.look.think": "думает",
+      "mt.look.read": "читает, ищет",
+      "mt.look.run": "запускает команду",
+      "mt.look.edit": "правит",
+      "mt.look.bad": "не вышло",
+      "mt.on_map": "На карте:",
+      "mt.edited": "Правит",
+      "mt.reaches": "Правка задевает папки",
+      "mt.read": "Прочитал",
+      "mt.reading": "Читаю запись хода",
+      "mt.log_failed": "Запись хода не прочиталась: {detail}",
+      "mt.log_failed_seen": "Запись хода не прочиталась ({detail}). Показано то, что видело это окно.",
+      "mt.unrecorded": "Этот чат старше записи ходов, поэтому показать, что в нём делалось, нельзя. Следующий ход здесь появится.",
+      "mt.unrecorded_seen": "Ходы этого чата не записываются. Показано то, что видело это окно.",
+      "mt.empty": "Запись этого чата пуста. Так бывает у копии чата до её первого хода.",
+      "mt.unreadable": "Строк записи, которые не прочитались: {n}. Остальное показано.",
+      "mt.no_places": "Запись старая: в ней не сказано, где работал агент, поэтому на карте ничего не отмечено.",
+      "mt.no_times": "В этой записи нет времени. Шаги стоят по порядку, все одной длины.",
+      "mt.only_said": "В этом ходе агент файлов не трогал.",
+      "mt.broken_off": "Ход оборвался: в записи нет его конца.",
+      "mt.shortened": "Долгие ожидания показаны быстрее, чем были.",
       "mu.split": "Высота того, что под картой",
       "mu.find": "Папка, файл, функция",
       "mu.find_label": "Найти папку, файл или функцию",
@@ -2895,6 +3182,7 @@
       "mu.first_n": "первые {n}",
       "mu.checking": "Проверяю",
       "mu.stale": "После проверки файлы изменились",
+      "mu.decided": "Ваше решение сохранено уже после проверки",
       "mu.last_at": "Прошлая проверка: {time}",
       "mu.total": "Общая оценка {n} из 10",
       "mu.of_ten": "из 10",
@@ -3693,6 +3981,8 @@
     if (!scope || typeof scope.querySelectorAll !== "function") {
       return;
     }
+    // A screen reader takes its voice from it, the browser its hyphens.
+    if (!root && document.documentElement) document.documentElement.lang = uiLang;
     const pairs = [
       ["data-i18n", null],
       ["data-i18n-html", "innerHTML"],
@@ -3824,6 +4114,7 @@
     attach: '<path d="M14.5 6.5l-6.4 6.4a2.6 2.6 0 0 0 3.7 3.7l6.7-6.7a4.3 4.3 0 0 0-6.1-6.1l-6.7 6.7a6 6 0 0 0 8.5 8.5l4.3-4.3"/>',
     send: '<path d="M12 19.5V5"/><path d="M6 11l6-6 6 6"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    pause: '<path d="M9 6v12M15 6v12"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
     sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
@@ -5234,7 +5525,8 @@
    * replaces it.
    * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
    *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
-   *   startedAt: number, durationMs?: number, target?: AgentEventParams["target"]}} TurnCall
+   *   durationMs?: number, target?: AgentEventParams["target"],
+   *   attachments?: AgentEventParams["attachments"]}} TurnCall
    */
 
   /**
@@ -5360,9 +5652,7 @@
           if (this.calls().some((c) => c.running && c.named && c.id === ev.tool_call_id)) {
             return []; // announced twice
           }
-          const call = this.addCall(ev);
-          call.startedAt = Date.now();
-          return [this.started(call)];
+          return [this.started(this.addCall(ev))];
         }
         case "tool_call_delta": {
           const call = ev.args_delta ? this.runningCall(ev) : undefined;
@@ -5381,6 +5671,10 @@
           call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
           // Where the call worked, for the words the page says about the turn.
           call.target = ev.target;
+          // The pictures it left in the project.
+          call.attachments = Array.isArray(ev.attachments) && ev.attachments.length ? ev.attachments : undefined;
+          // The tool's own time; the wait for the person is not in it.
+          call.durationMs = ev.duration_ms;
           out.push(this.end(call, ev.content || ""));
           return out;
         }
@@ -5513,7 +5807,7 @@
     }
 
     /**
-     * A finished call is marked restored: the page must not time the replay.
+     * A finished call is marked restored: nothing arrives now.
      * @private @param {TurnCall} call @returns {HostToWebview[]}
      */
     replayCall(call) {
@@ -5524,7 +5818,7 @@
         out.push({ ...this.head(call), phase: "update", argsDelta: call.argsRaw, restored });
       }
       if (!call.running) {
-        out.push({ ...this.completed(call), restored, durationMs: call.durationMs });
+        out.push({ ...this.completed(call), restored });
       } else if (call.output && call.step !== undefined) {
         out.push({ type: "execChunk", step: call.step, toolCallId: call.id, chunk: call.output });
       }
@@ -5562,7 +5856,6 @@
         running: true,
         result: "",
         output: "",
-        startedAt: 0,
       };
       this.parts.push({ kind: "tool", at: this.at, call });
       return call;
@@ -5588,8 +5881,6 @@
       call.running = false;
       call.result = result;
       call.output = "";
-      // Only when this window saw it start.
-      call.durationMs = call.startedAt ? Date.now() - call.startedAt : undefined;
       return this.completed(call);
     }
 
@@ -5617,7 +5908,9 @@
         phase: /** @type {const} */ ("complete"),
         content: call.result,
         diagnostics: call.diagnostics,
+        durationMs: call.durationMs,
         target: call.target,
+        attachments: call.attachments,
       };
     }
   }
@@ -5810,6 +6103,15 @@
   function saysCancelled(message) {
     return /\bcancell?ed\b/i.test(message);
   }
+
+  /**
+   * Why attachments.get gave no picture: its file is not there; it is no picture, over
+   * the limit or not kept by the runtime; or something else (protocol/errors.go).
+   * @param {unknown} code @returns {"missing" | "refused" | "failed"}
+   */
+  function attachmentError(code) {
+    return code === -32012 ? "missing" : code === -32602 || code === -32004 ? "refused" : "failed";
+  }
   // Shared: the extension imports this file and the web page's bundle carries it
   // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
   //
@@ -5829,7 +6131,8 @@
   /**
    * A saved call (sessionfile.UIToolBlock).
    * @typedef {{id?: string, name?: string, args_preview?: string, args_raw?: string, status?: string,
-   *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number}} RawToolBlock
+   *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number,
+   *   attachments?: Array<{path: string, mime: string}>}} RawToolBlock
    */
 
   /**
@@ -5877,6 +6180,7 @@
       result: t.result,
       diagnostics: t.diagnostics && t.diagnostics.length > 0 ? t.diagnostics : undefined,
       durationMs: t.duration_ms || undefined,
+      attachments: t.attachments && t.attachments.length > 0 ? t.attachments : undefined,
     };
   }
 
@@ -6883,7 +7187,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -7952,13 +8256,15 @@
   }
 
   /**
-   * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
-   * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has. One the turn ended without says
-   * "interrupted", under what its command had printed.
+   * How a finished call ended: "ok", "failed", "skipped" (refused, or never
+   * run) or "stopped" (the turn was, under it). The core says so in the
+   * result's text rather than out of band, so this is the only signal a
+   * renderer has.
    */
   function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // Before the exit code: what a stopped command had printed may hold one.
+    if (stoppedCall(s) !== null) return "stopped";
     // A command that ran answers normally whatever it exited with. The key is
     // looked for unescaped: what the command printed cannot hold it so.
     if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
@@ -7967,8 +8273,24 @@
     }
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
-    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
+  }
+
+  /**
+   * What a stopped call had printed by then, or null when the call was not
+   * stopped. "interrupted" is the core's word (wire.ResultInterrupted), under
+   * a command's output in brackets.
+   *
+   * An older core said "error: context canceled" of every stopped call, and a
+   * chat keeps that. The core now says it only of a call that was cancelled
+   * within itself with nobody stopping it, which is a failure: here it reads
+   * as stopped too. That is rare, and the old chats are many.
+   */
+  function stoppedCall(result) {
+    const s = String(result || "").trim();
+    if (s === "interrupted" || /^error: ([^\n]*: )?context canceled$/.test(s)) return "";
+    const mark = "\n[interrupted]";
+    return s.endsWith(mark) ? s.slice(0, -mark.length) : null;
   }
 
   /**
@@ -8427,35 +8749,153 @@
     });
   }
 
-  /** Myers-style line alignment for side-by-side diff panes. */
+  /** How many pairs of lines one difference may compare: its time and its memory. */
+  const DIFF_CELLS = 4e6;
+
+  /**
+   * Line alignment of the two sides of a difference. What the sides begin and
+   * end with alike is set aside; the rest is compared line by line while that
+   * is affordable. Over the bound it is cut at the lines that stand once on
+   * both sides, and what is left between two such lines is shown as replaced.
+   */
   function alignDiffLines(before, after) {
-    const [a, b] = diffSides(before, after);
-    const n = a.length;
-    const m = b.length;
-    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
+    const [olds, news] = diffSides(before, after);
+    // Numbers in place of the lines: they are compared millions of times.
+    const numbers = new Map();
+    const [a, b] = [olds, news].map((lines) => lines.map((line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1)));
     const rows = [];
-    let i = 0;
-    let j = 0;
-    while (i < n || j < m) {
-      if (i < n && j < m && a[i] === b[j]) {
-        rows.push({ type: "same", left: a[i], right: b[j], leftNum: i + 1, rightNum: j + 1 });
-        i++;
-        j++;
-      } else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])) {
-        // On a tie the old line goes first: a replaced line reads − then +.
-        rows.push({ type: "del", left: a[i], leftNum: i + 1 });
-        i++;
-      } else if (j < m) {
-        rows.push({ type: "add", right: b[j], rightNum: j + 1 });
-        j++;
+    const same = (i, j) => rows.push({ type: "same", left: olds[i], right: news[j], leftNum: i + 1, rightNum: j + 1 });
+    const del = (i) => rows.push({ type: "del", left: olds[i], leftNum: i + 1 });
+    const add = (j) => rows.push({ type: "add", right: news[j], rightNum: j + 1 });
+    let cells = DIFF_CELLS;
+
+    function compare(i, n, j, m) {
+      const width = m - j + 1;
+      const best = new Uint32Array((n - i + 1) * width);
+      for (let x = n - i - 1; x >= 0; x--) {
+        for (let y = m - j - 1; y >= 0; y--) {
+          const at = x * width + y;
+          const down = best[at + width];
+          const right = best[at + 1];
+          best[at] = a[i + x] === b[j + y] ? best[at + width + 1] + 1 : down > right ? down : right;
+        }
+      }
+      let at = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          same(i++, j++);
+          at += width + 1;
+        } else if (i < n && (j >= m || best[at + width] >= best[at + 1])) {
+          // On a tie the old line goes first: a replaced line reads − then +.
+          del(i++);
+          at += width;
+        } else {
+          add(j++);
+          at++;
+        }
       }
     }
+
+    function range(i, n, j, m, depth) {
+      while (i < n && j < m && a[i] === b[j]) same(i++, j++);
+      let tail = 0;
+      while (i < n - tail && j < m - tail && a[n - tail - 1] === b[m - tail - 1]) tail++;
+      const [end, stop] = [n - tail, m - tail];
+      const size = (end - i) * (stop - j);
+      if (size <= cells) {
+        cells -= size;
+        compare(i, end, j, stop);
+      } else {
+        for (const [x, y] of depth < 8 ? sharedLines(a, i, end, b, j, stop) : []) {
+          range(i, x, j, y, depth + 1);
+          same(x, y);
+          [i, j] = [x + 1, y + 1];
+        }
+        while (i < end) del(i++);
+        while (j < stop) add(j++);
+      }
+      for (let k = 0; k < tail; k++) same(end + k, stop + k);
+    }
+
+    range(0, a.length, 0, b.length, 0);
     return rows;
+  }
+
+  /**
+   * The lines that stand exactly once in both ranges, as many of them as keep
+   * their order. @returns {[number, number][]} their places
+   */
+  function sharedLines(a, i, n, b, j, m) {
+    const seen = new Map();
+    for (let x = i; x < n; x++) seen.set(a[x], { x, y: -1, once: !seen.has(a[x]) });
+    for (let y = j; y < m; y++) {
+      const s = seen.get(b[y]);
+      if (!s) continue;
+      if (s.y >= 0) s.once = false;
+      s.y = y;
+    }
+    // The longest run of them that goes down on both sides.
+    const tops = [];
+    for (const s of seen.values()) {
+      if (!s.once || s.y < 0) continue;
+      let low = 0;
+      let high = tops.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (tops[mid].y < s.y) low = mid + 1;
+        else high = mid;
+      }
+      s.before = tops[low - 1];
+      tops[low] = s;
+    }
+    const out = [];
+    for (let s = tops[tops.length - 1]; s; s = s.before) out.push([s.x, s.y]);
+    return /** @type {[number, number][]} */ (out.reverse());
+  }
+
+  /** Longer lines are not compared by words. */
+  const WORD_LINE = 400;
+
+  /**
+   * What differs inside a line that was replaced: the places in the old line
+   * and in the new one. Null when the lines are too long to compare, or have
+   * too little in common for the marks to say anything.
+   * @returns {{left: [number, number][], right: [number, number][]} | null}
+   */
+  function diffWords(left, right) {
+    if (left.length > WORD_LINE || right.length > WORD_LINE) return null;
+    const cut = (s) => s.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) || [];
+    const [a, b] = [cut(left), cut(right)];
+    const width = b.length + 1;
+    const best = new Uint16Array((a.length + 1) * width);
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        const at = i * width + j;
+        best[at] = a[i] === b[j] ? best[at + width + 1] + 1 : Math.max(best[at + width], best[at + 1]);
+      }
+    }
+    const out = { left: [], right: [] };
+    const mark = (list, from, word) => {
+      const last = list[list.length - 1];
+      if (last && last[1] === from) last[1] += word.length;
+      else list.push([from, from + word.length]);
+    };
+    let [i, j, l, r, shared] = [0, 0, 0, 0, 0];
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        shared += a[i].trim().length;
+        l += a[i++].length;
+        r += b[j++].length;
+      } else if (i < a.length && (j >= b.length || best[(i + 1) * width + j] >= best[i * width + j + 1])) {
+        mark(out.left, l, a[i]);
+        l += a[i++].length;
+      } else {
+        mark(out.right, r, b[j]);
+        r += b[j++].length;
+      }
+    }
+    const weight = (s) => s.replace(/\s+/g, "").length;
+    return shared * 3 >= Math.max(weight(left), weight(right)) ? out : null;
   }
 
   async function renderDiffPanes(before, after, lang) {
@@ -8561,6 +9001,9 @@
       // Upgrade the generic tool-call row (created on task/task_spawn start)
       // in place instead of appending a duplicate.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
+      // One that has not started is known by what its call asked for.
+      const call = subagents[idx];
+      if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
       id: prev.parentToolCallId || taskId,
@@ -8676,10 +9119,20 @@
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
       // ended well did not: "timeout", "cancelled" and whatever comes later.
-      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
+      // The person's stop is neither, and its reason is known: only the text
+      // tells it, since an older core called it a timeout.
+      const ended = msg.status === "done" || msg.status === "incomplete";
+      const halted = !ended && /(^|: )context canceled$/.test(String(msg.error || ""));
+      const st = halted ? "stopped" : ended ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
+      // Held back until its end, it was not told of before.
+      const known = subagentByTask.get(taskId);
+      if (!known?.parentToolCallId && msg.parentToolCallId) {
+        patch.parentToolCallId = msg.parentToolCallId;
+        patch.turn = known?.turn || msg.turnId || (msg.quiet ? "" : feedTurn);
+      }
       if (msg.result) patch.result = String(msg.result);
-      if (st !== "done") {
+      if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
@@ -8782,7 +9235,12 @@
     commitPreToolText();
     finalizeReasoningSummary();
     if (invalid) {
-      for (const el of stepTexts) el.remove();
+      for (const el of stepTexts) {
+        const inner = el.parentElement;
+        el.remove();
+        // A part of the answer that a notice ended goes with its last words.
+        if (inner !== assistantTurnInner && inner?.classList.contains("turn-inner") && !inner.firstElementChild) inner.parentElement?.remove();
+      }
     }
     stepTexts = [];
   }
@@ -8793,6 +9251,15 @@
     finalizeReasoningSummary();
     settleToolTrace();
     resetTurnState();
+  }
+
+  /** A line about the turn is due under what stands now; the same answer goes on below it. */
+  function endAnswerPart() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
+    assistantTurn = assistantTurnInner = toolTraceEl = null;
   }
 
   // Housekeeping the core tells of in words of its own: news, not a failure.
@@ -8826,8 +9293,7 @@
     }
     turnNotices.add(text);
     // It happened after what stands above it, and the answer goes on below.
-    commitPreToolText();
-    finalizeReasoningSummary();
+    endAnswerPart();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
@@ -8948,6 +9414,7 @@
         other: 0,
         failed: 0,
         skipped: 0,
+        stopped: 0,
         thoughts: 0,
       });
       inner.appendChild(group);
@@ -8998,7 +9465,7 @@
       row.dataset.opened === "1" ||
       isAskTool(row.dataset.tool) ||
       (s.live && s.last === row) ||
-      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad, .st-shots"));
     // What is in sight stays while the reader is up the log, or on it.
     if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
       feedLater.add(row);
@@ -9091,8 +9558,7 @@
     if (!s || row.dataset.counted) return;
     row.dataset.counted = "1";
     const outcome = toolCallOutcome(content, name);
-    if (outcome === "failed") s.failed++;
-    else if (outcome === "skipped") s.skipped++;
+    if (outcome !== "ok") s[outcome]++;
     else {
       const step = stepOf(name, argsRaw, target);
       if (step.kind === "read" || step.kind === "changed" || step.kind === "deleted") {
@@ -9115,6 +9581,7 @@
     say(parts.length ? "more" : "actions", s.other);
     say("failed", s.failed);
     say("skipped", s.skipped);
+    say("stopped", s.stopped);
     const text = parts.join(", ");
     return text ? text[0].toUpperCase() + text.slice(1) : "";
   }
@@ -9134,13 +9601,14 @@
   function feedReword() {
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
-      if (row.querySelector(".tool-body-cmd")) renderToolBody(row);
+      if (row.querySelector(".tool-body-cmd") || row.classList.contains("tool-stopped")) renderToolBody(row);
       // The name has a node of its own once the row has said what it ran on.
       const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
       if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
+      sayRow(row);
     }
     for (const el of messagesEl?.querySelectorAll(".think-row .tr-name") || []) el.textContent = i18n("think.label");
-    for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
+    sayWhatWaits();
     for (const node of subagentByTask.values()) feedHelper(node);
   }
 
@@ -9533,9 +10001,20 @@
   /**
    * What the agent asks the person now, or null. One question, whoever draws
    * it: the card over the composer, or the web page's stage strip (stageView).
-   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number, chat: string, words: string, begun: boolean}}
+   *   chat: whose question it is; words: what the person has begun to write in
+   *   answer to this step; begun: the question came back with such words.
    */
   let askState = null;
+
+  /**
+   * Answers begun and not given, by the question's id: its chat was left, and
+   * they stand in the question again when it does. asked: the questions, as
+   * another core may give the same id to others. gone: the question was
+   * withdrawn meanwhile, and the words are for the chat's message field.
+   * @type {Map<any, {chat: string, asked: string, index: number, answers: string[], words: string, gone: boolean}>}
+   */
+  const begunAnswers = new Map();
 
   /**
    * The web page's strip over the message field, which says in one place what
@@ -9563,30 +10042,75 @@
 
   /**
    * The question goes and the person had not answered it. The words they were
-   * writing go to the message field, unless a message waits there, and so do
-   * their keys: left where the question was, the next letter would answer the
-   * question that comes after it.
+   * writing wait for it, or, when nobody waits for the answer, go to the
+   * message field. The person's keys go there either way: left where the
+   * question was, the next letter would answer the question that comes after it.
+   * @param {boolean} gone nobody waits for the answer any more
    */
-  function giveWordsBack() {
+  function leaveQuestion(gone) {
     if (!askState || !inputEl) return;
+    const { askId, chat, questions, index, answers } = askState;
     const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
-    if (!field) return;
-    const words = String(field.value || "").trim();
-    if (words && !inputEl.value.trim()) {
-      inputEl.value = words;
-      wordsCameAt = Date.now();
-      autoGrow();
-      updateBusyUi();
-    }
-    if (field === document.activeElement) {
+    const words = String(field?.value || "").trim();
+    if (gone) wordsToMessage(answers, words, false);
+    else if (words || index) begunAnswers.set(askId, { chat, asked: JSON.stringify(questions), index, answers: [...answers], words, gone: false });
+    if (field && field === document.activeElement) {
       wordsCameAt = Date.now();
       inputEl.focus({ preventScroll: true });
     }
   }
 
-  /** @param {boolean} [answered] by the person, and not taken back or replaced */
-  function hideOverlay(answered) {
-    if (!answered) giveWordsBack();
+  /**
+   * An answer nobody waits for goes to the message field, under what is written
+   * there already: what was answered to the steps before, a line for each, and
+   * then the words begun. A line in the chat says so when the person may not
+   * see it happen: the field had words of its own, they were in another chat,
+   * or what comes back had left the screen steps ago.
+   * @param {string[]} answers @param {string} words @param {boolean} late
+   */
+  function wordsToMessage(answers, words, late) {
+    const given = [...answers, words].filter((a) => String(a || "").trim()).join("\n");
+    if (!given || !inputEl) return;
+    const draft = inputEl.value.trimEnd();
+    inputEl.value = draft ? draft + "\n\n" + given : given;
+    wordsCameAt = Date.now();
+    autoGrow();
+    updateBusyUi();
+    if (!draft && !late && !answers.length) return;
+    endAnswerPart();
+    appendMsg("system", i18n("question.words_kept"));
+  }
+
+  /**
+   * The host takes the question off the screen: its chat was left, or, with
+   * ids, these questions, on the screen or not, wait for no answer any more.
+   * @param {any[]} [ids]
+   */
+  function dropAsks(ids) {
+    if (!Array.isArray(ids)) return hideOverlay();
+    if (askState && ids.includes(askState.askId)) hideOverlay(false, true);
+    for (const id of ids) {
+      const begun = begunAnswers.get(id);
+      if (begun) begun.gone = true;
+    }
+    giveBegunWords();
+  }
+
+  /** The chat on screen gets the words of its questions that were withdrawn while it was not. */
+  function giveBegunWords() {
+    for (const [id, begun] of begunAnswers) {
+      if (!begun.gone || begun.chat !== activeSessionId) continue;
+      begunAnswers.delete(id);
+      wordsToMessage(begun.answers, begun.words, true);
+    }
+  }
+
+  /**
+   * @param {boolean} [answered] by the person, and not taken back or replaced
+   * @param {boolean} [gone] nobody waits for the answer any more
+   */
+  function hideOverlay(answered, gone) {
+    if (!answered) leaveQuestion(Boolean(gone));
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
@@ -9638,6 +10162,8 @@
     if (!askHeard() || askState.kind === "permission") return;
     askState.answers.push(text);
     askState.index += 1;
+    askState.words = "";
+    askState.begun = false;
     askState.since = Date.now();
     renderQuestionStep();
   }
@@ -9646,7 +10172,7 @@
   function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now() };
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now(), chat: activeSessionId, words: "", begun: false };
     const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
@@ -9673,10 +10199,17 @@
    * @param {any[]} questions @param {any} [askId]
    * @param {string} [kind] "plan" for the plan's own question
    * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   * @param {string} [chat] whose turn asks
    */
-  function showQuestionOverlay(questions, askId, kind, asker) {
+  function showQuestionOverlay(questions, askId, kind, asker, chat) {
     hideOverlay();
-    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
+    const kept = begunAnswers.get(askId);
+    begunAnswers.delete(askId);
+    const { index, answers, words } = kept && kept.asked === JSON.stringify(questions) ? kept : { index: 0, answers: [], words: "" };
+    askState = {
+      askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index, answers, since: Date.now(),
+      chat: chat || activeSessionId, words, begun: Boolean(words),
+    };
     renderQuestionStep();
     sayWhatWaits();
   }
@@ -9716,7 +10249,7 @@
       });
     } else {
       overlayInput?.classList.remove("hidden");
-      if (overlayInput) overlayInput.value = "";
+      if (overlayInput) overlayInput.value = askState.words;
       const next = document.createElement("button");
       next.type = "button";
       next.className = "pill primary";
@@ -9898,7 +10431,7 @@
     const el = typingIndicatorEl?.querySelector(".typing-time");
     if (!el) return;
     const sec = busySince ? Math.floor((Date.now() - busySince) / 1000) : 0;
-    el.textContent = sec < 1 ? "" : sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    el.textContent = sec < 1 ? "" : formatSeconds(sec);
   }
 
   function updateBusyUi() {
@@ -10437,19 +10970,27 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
-  /**
-   * A row's words: the tool, then what it ran on — "Read · src/app.js",
-   * "Glob · *", "Shell · List files in the working directory". The detail is
-   * the path as the model gave it, the pattern, or a command's own
-   * description (the command itself when it has none, and in the tooltip).
-   * @returns {{ name: string; detail: string; title: string }}
-   */
   /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
   function commandLine(args) {
     const words = Array.isArray(args.args) ? args.args.map(String) : [];
     return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
   }
 
+  /** The checklist a call wrote, in words: "3 to-dos · 1 done". */
+  function todosWords(todos) {
+    if (!todos.length) return i18n("todos.none");
+    const done = todos.filter((t) => normalizeTodoStatus(t?.status) === "done").length;
+    return i18nCount("todos.count", todos.length) + (done ? " · " + i18n("todos.done", { n: done }) : "");
+  }
+
+  /**
+   * A row's words: the tool, then what it ran on — "Read · src/app.js",
+   * "Glob · *", "Shell · List files in the working directory". The detail is
+   * the path as the model gave it, the pattern, or a command's own
+   * description (the command itself when it has none, and in the tooltip).
+   * Of a result only plain words are shown, never JSON.
+   * @returns {{ name: string; detail: string; title: string }}
+   */
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -10475,10 +11016,14 @@
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
-    if (content && content.length < 80) {
-      return { name: disp, detail: content, title: "" };
+    if (kind === "todo" || kind === "task") {
+      const args = parseToolArgs(argsRaw);
+      const said = Array.isArray(args.todos) ? todosWords(args.todos) : String(args.description || args.goal || "");
+      if (said) return { name: disp, detail: said, title: said };
     }
-    return { name: disp, detail: "", title: "" };
+    const view = toolResultView(stoppedCall(content) ?? content);
+    const plain = view.kind === "text" && !/^\s*[[{]/.test(view.text) && view.text.length < 80;
+    return { name: disp, detail: plain ? view.text : "", title: "" };
   }
 
   /** The calls that put a question to the person: their rows keep the answer. */
@@ -10533,19 +11078,27 @@
     return { kind, path: typeof path === "string" ? path.trim() : "" };
   }
 
-  // formatToolDuration renders a tool's wall time the way the TUI does
-  // (ui/tui/view/tool_group.go): sub-second work in ms because "0.4s" hides
-  // the difference between 350ms and 450ms, seconds with one decimal, and
-  // anything past a minute in m/s because "91.4s" stops being readable.
+  // formatToolDuration renders a tool's own time the way the TUI does
+  // (ui/tui/view/tool_group.go), in the page's language: sub-second work in ms
+  // because "0.4s" hides the difference between 350ms and 450ms, seconds with
+  // one decimal, and anything past a minute in m/s because "91.4s" stops being
+  // readable.
   function formatToolDuration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return "";
-    if (ms < 1000) return Math.round(ms) + "ms";
+    if (ms < 999.5) return i18n("time.ms", { n: Math.round(ms) });
     // 59950+ rounds to "60.0s", which reads like a bug next to "1m 00s".
-    if (ms < 59950) return (ms / 1000).toFixed(1) + "s";
+    if (ms < 59950) {
+      const n = (ms / 1000).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return i18n("stage.seconds", { n });
+    }
     // Round to whole seconds BEFORE splitting: rounding the remainder
     // separately turns 59999ms into "0m 60s".
-    const totalSec = Math.round(ms / 1000);
-    return Math.floor(totalSec / 60) + "m " + String(totalSec % 60).padStart(2, "0") + "s";
+    return formatSeconds(Math.round(ms / 1000));
+  }
+
+  /** "12s", "1m 05s": how long something has been going on, in whole seconds. */
+  function formatSeconds(sec) {
+    return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
   }
 
   /* ---- a tool's result, made readable ------------------------------ *
@@ -10644,10 +11197,7 @@
   /** The quiet line above a command's output. */
   function commandNote(run) {
     const parts = [i18n("tool.cmd.code", { n: run.code })];
-    if (typeof run.ms === "number") {
-      const n = (run.ms / 1000).toLocaleString(uiLang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      parts.push(i18n("tool.cmd.seconds", { n }));
-    }
+    if (typeof run.ms === "number") parts.push(formatToolDuration(run.ms));
     if (run.cut) parts.push(i18n("tool.cmd.truncated"));
     return parts.join(" · ");
   }
@@ -10713,15 +11263,26 @@
     const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
     let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
     if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    // Of a call that was stopped, what it had printed, or that it was stopped.
+    const cutShort = printing ? null : stoppedCall(full);
+    if (cutShort !== null) view = { text: cutShort || i18n("tool.body.stopped"), kind: "text", unwrapped: false };
+    // What came with no text has nothing to count over it: the line of how the
+    // command ended takes the buttons, and the bar is not drawn as one.
+    const bar = body.querySelector(".tool-body-bar");
+    const silent = run ? !run.text : cutShort === "";
+    bar?.classList.toggle("tool-body-line", silent);
     let note = body.querySelector(".tool-body-cmd");
     if (run && !note) {
       note = document.createElement("div");
       note.className = "tool-body-cmd";
-      body.insertBefore(note, pre);
     }
     if (note) {
       note.hidden = !run;
-      if (run) note.textContent = commandNote(run);
+      if (run) {
+        note.textContent = commandNote(run);
+        if (silent && bar) bar.insertBefore(note, bar.firstChild);
+        else body.insertBefore(note, pre);
+      }
     }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
@@ -10738,7 +11299,7 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = run && !run.text ? "" : toolBodyMeta(lines.length, run ? run.text.length : full.length);
+    if (metaEl) metaEl.textContent = silent ? "" : toolBodyMeta(lines.length, (run ? run.text : cutShort ?? full).length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
       fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
@@ -10773,7 +11334,8 @@
    */
   function copyToolBody(block, btn) {
     const run = commandShown(block);
-    const full = run ? run.text : toolFullContent.get(block) || "";
+    const kept = toolFullContent.get(block) || "";
+    const full = run ? run.text : stoppedCall(kept) || kept;
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");
@@ -10803,15 +11365,6 @@
   function updateToolHead(block, name, argsRaw, content, running) {
     const head = block.querySelector(".tool-head");
     if (!head) return;
-    // Durations exist only for tools this session actually watched run.
-    // Restored history has none — the session snapshot does not persist
-    // them — and replaying a start/complete pair would time the replay, not
-    // the tool, printing "0ms" beside every historical call.
-    const durEl = head.querySelector(".tool-dur");
-    if (durEl) {
-      const ms = Number(block.dataset.durationMs);
-      durEl.textContent = block.dataset.durationMs ? formatToolDuration(ms) : "";
-    }
     const icon = head.querySelector(".tool-icon");
     const label = head.querySelector(".tool-label");
     const sub = head.querySelector(".tool-sub");
@@ -10833,6 +11386,7 @@
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
+      block.classList.toggle("tool-stopped", outcome === "stopped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
@@ -10859,9 +11413,13 @@
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
-    if (sub) {
-      const word = running ? (block === callThatWaits() ? wordOfWaiting() : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
-      sub.textContent = word ? i18n(`tool.${word}`) : "";
+    const word = running ? "" : refusedByPerson(content) ? "refused" : outcome === "ok" ? "" : outcome;
+    if (sub && running) sub.textContent = i18n(`tool.${block === callThatWaits() ? wordOfWaiting() : "running"}`);
+    if (!running) {
+      // Only these say something of their arguments in the page's own words.
+      const own = toolKind(name) === "todo" || isAskTool(name);
+      rowSaid.set(block, { word, detail: own ? () => toolRowParts(name, argsRaw, content).detail : null });
+      sayRow(block);
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
@@ -10869,6 +11427,23 @@
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
     }
+  }
+
+  /** What an ended row says in the page's language: how it ended, and the words of its detail when they are the page's own. */
+  const rowSaid = new WeakMap();
+
+  /** The words of an ended row, said now or, in another language, again. @param {any} block */
+  function sayRow(block) {
+    const said = rowSaid.get(block);
+    const head = block.querySelector(".tool-head");
+    if (!said || !head) return;
+    const put = (cls, text) => {
+      const el = head.querySelector(cls);
+      if (el) el.textContent = text;
+    };
+    put(".tool-sub", said.word ? i18n(`tool.${said.word}`) : "");
+    put(".tool-dur", block.dataset.durationMs ? formatToolDuration(Number(block.dataset.durationMs)) : "");
+    if (said.detail) put(".tr-detail", said.detail());
   }
 
   /**
@@ -11493,7 +12068,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "stopped" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -12004,7 +12579,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => e.data.type === "child_started" || e.data.type === "child_done")) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -12051,7 +12627,7 @@
             handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, parentToolCallId: d.parent_tool_call_id, turnId: d.turn_id, status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
@@ -12197,10 +12773,11 @@
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, stopped: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
       else if (s.status === "incomplete") count.incomplete++;
+      else if (s.status === "stopped") count.stopped++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -12210,6 +12787,7 @@
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
     if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
+    if (count.stopped) parts.push(i18nCount("subagents.stopped", count.stopped));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }
@@ -12226,6 +12804,7 @@
     const res = String(content || "").trim();
     const outcome = toolCallOutcome(res);
     if (outcome === "skipped") return null;
+    if (outcome === "stopped") return { status: "stopped", error: "" };
     let status = "";
     let error = "";
     if (res.startsWith("{")) {
@@ -12509,12 +13088,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
+    // A picture the runtime keeps is no file to open in an editor.
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -12533,8 +13111,114 @@
     renderImagePreviewAt(startIdx >= 0 ? startIdx : 0);
   }
 
+  // Escape is the open picture's alone: it neither stops a turn nor closes what is
+  // behind it. The arrows go from one picture to the next.
+  document.addEventListener("keydown", (e) => {
+    if (!imagePreview || imagePreview.classList.contains("hidden") || !imagePreviewState.items.length) return;
+    if (e.key === "Escape") hideImagePreview();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Tab") {
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
+      const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
+      buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // ---- the pictures a call left ----------------------------------------------------
+  //
+  // A screenshot of the agent's browser stands under its row, small; a press shows
+  // it large in the page's own preview. The host reads the file (attachments.get)
+  // when the row comes into sight, and says why when it cannot.
+
+  /** The kinds attachments.get answers with; nothing else becomes a picture. */
+  const SHOT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  /** Who waits for a picture, by the request. @type {Map<string, HTMLElement>} */
+  const shotsAsked = new Map();
+  let shotSeq = 0;
+  const shotSight = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const one of seen) if (one.isIntersecting) askShot(/** @type {HTMLElement} */ (one.target));
+      }, { rootMargin: "400px" })
+    : null;
+
+  /** @param {HTMLElement} block a row of the feed @param {{path?: string, mime?: string}[] | undefined} list */
+  function showShots(block, list) {
+    const shots = (Array.isArray(list) ? list : []).filter((a) => a?.path && SHOT_TYPES.includes(String(a.mime)));
+    if (!shots.length || block.querySelector(".st-shots")) return;
+    const host = document.createElement("div");
+    host.className = "st-shots";
+    for (const a of shots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-shot";
+      b.dataset.path = a.path;
+      b.disabled = true;
+      sayShot(b, i18n("shot.reading"));
+      b.addEventListener("click", () => openShot(b));
+      host.appendChild(b);
+      if (shotSight) shotSight.observe(b);
+    }
+    block.appendChild(host);
+    if (!shotSight) host.querySelectorAll(".st-shot").forEach((b) => askShot(/** @type {HTMLElement} */ (b)));
+  }
+
+  function sayShot(b, text) {
+    b.textContent = text;
+  }
+
+  function askShot(b) {
+    shotSight?.unobserve(b);
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const requestId = "shot-" + ++shotSeq;
+    shotsAsked.set(requestId, b);
+    host.postMessage({ type: "readAttachment", requestId, path: b.dataset.path || "" });
+  }
+
+  /** @param {{requestId: string, mime?: string, data?: string, error?: string, detail?: string}} msg */
+  function shotCame(msg) {
+    const b = /** @type {any} */ (shotsAsked.get(msg.requestId));
+    shotsAsked.delete(msg.requestId);
+    // The chat it was asked for may have been left.
+    if (!b || !messagesEl?.contains(b)) return;
+    const fails = (why) => {
+      b.disabled = true;
+      b.classList.add("st-shot-none");
+      sayShot(b, why);
+    };
+    if (msg.error === "missing") return fails(i18n("shot.missing"));
+    if (msg.error === "refused") return fails(i18n("shot.refused"));
+    if (msg.error || !SHOT_TYPES.includes(String(msg.mime)) || !msg.data) return fails(i18n("shot.failed", { detail: msg.detail || String(msg.mime || "") }));
+    const img = document.createElement("img");
+    img.alt = i18n("shot.alt");
+    img.addEventListener("error", () => fails(i18n("shot.failed", { detail: String(msg.mime) })));
+    img.addEventListener("load", followLog);
+    img.src = "data:" + msg.mime + ";base64," + msg.data;
+    b.textContent = "";
+    b.appendChild(img);
+    b.disabled = false;
+    b.setAttribute("aria-label", i18n("shot.open"));
+    b.title = i18n("shot.open");
+  }
+
+  /** Large, with the other pictures of the chat beside it. @param {any} b */
+  function openShot(b) {
+    if (!b.querySelector("img")) return;
+    const all = Array.from(messagesEl?.querySelectorAll(".st-shot") || []).filter((x) => x.querySelector("img"));
+    const items = all.map((x) => ({ name: String(/** @type {any} */ (x).dataset.path).split("/").pop() || "", path: "", previewUri: /** @type {any} */ (x.querySelector("img")).src }));
+    imagePreviewState.items = items;
+    imagePreviewState.from = b;
+    renderImagePreviewAt(all.indexOf(b));
+    imagePreviewCloseBtn?.focus();
+  }
+
   function hideImagePreview() {
+    const from = /** @type {any} */ (imagePreviewState).from;
     imagePreview?.classList.add("hidden");
+    // Back to the small one it was opened from.
+    if (from && messagesEl?.contains(from)) from.focus({ preventScroll: true });
     if (imagePreviewImg) {
       imagePreviewImg.src = "";
     }
@@ -12661,6 +13345,7 @@
       content: tb.result || "",
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
+      attachments: tb.attachments,
     });
   }
 
@@ -13096,13 +13781,11 @@
       const head = block.querySelector(".tool-head");
       const spinner = block.querySelector(".tool-spinner");
       if (spinner) spinner.remove();
-      if (block.dataset.startedAt) {
-        block.dataset.durationMs = String(Date.now() - Number(block.dataset.startedAt));
-      } else if (typeof msg.durationMs === "number" && msg.durationMs > 0) {
-        // Restored from the session snapshot: the tool was timed when it ran,
-        // by whichever surface ran it (sessionfile.UIToolBlock.duration_ms).
-        block.dataset.durationMs = String(msg.durationMs);
-      }
+      // The tool's own time, as the core measured it: from start to end it would
+      // count the wait for the person. A command says its own in its result,
+      // and its box repeats it.
+      const took = (/^(bash|exec|exec\.run)$/i.test(msg.toolName || "") && commandResult(msg.content)?.ms) || msg.durationMs;
+      if (took > 0) block.dataset.durationMs = String(took);
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
       if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
@@ -13118,13 +13801,15 @@
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
         // Refused too: the reason is what the person needs.
-        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
+        const open = chosen === undefined ? ["failed", "skipped"].includes(toolCallOutcome(msg.content, msg.toolName)) && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
           head?.classList.add("open");
         }
       }
+
+      showShots(block, msg.attachments);
 
       if (msg.diagnostics && msg.diagnostics.length) {
         const diag = document.createElement("div");
@@ -15415,10 +16100,10 @@
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker, msg.sessionId);
         break;
       case "asksDropped":
-        hideOverlay();
+        dropAsks(msg.askIds);
         break;
       case "clearMessages":
         resetTrajectory();
@@ -15458,6 +16143,9 @@
         renderSubagents();
         renderTodos();
         setWorkflow("", false);
+        break;
+      case "attachmentData":
+        shotCame(msg);
         break;
       case "trajectory":
         replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);
@@ -15526,6 +16214,7 @@
           list.forEach(renderOne);
         }
         void syncToolDiffPreviews();
+        giveBegunWords();
         break;
       }
       case "queueUpdate":
@@ -16164,6 +16853,7 @@
 
   /** @param {string} projectId */
   function forgetProjectState(projectId) {
+    if (perProject.has(projectId)) forgetAsks(projectId, () => true);
     perProject.delete(projectId);
     forgetTurnRecords(projectId);
   }
@@ -16575,14 +17265,31 @@
       }
       toRenderer({
         type: "trajectory",
+        projectId,
+        sessionId,
         recorded: Boolean(res && res.recorded),
         events: res && Array.isArray(res.events) ? res.events : [],
         unreadable: (res && res.unreadable) || 0,
       });
     } catch (err) {
       if (stillWanted()) {
-        toRenderer({ type: "trajectory", recorded: true, events: [], error: String(err && err.message ? err.message : err) });
+        toRenderer({ type: "trajectory", projectId, sessionId, recorded: true, events: [], error: String(err && err.message ? err.message : err) });
       }
+    }
+  }
+
+  /**
+   * A picture a call left in the project, for the feed. The answer names the
+   * request, so one that comes after the chat was left lands nowhere.
+   * @param {{requestId: string, path: string}} msg
+   */
+  async function readAttachment(msg) {
+    const say = (/** @type {any} */ m) => toRenderer({ type: "attachmentData", requestId: msg.requestId, ...m });
+    try {
+      const r = await liveConn(currentProjectId).send("attachments.get", { path: msg.path });
+      say({ mime: r?.mime, data: r?.data });
+    } catch (err) {
+      say({ error: attachmentError(err?.rpcCode), detail: reasonOf(err) });
     }
   }
 
@@ -17049,6 +17756,10 @@
         });
         return;
 
+      case "readAttachment":
+        void readAttachment(msg);
+        return;
+
       // A diff has a viewer of its own on this page: the renderer's
       // side-by-side panel. Pointing the click there beats a note that the
       // page has no editor — which a click on every changed file produced.
@@ -17157,6 +17868,7 @@
     });
     const echoId = "e" + ++echoSeq;
     const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
+    beginTurnTrace(projectId, sessionId);
     noteHalt(projectId, sessionId, null);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
@@ -17273,6 +17985,7 @@
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
+      endTurnTrace(projectId, sessionId);
       postTurnAccess();
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
@@ -17306,6 +18019,9 @@
         // closes the writer before it answers — so this replaces the live
         // rows with the recorded ones, which carry the core's own timings.
         void refreshTrajectory(projectId, conn, sessionId);
+      } else {
+        // Its files have changed all the same: the map of the project hears of it.
+        refreshMapOf(projectId);
       }
     }
   }
@@ -17363,6 +18079,41 @@
   /** @type {Map<string, TurnRecord>} */
   const turnRecords = new Map();
 
+  /**
+   * What the map needs of the same turns: every agent's calls, their places and
+   * times, and no text (turnTrace, 74-map-line.js). Every session's too, so a chat
+   * one comes back to has the whole of its turn. ended: the turn is over here;
+   * own: this page has begun it, and will hear its end.
+   * @type {Map<string, {events: any[], add: (e: any, now: number) => boolean, end: (now: number) => void, ended?: boolean, own?: boolean}>}
+   */
+  const turnTraces = new Map();
+
+  /** @param {string} projectId @param {string} sessionId @param {any} msg */
+  function traceTurn(projectId, sessionId, msg) {
+    const key = turnKey(projectId, sessionId);
+    let trace = turnTraces.get(key);
+    const begins = msg.params?.type === "turn_started" && msg.params.scope !== "child";
+    // Of a turn that is over there is nothing more to tell; one begun in another
+    // window makes a trace of its own.
+    if (trace?.ended && !begins) return;
+    if (!trace || trace.ended) turnTraces.set(key, (trace = turnTrace()));
+    if (trace.add({ type: msg.method, data: msg.params || {} }, Date.now()) && sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
+  /** This page has begun a turn, and will hear its end. @param {string} projectId @param {string} sessionId */
+  function beginTurnTrace(projectId, sessionId) {
+    turnTraces.set(turnKey(projectId, sessionId), Object.assign(turnTrace(), { own: true }));
+  }
+
+  /** The turn is over. @param {string} projectId @param {string} sessionId */
+  function endTurnTrace(projectId, sessionId) {
+    const trace = turnTraces.get(turnKey(projectId, sessionId));
+    if (!trace || trace.ended) return;
+    trace.ended = true;
+    trace.end(Date.now());
+    if (sessionOnScreen(projectId, sessionId)) mapTurn?.heard();
+  }
+
   /** @param {string} projectId @param {string} sessionId */
   function turnKey(projectId, sessionId) {
     return projectId + "\n" + sessionId;
@@ -17419,6 +18170,9 @@
       if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) {
         turnRecords.delete(key);
       }
+    }
+    for (const key of Array.from(turnTraces.keys())) {
+      if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) turnTraces.delete(key);
     }
   }
 
@@ -17633,6 +18387,8 @@
     if (msg.method !== "agent/event") {
       return;
     }
+    // What a command runs names no chat, is in no chat's log and tells no end.
+    if (msg.params?.session_id) traceTurn(projectId, sessionId, msg);
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);
@@ -17771,6 +18527,22 @@
     }
   }
 
+  /**
+   * Nobody waits for the answers to these any more. The page is told which, on
+   * the screen or not: it has the words the person began to answer with.
+   * @param {string} projectId @param {(ask: any) => boolean} which
+   * @returns {boolean} whether there were any
+   */
+  function forgetAsks(projectId, which) {
+    const st = projectState(projectId);
+    const gone = st.asks.filter(which);
+    if (!gone.length) return false;
+    st.asks = st.asks.filter((a) => !gone.includes(a));
+    if (displayedAsk && gone.includes(displayedAsk.ask)) displayedAsk = null;
+    toRenderer({ type: "asksDropped", askIds: gone.map((a) => a.key) });
+    return true;
+  }
+
   /** How many questions the page was last told its chat has. */
   let asksSaid = 0;
 
@@ -17782,9 +18554,7 @@
    */
   function withdrawAsk(projectId, id) {
     const st = projectState(projectId);
-    const left = st.asks.filter((a) => String(a.id) !== String(id));
-    if (left.length === st.asks.length) return false;
-    st.asks = left;
+    if (!forgetAsks(projectId, (a) => String(a.id) === String(id))) return false;
     st.status = askStatus(st);
     showAsk(projectId);
     return true;
@@ -17804,7 +18574,7 @@
    */
   function dropTurnAsk(projectId, sessionId) {
     const st = projectState(projectId);
-    st.asks = st.asks.filter((a) => a.sessionId !== sessionId);
+    forgetAsks(projectId, (a) => a.sessionId === sessionId);
     st.status = askStatus(st);
     showAsk(projectId);
   }
@@ -17830,7 +18600,7 @@
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key, sessionId: ask.sessionId };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
@@ -18304,7 +19074,7 @@
         st.activeChildren.clear();
         st.turnSessionId = "";
         postTurnAccess();
-        st.asks = [];
+        forgetAsks(id, () => true);
         showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
@@ -24260,6 +25030,9 @@
     return String(p || "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
   }
 
+  /** What is being settled now: a second press for the same waits for the first one's answer. */
+  const settling = new Set();
+
   /**
    * Settle edits waiting for review. The renderer sends back whose edits its
    * bar was showing: by the time the click arrives here the person can be in
@@ -24277,10 +25050,42 @@
       return; // the project was closed under the click
     }
     const sessionId = String(msg.sessionId || "") || st.sessionId;
+    const key = projectId + "\0" + sessionId;
+    const now = settles.get(key) || { waits: 0, error: "" };
+    // The buttons are off while an answer is awaited; a key pressed meanwhile
+    // is no answer either. What Auto accepts is not a press and is not lost.
+    if (now.waits && msg.auto !== true) return;
+    settles.set(key, now);
+    const tellPage = () => sessionOnScreen(projectId, sessionId) && toRenderer({ type: "pendingSettling" });
+    now.waits++;
+    now.error = "";
+    tellPage();
+    try {
+      now.error = (await askToSettle(apply, msg, projectId, sessionId, st)) || "";
+    } finally {
+      now.waits--;
+      tellPage();
+    }
+  }
+
+  /** Answers the core still owes, and its last refusal, by chat. @type {Map<string, {waits: number, error: string}>} */
+  const settles = new Map();
+
+  /** The same for the chat on screen: whoever offers the two answers is off while `waits`. */
+  function settleNow() {
+    const sessionId = peekProjectState(currentProjectId)?.sessionId;
+    return settles.get(currentProjectId + "\0" + sessionId) || { waits: 0, error: "" };
+  }
+
+  /** @returns {Promise<string | void>} why the core refused, when it did */
+  async function askToSettle(apply, msg, projectId, sessionId, st) {
     const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
     const say = chatNow();
+    const key = JSON.stringify([projectId, sessionId, method, only]);
+    if (settling.has(key)) return;
+    settling.add(key);
     let r;
     try {
       // backup asks the applier for .orchestra.bak. The same call in VS Code
@@ -24301,8 +25106,11 @@
         if (sessionOnScreen(projectId, sessionId)) postPending(projectId, sessionId, { restored: true });
         return;
       }
-      say({ type: "systemNote", text: actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err) });
-      return;
+      const text = actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err);
+      say({ type: "systemNote", text });
+      return text;
+    } finally {
+      settling.delete(key);
     }
     if (!r) {
       return;
@@ -24313,7 +25121,8 @@
     }
     const remaining = Array.isArray(r.remaining_ops) ? r.remaining_ops : [];
     const onScreen = sessionOnScreen(projectId, sessionId);
-    if (only.length && remaining.length) {
+    if (remaining.length) {
+      // What remains is what the core says, whatever was asked for.
       // The core answers with ops only. The diffs for the files still pending
       // are the ones this page kept, so carry them over filtered down —
       // otherwise the review list would empty out after the first per-file
@@ -25185,6 +25994,9 @@
       input.type = "text";
       input.placeholder = hint;
       input.setAttribute("aria-label", hint);
+      // Drawn again, or back from another chat, the question has them still.
+      input.value = askState.words;
+      input.addEventListener("input", () => askState && (askState.words = input.value));
       const go = el("button", "sg-btn", i18n("stage.answer"));
       go.type = "submit";
       form.append(input, go);
@@ -25317,7 +26129,7 @@
     const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
 
     function statsInto(node, stats) {
-      const html = diffStatsHtml(stats);
+      const html = stats ? diffStatsHtml(stats) : "";
       if (node.dataset.html !== html) {
         node.dataset.html = html;
         node.innerHTML = html;
@@ -25354,7 +26166,8 @@
   // up, the menu closes and "Allow always" stands where "Deny" was. A press is
   // for what the person saw, so a button takes one only when it has stood at
   // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
-  // it goes down, a key's when it presses.
+  // it goes down, a key's when it presses. Until then the button is a little
+  // dimmed (sg-held), and not disabled, which would drop the focus.
 
   /** @param {any} root the strip @returns {(places: boolean) => void} to be called when its buttons may have changed */
   function holdPresses(root) {
@@ -25381,7 +26194,9 @@
         const says = sayOf(b);
         const at = places ? placeOf(b) : was?.at || "";
         const same = was && was.says === says && (!was.at || was.at === at);
-        stood.set(b, { says, at, since: same ? was.since : Date.now() });
+        const since = same ? was.since : Date.now();
+        stood.set(b, { says, at, since });
+        b.classList.toggle("sg-held", Date.now() - since < ASK_HOLD_MS);
       }
     }
 
@@ -25521,7 +26336,7 @@
         text.innerHTML = renderMarkdownToHtml(planText());
         box.append(text);
       }
-      if (mending) {
+      if (mending || askState.begun) {
         // A no in the core's own words comes first: "yes, but…" would be read
         // as a yes, and a single word would be lost.
         box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
@@ -25561,7 +26376,7 @@
       const from = busySince || flowSince;
       const sec = from ? Math.floor((Date.now() - from) / 1000) : 0;
       if (sec < 1) return "";
-      return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
+      return formatSeconds(sec);
     }
 
     /** @type {any} the nodes of the work's row, while it is shown */
@@ -25703,10 +26518,13 @@
     }
 
     function updateEdits() {
-      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: countDiffStats(d.before, d.after) }));
+      const told = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || { path: d.path, ...editTexts(d) }) }));
       const n = files.length || pendingState.ops.length;
       put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
-      statsInto(edits.stats, files.reduce((sum, f) => ({ add: sum.add + (f.stats.add || 0), del: sum.del + (f.stats.del || 0) }), { add: 0, del: 0 }));
+      // The sum of what is not known for one of them would not be true.
+      const known = files.every((f) => f.stats);
+      statsInto(edits.stats, known ? files.reduce((sum, f) => ({ add: sum.add + f.stats.add, del: sum.del + f.stats.del }), { add: 0, del: 0 }) : null);
       const open = pendingExpanded && files.length > 0;
       edits.fold.hidden = !files.length;
       iconButton(edits.fold, open ? "chevron-up" : "chevron-down", i18n(open ? "pending.collapse" : "pending.expand"));
@@ -25719,7 +26537,12 @@
       edits.apply.hidden = refused.length > 0 && free === 0;
       put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
       edits.list.hidden = !open;
-      if (!open) return;
+      if (open) updateFiles(files);
+      const off = String(settleNow().waits > 0);
+      for (const b of body.querySelectorAll(".sg-acts button")) if ((b.getAttribute("aria-disabled") || "false") !== off) b.setAttribute("aria-disabled", off);
+    }
+
+    function updateFiles(files) {
       UI.list(
         edits.list,
         files,
@@ -25876,6 +26699,7 @@
     /** What takes the focus of a question. For a permission, the refusal: a yes is not given by the way. */
     function first() {
       if (stage !== "ask" && stage !== "plan") return null;
+      if (askState.begun) return body.querySelector(".sg-own input");
       return body.querySelector(".sg-options button") || body.querySelector(".sg-own input") || body.querySelector(".sg-acts button");
     }
 
@@ -29644,6 +30468,12 @@
   //                                [] takes the kind away. A folder that is folded
   //                                away is marked on the one that stands for it.
   //                                opts.way joins the paths in their order.
+  //   view.marks({read: […]})      several kinds in one drawing
+  //   view.crew(list)              who works on the map now: a ring, the way there
+  //                                and a short word beside it, for each
+  //   view.locate(path)            the thing that shows a path now: its own dot, the
+  //                                circle it is folded into, or null
+  //   view.on("moved", fn)         the person took the picture somewhere else.
   //   view.on("open", fn)          fn(id, circle): a place was pressed, or Enter.
   //   view.on("more", fn)          fn(side): "in", "out", "inside" or "top", the next part.
   //   view.on("hover", fn)         fn(thing | null): pointed at, or in focus.
@@ -29655,6 +30485,8 @@
 
   /** What a mark says, the strongest last: one place shows one. */
   const MAP_MARKS = ["seen", "read", "near", "run", "edit", "found", "finding"];
+  /** Those of a turn: there may be thousands, so each kind is one path. */
+  const MAP_TURN_MARKS = ["seen", "read", "near", "run", "edit"];
 
   /**
    * @param {any} host
@@ -29691,9 +30523,14 @@
     const hub = make("g", "map-hub", svg);
     const nodes = make("g", "map-nodes", svg);
     const dots = make("g", "map-dots", svg);
+    const turnDots = make("g", "map-dots", dots);
+    const spots = make("g", "map-dots", dots);
     const words = make("g", "map-words", svg);
+    const crewLines = make("g", "map-crew-lines", svg);
+    const crewRings = make("g", "map-crew", svg);
+    const crewBoxes = make("g", "map-crew", svg);
     const tip = make("text", "map-tip", svg);
-    for (const quiet of [rings, spokes, web, rays, lines, dots, tip]) quiet.setAttribute("aria-hidden", "true");
+    for (const quiet of [rings, spokes, web, rays, lines, dots, crewLines, crewRings, crewBoxes, tip]) quiet.setAttribute("aria-hidden", "true");
 
     const refit = document.createElement("button");
     refit.type = "button";
@@ -29822,7 +30659,28 @@
       if (!layout.at) return standing(path) === thing;
       return thing.kind === "folder" ? MapModel.within(path, thing.id) : thing.kind === "root" && layout.rootFiles.has(path);
     }
-    const kindsOf = (thing) => MAP_MARKS.filter((kind) => marks.get(kind)?.paths.some((p) => holds(thing, p)));
+    /** What each kind of mark is on, found once for a drawing. @type {Map<string, Set<any>>} */
+    const marked = new Map();
+    /** The things of a drawing by their path; beside a place one path may be two. @type {Map<string, any[]>} */
+    let byPath = new Map();
+    function settleMarks(kinds = MAP_MARKS) {
+      for (const kind of kinds) {
+        const on = new Set();
+        for (const path of marks.get(kind)?.paths || []) for (const thing of thingsFor(path)) on.add(thing);
+        marked.set(kind, on);
+      }
+    }
+    /** Every circle that speaks for a path. */
+    function thingsFor(path) {
+      if (!layout.at) return [standing(path)].filter(Boolean);
+      const out = [];
+      for (let at = path; at; at = at.includes("/") ? MapModel.parentOf(at) : "") {
+        for (const thing of byPath.get(at) || []) if (holds(thing, path)) out.push(thing);
+      }
+      for (const thing of byPath.get(".") || []) if (path !== "." && holds(thing, path)) out.push(thing);
+      return out;
+    }
+    const kindsOf = (thing) => MAP_MARKS.filter((kind) => marked.get(kind)?.has(thing));
 
     /** @type {Map<string, any>} */
     let circleOf = new Map();
@@ -29896,15 +30754,29 @@
       });
     }
 
+    /** The files' own dots, by their path. */
+    let dotOf = { files: null, map: new Map() };
+    function dotsNow() {
+      if (dotOf.files !== layout.files) dotOf = { files: layout.files, map: new Map(layout.files.map((d) => [d.id, d])) };
+      return dotOf.map;
+    }
+
     function drawMarks() {
       const shown = [];
-      const files = new Map(layout.files.map((d) => [d.id, d]));
+      const files = dotsNow();
+      UI.list(turnDots, MAP_TURN_MARKS.filter((kind) => marks.has(kind)), (kind) => kind, () => make("path", ""), (node, kind) => {
+        const list = [];
+        for (const p of new Set(marks.get(kind)?.paths || [])) if (files.has(p)) list.push({ ...files.get(p), r: Math.max(2.6, files.get(p).r * 1.6) });
+        node.setAttribute("class", "map-mark map-is-" + kind);
+        node.setAttribute("d", dotPath(list));
+      });
       for (const kind of MAP_MARKS) {
+        if (MAP_TURN_MARKS.includes(kind)) continue;
         for (const p of new Set(marks.get(kind)?.paths || [])) {
           if (files.has(p)) shown.push({ kind, d: files.get(p) });
         }
       }
-      UI.list(dots, shown, (m) => m.kind + "\0" + m.d.id, () => make("circle", ""), (node, { kind, d }) => {
+      UI.list(spots, shown, (m) => m.kind + "\0" + m.d.id, () => make("circle", ""), (node, { kind, d }) => {
         setAll(node, { class: "map-mark map-is-" + kind, cx: f(d.x), cy: f(d.y), r: f(Math.max(2.6, d.r * 1.6)) });
       });
       for (const s of stops) if (s.thing.kind) dressNode(s.node, s.thing);
@@ -29952,6 +30824,95 @@
       });
     }
 
+    // ---- who works here now -----------------------------------------------------------------
+
+    /**
+     * @typedef {{id: string, path: string, trail: string[], who: string, what: string, kind: string}} CrewOne
+     *   path: where; trail: where before, the last first; who, what: the two lines
+     *   beside it, none without them; kind: "", "edit", "bad" or "past"
+     */
+    /** @type {CrewOne[]} */
+    let crew = [];
+
+    function locate(path) {
+      if (!layout || !path) return null;
+      const dot = dotsNow().get(path);
+      if (dot) return dot;
+      if (!layout.at) return standing(path);
+      if (path === layout.at) return { ...layout.hub, x: 0, y: 0, hub: true };
+      const thing = thingsFor(path)[0];
+      if (thing) return thing;
+      // In the open folder, on another page of what it has.
+      const inside = layout.at === "." ? !path.includes("/") : MapModel.within(path, layout.at);
+      return inside ? { ...layout.hub, x: 0, y: 0, hub: true } : null;
+    }
+
+    /** What of the picture is on the screen. */
+    function onScreen(p) {
+      const scale = Math.min((room.w || box[2]) / box[2], (room.h || box[3]) / box[3]);
+      const [w, h] = [(room.w || box[2]) / scale / 2, (room.h || box[3]) / scale / 2];
+      return Math.abs(p.x - box[0] - box[2] / 2) <= w && Math.abs(p.y - box[1] - box[3] / 2) <= h;
+    }
+
+    const BOXES = 4;
+    const BOX_HEIGHT = 34;
+    /** Rings round one place stand inside each other; the words lie towards the middle, none over another. */
+    function drawCrew() {
+      const at = [];
+      const same = new Map();
+      for (const one of crew) {
+        const p = locate(one.path);
+        if (!p) continue;
+        const key = f(p.x) + " " + f(p.y);
+        const n = same.get(key) || 0;
+        same.set(key, n + 1);
+        at.push({ one, x: p.x, y: p.y, r: Math.max(8, p.r + 4) + n * 4 });
+      }
+      UI.list(crewRings, at, (a) => a.one.id, () => make("g", ""), (node, a) => {
+        node.setAttribute("class", "map-crew-one" + (a.one.kind ? " map-crew-" + a.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(a.x)}px, ${f(a.y)}px)`);
+        const ring = node.firstChild || make("circle", "", node);
+        ring.setAttribute("r", f(a.r));
+      });
+
+      const boxes = at.filter((a) => a.one.who).slice(0, BOXES).map((a) => {
+        const width = Math.max(a.one.who.length * 6.1, a.one.what.length * 6.95) + 18;
+        const side = a.x > 0 ? -1 : 1;
+        const left = side > 0 ? a.x + a.r + 12 : a.x - a.r - 12 - width;
+        return { ...a, side, width, height: a.one.what ? BOX_HEIGHT : 20, left, top: a.y - (a.one.what ? BOX_HEIGHT : 20) / 2 };
+      });
+      boxes.sort((a, b) => a.top - b.top);
+      boxes.forEach((b, i) => {
+        for (const o of boxes.slice(0, i)) if (b.left < o.left + o.width && o.left < b.left + b.width && b.top < o.top + o.height + 4) b.top = o.top + o.height + 4;
+      });
+      UI.list(crewBoxes, boxes, (b) => b.one.id, () => {
+        const g = make("g", "");
+        make("rect", "", g).setAttribute("rx", "5");
+        make("text", "map-crew-who", g);
+        make("text", "map-crew-what", g);
+        return g;
+      }, (node, b) => {
+        node.setAttribute("class", "map-crew-box" + (b.one.kind ? " map-crew-" + b.one.kind : ""));
+        node.style.setProperty("transform", `translate(${f(b.left)}px, ${f(b.top)}px)`);
+        setAll(node.childNodes[0], { width: f(b.width), height: f(b.height) });
+        setAll(node.childNodes[1], { x: "9", y: "14" });
+        setAll(node.childNodes[2], { x: "9", y: "27" });
+        node.childNodes[1].textContent = b.one.who; // names and commands: text, never markup
+        node.childNodes[2].textContent = b.one.what;
+      });
+
+      const lines = [];
+      for (const a of at) {
+        const places = [a, ...a.one.trail.map(locate)].filter(Boolean);
+        for (let i = 1; i < places.length; i++) if (f(places[i].x) !== f(places[i - 1].x) || f(places[i].y) !== f(places[i - 1].y)) lines.push({ key: a.one.id + " " + i, cls: "map-trail map-trail-" + i, d: bow(places[i], places[i - 1]) });
+      }
+      for (const b of boxes) {
+        const from = b.x + b.side * b.r;
+        lines.push({ key: b.one.id + " lead", cls: "map-lead", d: `M${f(from)} ${f(b.y)}L${f(b.side > 0 ? b.left : b.left + b.width)} ${f(b.top + b.height / 2)}` });
+      }
+      UI.list(crewLines, lines, (l) => l.key, () => make("path", ""), (node, l) => setAll(node, { class: l.cls, d: l.d }));
+    }
+
     function drawHub() {
       const h = layout.hub;
       if (!h) return hub.replaceChildren();
@@ -29972,6 +30933,9 @@
       layout = next;
       hot = null;
       circleOf = new Map(next.circles.map((c) => [keyOf(c), c]));
+      byPath = new Map();
+      for (const c of next.circles) byPath.has(c.id) ? byPath.get(c.id).push(c) : byPath.set(c.id, [c]);
+      settleMarks();
       svg.setAttribute("aria-label", next.at ? i18n("map.at", { name: next.at === "." ? o.rootName() : next.at }) : i18n("map.title"));
       svg.classList.toggle("map-place", Boolean(next.at));
       settle(moved && Boolean(before));
@@ -29996,6 +30960,7 @@
       drawHeads();
       drawMarks();
       drawLines();
+      drawCrew();
       drawTip();
       emit("hover", null);
       keepFocus(before, held);
@@ -30141,6 +31106,7 @@
       if (!down.moved) {
         if (Math.hypot(dx, dy) < 5) return;
         down.moved = true;
+        emit("moved");
         svg.classList.add("map-drag");
         setHot(null);
         try {
@@ -30181,6 +31147,7 @@
         const k = width / box[2];
         // About the pointer: what is under it stays there.
         setBox([p.x - (p.x - box[0]) * k, p.y - (p.y - box[1]) * k, width, box[3] * k]);
+        emit("moved");
       },
       { passive: false }
     );
@@ -30199,8 +31166,40 @@
         if (paths.length) marks.set(kind, { paths: paths.slice(), way: Boolean(opts.way) });
         else marks.delete(kind);
         if (!layout) return;
+        settleMarks([kind]);
         drawMarks();
         drawLines();
+      },
+      /** @param {Record<string, string[]>} kinds */
+      marks(kinds) {
+        const names = Object.keys(kinds);
+        for (const kind of names) kinds[kind].length ? marks.set(kind, { paths: kinds[kind], way: false }) : marks.delete(kind);
+        if (!layout) return;
+        settleMarks(names);
+        drawMarks();
+      },
+      /** The marks of a turn that are to be seen now. */
+      turnMarks() {
+        if (!layout) return [];
+        const files = dotsNow();
+        const worn = new Set(stops.filter((s) => s.thing.kind).map((s) => kindsOf(s.thing).pop()));
+        return MAP_TURN_MARKS.filter((kind) => worn.has(kind) || (marks.get(kind)?.paths || []).some((p) => files.has(p)));
+      },
+      /** @param {CrewOne[]} list */
+      crew(list) {
+        crew = list;
+        if (layout) drawCrew();
+      },
+      locate,
+      /** Whether a path's place is drawn and on the screen. @param {string} path */
+      sees(path) {
+        const p = locate(path);
+        return Boolean(p) && onScreen(p);
+      },
+      /** Back to the whole picture, with the focus on it. */
+      home() {
+        svg.focus({ preventScroll: true });
+        fit(true);
       },
       /** @param {string} name @param {(...args: any[]) => void} fn */
       on(name, fn) {
@@ -30222,7 +31221,8 @@
   // ---- what is under the map -------------------------------------------------------
   //
   // One place at a time, told in three tabs: its state, its problems
-  // (69-graph-check.js) and what is inside it, down to the lines of a function.
+  // (69-graph-check.js) and what is inside it, down to the lines of a function. A
+  // fourth, the turn of the chat on screen (74-map-turn.js), is there with the turn.
   // The tab stays while one walks over the map; what it tells is about the place
   // one is at. The search over the map shows what it found here too.
   //
@@ -30230,6 +31230,7 @@
   //   under.enter(path, to)      a place was entered; to: {line} or {fqn} in it
   //   under.reread()             the graph was read again: so is the open file
   //   under.pick("state" | …)    a tab
+  //   under.further(press)       "more" of a list, whoever draws it
   //   under.find                 the search box, for the bar over the map
   //
   // A file's list of symbols is index.outline; the text of the open one is asked
@@ -30239,11 +31240,13 @@
   /**
    * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
    *   isFile: (st: any) => boolean, go: (path: string, to?: any) => void, drawMap: () => void, redraw: () => void,
-   *   mark: (paths: string[]) => void, check: () => any}} o
-   *   check: what createMapCheck gives; asked for late, the two know each other
+   *   mark: (paths: string[]) => void, check: () => any, turn: () => any}} o
+   *   check, turn: what createMapCheck and createMapTurn give; asked for late, they
+   *   know each other
    */
   function createMapUnder(o) {
-    const TABS = ["state", "problems", "inside"];
+    const TABS = ["state", "problems", "inside", "turn"];
+    const tabsNow = () => (o.turn().has() ? TABS : TABS.slice(0, 3));
     /** What the core reads of a file, and no more. */
     const LARGE = 2 * 1024 * 1024;
     /** So many rows of a list at first. */
@@ -30440,11 +31443,12 @@
         ev.preventDefault();
         return first.focus();
       }
-      const i = TABS.indexOf(shownTab());
-      const to = { ArrowRight: i + 1, ArrowLeft: i + TABS.length - 1, Home: 0, End: TABS.length - 1 }[ev.key];
+      const list = tabsNow();
+      const i = list.indexOf(shownTab());
+      const to = { ArrowRight: i + 1, ArrowLeft: i + list.length - 1, Home: 0, End: list.length - 1 }[ev.key];
       if (to === undefined || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       ev.preventDefault();
-      pick(TABS[to % TABS.length]);
+      pick(list[to % list.length]);
       tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
     });
 
@@ -30474,7 +31478,7 @@
 
     // ---- drawing ------------------------------------------------------------------------------------
 
-    const shownTab = (u = of()) => (u.find ? "inside" : u.tab);
+    const shownTab = (u = of()) => (u.find ? "inside" : u.tab === "turn" && !o.turn().has() ? "state" : u.tab);
     const fileOf = (st) => MapModel.treeOf(st.data.nodes).files.get(st.at);
     const symbolsOf = (st) => (st.outline?.key === st.at && Array.isArray(st.outline.result?.symbols) ? st.outline.result.symbols : []);
 
@@ -30484,6 +31488,8 @@
       u.tab = id;
       if (u.find) clearFind(u);
       draw();
+      // The turn is on the map while its tab is open.
+      o.turn().draw();
     }
 
     /** The place and the project whose lists are on the screen. */
@@ -30509,19 +31515,32 @@
       to?.focus({ preventScroll: true });
     }
 
+    /**
+     * "More" of a list. The button stays or goes; the person goes on with the first
+     * row that was not there before. @param {() => void} press
+     */
+    function further(press) {
+      const rows = () => Array.from(panels[shownTab()].querySelectorAll("[data-row]"));
+      const had = new Set(rows());
+      press();
+      const next = rows().find((x) => !had.has(x));
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: "nearest" });
+    }
+
     function show() {
       const st = o.state();
       if (!st.data) return;
       const u = of(st);
       const tab = shownTab(u);
       const n = o.check().count(st.at);
-      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents") };
+      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents"), turn: i18n("mu.tab.turn") };
       tabs.setAttribute("aria-label", i18n("mu.tabs"));
       if (box.value.trim() !== (u.find?.typed || "")) box.value = u.find?.typed || "";
-      UI.draw(tabs, TABS.map((id) => ({
+      UI.draw(tabs, tabsNow().map((id) => ({
         tag: "button", cls: "mu-tab", key: id, on: () => pick(id),
         attrs: { role: "tab", id: "mu-tab-" + id, "aria-selected": String(id === tab), "aria-controls": "mu-panel-" + id, tabindex: id === tab ? "0" : "-1" },
-        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }],
+        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }, id === "turn" && o.turn().running() && { tag: "i", cls: "mt-live", attrs: { role: "img", "aria-label": i18n("mt.goes_on") } }],
       })));
 
       // Each place has its lists where they were left.
@@ -30533,6 +31552,7 @@
       const host = panels[tab];
       if (tab === "state") o.check().drawState(host);
       else if (tab === "problems") o.check().drawProblems(host);
+      else if (tab === "turn") o.turn().drawTab(host);
       else UI.draw(host, u.find ? foundRows(u) : o.isFile(st) ? codeRows(st, u) : treeRows(st, u));
       if (turned) host.scrollTop = u.tops.get(key) || 0;
       if (!u.show || tab !== "inside" || u.find) return;
@@ -30590,7 +31610,7 @@
           if (open) add(x, depth + 1);
         }
         if (shown.length < all.length) {
-          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => (u.whole.add(dir.id), draw()) });
+          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => further(() => (u.whole.add(dir.id), draw())) });
         }
       };
       add(tree.dirs.get(st.at === "." ? "" : st.at), 0);
@@ -30614,7 +31634,7 @@
       const whole = u.whole.has(st.at) || open >= ROWS;
       out.push(title("inside", i18n("mu.inside"), i18n("mu.inside_n", { n: list.length })));
       for (const s of whole ? list : list.slice(0, ROWS)) out.push(...symbolRows(st, u, s, large));
-      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => (u.whole.add(st.at), draw()) });
+      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => further(() => (u.whole.add(st.at), draw())) });
       return out;
     }
 
@@ -30727,7 +31747,7 @@
       if (places.length) {
         out.push(title("places", i18n("mu.found_places"), places.length));
         for (const x of shown) out.push(hit("p " + x.id, x.file ? "read" : "folder", x.name, MapModel.parentOf(x.id), () => choose(x.id)));
-        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => ((u.find.whole = true), draw()) });
+        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => further(() => ((u.find.whole = true), draw())) });
       }
       if (symbols.length) {
         out.push(title("symbols", i18n("mu.found_symbols"), symbols.length < 50 ? symbols.length : i18n("mu.first_n", { n: symbols.length })));
@@ -30739,7 +31759,8 @@
     }
 
     return {
-      root, find, draw, pick,
+      root, find, draw, pick, further,
+      tab: () => shownTab(),
       /** @param {string} path @param {{line?: number, fqn?: string}} [to] */
       enter(path, to) {
         const st = o.state();
@@ -30765,6 +31786,1066 @@
       found: () => (of().find?.places || []).map((x) => x.id),
     };
   }
+  // ---- a turn, read from its events ------------------------------------------------
+  //
+  // What an agent's turn was: who worked, on what, for how long and how it went.
+  // Read from the events the core tells while it runs and writes into the chat's
+  // log, which are of one shape. Nothing here draws, asks or looks at a clock; the
+  // turn on the map is 74-map-turn.js.
+  //
+  //   turnTimeline(events)       the last turn among the events
+  //   turnTrace()                what is kept of a running turn: the events without
+  //                              their text
+  //   joinTrace(log, live)       a log read in the middle of a turn, and what has
+  //                              been heard since
+  //   playTrack(timeline)        the clock to play it by: long waits are made short
+
+  /**
+   * t and d in milliseconds from the turn's beginning. action: read, edit, create,
+   * delete, run, search, or "other" for a call that works on no place. ok is there
+   * once the call is over. what: the command or what was looked for, cut short.
+   * @typedef {{t: number, d: number, agent: string, path: string, action: string, ok?: boolean, open: boolean,
+   *   tool: string, what: string, line: number}} TurnStep
+   * @typedef {{id: string, type: string, name: string, goal: string, from: number, to?: number, ok?: boolean}} TurnAgent
+   */
+
+  /** Letters of a command that are kept. */
+  const TURN_WORDS = 160;
+  const TURN_ACTIONS = ["read", "edit", "create", "delete", "run", "search"];
+
+  /**
+   * What a call was asked: a command as the feed says it (toolRowParts), or what
+   * it looks for. One line, cut short.
+   */
+  function turnAsked(argsRaw) {
+    const args = parseToolArgs(argsRaw) || {};
+    const said = [args.command && args.description, commandLine(args), args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
+    return clipText(said.replace(/\s+/g, " ").trim(), TURN_WORDS);
+  }
+
+  /** What a tool does, when the core does not say where it worked. */
+  function turnActionOf(name) {
+    return { read: "read", changed: "edit", deleted: "delete", run: "run", search: "search" }[stepOf(name, "", undefined).kind] || "other";
+  }
+
+  const turnScope = (d) => (d.scope === "child" || /^child_/.test(d.type) ? String(d.task_id || "") : "");
+  const turnCallId = (d) => String(d.tool_call_id || "");
+
+  /** Where the last turn of a list begins. @param {any[]} events */
+  function lastTurnAt(events) {
+    let named = -1;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e?.type === "turn/start") return i;
+      if (e?.type === "agent/event" && e.data?.type === "turn_started" && e.data.scope !== "child") {
+        // The log has its own line for it, just before.
+        if (named >= 0) return named;
+        named = i;
+      }
+    }
+    return Math.max(0, named);
+  }
+
+  /** The kinds of events a timeline is made of; any other is passed over. */
+  const TURN_EVENTS = new Set([
+    "turn_started", "message_delta", "reasoning_delta", "tool_call_start", "tool_call_delta", "tool_call_ready", "tool_call_completed",
+    "step_done", "done", "error", "child_started", "child_done",
+  ]);
+
+  /** @param {any[]} events as session.trajectory gives them, or a trace of turnTrace() */
+  function turnTimeline(events) {
+    const all = Array.isArray(events) ? events : [];
+    const list = [];
+    for (let i = lastTurnAt(all); i < all.length; i++) {
+      const e = all[i];
+      if (e?.type === "turn/start" || e?.type === "turn/end") list.push([e.type, e.data || {}, e.time_ms]);
+      else if (e?.type === "agent/event" && e.data && TURN_EVENTS.has(e.data.type)) list.push([e.data.type, e.data, e.time_ms]);
+    }
+    const timed = list.length > 0 && list.every((x) => Number.isFinite(x[2]) && x[2] > 0);
+
+    /** @type {Map<string, TurnAgent>} */
+    const agents = new Map();
+    /** @type {TurnStep[]} */
+    const steps = [];
+    /** @type {{t: number, d: number, agent: string, open?: boolean}[]} */
+    const waits = [];
+    /** What runs: the call's id in its agent. @type {Map<string, {step: TurnStep, id: string, args: string}>} */
+    const running = new Map();
+    /** @type {Map<string, any>} */
+    const thinking = new Map();
+    let id = "";
+    let ended = false;
+    let t = 0;
+    let duration = 0;
+    let targets = 0;
+    let unnamed = 0;
+
+    const agentOf = (scope) => {
+      let a = agents.get(scope);
+      if (!a) agents.set(scope, (a = { id: scope, type: "", name: "", goal: "", from: scope ? t : 0 }));
+      return a;
+    };
+    const rest = (scope) => {
+      const w = thinking.get(scope);
+      if (!w) return;
+      thinking.delete(scope);
+      w.d = t - w.t;
+      delete w.open;
+      if (!w.d) waits.splice(waits.indexOf(w), 1);
+    };
+    const begin = (scope, d, from) => {
+      const name = String(d.tool_call_name || "");
+      const step = { t: from, d: 0, agent: scope, path: "", action: turnActionOf(name), open: true, tool: name, what: "", line: 0 };
+      steps.push(step);
+      const call = { step, id: turnCallId(d), args: "" };
+      running.set(scope + "\0" + (call.id || "?" + ++unnamed), call);
+      return call;
+    };
+    /** The call an event is about; one that began without an id is found by its tool. */
+    const callOf = (scope, d) => {
+      const key = scope + "\0" + turnCallId(d);
+      if (running.has(key)) return key;
+      let first = "";
+      for (const [k, c] of running) {
+        if (c.id || c.step.agent !== scope) continue;
+        if (c.step.tool === d.tool_call_name) return k;
+        first ||= k;
+      }
+      return first;
+    };
+    const place = (step, target) => {
+      if (!target || typeof target !== "object") return;
+      targets++;
+      step.path = String(target.path || "").replace(/\/+$/, "");
+      step.action = TURN_ACTIONS.includes(target.action) ? target.action : "other";
+      step.line = Number(target.start_line) || step.line;
+    };
+    const close = (key, ok) => {
+      const { step, args } = running.get(key);
+      running.delete(key);
+      if (!step.what && args) step.what = turnAsked(args);
+      step.d = Math.max(0, t - step.t);
+      step.open = false;
+      step.ok = ok;
+    };
+    const closeAll = (scope) => {
+      for (const [k, c] of [...running]) if (scope === undefined || c.step.agent === scope) close(k, false);
+    };
+
+    agentOf("");
+    for (const [type, d, time] of list) {
+      // Without times each event is a moment after the last one.
+      t = timed ? Math.max(t, time - list[0][2]) : t + (type === "tool_call_start" || type === "tool_call_completed" ? 1000 : 0);
+      duration = t;
+      const scope = turnScope(d);
+      if (type === "turn/start" || type === "turn_started") {
+        id = String(d.turn_id || d.data?.turn_id || id);
+        continue;
+      }
+      if (type === "turn/end") {
+        ended = true;
+        if (timed && d.duration_ms > 0) t = duration = Math.max(d.duration_ms, ...steps.slice(-1).map((s) => s.t + s.d));
+        continue;
+      }
+      // "done" and "error" end one answer of the model; a turn has many, and a
+      // broken one is asked for again. Its last step says that it is the last.
+      if (!scope) ended = type === "step_done" && d.content === "final";
+      if (type === "message_delta" || type === "reasoning_delta") {
+        agentOf(scope);
+        if (thinking.has(scope)) continue;
+        const w = { t, d: 0, agent: scope, open: true };
+        thinking.set(scope, w);
+        waits.push(w);
+        continue;
+      }
+      rest(scope);
+      const key = /^tool_call_/.test(type) ? callOf(scope, d) : "";
+      switch (type) {
+        case "child_started": {
+          const a = agentOf(scope);
+          Object.assign(a, { type: String(d.subagent_type || ""), name: String(d.agent || ""), goal: clipText(d.content, TURN_WORDS), from: t });
+          delete a.to;
+          break;
+        }
+        case "child_done": {
+          const a = agentOf(scope);
+          closeAll(scope);
+          a.to = t;
+          a.ok = !d.error && !/^(error|failed|cancel)/i.test(d.status || "");
+          break;
+        }
+        case "tool_call_start":
+          agentOf(scope);
+          // Announced twice.
+          if (!turnCallId(d) || !running.has(scope + "\0" + turnCallId(d))) begin(scope, d, t);
+          break;
+        case "tool_call_delta":
+          if (key) running.get(key).args += d.args_delta || "";
+          break;
+        case "tool_call_ready": {
+          agentOf(scope);
+          const call = key ? running.get(key) : begin(scope, d, t);
+          place(call.step, d.target);
+          if (call.args) call.step.what = turnAsked(call.args);
+          break;
+        }
+        case "tool_call_completed": {
+          agentOf(scope);
+          const took = timed && d.duration_ms > 0 ? d.duration_ms : 0;
+          const call = key ? running.get(key) : begin(scope, d, Math.max(0, t - took));
+          place(call.step, d.target);
+          const code = Number.isInteger(d.exit_code) ? d.exit_code : 0;
+          close(key || [...running.keys()].pop(), code === 0 && toolCallOutcome(d.content, d.tool_call_name) === "ok");
+          break;
+        }
+      }
+    }
+    if (ended) {
+      closeAll();
+      for (const s of [...thinking.keys()]) rest(s);
+      for (const a of agents.values()) a.to ??= duration;
+    }
+    // What has not ended lasts so far.
+    for (const s of steps) if (s.open) s.d = duration - s.t;
+    for (const w of thinking.values()) w.d = duration - w.t;
+    steps.sort((a, b) => a.t - b.t);
+    return { id, duration, timed, ended, agents: [...agents.values()], steps, waits, placed: targets > 0 || steps.every((s) => s.action === "other") };
+  }
+
+  // ---- what is kept of a running turn ---------------------------------------------------
+
+  /** Letters of a result that say how it ended. */
+  const TURN_RESULT = 60;
+
+  /**
+   * The events of a running turn, without what was written, printed and read: the
+   * page may hold many chats, and a timeline needs none of it.
+   */
+  function turnTrace() {
+    /** @type {any[]} */
+    const events = [];
+    /** Who is writing now. @type {Set<string>} */
+    const writing = new Set();
+    /** The arguments of the calls that are being made. @type {Map<string, string>} */
+    const args = new Map();
+    const put = (data, now) => events.push({ time_ms: now, type: "agent/event", data });
+    const trace = {
+      events,
+      /** Which turn it is, once an event of the turn's own has said. */
+      id: "",
+      /** @param {{type: string, data: any}} e @param {number} now */
+      add(e, now) {
+        const d = e?.type === "agent/event" ? e.data : null;
+        if (!d || !TURN_EVENTS.has(d.type)) return false;
+        const scope = turnScope(d);
+        if (!scope) trace.id ||= String(d.turn_id || d.data?.turn_id || "");
+        const who = { type: d.type, ...(d.scope ? { scope: d.scope } : {}), ...(d.task_id ? { task_id: d.task_id } : {}) };
+        if (d.type === "message_delta" || d.type === "reasoning_delta") {
+          if (writing.has(scope)) return false;
+          writing.add(scope);
+          put(who, now);
+          return true;
+        }
+        const call = { ...who, tool_call_id: d.tool_call_id, tool_call_name: d.tool_call_name };
+        const key = scope + "\0" + turnCallId(d);
+        if (d.type === "tool_call_delta") {
+          const had = args.get(key) || "";
+          // A command stands at the beginning; a whole file may follow.
+          if (had.length < 4000) args.set(key, had + (d.args_delta || ""));
+          return false;
+        }
+        writing.delete(scope);
+        if (d.type === "tool_call_ready" || d.type === "tool_call_completed") {
+          const what = args.has(key) ? turnAsked(args.get(key)) : "";
+          args.delete(key);
+          if (what) put({ ...call, type: "tool_call_delta", args_delta: JSON.stringify({ command: what }) }, now);
+          const more = d.target ? { target: d.target } : {};
+          if (d.type === "tool_call_ready") put({ ...call, ...more }, now);
+          else {
+            const failed = toolCallOutcome(d.content, d.tool_call_name) !== "ok";
+            put({ ...call, ...more, content: failed ? "error:" : String(d.content || "").slice(0, TURN_RESULT), exit_code: d.exit_code, duration_ms: d.duration_ms }, now);
+          }
+        } else if (d.type === "tool_call_start") put(call, now);
+        else if (d.type === "turn_started") put({ ...who, turn_id: d.turn_id, data: { turn_id: d.data?.turn_id } }, now);
+        else put({ ...who, subagent_type: d.subagent_type, agent: d.agent, content: clipText(d.content, TURN_WORDS), status: d.status, error: d.error ? "error" : undefined }, now);
+        return true;
+      },
+      /** @param {number} now */
+      end(now) {
+        events.push({ time_ms: now, type: "turn/end", data: {} });
+      },
+    };
+    return trace;
+  }
+
+  /** Which turn a log is of. @param {any[]} log */
+  const turnIdOf = (log) => String(log.find((e) => e?.data?.turn_id && !turnScope(e.data))?.data.turn_id || "");
+
+  /** Both have a name, and not the same. @param {any[]} log @param {{id: string}} trace */
+  const ofOtherTurn = (log, trace) => Boolean(trace.id && turnIdOf(log)) && turnIdOf(log) !== trace.id;
+
+  /**
+   * Whether a log says that the turn of a trace is over. A turn without a name is
+   * known by the calls both of them have.
+   * @param {any[]} log @param {{id: string, events: any[]}} trace
+   */
+  function logEnds(log, trace) {
+    if (!log.some((e) => e?.type === "turn/end") || ofOtherTurn(log, trace)) return false;
+    return Boolean(trace.id && turnIdOf(log)) || joinTrace(log, trace.events).length < log.length + trace.events.length;
+  }
+
+  /**
+   * A chat that is opened in the middle of a turn: its log says how it began, and
+   * the trace goes on from somewhere before the log's end. The longest end of the
+   * one that the other begins with is what both of them have.
+   * @param {any[]} log @param {any[]} live
+   */
+  function joinTrace(log, live) {
+    const firm = (list) => {
+      const out = [];
+      list.forEach((e, i) => {
+        const d = e?.type === "agent/event" ? e.data : null;
+        if (d && /^(tool_call_(start|ready|completed)|child_(started|done))$/.test(d.type)) out.push({ i, said: d.type + "\0" + turnScope(d) + "\0" + turnCallId(d) });
+      });
+      return out;
+    };
+    const [a, b] = [firm(log), firm(live)];
+    for (let n = Math.min(a.length, b.length); n > 0; n--) {
+      if (b.slice(0, n).every((x, i) => x.said === a[a.length - n + i].said)) return [...log, ...live.slice(b[n - 1].i + 1)];
+    }
+    return [...log, ...live];
+  }
+
+  // ---- the clock of the player --------------------------------------------------------------
+
+  /** A stretch in which nothing begins or ends is played no longer than this, and the whole than that. */
+  const PLAY_STEP = 1200;
+  const PLAY_WHOLE = 40000;
+
+  /**
+   * Playing time to the turn's time and back. shortened: some of it goes by faster
+   * than it did.
+   * @param {ReturnType<typeof turnTimeline>} tl
+   */
+  function playTrack(tl) {
+    const marks = new Set([0, tl.duration]);
+    for (const s of tl.steps) marks.add(s.t).add(s.t + s.d);
+    for (const a of tl.agents) marks.add(a.from);
+    const turn = [...marks].filter((x) => x <= tl.duration).sort((a, b) => a - b);
+    const play = [0];
+    for (let i = 1; i < turn.length; i++) play.push(play[i - 1] + Math.min(PLAY_STEP, turn[i] - turn[i - 1]));
+    const whole = play[play.length - 1];
+    const k = whole > PLAY_WHOLE ? PLAY_WHOLE / whole : 1;
+    for (let i = 0; i < play.length; i++) play[i] *= k;
+    const map = (from, to, x) => {
+      const last = from.length - 1;
+      if (!(x > 0)) return to[0];
+      if (x >= from[last]) return to[last];
+      let [lo, hi] = [0, last];
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (from[mid] <= x) lo = mid;
+        else hi = mid;
+      }
+      return to[lo] + ((x - from[lo]) / (from[hi] - from[lo])) * (to[hi] - to[lo]);
+    };
+    return {
+      length: whole * k,
+      shortened: tl.timed && whole * k < tl.duration - 1,
+      /** @param {number} p @returns {number} */
+      turnAt: (p) => map(play, turn, p),
+      /** @param {number} t @returns {number} */
+      playAt: (t) => map(turn, play, t),
+    };
+  }
+
+  // For the tests, as in 04-ui-kit.js.
+  globalThis.__orchMapTurn = { turnTimeline, turnTrace, joinTrace, playTrack };
+  // ---- the agent's turn on the map ----------------------------------------------------
+  //
+  // Where the agents of the chat on screen are and what they do there: rings and
+  // short words on the picture, one line of words under it, and the tab "Turn" with
+  // a lane for each agent and a player. A turn that runs is told by its events
+  // (turnTraces, 20-adapter-events.js), one that is over by the chat's log, which is
+  // read when the chat is opened and once when a turn ends (refreshTrajectory). How
+  // events become a turn is 74-map-line.js.
+  //
+  //   turn.draw()       say it all: the map was drawn anew, or is shown again
+  //   turn.heard()      the running turn went on
+  //   turn.has()        this chat has a turn; turn.running(): it goes on now
+  //   turn.drawTab(el)  the tab
+  //   turn.line         the line under the picture
+  //
+  // The person's pointer wins. Once they have opened, turned or moved something the
+  // map does not leave (st.held, 70-graph.js); a button leads back to the agent.
+
+  /**
+   * The log of the chat on screen, as it was read last, cut down to its last turn.
+   * after: the trace of the turn that had ended by then.
+   * @type {{key: string, recorded: boolean, events: any[], unreadable: number, error: string, after: any} | null}
+   */
+  let turnLog = null;
+  /** The chat that has something said in it already. */
+  let turnSaidIn = "";
+
+  /** The chat on screen, by the key its turn is kept under. */
+  const turnChat = () => {
+    const sessionId = (currentProjectId && peekProjectState(currentProjectId)?.sessionId) || "";
+    return sessionId ? turnKey(currentProjectId, sessionId) : "";
+  };
+
+  onRendererMessage((ev) => {
+    const m = ev.data || {};
+    if (m.type === "trajectory") {
+      // A late answer is about a chat that has been left.
+      const key = m.projectId ? turnKey(m.projectId, m.sessionId) : "";
+      if (!key || key !== turnChat()) return;
+      const all = Array.isArray(m.events) ? m.events : [];
+      const trace = turnTraces.get(key);
+      const events = all.slice(lastTurnAt(all));
+      // A turn this page has not begun ends unheard. One it has begun may have the
+      // name of a turn that stopped, whose end is in the log.
+      if (trace && !trace.ended && !trace.own && logEnds(events, trace)) trace.ended = true;
+      turnLog = { key, recorded: Boolean(m.recorded), events, unreadable: m.unreadable || 0, error: m.error || "", after: trace?.ended ? trace : null };
+    } else if (m.type === "history") {
+      turnSaidIn = (m.messages || []).some((x) => x.role === "assistant") ? turnKey(currentProjectId, m.sessionId) : "";
+    } else if (m.type !== "clearMessages" && m.type !== "turnStart" && m.type !== "turnComplete") return;
+    mapTurn?.changed();
+  });
+
+  /**
+   * Where everyone is at a moment: the last call each has begun, whether it still
+   * goes on, and the places of the map it has been to, the last first.
+   * @param {ReturnType<typeof turnTimeline>} tl @param {number} t @param {(path: string) => boolean} onMap
+   */
+  function turnAtMoment(tl, t, onMap) {
+    const last = new Map();
+    for (const s of tl.steps) {
+      if (s.t > t) break;
+      const one = last.get(s.agent) || { step: null, places: [] };
+      one.step = s;
+      if (s.path && s.path !== "." && onMap(s.path)) {
+        one.places = [s.path, ...one.places.filter((p, i) => i || p !== s.path)].slice(0, 4);
+      }
+      last.set(s.agent, one);
+    }
+    return tl.agents.filter((a) => a.from <= t).map((agent) => {
+      const { step = null, places = [] } = last.get(agent.id) || {};
+      const over = agent.to !== undefined && t >= agent.to;
+      return { agent, step, places, over, on: Boolean(step) && !over && (step.open || t < step.t + step.d) };
+    });
+  }
+
+  /**
+   * @param {{state: () => any, project: () => string, seen: (projectId: string) => boolean, go: (path: string, to?: any) => void,
+   *   view: () => any, turnTo: (path: string) => void, under: () => any, hint: () => void}} o
+   *   go: the person goes to a place; turnTo: the map turns to the page a place is on,
+   *   by itself; under: what createMapUnder gives; hint: the line of the map's own words
+   */
+  function createMapTurn(o) {
+    /** Between two drawings of a running turn, and between two pages turned by it. */
+    const EVERY = 120;
+    const PAGE_REST = 2000;
+    const CHIPS = 14;
+    /** Letters of a box on the map. */
+    const BOXED = 26;
+
+    const line = UI.el("div", "mt-line");
+    const root = UI.el("div", "mt");
+    const notes = UI.el("div", "mt-notes");
+    const staves = UI.el("div", "mt-staves");
+    const lanes = UI.el("div", "mt-lanes");
+    const over = UI.el("div", "mt-over");
+    const veil = UI.el("i", "mt-veil");
+    const needle = UI.el("i", "mt-needle");
+    const slider = UI.el("input", "mt-slider");
+    slider.type = "range";
+    slider.min = "0";
+    slider.step = "1";
+    over.append(veil, needle, slider);
+    staves.append(lanes, over);
+    const rest = UI.el("div", "mt-rest");
+    root.append(notes, staves, rest);
+
+    /** What is on the screen: whose turn, and the moment that is looked at; null is its end, or now. */
+    let key = "";
+    /** @type {any} */ let trace = null;
+    /** @type {number | null} */ let head = null;
+    let playing = false;
+    /** @type {any} */ let known = null;
+    let told = "";
+    let turnedAt = 0;
+
+    // ---- which turn ------------------------------------------------------------------
+
+    const read = () => (turnLog?.key === key ? turnLog : null);
+
+    /** The events to tell the turn from, and why there may be fewer than there were. */
+    function source() {
+      const log = read();
+      if (!trace) return log?.events || [];
+      const whole = !trace.events.length || trace.events[0].data?.type === "turn_started";
+      if (!trace.ended) {
+        if (whole || !log?.events.length || log.events.some((e) => e?.type === "turn/end") || ofOtherTurn(log.events, trace)) return trace.events;
+        // Joined again only when there is more of it.
+        if (known?.log !== log || known.n !== trace.events.length) known = { log, n: trace.events.length, events: joinTrace(log.events, trace.events) };
+        return known.events;
+      }
+      return log?.after === trace && log.events.length && !log.error ? log.events : trace.events;
+    }
+
+    /** @type {{events: any, n: number, tl: any, track: any}} */
+    let made = { events: null, n: 0, tl: turnTimeline([]), track: null };
+    function timeline() {
+      const events = source();
+      if (made.events !== events || made.n !== events.length) made = { events, n: events.length, tl: turnTimeline(events), track: null };
+      return made.tl;
+    }
+    const track = () => (made.track ||= playTrack(timeline()));
+
+    const has = () => Boolean(key) && (Boolean(trace?.events.length || (trace && !trace.ended)) || Boolean(read()?.events.length) || turnSaidIn === key);
+    const running = () => Boolean(trace) && !trace.ended && !timeline().ended;
+    /** How long it has gone on: a running one goes on between its events too. */
+    function lasts(tl) {
+      const first = made.events?.[0]?.time_ms;
+      return running() && tl.timed && first ? Math.max(tl.duration, Date.now() - first) : tl.duration;
+    }
+
+    // ---- in words -----------------------------------------------------------------------
+
+    /** @param {number} ms */
+    function clock(ms) {
+      const s = ms / 1000;
+      if (s < 60) return i18n("mt.sec", { n: s < 10 ? (Math.floor(s * 10) / 10).toLocaleString(currentUiLang(), { maximumFractionDigits: 1 }) : Math.floor(s) });
+      return i18n("mt.min", { m: Math.floor(s / 60), s: String(Math.floor(s % 60)).padStart(2, "0") });
+    }
+
+    /** Every agent by a name of its own. @returns {Map<string, string>} */
+    function names(tl) {
+      const out = new Map();
+      const n = new Map();
+      for (const a of tl.agents) {
+        const name = !a.id ? i18n(tl.agents.length > 1 ? "mt.main" : "mt.agent") : a.name && a.name !== a.type ? a.name : subagentRoleName(a.type);
+        n.set(name, (n.get(name) || 0) + 1);
+        out.set(a.id, n.get(name) > 1 ? name + " " + n.get(name) : name);
+      }
+      return out;
+    }
+
+    const onMap = (path) => {
+      const st = o.state();
+      if (!st.data || !path) return false;
+      const { dirs, files } = MapModel.treeOf(st.data.nodes);
+      return path === "." || dirs.has(path) || files.has(path);
+    };
+    const wordOf = (action) => i18n("mt.do." + action);
+
+    /** What a step is about: a path, a command, or the tool where there is neither. */
+    const subject = (s) => (s.action === "other" ? toolDisplayName(s.tool) : s.path ? (s.path === "." ? i18n("map.root") : s.path) : s.what);
+
+    /** One agent at a moment, as words. */
+    function sayOne(x, now) {
+      if (x.on) return { verb: wordOf(x.step.action), what: subject(x.step), lost: Boolean(x.step.path) && !onMap(x.step.path) };
+      if (x.over) return { verb: i18n(x.agent.ok === false ? "mt.failed" : "mt.done"), what: "", lost: false };
+      if (now && !x.agent.id && sessionIsAsking()) return { verb: i18n("mt.asks"), what: "", lost: false };
+      return { verb: i18n("mt.thinks"), what: "", lost: false };
+    }
+    const sessionIsAsking = () => Boolean(peekProjectState(currentProjectId)?.asks.some((a) => turnKey(currentProjectId, a.sessionId || peekProjectState(currentProjectId).sessionId) === key));
+
+    // ---- the moment that is shown ------------------------------------------------------------
+
+    /** The turn is on the map while it goes on, and while its tab is open. */
+    const shown = () => has() && (running() || (o.under().tab() === "turn" && source().length > 0)) && Boolean(o.state().data);
+
+    function moment() {
+      const tl = timeline();
+      const t = head === null ? Infinity : head;
+      return { tl, t, now: head === null && running(), who: turnAtMoment(tl, t, onMap) };
+    }
+
+    /** The one to look for: who works now, the last to have begun. */
+    function leading(who) {
+      const placed = who.filter((x) => x.places.length);
+      const on = placed.filter((x) => x.on);
+      return (on.length ? on : placed.filter((x) => !x.over).length ? placed.filter((x) => !x.over) : placed).sort((a, b) => b.step.t - a.step.t)[0] || null;
+    }
+
+    // ---- on the map ----------------------------------------------------------------------------
+
+    /** Folders that use what was edited: the edit may reach them. */
+    function reached(edited) {
+      const st = o.state();
+      const out = new Set();
+      if (!edited.size) return [];
+      const own = new Set([...edited].map((p) => MapModel.parentOf(p)));
+      for (const l of st.data.fileLinks) {
+        if (!edited.has(l.target) || edited.has(l.source)) continue;
+        const dir = MapModel.parentOf(l.source);
+        if (dir && !own.has(dir)) out.add(dir);
+      }
+      return [...out].sort();
+    }
+
+    /** What the turn has done by a moment. */
+    function deeds(tl, t) {
+      const edited = new Set();
+      const seen = new Set();
+      for (const s of tl.steps) {
+        if (s.t > t) break;
+        if (!s.path || s.path === ".") continue;
+        if (["edit", "create", "delete"].includes(s.action)) s.ok !== false && edited.add(s.path);
+        else if (s.action === "read" && s.ok !== false) seen.add(s.path);
+      }
+      return { edited, seen: [...seen].filter((p) => !edited.has(p)) };
+    }
+
+    /**
+     * The one to be led to from where the person has taken the map. A folder drawn
+     * beside the open one is not in sight, and any agent will do: else the button
+     * would come and go with every step.
+     */
+    function outOfSight(who) {
+      const { at } = o.state();
+      const live = who.filter((x) => !x.over);
+      const here = (path) => (!at || at === "." || MapModel.within(path, at)) && o.view().sees(path);
+      return leading((live.length ? live : who).filter((x) => x.places.length && !here(x.places[0])));
+    }
+
+    let marked = false;
+    function drawMap() {
+      const view = o.view();
+      if (!shown()) {
+        if (marked) {
+          view.marks({ seen: [], read: [], near: [], edit: [] });
+          view.crew([]);
+        }
+        marked = false;
+        return;
+      }
+      marked = true;
+      const { tl, t, now, who } = moment();
+      const { edited, seen } = deeds(tl, t);
+      view.marks({
+        seen,
+        read: who.filter((x) => x.on && x.step.action === "read").map((x) => x.step.path).filter(Boolean),
+        near: reached(edited).filter((d) => ![...edited].some((p) => MapModel.within(p, d))),
+        edit: [...edited],
+      });
+      const called = names(tl);
+      view.crew(who.filter((x) => x.places.length).map((x) => {
+        const { verb, what } = sayOne(x, now);
+        // A command works on no place. Any other step that is not here is at one
+        // the map has not, or has not said yet where: here is only who.
+        const here = !x.step || ["run", "other"].includes(x.step.action) || x.step.path === x.places[0];
+        const failed = here && x.step && !x.on && !x.over && x.step.ok === false;
+        const kind = x.over ? "past" : failed ? "bad" : here && x.on && ["edit", "create", "delete"].includes(x.step.action) ? "edit" : "";
+        const said = here || !x.on;
+        return {
+          id: x.agent.id || "main", path: x.places[0], trail: x.places.slice(1), kind,
+          who: called.get(x.agent.id) + (said ? " · " + (failed ? i18n("mt.step_failed") : verb) : ""),
+          what: !said ? "" : clipText(x.on && x.step.path ? MapModel.lastOf(x.step.path) : what, BOXED),
+        };
+      }).sort((a, b) => Number(a.kind === "past") - Number(b.kind === "past")));
+    }
+
+    /** Whose place is on another page of the whole map takes the map there, while nobody holds it. */
+    function follow() {
+      const st = o.state();
+      if (st.held || st.at || !shown() || !(running() || playing)) return;
+      const { who } = moment();
+      const lead = leading(who);
+      const others = who.filter((x) => x.on && x.places.length);
+      if (!lead || o.view().locate(lead.places[0]) || others.some((x) => o.view().locate(x.places[0]))) return;
+      if (Date.now() - turnedAt < PAGE_REST) return;
+      turnedAt = Date.now();
+      o.turnTo(lead.places[0]);
+    }
+
+    /** The button: to the agent, wherever the map is and whatever moment is looked at. */
+    function toAgent() {
+      if (running()) {
+        head = null;
+        halt();
+      }
+      const { who } = moment();
+      const lead = (o.state().held && outOfSight(who)) || leading(who);
+      o.state().held = false;
+      if (lead) o.turnTo(lead.places[0]);
+      o.view().home();
+      draw();
+    }
+
+    // ---- the line under the map ---------------------------------------------------------------------
+
+    function drawLine() {
+      const on = shown();
+      line.hidden = !on;
+      if (!on) return UI.draw(line, []);
+      const { tl, t, now, who } = moment();
+      const called = names(tl);
+      const live = who.filter((x) => !x.over);
+      const some = who.length > 1;
+      const parts = [];
+      if (head === null && !now) parts.push({ text: i18n(tl.ended ? "mt.over" : "mt.cut") });
+      else {
+        // Those who work first; the rest may be cut.
+        for (const x of [...live].sort((a, b) => Number(b.on) - Number(a.on))) {
+          const { verb, what, lost } = sayOne(x, now);
+          parts.push({ who: some ? called.get(x.agent.id) : "", text: verb, what, lost });
+        }
+      }
+      const lead = leading(who);
+      const away = o.state().held ? Boolean(outOfSight(who)) : Boolean(lead) && !o.view().sees(lead.places[0]);
+      const back = head !== null && running();
+      const text = parts.map((p) => [p.who && p.who + ":", p.text, p.what, p.lost && "(" + i18n("mt.not_on_map") + ")"].filter(Boolean).join(" ")).join(" · ");
+      UI.draw(line, [
+        tl.steps.length > 0 && {
+          tag: "button", cls: "map-icon mt-play", key: "play", icon: playing ? "pause" : "play", on: () => play(!playing),
+          attrs: { "aria-label": i18n(playing ? "mt.pause" : "mt.play"), title: i18n(playing ? "mt.pause" : "mt.play") },
+        },
+        now && { tag: "i", cls: "mt-live", key: "live", attrs: { "aria-hidden": "true" } },
+        {
+          tag: "p", cls: "mt-words", key: "words", attrs: { title: text },
+          kids: [
+            now && { tag: "span", key: "now", text: i18n("mt.now") + " " },
+            ...parts.flatMap((p, i) => [
+              i > 0 && { tag: "span", key: "dot" + i, text: " · " },
+              { tag: "span", key: "who" + i, cls: "mt-who", text: p.who ? p.who + " " : "" },
+              { tag: "span", key: "verb" + i, text: p.text + (p.what ? " " : "") },
+              p.what && { tag: "code", key: "what" + i, text: p.what },
+              p.lost && { tag: "span", key: "lost" + i, text: " (" + i18n("mt.not_on_map") + ")" },
+            ]),
+          ],
+        },
+        (away || back) && { tag: "button", cls: "mt-back", key: "back", text: i18n(back ? "mt.to_now" : "mt.to_agent"), on: toAgent },
+        tl.timed && { tag: "span", cls: "mt-time", key: "time", text: head === null ? clock(lasts(tl)) : i18n("mt.of", { t: clock(t), all: clock(lasts(tl)) }) },
+      ]);
+    }
+
+    // ---- the tab ----------------------------------------------------------------------------------------
+
+    /** Why there is less to see than one would expect. */
+    function sayNotes(tl) {
+      const log = read();
+      const out = [];
+      const mine = Boolean(trace?.events.length);
+      const say = (k, args) => out.push({ tag: "p", cls: "mu-note", key: k, text: i18n(k, args) });
+      if (!log && !mine) say("mt.reading");
+      else if (log?.error) say(mine ? "mt.log_failed_seen" : "mt.log_failed", { detail: log.error });
+      else if (log && !log.recorded) say(mine ? "mt.unrecorded_seen" : "mt.unrecorded");
+      else if (log && !log.events.length && !mine) say("mt.empty");
+      if (log?.unreadable) say("mt.unreadable", { n: log.unreadable });
+      if (tl.steps.length) {
+        if (!tl.placed) say("mt.no_places");
+        if (!tl.timed) say("mt.no_times");
+      } else if ((mine || log?.events.length) && !running()) say("mt.only_said");
+      if (!running() && !tl.ended && (mine || log?.events.length)) say("mt.broken_off");
+      if (playing && track().shortened) say("mt.shortened");
+      return out;
+    }
+
+    /** How a step is drawn: its colour and its height are its kind, and the legend has the word. */
+    const LOOKS = { think: 4, read: 8, run: 12, edit: 16, bad: 20 };
+    const lookOf = (s) => (s.ok === false ? "bad" : ["edit", "create", "delete"].includes(s.action) ? "edit" : s.action === "run" ? "run" : "read");
+
+    /** @param {any} tl */
+    function drawLanes(tl) {
+      const whole = lasts(tl) || 1;
+      const called = names(tl);
+      const kinds = new Set();
+      const bars = new Map(tl.agents.map((a) => [a.id, {}]));
+      const put = (agent, look, t, d) => {
+        kinds.add(look);
+        const h = LOOKS[look];
+        const x = (1000 * t) / whole;
+        const w = Math.max(2.5, (1000 * d) / whole);
+        const at = (bars.get(agent)[look] ||= []);
+        at.push("M" + x.toFixed(1) + " " + (13 - h / 2) + "h" + w.toFixed(1) + "v" + h + "h-" + w.toFixed(1) + "z");
+      };
+      for (const w of tl.waits) put(w.agent, "think", w.t, w.open ? whole - w.t : w.d);
+      for (const s of tl.steps) put(s.agent, lookOf(s), s.t, s.open ? whole - s.t : s.d);
+      UI.draw(lanes, tl.agents.map((a) => ({
+        cls: "mt-lane", key: "a " + a.id, kids: [
+          {
+            tag: "button", cls: "mt-name mu-cut", key: "name", text: called.get(a.id), on: () => toPlaceOf(a.id),
+            attrs: { "data-row": true, "data-agent": a.id || "main", title: [called.get(a.id), a.goal].filter(Boolean).join(" · ") },
+          },
+          {
+            tag: "svg", svg: true, cls: "mt-track", key: "track", attrs: { viewBox: "0 0 1000 26", preserveAspectRatio: "none", "aria-hidden": "true" },
+            kids: [
+              { tag: "path", svg: true, key: "way", cls: "mt-way", attrs: { d: "M0 13H1000" } },
+              ...Object.keys(LOOKS).map((look) => bars.get(a.id)[look] && { tag: "path", svg: true, key: look, cls: "mt-bar mt-is-" + look, attrs: { d: bars.get(a.id)[look].join("") } }),
+            ],
+          },
+        ],
+      })));
+      return kinds;
+    }
+
+    function drawHead(tl) {
+      const whole = lasts(tl) || 1;
+      const t = head === null ? whole : Math.min(head, whole);
+      for (const n of [veil, needle]) n.style.setProperty("left", ((100 * t) / whole).toFixed(2) + "%");
+      veil.hidden = head === null;
+      slider.max = String(Math.ceil(whole));
+      if (Math.abs(Number(slider.value) - t) >= 1) slider.value = String(Math.round(t));
+      const text = (tl.timed ? i18n("mt.of", { t: clock(t), all: clock(whole) }) + ". " : "") + momentWords(tl);
+      slider.setAttribute("aria-label", i18n("mt.slider"));
+      slider.setAttribute("aria-valuetext", text);
+    }
+
+    function momentWords(tl) {
+      const called = names(tl);
+      const { who, now } = moment();
+      return who.filter((x) => !x.over).map((x) => {
+        const said = sayOne(x, now);
+        return [called.get(x.agent.id) + ":", said.verb, said.what].filter(Boolean).join(" ");
+      }).join(", ") || i18n("mt.over");
+    }
+
+    function drawRest(tl, kinds) {
+      const t = head === null ? Infinity : head;
+      const { edited, seen } = deeds(tl, t);
+      const drawnMarks = shown() ? o.view().turnMarks() : [];
+      const chip = (path, icon) => {
+        const there = onMap(path);
+        const name = MapModel.lastOf(path) || path;
+        return {
+          tag: there ? "button" : "span", cls: "mt-chip", key: path, on: there ? () => o.go(path) : undefined,
+          attrs: { title: path + (there ? "" : " · " + i18n("mt.not_on_map")) },
+          kids: [{ tag: "span", cls: "mu-i", icon }, { tag: "code", text: name }],
+        };
+      };
+      const block = (k, list, icon) => list.length > 0 && {
+        cls: "mt-block", key: k, kids: [
+          { tag: "h3", cls: "mu-title", kids: [{ tag: "span", text: i18n(k) }, { tag: "small", text: String(list.length) }] },
+          { cls: "mt-chips", kids: [...list.slice(0, CHIPS).map((p) => chip(p, icon)), list.length > CHIPS && { tag: "small", key: "\0more", text: i18n("map.more", { n: list.length - CHIPS }) }] },
+        ],
+      };
+      UI.draw(rest, [
+        kinds.size > 0 && { tag: "p", cls: "mt-legend", kids: Object.keys(LOOKS).filter((k) => kinds.has(k)).map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-is-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("mt.look." + k) }] })) },
+        drawnMarks.length > 0 && {
+          tag: "p", cls: "mt-legend mt-on-map", key: "on map", kids: [
+            { tag: "span", key: "\0", text: i18n("mt.on_map") },
+            ...drawnMarks.map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-dot mt-on-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("map.mark." + k) }] })),
+          ],
+        },
+        block("mt.edited", [...edited], "read"),
+        block("mt.reaches", reached(edited), "folder"),
+        block("mt.read", seen, "read"),
+      ]);
+    }
+
+    /** @param {boolean} [light] only the moment has changed */
+    function drawTab(light) {
+      const tl = timeline();
+      UI.draw(notes, sayNotes(tl));
+      const some = tl.steps.length + tl.waits.length > 0;
+      staves.hidden = !some;
+      rest.hidden = !some;
+      if (!some) return;
+      if (!light || !lookedAt) lookedAt = drawLanes(tl);
+      drawHead(tl);
+      drawRest(tl, lookedAt);
+    }
+    /** @type {Set<string> | null} */
+    let lookedAt = null;
+
+    // ---- the player ------------------------------------------------------------------------------------------
+
+    const still = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /** Steps by the moment they begin at, one of each. */
+    const starts = (tl, agent) => [...new Set(tl.steps.filter((s) => agent === undefined || s.agent === agent).map((s) => s.t))];
+
+    /** @param {number} t */
+    function seek(t, by = "") {
+      const tl = timeline();
+      const whole = lasts(tl);
+      if (by !== "play") halt();
+      // At its end a turn that runs is looked at as it is now.
+      head = t >= whole ? null : Math.max(0, t);
+      moved();
+    }
+
+    /** To the step before or after, of one agent or of all. */
+    function step(by, agent) {
+      const tl = timeline();
+      const list = starts(tl, agent);
+      const at = head === null ? Infinity : head;
+      const before = list.filter((x) => x < at - 0.5).length;
+      const same = list.some((x) => Math.abs(x - at) <= 0.5);
+      const i = by > 0 ? before + (same ? 1 : 0) + by - 1 : before + by;
+      seek(i >= list.length ? Infinity : list[Math.max(0, i)] ?? 0);
+    }
+
+    let frame = 0;
+    /** @type {any} */ let later = 0;
+    function halt() {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+      playing = false;
+    }
+    /** @param {boolean} go */
+    function play(go) {
+      halt();
+      playing = go && timeline().steps.length > 0;
+      if (!playing) return moved();
+      if (head === null || head >= timeline().duration) head = 0;
+      let p = track().playAt(head);
+      if (still()) {
+        // No gliding: from one step to the next, each when its time has come.
+        const next = () => {
+          if (!goesOn()) return;
+          const to = starts(timeline()).find((x) => x > (head || 0) + 0.5);
+          const q = to === undefined ? track().length : track().playAt(to);
+          later = setTimeout(() => {
+            if (!goesOn()) return;
+            p = q;
+            arrive(to === undefined ? Infinity : to);
+            next();
+          }, Math.max(60, q - p));
+        };
+        moved();
+        return next();
+      }
+      let last = 0;
+      const run = (now) => {
+        if (!goesOn()) return;
+        // A turn that runs has grown since: the track is of what there is now.
+        p = Math.max(p, track().playAt(head || 0)) + (last ? Math.min(100, now - last) : 0);
+        last = now;
+        arrive(p >= track().length ? Infinity : track().turnAt(p));
+        if (playing) frame = requestAnimationFrame(run);
+      };
+      moved();
+      frame = requestAnimationFrame(run);
+    }
+    /** Nobody looks: it waits where it is. */
+    function goesOn() {
+      if (playing && !(key && key === turnChat() && o.seen(currentProjectId))) playing = false;
+      return playing;
+    }
+    function arrive(t) {
+      if (t === Infinity) playing = false;
+      seek(t, "play");
+    }
+
+    /** Another moment of the same turn: the map only when somebody has done something since. */
+    function moved() {
+      const { tl, who } = moment();
+      const said = [head === null, playing, tl.steps.length, ...who.map((x) => [x.agent.id, x.step?.t, x.on, x.over].join())].join(" ");
+      const same = said === told && tl === drawnOf;
+      if (!same) {
+        drawMap();
+        follow();
+      }
+      // After the map: the legend says what is on it.
+      if (o.under().tab() === "turn") {
+        if (same) drawHead(tl);
+        else drawTab(tl === drawnOf);
+      }
+      [told, drawnOf] = [said, tl];
+      drawLine();
+      o.hint();
+      clearTimeout(second);
+      // The clock goes on between the events.
+      if (running() && !playing) second = setTimeout(draw, 1000);
+    }
+    /** @type {any} */ let drawnOf = null;
+
+    slider.addEventListener("input", () => seek(Number(slider.value)));
+    slider.addEventListener("keydown", (ev) => {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[ev.key];
+      if (by) step(by);
+      else if (ev.key === "Home") seek(0);
+      else if (ev.key === "End") seek(Infinity);
+      else if (ev.key === " " || ev.key === "Enter") play(!playing);
+      else return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    lanes.addEventListener("keydown", (ev) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+      const name = ev.target?.closest?.(".mt-name");
+      if (!by || !name || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      step(by, name.dataset.agent === "main" ? "" : name.dataset.agent);
+    });
+
+    /** The agent's own place at the moment that is shown. */
+    function toPlaceOf(id) {
+      const x = moment().who.find((w) => w.agent.id === id);
+      const path = x?.places[0];
+      if (path) o.go(path);
+    }
+
+    // ---- when to draw ---------------------------------------------------------------------------------------------
+
+    /** @type {any} */ let waiting = 0;
+    /** @type {any} */ let second = 0;
+    let stripOf = "";
+
+    /** Another chat, another turn: nothing of the former stays. */
+    function settle() {
+      const now = turnChat();
+      const next = (now && turnTraces.get(now)) || null;
+      if (now !== key || (next !== trace && next && !next.ended)) {
+        head = null;
+        halt();
+      }
+      key = now;
+      trace = next;
+    }
+
+    function draw() {
+      if (!o.seen(currentProjectId) || !o.state().data) return;
+      settle();
+      const strip = [has(), running()].join();
+      if (strip !== stripOf) {
+        stripOf = strip;
+        // The tab comes, goes or is alive: the strip of tabs says so.
+        o.under().draw();
+      }
+      told = "";
+      drawnOf = null;
+      moved();
+    }
+
+    return {
+      line, has, running, draw,
+      shown: () => o.seen(currentProjectId) && shown(),
+      heard() {
+        if (waiting || !o.seen(currentProjectId)) return;
+        waiting = setTimeout(() => {
+          waiting = 0;
+          draw();
+        }, EVERY);
+      },
+      changed() {
+        settle();
+        draw();
+      },
+      /** The picture was drawn anew, by whoever. */
+      mapDrawn() {
+        if (!o.state().data) return;
+        settle();
+        drawMap();
+        if (o.under().tab() === "turn" && lookedAt && !rest.hidden) drawRest(timeline(), lookedAt);
+        drawLine();
+      },
+      /** @param {any} host */
+      drawTab(host) {
+        if (root.parentNode !== host) host.append(root);
+        settle();
+        drawTab();
+      },
+    };
+  }
+
+  // For the tests, as in 04-ui-kit.js.
+  globalThis.__orchTurnChat = turnChat;
   // ---- the project's state, under the map ----------------------------------------
   //
   // The core checks the project (project.check) and gives the marks, the counts
@@ -30778,13 +32859,15 @@
 
   /**
    * One project's check, and what is open in it.
-   * @typedef {{busy: boolean, again: boolean, done: boolean, stale: boolean, at: number, timer: any, error: string,
+   * stale: files have changed since; owed: a check is due for another reason, a
+   * decision that was saved or a check that did not finish.
+   * @typedef {{busy: boolean, again: boolean, done: boolean, stale: boolean, owed: boolean, at: number, timer: any, error: string,
    *   result: any, category: string, picked: string, accepting: string, refused: {id: string, text: string} | null, last: Promise<void> | null, shown: number, accepted: boolean, more: boolean}} CheckState
    */
 
   /**
    * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
-   *   redraw: () => void, go: (path: string, to?: {line?: number}) => void, tab: (id: string) => void}} o
+   *   redraw: () => void, go: (path: string, to?: {line?: number}) => void, tab: (id: string) => void, further: (press: () => void) => void}} o
    */
   function createMapCheck(o) {
     /** Between two checks nobody asked for. */
@@ -30805,7 +32888,7 @@
     /** @returns {CheckState} */
     const of = (st = o.state()) =>
       (st.check ||= {
-        busy: false, again: false, done: false, stale: false, at: 0, timer: 0, error: "", result: null,
+        busy: false, again: false, done: false, stale: false, owed: false, at: 0, timer: 0, error: "", result: null,
         category: "", picked: "", accepting: "", refused: null, last: null, shown: PAGE, accepted: false, more: false,
       });
     const reportOf = (c) => c.result?.report || null;
@@ -30835,7 +32918,7 @@
       if (changed) c.stale = true;
       if (c.busy) return; // what changed meanwhile is seen to at its end
       if (!c.done && !c.at) return void run();
-      if (!c.stale) return;
+      if (!c.stale && !c.owed) return;
       const wait = c.at + REST - Date.now();
       if (wait <= 0) return void run();
       o.redraw(); // it says that it is old
@@ -30843,7 +32926,7 @@
       c.timer = setTimeout(() => {
         c.timer = 0;
         // Out of sight it waits for the map to be shown, which asks again.
-        if (c.stale && o.seen(projectId)) void run();
+        if ((c.stale || c.owed) && o.seen(projectId)) void run();
       }, wait);
     }
 
@@ -30858,20 +32941,22 @@
         return;
       }
       const say = () => projectId === o.project() && o.redraw();
+      const old = c.stale;
       c.busy = true;
       c.error = "";
       say();
       try {
         if (!c.result) await last();
         do {
-          c.again = c.stale = false;
+          c.again = c.stale = c.owed = false;
           c.result = (await conn.send("project.check", {})) || {};
           c.done = true;
         } while (c.again);
       } catch (err) {
         c.error = reasonOf(err);
         c.again = false;
-        c.stale = true; // still owed, after a rest like any other
+        c.stale ||= old;
+        c.owed = true; // after a rest like any other
       }
       c.busy = false;
       c.at = Date.now();
@@ -30898,7 +32983,7 @@
       // Another one's form may be open by now.
       if (c.accepting === id) c.accepting = "";
       if (c.refused?.id === id) c.refused = null;
-      c.stale = true;
+      c.owed = true;
       if (projectId !== o.project()) return;
       // A check under way would keep the form open.
       leave(id);
@@ -30972,7 +33057,7 @@
      * cannot close, and no longer than a path may be.
      */
     function quote(text) {
-      let said = String(text ?? "").replace(/[\u0000-\u0020\u007f-\u00a0\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g, " ").trim();
+      let said = String(text ?? "").replace(/[\u0000-\u0020\u007f-\u00a0\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u00ad\u180e\ufe00-\ufe0f\u{e0000}-\u{e0fff}]+/gu, " ").trim();
       const letters = Array.from(said);
       if (letters.length > QUOTED) said = letters.slice(0, QUOTED / 2).join("") + "…" + letters.slice(-QUOTED / 2).join("");
       const longest = Math.max(0, ...(said.match(/`+/g) || []).map((x) => x.length));
@@ -31055,7 +33140,8 @@
       const when = new Date(report?.at || "");
       if (c.busy) said.push(i18n("mu.checking"));
       else if (c.stale && report && !c.error) said.push(i18n("mu.stale"));
-      if (report && !Number.isNaN(when.getTime())) said.push(i18n(c.busy || c.stale || !c.done ? "mu.last_at" : "graph.check.at", { time: when.toLocaleString(currentUiLang(), { dateStyle: "short", timeStyle: "short" }) }));
+      else if (c.owed && report && !c.error) said.push(i18n("mu.decided"));
+      if (report && !Number.isNaN(when.getTime())) said.push(i18n(c.busy || c.stale || c.owed || !c.done ? "mu.last_at" : "graph.check.at", { time: when.toLocaleString(currentUiLang(), { dateStyle: "short", timeStyle: "short" }) }));
       if (!said.length && !c.error && c.result && !c.result.available) said.push(i18n("graph.check.no_graph"));
       return [
         c.error && { cls: "mu-error", attrs: { role: "alert" }, text: i18n("graph.check.failed", { detail: c.error }) },
@@ -31374,6 +33460,14 @@
       if (held) rowOf(id)?.focus({ preventScroll: true });
     }
 
+    /** No reason after all: what was said about saving it goes too. */
+    function giveUp(id) {
+      const c = of();
+      c.accepting = "";
+      if (c.refused?.id === id) c.refused = null;
+      leave(id);
+    }
+
     function row(c, f) {
       const [what, wrong] = sayFinding(f);
       const lone = f.kind === "heavy_func";
@@ -31400,7 +33494,7 @@
             cls: "mu-accept", attrs: { "data-id": f.id }, kids: [
               { tag: "input", cls: "mu-why", attrs: { type: "text", "data-id": f.id, placeholder: i18n("graph.check.accept_why"), "aria-label": i18n("graph.check.accept_why") } },
               button("mu-btn", "graph.check.accept_ok", () => save(f.id)),
-              button("mu-quiet", "mu.cancel", () => ((c.accepting = ""), leave(f.id))),
+              button("mu-quiet", "mu.cancel", () => giveUp(f.id)),
             ],
           },
           c.refused?.id === f.id && { tag: "p", cls: "mu-error", key: "refused", attrs: { role: "alert" }, text: i18n("mu.accept_failed", { detail: c.refused.text }) },
@@ -31427,8 +33521,7 @@
       else if (ev.key === "Escape") {
         ev.preventDefault();
         ev.stopPropagation();
-        of().accepting = "";
-        leave(ev.target.dataset.id);
+        giveUp(ev.target.dataset.id);
       }
     }
 
@@ -31455,7 +33548,7 @@
           tag: "p", cls: "mu-note", key: "why", text: (typeof mine.score === "number" ? mark(mine.score) + " · " : "") + verdict(mine) + ". " + explain(mine, report)[0],
         },
         ...shown.map((f) => row(c, f)),
-        list.length > shown.length && { tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - shown.length }), on: () => ((c.shown += 100), o.redraw()) },
+        list.length > shown.length && { tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - shown.length }), on: () => o.further(() => ((c.shown += 100), o.redraw())) },
         // Not "everything is fine": only what was looked at is known.
         report && !list.length && { tag: "p", cls: "mu-note", key: "none", text: i18n(mine?.state === "unchecked" ? "mu.none_unchecked" : "mu.none") },
         meant.length > 0 && {
@@ -31497,6 +33590,8 @@
   /** What is under the picture, and the project's check. @type {any} */
   let mapUnder = null;
   /** @type {any} */ let mapCheck = null;
+  /** The turn of the chat on screen, on the map. @type {any} */
+  let mapTurn = null;
   /** @type {any} */ let mapView = null;
   /** The parts around the picture. @type {any} */
   let mapUi = null;
@@ -31511,7 +33606,8 @@
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
    *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
-   *   under?: any, check?: any, goal?: any}} MapState
+   *   held: boolean, under?: any, check?: any, goal?: any}} MapState
+   *   held: the person has taken the map somewhere; a turn does not move it
    */
   /** @type {Map<string, MapState>} */
   const mapStates = new Map();
@@ -31524,7 +33620,7 @@
     if (!st) {
       st = {
         data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false, print: "",
-        outline: null, outlineSeq: 0,
+        outline: null, outlineSeq: 0, held: false,
       };
       mapStates.set(projectId, st);
     }
@@ -31602,10 +33698,17 @@
       },
       mark: (paths) => mapView.mark(paths, "found"),
       tab: (id) => mapUnder.pick(id),
+      further: (press) => mapUnder.further(press),
       check: () => mapCheck,
+      turn: () => mapTurn,
+      under: () => mapUnder,
+      view: () => mapView,
+      hint: drawMapHint,
+      turnTo: (path) => showPlace("", { page: MapModel.pageOf(mapState().data.nodes, path) }),
     };
     mapCheck = createMapCheck(about);
     mapUnder = createMapUnder(about);
+    mapTurn = createMapTurn(about);
     bar.append(back, crumbs, mapUnder.find, refresh);
 
     const body = UI.el("div", "map-body");
@@ -31628,7 +33731,7 @@
     const hint = UI.el("p", "map-hint");
     const busy = UI.el("span", "map-busy");
     const line = UI.el("div", "map-line");
-    line.append(hint, busy);
+    line.append(mapTurn.line, hint, busy);
     const stale = UI.el("p", "map-stale");
     stale.setAttribute("role", "status");
     low.append(line, stale, mapUnder.root);
@@ -31644,8 +33747,13 @@
     });
     mapView.on("more", (side) => {
       const st = mapState();
+      st.held = true;
       st.page = { ...st.page, [side]: (st.page[side] || 0) + 1 };
       drawMap();
+    });
+    mapView.on("moved", () => {
+      mapState().held = true;
+      mapTurn.mapDrawn();
     });
     mapView.on("hover", (thing) => {
       mapUi.hot = thing;
@@ -31716,6 +33824,7 @@
     mapView.relabel();
     drawMap();
     mapUnder.draw();
+    mapTurn.draw();
   }
 
   // ---- asking the core --------------------------------------------------------------
@@ -31841,10 +33950,16 @@
     else if (mapEmpty(mapState())) void refreshMap();
   });
 
+  /** A turn has ended in a chat that is not on screen. @param {string} projectId */
+  function refreshMapOf(projectId) {
+    if (projectId === currentProjectId) void refreshMap();
+  }
+
   /** The map of the project on screen, as it was left, and then as it is now. */
   function showMap() {
     drawMap();
     mapUnder.draw();
+    mapTurn.draw();
     mapUi.split.refresh();
     void refreshMap();
   }
@@ -31867,6 +33982,12 @@
    * @param {string} path @param {{line?: number, fqn?: string, page?: number}} [to]
    */
   function goToPlace(path, to) {
+    mapState().held = true;
+    showPlace(path, to);
+  }
+
+  /** The same, when it is not the person who goes there. */
+  function showPlace(path, to) {
     const st = mapState();
     if (!st.data) return;
     const at = MapModel.placeOf(st.data.nodes, path);
@@ -31914,6 +34035,7 @@
     drawMapHint();
     markMap();
     mapView.mark(mapUnder.found(), "found");
+    mapTurn.mapDrawn();
   }
 
   function drawMapBar() {
@@ -32004,6 +34126,8 @@
   function drawMapHint() {
     const st = mapState();
     const { hot, hint, layout } = mapUi;
+    // The words about the turn stand here; what is pointed at goes beside them.
+    hint.hidden = mapTurn.shown() && !hot;
     if (mapEmpty(st) || !layout) return hint.replaceChildren();
     const thing = hot || (st.at ? { id: st.at } : null);
     if (thing) {
@@ -32194,6 +34318,513 @@
       scheduleTurnRail();
     }
   });
+  // ---- files as a tree: what Changes and Files both draw with ------------------
+  //
+  // A tree is told as a list of files and drawn as rows one under another, each
+  // knowing its depth, so a list read again keeps the rows that stay: the focus,
+  // the scrolling and what is open under them.
+  //
+  // By keyboard it is one stop: the arrows go from row to row, Left and Right
+  // close and open, Enter presses, and Tab goes on to the buttons of the row
+  // one is at.
+
+  /**
+   * A name or a line as it is to be read. What turns the direction of the text
+   * around, or shows nothing at all, is named instead of done: "gpj.exe" must
+   * not read as "exe.jpg".
+   * @param {string} text
+   */
+  function shownText(text) {
+    return String(text).replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g, (c) => "⟨" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟩");
+  }
+
+  /** The words of a failure, in one line. They come with names in them. @param {any} err */
+  function shownReason(err) {
+    return shownText(reasonOf(err).replace(/\s*[\r\n]+\s*/g, " "));
+  }
+
+  /**
+   * Files put into their folders.
+   * @template {{path: string}} T
+   * @param {T[]} items @param {boolean} [join] a folder that holds one folder and nothing else is one row with it
+   */
+  function filesByFolder(items, join = false) {
+    const folder = (path, name) => ({ path, name, dirs: new Map(), files: /** @type {{name: string, item: T}[]} */ ([]), all: /** @type {T[]} */ ([]) });
+    const root = folder("", "");
+    for (const item of items) {
+      const parts = item.path.split("/").filter(Boolean);
+      const name = parts.pop() || item.path;
+      let at = root;
+      at.all.push(item);
+      for (const part of parts) {
+        const path = at.path ? at.path + "/" + part : part;
+        if (!at.dirs.has(part)) at.dirs.set(part, folder(path, part));
+        at = at.dirs.get(part);
+        at.all.push(item);
+      }
+      at.files.push({ name, item });
+    }
+    const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const settle = (f) => {
+      f.dirs = [...f.dirs.values()].map((d) => {
+        while (join && !d.files.length && d.dirs.size === 1) {
+          const [only] = d.dirs.values();
+          only.name = d.name + "/" + only.name;
+          d = only;
+        }
+        return settle(d);
+      }).sort(byName);
+      f.files.sort(byName);
+      return f;
+    };
+    return settle(root);
+  }
+
+  /**
+   * @param {any} host an empty element: the tree itself
+   * @param {{
+   *   label: () => string,
+   *   file: (item: any, name: string) => {said: string, kids: any[], cls?: string, open?: boolean, body?: any[], chosen?: boolean},
+   *   folder: (dir: any) => {said: string, kids: any[]},
+   *   isOpen: (path: string) => boolean,
+   *   fold: (path: string, open: boolean) => void,
+   *   press: (item: any) => void,
+   *   lost?: () => void,
+   * }} o
+   *   file, folder: what stands in a row, as UI.draw takes it; said: the whole
+   *   row in words; body: what stands under it while it is open. fold and press
+   *   change the state and draw again. lost: the row the keys were on is gone,
+   *   and no other took its place.
+   */
+  function createPathTree(host, o) {
+    /** So many rows of one folder at first. */
+    const ROWS = 200;
+    /** So many rows of the whole tree at first, and with each press. */
+    const ALL = 500;
+    let most = ALL;
+    /** Folders shown past that, and how far. @type {Map<string, number>} */
+    const more = new Map();
+    /** @type {{key: string, kind: string, path: string, level: number, at: number, of: number, open?: boolean, item?: any, name?: string, dir?: any, left?: number}[]} */
+    let rows = [];
+    /** The row Tab comes to. */
+    let current = "";
+    /** @type {any} what is drawn */
+    let last = null;
+    host.setAttribute("role", "tree");
+
+    const itemOf = (key) => Array.from(host.children).find((n) => n.dataset.key === key) || null;
+
+    /** @param {any} spec @param {any} row */
+    function line(spec, row) {
+      return {
+        key: row.key,
+        cls: "pt-item" + (spec.cls ? " " + spec.cls : ""),
+        attrs: {
+          role: "treeitem", "data-key": row.key, "data-path": row.path, "aria-label": spec.said, "aria-level": row.level, "aria-posinset": row.at, "aria-setsize": row.of,
+          "aria-expanded": row.open === undefined ? null : String(row.open), "aria-current": spec.chosen ? "true" : null,
+        },
+        kids: [
+          { cls: "pt-row", key: "row", vars: { "--d": row.level - 1 }, attrs: { title: shownText(row.path) }, on: (ev) => ev.target.closest?.("button") || act(row), kids: spec.kids },
+          row.open && spec.body && { cls: "pt-body", key: "body", kids: spec.body },
+        ],
+      };
+    }
+
+    function act(row) {
+      current = row.key;
+      if (row.kind === "folder") o.fold(row.path, !row.open);
+      else if (row.kind === "more" || row.kind === "rest") {
+        const at = rows.indexOf(row);
+        const held = host.contains(document.activeElement);
+        if (row.kind === "rest") most += ALL;
+        else more.set(row.path, (more.get(row.path) || ROWS) + ROWS);
+        o.fold(row.path, true);
+        // The keys go on from the first of the rows that came.
+        if (held) go(rows[at]);
+      } else o.press(row.item);
+    }
+
+    /**
+     * The rows of a folder, one under another: only what they are, for there
+     * may be thousands of them and most are not drawn.
+     * @param {any} dir @param {number} level @param {any[]} out
+     */
+    function plan(dir, level, out) {
+      const all = dir.dirs.length + dir.files.length;
+      const shown = Math.min(all, more.get(dir.path) || ROWS);
+      const of = shown < all ? shown + 1 : all;
+      dir.dirs.slice(0, shown).forEach((d, i) => {
+        const open = o.isOpen(d.path);
+        out.push({ key: "d " + d.path, kind: "folder", path: d.path, level, open, dir: d, at: i + 1, of });
+        if (open) plan(d, level + 1, out);
+      });
+      dir.files.slice(0, Math.max(0, shown - dir.dirs.length)).forEach(({ name, item }, i) => {
+        out.push({ key: "f " + item.path, kind: "file", path: item.path, level, item, name, at: dir.dirs.length + i + 1, of });
+      });
+      if (shown < all) out.push({ key: "m " + dir.path, kind: "more", path: dir.path, level, left: all - shown, at: of, of });
+      return out;
+    }
+
+    /** What stands in a row. @param {any} row */
+    function spec(row) {
+      if (row.kind === "file") {
+        const file = o.file(row.item, row.name);
+        row.open = file.open;
+        return line(file, row);
+      }
+      if (row.kind === "folder") {
+        const folder = o.folder(row.dir);
+        return line({ ...folder, cls: "pt-folder", kids: [{ tag: "span", cls: "pt-chev", key: "chev", icon: "chevron-right" }, ...folder.kids] }, row);
+      }
+      const said = i18n(row.kind === "rest" ? "cg.more_files" : "cg.more_rows", { n: row.left });
+      return line({ said, cls: "pt-more", kids: [{ tag: "span", text: said }] }, row);
+    }
+
+    /** Which row the keys come to, and that alone. */
+    function stops() {
+      for (const n of host.children) {
+        const on = n.dataset.key === current;
+        const tab = on ? "0" : "-1";
+        if (n.getAttribute("tabindex") !== tab) n.setAttribute("tabindex", tab);
+        for (const b of n.querySelectorAll(".pt-row button")) if (b.getAttribute("tabindex") !== tab) b.setAttribute("tabindex", tab);
+      }
+    }
+
+    /** @param {any} dir what filesByFolder gives */
+    function draw(dir) {
+      const was = rows;
+      const held = host.contains(document.activeElement);
+      host.setAttribute("aria-label", o.label());
+      last = dir;
+      rows = plan(dir, 1, []);
+      if (rows.length > most) {
+        rows = rows.slice(0, most);
+        // The files of a closed folder are not missing: its row stands for them.
+        const seen = rows.reduce((n, r) => n + (r.kind === "file" ? 1 : r.kind === "folder" && !r.open ? r.dir.all.length : 0), 0);
+        rows.push({ key: "rest", kind: "rest", path: "", level: 1, left: dir.all.length - seen, at: 1, of: 1 });
+      }
+      UI.draw(host, rows.map(spec));
+      if (!rows.some((r) => r.key === current)) {
+        // The row is gone: the one that stands where it stood.
+        const at = was.findIndex((r) => r.key === current);
+        const there = new Set(rows.map((r) => r.key));
+        const near = at < 0 ? null : was.slice(at).find((r) => there.has(r.key)) || was.slice(0, at).reverse().find((r) => there.has(r.key));
+        current = (near || rows[0])?.key || "";
+      }
+      stops();
+      if (held && !host.contains(document.activeElement)) {
+        const next = itemOf(current);
+        next ? next.focus({ preventScroll: true }) : o.lost?.();
+      }
+    }
+
+    /** @param {any} row */
+    function go(row) {
+      if (!row) return;
+      current = row.key;
+      stops();
+      const n = itemOf(row.key);
+      n?.focus({ preventScroll: true });
+      n?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
+    }
+
+    host.addEventListener("focusin", (e) => {
+      const n = e.target.closest?.(".pt-item");
+      if (!n || n.dataset.key === current) return;
+      current = n.dataset.key;
+      stops();
+    });
+    host.addEventListener("keydown", (e) => {
+      // The buttons of a row and the text under it have keys of their own.
+      if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.target.parentNode !== host) return;
+      const at = rows.findIndex((r) => r.key === e.target.dataset.key);
+      const row = rows[at];
+      if (!row) return;
+      const does = {
+        ArrowDown: () => go(rows[at + 1]),
+        ArrowUp: () => go(rows[at - 1]),
+        Home: () => go(rows[0]),
+        End: () => go(rows[rows.length - 1]),
+        Enter: () => act(row),
+        " ": () => act(row),
+        ArrowRight() {
+          if (row.open === false) act(row);
+          else if (row.open && row.kind === "folder") go(rows[at + 1]);
+          else if (row.open) e.target.querySelector('.pt-body [tabindex="0"]')?.focus();
+        },
+        ArrowLeft() {
+          if (row.open) act(row);
+          else go(rows.slice(0, at).reverse().find((r) => r.level < row.level));
+        },
+      }[e.key];
+      if (!does) return;
+      e.preventDefault();
+      does();
+    });
+
+    return {
+      draw,
+      /** The keys come into the tree. */
+      focus: () => go(rows.find((r) => r.key === current) || rows[0]),
+      /** @param {string} path the row of a file comes into sight, and Tab comes to it */
+      reveal(path) {
+        const find = () => rows.find((r) => r.kind === "file" && r.path === path);
+        if (!find() && last) {
+          // Each folder on the way is drawn as far as the next one, or the file.
+          const reach = (d, at) => at > (more.get(d.path) || ROWS) && more.set(d.path, Math.ceil(at / ROWS) * ROWS);
+          let dir = last;
+          for (const part of path.split("/").slice(0, -1)) {
+            const i = dir.dirs.findIndex((d) => d.name === part);
+            if (i < 0) break;
+            reach(dir, i + 1);
+            dir = dir.dirs[i];
+          }
+          reach(dir, dir.dirs.length + dir.files.findIndex((x) => x.item.path === path) + 1);
+          draw(last);
+        }
+        if (!find() && last && rows[rows.length - 1]?.kind === "rest") {
+          const at = plan(last, 1, []).findIndex((r) => r.kind === "file" && r.path === path) + 1;
+          if (at) most = Math.ceil(at / ALL) * ALL;
+          draw(last);
+        }
+        const row = find();
+        if (!row) return;
+        current = row.key;
+        stops();
+        itemOf(row.key)?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
+      },
+      /** Another project: nothing of this one's is remembered. */
+      forget() {
+        more.clear();
+        most = ALL;
+        current = "";
+      },
+      first: () => rows.find((r) => r.kind === "file")?.item,
+    };
+  }
+  // ---- a difference: its lines, what is folded in it, what is said of it --------
+  //
+  // One view for both kinds there are: an edit that waits, of which both texts
+  // are known, and a patch from Git, which holds the changed places alone. Both
+  // become a model: blocks of rows with folds between them. What the person did
+  // to a difference (a fold opened, more lines asked for) is kept apart from
+  // it, so a list read again changes neither.
+
+  /** @typedef {{type: string, left?: string, right?: string, leftNum?: number, rightNum?: number, other?: any, words?: any, bare?: boolean}} DiffRow */
+
+  const DiffView = (() => {
+    /** Unchanged lines left at either side of a change. */
+    const AROUND = 3;
+    /** Folding fewer lines than this saves nothing. */
+    const FOLD = 4;
+    /** So many lines of a difference at first, and with each press. */
+    const LINES = 400;
+    const STEP = 200;
+    const CHUNK = 100;
+    /** So many replaced lines of one difference are compared by words. */
+    const PAIRS = 500;
+
+    let models = 0;
+
+    /**
+     * Which line took the place of which: the n-th removed of a run is told
+     * against the n-th added after it.
+     * @param {DiffRow[]} rows
+     */
+    function pair(rows) {
+      let pairs = 0;
+      for (let i = 0; i < rows.length; ) {
+        if (rows[i].type !== "del") {
+          i++;
+          continue;
+        }
+        let add = i;
+        while (rows[add]?.type === "del") add++;
+        let end = add;
+        while (rows[end]?.type === "add") end++;
+        for (let k = 0; i + k < add && add + k < end && pairs < PAIRS; k++, pairs++) {
+          rows[i + k].other = rows[add + k];
+          rows[add + k].other = rows[i + k];
+        }
+        i = end;
+      }
+      return rows;
+    }
+
+    /** Whether the sides differ in how their lines end and in nothing else. @param {DiffRow[]} rows */
+    function onlyLineEnds(rows) {
+      const text = (r) => (r.type === "del" ? r.left : r.right).replace(/\r$/, "");
+      const changed = rows.filter((r) => r.type !== "same");
+      return changed.length > 0 && changed.every((r) => r.other && text(r) === text(r.other));
+    }
+
+    /**
+     * The difference of two texts.
+     * @param {string} before @param {string} after
+     * @param {boolean} [cut] of one of them there is the beginning alone: the
+     *   other is cut at the same length, and what differs up to the very end
+     *   may be the cut and not a change
+     */
+    function ofTexts(before, after, cut) {
+      if (cut) {
+        const least = Math.min(before.length, after.length);
+        [before, after] = [before, after].map((t) => t.slice(0, t.lastIndexOf("\n", least) + 1));
+      }
+      const rows = pair(alignDiffLines(before, after));
+      if (cut && rows.some((r) => r.type === "same")) while (rows[rows.length - 1].type !== "same") rows.pop();
+      const blocks = [];
+      let from = 0;
+      const fold = (a, b) => {
+        if (b - a < FOLD) return;
+        if (a > from) blocks.push({ rows: rows.slice(from, a) });
+        blocks.push({ fold: "f" + a, count: b - a, rows: rows.slice(a, b) });
+        from = b;
+      };
+      for (let i = 0; i < rows.length; ) {
+        if (rows[i].type !== "same") {
+          i++;
+          continue;
+        }
+        let end = i;
+        while (rows[end]?.type === "same") end++;
+        fold(i ? i + AROUND : 0, end < rows.length ? end - AROUND : end);
+        i = end;
+      }
+      if (from < rows.length) blocks.push({ rows: rows.slice(from) });
+      const changed = rows.some((r) => r.type !== "same");
+      return { id: ++models, blocks: changed ? blocks : [], changed, lineEnds: onlyLineEnds(rows) };
+    }
+
+    /**
+     * The difference as Git tells it. What stands between its hunks is not in
+     * it: those folds have no rows, only the line of the new text they start at.
+     * @param {any} section one file of parseGitDiff
+     */
+    function ofPatch(section) {
+      const blocks = [];
+      let next = 1;
+      for (const h of section.hunks) {
+        if (h.newStart > next) blocks.push({ fold: "g" + next, count: h.newStart - next, at: next, shift: h.oldStart - h.newStart });
+        pair(h.rows);
+        blocks.push({ rows: h.rows });
+        next = h.newStart + h.newCount;
+      }
+      const lastHunk = section.hunks[section.hunks.length - 1];
+      // Fewer unchanged lines than Git shows around a change: the file ended.
+      const tail = lastHunk && lastHunk.rows.slice(-AROUND);
+      // Of a patch that was cut nobody knows what follows.
+      if (lastHunk && !section.cut && section.kind !== "add" && section.kind !== "del" && tail.length === AROUND && tail.every((r) => r.type === "same")) {
+        blocks.push({ fold: "g" + next, count: 0, at: next, shift: lastHunk.oldStart + lastHunk.oldCount - next, tail: true });
+      }
+      const rows = section.hunks.flatMap((h) => h.rows);
+      return { id: ++models, blocks, changed: rows.length > 0, lineEnds: onlyLineEnds(rows) };
+    }
+
+    /** What the person did to one difference. */
+    const fresh = () => ({ folds: /** @type {Map<string, number>} */ (new Map()), limit: LINES, asked: false });
+
+    /** Text with its changed places marked. @param {any} code @param {string} text @param {[number, number][]} marks */
+    function write(code, text, marks) {
+      let end = 0;
+      for (const [from, to] of marks) {
+        if (from > end) code.append(shownText(text.slice(end, from)));
+        code.append(UI.el("span", "cg-word", shownText(text.slice(from, to))));
+        end = to;
+      }
+      if (end < text.length || !marks.length) code.append(shownText(text.slice(end)));
+    }
+
+    /** @param {DiffRow} row */
+    function rowNode(row) {
+      const node = UI.el("div", "cg-line cg-is-" + row.type);
+      let words = null;
+      if (row.other) {
+        if (row.words === undefined) {
+          const [del, add] = row.type === "del" ? [row, row.other] : [row.other, row];
+          del.words = add.words = diffWords(del.left.replace(/\r$/, ""), add.right.replace(/\r$/, ""));
+        }
+        words = row.words;
+      }
+      const text = String((row.type === "del" ? row.left : row.right) ?? "").replace(/\r$/, "");
+      const code = UI.el("span", "cg-code");
+      write(code, text, words ? words[row.type === "del" ? "left" : "right"] : []);
+      node.append(
+        UI.el("i", "", row.leftNum ? String(row.leftNum) : ""),
+        UI.el("i", "", row.type !== "del" && row.rightNum ? String(row.rightNum) : ""),
+        UI.el("b", "", row.type === "add" ? "+" : row.type === "del" ? "−" : ""),
+        code
+      );
+      if (row.bare) code.append(UI.el("em", "cg-bare", i18n("cg.no_newline")));
+      return node;
+    }
+
+    /** The rows of a fold, when they are there to be shown. */
+    function foldRows(block, lines) {
+      if (block.rows) return block.rows;
+      if (!lines) return null;
+      const to = block.tail ? lines.length : Math.min(lines.length, block.at - 1 + block.count);
+      return lines.slice(block.at - 1, to).map((text, i) => ({ type: "same", left: text, right: text, leftNum: block.at + i + block.shift, rightNum: block.at + i }));
+    }
+
+    /**
+     * What to draw, for UI.draw.
+     * @param {any} model
+     * @param {{folds: Map<string, number>, limit: number, asked: boolean}} st
+     * @param {{redraw: () => void, room?: {left: number}, lines?: string[] | null, open?: ((go: () => void) => void) | null, name: string}} o
+     *   room: lines the whole list may still draw by itself; lines: the new text,
+     *   for the folds of a patch; open: gets that text, then calls back. Without
+     *   either a fold of a patch only says how much it hides.
+     */
+    function specs(model, st, o) {
+      const limit = st.asked || !o.room ? st.limit : Math.min(st.limit, Math.max(0, o.room.left));
+      const out = [];
+      let shown = 0;
+      let total = 0;
+      const lines = (key, rows) => {
+        total += rows.length;
+        const fit = Math.min(rows.length, limit - shown);
+        for (let at = 0; at < fit; at += CHUNK) {
+          const to = Math.min(fit, at + CHUNK);
+          out.push({
+            cls: "cg-lines", key: key + ":" + at, of: model.id + ":" + to + ":" + currentUiLang(),
+            fill: (node) => node.replaceChildren(...rows.slice(at, to).map(rowNode)),
+          });
+        }
+        shown += Math.max(0, fit);
+      };
+      model.blocks.forEach((block, n) => {
+        if (!block.fold) return lines("b" + n, block.rows);
+        const opened = st.folds.get(block.fold) || 0;
+        const rows = opened ? foldRows(block, o.lines) : null;
+        if (rows) lines(block.fold, rows.slice(0, opened));
+        const left = rows ? rows.length - opened : block.count;
+        if (left <= 0 && !(block.tail && !rows)) return;
+        // Past what is drawn, a fold has no place yet.
+        if (shown >= limit) return;
+        const text = block.tail && !rows ? i18n("cg.fold_tail") : i18nCount("cg.fold", left);
+        const more = () => {
+          st.folds.set(block.fold, opened + STEP);
+          st.limit += STEP;
+          st.asked = true;
+          o.redraw();
+        };
+        const can = block.rows || o.lines || o.open;
+        out.push({
+          tag: can ? "button" : "div", cls: "cg-fold", key: "fold " + block.fold, attrs: { "data-fold": block.fold },
+          kids: [{ tag: "span", cls: "cg-i", icon: "updown" }, { tag: "span", text }],
+          on: can ? () => (block.rows || o.lines ? more() : o.open(more)) : undefined,
+        });
+      });
+      if (o.room) o.room.left -= shown;
+      const rest = total - shown;
+      return [
+        shown > 0 && { cls: "cg-scroll", key: "code", attrs: { tabindex: "0", role: "region", "aria-label": o.name }, kids: [{ cls: "cg-diff", key: "in", kids: out }] },
+        rest > 0 && { tag: "button", cls: "cg-link cg-rest", key: "rest", text: i18nCount(shown ? "cg.more_lines" : "cg.show_lines", rest), on: () => ((st.asked = true), (st.limit = Math.max(LINES, shown + LINES)), o.redraw()) },
+      ];
+    }
+
+    return { ofTexts, ofPatch, fresh, specs, LINES };
+  })();
   // The terminal belongs to the current browser session, never to the model.
   function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
@@ -32434,84 +35065,815 @@
   globalThis.__orchTerminalDocument = terminalDocument;
   globalThis.__orchTerminalColours = terminalTheme;
   globalThis.__orchTerminalStyles = stylesAsRules;
-  // Decode Git's core.quotePath syntax, including octal UTF-8 sequences.
-  function gitWorkspacePath(raw) {
-    if (!raw.startsWith('"')) return raw;
-    try {
-      return JSON.parse(raw.replace(/(?:\\[0-7]{3})+/g, octets =>
-        decodeURIComponent(octets.replace(/\\([0-7]{3})/g, (_, n) => "%" + parseInt(n, 8).toString(16).padStart(2, "0")))));
-    } catch { return raw; }
-  }
+  // ---- what Changes is made of: Git's answers, read, and the edits that wait -------
+  //
+  // No page here. The tab is 79-changes.js; the strip over the message field
+  // and Files ask for the waiting edits as well.
 
-  async function renderWorkspaceGit(host, conn, current, node, action, preview) {
-    const body = node("div", "desk-changes", i18n("files.wait"));
-    // Read again, the list that is there stays until the new one is.
-    const old = host.querySelector(".desk-changes");
-    if (!old) host.append(body);
-    const tool = (name, input) => conn.send("tool.call", { name, input });
+  // ---- reading what Git says -------------------------------------------------------
+
+  /**
+   * A name as Git writes it where it has to be quoted: a C string whose bytes
+   * are UTF-8.
+   * @param {string} raw @param {number} at where the opening quote is
+   * @returns {{text: string, end: number}} end: past the closing quote
+   */
+  function gitQuoted(raw, at) {
+    const SIGNS = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+    const hex = (n) => "%" + n.toString(16).padStart(2, "0");
+    let bytes = "";
+    let i = at + 1;
+    for (; i < raw.length && raw[i] !== '"'; i++) {
+      if (raw[i] !== "\\") {
+        const c = String.fromCodePoint(raw.codePointAt(i));
+        bytes += c.length > 1 || c > "\u007f" ? encodeURIComponent(c) : hex(c.charCodeAt(0));
+        i += c.length - 1;
+        continue;
+      }
+      const octal = /^[0-7]{3}/.exec(raw.slice(i + 1, i + 4));
+      bytes += hex(octal ? parseInt(octal[0], 8) : SIGNS[raw[i + 1]] ?? raw.charCodeAt(i + 1));
+      i += octal ? 3 : 1;
+    }
     try {
-      const status = await tool("git.status", {all_untracked: true});
-      if (!current()) return;
-      old?.replaceWith(body);
-      const rows = status.output.split(/\r?\n/).filter(s => s && !s.startsWith("## "));
-      const branch = node("div", "desk-branch", status.branch || "Git");
-      branch.append(node("small", "", String(rows.length)));
-      body.replaceChildren(branch);
-      if (status.clean) body.append(node("p", "wf-note", i18n("desk.clean")));
-      const groups = [[], [], []];
-      for (const line of rows) {
-        const file = gitWorkspacePath(/[RC]/.test(line.slice(0,2)) ? line.slice(3).split(" -> ").pop() : line.slice(3));
-        if (line.startsWith("??")) groups[2].push({file, kind: "+"});
-        else {
-          if (line[1] !== " ") groups[0].push({file, kind: line[1]});
-          if (line[0] !== " ") groups[1].push({file, kind: line[0]});
-        }
-      }
-      for (const [index, group] of groups.entries()) {
-        if (!group.length) continue;
-        const title = ["desk.working", "desk.staged", "desk.untracked"][index];
-        body.append(node("h4", "", i18n(title) + " · " + group.length));
-        for (const {file, kind} of group) {
-          const detail = node("div", "desk-patch");
-          detail.hidden = true;
-          const button = action(index === 2 ? "read" : "chevron-right", file, async () => {
-            if (index === 2) return file.endsWith("/") ? null : preview(file);
-            detail.hidden = !detail.hidden;
-            button.setAttribute("aria-expanded", String(!detail.hidden));
-            if (detail.hidden || detail.childElementCount) return;
-            detail.textContent = i18n("files.wait");
-            try {
-              const diff = await tool("git.diff", {path: file, staged: index === 1});
-              if (!current()) return;
-              const lines = diff.output.split(/\r?\n/);
-              detail.replaceChildren();
-              const code = node("pre", "desk-lines");
-              let added = 0, removed = 0, hunk = false;
-              for (const text of lines) {
-                if (text.startsWith("@@")) hunk = true;
-                const type = hunk && text.startsWith("+") ? "add" : hunk && text.startsWith("-") ? "del" : "";
-                if (type === "add") added++;
-                if (type === "del") removed++;
-                code.append(node("div", type || (text.startsWith("@@") ? "hunk" : ""), text));
-              }
-              const info = node("div", "desk-stats");
-              info.append(node("span", "add", "+" + added), node("span", "del", "−" + removed));
-              if (kind !== "D") info.append(action("read", i18n("files.open"), () => preview(file), true));
-              detail.append(info, code);
-              if (diff.truncated) detail.append(node("p", "wf-note", i18n("desk.truncated")));
-            } catch (err) { detail.textContent = reasonOf(err); }
-          }, true);
-          if (index !== 2) button.setAttribute("aria-expanded", "false");
-          button.append(node("b", "desk-kind", kind));
-          body.append(button, detail);
-        }
-      }
-    } catch (err) {
-      if (!current()) return;
-      old?.replaceWith(body);
-      body.textContent = reasonOf(err);
+      return { text: decodeURIComponent(bytes), end: i + 1 };
+    } catch {
+      // Not UTF-8: as Git wrote it.
+      return { text: raw.slice(at + 1, i), end: i + 1 };
     }
   }
+
+  /**
+   * git status --short --branch, told apart.
+   * @param {string} output
+   * @returns {{branch: string, partial: boolean, rows: {group: "work" | "staged" | "new", kind: string, path: string, from: string, index: string, disk: string}[]}}
+   */
+  function parseGitStatus(output) {
+    const lines = output.split("\n").map((l) => l.replace(/\r$/, ""));
+    // The core cuts a long answer where it happens to be, and says so in it.
+    const partial = lines[lines.length - 1] === "[output truncated]";
+    if (partial) lines.splice(-2);
+    let branch = "";
+    const rows = [];
+    for (const line of lines) {
+      if (line.startsWith("## ")) {
+        const said = line.slice(3).replace(/^(No commits yet|Initial commit) on /, "");
+        branch = /^HEAD \(/.test(said) ? "" : said.split("...")[0].replace(/ \[.*\]$/, "");
+        continue;
+      }
+      if (line.length < 4 || line.startsWith("!!")) continue;
+      const [x, y] = line;
+      let from = "";
+      let rest = line.slice(3);
+      const name = () => {
+        if (rest[0] === '"') {
+          const q = gitQuoted(rest, 0);
+          rest = rest.slice(q.end);
+          return q.text;
+        }
+        // A name with a space in it is always quoted, so the arrow is Git's.
+        const end = /[RC]/.test(x + y) ? rest.indexOf(" -> ") : -1;
+        const text = end < 0 ? rest : rest.slice(0, end);
+        rest = rest.slice(text.length);
+        return text;
+      };
+      let path = name();
+      if (rest.startsWith(" -> ")) {
+        rest = rest.slice(4);
+        from = path;
+        path = name();
+      }
+      const row = (group, kind) => rows.push({ group, kind, path, from: /[RC]/.test(kind) ? from : "", index: x, disk: y });
+      if (x === "?") row("new", "?");
+      else if (x === "U" || y === "U" || (x === y && /[AD]/.test(x))) row("work", "U");
+      else {
+        if (y !== " ") row("work", y);
+        if (x !== " ") row("staged", x);
+      }
+    }
+    return { branch, partial, rows };
+  }
+
+  /**
+   * A patch by its files. Lines are taken by the counts in the hunk's head: a
+   * removed line may look like the head of a file.
+   * @param {string} output @param {boolean} [cut] the core left its end out
+   */
+  function parseGitDiff(output, cut = false) {
+    const lines = output.split("\n");
+    if (cut && lines[lines.length - 1] === "[output truncated]") lines.pop();
+    const sections = [];
+    /** @type {any} */
+    let s = null;
+    const named = (raw) => {
+      const text = raw[0] === '"' ? gitQuoted(raw, 0).text : raw.replace(/\t$/, "");
+      return text === "/dev/null" ? "" : text.replace(/^[a-z]\//, "");
+    };
+    let start = 0;
+    const close = (end) => {
+      if (s) s.text = lines.slice(start, end).join("\n");
+    };
+    for (let i = 0; i < lines.length; ) {
+      const line = lines[i];
+      const head = /^diff --(git|cc|combined) (.*)$/.exec(line);
+      if (head) {
+        close(i);
+        start = i;
+        s = { path: "", from: "", kind: "", binary: false, modes: null, hunks: [], add: 0, del: 0, text: "" };
+        // Both names are the same here unless told apart below, and only one
+        // of the two ways to read "a/x b/x" gives the same name twice.
+        const names = head[2];
+        if (head[1] !== "git") s.path = names[0] === '"' ? gitQuoted(names, 0).text : names;
+        else if (names[0] === '"') s.path = named(names);
+        else s.path = named(names.slice((names.length + 1) / 2));
+        sections.push(s);
+        i++;
+        continue;
+      }
+      if (!s) {
+        i++;
+        continue;
+      }
+      const hunk = /^(@@+) (.*?) @@+/.exec(line);
+      if (hunk) {
+        const ranges = hunk[2].split(" ").map((r) => r.slice(1).split(",").map(Number));
+        const [newStart, newCount = 1] = ranges.pop();
+        const [oldStart, oldCount = 1] = ranges[0];
+        const sides = ranges.length;
+        const left = ranges.map(([, n = 1]) => n);
+        let right = newCount;
+        // A side that is empty starts at 0, before its first line.
+        const h = { oldStart: oldCount ? oldStart : oldStart + 1, oldCount, newStart: newCount ? newStart : newStart + 1, newCount, rows: [] };
+        s.hunks.push(h);
+        let [l, r] = [h.oldStart, h.newStart];
+        for (i++; i < lines.length && (right > 0 || left.some((n) => n > 0) || lines[i][0] === "\\"); i++) {
+          const text = lines[i];
+          if (text[0] === "\\") {
+            const last = h.rows[h.rows.length - 1];
+            if (last) last.bare = true;
+            continue;
+          }
+          const signs = text.slice(0, sides);
+          const body = text.slice(sides);
+          const gone = signs.includes("-");
+          for (let k = 0; k < sides; k++) if (gone ? signs[k] === "-" : signs[k] !== "+") left[k]--;
+          if (gone) {
+            s.del++;
+            h.rows.push({ type: "del", left: body, leftNum: sides === 1 ? l++ : 0 });
+            continue;
+          }
+          right--;
+          if (signs.includes("+")) {
+            s.add++;
+            h.rows.push({ type: "add", right: body, rightNum: r++ });
+          } else h.rows.push({ type: "same", left: body, right: body, leftNum: sides === 1 ? l++ : 0, rightNum: r++ });
+        }
+        continue;
+      }
+      const [, key, value] = /^(new file mode|deleted file mode|old mode|new mode|rename from|rename to|copy from|copy to|---|\+\+\+) (.*)$/.exec(line) || [];
+      const plain = value && (value[0] === '"' ? gitQuoted(value, 0).text : value);
+      if (key === "new file mode") s.kind = "add";
+      else if (key === "deleted file mode") s.kind = "del";
+      else if (key === "old mode") s.modes = [value, ""];
+      else if (key === "new mode" && s.modes) s.modes[1] = value;
+      else if (key === "rename from" || key === "copy from") [s.kind, s.from] = [key.startsWith("r") ? "rename" : "copy", plain];
+      else if (key === "rename to" || key === "copy to") s.path = plain;
+      else if ((key === "---" || key === "+++") && named(value)) s.path = named(value);
+      else if (/^Binary files .* differ$|^GIT binary patch$/.test(line)) s.binary = true;
+      i++;
+    }
+    close(lines.length);
+    // Of the last file only a part is here.
+    if (cut && s) s.cut = true;
+    return sections;
+  }
+
+  /**
+   * The files of a whole patch by the names git status gives them. A patch is
+   * told from the root of the repository and the status from the project, which
+   * may be a folder in it: that folder is the one under which most names meet.
+   * The two answers are of two moments, so some of either may have no pair.
+   * Null when nothing fits, or when two folders fit alike.
+   * @param {any[]} sections @param {string[]} paths
+   */
+  function gitByPath(sections, paths) {
+    const by = new Map(sections.map((s) => [s.path, s]));
+    const own = new Set(paths);
+    /** How many names each folder explains. @type {Map<string, number>} */
+    const votes = new Map();
+    for (const { path } of sections) {
+      for (let at = 0; ; ) {
+        if (own.has(path.slice(at))) votes.set(path.slice(0, at), (votes.get(path.slice(0, at)) || 0) + 1);
+        at = path.indexOf("/", at) + 1;
+        if (!at) break;
+      }
+    }
+    // The names above the project ("../") are counted too, for the likeliest folders.
+    const likely = [...votes].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const found = likely.map(([prefix]) => {
+      const base = prefix.split("/").slice(0, -1);
+      const out = new Map();
+      for (const p of paths) {
+        const up = p.match(/^(\.\.\/)*/)[0].length / 3;
+        if (up > base.length) return new Map();
+        const s = by.get(up ? [...base.slice(0, base.length - up), p.slice(up * 3)].join("/") : prefix + p);
+        if (s) out.set(p, s);
+      }
+      return out;
+    }).sort((a, b) => b.size - a.size);
+    return found[0]?.size && found[0].size !== found[1]?.size ? found[0] : null;
+  }
+
+  /** Whether Git refused because there is no repository here. @param {any} err */
+  function noRepository(err) {
+    // The core has no code of its own for it; Git's words stand in the error's data.
+    const data = err?.rpcData?.data;
+    return data?.exit === 128 && /^fatal: not a git repository\b/m.test(String(data.stderr || ""));
+  }
+
+  // ---- the edits that wait ------------------------------------------------------------
+
+  /** What the core writes in place of a binary text, and after the first 64 KiB of a long one. */
+  const BINARY_TEXT = "<binary file omitted from diff preview>";
+  const CUT_TEXT = "\n...(truncated; full file written to disk)";
+
+  /**
+   * Both texts of an edit. The new one stands whole in its operation; of the
+   * old one there may be the beginning alone.
+   * @param {any} d an entry of the core's diff @param {any} [op] its operation
+   */
+  function editTexts(d, op) {
+    let [before, after] = [String(d.before || ""), String(d.after || "")];
+    if ([before, after].some((t) => t === BINARY_TEXT || t.includes("\0"))) return { before: "", after: "", binary: true, cut: false, afterCut: false };
+    if (op?.op === "file.write_atomic" && typeof op.content === "string") after = op.content;
+    const whole = (t) => (t.endsWith(CUT_TEXT) ? t.slice(0, t.lastIndexOf("\n", t.length - CUT_TEXT.length - 1) + 1) : t);
+    const [b, a] = [whole(before), whole(after)];
+    return { before: b, after: a, binary: false, cut: b !== before || a !== after, afterCut: a !== after };
+  }
+
+  /** The counts of the edits that wait: two places ask, at every redraw. @type {Map<string, any>} */
+  const countedEdits = new Map();
+
+  /** Lines added and removed by an edit, or null where that is not known. */
+  function editCounts(f) {
+    if (f.binary || f.cut) return null;
+    let c = countedEdits.get(f.path);
+    if (c?.before !== f.before || c.after !== f.after) {
+      c = { before: f.before, after: f.after, counts: countDiffStats(f.before, f.after) };
+      countedEdits.set(f.path, c);
+    }
+    return c.counts;
+  }
+
+  /**
+   * The edits of the chat on screen that wait for a decision: what the strip
+   * over the message field shows, by file. Between two chats there are none.
+   * @returns {{files: {path: string, raw: string, before: string, after: string, told: boolean, binary: boolean, cut: boolean, afterCut: boolean, folder: boolean, isNew: boolean, modeOnly: boolean, refused: boolean}[], unlisted: boolean}}
+   */
+  function waitingEdits() {
+    const p = pendingState;
+    const chat = peekProjectState(currentProjectId)?.sessionId;
+    if ((p.projectId && p.projectId !== currentProjectId) || (p.sessionId && p.sessionId !== chat)) return { files: [], unlisted: false };
+    const files = new Map();
+    const refused = new Set((p.refused || []).map(normPendingPath));
+    const entry = (raw, told) => ({ path: normPendingPath(raw), raw: String(raw), before: "", after: "", told, binary: false, cut: false, afterCut: false, folder: false, isNew: false, modeOnly: false, refused: refused.has(normPendingPath(raw)) });
+    const ops = new Map(p.ops.map((op) => [normPendingPath(op?.path), op]));
+    for (const d of p.diff) files.set(normPendingPath(d.path), { ...entry(d.path, true), ...editTexts(d, ops.get(normPendingPath(d.path))) });
+    for (const op of p.ops) {
+      const path = normPendingPath(op?.path);
+      if (!path) continue;
+      const folder = op.op === "file.mkdir_all";
+      // A folder is only named where no file in it says as much.
+      if (folder && [...files.keys()].some((f) => f === path || f.startsWith(path + "/"))) continue;
+      const f = files.get(path) || { ...entry(op.path, false), folder };
+      if (op.conditions?.must_not_exist) f.isNew = true;
+      if (!f.told && op.op === "file.write_atomic" && f.isNew) Object.assign(f, { told: true, ...editTexts({}, op) });
+      if (f.told && f.before === f.after && f.before && op.mode) f.modeOnly = true;
+      files.set(path, f);
+    }
+    for (const path of countedEdits.keys()) if (!files.has(path)) countedEdits.delete(path);
+    return { files: [...files.values()], unlisted: p.unlisted === true };
+  }
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchChanges = { gitQuoted, parseGitStatus, parseGitDiff, gitByPath, shownText, countedEdits };
+  // ---- the Changes tab: what waits for a decision, and what Git sees on the disk --
+  //
+  // Two lists that are never mixed. The upper one is the chat's own edits, held
+  // by the core and not on the disk yet; it is the same state, and the same two
+  // answers, as the stage "Edits" over the message field. The lower one is what
+  // Git says of the disk. A file in both is in both.
+
+  function createChanges() {
+    /** So many lines the tab draws by itself; past them a difference waits to be asked for. */
+    const ROOM = 3000;
+    /** So many patches are read at a time. */
+    const READS = 4;
+    const GROUPS = { work: "desk.working", staged: "desk.staged", new: "desk.untracked" };
+    const KINDS = { "?": "new", A: "new", D: "deleted", R: "renamed", C: "copied", T: "type", U: "conflict" };
+
+    // ---- what is known, and what the person did to it ------------------------------------
+
+    /** Goes up when the project changes: what was asked before is not heard. */
+    let era = 0;
+    /** Goes up with every list from Git: a patch of an earlier one is read again. */
+    let gen = 0;
+    /** @type {any} */
+    let git = { state: "wait", rows: [], branch: "", partial: false, why: "" };
+    let stale = true;
+    let loading = false;
+    let again = false;
+    /** The whole patch of a group, by file. @type {Record<string, Promise<Map<string, any> | null>>} */
+    let whole = {};
+    /** @type {Map<string, {add: number, del: number}>} */
+    const counts = new Map();
+    /** @type {Map<string, any>} */
+    const patches = new Map();
+    const reading = new Set();
+    /** The text on the disk, for the folds of a patch. @type {Map<string, any>} */
+    const texts = new Map();
+    /** Differences of the waiting edits. @type {Map<string, any>} */
+    const models = new Map();
+    /** Folders the person closed, files they opened, what they did inside. */
+    const closed = new Set();
+    const opened = new Set();
+    /** @type {Map<string, any>} */
+    const views = new Map();
+    /** The waiting files as they were last drawn, and since when: see settle. */
+    let shown = [];
+    let changedAt = 0;
+    let visible = false;
+
+    function reset() {
+      era++;
+      git = { state: "wait", rows: [], branch: "", partial: false, why: "" };
+      stale = true;
+      loading = again = false;
+      whole = {};
+      shown = [];
+      for (const kept of [counts, patches, reading, texts, models, closed, opened, views]) kept.clear();
+      for (const t of trees()) t.tree.forget();
+    }
+
+    // ---- the page of it --------------------------------------------------------------------
+
+    const root = UI.el("div", "cg");
+    const bar = UI.el("div", "cg-bar");
+    const body = UI.el("div", "cg-body");
+    root.append(bar, body);
+    const reload = UI.el("button", "cg-icon");
+    reload.type = "button";
+    reload.innerHTML = orchIconMarkup("reload", { size: "md" });
+    reload.addEventListener("click", () => load());
+
+    function section(name) {
+      const box = UI.el("section", "cg-section");
+      const head = UI.el("h2", "cg-title");
+      const notes = UI.el("div", "cg-notes");
+      box.append(head, notes);
+      body.append(box);
+      return { box, head, notes, name };
+    }
+    const waits = section("wait");
+    const disk = section("disk");
+    const none = UI.el("div", "cg-none");
+    body.append(none);
+
+    /** @param {any} into @param {string} group @param {() => string} label @param {(item: any, name: string) => any} file */
+    function tree(into, group, label, file) {
+      const head = group === "wait" ? null : UI.el("h3", "cg-group");
+      const host = UI.el("div", "pt cg-tree");
+      into.append(...[head, host].filter(Boolean));
+      const key = (path) => group + " " + path;
+      return {
+        group, head, host,
+        tree: createPathTree(host, {
+          label, file,
+          folder: (dir) => ({ said: shownText(dir.name) + ", " + i18nCount("cg.files", dir.all.length), kids: [{ tag: "span", cls: "pt-name", text: shownText(dir.name) }, ...sums(dir.all.map((x) => countOf(group, x)))] }),
+          isOpen: (path) => !closed.has(key(path)),
+          fold: (path, open) => (open ? closed.delete(key(path)) : closed.add(key(path)), draw()),
+          press: (item) => toggle(keyOf(group, item)),
+          lost: () => reload.focus({ preventScroll: true }),
+        }),
+      };
+    }
+    const waitTree = tree(waits.box, "wait", () => i18n("cg.waiting"), waitRow);
+    const diskTrees = ["work", "staged", "new"].map((g) => tree(disk.box, g, () => i18n("cg.on_disk") + ": " + i18n(GROUPS[g]), diskRow));
+    function trees() {
+      return [waitTree, ...diskTrees];
+    }
+
+    const keyOf = (group, item) => group + " " + item.path;
+
+    function toggle(key) {
+      if (opened.has(key)) opened.delete(key);
+      else opened.add(key);
+      draw();
+    }
+
+    /** What the person did to a difference; kept while its file is in the list. */
+    function viewOf(key) {
+      if (!views.has(key)) views.set(key, DiffView.fresh());
+      return views.get(key);
+    }
+
+    // ---- numbers ------------------------------------------------------------------------------
+
+    function countOf(group, item) {
+      if (group !== "wait") return counts.get(keyOf(group, item));
+      return item.told ? modelOf(item).counts : undefined;
+    }
+
+    /** Lines added and removed. Of a file nothing is known of, nothing is said. */
+    function sums(list) {
+      const known = list.filter(Boolean);
+      if (!known.length || known.length < list.length) return [];
+      const [add, del] = ["add", "del"].map((k) => known.reduce((n, c) => n + c[k], 0));
+      return [
+        add > 0 && { tag: "span", cls: "cg-add", key: "add", text: "+" + add },
+        del > 0 && { tag: "span", cls: "cg-del", key: "del", text: "−" + del },
+      ].filter(Boolean);
+    }
+    const saidCounts = (c) => (c ? [c.add && i18nCount("cg.said_add", c.add), c.del && i18nCount("cg.said_del", c.del)] : []);
+
+    /** A waiting file's difference; the same texts give the same one. */
+    function modelOf(f) {
+      let m = models.get(f.path);
+      if (!m || m.before !== f.before || m.after !== f.after) {
+        m = { before: f.before, after: f.after, counts: editCounts(f), diff: null };
+        models.set(f.path, m);
+      }
+      return m;
+    }
+
+    // ---- the waiting edits -----------------------------------------------------------------------
+
+    let room = { left: 0 };
+
+    /** @param {any} f @param {string} name */
+    function waitRow(f, name) {
+      const key = keyOf("wait", f);
+      const word = i18n(f.folder ? "cg.kind.folder" : f.refused ? "cg.kind.refused" : f.isNew ? "cg.kind.new" : "cg.kind.changed");
+      const off = settleNow().waits > 0;
+      const answer = (label, apply, cls) => ({
+        tag: "button", cls: "cg-btn " + cls, key: cls, text: i18n(label), on: () => settle(apply, f),
+        attrs: { "aria-label": i18n(label) + " " + shownText(f.path), "aria-disabled": off ? "true" : null },
+      });
+      const c = countOf("wait", f);
+      return {
+        said: [shownText(name), word, ...saidCounts(c)].filter(Boolean).join(", "),
+        open: f.folder ? undefined : opened.has(key),
+        kids: [
+          chevron(!f.folder), { tag: "span", cls: "pt-name", text: shownText(name) },
+          (f.isNew || f.refused || f.folder) && { tag: "span", cls: "cg-kind" + (f.refused ? " cg-warn" : ""), key: "kind", text: word },
+          { tag: "span", cls: "cg-gap" }, ...sums([c]), answer("diff.drop", false, "cg-drop"), answer("diff.keep", true, "cg-keep"),
+        ],
+        body: opened.has(key) ? waitBody(f, key) : [],
+      };
+    }
+    const chevron = (on) => ({ tag: "span", cls: "pt-chev", key: "chev", ...(on ? { icon: "chevron-right" } : {}) });
+    const note = (key, text, warn) => ({ tag: "p", cls: "cg-note" + (warn ? " cg-warn" : ""), key, text });
+    const openWhole = (path) => ({ tag: "button", cls: "cg-link", key: "open", text: i18n("cg.open_file"), on: () => workspaceFiles.preview(path) });
+
+    function waitBody(f, key) {
+      const out = [];
+      if (!f.told) return [note("untold", i18n("diff.unavailable")), openWhole(f.path)];
+      if (f.binary) out.push(note("binary", i18n("cg.binary")));
+      else if (f.modeOnly) out.push(note("mode", i18n("cg.mode_only")));
+      else if (!f.before && !f.after) out.push(note("empty", i18n("cg.empty_file")));
+      else if (f.before === f.after) out.push(note("same", i18n("diff.no_changes")));
+      else {
+        if (!f.after) out.push(note("emptied", i18n("cg.emptied")));
+        const m = modelOf(f);
+        const st = viewOf(key);
+        if (!m.diff && !st.asked && room.left <= 0) out.push(ask(st, m.counts));
+        else {
+          m.diff ||= DiffView.ofTexts(f.before, f.after, f.cut);
+          if (f.cut) out.push(note("cut", i18n(m.diff.changed ? "cg.cut" : "cg.cut_same")));
+          if (m.diff.lineEnds) out.push(note("ends", i18n("cg.line_ends")));
+          out.push(...DiffView.specs(m.diff, st, { redraw: draw, room, name: i18n("cg.diff_of", { file: shownText(f.path) }) }));
+        }
+      }
+      return [...out, openWhole(f.path)];
+    }
+
+    /** A difference there was no room for: read and drawn when asked for. */
+    const ask = (st, c) => ({
+      tag: "button", cls: "cg-link cg-rest", key: "rest", text: c ? i18nCount("cg.show_lines", c.add + c.del) : i18n("cg.show_diff"),
+      on: () => ((st.asked = true), draw()),
+    });
+
+    /**
+     * The person's answer for one file: the same one the strip gives. A press
+     * is for the row that was seen: just after the list has changed under the
+     * pointer it is not taken.
+     */
+    function settle(apply, f) {
+      if (settleNow().waits || Date.now() - changedAt < ASK_HOLD_MS) return;
+      if (apply) applyPendingChanges([f.raw]);
+      else discardPendingChanges([f.raw]);
+    }
+
+    // ---- what is on the disk ---------------------------------------------------------------------
+
+    /** @param {any} row @param {string} name */
+    function diskRow(row, name) {
+      const key = keyOf(row.group, row);
+      const kind = KINDS[row.kind];
+      const word = i18n("cg.kind." + (kind || "changed"));
+      const folder = row.path.endsWith("/");
+      const c = counts.get(key);
+      return {
+        said: [shownText(name), word, row.from && i18n("cg.was", { path: shownText(row.from) }), ...saidCounts(c)].filter(Boolean).join(", "),
+        open: folder ? undefined : opened.has(key),
+        kids: [
+          chevron(!folder), { tag: "span", cls: "pt-name", text: shownText(name) + (folder ? "/" : "") },
+          kind && { tag: "span", cls: "cg-kind" + (kind === "conflict" ? " cg-warn" : ""), key: "kind", text: word },
+          { tag: "span", cls: "cg-gap" }, ...sums([c]),
+        ],
+        body: opened.has(key) ? diskBody(row, key) : [],
+      };
+    }
+
+    function diskBody(row, key) {
+      const st = viewOf(key);
+      const foot = row.kind === "D" || row.path.startsWith("../") ? null : openWhole(row.path);
+      if (!st.asked && room.left <= 0) return [ask(st, counts.get(key)), foot];
+      const got = patchOf(row, key);
+      if (!got) return [note("wait", i18n("files.wait"))];
+      const out = [];
+      if (row.from) out.push(note("from", i18n("cg.was", { path: shownText(row.from) })));
+      if (got.apart) out.push(note("apart", i18n("cg.not_compared")));
+      if (got.why) out.push(note("why", got.why, true));
+      if (got.binary) out.push(note("binary", i18n("cg.binary")));
+      if (got.modes) out.push(note("mode", i18n("cg.mode", { from: got.modes[0], to: got.modes[1] })));
+      if (got.empty) out.push(note("empty", i18n("cg.empty_file")));
+      if (got.same) out.push(note("same", i18n(row.from ? "cg.only_name" : "cg.same_lines")));
+      if (got.model) {
+        if (got.model.lineEnds) out.push(note("ends", i18n("cg.line_ends")));
+        const text = texts.get(key);
+        const known = text?.model === got.model.id ? text : null;
+        // A fold opened before the file changed again: its lines are read anew.
+        if (!known && st.folds.size && foldable(row)) readText(row, key, got);
+        if (known?.why) out.push(note("folds", i18n(known.why)));
+        const open = foldable(row) && !known?.why ? (go) => readText(row, key, got, go) : null;
+        out.push(...DiffView.specs(got.model, st, { redraw: draw, room, lines: known?.lines, open, name: i18n("cg.diff_of", { file: shownText(row.path) }) }));
+      }
+      if (got.cut) out.push(note("cut", i18n(row.group === "new" ? "files.partial" : "desk.truncated")));
+      return [...out, foot];
+    }
+
+    /**
+     * Whether the lines between the hunks can be had: they are read from the
+     * disk, which holds them only where the new side of the patch is the disk's.
+     */
+    const foldable = (row) => row.kind !== "D" && row.kind !== "U" && !row.path.startsWith("../") && (row.group === "work" || row.disk === " ");
+
+    /** @param {any} row @param {string} key @param {any} got @param {() => void} [go] */
+    async function readText(row, key, got, go) {
+      if (texts.get(key)?.loading === got.model.id) return;
+      const mine = era;
+      const entry = { model: 0, loading: got.model.id, lines: null, why: "" };
+      texts.set(key, entry);
+      try {
+        const r = await workspaceFiles.read(composerConn(), row.path);
+        const agrees = got.hunks.every((h) => h.rows.every((x) => x.type === "del" || r.lines[x.rightNum - 1] === x.right.replace(/\r$/, "")));
+        if (r.partial) entry.why = "cg.fold_long";
+        else if (r.binary || !agrees) entry.why = "cg.fold_gone";
+        else entry.lines = r.lines;
+      } catch (err) {
+        entry.why = "cg.fold_gone";
+      }
+      if (mine !== era || texts.get(key) !== entry) return;
+      entry.model = got.model.id;
+      if (entry.lines && go) go();
+      else draw();
+    }
+
+    /** What is known of a file's patch; asked for when that is old. */
+    function patchOf(row, key) {
+      const got = patches.get(key);
+      if (got?.gen === gen || reading.has(key) || reading.size >= READS) return got;
+      reading.add(key);
+      const [mine, at] = [era, gen];
+      readPatch(row).catch((err) => ({ why: shownReason(err) })).then((/** @type {any} */ now) => {
+        if (mine !== era) return;
+        reading.delete(key);
+        const was = patches.get(key);
+        // Nothing new in it: the difference on screen stays the one it is.
+        if (was?.model && was.text === now.text && Boolean(was.cut) === Boolean(now.cut)) now.model = was.model;
+        patches.set(key, { ...now, gen: at });
+        now.counts ? counts.set(key, now.counts) : counts.delete(key);
+        draw();
+      });
+      return got;
+    }
+
+    /** Whether both of Git's answers say the file was renamed, or neither. */
+    const fits = (row, s) => Boolean(row.from) === Boolean(s.from);
+
+    async function readPatch(row) {
+      const conn = composerConn();
+      if (row.group === "new") {
+        const r = await workspaceFiles.read(conn, row.path);
+        if (r.binary) return { binary: true };
+        if (!r.size) return { empty: true };
+        const text = r.lines.join("\n") + "\n";
+        return { text, model: DiffView.ofTexts("", text), cut: r.partial, counts: r.partial ? null : { add: r.lines.length, del: 0 } };
+      }
+      const known = (await whole[row.group])?.get(row.path);
+      let s = known && fits(row, known) && (!known.cut || (row.from && known.hunks.length)) ? known : null;
+      // Asked for one name of a renamed file, Git tells of a new file with all of its lines.
+      if (!s && row.from) return { apart: true };
+      if (!s) {
+        const d = await conn.send("tool.call", { name: "git.diff", input: { path: row.path, staged: row.group === "staged" } });
+        s = parseGitDiff(d.output, d.truncated)[0];
+        if (!s) return { same: true };
+      }
+      return {
+        text: s.text, hunks: s.hunks, binary: s.binary, modes: s.modes?.[1] ? s.modes : null, cut: s.cut,
+        empty: !s.binary && !s.hunks.length && (s.kind === "add" || s.kind === "del"),
+        same: !s.binary && !s.hunks.length && !s.modes && s.kind !== "add" && s.kind !== "del",
+        model: s.hunks.length ? DiffView.ofPatch(s) : null, counts: s.cut || s.binary ? null : { add: s.add, del: s.del },
+      };
+    }
+
+    // ---- asking Git ---------------------------------------------------------------------------------
+
+    async function load() {
+      const conn = composerConn();
+      // A core that is still starting says "ready" when there is someone to ask.
+      if (!conn?.isOpen()) return;
+      stale = false;
+      if (loading) {
+        again = true;
+        return;
+      }
+      loading = true;
+      const mine = era;
+      const tool = (name, input) => conn.send("tool.call", { name, input });
+      /** @type {any} */
+      let next;
+      try {
+        const s = await tool("git.status", { all_untracked: true });
+        next = { ...parseGitStatus(String(s.output || "")), state: "ok", why: "" };
+      } catch (err) {
+        // What was read before still stands beside the reason.
+        next = noRepository(err) ? { state: "none", rows: [], branch: "" } : { ...git, state: "error", why: shownReason(err) };
+      }
+      if (mine !== era) return;
+      loading = false;
+      git = next;
+      if (git.state === "ok") {
+        gen++;
+        whole = {};
+        for (const [group, staged] of /** @type {[string, boolean][]} */ ([["work", false], ["staged", true]])) {
+          const rows = git.rows.filter((r) => r.group === group);
+          if (rows.length) whole[group] = readWhole(rows, tool("git.diff", staged ? { staged } : {}), gen);
+        }
+        const there = new Set(git.rows.map((r) => keyOf(r.group, r)));
+        for (const kept of [counts, patches, texts]) for (const key of [...kept.keys()]) if (!there.has(key)) kept.delete(key);
+        for (const key of [...opened, ...views.keys()]) if (!key.startsWith("wait ") && !there.has(key)) (opened.delete(key), views.delete(key));
+      }
+      draw();
+      if (again) {
+        again = false;
+        void load();
+      }
+    }
+
+    /** One patch for all the files of a group: their numbers, and what is shown of those that are opened. */
+    async function readWhole(rows, asked, at) {
+      const mine = era;
+      let by = null;
+      try {
+        const d = await asked;
+        by = gitByPath(parseGitDiff(String(d.output || ""), d.truncated), rows.map((r) => r.path));
+      } catch {
+        // Without it each file is asked for when it is opened.
+      }
+      if (mine === era && at === gen) {
+        for (const row of rows) {
+          const s = by?.get(row.path);
+          const key = keyOf(row.group, row);
+          if (s && !s.binary && !s.cut && fits(row, s)) counts.set(key, { add: s.add, del: s.del });
+          else if (by) counts.delete(key);
+        }
+        draw();
+      }
+      return by;
+    }
+
+    // ---- all of it --------------------------------------------------------------------------------------
+
+    /** Every file that can be opened, by its key. */
+    const allKeys = (files) => [...files.filter((f) => !f.folder).map((f) => keyOf("wait", f)), ...git.rows.filter((r) => !r.path.endsWith("/")).map((r) => keyOf(r.group, r))];
+
+    function drawBar(files) {
+      const keys = allKeys(files);
+      const every = keys.length > 0 && keys.every((k) => opened.has(k));
+      reload.title = i18n("files.reload");
+      reload.setAttribute("aria-label", reload.title);
+      const branch = git.state === "ok" || git.branch ? git.branch || i18n("cg.no_branch") : "";
+      if (reload.parentNode !== bar) bar.append(UI.el("div", "cg-bar-in"), reload);
+      UI.draw(bar.firstElementChild, [
+        { tag: "span", cls: "cg-i", key: "i", icon: branch ? "git" : "diff" },
+        { tag: "span", cls: "cg-branch", key: "b", text: branch ? i18n("cg.branch", { name: shownText(branch) }) : i18n("panel.changes"), attrs: { title: shownText(branch) || null } },
+        { tag: "span", cls: "cg-gap" },
+        keys.length > 0 && {
+          tag: "button", cls: "cg-link", key: "all", text: i18n(every ? "cg.fold_all" : "cg.open_all"),
+          on: () => {
+            for (const k of keys) every ? opened.delete(k) : opened.add(k);
+            draw();
+          },
+        },
+      ]);
+    }
+
+    const title = (text, small) => [{ tag: "span", text }, small && { tag: "small", text: small }];
+
+    function draw() {
+      if (!visible) return;
+      const { files, unlisted } = waitingEdits();
+      const settled = settleNow();
+      room = { left: ROOM };
+      if (files.length !== shown.length || files.some((f, i) => f.path !== shown[i].path || f.before !== shown[i].before || f.after !== shown[i].after)) changedAt = Date.now();
+      shown = files;
+      const paths = new Set(files.map((f) => f.path));
+      for (const p of [...models.keys()]) if (!paths.has(p)) models.delete(p);
+      for (const k of [...opened, ...views.keys()]) if (k.startsWith("wait ") && !paths.has(k.slice(5))) (opened.delete(k), views.delete(k));
+      drawBar(files);
+
+      waits.box.hidden = !files.length && !unlisted;
+      UI.draw(waits.head, title(i18n("cg.waiting"), files.length ? i18nCount("cg.not_on_disk", files.length) : ""));
+      const refused = files.filter((f) => f.refused).map((f) => shownText(f.path));
+      UI.draw(waits.notes, [
+        unlisted && !files.length && note("unlisted", i18n("pending.unlisted")),
+        refused.length > 0 && note("refused", i18n("stage.refused", { files: refused.join(", ") }), true),
+        settled.error && !waits.box.hidden && note("error", shownReason(settled.error), true),
+      ].map((n) => n && { ...n, attrs: { role: "status" } }));
+      waitTree.tree.draw(filesByFolder(files, true));
+
+      const empty = waits.box.hidden && git.state === "ok" && !git.rows.length;
+      disk.box.hidden = empty;
+      UI.draw(disk.head, title(i18n("cg.on_disk"), git.rows.length ? i18nCount("cg.files", new Set(git.rows.map((r) => r.path)).size) : ""));
+      UI.draw(disk.notes, [
+        git.state === "wait" && note("wait", i18n("files.wait")),
+        git.state === "none" && note("none", i18n("cg.no_git")),
+        git.state === "error" && note("error", git.why, true),
+        git.state === "ok" && !git.rows.length && note("clean", i18n("cg.clean")),
+        git.partial && note("partial", i18n("cg.partial")),
+      ]);
+      for (const t of diskTrees) {
+        const rows = git.rows.filter((r) => r.group === t.group);
+        t.head.hidden = t.host.hidden = !rows.length;
+        UI.draw(t.head, title(i18n(GROUPS[t.group]), String(rows.length)));
+        t.tree.draw(filesByFolder(rows, true));
+      }
+      none.hidden = !empty;
+      UI.draw(none, empty ? [{ tag: "h2", text: i18n("cg.none") }, { tag: "p", text: i18n("cg.none_more") }] : []);
+    }
+
+    /** What is told of the edits, and what may have changed the files. */
+    const EDITS = new Set(["pendingOps", "pendingCleared", "pendingSettling", "clearMessages", "history", "sessionInfo", "uiLang"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
+
+    onRendererMessage((e) => {
+      const type = e.data?.type;
+      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+        stale = true;
+        if (visible) void load();
+      }
+      if (!EDITS.has(type)) return;
+      // New edits: the refusal was about the ones before them.
+      if (type === "pendingOps" && !e.data.restored) settleNow().error = "";
+      panel.refresh("changes");
+      draw();
+    });
+
+    panel.register({
+      id: "changes",
+      icon: "diff",
+      titleKey: "panel.changes",
+      fixed: true,
+      mount: (host) => host.append(root),
+      onShow() {
+        visible = true;
+        draw();
+        if (stale) void load();
+      },
+      onHide() {
+        visible = false;
+      },
+      badge() {
+        const n = waitingEdits().files.length;
+        return n ? { text: String(n), label: i18nCount("cg.badge", n) } : null;
+      },
+    });
+
+    return { reset };
+  }
+
+  const changesTab = document.getElementById("composer-wrap")?.prepend ? createChanges() : { reset() {} };
   // A read-only companion to the chat. Both requests go through the active
   // project's tool permissions, just like the composer's @ picker.
   const workspaceFiles = (() => {
@@ -32536,38 +35898,96 @@
     }
 
     const view = node("div", "wf-panel");
-    const review = node("div", "wf-panel");
+    const bar = node("div", "wf-head");
+    const strip = node("div", "wf-tabs");
+    const two = node("div", "wf-two");
+    const side = node("div", "wf-side");
+    const main = node("div", "wf-main");
     const welcome = node("div", "wf-welcome");
     composer.prepend(welcome);
-    const tabs = new Map();
     const desk = workspaceControls(node, action);
+    /** The files that are open, and how far each was scrolled. @type {Map<string, number>} */
+    const tabs = new Map();
 
-    let project, language, request = 0, files = null, folder = "", query = "", path = "";
-    /** Whether the view holds what it should; if not, it is drawn when shown. */
-    let drawn = false;
-    /** The same for the changes: what was read may not be so any more. */
-    let read = false, reading = 0;
+    let project, language, visible = false;
+    /** The file in front, or "": then the tree has the tab to itself. */
+    let path = "", query = "", treeOn = true;
+    /** What the disk holds, as last told; null before the first answer. @type {string[] | null} */
+    let files = null;
+    let onDisk = new Set();
+    /** Files known to be there since: opened, or written from an edit. @type {Set<string>} */
+    const met = new Set();
+    /** The list is old, a request for it is out, and why the last one failed. */
+    let stale = true, listing = 0, failed = "";
+    /** Goes up with every page that is asked for; an older answer is not shown. */
+    let request = 0;
+    /** The page in front: see showPage. @type {any} */
+    let page = null;
+    const openDirs = new Set();
+    /** Files whose waiting edit the person looks past, at the text on the disk. */
+    const asDisk = new Set();
+    /** @type {Map<string, any>} the edits that wait, by file */
+    let waiting = new Map();
+
     const search = node("input", "wf-search");
     search.type = "search";
-    const list = node("div", "wf-list");
     search.oninput = () => {
       query = search.value.trim().toLowerCase();
-      if (files) renderList();
+      drawTree();
     };
     search.onkeydown = e => {
-      if (e.key === "Enter") list.querySelector("button")?.click();
+      if (e.key === "Enter") {
+        const first = tree.first();
+        if (query && first) preview(first.path);
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        list.querySelector("button")?.focus();
+        tree.focus();
       }
     };
+    const notes = node("div", "wf-notes");
+    const list = node("div", "pt wf-list");
+    side.append(search, notes, list);
+    two.append(side, main);
+    view.append(bar, strip, two);
+
+    const tree = createPathTree(list, {
+      label: () => i18n("files.title"),
+      file(item, name) {
+        const waits = waiting.has(item.path);
+        const at = query && item.path.includes("/") ? item.path.slice(0, -name.length - 1) : "";
+        return {
+          said: [shownText(name), at && shownText(at), waits && i18n("cg.waits_said")].filter(Boolean).join(", "),
+          chosen: item.path === path,
+          kids: [
+            { tag: "span", cls: "pt-name", text: shownText(name) },
+            at && { tag: "small", cls: "pt-at", text: shownText(at) },
+            waits && { tag: "span", cls: "wf-waits", key: "waits", text: i18n("cg.waits") },
+          ],
+        };
+      },
+      folder(dir) {
+        const n = dir.all.filter((x) => waiting.has(x.path)).length;
+        return {
+          said: [shownText(dir.name), n && i18nCount("cg.badge", n)].filter(Boolean).join(", "),
+          kids: [
+            { tag: "span", cls: "pt-name", text: shownText(dir.name) },
+            n > 0 && { tag: "span", cls: "wf-waits", key: "waits", text: String(n), attrs: { title: i18nCount("cg.badge", n) } },
+          ],
+        };
+      },
+      isOpen: (dir) => openDirs.has(dir),
+      fold: (dir, open) => (open ? openDirs.add(dir) : openDirs.delete(dir), drawTree()),
+      press: (item) => preview(item.path),
+      lost: () => search.focus({ preventScroll: true }),
+    });
 
     function sync() {
       desk.context();
       if (project !== currentProjectId) {
         project = currentProjectId;
-        tabs.clear();
         desk.reset();
+        changesTab.reset();
         clear();
       }
       if (language === currentUiLang()) return;
@@ -32578,168 +35998,181 @@
       const logo = node("div", "studio-mark");
       logo.innerHTML = mark("idle");
       welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
-      drawn = read = false;
-      review.replaceChildren();
-      redraw();
+      draw();
     }
 
     /** The project changed: nothing of the last one stays, answers to come included. */
     function clear() {
       request++;
-      reading++;
-      drawn = read = false;
-      view.replaceChildren();
-      review.replaceChildren();
-      list.replaceChildren();
-      files = null;
-      search.value = folder = path = query = "";
+      listing++;
+      files = page = null;
+      onDisk = new Set();
+      waiting = new Map();
+      stale = treeOn = true;
+      search.value = path = query = failed = "";
+      for (const kept of [tabs, met, openDirs, asDisk]) kept.clear();
+      tree.forget();
+      draw();
     }
 
-    /** A patch that is open is being read: the list waits until it is folded. */
-    const reviewing = () => Boolean(review.querySelector('[aria-expanded="true"]'));
-
-    /** Draw what is in front and no longer holds. */
+    /** Show what is known, and ask for what is old. */
     function redraw() {
-      // A core that is still starting says "ready" when there is someone to ask.
-      if (!composerConn()?.isOpen()) return;
-      if (panel.current() === "files" && !drawn) path ? preview(path) : browse(folder, false, false);
-      if (panel.current() === "changes" && !read && !reviewing()) changes();
+      draw();
+      if (!visible || !composerConn()?.isOpen()) return;
+      if (stale) void readList();
+      if (path && (!page || page.stale)) void showPage(path);
     }
 
-    panel.register({
-      id: "changes",
-      icon: "diff",
-      titleKey: "panel.changes",
-      fixed: true,
-      mount: (host) => host.append(review),
-      onShow: redraw,
-    });
     panel.register({
       id: "files",
       icon: "folder",
       titleKey: "files.title",
       mount: (host) => host.append(view),
       /** @param {{file?: string, line?: number}} [args] a file to read */
-      onShow(args) {
-        if (args?.file) preview(args.file, args.line);
+      onShow(args, how) {
+        visible = true;
+        if (args?.file) preview(args.file, args.line, !how?.agent);
         else redraw();
+      },
+      onHide() {
+        visible = false;
       },
     });
 
-    // The connection came up, or the agent has just written: what was read of
-    // the changes may be old.
+    const EDITS = new Set(["pendingOps", "pendingCleared", "clearMessages", "history", "sessionInfo"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
     onRendererMessage((e) => {
       const type = e.data?.type;
-      if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
-      read = false;
-      redraw();
-    });
-    review.addEventListener("click", redraw);
-
-    function header(title, back, reload) {
-      drawn = true;
-      const bar = node("div", "wf-head");
-      if (back) bar.append(action("arrow-left", i18n("files.title"), back));
-      const location = path ? path.split("/").slice(0,-1).join("  /  ") : "";
-      const name = node("strong", "", path ? location || workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title") : title);
-      name.title = title;
-      bar.append(name, action("reload", i18n("files.reload"), reload));
-      view.replaceChildren(bar);
-      if (tabs.size) {
-        const strip = node("div", "wf-tabs");
-        strip.setAttribute("aria-label", i18n("studio.tabs"));
-        strip.addEventListener("wheel", e => {
-          if (e.deltaY && strip.scrollWidth > strip.clientWidth) {
-            strip.scrollLeft += e.deltaY;
-            e.preventDefault();
-          }
-        }, {passive:false});
-        for (const file of tabs.keys()) {
-          const tab = node("div", "wf-tab");
-          const pick = action("read", file.split("/").pop(), () => preview(file), true);
-          pick.title = file;
-          tab.dataset.ext = file.split(".").pop().toLowerCase();
-          tab.addEventListener("auxclick", e => {
-            if (e.button === 1) tab.lastElementChild.click();
-          });
-          pick.setAttribute("aria-pressed", String(file === path));
-          tab.append(pick, action("close", i18n("desk.closeTab") + " " + file, () => {
-            tabs.delete(file);
-            if (file === path) {
-              const last = Array.from(tabs.keys()).pop();
-              last ? preview(last) : browse(folder);
-            } else {
-              tab.remove();
-              if (!tabs.size) strip.remove();
-            }
-          }));
-          strip.append(tab);
-        }
-        strip.append(action("plus", i18n("files.open"), () => browse()));
-        view.append(strip);
-        const active = strip.querySelector('[aria-pressed="true"]');
-        active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+        // An edit that has just been written is a file now, and its mark goes
+        // before the list is read again.
+        if (type === "filesApplied") for (const f of waiting.keys()) met.add(f);
+        stale = true;
+        if (page) page.stale = true;
+        redraw();
+      } else if (EDITS.has(type)) {
+        draw();
+        // The edit was all there was of it: the disk may know more by now.
+        if (page?.state === "none" && !waiting.has(path)) page.stale = true;
+        redraw();
       }
-      return ++request;
-    }
+    });
 
-    function changes() {
+    // ---- the list ------------------------------------------------------------------
+
+    async function readList() {
       const conn = composerConn();
       if (!conn) return;
-      read = true;
-      const id = ++reading;
-      if (!review.childElementCount) {
-        const bar = node("div", "wf-head");
-        bar.append(node("strong", "", i18n("desk.git")), action("reload", i18n("files.reload"), changes));
-        review.append(bar);
+      stale = false;
+      const id = ++listing;
+      try {
+        const r = await conn.send("tool.call", { name: "glob", input: { pattern: "**/*", limit: 25000 } });
+        if (id !== listing) return;
+        files = (r.files || []).map((f) => f.path.replace(/\\/g, "/")).sort();
+        onDisk = new Set(files);
+        failed = "";
+        met.clear();
+        // A file that is open is there, though the list may leave it out.
+        if (page?.lines && !page.edit) met.add(path);
+      } catch (err) {
+        if (id !== listing) return;
+        failed = shownReason(err);
       }
-      renderWorkspaceGit(review, conn, () => reading === id, node, action, open);
+      draw();
     }
 
-    function renderList() {
-      const prefix = folder ? folder + "/" : "";
-      const dirs = new Set(), rows = [];
-      for (const file of files) {
-        if (query) {
-          if (file.toLowerCase().includes(query)) rows.push(file);
-        } else if (file.startsWith(prefix)) {
-          const rest = file.slice(prefix.length);
-          if (rest.includes("/")) dirs.add(rest.split("/")[0]);
-          else rows.push(file);
+    function drawTree() {
+      const all = new Set(files || []);
+      for (const f of waiting.values()) if (!f.folder) all.add(f.path);
+      for (const f of met) all.add(f);
+      const items = Array.from(all, (p) => ({ path: p }));
+      const found = query ? items.filter((x) => x.path.toLowerCase().includes(query)).sort((a, b) => (a.path < b.path ? -1 : 1)) : items;
+      UI.draw(notes, [
+        !files && !failed && { tag: "p", cls: "wf-note", key: "wait", text: i18n("files.wait") },
+        failed && { tag: "p", cls: "wf-note", key: "failed", text: failed },
+        files?.length >= 25000 && { tag: "p", cls: "wf-note", key: "more", text: i18n("files.more") },
+        files && !found.length && { tag: "p", cls: "wf-note", key: "empty", text: i18n("files.empty") },
+      ]);
+      // What was looked for is a list, and the tree is as it was when the search is emptied.
+      tree.draw(query ? { path: "", name: "", dirs: [], files: found.map((item) => ({ name: item.path.split("/").pop(), item })), all: found } : filesByFolder(items));
+    }
+
+    // ---- the page --------------------------------------------------------------------
+
+    function draw() {
+      waiting = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      if (!visible) return;
+      drawHead();
+      side.hidden = Boolean(path) && !treeOn;
+      main.hidden = !path;
+      two.dataset.both = String(Boolean(path) && treeOn);
+      drawTree();
+      if (page && page.path === path) drawPage();
+    }
+
+    function drawHead() {
+      const cut = path.lastIndexOf("/") + 1;
+      const root = workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title");
+      const icon = (name, key, label, on, attrs) => ({ tag: "button", cls: "cg-icon", key, attrs: { title: label, "aria-label": label, ...attrs }, on, kids: [{ tag: "span", cls: "cg-i", icon: name }] });
+      UI.draw(bar, [
+        path ? icon("folder", "tree", i18n("cg.tree"), () => ((treeOn = !treeOn), draw()), { "aria-pressed": String(treeOn) }) : { tag: "span", cls: "cg-i", key: "i", icon: "folder" },
+        {
+          tag: "strong", cls: "wf-path", attrs: { title: path ? shownText(path) : workspaceRootNow() },
+          kids: path ? [{ tag: "span", cls: "wf-dir", key: "dir", text: shownText(path.slice(0, cut)) }, { tag: "span", cls: "wf-base", key: "base", text: shownText(path.slice(cut)) }] : [{ tag: "span", cls: "wf-base", key: "base", text: root }],
+        },
+        icon("reload", "reload", i18n("files.reload"), () => {
+          stale = true;
+          if (page) page.stale = true;
+          redraw();
+        }),
+      ]);
+      strip.hidden = !tabs.size;
+      strip.setAttribute("aria-label", i18n("studio.tabs"));
+      UI.draw(strip, [
+        ...Array.from(tabs.keys(), (file) => ({
+          cls: "wf-tab", key: "t " + file, attrs: { "data-path": file },
+          kids: [
+            { tag: "button", cls: "wf-pick", key: "pick", attrs: { title: shownText(file), "aria-pressed": String(file === path) }, text: shownText(file.split("/").pop()), on: () => preview(file) },
+            icon("close", "x", i18n("desk.closeTab") + " " + shownText(file), () => closeTab(file)),
+          ],
+        })),
+        tabs.size > 0 && icon("plus", "plus", i18n("files.open"), find),
+      ]);
+    }
+    strip.addEventListener("wheel", e => {
+      if (e.deltaY && strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, {passive:false});
+    strip.addEventListener("auxclick", e => {
+      const file = e.target.closest?.(".wf-tab")?.dataset.path;
+      if (e.button === 1 && file) closeTab(file);
+    });
+
+    function closeTab(file) {
+      const held = strip.contains(document.activeElement);
+      tabs.delete(file);
+      asDisk.delete(file);
+      if (file === path) {
+        const last = Array.from(tabs.keys()).pop();
+        if (last) preview(last, 0, false);
+        else {
+          request++;
+          path = "";
+          page = null;
+          draw();
         }
-      }
-      list.replaceChildren();
-      for (const dir of dirs) {
-        const b = action("folder", dir, () => browse(prefix + dir), true);
-        b.append(node("span", "wf-arrow", "›"));
-        list.append(b);
-      }
-      let shown = 0;
-      function more() {
-        for (const file of rows.slice(shown, shown + 200)) {
-          addFile(file);
-          shown++;
-        }
-        if (shown < rows.length) {
-          const next = action("chevron-down", i18n("files.next"), () => {
-            next.remove();
-            more();
-          }, true);
-          list.append(next);
-        }
-      }
-      function addFile(file) {
-        const name = file.split("/").pop();
-        const b = action("read", name, () => preview(file), true);
-        b.title = file;
-        b.dataset.ext = name.split(".").pop().toLowerCase();
-        if (query && file.includes("/")) b.append(node("small", "", file.slice(0, -name.length - 1)));
-        list.append(b);
-      }
-      more();
-      if (!list.childElementCount) list.append(node("p", "wf-note", i18n("files.empty")));
-      if (files.length >= 25000) list.prepend(node("p", "wf-note", i18n("files.more")));
-      list.scrollTop = 0;
+      } else draw();
+      if (held && !strip.contains(document.activeElement)) (strip.querySelector('[aria-pressed="true"]') || search).focus({ preventScroll: true });
+    }
+
+    /** The search, and the tree under it, to be typed in. */
+    function find() {
+      treeOn = true;
+      draw();
+      search.focus({ preventScroll: true });
+      search.select();
     }
 
     /** Read a file in the Files tab. */
@@ -32747,35 +36180,27 @@
       panel.open("files", { file, line });
     }
 
-    async function browse(dir = "", refresh = false, focus = true) {
-      const conn = composerConn();
-      if (!conn) return;
-      path = "";
-      if (dir !== folder) search.value = query = "";
-      folder = dir;
-      const back = dir ? () => browse(dir.split("/").slice(0, -1).join("/")) : null;
-      const id = header(dir || i18n("files.title"), back, () => browse(dir, true));
-      view.append(search, list);
-      if (focus) {
-        search.focus({ preventScroll: true });
-        search.select();
-      }
-      if (refresh) files = null;
-      if (!files) {
-        list.textContent = i18n("files.wait");
-        try {
-          const result = await conn.send("tool.call", { name: "glob", input: { pattern: "**/*", limit: 25000 } });
-          if (id !== request) return;
-          files = (result.files || []).map(f => f.path.replace(/\\/g, "/")).sort();
-        } catch (err) {
-          if (id === request) list.textContent = reasonOf(err);
-          return;
-        }
-      }
-      renderList();
+    /** @param {string} file @param {number} [lineNumber] @param {boolean} [focus] the keys may go to the text */
+    function preview(file, lineNumber = 0, focus = true) {
+      const root = workspaceRootNow();
+      file = file.replace(/\\/g, "/");
+      if (pathInsideWorkspace(root, file)) file = file.slice(root.replace(/[\\/]+$/, "").length + 1);
+      if (page?.path !== file) page = null;
+      path = file;
+      if (!tabs.has(path)) tabs.set(path, 0);
+      const parts = path.split("/").slice(0, -1);
+      parts.forEach((_, i) => openDirs.add(parts.slice(0, i + 1).join("/")));
+      // One who walks the tree goes on walking it.
+      focus = focus && !side.contains(document.activeElement);
+      draw();
+      if (stale && composerConn()?.isOpen()) void readList();
+      void showPage(path, lineNumber, focus);
+      strip.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (!query) tree.reveal(path);
     }
 
     function sourceLine(line, lang) {
+      line = shownText(line);
       const row = node("div", "");
       if (line.length > 1500 || !["go","js","jsx","ts","tsx","py","rust"].includes(lang)) {
         row.textContent = line;
@@ -32804,51 +36229,122 @@
       return { binary, lines, partial: Boolean(r.truncated), size: r.size };
     }
 
-    async function preview(file, lineNumber = 0) {
+    /** So many lines are drawn at first, and with each press. */
+    const LINES = 2000;
+
+    /**
+     * Read the page of a file and show it. The one that is there stays until
+     * the new one has come, and the same text is not drawn twice.
+     * @param {string} file @param {number} [lineNumber] @param {boolean} [focus]
+     */
+    async function showPage(file, lineNumber = 0, focus = false) {
       const conn = composerConn();
+      const id = ++request;
+      const was = page;
+      page = was || { path: file, state: "wait" };
+      page.stale = false;
+      page.reading = true;
+      if (lineNumber) page.at = lineNumber;
+      page.focus = focus;
+      const next = { path: file, state: "text", lines: null, why: "", size: 0, partial: false };
+      drawPage();
       if (!conn) return;
-      const root = workspaceRootNow();
-      path = file.replace(/\\/g, "/");
-      if (pathInsideWorkspace(root, path)) path = path.slice(root.replace(/[\\/]+$/, "").length + 1);
-      if (!tabs.has(path)) tabs.set(path, 0);
-      const selected = path;
-      const id = header(path, () => browse(folder), () => preview(path));
-      const status = node("p", "wf-note", i18n("files.wait"));
-      status.setAttribute("role", "status");
-      view.append(status);
-      try {
-        const r = await readText(conn, path);
-        if (id !== request) return;
-        if (r.binary) {
-          status.textContent = i18n("files.binary");
-          return;
+      // A file that waits to be made has nothing on the disk to ask for.
+      if (waiting.get(file)?.isNew && !onDisk.has(file)) next.state = "none";
+      else {
+        try {
+          const r = await readText(conn, file);
+          if (r.binary) next.state = "binary";
+          else Object.assign(next, { lines: r.lines, size: r.size, partial: r.partial });
+        } catch (err) {
+          Object.assign(next, { state: "error", why: shownReason(err) });
         }
-        const code = node("pre", "wf-code");
-        code.tabIndex = 0;
-        const { lines } = r;
-        const lang = langFromPath(path);
-        for (const line of lines) code.append(sourceLine(line, lang));
-        const foot = node("div", "wf-foot");
-        foot.append(node("small", "", r.partial ? i18n("files.partial") :
-          lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
-          action("attach", i18n("files.attach"), () => {
-            toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
-            panel.showChat();
-            document.getElementById("input").focus();
-          }, true));
-        status.replaceWith(code, foot);
-        code.focus();
-        const target = lineNumber && code.children[lineNumber - 1];
-        if (target) {
-          target.classList.add("wf-target");
-          target.scrollIntoView({ block: "center" });
-        } else code.scrollTop = tabs.get(selected) || 0;
-        code.onscroll = () => {
-          if (id === request) tabs.set(selected, code.scrollTop);
-        };
-      } catch (err) {
-        if (id === request) status.textContent = reasonOf(err);
+        if (id !== request || file !== path) return;
       }
+      page = Object.assign(next, { at: page.at, upto: page.upto || LINES, focus: page.focus });
+      if (page.lines && files && !onDisk.has(file) && !met.has(file)) {
+        met.add(file);
+        drawTree();
+        if (!query) tree.reveal(path);
+      }
+      drawPage();
+    }
+
+    function drawPage() {
+      const f = waiting.get(path);
+      const edited = f?.told && !f.binary ? f : null;
+      const disk = page.state !== "none";
+      // The text the agent goes on from, unless the person asked for the other.
+      const edit = edited && (!disk || !asDisk.has(path));
+      page.edit = Boolean(edit);
+      const lang = langFromPath(path);
+      const lines = edit ? edited.after.replace(/\r?\n$/, "").split(/\r?\n/) : page.lines;
+      const side = (word, on) => ({
+        tag: "button", cls: "wf-seg", key: word, text: i18n(word), attrs: { "aria-pressed": String(on === Boolean(edit)) },
+        on: () => (on ? asDisk.delete(path) : asDisk.add(path), drawPage()),
+      });
+      if (page.at) page.upto = Math.max(page.upto || LINES, page.at + 200);
+      const upto = Math.min(lines?.length || 0, page.upto || LINES);
+      const empty = lines && (edit ? !edited.after : !page.size);
+      UI.draw(main, [
+        f && !f.folder && {
+          cls: "wf-which", key: "which", kids: [
+            { tag: "span", cls: "wf-which-say", key: "say", attrs: { role: "status" }, text: i18n(edit ? (disk ? "cg.shown_edit" : "cg.shown_new") : edited ? "cg.shown_disk" : "cg.shown_disk_only") },
+            edited && disk && { cls: "wf-segs", key: "segs", attrs: { role: "group", "aria-label": i18n("cg.which") }, kids: [side("cg.with_edit", true), side("cg.disk", false)] },
+          ],
+        },
+        !lines && {
+          tag: "p", cls: "wf-note", key: "note", attrs: { role: "status" },
+          text: page.state === "binary" ? i18n("files.binary") : page.state === "error" ? i18n("cg.unreadable") + " " + page.why : i18n(page.state === "none" ? "diff.unavailable" : "files.wait"),
+        },
+        empty && { tag: "p", cls: "wf-note", key: "empty", text: i18n("cg.empty_file") },
+        lines && !empty && {
+          tag: "pre", cls: "wf-code", key: edit ? "code edit " + path : "code " + path, attrs: { tabindex: "0", "aria-label": shownText(path) },
+          of: [upto, lang, lines.length, lines.join("\n")].join("\0"),
+          fill: (code) => fillCode(code, lines.slice(0, upto), lang),
+        },
+        lines && upto < lines.length && { tag: "button", cls: "cg-link wf-rest", key: "rest", text: i18nCount("cg.more_lines", lines.length - upto), on: () => ((page.upto = upto + LINES), drawPage()) },
+        lines && {
+          cls: "wf-foot", key: "foot", kids: [
+            { tag: "small", key: "facts", text: (edit ? edited.afterCut : page.partial) ? i18n(edit ? "cg.cut" : "files.partial") : lang.toUpperCase() + "   ·   " + (empty ? 0 : lines.length) + " " + i18n("studio.lines") + (edit ? "" : "   ·   " + Math.ceil(page.size / 1024) + " KiB") },
+            { tag: "button", cls: "cg-btn", key: "attach", text: i18n("files.attach"), on: attach },
+          ],
+        },
+      ]);
+      const code = main.querySelector(".wf-code");
+      if (!code) return;
+      if (page.focus) {
+        page.focus = false;
+        code.focus({ preventScroll: true });
+      }
+      if (page.at) {
+        const target = code.children[page.at - 1];
+        // The text may come anew: the line is found in that one too.
+        if (!page.reading) page.at = 0;
+        code.querySelector(".wf-target")?.classList.remove("wf-target");
+        target?.classList.add("wf-target");
+        target?.scrollIntoView({ block: "center" });
+      }
+    }
+
+    /** @param {any} code @param {string[]} lines @param {string} lang */
+    function fillCode(code, lines, lang) {
+      const file = path;
+      const top = code.childElementCount ? code.scrollTop : tabs.get(file) || 0;
+      code.replaceChildren(...lines.map((line) => sourceLine(line, lang)));
+      // It has no height to scroll in before it stands on the page.
+      queueMicrotask(() => {
+        if (!code.querySelector(".wf-target")) code.scrollTop = top;
+      });
+      code.onscroll = () => {
+        if (tabs.has(file)) tabs.set(file, code.scrollTop);
+      };
+    }
+
+    function attach() {
+      toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
+      panel.showChat();
+      document.getElementById("input").focus();
     }
 
     return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };

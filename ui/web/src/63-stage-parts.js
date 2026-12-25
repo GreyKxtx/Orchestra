@@ -44,6 +44,9 @@
       input.type = "text";
       input.placeholder = hint;
       input.setAttribute("aria-label", hint);
+      // Drawn again, or back from another chat, the question has them still.
+      input.value = askState.words;
+      input.addEventListener("input", () => askState && (askState.words = input.value));
       const go = el("button", "sg-btn", i18n("stage.answer"));
       go.type = "submit";
       form.append(input, go);
@@ -176,7 +179,7 @@
     const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
 
     function statsInto(node, stats) {
-      const html = diffStatsHtml(stats);
+      const html = stats ? diffStatsHtml(stats) : "";
       if (node.dataset.html !== html) {
         node.dataset.html = html;
         node.innerHTML = html;
@@ -213,7 +216,8 @@
   // up, the menu closes and "Allow always" stands where "Deny" was. A press is
   // for what the person saw, so a button takes one only when it has stood at
   // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
-  // it goes down, a key's when it presses.
+  // it goes down, a key's when it presses. Until then the button is a little
+  // dimmed (sg-held), and not disabled, which would drop the focus.
 
   /** @param {any} root the strip @returns {(places: boolean) => void} to be called when its buttons may have changed */
   function holdPresses(root) {
@@ -240,7 +244,9 @@
         const says = sayOf(b);
         const at = places ? placeOf(b) : was?.at || "";
         const same = was && was.says === says && (!was.at || was.at === at);
-        stood.set(b, { says, at, since: same ? was.since : Date.now() });
+        const since = same ? was.since : Date.now();
+        stood.set(b, { says, at, since });
+        b.classList.toggle("sg-held", Date.now() - since < ASK_HOLD_MS);
       }
     }
 

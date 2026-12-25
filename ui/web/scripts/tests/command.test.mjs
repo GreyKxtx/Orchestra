@@ -39,7 +39,7 @@ const press = (log, id, action) => row(log, id).querySelector(`[data-body-action
 const BAD = "go nosuch: unknown command\nRun 'go help' for usage.\n";
 
 test("a command shows what it printed, under a quiet line of how it ended", async () => {
-  for (const [lang, note] of [["en", "exit 2 · 0.1 s"], ["ru", "код 2 · 0,1 с"]]) {
+  for (const [lang, note] of [["en", "exit 2 · 120ms"], ["ru", "код 2 · 120 мс"]]) {
     const { b, log, copied } = await page(lang);
     const id = call(b, "bash", ran(2, "building\n", BAD));
     assert.deepEqual(shown(log, id), { note, text: BAD + "building" }, lang);
@@ -57,9 +57,9 @@ test("a command shows what it printed, under a quiet line of how it ended", asyn
 test("a command that printed nothing says so; one cut short says that", async () => {
   const { b, log } = await page("ru");
   const none = call(b, "exec.run", ran(0));
-  assert.deepEqual(shown(log, none), { note: "код 0 · 0,1 с", text: "Команда ничего не вывела" });
+  assert.deepEqual(shown(log, none), { note: "код 0 · 120 мс", text: "Команда ничего не вывела" });
   const part = call(b, "exec", ran(0, "a\n", "", true));
-  assert.deepEqual(shown(log, part), { note: "код 0 · 0,1 с · вывод обрезан", text: "a" });
+  assert.deepEqual(shown(log, part), { note: "код 0 · 120 мс · вывод обрезан", text: "a" });
 });
 
 test("the start of a long result, as the core sends it, still reads as text", async () => {
@@ -85,11 +85,11 @@ test("live, stored and watched as it streamed, a command reads the same", async 
   assert.equal(shown(log, watched).note, "");
   b.post({ type: "toolBlock", toolCallId: watched, toolName: "bash", phase: "complete", content: result });
   const live = shown(log, watched);
-  assert.deepEqual(live, { note: "exit 0 · 0.1 s", text: "one\ntwo" });
+  assert.deepEqual(live, { note: "exit 0 · 120ms", text: "one\ntwo" });
   b.post({ type: "history", messages: [{ role: "assistant", segments: [{ kind: "tools", tools: [{ id: "s1", name: "bash", argsRaw: "{}", status: "completed", result }] }] }] });
   assert.deepEqual(shown(log, "s1"), live);
   b.post({ type: "uiLang", lang: "ru" });
-  assert.equal(shown(log, "s1").note, "код 0 · 0,1 с", "said again in the other language");
+  assert.equal(shown(log, "s1").note, "код 0 · 120 мс", "said again in the other language");
 });
 
 test("what is not that shape is shown as before", async () => {
@@ -124,4 +124,21 @@ test("a command that printed nothing has no count of lines above it", async () =
   const { b, log } = await page();
   const id = call(b, "bash", ran(0));
   assert.equal(row(log, id).querySelector(".tool-body-meta").textContent, "");
+});
+
+test("the buttons of a command that printed nothing stand on its one line, with no bar over it", async () => {
+  const { b, log } = await page("ru");
+  const none = row(log, call(b, "bash", ran(0)));
+  const line = none.querySelector(".tool-body-cmd").parentNode;
+  assert.equal(line.querySelectorAll(".tool-body-btn").length, 2, "the line and its buttons are apart");
+  assert.equal(line.classList.contains("tool-body-line"), true, "it is drawn as a bar");
+  assert.equal(none.querySelectorAll(".tool-body-bar").length, 1);
+  none.querySelector('[data-body-action="format"]').click();
+  assert.equal(none.querySelector(".tool-body-bar").classList.contains("tool-body-line"), false, "as it is, it has a count to name");
+  none.querySelector('[data-body-action="format"]').click();
+  assert.equal(line.classList.contains("tool-body-line"), true);
+
+  const some = row(log, call(b, "bash", ran(0, "a\n")));
+  assert.equal(some.querySelector(".tool-body-bar").classList.contains("tool-body-line"), false);
+  assert.equal(some.querySelector(".tool-body-bar").querySelector(".tool-body-cmd"), null, "under the bar, as before");
 });

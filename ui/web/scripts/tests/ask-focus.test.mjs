@@ -78,7 +78,7 @@ test("a question that leaves gives the person's words and keys back to the messa
   c.hear({ type: "questionAsk", askId: 1, questions: [{ question: "Why?" }] });
   c.$("overlay-input").focus();
   c.$("overlay-input").value = "because";
-  c.hear({ type: "asksDropped" });
+  c.hear({ type: "asksDropped", askIds: [1] });
   c.hear(which(2));
   assert.ok(c.document.activeElement === input, "the next question took the keys");
   assert.equal(input.value, "because");
@@ -122,4 +122,42 @@ test("one of a permission's answers is the main one, and it is not the lasting o
     assert.match(main[0].textContent, /once/);
     c.hear({ type: "asksDropped" });
   }
+});
+
+test("the clock under a running turn is in the page's language", () => {
+  const c = editorChat();
+  c.hear({ type: "uiLang", lang: "ru" });
+  c.hear({ type: "status", status: "running" });
+  c.pass(65000);
+  c.hear({ type: "toolBlock", phase: "start", toolCallId: "c1", toolName: "read" });
+  assert.equal(c.$("messages").querySelector(".typing-time").textContent, "1 мин 05 с");
+});
+
+test("a half-written answer waits in its question while the question is off the screen", () => {
+  const c = editorChat();
+  const [input, own] = [c.$("input"), c.$("overlay-input")];
+  const why = { type: "questionAsk", askId: 1, sessionId: "a", questions: [{ question: "Why?" }] };
+  c.hear({ type: "history", sessionId: "a", messages: [] });
+  c.hear(why);
+  own.value = "because";
+  c.hear({ type: "asksDropped" });
+  c.hear({ type: "questionAsk", askId: 2, sessionId: "b", questions: [{ question: "And here?" }] });
+  assert.deepEqual([input.value, own.value], ["", ""], "another chat got the words");
+  c.hear({ type: "asksDropped" });
+  c.hear(why);
+  assert.equal(own.value, "because");
+  // Another core counts from one again: this is another question.
+  c.hear({ type: "asksDropped" });
+  c.hear({ ...why, questions: [{ question: "Where?" }] });
+  assert.equal(own.value, "");
+
+  c.hear({ type: "asksDropped" });
+  c.hear(why);
+  own.value = "words";
+  c.hear({ type: "asksDropped" });
+  c.hear({ type: "history", sessionId: "b", messages: [] });
+  c.hear({ type: "asksDropped", askIds: [1] });
+  assert.equal(input.value, "");
+  c.hear({ type: "history", sessionId: "a", messages: [] });
+  assert.equal(input.value, "words", "a withdrawn question's words are lost");
 });

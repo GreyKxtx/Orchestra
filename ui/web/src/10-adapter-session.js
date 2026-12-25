@@ -69,6 +69,7 @@
 
   /** @param {string} projectId */
   function forgetProjectState(projectId) {
+    if (perProject.has(projectId)) forgetAsks(projectId, () => true);
     perProject.delete(projectId);
     forgetTurnRecords(projectId);
   }
@@ -480,14 +481,31 @@
       }
       toRenderer({
         type: "trajectory",
+        projectId,
+        sessionId,
         recorded: Boolean(res && res.recorded),
         events: res && Array.isArray(res.events) ? res.events : [],
         unreadable: (res && res.unreadable) || 0,
       });
     } catch (err) {
       if (stillWanted()) {
-        toRenderer({ type: "trajectory", recorded: true, events: [], error: String(err && err.message ? err.message : err) });
+        toRenderer({ type: "trajectory", projectId, sessionId, recorded: true, events: [], error: String(err && err.message ? err.message : err) });
       }
+    }
+  }
+
+  /**
+   * A picture a call left in the project, for the feed. The answer names the
+   * request, so one that comes after the chat was left lands nowhere.
+   * @param {{requestId: string, path: string}} msg
+   */
+  async function readAttachment(msg) {
+    const say = (/** @type {any} */ m) => toRenderer({ type: "attachmentData", requestId: msg.requestId, ...m });
+    try {
+      const r = await liveConn(currentProjectId).send("attachments.get", { path: msg.path });
+      say({ mime: r?.mime, data: r?.data });
+    } catch (err) {
+      say({ error: attachmentError(err?.rpcCode), detail: reasonOf(err) });
     }
   }
 
@@ -954,6 +972,10 @@
         });
         return;
 
+      case "readAttachment":
+        void readAttachment(msg);
+        return;
+
       // A diff has a viewer of its own on this page: the renderer's
       // side-by-side panel. Pointing the click there beats a note that the
       // page has no editor — which a click on every changed file produced.
@@ -1062,6 +1084,7 @@
     });
     const echoId = "e" + ++echoSeq;
     const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
+    beginTurnTrace(projectId, sessionId);
     noteHalt(projectId, sessionId, null);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
@@ -1178,6 +1201,7 @@
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
+      endTurnTrace(projectId, sessionId);
       postTurnAccess();
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
@@ -1211,6 +1235,9 @@
         // closes the writer before it answers — so this replaces the live
         // rows with the recorded ones, which carry the core's own timings.
         void refreshTrajectory(projectId, conn, sessionId);
+      } else {
+        // Its files have changed all the same: the map of the project hears of it.
+        refreshMapOf(projectId);
       }
     }
   }

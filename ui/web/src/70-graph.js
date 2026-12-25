@@ -17,6 +17,8 @@
   /** What is under the picture, and the project's check. @type {any} */
   let mapUnder = null;
   /** @type {any} */ let mapCheck = null;
+  /** The turn of the chat on screen, on the map. @type {any} */
+  let mapTurn = null;
   /** @type {any} */ let mapView = null;
   /** The parts around the picture. @type {any} */
   let mapUi = null;
@@ -31,7 +33,8 @@
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
    *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
-   *   under?: any, check?: any, goal?: any}} MapState
+   *   held: boolean, under?: any, check?: any, goal?: any}} MapState
+   *   held: the person has taken the map somewhere; a turn does not move it
    */
   /** @type {Map<string, MapState>} */
   const mapStates = new Map();
@@ -44,7 +47,7 @@
     if (!st) {
       st = {
         data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false, print: "",
-        outline: null, outlineSeq: 0,
+        outline: null, outlineSeq: 0, held: false,
       };
       mapStates.set(projectId, st);
     }
@@ -122,10 +125,17 @@
       },
       mark: (paths) => mapView.mark(paths, "found"),
       tab: (id) => mapUnder.pick(id),
+      further: (press) => mapUnder.further(press),
       check: () => mapCheck,
+      turn: () => mapTurn,
+      under: () => mapUnder,
+      view: () => mapView,
+      hint: drawMapHint,
+      turnTo: (path) => showPlace("", { page: MapModel.pageOf(mapState().data.nodes, path) }),
     };
     mapCheck = createMapCheck(about);
     mapUnder = createMapUnder(about);
+    mapTurn = createMapTurn(about);
     bar.append(back, crumbs, mapUnder.find, refresh);
 
     const body = UI.el("div", "map-body");
@@ -148,7 +158,7 @@
     const hint = UI.el("p", "map-hint");
     const busy = UI.el("span", "map-busy");
     const line = UI.el("div", "map-line");
-    line.append(hint, busy);
+    line.append(mapTurn.line, hint, busy);
     const stale = UI.el("p", "map-stale");
     stale.setAttribute("role", "status");
     low.append(line, stale, mapUnder.root);
@@ -164,8 +174,13 @@
     });
     mapView.on("more", (side) => {
       const st = mapState();
+      st.held = true;
       st.page = { ...st.page, [side]: (st.page[side] || 0) + 1 };
       drawMap();
+    });
+    mapView.on("moved", () => {
+      mapState().held = true;
+      mapTurn.mapDrawn();
     });
     mapView.on("hover", (thing) => {
       mapUi.hot = thing;
@@ -236,6 +251,7 @@
     mapView.relabel();
     drawMap();
     mapUnder.draw();
+    mapTurn.draw();
   }
 
   // ---- asking the core --------------------------------------------------------------
@@ -361,10 +377,16 @@
     else if (mapEmpty(mapState())) void refreshMap();
   });
 
+  /** A turn has ended in a chat that is not on screen. @param {string} projectId */
+  function refreshMapOf(projectId) {
+    if (projectId === currentProjectId) void refreshMap();
+  }
+
   /** The map of the project on screen, as it was left, and then as it is now. */
   function showMap() {
     drawMap();
     mapUnder.draw();
+    mapTurn.draw();
     mapUi.split.refresh();
     void refreshMap();
   }
@@ -387,6 +409,12 @@
    * @param {string} path @param {{line?: number, fqn?: string, page?: number}} [to]
    */
   function goToPlace(path, to) {
+    mapState().held = true;
+    showPlace(path, to);
+  }
+
+  /** The same, when it is not the person who goes there. */
+  function showPlace(path, to) {
     const st = mapState();
     if (!st.data) return;
     const at = MapModel.placeOf(st.data.nodes, path);
@@ -434,6 +462,7 @@
     drawMapHint();
     markMap();
     mapView.mark(mapUnder.found(), "found");
+    mapTurn.mapDrawn();
   }
 
   function drawMapBar() {
@@ -524,6 +553,8 @@
   function drawMapHint() {
     const st = mapState();
     const { hot, hint, layout } = mapUi;
+    // The words about the turn stand here; what is pointed at goes beside them.
+    hint.hidden = mapTurn.shown() && !hot;
     if (mapEmpty(st) || !layout) return hint.replaceChildren();
     const thing = hot || (st.at ? { id: st.at } : null);
     if (thing) {

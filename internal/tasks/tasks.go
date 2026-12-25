@@ -700,11 +700,7 @@ func (r *TaskRunner) runTask(parent, taskCtx context.Context, entry *taskEntry, 
 	}
 	release, err := r.acquireSlot(taskCtx, entry, req.ParentToolCallID)
 	if err != nil {
-		r.setResult(entry, &agent.SubtaskResult{
-			TaskID: entry.id,
-			Status: "timeout",
-			Error:  "cancelled while waiting for a free slot (agency.max_parallel)",
-		})
+		r.setResult(entry, endedWaiting(taskCtx, entry.id, "waiting for a free slot (agency.max_parallel)"))
 		return
 	}
 	defer release()
@@ -724,11 +720,7 @@ func (r *TaskRunner) waitForConflicts(ctx context.Context, entry *taskEntry, par
 		select {
 		case <-c.done:
 		case <-ctx.Done():
-			return &agent.SubtaskResult{
-				TaskID: entry.id,
-				Status: "timeout",
-				Error:  "cancelled while queued behind a conflicting WorkOrder (overlapping target_files)",
-			}
+			return endedWaiting(ctx, entry.id, "queued behind a conflicting WorkOrder (overlapping target_files)")
 		}
 	}
 	return nil
@@ -1310,10 +1302,24 @@ func classifyChildRunErr(ctx context.Context, runErr error) (status, errMsg stri
 		errors.Is(cause, ErrCauseShutdown),
 		errors.Is(cause, ErrCauseTurnBudget):
 		return "cancelled", cause.Error()
+	case errors.Is(cause, context.Canceled):
+		// The turn it worked for was stopped. Said in one form, whatever
+		// request it was in: a client knows the person's stop by it.
+		return "cancelled", context.Canceled.Error()
 	default:
-		// Plain deadline (task timeout / lead brief cap) or parent turn end.
+		// Plain deadline (task timeout / lead brief cap).
 		return "timeout", errMsg
 	}
+}
+
+// endedWaiting is the result of a task whose context ended before it ran: told
+// as of one that ran, and out of time it says what it was doing until then.
+func endedWaiting(ctx context.Context, taskID, doing string) *agent.SubtaskResult {
+	status, errMsg := classifyChildRunErr(ctx, ctx.Err())
+	if status == "timeout" {
+		errMsg = "out of time while " + doing
+	}
+	return &agent.SubtaskResult{TaskID: taskID, Status: status, Error: errMsg}
 }
 
 func (r *TaskRunner) removeTask(taskID string) {
@@ -1403,7 +1409,11 @@ func (r *TaskRunner) collect(entry *taskEntry) *agent.SubtaskResult {
 // abandon cancels a task its waiter gave up on and returns what it ended with.
 func (r *TaskRunner) abandon(entry *taskEntry, why error) *agent.SubtaskResult {
 	taskID := entry.id
-	entry.cancel(ErrCauseWaitAbandoned)
+	cause := ErrCauseWaitAbandoned
+	if errors.Is(why, context.Canceled) {
+		cause = context.Canceled // the waiter's turn was stopped
+	}
+	entry.cancel(cause)
 	// Wait for the child goroutine to exit before returning so callers
 	// (and t.TempDir cleanup on Windows) do not race with late writes
 	// under .orchestra/. Bounded (resilience audit P5): a tool stuck in
@@ -1488,13 +1498,20 @@ func (r *TaskRunner) Cancel(_ context.Context, taskID string) error {
 // Call before releasing the shared tools.Runner / TempDir so Windows does not
 // hit "directory is not empty" while a child is still writing under .orchestra/.
 // Safe to call multiple times.
-func (r *TaskRunner) Close() {
+func (r *TaskRunner) Close() { r.closeFor(ErrCauseShutdown) }
+
+// CloseStopped is Close at the end of a turn that was stopped. The stop has
+// not reached the workers relayed from a Lead's batch, whose context is not the
+// turn's: they end by it all the same, and not by a shutdown.
+func (r *TaskRunner) CloseStopped() { r.closeFor(context.Canceled) }
+
+func (r *TaskRunner) closeFor(cause error) {
 	if r == nil {
 		return
 	}
 	entries := r.graph.close()
 	for _, e := range entries {
-		e.cancel(ErrCauseShutdown)
+		e.cancel(cause)
 	}
 	// Bounded reap (resilience audit P5): a zombie child (tool stuck in a
 	// syscall that ignores ctx) must not hang core shutdown forever.

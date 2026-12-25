@@ -789,6 +789,7 @@ func decodeAgentEvent(params json.RawMessage) (Event, bool) {
 		ToolCallName:              p.ToolCallName,
 		ArgsDelta:                 p.ArgsDelta,
 		Diagnostics:               p.Diagnostics,
+		DurationMS:                p.DurationMS,
 		TaskID:                    p.TaskID,
 		SubagentType:              p.SubagentType,
 		ChildStatus:               p.Status,

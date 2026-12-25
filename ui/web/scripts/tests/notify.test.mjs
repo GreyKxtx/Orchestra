@@ -134,6 +134,18 @@ test("a burst is one notice, and one that is answered at once is none", async ()
   assert.deepEqual([q.out, q.words()], [[], []]);
 });
 
+test("a question the core takes back takes its card with it", async () => {
+  const d = await desk({ chats: [row("s-A", "On screen"), row("s-1", "First"), row("s-2", "Second")] });
+  const id = await d.ask("s-1");
+  await d.burst();
+  await d.ask("s-2");
+  await d.burst();
+  assert.equal(d.cards().length, 2);
+  d.t.b.deliverTo("A", { jsonrpc: "2.0", method: "$/cancelRequest", params: { id } });
+  await settled();
+  assert.deepEqual(d.words(), ["Needs your permission / Second"]);
+});
+
 const three = [row("s-A", "On screen"), row("s-1", "First"), row("s-2", "Second"), row("s-3", "Third"), row("s-4", "Fourth")];
 /** A turn of the chat on screen that ends. */
 const over = async (d, end) => (await d.turn(end), await d.burst());

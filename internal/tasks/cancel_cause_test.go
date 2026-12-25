@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -25,6 +26,8 @@ func TestClassifyChildRunErr(t *testing.T) {
 		{"stale_contract", ErrCauseStaleContract, context.Canceled, "cancelled"},
 		{"wait_abandoned", ErrCauseWaitAbandoned, context.Canceled, "cancelled"},
 		{"shutdown", ErrCauseShutdown, context.Canceled, "cancelled"},
+		{"the turn was stopped", nil, context.Canceled, "cancelled"},
+		{"the turn was stopped in a request", nil, fmt.Errorf("chat request: %w", context.Canceled), "cancelled"},
 		{"plain_timeout", nil, context.DeadlineExceeded, "timeout"},
 		{"real_error", nil, errors.New("llm exploded"), "error"},
 	}
@@ -45,6 +48,9 @@ func TestClassifyChildRunErr(t *testing.T) {
 			}
 			if msg == "" {
 				t.Error("expected non-empty error message")
+			}
+			if tc.cause == nil && status == "cancelled" && msg != "context canceled" {
+				t.Errorf("a stopped turn is told as %q", msg)
 			}
 			if tc.cause != nil && !errors.Is(context.Cause(ctx), tc.cause) {
 				t.Errorf("context.Cause = %v, want %v", context.Cause(ctx), tc.cause)
@@ -92,5 +98,37 @@ func TestSpawnCancel_ReportsCancelledStatus(t *testing.T) {
 	}
 	if !strings.Contains(res.Error, "task_cancel") {
 		t.Errorf("expected user-cancel cause in error, got %q", res.Error)
+	}
+}
+
+// The person's Stop ends the turn's context while the task tool waits: the
+// child was cancelled, and it neither ran out of time nor lost its waiter.
+func TestWait_StoppedTurnCancelsTheChild(t *testing.T) {
+	blockingLLM := &blockMockLLM{ready: make(chan struct{})}
+	v, err := schema.NewValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := tools.NewRunner(t.TempDir(), tools.RunnerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(blockingLLM, v, tr, ChildAgentConfig{})
+	t.Cleanup(func() {
+		r.Close()
+		_ = tr.Close()
+	})
+	ctx, stop := context.WithCancel(context.Background())
+	id, err := r.Spawn(ctx, agent.SubtaskSpawnRequest{Goal: "hang until stopped", MaxSteps: 1, TimeoutMS: 60_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	res, err := r.Wait(ctx, id, 60_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "cancelled" || res.Error != context.Canceled.Error() {
+		t.Fatalf("status %q, error %q", res.Status, res.Error)
 	}
 }

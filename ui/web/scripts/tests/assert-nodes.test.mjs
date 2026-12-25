@@ -53,6 +53,10 @@ test("a check on nodes still passes and fails as it should", () => {
   const ring = { one };
   ring.self = ring;
   said(() => assert.deepEqual(ring, { one: two }));
+  // What a symbol names is compared as well.
+  const key = Symbol("key");
+  said(() => assert.deepEqual({ one, [key]: 1 }, { one, [key]: 2 }));
+  assert.deepEqual({ one, [key]: 1 }, { one, [key]: 1 });
   // Without a node nothing is different.
   assert.deepEqual({ a: [1, new Date(5)] }, { a: [1, new Date(5)] });
   assert.throws(() => assert.deepEqual({ a: 1 }, { a: 2 }), /\+ actual - expected/);

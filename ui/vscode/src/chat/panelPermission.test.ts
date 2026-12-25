@@ -116,6 +116,7 @@ test("a chat's question is asked in that chat, and another chat only says that i
     assert.deepEqual(h.only("permissionRequest").map((m) => [m.request.tool, m.elsewhere]), [["bash", undefined]]);
     await h.click({ type: "openSession", sessionId: "b" });
     assert.equal(h.only("asksDropped").length, 1, "it followed the person to another chat");
+    assert.equal(h.only("asksDropped")[0].askIds, undefined, "it still waits, off the screen");
     await h.click({ type: "openSession", sessionId: "a" });
     await h.click({ type: "permissionReply", approved: false });
     assert.deepEqual(await answer, { approved: false, always: false, reason: "denied" });
@@ -146,7 +147,8 @@ test("a turn that ends takes what it asked down with it, and no other chat's que
   turn.reject("the provider refused");
   assert.deepEqual(await mine, { answers: [] });
   await h.settle();
-  assert.equal(h.only("asksDropped").length, 1);
+  // Named: the words written into it have nowhere to wait.
+  assert.deepEqual(h.only("asksDropped").map((m) => m.askIds), [[h.only("questionAsk")[0].askId]]);
   await h.click({ type: "openSession", sessionId: "b" });
   await h.click({ type: "questionReply", answers: ["yes"] });
   assert.deepEqual(await theirs, { answers: ["yes"] });
@@ -160,7 +162,7 @@ test("a question the core takes back leaves the screen and gets no reply", async
   const stale = h.only("permissionRequest").pop()?.askId;
   h.notify("$/cancelRequest", { id: String(stale) });
   await h.settle();
-  assert.equal(h.only("asksDropped").length, 1);
+  assert.deepEqual(h.only("asksDropped").map((m) => m.askIds), [[stale]]);
   const shown = h.only("questionAsk").pop();
   assert.ok(shown, "the next question did not come up");
   await h.click({ type: "permissionReply", approved: true, askId: stale });

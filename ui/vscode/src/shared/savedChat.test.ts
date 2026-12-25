@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
   estimatePromptTokensFromUI,
+  savedMessage,
   sumCompletionTokensFromUI,
   toolBlocksFromUIMessage,
 } from "./savedChat";
@@ -52,4 +53,10 @@ describe("tool durations reach the page", () => {
     assert.equal(blocks.length, 1);
     assert.equal(blocks[0].duration_ms, 91400);
   });
+});
+
+it("a saved call keeps the pictures it left", () => {
+  const attachments = [{ path: ".orchestra/attachments/shot-1.png", mime: "image/png" }];
+  const m = savedMessage({ role: "assistant", text: "a", tool_blocks: [{ name: "browser.screenshot", attachments }] }, 0, "a");
+  assert.deepEqual(m?.toolBlocks?.[0]?.attachments, attachments);
 });

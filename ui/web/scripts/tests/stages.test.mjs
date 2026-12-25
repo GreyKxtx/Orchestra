@@ -496,14 +496,16 @@ test("a question that leaves gives the person's words and keys back to the messa
   await tick();
   assert.equal(c.reply("q-2"), null, "the next letter answered a question nobody had read");
 
-  // A message that waits to be sent is not written over.
+  // A message that waits to be sent is not written over, and the words are not lost.
   own().focus();
   own().value = "other words";
   takeBack("q-2");
   await settled();
   assert.ok(c.doc.activeElement === input);
-  assert.equal(input.value, "neither of 1");
+  assert.equal(input.value, "neither of 1\n\nother words");
   assert.equal(c.stage(), "work");
+  const lines = c.b.elementById("messages").querySelectorAll(".msg.system").map((n) => n.textContent);
+  assert.equal(lines.filter((t) => /message field/.test(t)).length, 1, "nothing says where they are: " + lines);
 
   // Enter that was to answer sends no message.
   input.value = "";
@@ -943,4 +945,123 @@ test("the answer stays in the feed, beside what was asked, and is not folded awa
     assert.match(row.querySelector(".tool-head").textContent, new RegExp(word));
     assert.equal(row.querySelector(".tool-body").classList.contains("hidden"), word === "you refused");
   });
+});
+
+test("a half-written answer stays with its question while another chat is open", async () => {
+  const c = await page();
+  const input = c.b.elementById("input");
+  input.tagName = "TEXTAREA";
+  await c.turn();
+  const own = () => c.root.querySelector(".sg-own input");
+  c.ask("q-1", { questions: [{ question: "First?", options: ["A"] }, { question: "Why?" }] }, "question/ask");
+  await settled();
+  c.read();
+  c.root.querySelector(".sg-option").click();
+  await tick();
+  own().focus();
+  own().value = "because of";
+  await openChat(c.b, "s-2");
+  assert.equal(input.value, "", "Enter would send it to another chat");
+  c.ask("q-2", { ...question(["C"], "Other?"), session_id: "s-2" }, "question/ask");
+  await settled();
+  assert.equal(own().value, "", "it is written into another question");
+  assert.equal(c.reply("q-1"), null);
+
+  await openChat(c.b, "s-1");
+  assert.match(c.text(), /Why\?/, "the step the person was at");
+  assert.equal(own().value, "because of");
+  c.read();
+  c.root.querySelector(".sg-own").dispatchEvent({ type: "submit" });
+  await tick();
+  assert.deepEqual(c.reply("q-1"), { answers: ["A", "because of"] });
+  await openChat(c.b, "s-2");
+  assert.equal(own().value, "");
+});
+
+test("a correction of a plan is kept over a visit to another chat", async () => {
+  const c = await page();
+  await c.turn();
+  c.ask("p-1", { kind: "plan", ...question(["Yes", "No"], "Switch?") }, "question/ask");
+  await settled();
+  c.read();
+  c.button("Correct").click();
+  c.root.querySelector(".sg-own input").value = "tests first";
+  await openChat(c.b, "s-2");
+  await openChat(c.b, "s-1");
+  assert.equal(c.root.querySelector(".sg-own input")?.value, "tests first");
+  c.read();
+  c.root.querySelector(".sg-own").dispatchEvent({ type: "submit" });
+  await tick();
+  assert.deepEqual(c.reply("p-1"), { answers: ["No. tests first"] });
+});
+
+test("a question withdrawn while another chat is open gives its words back in its own chat", async () => {
+  const c = await page();
+  const input = c.b.elementById("input");
+  await c.turn();
+  c.ask("q-1", question(["A"]), "question/ask");
+  await settled();
+  c.root.querySelector(".sg-own input").value = "neither";
+  await openChat(c.b, "s-2");
+  c.b.deliver({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: "q-1" } });
+  await settled();
+  assert.equal(input.value, "");
+  const said = () => c.b.elementById("messages").querySelectorAll(".msg.system").filter((n) => /message field/.test(n.textContent)).length;
+  assert.equal(said(), 0);
+  await openChat(c.b, "s-1");
+  assert.equal(input.value, "neither");
+  assert.equal(said(), 1);
+  await openChat(c.b, "s-2");
+  await openChat(c.b, "s-1");
+  assert.equal(input.value, "neither", "given back twice");
+});
+
+test("the answers to the earlier steps of a withdrawn question are not lost", async () => {
+  const steps = { questions: [{ question: "Port?" }, { question: "Host?", options: ["local"] }, { question: "Why?" }] };
+  for (const [away, draft] of [[false, ""], [false, "draft"], [true, ""]]) {
+    const at = JSON.stringify([away, draft]);
+    const c = await page();
+    const input = c.b.elementById("input");
+    await c.turn();
+    c.ask("q-1", steps, "question/ask");
+    await settled();
+    const own = () => c.root.querySelector(".sg-own input");
+    c.read();
+    own().value = "8080, as before";
+    c.root.querySelector(".sg-own").dispatchEvent({ type: "submit" });
+    await tick();
+    c.read();
+    c.root.querySelector(".sg-option").click();
+    await tick();
+    assert.match(c.text(), /Why\?/, at);
+    if (!away) own().value = "because";
+    input.value = draft;
+    if (away) await openChat(c.b, "s-2");
+    c.b.deliver({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: "q-1" } });
+    await settled();
+    if (away) {
+      assert.equal(input.value, "", at);
+      await openChat(c.b, "s-1");
+    }
+    const given = "8080, as before\nlocal" + (away ? "" : "\nbecause");
+    assert.equal(input.value, draft ? draft + "\n\n" + given : given, at);
+    const said = c.b.elementById("messages").querySelectorAll(".msg.system").filter((n) => /message field/.test(n.textContent)).length;
+    assert.equal(said, 1, at + ": nothing says where they are");
+  }
+});
+
+test("a button that takes no press yet looks so, and can still be reached", async () => {
+  const c = await page();
+  await c.turn();
+  c.ask("srv-1", { tool: "bash", kind: "exec", description: "ls" });
+  await settled();
+  const yes = c.button("Allow once");
+  assert.ok(yes.classList.contains("sg-held"), "nothing tells that it does not take a press yet");
+  assert.ok(!yes.disabled, "a disabled button would drop the focus");
+  c.read();
+  await new Promise((r) => setTimeout(r, 150)); // the strip looks at its buttons ten times a second
+  assert.ok(!yes.classList.contains("sg-held"));
+  yes.click();
+  await tick();
+  assert.deepEqual(c.reply("srv-1"), { approved: true, always: false });
 });

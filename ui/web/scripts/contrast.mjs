@@ -120,6 +120,7 @@ export const FADED = {
   '.start-card[data-busy="true"] .start-action': WAITS,
   '.start-card[data-busy="true"] .start-recent-item': WAITS,
   ".orch-model-row.dimmed": "cannot be chosen: the list is full",
+  ".sg-btn.sg-held": "takes no press for its first 0.4 s, whole again after",
   ".sa-node.dim": "steps back while another agent is chosen, whole again after",
 };
 
