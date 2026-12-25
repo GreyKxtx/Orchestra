@@ -70,7 +70,7 @@ func TestShadow_CollectDoesNotEnterAJunction(t *testing.T) {
 	r, root := newShadowRunner(t)
 	writeUnder(t, root, map[string]string{"node_modules/dep/index.js": "x"})
 	overlay := r.overlayAt(context.Background())
-	sh, err := r.shadowFor(overlay)
+	sh, err := r.shadowFor(context.Background(), overlay)
 	if err != nil {
 		t.Fatal(err)
 	}

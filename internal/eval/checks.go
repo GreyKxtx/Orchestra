@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/orchestra/orchestra/internal/gotool"
 )
 
 // Substring checks cannot tell work from something that looks like work.
@@ -93,8 +95,9 @@ func runGo(root string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = root
 	// A workspace the agent just wrote is not trusted to have a sane
-	// environment; inherit the parent's but pin the module to the workspace.
-	cmd.Env = append(os.Environ(), "GOFLAGS=")
+	// environment; inherit the parent's but pin the module to the workspace. No
+	// stamp: go would ask git, which reads the workspace's own config.
+	cmd.Env = append(os.Environ(), "GOFLAGS="+strings.Join(gotool.NoStamp(), " "))
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return string(out), fmt.Errorf("go %s timed out after %s", strings.Join(args, " "), toolchainTimeout)

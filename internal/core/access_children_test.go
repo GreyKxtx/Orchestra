@@ -296,7 +296,7 @@ var accessDoors = map[string]func(c *Core, p PermissionRequester, level string) 
 		return err
 	},
 	"stage:runner": func(c *Core, p PermissionRequester, level string) error {
-		_, err := c.WorkflowRun(context.Background(), WorkflowRunParams{Name: "run", Arguments: "x", Access: level, Apply: level == "ask", AllowExec: level == "ask", PermissionRequester: p})
+		_, err := c.WorkflowRun(context.Background(), WorkflowRunParams{Name: "run", Arguments: "x", Access: level, Apply: level == "ask" || level == "", AllowExec: level == "ask", PermissionRequester: p})
 		return err
 	},
 }
@@ -352,10 +352,11 @@ func TestAccess_SkillInvokeAndWorkflowRunTakeALevel(t *testing.T) {
 				t.Errorf("%v: %s", err, client.results["rm"])
 			}
 		})
+		// skill.invoke is always a preview, so it has no git.push; this workflow applies.
 		t.Run(door+"/no level", func(t *testing.T) {
 			client := newChildLLM(aCall("rm", "bash", removeIt))
 			p := &person{says: always(false)}
-			if err := run(runnerProject(t, client), p, ""); err != nil || len(p.asked) != 0 || denied(client.results["rm"]) || !client.childOffered["git.push"] {
+			if err := run(runnerProject(t, client), p, ""); err != nil || len(p.asked) != 0 || denied(client.results["rm"]) || client.childOffered["git.push"] != (door == "stage:runner") {
 				t.Errorf("%v: asked %q, offered %v: %s", err, p.kinds(), client.childOffered, client.results["rm"])
 			}
 		})

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -55,7 +56,19 @@ type Overlay struct {
 	// deleted (removed.go).
 	removed     map[string]removal
 	removedDirs []string
+
+	ended atomic.Bool
 }
+
+// End marks an overlay whose agent is done: nothing is made for it any more.
+func (o *Overlay) End() {
+	if o != nil {
+		o.ended.Store(true)
+	}
+}
+
+// Ended reports that End was called.
+func (o *Overlay) Ended() bool { return o != nil && o.ended.Load() }
 
 type stagedFile struct {
 	path     string

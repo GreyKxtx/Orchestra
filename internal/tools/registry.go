@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -145,6 +146,15 @@ func StripRepoMutatingTools(defs []llm.ToolDef) []llm.ToolDef {
 		out = append(out, d)
 	}
 	return out
+}
+
+// StripToolsRefusedInPreview removes the tools a preview refuses whatever they
+// are called with. git.branch is not one: it lists the branches too.
+func StripToolsRefusedInPreview(defs []llm.ToolDef) []llm.ToolDef {
+	return slices.DeleteFunc(slices.Clone(defs), func(d llm.ToolDef) bool {
+		s, ok := toolspec.Lookup(d.Function.Name)
+		return ok && s.Group == toolspec.GroupRepoMutating && s.Name != "git.branch"
+	})
 }
 
 // applyParallelFlags marks each built-in tool ParallelSafe or Mutating from

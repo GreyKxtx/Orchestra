@@ -159,11 +159,11 @@ func TestShadow_AStagedPlanIsNotReportedDeleted(t *testing.T) {
 func TestShadow_ACommandsEditGuardsTheVersionItRead(t *testing.T) {
 	r, root := newShadowRunner(t)
 	overlay := r.overlayAt(context.Background())
-	sh, err := r.shadowFor(overlay)
+	sh, err := r.shadowFor(context.Background(), overlay)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sh.sync(overlay); err != nil {
+	if err := sh.sync(context.Background(), overlay); err != nil {
 		t.Fatal(err)
 	}
 	writeUnder(t, sh.Root(), map[string]string{"a.txt": "disk formatted\n"})

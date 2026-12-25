@@ -15,6 +15,7 @@ import (
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/execshell"
+	"github.com/orchestra/orchestra/internal/gotool"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/exec"
@@ -162,6 +163,13 @@ type place struct {
 	env  []string
 }
 
+func placeAt(ctx context.Context, runner *tools.Runner, root string, inShadow bool) place {
+	if inShadow {
+		return place{root: root, env: runner.ShadowCommandEnv(ctx)}
+	}
+	return place{root: root, env: runner.CommandEnv()}
+}
+
 func (at place) run(ctx context.Context, timeout time.Duration, req exec.RunRequest) (*exec.RunResponse, error) {
 	req.Env = at.env
 	return exec.Run(ctx, at.root, timeout, 32*1024, req)
@@ -190,7 +198,7 @@ func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []stri
 		root, inShadow, _ = runner.VerificationRoot(ctx)
 	}
 	if runner != nil && (!runner.TurnAt(ctx).DryRun() || inShadow) {
-		at := place{root: root, env: runner.CommandEnv()}
+		at := placeAt(ctx, runner, root, inShadow)
 		for _, pkg := range goBuildPackages(paths) {
 			record(verifyWorkerGoBuild(ctx, at, pkg, ""))
 			if opts.AffectedTests {
@@ -288,7 +296,7 @@ func verifyStagedGo(ctx context.Context, runner *tools.Runner, paths []string, o
 		return skip("skipped in dry-run: overlay: " + err.Error())
 	}
 	defer cleanup()
-	at := place{root: root, env: runner.CommandEnv()}
+	at := placeAt(ctx, runner, root, false)
 	var out []WorkerVerifyCheck
 	for _, pkg := range goBuildPackages(paths) {
 		out = append(out, verifyWorkerGoBuild(ctx, at, pkg, overlay))
@@ -380,7 +388,9 @@ func verifyWorkerGoBuild(ctx context.Context, at place, pkg, overlay string) Wor
 		check.Detail = "no go.mod"
 		return check
 	}
-	args := []string{"build", "-o", goBuildDevNull()}
+	// Without the stamp go starts no git, which would read the project's own
+	// .git/config: nobody was asked about a program from there.
+	args := append([]string{"build", "-o", goBuildDevNull()}, gotool.NoStamp()...)
 	if overlay != "" {
 		args = append(args, "-overlay", overlay)
 	}
@@ -423,7 +433,7 @@ func verifyWorkerGoTest(ctx context.Context, at place, pkg, overlay string, allo
 		check.Detail = "needs exec consent (--allow-exec or exec.confirm: false): go test runs the code the worker wrote"
 		return check
 	}
-	args := []string{"test", "-count=1"}
+	args := append([]string{"test", "-count=1"}, gotool.NoStamp()...)
 	if overlay != "" {
 		args = append(args, "-overlay", overlay)
 	}
@@ -964,7 +974,7 @@ func (r *TaskRunner) runAcceptanceChecksUnless(ctx context.Context, checks []Acc
 		root = r.toolRunner.WorkspaceRoot()
 		dryRun = true
 	}
-	at := place{root: root, env: r.toolRunner.CommandEnv()}
+	at := placeAt(ctx, r.toolRunner, root, inShadow)
 	out := make([]WorkerVerifyCheck, 0, len(checks))
 	for _, ac := range checks {
 		cmd, allowed := strings.TrimSpace(ac.Cmd), r.child.Caps.Exec

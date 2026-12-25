@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/execpolicy"
@@ -33,6 +34,7 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 	if err != nil {
 		return nil, err
 	}
+	req.Env = r.ShadowCommandEnv(ctx)
 	resp, err := exec.Run(ctx, sh.Root(), r.execTimeout, r.execOutputLimit, req)
 	if _, note := sh.collect(r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
 		if resp.Stderr != "" && !strings.HasSuffix(resp.Stderr, "\n") {
@@ -47,15 +49,15 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 // behind ctx written in, or the refusal a command gets when there can be
 // none.
 func (r *Runner) shadowReady(ctx context.Context, t *Turn, command string) (*shadowWorkspace, error) {
-	sh, err := r.shadowFor(r.overlayAt(ctx))
+	sh, err := r.readyShadow(ctx)
+	if ctx.Err() != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "the command was stopped before it ran: "+ctx.Err().Error(), map[string]any{"command": command})
+	}
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed,
 			"commands cannot run in this preview: "+err.Error()+". "+
 				"Answer without running commands, or tell the user that running it needs a turn with changes applied",
 			map[string]any{"command": command})
-	}
-	if err := sh.sync(r.overlayAt(ctx)); err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, "preview shadow: "+err.Error(), map[string]any{"command": command})
 	}
 	return sh, nil
 }
@@ -65,6 +67,20 @@ func (r *Runner) shadowReady(ctx context.Context, t *Turn, command string) (*sha
 // exec.env_passthrough names.
 func (r *Runner) CommandEnv() []string {
 	return execpolicy.ScrubEnv(os.Environ(), r.execEnvPassthrough)
+}
+
+// ShadowCommandEnv is CommandEnv for a command that runs in a shadow: without
+// what would lead git from there to a real repository. The shadow is the one of
+// the agent behind ctx, as it was last brought up to date (VerificationRoot).
+func (r *Runner) ShadowCommandEnv(ctx context.Context) []string {
+	if sh := r.shadowOf(r.overlayAt(ctx)); sh != nil {
+		sh.mu.Lock()
+		defer sh.mu.Unlock()
+		if sh.env != nil {
+			return slices.Clone(sh.env)
+		}
+	}
+	return execpolicy.WithoutGitRepository(r.CommandEnv())
 }
 
 // execBlockedInDryRun is the one "no side effects in a dry-run preview" check
@@ -111,7 +127,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 	if strings.TrimSpace(req.Command) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "command is empty", nil)
 	}
-	root := r.workspaceRoot
+	root, env := r.workspaceRoot, r.CommandEnv()
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		// A background command of a preview runs in the shadow too; what it
 		// writes there is staged by the turn's next foreground command.
@@ -119,7 +135,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 		if err != nil {
 			return nil, err
 		}
-		root = sh.Root()
+		root, env = sh.Root(), r.ShadowCommandEnv(ctx)
 	}
 	absDir := root
 	if w := strings.TrimSpace(req.Workdir); w != "" {
@@ -142,7 +158,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 		Args:      req.Args,
 		Workdir:   absDir,
 		TimeoutMS: req.TimeoutMS,
-		Env:       r.CommandEnv(),
+		Env:       env,
 	})
 }
 

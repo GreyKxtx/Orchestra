@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,5 +122,32 @@ func TestIntegrationVerify_SaysWhenItSkipped(t *testing.T) {
 	}
 	if rep.Status != "skipped" || rep.Workers != 2 || !strings.Contains(rep.Summary, "skipped") {
 		t.Fatalf("report = %+v, want skipped with the reason", rep)
+	}
+}
+
+// A check runs in a folder linked into the shadow as it does in the shadow:
+// git finds no repository of the project there.
+func TestAcceptanceChecks_FindNoRepositoryInTheShadow(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not on PATH")
+	}
+	root := t.TempDir()
+	dep := filepath.Join(root, "node_modules", "dep")
+	if err := os.MkdirAll(dep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	tr, err := tools.NewRunner(root, tools.RunnerOptions{DryRun: true, BlockExecInDryRun: true, ShadowExec: true, ExcludeDirs: []string{"node_modules"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tr.Close() })
+	r := &TaskRunner{toolRunner: tr}
+	r.child.Caps.Exec = true
+	out := r.runAcceptanceChecksAt(context.Background(), []AcceptanceCheck{{Cmd: "cd node_modules/dep && git rev-parse --show-toplevel", ExpectExit: 128}})
+	if len(out) != 1 || out[0].Skip || !out[0].OK {
+		t.Errorf("%+v", out)
 	}
 }
