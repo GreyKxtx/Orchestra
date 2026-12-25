@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	neturl "net/url"
 	"os"
@@ -727,6 +728,9 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 		// Only as a pair: llm's key with llm's address.
 		inheritsBase = sameAsMain && noKey && cfg.Auth == nil
 		inherits = sameEndpoint(cfg.APIBase, c.LLM.APIBase) || (noBase && inheritsBase)
+		if noBase && !inheritsBase {
+			cfg.APIBase = llmpkg.DefaultAddress(cfg.Provider, name)
+		}
 	}
 	if noKey && inherits {
 		cfg.APIKey = c.LLM.APIKey
@@ -804,7 +808,22 @@ func (c *ProjectConfig) LLMRegistry() llmpkg.ProviderRegistry {
 	if c == nil {
 		return llmpkg.ProviderRegistry{}
 	}
-	return llmpkg.NewProviderRegistry(c.LLM, c.Providers)
+	named := maps.Clone(c.Providers)
+	for name, p := range c.Providers {
+		if !c.ownEndpoint["providers."+name] || strings.TrimSpace(p.APIBase) != "" {
+			continue
+		}
+		// The registry gives an entry without an address that of llm. One that
+		// has a credential may not have it there (keepToOwnEndpoint).
+		if p.APIKey == "" && p.Auth == nil && p.TokenSource == nil && len(p.ExtraBody) == 0 {
+			continue
+		}
+		if p.APIBase = llmpkg.DefaultAddress(p.Provider, name); p.APIBase == "" {
+			p.APIKey, p.Auth, p.TokenSource, p.ExtraBody = "", nil, nil, nil
+		}
+		named[name] = p
+	}
+	return llmpkg.NewProviderRegistry(c.LLM, named)
 }
 
 // ResolvedEmbed returns embed settings with credentials inherited from the

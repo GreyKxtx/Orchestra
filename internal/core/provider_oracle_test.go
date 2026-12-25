@@ -105,10 +105,10 @@ func worldOf(t *testing.T, stranger bool, texts ...string) world {
 			return b.rank - a.rank
 		})
 		got := bundle{extra: map[string]any{}}
-		from := 0
+		from, byLLM := 0, false
 		for _, b := range mine {
 			if got.base == "" {
-				got.base, from = b.address, b.rank
+				got.base, from, byLLM = b.address, b.rank, b.ofLLM
 			}
 		}
 		if got.base == "" {
@@ -117,7 +117,8 @@ func worldOf(t *testing.T, stranger bool, texts ...string) world {
 		for _, b := range mine {
 			// One of the same file is about another place. What a lower layer
 			// has goes where a higher one sends the provider, once it is trusted.
-			if b.address != "" && b.address != got.base && (stranger || b.rank >= from) {
+			// What an entry has is for the entry's place: llm elsewhere gets none.
+			if b.address != "" && b.address != got.base && (stranger || b.rank >= from || byLLM && !b.ofLLM) {
 				continue
 			}
 			if got.key == "" {
@@ -228,6 +229,38 @@ func (w world) seen(cfg *config.ProjectConfig) string {
 	return world{active: name, model: l.Model, of: map[string]bundle{name: b}, models: models}.String()
 }
 
+// astray is a key somebody gave a provider that the config has at an address
+// which is not that provider's.
+func (w world) astray(cfg *config.ProjectConfig, overlay map[string]bundle) string {
+	owner := map[string]string{"made-up-lab": "lab", "made-up-twin": "twin", "made-up-users-o": "openai",
+		"made-up-typed-o": "openai", "made-up-typed-p": "openai", "made-up-typed-v": "vllm", "made-up-typed-t": "twin"}
+	check := func(where, base, key string) string {
+		of, known := owner[key]
+		if at := w.of[of].base; !known || at == "" || base == at || base == overlay[of].base {
+			return "" // the overlay's entry stays what it is
+		}
+		return fmt.Sprintf("%s has %s's key %s at %s, not %s", where, of, key, base, w.of[of].base)
+	}
+	if m := check("llm", cfg.LLM.APIBase, cfg.LLM.APIKey); m != "" {
+		return m
+	}
+	e := cfg.ResolvedEmbed()
+	if m := check("embed", e.APIBase, e.APIKey); m != "" {
+		return m
+	}
+	for name := range cfg.Providers {
+		p, _ := cfg.FindProvider(name)
+		if m := check("providers."+name, p.APIBase, p.APIKey); m != "" {
+			return m
+		}
+		p, _ = cfg.LLMRegistry().FindProvider(name)
+		if m := check("the registry's "+name, p.APIBase, p.APIKey); m != "" {
+			return m
+		}
+	}
+	return ""
+}
+
 type oracleStep struct {
 	name string
 	do   func(*Core) error
@@ -325,6 +358,9 @@ func oracleSetups() map[string]oracleSetup {
 		"a key in the overlay":        {users + "}\n", bare + "llm: {provider: vllm, model: a}\n", "providers:\n" + strings.Replace(lab, ", extra_body: {pin: ab12}", "", 1) + twin, false},
 		"in use from the overlay":     {users + "}\n", bare + "llm: {provider: lab, model: a}\n", "providers:\n" + strings.Replace(lab, ", extra_body: {pin: ab12}", "", 1) + twin, false},
 		"in use, with a secret there": {users + "}\n", bare + "llm: {provider: lab, model: a}\n", "providers:\n" + lab + twin, false},
+		"its entry, elsewhere":        {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-user}\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
+		"one that signs in, the same": {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", auth: {token_command: [made-up-command]}}\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
+		"another's entry, elsewhere":  {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "providers:\n  lab: {api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
 		"no address anywhere":         {users + "}\nproviders:\n  lab: {api_key: made-up-lab}\n" + twin, bare, "", false},
 		"the same provider, no place": {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
 		"the same provider, moved":    {users + ", api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", false},
@@ -483,6 +519,21 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					fresh, err := config.Load(path)
 					if err != nil {
 						bad("does not load: %v", err)
+						break
+					}
+					// As it is after the restart, and as it would be after a yes.
+					yes := fresh
+					if !fresh.Trust().Trusted {
+						t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "off")
+						yes, err = config.Load(path)
+						t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "")
+						if err != nil {
+							bad("trusted, it does not load: %v", err)
+							break
+						}
+					}
+					if now, then := w.astray(fresh, overlay), w.astray(yes, overlay); now+then != "" {
+						bad("a key went astray: %q, once trusted: %q", now, then)
 						break
 					}
 					// A key typed where the workspace's files say the address, or

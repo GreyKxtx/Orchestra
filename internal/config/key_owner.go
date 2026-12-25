@@ -201,6 +201,11 @@ func (c *ProjectConfig) takeKeysForAddress() {
 func (c *ProjectConfig) lacksCredential(f keyField) bool {
 	switch path := blockPath(strings.TrimSuffix(f.name, ".api_key")); {
 	case len(path) == 2:
+		// What an entry at an address of its own has from llm is for another
+		// place: the user's key for its very address goes before that.
+		if own, ok := c.Providers[path[1]]; ok && own.APIKey == "" && own.Auth == nil && strings.TrimSpace(own.APIBase) != "" && !sameEndpoint(own.APIBase, c.LLM.APIBase) {
+			return true
+		}
 		p, ok := c.FindProvider(path[1])
 		return ok && p.APIKey == "" && p.Auth == nil && c.LLM.Auth == nil
 	case path[0] == "llm":

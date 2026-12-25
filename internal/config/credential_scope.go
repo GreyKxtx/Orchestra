@@ -80,6 +80,18 @@ func markedConfig(layers ...map[string]any) (*ProjectConfig, error) {
 	return c, nil
 }
 
+// markedKeys are the user's keys of c, marked, as noteUserKeys records them.
+func (c *ProjectConfig) markedKeys(owner string) []userKey {
+	var out []userKey
+	_ = c.eachKeyField(func(f keyField) error {
+		if strings.HasPrefix(*f.value, credMark+owner+":") {
+			out = append(out, userKey{f.name, *f.value, f.provider, f.base})
+		}
+		return nil
+	})
+	return out
+}
+
 // credentialFlow is one credential on its way to one address.
 type credentialFlow struct{ block, mark, base, setting string }
 
@@ -117,13 +129,17 @@ func (c *ProjectConfig) credentialFlows() []credentialFlow {
 		}
 	}
 	add("llm", m.LLM.Provider, m.LLM.APIBase, m.LLM.APIKey, m.LLM.TokenSource, m.LLM.ExtraBody)
-	for _, name := range slices.Sorted(maps.Keys(m.Providers)) {
-		p, _ := m.FindProvider(name)
-		provider := p.Provider
-		if strings.TrimSpace(provider) == "" {
-			provider = name
+	// The clients of the router and of a fallback, and the model lists, come from
+	// the registry, which pairs keys and addresses by itself.
+	for _, find := range []func(string) (LLMConfig, bool){m.FindProvider, m.LLMRegistry().FindProvider} {
+		for _, name := range slices.Sorted(maps.Keys(m.Providers)) {
+			p, _ := find(name)
+			provider := p.Provider
+			if strings.TrimSpace(provider) == "" {
+				provider = name
+			}
+			add("providers."+name, provider, p.APIBase, p.APIKey, p.TokenSource, p.ExtraBody)
 		}
-		add("providers."+name, provider, p.APIBase, p.APIKey, p.TokenSource, p.ExtraBody)
 	}
 	e := m.ResolvedEmbed()
 	add("embed", e.Provider, e.APIBase, e.APIKey, nil, nil)
@@ -217,11 +233,13 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	// allowed: a user's credential where the user's config sends it, a local
 	// one where the two user-side layers do.
 	allowed := map[credentialFlow]bool{}
+	var keys []userKey
 	for owner, layers := range map[string][]map[string]any{ownerUser: {user}, ownerLocal: {user, local}} {
 		c, err := markedConfig(layers...)
 		if err != nil {
 			return s, err
 		}
+		keys = append(keys, c.markedKeys(owner)...)
 		for _, f := range c.credentialFlows() {
 			if strings.HasPrefix(f.mark, credMark+owner+":") {
 				allowed[credentialFlow{mark: f.mark, base: f.base}] = true
@@ -244,6 +262,13 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	if err != nil {
 		return s, err
 	}
+	flows := append(foreign(full), foreign(reduced)...)
+	// Load gives a block without a credential the user's for its address.
+	full.userKeys = keys
+	full.takeKeysForAddress()
+	taken := *reduced
+	taken.Providers, taken.userKeys = maps.Clone(reduced.Providers), keys
+	taken.takeKeysForAddress()
 	slice := maps.Clone(covered)
 	home := map[string]string{} // where each block itself goes
 	_ = full.eachKeyField(func(f keyField) error {
@@ -251,13 +276,17 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 		home[block] = goesTo(full.providerOf(block), f.base)
 		return nil
 	})
-	for _, f := range append(foreign(full), foreign(reduced)...) {
+	for _, f := range slices.Concat(flows, foreign(full), foreign(&taken)) {
 		at := goesTo(full.providerOf(f.block), f.base)
 		if own, projects := strings.CutPrefix(f.mark, credMark+ownerProject+": "); !projects || !slice[f.base] && home[own] != at {
 			s.goes[at] = f.base
 		}
 		if !covered[f.base] {
 			covered[f.base] = true
+			if also := s.endpoints[f.block]; also != "" {
+				s.endpoints[f.block] = also + " " + f.base
+				continue
+			}
 			s.endpoints[f.block], s.settings[f.block] = f.base, f.setting
 		}
 	}
@@ -265,21 +294,45 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	// Isolate until nothing foreign is left. A block first loses only what it
 	// would take from others; if its own credential is the one that strays, it
 	// goes too.
-	for range 2*len(reduced.Providers) + 4 {
+	for tries := 0; ; tries++ {
 		c := *reduced
 		c.Providers = maps.Clone(reduced.Providers)
 		c.isolateCredentials(s.isolated)
+		c.userKeys = keys
+		c.takeKeysForAddress()
 		left := foreign(&c)
 		if len(left) == 0 {
 			break
 		}
+		if tries > 2*len(reduced.Providers)+4 {
+			// Not known to be needed. The project opens all the same, so that it
+			// can be asked about.
+			s.isolated = l.isolateAll(reduced)
+			break
+		}
+		before := maps.Clone(s.isolated)
 		for _, f := range left {
 			key, extra, theirs := l.addressedKey(f.block)
-			_, again := s.isolated[f.block]
+			_, again := before[f.block]
 			s.isolated[f.block] = isolation{ownKeyOnly: theirs || again || f.block == "llm" || f.block == "embed", key: key, extra: extra}
 		}
 	}
 	return s, nil
+}
+
+// isolateAll leaves every block of c with the literal key and the extra_body of
+// the workspace's file that sets its address, and with no other credential.
+func (l configLayers) isolateAll(c *ProjectConfig) map[string]isolation {
+	out := map[string]isolation{}
+	blocks := []string{"llm", "embed"}
+	for name := range c.Providers {
+		blocks = append(blocks, "providers."+name)
+	}
+	for _, block := range blocks {
+		key, extra, _ := l.addressedKey(block)
+		out[block] = isolation{ownKeyOnly: true, key: key, extra: extra}
+	}
+	return out
 }
 
 // providerOf is the provider an endpoint block is about; embed that says

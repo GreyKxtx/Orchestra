@@ -463,6 +463,9 @@ func dangerousPaths(m map[string]any) [][]string {
 			if !ok || (harmlessOff[strings.Join(p, ".")] && (v == false || v == nil)) {
 				continue
 			}
+			if v == nil && p[len(p)-1] == "auth" { // none, as a save says it
+				continue
+			}
 			out = append(out, p)
 		}
 	}

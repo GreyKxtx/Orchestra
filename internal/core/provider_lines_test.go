@@ -76,6 +76,98 @@ func TestSwitch_BackToASignInOfTheUsers(t *testing.T) {
 	}
 }
 
+// The project gives llm another address than the user's entry of the provider
+// has. A key typed for another provider is not that provider's, before the
+// workspace is trusted (again) and after.
+func TestSwitch_ATypedKeyStaysAwayFromAMovedProvider(t *testing.T) {
+	const at9 = "http://127.0.0.1:9/v1"
+	for name, own := range map[string]string{
+		"a key": "api_key: made-up-gate", "a sign-in": "auth: {token_command: [made-up-command]}", "nothing": "model: g",
+		"a key and tuning":   "api_key: made-up-gate, extra_body: {num_ctx: 20000}",
+		"a key and a secret": "api_key: made-up-gate, extra_body: {tok: made-up-token}",
+	} {
+		for _, how := range []string{"trusted", "asked after each step", "not trusted"} {
+			t.Run(name+", "+how, func(t *testing.T) {
+				c, path := coreOver(t, "providers:\n  gate: {api_base: \"https://gate.example/v1\", "+own+"}\n",
+					map[string]string{".orchestra.yml": "project_root: .\nllm: {provider: gate, model: g, api_base: \"" + at9 + "\"}\n"})
+				if how == "not trusted" {
+					if err := config.UntrustWorkspace(path); err != nil {
+						t.Fatal(err)
+					}
+					put(t, path, text(t, path))
+					c.RefreshConfigIfChanged()
+				}
+				for i, step := range []func(*Core) error{
+					configureLLM(RuntimeConfigureLLMParams{Provider: "openai", Model: "x", APIKey: "made-up-typed"}), setModel("gate", "g"), setModel("openai", "x"), setModel("gate", "g"),
+				} {
+					if err := step(c); err != nil {
+						t.Fatalf("step %d: %v\n%s", i, err, text(t, path))
+					}
+					t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "off")
+					yes, err := config.Load(path)
+					t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "")
+					if err != nil {
+						t.Fatal(err)
+					}
+					fresh, err := config.Load(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for when, cfg := range map[string]*config.ProjectConfig{"now": c.pinned().cfg, "after a restart": fresh, "after a yes": yes} {
+						gate, _ := cfg.FindProvider("gate")
+						want := "openai https://api.openai.com/v1 made-up-typed"
+						if i%2 == 1 {
+							want = "gate " + at9 + " "
+						} else if when == "after a restart" && !cfg.Trust().Trusted {
+							want = "openai https://api.openai.com/v1 "
+						}
+						if l := cfg.LLM; l.Provider+" "+l.APIBase+" "+l.APIKey != want || gate.APIKey == "made-up-typed" || gate.APIBase != at9 {
+							t.Fatalf("step %d, %s: llm %s %s %q, gate %s %q\n%s", i, when, l.Provider, l.APIBase, l.APIKey, gate.APIBase, gate.APIKey, text(t, path))
+						}
+					}
+					if how == "asked after each step" {
+						if _, err := config.TrustWorkspace(path); err != nil {
+							t.Fatal(err)
+						}
+						put(t, path, text(t, path))
+						c.RefreshConfigIfChanged()
+					}
+				}
+			})
+		}
+	}
+}
+
+// A key that waits for trust is still there when trust is given, whatever was
+// saved meanwhile.
+func TestSave_AKeyThatWaitsForTrustIsNotWrittenAway(t *testing.T) {
+	c, path := coreOver(t, "llm: {provider: vllm, api_base: \"http://127.0.0.1:3/v1\", model: gm, api_key: made-up-user}\nproviders:\n  lab: {api_base: \"http://127.0.0.1:5/v1\"}\n",
+		map[string]string{".orchestra.yml": "project_root: .\nllm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n"})
+	if err := config.UntrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	put(t, path, text(t, path))
+	c.RefreshConfigIfChanged()
+	for i, step := range []func(*Core) error{setModel("vllm", "b"), setModel("lab", "l"), setModel("vllm", "c")} {
+		if err := step(c); err != nil {
+			t.Fatal(err)
+		}
+		if l := c.pinned().cfg.LLM; l.APIKey != "" {
+			t.Fatalf("step %d: not trusted, and in effect %s", i, inEffect(c.pinned().cfg))
+		}
+	}
+	if _, err := config.TrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := inEffect(cfg); got != "vllm http://127.0.0.1:9/v1 c made-up-user map[]" {
+		t.Errorf("trusted, in effect %s\n%s", got, text(t, path))
+	}
+}
+
 // What cannot be saved is not in effect either: the core stays with the
 // provider the files name.
 func TestSwitch_ARefusedOneChangesNothing(t *testing.T) {
