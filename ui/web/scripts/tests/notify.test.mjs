@@ -134,6 +134,98 @@ test("a burst is one notice, and one that is answered at once is none", async ()
   assert.deepEqual([q.out, q.words()], [[], []]);
 });
 
+const three = [row("s-A", "On screen"), row("s-1", "First"), row("s-2", "Second"), row("s-3", "Third"), row("s-4", "Fourth")];
+/** A turn of the chat on screen that ends. */
+const over = async (d, end) => (await d.turn(end), await d.burst());
+
+test("a merged notice counts each kind for itself", async () => {
+  const d = await desk({ front: false, chats: three });
+  await d.ask("s-1");
+  await d.turn();
+  await d.burst();
+  assert.equal(d.out[0].title, "Chats that want you: 1 · Chats that are done: 1");
+  assert.equal(d.out[0].body, "First, On screen");
+  const f = await desk({ front: false, ready: true, chats: three });
+  await f.ask("s-1");
+  await f.ask("s-2");
+  await f.turn({ error: "boom" });
+  await f.burst();
+  assert.equal(f.out[0].title, "Chats that want you: 2 · Chats that were cut short: 1");
+});
+
+test("a finished chat's card goes before one that waits for the person", async () => {
+  const d = await desk({ front: false, chats: three });
+  await d.ask("s-1");
+  await d.burst();
+  await over(d);
+  await d.ask("s-2");
+  await d.burst();
+  await d.ask("s-3");
+  await d.burst();
+  assert.deepEqual(d.words().map((w) => w.split(" / ")[1]), ["First", "Second", "Third"]);
+  await over(d);
+  assert.deepEqual(d.words().map((w) => w.split(" / ")[1]), ["First", "Second", "Third"], "a turn that is over took the place of a question");
+  assert.equal(d.out.length, 5, "the system still told of it");
+  await d.ask("s-4");
+  await d.burst();
+  assert.deepEqual(d.words().map((w) => w.split(" / ")[1]), ["Second", "Third", "Fourth"]);
+});
+
+test("a card that comes under the open search waits until it closes", async () => {
+  const d = await desk({ chats: three });
+  const key = (k, on, more) => on.dispatchEvent({ type: "keydown", key: k, code: "Key" + k.toUpperCase(), ...more });
+  const search = () => d.doc.querySelectorAll("dialog").find((n) => n.open);
+  key("k", d.t.b.elementById("messages"), { ctrlKey: true });
+  assert.ok(search());
+  const answered = await d.ask("s-1");
+  await d.burst();
+  await d.ask("s-2");
+  await d.burst();
+  assert.deepEqual(d.words(), [], "a card nobody can press");
+  d.t.b.deliverTo("A", { jsonrpc: "2.0", method: "$/cancelRequest", params: { id: answered } });
+  await settled();
+  key("Escape", d.t.b.activeElement());
+  await settled();
+  assert.deepEqual(d.words(), ["Needs your permission / Second"], "what was settled meanwhile is not told");
+});
+
+test("a card does not leave while the search lies over it", async () => {
+  const d = await desk();
+  await d.ask("s-old");
+  await d.burst();
+  d.t.b.elementById("messages").dispatchEvent({ type: "keydown", key: "k", code: "KeyK", ctrlKey: true });
+  await d.t.time.advance(11000);
+  assert.equal(d.cards().length, 1);
+});
+
+test("a workflow and a skill that end out of sight tell of it as a turn does", async () => {
+  const run = async (cmd, arg, method, end, opts) => {
+    const d = await desk({ front: false, ...opts });
+    dispatch(d.t.b, { type: "slashCommand", cmd, arg });
+    await settled();
+    if (opts?.stop) {
+      dispatch(d.t.b, { type: "cancelTurn" });
+      await settled();
+    }
+    const req = d.t.sentAll(method).pop();
+    assert.ok(req, method);
+    d.t.b.deliverTo("A", { jsonrpc: "2.0", id: req.id, ...end });
+    await settled();
+    await d.burst();
+    return d.out.map((o) => o.title + " / " + o.body);
+  };
+  const fine = { result: { name: "review", skill: "review", stages: [] } };
+  const boom = { error: { code: -32000, message: "secret boom" } };
+  for (const [cmd, arg, method] of [["/workflow", "review it", "workflow.run"], ["/review-diff", "it", "skill.invoke"]]) {
+    assert.deepEqual(await run(cmd, arg, method, fine), ["The turn is over / On screen"], cmd);
+    assert.deepEqual(await run(cmd, arg, method, boom), ["The turn was cut short / On screen"], cmd);
+    assert.deepEqual(await run(cmd, arg, method, fine, { front: true }), [], cmd + " on screen");
+    assert.deepEqual(await run(cmd, arg, method, { error: { code: -32000, message: "context canceled" } }, { stop: true }), [], cmd + " stopped");
+  }
+  const gaveUp = { result: { name: "review", stages: [], failure_reason: "secret reason", final_stage: "judge" } };
+  assert.deepEqual(await run("/workflow", "review it", "workflow.run", gaveUp), ["The turn was cut short / On screen"]);
+});
+
 test("a press on the card leads to the chat", async () => {
   const d = await desk();
   await d.ask("s-old");

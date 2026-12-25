@@ -93,6 +93,88 @@ test("\"more\" opens the group alone, on the first row that was hidden", async (
   assert.ok(f.rows("Chats").length === 6);
 });
 
+test("\"more\" keeps what was found by the text, asks nothing again and stands on the first hidden row", async () => {
+  const { t, f } = await start();
+  await f.type("zebra");
+  const hits = Array.from({ length: 10 }, (_, i) => ({ session_id: "z" + i, title: "Chat " + i, snippet: "a zebra" }));
+  await reply(t, "index.search", { available: true, symbols: [symbol(1)] });
+  await reply(t, "session.search", { hits });
+  assert.equal(f.rows("Chats").length, 6);
+  f.more("Chats").click();
+  const stands = () => {
+    assert.equal(f.rows("Chats").length, 10);
+    assert.equal(f.picked()[0]?.querySelector(".sr-text").textContent, "Chat 6");
+  };
+  stands();
+  await t.time.advance(1000);
+  // Were it asked a second time, that could fail and take the rows away.
+  if (t.sentAll("session.search").length > 1) await f.fail("session.search", "boom");
+  stands();
+  assert.equal(t.sentAll("session.search").length, 1);
+  f.dialog().querySelector(".sr-scope").click();
+  await t.time.advance(1000);
+  assert.equal(f.rows("Chats").length, 6);
+  assert.deepEqual(f.texts("Functions"), ["parse1"]);
+  assert.equal(t.sentAll("session.search").length + t.sentAll("index.search").length, 2);
+});
+
+test("an answer on its way when \"more\" is pressed still counts", async () => {
+  const { t, f } = await start({ chats: [row("s-A", "On screen"), ...many(9, "zebra")] });
+  await f.type("zebra");
+  f.more("Chats").click();
+  await reply(t, "session.search", { hits: [{ session_id: "z", title: "By its text", snippet: "a zebra" }] });
+  assert.ok(f.texts("Chats").includes("By its text"));
+  assert.equal(t.sentAll("session.search").length, 1);
+});
+
+test("a group that was not on show is asked for when it comes on", async () => {
+  const t = await page();
+  const f = finder(t);
+  await f.open("p");
+  await f.type("zebra");
+  assert.equal(t.sentAll("session.search").length + t.sentAll("index.search").length, 0);
+  f.dialog().querySelector(".sr-scope").click();
+  await t.time.advance(200);
+  assert.deepEqual([t.sentAll("session.search").length, t.sentAll("index.search").length], [1, 1]);
+});
+
+test("a repaint of the menu does not sort the files again", async () => {
+  const { t, f } = await start();
+  await f.type("main");
+  await reply(t, "tool.call", filesReply(Array.from({ length: 237 }, (_, i) => `src/main${i}.go`)));
+  assert.equal(f.rows("Files").length, 6);
+  const { sort } = Array.prototype;
+  let sorted = 0;
+  Array.prototype.sort = function (...a) {
+    if (this.length === 237) sorted++;
+    return sort.apply(this, a);
+  };
+  try {
+    t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-old" } });
+    await settled();
+    assert.equal(sorted, 0);
+    await f.type("main1");
+    assert.ok(f.texts("Files")[0].startsWith("main1"), "another text is another list");
+    await f.type("main");
+    assert.equal(sorted, 1, "the count sees the page's sorting");
+  } finally {
+    Array.prototype.sort = sort;
+  }
+});
+
+test("a menu left open is closed first, so one Escape closes the search", async () => {
+  const t = await page();
+  const f = finder(t);
+  t.chat("s-old").querySelector(".mn-more").click();
+  assert.ok(t.menu());
+  await f.open();
+  assert.ok(!t.menu(), "the menu stayed under the window");
+  assert.equal(t.b.activeElement(), f.field());
+  f.press("Escape");
+  await settled();
+  assert.equal(f.isOpen(), false);
+});
+
 test("a slow group does not hold the others", async () => {
   const { t, f } = await start();
   await f.type("older");

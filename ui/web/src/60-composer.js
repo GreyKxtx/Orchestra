@@ -845,15 +845,20 @@
     noteHalt(conn.projectId, run.sessionId, null);
     postCommandRun(conn.projectId);
     renderProjects();
+    let failed = false;
     try {
-      return (await call.done) || {};
+      const r = (await call.done) || {};
+      failed = Boolean(r.failure_reason);
+      return r;
     } catch (err) {
+      failed = true;
       throw run.stopped && saysCancelled(reasonOf(err)) ? new Error(i18n("turn.stopped")) : err;
     } finally {
       if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
       postCommandRun(conn.projectId);
       renderProjects();
+      if (!run.stopped) notices.ended(conn.projectId, run.sessionId, failed);
     }
   }
 

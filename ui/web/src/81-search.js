@@ -35,10 +35,14 @@
     /** Goes up with every text and when the window closes. */
     let asked = 0;
     let waiting = 0;
+    /** What the cores were asked for with this text: null before the first. */
+    let sought = { text: /** @type {string | null} */ (null), chats: false, funcs: false };
     /** What was found in the chats' text, by project: rows, null while looked for, false when it failed. */
     let inText = new Map();
     let files = noFiles();
     let funcs = noFuncs();
+    /** The files that fit, best first: a repaint does not go through them all again. */
+    let fitting = { list: files.list, q: "", found: /** @type {{path: string, rank: number}[]} */ ([]) };
     /** The project the window was opened in: another one shows other files. */
     let project = "";
     /** @type {{key: string, id: string, run: () => void}[]} */
@@ -104,7 +108,10 @@
         files = noFiles();
         funcs = noFuncs();
         project = currentProjectId;
+        sought.text = null;
         field.value = "";
+        // A menu left open under the window would take the first Escape.
+        UI.closeAll();
         dialog.showModal();
         browserModalChanged();
       }
@@ -123,15 +130,16 @@
       asked++;
       clearTimeout(waiting);
       browserModalChanged();
+      notices.reachable();
     }
 
-    /** One group alone, or all of them again. @param {string} group @param {string} [at] the row to stand on */
+    /** One group alone, or all of them again, with what was found already. @param {string} group @param {string} [at] the row to stand on */
     function show(group, at = "") {
       only = group;
       picked = at;
       brought = "";
       field.focus();
-      ask();
+      ask(false);
     }
 
     /** @param {any} ev */
@@ -182,28 +190,44 @@
         void openChatLink(link.projectId, link.sessionId);
         return;
       }
-      picked = brought = "";
-      ask();
+      const anew = text() !== sought.text;
+      if (anew) picked = brought = "";
+      ask(anew);
     }
 
     /** Whether this group is on show. @param {string} group */
     const wants = (group) => !only || only === group;
 
-    function ask() {
-      const mine = ++asked;
-      const now = () => mine === asked && Boolean(dialog?.open);
-      clearTimeout(waiting);
+    /** @param {boolean} anew another text or project; else only what was never asked is asked */
+    function ask(anew) {
       const q = text();
+      if (anew) {
+        asked++;
+        clearTimeout(waiting);
+        sought = { text: q, chats: false, funcs: false };
+        inText = new Map();
+      }
+      const mine = asked;
+      const now = () => mine === asked && Boolean(dialog?.open);
       if (wants("chats")) for (const p of known) wantList(p.id);
       if (project && wants("files") && (q || only) && !files.state) void readFiles();
-      inText = new Map(q && wants("chats") ? known.filter((p) => p.state === "ready" && !p.missing).map((p) => [p.id, null]) : []);
-      // Those that still fit stay meanwhile, so the list does not jump.
-      funcs = q && project && wants("funcs") ? { state: "asked", rows: funcs.rows.filter((s) => fits(s.name, wordsOf(q))), error: "" } : noFuncs();
+      const chats = Boolean(q) && wants("chats") && !sought.chats;
+      const code = Boolean(q && project) && wants("funcs") && !sought.funcs;
+      if (chats) {
+        sought.chats = true;
+        inText = new Map(known.filter((p) => p.state === "ready" && !p.missing).map((p) => [p.id, null]));
+      }
+      if (code) {
+        sought.funcs = true;
+        // Those that still fit stay meanwhile, so the list does not jump.
+        funcs = { state: "asked", rows: funcs.rows.filter((s) => fits(s.name, wordsOf(q))), error: "" };
+      } else if (anew) funcs = noFuncs();
       draw();
-      if (!inText.size && !funcs.state) return;
+      if (!chats && !code) return;
       waiting = setTimeout(() => {
-        for (const id of inText.keys()) void askText(id, q, now);
-        if (funcs.state) void askFuncs(q, now);
+        if (!now()) return;
+        if (chats) for (const id of inText.keys()) void askText(id, q, now);
+        if (code) void askFuncs(q, now);
       }, WAIT);
     }
 
@@ -328,28 +352,37 @@
       void openSessionRow(chat.projectId, chat.id);
     }
 
-    function filesFound(q) {
-      const name = (path) => path.slice(path.lastIndexOf("/") + 1);
+    const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+    /** @param {string} q */
+    function fittingFiles(q) {
+      if (fitting.list === files.list && fitting.q === q) return fitting.found;
       const words = wordsOf(q);
       const last = words[words.length - 1];
       const rank = (path) => {
-        const n = low(name(path));
+        const n = low(fileName(path));
         return !last || n === last || n.replace(/\.[^.]*$/, "") === last ? 0 : n.startsWith(last) ? 1 : n.includes(last) ? 2 : 3;
       };
       const found = files.list
         .filter((path) => !q || fits(path, words))
         .map((path) => ({ path, rank: rank(path) }))
         .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || (a.path < b.path ? -1 : 1));
+      fitting = { list: files.list, q, found };
+      return found;
+    }
+
+    function filesFound(q) {
+      const found = q || only ? fittingFiles(q) : [];
       const busy = files.state === "asked";
       return {
-        rows: q || only ? found.slice(0, LONG).map(({ path }) => ({
+        rows: found.slice(0, LONG).map(({ path }) => ({
           key: "f:" + path,
           icon: "read",
-          text: name(path),
-          side: path.slice(0, -name(path).length - 1),
+          text: fileName(path),
+          side: path.slice(0, -fileName(path).length - 1),
           title: path,
           run: () => workspaceFiles.preview(path),
-        })) : [],
+        })),
         n: found.length,
         busy,
         bad: files.state === "failed",
@@ -515,7 +548,7 @@
         project = currentProjectId;
         files = noFiles();
         funcs = noFuncs();
-        ask();
+        ask(true);
       } else draw();
     }
 
@@ -527,7 +560,7 @@
 
     document.getElementById("mn-seek")?.addEventListener?.("click", () => open());
     renamed();
-    return { open, close, changed, renamed };
+    return { open, close, changed, renamed, isOpen: () => Boolean(dialog?.open) };
   }
 
   const search = createSearch();

@@ -90,6 +90,8 @@ test("what the system, the browser or a text needs is refused in words", async (
     ["Alt+F4", /the system/],
     ["Ctrl+T", /the browser/],
     ["Ctrl+W", /the browser/],
+    ["Ctrl+Shift+=", /the browser/],
+    ["Ctrl+Plus", /the browser/],
     ["K", /Add Ctrl or Alt/],
     ["Shift+K", /Add Ctrl or Alt/],
     ["", /No shortcut/],

@@ -121,7 +121,7 @@
     const TAKEN = /(^|\+)(Escape|Enter|Tab|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+|ContextMenu)$/;
     const EDITING = ["A", "C", "V", "X", "Y", "Z", "Shift+V", "Shift+Z"].map((k) => "Ctrl+" + k);
     const SYSTEM = ["Alt+F4", "F5", "Ctrl+F5", "Ctrl+R", "Ctrl+Shift+R", ...(at.mac ? ["Ctrl+Q", "Ctrl+W", "Ctrl+H", "Ctrl+M", "Ctrl+`"] : [])];
-    const BROWSERS = ["Ctrl+N", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+N", "Ctrl+Shift+T", "Ctrl+Shift+W", "Ctrl+-", "Ctrl+=", "Ctrl+0", "F11", "F12", "Ctrl+Shift+I"];
+    const BROWSERS = ["Ctrl+N", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+N", "Ctrl+Shift+T", "Ctrl+Shift+W", "Ctrl+-", "Ctrl+=", "Ctrl+Shift+=", "Ctrl+Plus", "Ctrl+0", "F11", "F12", "Ctrl+Shift+I"];
 
     /** Why no action may have it, or "". @param {string} keys */
     function refusal(keys) {

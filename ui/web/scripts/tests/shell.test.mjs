@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { answer, dispatch, handshakeFor, loadBundle, plain, ready, settled, tick } from "./harness.mjs";
+import { clock } from "./tree-kit.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -573,7 +574,9 @@ test("a menu folded back before it has moved leaves nothing moving", async () =>
 });
 
 test("after a project switch the next tab waits for the last one to be gone", async () => {
-  const b = loadBundle({ dom: true, window: { innerWidth: 1440 } });
+  // The panel waits for a view so long and no longer: on a busy computer that
+  // was over before the test had looked. This clock stands still.
+  const b = loadBundle({ dom: true, window: { innerWidth: 1440, ...clock().window } });
   b.setFetchResponder((url) => (/ui-state/.test(url) ? {} : TWO));
   const panel = b.globalFn("__orchPanel");
   const calls = [];

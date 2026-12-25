@@ -7,6 +7,7 @@
   //   notices.asked(projectId, ask)              a permission, a question, a plan
   //   notices.ended(projectId, sessionId, bad)   a turn is over
   //   notices.changed()                          what was told may be settled by now
+  //   notices.reachable()                        the search no longer lies over the cards
   //
   // In the window it is a card. Out of it the system says it as well, and the card
   // stays until the person is back: the desktop's notice cannot be pressed (its
@@ -17,6 +18,9 @@
   // read by whoever stands beside the screen.
   //
   // Settings, both on unless "0": notify.ask, notify.done.
+
+  // The search takes every press of the window while it is open: a card that comes
+  // meanwhile stands there once it is closed.
 
   function createNotices() {
     /** What comes within this time is one notice. An ask that is answered at once is none. */
@@ -31,6 +35,8 @@
     /** @type {Notice[]} */
     let queue = [];
     let waiting = 0;
+    /** What came while the search was open. @type {Notice[]} */
+    let held = [];
     /** @type {{events: Notice[], node: any, close: () => void, wait: () => void}[]} */
     let cards = [];
 
@@ -54,10 +60,12 @@
       add({ projectId, sessionId, kind: bad ? "failed" : edits ? "edits" : "done", ask: null });
     }
 
+    /** Nothing is wanted of the person. @param {Notice} e */
+    const isOver = (e) => e.kind === "done" || e.kind === "failed";
+
     /** @param {Notice} event */
     function add(event) {
-      const over = event.kind === "done" || event.kind === "failed";
-      if (prefs.get(over ? "notify.done" : "notify.ask", "1") === "0") return;
+      if (prefs.get(isOver(event) ? "notify.done" : "notify.ask", "1") === "0") return;
       queue.push(event);
       if (!waiting) waiting = setTimeout(() => void tell(), BURST);
     }
@@ -96,6 +104,15 @@
       waiting = 0;
       if (!came.some(stands)) return;
       const front = await inFront();
+      const events = pick(came, front);
+      if (!events.length) return;
+      if (search.isOpen()) held.push(...events);
+      else addCard(events, say(events));
+      if (!front) void outside(events, say(events));
+    }
+
+    /** What is still to be told, the most urgent first. @param {Notice[]} came @param {boolean} front */
+    function pick(came, front) {
       /** One for a chat: what it asks is more than that its turn is over. */
       const byChat = new Map();
       for (const e of came) {
@@ -104,11 +121,13 @@
         const had = byChat.get(key);
         if (!had || URGENT.indexOf(e.kind) < URGENT.indexOf(had.kind)) byChat.set(key, e);
       }
-      const events = [...byChat.values()].sort((a, b) => URGENT.indexOf(a.kind) - URGENT.indexOf(b.kind));
-      if (!events.length) return;
-      const words = say(events);
-      addCard(events, words);
-      if (!front) void outside(events, words);
+      return [...byChat.values()].sort((a, b) => URGENT.indexOf(a.kind) - URGENT.indexOf(b.kind));
+    }
+
+    function reachable() {
+      const events = pick(held, looks());
+      held = [];
+      if (events.length) addCard(events, say(events));
     }
 
     const URGENT = ["permission", "question", "plan", "edits", "failed", "done"];
@@ -127,13 +146,19 @@
     function say(events) {
       const first = events[0].kind;
       const state = first === "failed" ? "bad" : first === "done" ? "done" : "asks";
-      const what = events.length === 1 ? i18n("nt." + first) : i18n(state === "asks" ? "nt.many_ask" : "nt.many", { n: events.length });
+      const failed = events.filter((e) => e.kind === "failed").length;
+      const done = events.filter((e) => e.kind === "done").length;
+      const counts = [["nt.many_ask", events.length - failed - done], ["nt.many_failed", failed], ["nt.many", done]];
+      const what = events.length === 1 ? i18n("nt." + first) : counts.filter(([, n]) => n).map(([key, n]) => i18n(String(key), { n })).join(" · ");
       return { what, who: events.map(nameOf).join(", "), state };
     }
 
     /** To the chat, the most urgent of several. @param {Notice[]} events */
     function go(events) {
       const e = events.find(stands) || events[0];
+      // Pressed out of the window: the search would lie over the chat.
+      held = held.filter((h) => !events.includes(h));
+      search.close();
       if (document.getElementById("rail-settings-modal")?.hidden === false) showRailSettings(false);
       panel.showChat();
       void openSessionRow(e.projectId, e.sessionId);
@@ -145,7 +170,12 @@
     function addCard(events, words) {
       const same = (e) => events.some((n) => n.projectId === e.projectId && n.sessionId === e.sessionId);
       for (const old of cards.slice()) if (old.events.every(same)) old.close();
-      while (cards.length >= MOST) cards[0].close();
+      while (cards.length >= MOST) {
+        const finished = cards.find((c) => c.events.every(isOver));
+        // One that waits for the person stays, whatever else has ended since.
+        if (!finished && events.every(isOver)) return;
+        (finished || cards[0]).close();
+      }
 
       const node = UI.el("div", "nt-card");
       const open = UI.el("button", "nt-go");
@@ -178,7 +208,7 @@
         wait() {
           clearTimeout(timer);
           if (holding.size) return;
-          timer = setTimeout(async () => ((await inFront()) ? card.close() : card.wait()), STAYS);
+          timer = setTimeout(async () => (!search.isOpen() && (await inFront()) ? card.close() : card.wait()), STAYS);
         },
       };
       for (const [by, on, off] of [["pointer", "pointerenter", "pointerleave"], ["focus", "focusin", "focusout"]]) {
@@ -196,11 +226,13 @@
       card.wait();
     }
 
+    const looks = () => !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+
     /** The person came to the chat, or somebody answered. */
     function changed() {
-      const looks = !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+      const front = looks();
       for (const card of cards.slice()) {
-        if (card.events.every((e) => !stands(e) || (looks && shown(e)))) card.close();
+        if (card.events.every((e) => !stands(e) || (front && shown(e)))) card.close();
       }
     }
     window.addEventListener?.("focus", () => {
@@ -255,7 +287,7 @@
       document.addEventListener("click", () => void ask(), { once: true, capture: true });
     }
 
-    return { asked, ended, changed };
+    return { asked, ended, changed, reachable };
   }
 
   const notices = createNotices();

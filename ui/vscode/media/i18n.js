@@ -1641,6 +1641,7 @@
       "nt.failed": "The turn was cut short",
       "nt.many_ask": "Chats that want you: {n}",
       "nt.many": "Chats that are done: {n}",
+      "nt.many_failed": "Chats that were cut short: {n}",
       "nt.close": "Dismiss",
     },
     ru: {
@@ -3306,6 +3307,7 @@
       "nt.failed": "Ход прервался",
       "nt.many_ask": "Чаты ждут вас: {n}",
       "nt.many": "Ход закончен в чатах: {n}",
+      "nt.many_failed": "Ход прервался в чатах: {n}",
       "nt.close": "Закрыть",
     },
   };

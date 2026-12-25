@@ -409,7 +409,7 @@
       });
     }
 
-    return { MODAL, el, float, popup, closeIn, toast, grip, list, draw, popupRects: () => browserPopupRects() };
+    return { MODAL, el, float, popup, closeIn, closeAll: () => closeFrom(0), toast, grip, list, draw, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.

@@ -1645,6 +1645,7 @@
       "nt.failed": "The turn was cut short",
       "nt.many_ask": "Chats that want you: {n}",
       "nt.many": "Chats that are done: {n}",
+      "nt.many_failed": "Chats that were cut short: {n}",
       "nt.close": "Dismiss",
     },
     ru: {
@@ -3310,6 +3311,7 @@
       "nt.failed": "Ход прервался",
       "nt.many_ask": "Чаты ждут вас: {n}",
       "nt.many": "Ход закончен в чатах: {n}",
+      "nt.many_failed": "Ход прервался в чатах: {n}",
       "nt.close": "Закрыть",
     },
   };
@@ -4427,7 +4429,7 @@
       });
     }
 
-    return { MODAL, el, float, popup, closeIn, toast, grip, list, draw, popupRects: () => browserPopupRects() };
+    return { MODAL, el, float, popup, closeIn, closeAll: () => closeFrom(0), toast, grip, list, draw, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
@@ -20911,7 +20913,7 @@
     const TAKEN = /(^|\+)(Escape|Enter|Tab|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+|ContextMenu)$/;
     const EDITING = ["A", "C", "V", "X", "Y", "Z", "Shift+V", "Shift+Z"].map((k) => "Ctrl+" + k);
     const SYSTEM = ["Alt+F4", "F5", "Ctrl+F5", "Ctrl+R", "Ctrl+Shift+R", ...(at.mac ? ["Ctrl+Q", "Ctrl+W", "Ctrl+H", "Ctrl+M", "Ctrl+`"] : [])];
-    const BROWSERS = ["Ctrl+N", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+N", "Ctrl+Shift+T", "Ctrl+Shift+W", "Ctrl+-", "Ctrl+=", "Ctrl+0", "F11", "F12", "Ctrl+Shift+I"];
+    const BROWSERS = ["Ctrl+N", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+N", "Ctrl+Shift+T", "Ctrl+Shift+W", "Ctrl+-", "Ctrl+=", "Ctrl+Shift+=", "Ctrl+Plus", "Ctrl+0", "F11", "F12", "Ctrl+Shift+I"];
 
     /** Why no action may have it, or "". @param {string} keys */
     function refusal(keys) {
@@ -23613,15 +23615,20 @@
     noteHalt(conn.projectId, run.sessionId, null);
     postCommandRun(conn.projectId);
     renderProjects();
+    let failed = false;
     try {
-      return (await call.done) || {};
+      const r = (await call.done) || {};
+      failed = Boolean(r.failure_reason);
+      return r;
     } catch (err) {
+      failed = true;
       throw run.stopped && saysCancelled(reasonOf(err)) ? new Error(i18n("turn.stopped")) : err;
     } finally {
       if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
       postCommandRun(conn.projectId);
       renderProjects();
+      if (!run.stopped) notices.ended(conn.projectId, run.sessionId, failed);
     }
   }
 
@@ -31827,10 +31834,14 @@
     /** Goes up with every text and when the window closes. */
     let asked = 0;
     let waiting = 0;
+    /** What the cores were asked for with this text: null before the first. */
+    let sought = { text: /** @type {string | null} */ (null), chats: false, funcs: false };
     /** What was found in the chats' text, by project: rows, null while looked for, false when it failed. */
     let inText = new Map();
     let files = noFiles();
     let funcs = noFuncs();
+    /** The files that fit, best first: a repaint does not go through them all again. */
+    let fitting = { list: files.list, q: "", found: /** @type {{path: string, rank: number}[]} */ ([]) };
     /** The project the window was opened in: another one shows other files. */
     let project = "";
     /** @type {{key: string, id: string, run: () => void}[]} */
@@ -31896,7 +31907,10 @@
         files = noFiles();
         funcs = noFuncs();
         project = currentProjectId;
+        sought.text = null;
         field.value = "";
+        // A menu left open under the window would take the first Escape.
+        UI.closeAll();
         dialog.showModal();
         browserModalChanged();
       }
@@ -31915,15 +31929,16 @@
       asked++;
       clearTimeout(waiting);
       browserModalChanged();
+      notices.reachable();
     }
 
-    /** One group alone, or all of them again. @param {string} group @param {string} [at] the row to stand on */
+    /** One group alone, or all of them again, with what was found already. @param {string} group @param {string} [at] the row to stand on */
     function show(group, at = "") {
       only = group;
       picked = at;
       brought = "";
       field.focus();
-      ask();
+      ask(false);
     }
 
     /** @param {any} ev */
@@ -31974,28 +31989,44 @@
         void openChatLink(link.projectId, link.sessionId);
         return;
       }
-      picked = brought = "";
-      ask();
+      const anew = text() !== sought.text;
+      if (anew) picked = brought = "";
+      ask(anew);
     }
 
     /** Whether this group is on show. @param {string} group */
     const wants = (group) => !only || only === group;
 
-    function ask() {
-      const mine = ++asked;
-      const now = () => mine === asked && Boolean(dialog?.open);
-      clearTimeout(waiting);
+    /** @param {boolean} anew another text or project; else only what was never asked is asked */
+    function ask(anew) {
       const q = text();
+      if (anew) {
+        asked++;
+        clearTimeout(waiting);
+        sought = { text: q, chats: false, funcs: false };
+        inText = new Map();
+      }
+      const mine = asked;
+      const now = () => mine === asked && Boolean(dialog?.open);
       if (wants("chats")) for (const p of known) wantList(p.id);
       if (project && wants("files") && (q || only) && !files.state) void readFiles();
-      inText = new Map(q && wants("chats") ? known.filter((p) => p.state === "ready" && !p.missing).map((p) => [p.id, null]) : []);
-      // Those that still fit stay meanwhile, so the list does not jump.
-      funcs = q && project && wants("funcs") ? { state: "asked", rows: funcs.rows.filter((s) => fits(s.name, wordsOf(q))), error: "" } : noFuncs();
+      const chats = Boolean(q) && wants("chats") && !sought.chats;
+      const code = Boolean(q && project) && wants("funcs") && !sought.funcs;
+      if (chats) {
+        sought.chats = true;
+        inText = new Map(known.filter((p) => p.state === "ready" && !p.missing).map((p) => [p.id, null]));
+      }
+      if (code) {
+        sought.funcs = true;
+        // Those that still fit stay meanwhile, so the list does not jump.
+        funcs = { state: "asked", rows: funcs.rows.filter((s) => fits(s.name, wordsOf(q))), error: "" };
+      } else if (anew) funcs = noFuncs();
       draw();
-      if (!inText.size && !funcs.state) return;
+      if (!chats && !code) return;
       waiting = setTimeout(() => {
-        for (const id of inText.keys()) void askText(id, q, now);
-        if (funcs.state) void askFuncs(q, now);
+        if (!now()) return;
+        if (chats) for (const id of inText.keys()) void askText(id, q, now);
+        if (code) void askFuncs(q, now);
       }, WAIT);
     }
 
@@ -32120,28 +32151,37 @@
       void openSessionRow(chat.projectId, chat.id);
     }
 
-    function filesFound(q) {
-      const name = (path) => path.slice(path.lastIndexOf("/") + 1);
+    const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+    /** @param {string} q */
+    function fittingFiles(q) {
+      if (fitting.list === files.list && fitting.q === q) return fitting.found;
       const words = wordsOf(q);
       const last = words[words.length - 1];
       const rank = (path) => {
-        const n = low(name(path));
+        const n = low(fileName(path));
         return !last || n === last || n.replace(/\.[^.]*$/, "") === last ? 0 : n.startsWith(last) ? 1 : n.includes(last) ? 2 : 3;
       };
       const found = files.list
         .filter((path) => !q || fits(path, words))
         .map((path) => ({ path, rank: rank(path) }))
         .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || (a.path < b.path ? -1 : 1));
+      fitting = { list: files.list, q, found };
+      return found;
+    }
+
+    function filesFound(q) {
+      const found = q || only ? fittingFiles(q) : [];
       const busy = files.state === "asked";
       return {
-        rows: q || only ? found.slice(0, LONG).map(({ path }) => ({
+        rows: found.slice(0, LONG).map(({ path }) => ({
           key: "f:" + path,
           icon: "read",
-          text: name(path),
-          side: path.slice(0, -name(path).length - 1),
+          text: fileName(path),
+          side: path.slice(0, -fileName(path).length - 1),
           title: path,
           run: () => workspaceFiles.preview(path),
-        })) : [],
+        })),
         n: found.length,
         busy,
         bad: files.state === "failed",
@@ -32307,7 +32347,7 @@
         project = currentProjectId;
         files = noFiles();
         funcs = noFuncs();
-        ask();
+        ask(true);
       } else draw();
     }
 
@@ -32319,7 +32359,7 @@
 
     document.getElementById("mn-seek")?.addEventListener?.("click", () => open());
     renamed();
-    return { open, close, changed, renamed };
+    return { open, close, changed, renamed, isOpen: () => Boolean(dialog?.open) };
   }
 
   const search = createSearch();
@@ -32332,6 +32372,7 @@
   //   notices.asked(projectId, ask)              a permission, a question, a plan
   //   notices.ended(projectId, sessionId, bad)   a turn is over
   //   notices.changed()                          what was told may be settled by now
+  //   notices.reachable()                        the search no longer lies over the cards
   //
   // In the window it is a card. Out of it the system says it as well, and the card
   // stays until the person is back: the desktop's notice cannot be pressed (its
@@ -32342,6 +32383,9 @@
   // read by whoever stands beside the screen.
   //
   // Settings, both on unless "0": notify.ask, notify.done.
+
+  // The search takes every press of the window while it is open: a card that comes
+  // meanwhile stands there once it is closed.
 
   function createNotices() {
     /** What comes within this time is one notice. An ask that is answered at once is none. */
@@ -32356,6 +32400,8 @@
     /** @type {Notice[]} */
     let queue = [];
     let waiting = 0;
+    /** What came while the search was open. @type {Notice[]} */
+    let held = [];
     /** @type {{events: Notice[], node: any, close: () => void, wait: () => void}[]} */
     let cards = [];
 
@@ -32379,10 +32425,12 @@
       add({ projectId, sessionId, kind: bad ? "failed" : edits ? "edits" : "done", ask: null });
     }
 
+    /** Nothing is wanted of the person. @param {Notice} e */
+    const isOver = (e) => e.kind === "done" || e.kind === "failed";
+
     /** @param {Notice} event */
     function add(event) {
-      const over = event.kind === "done" || event.kind === "failed";
-      if (prefs.get(over ? "notify.done" : "notify.ask", "1") === "0") return;
+      if (prefs.get(isOver(event) ? "notify.done" : "notify.ask", "1") === "0") return;
       queue.push(event);
       if (!waiting) waiting = setTimeout(() => void tell(), BURST);
     }
@@ -32421,6 +32469,15 @@
       waiting = 0;
       if (!came.some(stands)) return;
       const front = await inFront();
+      const events = pick(came, front);
+      if (!events.length) return;
+      if (search.isOpen()) held.push(...events);
+      else addCard(events, say(events));
+      if (!front) void outside(events, say(events));
+    }
+
+    /** What is still to be told, the most urgent first. @param {Notice[]} came @param {boolean} front */
+    function pick(came, front) {
       /** One for a chat: what it asks is more than that its turn is over. */
       const byChat = new Map();
       for (const e of came) {
@@ -32429,11 +32486,13 @@
         const had = byChat.get(key);
         if (!had || URGENT.indexOf(e.kind) < URGENT.indexOf(had.kind)) byChat.set(key, e);
       }
-      const events = [...byChat.values()].sort((a, b) => URGENT.indexOf(a.kind) - URGENT.indexOf(b.kind));
-      if (!events.length) return;
-      const words = say(events);
-      addCard(events, words);
-      if (!front) void outside(events, words);
+      return [...byChat.values()].sort((a, b) => URGENT.indexOf(a.kind) - URGENT.indexOf(b.kind));
+    }
+
+    function reachable() {
+      const events = pick(held, looks());
+      held = [];
+      if (events.length) addCard(events, say(events));
     }
 
     const URGENT = ["permission", "question", "plan", "edits", "failed", "done"];
@@ -32452,13 +32511,19 @@
     function say(events) {
       const first = events[0].kind;
       const state = first === "failed" ? "bad" : first === "done" ? "done" : "asks";
-      const what = events.length === 1 ? i18n("nt." + first) : i18n(state === "asks" ? "nt.many_ask" : "nt.many", { n: events.length });
+      const failed = events.filter((e) => e.kind === "failed").length;
+      const done = events.filter((e) => e.kind === "done").length;
+      const counts = [["nt.many_ask", events.length - failed - done], ["nt.many_failed", failed], ["nt.many", done]];
+      const what = events.length === 1 ? i18n("nt." + first) : counts.filter(([, n]) => n).map(([key, n]) => i18n(String(key), { n })).join(" · ");
       return { what, who: events.map(nameOf).join(", "), state };
     }
 
     /** To the chat, the most urgent of several. @param {Notice[]} events */
     function go(events) {
       const e = events.find(stands) || events[0];
+      // Pressed out of the window: the search would lie over the chat.
+      held = held.filter((h) => !events.includes(h));
+      search.close();
       if (document.getElementById("rail-settings-modal")?.hidden === false) showRailSettings(false);
       panel.showChat();
       void openSessionRow(e.projectId, e.sessionId);
@@ -32470,7 +32535,12 @@
     function addCard(events, words) {
       const same = (e) => events.some((n) => n.projectId === e.projectId && n.sessionId === e.sessionId);
       for (const old of cards.slice()) if (old.events.every(same)) old.close();
-      while (cards.length >= MOST) cards[0].close();
+      while (cards.length >= MOST) {
+        const finished = cards.find((c) => c.events.every(isOver));
+        // One that waits for the person stays, whatever else has ended since.
+        if (!finished && events.every(isOver)) return;
+        (finished || cards[0]).close();
+      }
 
       const node = UI.el("div", "nt-card");
       const open = UI.el("button", "nt-go");
@@ -32503,7 +32573,7 @@
         wait() {
           clearTimeout(timer);
           if (holding.size) return;
-          timer = setTimeout(async () => ((await inFront()) ? card.close() : card.wait()), STAYS);
+          timer = setTimeout(async () => (!search.isOpen() && (await inFront()) ? card.close() : card.wait()), STAYS);
         },
       };
       for (const [by, on, off] of [["pointer", "pointerenter", "pointerleave"], ["focus", "focusin", "focusout"]]) {
@@ -32521,11 +32591,13 @@
       card.wait();
     }
 
+    const looks = () => !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+
     /** The person came to the chat, or somebody answered. */
     function changed() {
-      const looks = !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+      const front = looks();
       for (const card of cards.slice()) {
-        if (card.events.every((e) => !stands(e) || (looks && shown(e)))) card.close();
+        if (card.events.every((e) => !stands(e) || (front && shown(e)))) card.close();
       }
     }
     window.addEventListener?.("focus", () => {
@@ -32580,7 +32652,7 @@
       document.addEventListener("click", () => void ask(), { once: true, capture: true });
     }
 
-    return { asked, ended, changed };
+    return { asked, ended, changed, reachable };
   }
 
   const notices = createNotices();
