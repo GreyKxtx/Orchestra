@@ -23,6 +23,7 @@
       "index.graph",
       "index.outline",
       "index.rebuild",
+      "index.search",
       "index.status",
       "initialize",
       "lesson.rule_respond",

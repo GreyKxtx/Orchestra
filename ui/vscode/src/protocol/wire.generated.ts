@@ -28,6 +28,7 @@ export const METHODS = [
   "index.graph",
   "index.outline",
   "index.rebuild",
+  "index.search",
   "index.status",
   "initialize",
   "lesson.rule_respond",
@@ -743,6 +744,38 @@ export interface IndexOutlineParams {
   path: string;
   /** Preview off returns the symbol list without reading the file. */
   preview?: boolean;
+  /**
+   * Symbol, a symbol's fqn in this file, narrows the answer to it and gives
+   * its whole text in preview (v29). A symbol comes with stale: true and no
+   * preview when the file is not what the graph read and reading it again
+   * did not help.
+   */
+  symbol?: string;
+}
+
+/** IndexSearchParams looks functions and types up by part of their name (v29). */
+export interface IndexSearchParams {
+  query: string;
+  /** Limit is at most 50, which is also what 0 means. */
+  limit?: number;
+}
+
+/** IndexSymbolHit is one symbol index.search found; line is 1-based. */
+export interface IndexSymbolHit {
+  name: string;
+  fqn: string;
+  kind: string;
+  path: string;
+  line: number;
+}
+
+/**
+ * IndexSearchResult is what index.search found, the best match first.
+ * Available is false when the workspace has no graph store.
+ */
+export interface IndexSearchResult {
+  available: boolean;
+  symbols: IndexSymbolHit[];
 }
 
 // ── protocol/wire/lesson.go ──
@@ -1540,6 +1573,7 @@ export interface MethodSignatures {
   "index.embed": { params: IndexEmbedParams; result: IndexEmbedResult };
   "index.graph": { params: IndexGraphParams; result: unknown };
   "index.outline": { params: IndexOutlineParams; result: unknown };
+  "index.search": { params: IndexSearchParams; result: IndexSearchResult };
   "project.check": { params: ProjectCheckParams; result: unknown };
   "project.accept": { params: ProjectAcceptParams; result: ProjectAcceptResult };
   "attachments.store": { params: AttachmentsStoreParams; result: AttachmentsStoreResult };

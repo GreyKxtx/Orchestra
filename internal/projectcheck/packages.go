@@ -1,7 +1,6 @@
 package projectcheck
 
 import (
-	"bytes"
 	"context"
 	"go/build/constraint"
 	"go/parser"
@@ -51,7 +50,7 @@ func readSources(ctx context.Context, root string, files []ckg.ProjectFile) ([]s
 		s := source{ProjectFile: f, test: isTestFile(f.Path)}
 		data, ok := dirs.read(f.Path)
 		s.unreadable = !ok
-		s.lines = countLines(data)
+		s.lines = ckg.CountLines(data)
 		s.generated = isGenerated(f.Path, data)
 		if ok && f.Language == "go" {
 			s.readClause(data)
@@ -91,14 +90,6 @@ func (r dirResolver) read(file string) ([]byte, bool) {
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxSourceRead))
 	return data, err == nil
-}
-
-func countLines(data []byte) int {
-	n := bytes.Count(data, []byte("\n"))
-	if len(data) > 0 && data[len(data)-1] != '\n' {
-		n++
-	}
-	return n
 }
 
 // readClause reads what stands before a Go file's first declaration.

@@ -71,7 +71,7 @@ func TestServer_RequestTakesBackWhatNobodyWaitsFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel()
-	done = ask(context.Background())
+	ask(context.Background())
 	if third := next(); third.Method != "permission/request" {
 		t.Fatalf("an answered request was taken back: %+v", third)
 	}

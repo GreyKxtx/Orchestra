@@ -107,6 +107,14 @@ func (s *Scanner) ScanChanges(ctx context.Context) (*ScanResult, error) {
 	return res, nil
 }
 
+// ScanFiles is ScanChanges over the named paths alone. A change feed is not
+// told of it, and still names them for the next pass.
+func (s *Scanner) ScanFiles(ctx context.Context, paths []string) (*ScanResult, error) {
+	s.ignores.reset()
+	s.modules.reset()
+	return s.scanPaths(ctx, paths)
+}
+
 // walkAll is the pass over the whole tree.
 func (s *Scanner) walkAll(ctx context.Context) (*ScanResult, error) {
 	known, err := s.store.fileStampsUnlocked(ctx)
@@ -307,6 +315,9 @@ func (res *ScanResult) finish(known map[string]FileStamp, looked []string) {
 	sort.Strings(res.ToParse)
 	sort.Strings(res.ToDelete)
 }
+
+// ContentHash is the hash the graph keeps of a file's content.
+func ContentHash(b []byte) string { return hashBytes(b) }
 
 func hashBytes(b []byte) string {
 	sum := sha256.Sum256(b)

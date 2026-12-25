@@ -46,6 +46,11 @@ func LinksImports(language string) bool {
 // not code (styles, pictures, data) are left out.
 func (o *Orchestrator) ImportLinks(ctx context.Context) ([]ImportLink, error) {
 	defer o.store.readLock(ctx)()
+	return o.importLinks(ctx)
+}
+
+// importLinks is ImportLinks under the caller's read lock.
+func (o *Orchestrator) importLinks(ctx context.Context) ([]ImportLink, error) {
 	if o.store.db == nil {
 		return nil, errStoreClosed
 	}

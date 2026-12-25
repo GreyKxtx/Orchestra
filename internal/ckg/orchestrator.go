@@ -77,6 +77,22 @@ func (o *Orchestrator) UpdateGraph(ctx context.Context) error {
 	return err
 }
 
+// RefreshFile takes one file of the tree into the graph as it is now, without
+// looking at the others: for an answer that found the file changed since the
+// pass that read it. A file the pass cannot read or parse stays as it was.
+func (o *Orchestrator) RefreshFile(ctx context.Context, rel string) error {
+	if o == nil || o.store == nil {
+		return nil
+	}
+	err := func() error {
+		o.store.refreshMu.Lock()
+		defer o.store.refreshMu.Unlock()
+		return o.updateGraph(ctx, false, rel)
+	}()
+	o.afterPass(err)
+	return err
+}
+
 // afterPass runs the store's refresh hooks once a pass that changed the
 // graph has released its locks.
 func (o *Orchestrator) afterPass(err error) {
@@ -143,17 +159,24 @@ type parsedFile struct {
 	imports []Import
 }
 
-// updateGraph is one pass. Called with refreshMu held; with locked, the
+// updateGraph is one pass, over what changed or, with only, over those paths
+// and no others. Called with refreshMu held; with locked, the
 // caller holds indexMu for the whole pass (the warmup does, so index.status
 // never reads a half-built graph), otherwise it is taken for the writes only.
-func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
+func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...string) error {
 	start := time.Now()
 	var st RefreshStats
 
 	if !locked {
 		o.store.indexMu.RLock()
 	}
-	changes, err := o.scanner.ScanChanges(ctx)
+	var changes *ScanResult
+	var err error
+	if len(only) > 0 {
+		changes, err = o.scanner.ScanFiles(ctx, only)
+	} else {
+		changes, err = o.scanner.ScanChanges(ctx)
+	}
 	if !locked {
 		o.store.indexMu.RUnlock()
 	}

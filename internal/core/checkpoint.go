@@ -309,6 +309,13 @@ func (c *Core) resumableTurnOf(sessionID string) string {
 	return cp.RunID
 }
 
+// leftUnfinished reports a checkpoint of a turn that never came to an end: one
+// still running when its core died. A failed turn ended, and resuming it opens
+// a turn that has to end like any other.
+func leftUnfinished(cp *checkpoint.Checkpoint) bool {
+	return cp != nil && cp.Status == checkpoint.StatusRunning
+}
+
 // restoreRun puts an agent.run checkpoint back: the staged edits into the
 // turn's overlay, the task graph into the runner.
 func restoreRun(ctx context.Context, cp *checkpoint.Checkpoint, turn *tools.Turn, runner *tasks.TaskRunner) []llm.Message {
