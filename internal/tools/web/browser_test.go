@@ -102,7 +102,6 @@ func newMockBrowserConfig(t *testing.T, allowEval bool, env ...string) Config {
 	cli := browser.New(browser.Config{
 		Headless:    true,
 		TimeoutMS:   5000,
-		AllowEval:   allowEval,
 		CmdOverride: []string{exe, "-test.run=^TestBrowserMain$", "-test.v=false"},
 		EnvOverride: append(append(os.Environ(), "BE_BROWSER_MOCK=1"), env...),
 	})
@@ -285,7 +284,6 @@ func TestBrowserE2E_NavigateAndSnapshot(t *testing.T) {
 		TimeoutMS:      bc.TimeoutMS,
 		ViewportWidth:  bc.ViewportWidth,
 		ViewportHeight: bc.ViewportHeight,
-		AllowEval:      bc.AllowEval,
 		WorkDir:        t.TempDir(),
 	})
 	t.Cleanup(func() { _ = cli.Close() })

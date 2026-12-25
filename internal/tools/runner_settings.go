@@ -75,7 +75,15 @@ func (s RunnerSettings) withDefaults() RunnerSettings {
 	return s
 }
 
-// Settings are the ones in effect.
+// sameBrowser: the same browser will do. Whether scripts may run in it is asked
+// before each call and is none of its own settings.
+func sameBrowser(a, b config.BrowserConfig) bool {
+	a.AllowEval = b.AllowEval
+	return a == b
+}
+
+// Settings are the ones in effect for a call without a turn; a turn has its own
+// (Turn.Settings).
 func (r *Runner) Settings() RunnerSettings {
 	if r == nil {
 		return RunnerSettings{}
@@ -97,8 +105,30 @@ func (r *Runner) startSettings(opts RunnerOptions) {
 	r.liveSettings.Store(&s)
 }
 
-// Reconfigure puts other settings in effect. It is called while no turn runs:
-// a command, a language server or a browser in use would change under it. Only
+// Adopt puts in effect what running turns do not mind, since they have their
+// own: everything but the language servers and the browser, which are there once
+// for all. It reports whether those differ and wait for Reconfigure.
+func (r *Runner) Adopt(s RunnerSettings) (waits bool) {
+	if r == nil {
+		return false
+	}
+	s = s.withDefaults()
+	r.partsMu.Lock()
+	defer r.partsMu.Unlock()
+	was := r.Settings()
+	waits = !reflect.DeepEqual(was.LSP, s.LSP)
+	s.LSP = was.LSP
+	if r.browserClient != nil && !sameBrowser(was.Browser, s.Browser) {
+		waits = true
+		was.Browser.AllowEval = s.Browser.AllowEval
+		s.Browser = was.Browser
+	}
+	r.liveSettings.Store(&s)
+	return waits
+}
+
+// Reconfigure puts all settings in effect. It is called while no turn runs: a
+// language server or a browser in use would be closed under it. Only
 // what differs is replaced: the old language servers and the old browser are
 // closed, and the new ones start when they are first needed.
 func (r *Runner) Reconfigure(s RunnerSettings) {
@@ -107,7 +137,7 @@ func (r *Runner) Reconfigure(s RunnerSettings) {
 	}
 	s = s.withDefaults()
 	was := r.Settings()
-	newServers, newBrowser := !reflect.DeepEqual(was.LSP, s.LSP), was.Browser != s.Browser
+	newServers, newBrowser := !reflect.DeepEqual(was.LSP, s.LSP), !sameBrowser(was.Browser, s.Browser)
 
 	// Made outside the lock: core.health asks for the status meanwhile.
 	var servers *lsp.Manager
@@ -164,7 +194,6 @@ func (r *Runner) newBrowser(c config.BrowserConfig) *browser.Client {
 		TimeoutMS:      c.TimeoutMS,
 		ViewportWidth:  c.ViewportWidth,
 		ViewportHeight: c.ViewportHeight,
-		AllowEval:      c.AllowEval,
 		WorkDir:        r.workspaceRoot,
 		CmdOverride:    r.browserCommand,
 	})

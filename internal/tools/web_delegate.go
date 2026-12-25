@@ -46,8 +46,8 @@ type (
 	LSPRenameResponse         = toolslsp.LSPRenameResponse
 )
 
-func (r *Runner) webConfig() web.Config {
-	s := r.Settings()
+func (r *Runner) webConfig(ctx context.Context) web.Config {
+	s := r.settingsAt(ctx)
 	return web.Config{
 		FetchTimeout:     s.WebFetchTimeout,
 		MaxContentBytes:  s.WebMaxContentBytes,
@@ -60,51 +60,51 @@ func (r *Runner) webConfig() web.Config {
 }
 
 func (r *Runner) WebFetch(ctx context.Context, req WebFetchRequest) (*WebFetchResponse, error) {
-	return web.WebFetch(ctx, r.webConfig(), req)
+	return web.WebFetch(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) WebSearch(ctx context.Context, req WebSearchRequest) (*WebSearchResponse, error) {
-	return web.WebSearch(ctx, r.webConfig(), req)
+	return web.WebSearch(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserNavigate(ctx context.Context, req BrowserNavigateRequest) (*BrowserNavigateResponse, error) {
-	return web.BrowserNavigate(ctx, r.webConfig(), req)
+	return web.BrowserNavigate(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserSnapshot(ctx context.Context, req BrowserSnapshotRequest) (*BrowserSnapshotResponse, error) {
-	return web.BrowserSnapshot(ctx, r.webConfig(), req)
+	return web.BrowserSnapshot(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserScreenshot(ctx context.Context, req BrowserScreenshotRequest) (*BrowserScreenshotResponse, error) {
-	return web.BrowserScreenshot(ctx, r.webConfig(), req)
+	return web.BrowserScreenshot(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserClick(ctx context.Context, req BrowserClickRequest) (*BrowserClickResponse, error) {
-	return web.BrowserClick(ctx, r.webConfig(), req)
+	return web.BrowserClick(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserType(ctx context.Context, req BrowserTypeRequest) (*BrowserTypeResponse, error) {
-	return web.BrowserType(ctx, r.webConfig(), req)
+	return web.BrowserType(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserFill(ctx context.Context, req BrowserFillRequest) (*BrowserFillResponse, error) {
-	return web.BrowserFill(ctx, r.webConfig(), req)
+	return web.BrowserFill(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserSelect(ctx context.Context, req BrowserSelectRequest) (*BrowserSelectResponse, error) {
-	return web.BrowserSelect(ctx, r.webConfig(), req)
+	return web.BrowserSelect(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserEval(ctx context.Context, req BrowserEvalRequest) (*BrowserEvalResponse, error) {
-	return web.BrowserEval(ctx, r.webConfig(), req)
+	return web.BrowserEval(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserWait(ctx context.Context, req BrowserWaitRequest) (*BrowserWaitResponse, error) {
-	return web.BrowserWait(ctx, r.webConfig(), req)
+	return web.BrowserWait(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) BrowserClose(ctx context.Context, req BrowserCloseRequest) (*BrowserCloseResponse, error) {
-	return web.BrowserClose(ctx, r.webConfig(), req)
+	return web.BrowserClose(ctx, r.webConfig(ctx), req)
 }
 
 func (r *Runner) lspClient() *toolslsp.Client {

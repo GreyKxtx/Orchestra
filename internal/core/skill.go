@@ -120,7 +120,7 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 
 	// skill.invoke is always a preview (it has no Apply parameter), on a
 	// turn of its own.
-	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Memory: memory.ConfigFrom(c.cfg.Memory)})
+	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Memory: memory.ConfigFrom(c.cfg.Memory), Settings: turnSettings(c.cfg)})
 	defer turn.Close()
 	ctx = tools.WithTurn(ctx, turn)
 

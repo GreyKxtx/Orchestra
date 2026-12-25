@@ -68,7 +68,8 @@ type coreState struct {
 	// while turns were reading the runner's; flushIndexRuntime hands them
 	// over when none is.
 	indexStale atomic.Bool
-	// toolsStale says the same of the runner's other settings (runnerSettings).
+	// toolsStale says the same of its language servers and its browser. The
+	// other settings do not wait (noteRunnerSettings).
 	toolsStale atomic.Bool
 
 	// warm tracks the background LSP warmups: Close cancels them and waits,
@@ -360,12 +361,12 @@ func (e *configEdit) publish() {
 	if !reflect.DeepEqual(e.was.cfg.ExcludeDirs, e.cfg.ExcludeDirs) || !reflect.DeepEqual(e.was.cfg.ResolvedEmbed(), e.cfg.ResolvedEmbed()) {
 		c.indexStale.Store(true)
 	}
-	c.noteRunnerSettings(e.was.cfg, e.cfg)
+	c.noteRunnerSettings(e.cfg)
 }
 
-// flushIndexRuntime hands the published exclude dirs, embedding settings and
-// runnerSettings to the tools' runner, when they changed and nothing is reading its own. Run
-// before each request and each turn, so a change made during a turn reaches
+// flushIndexRuntime hands the published exclude dirs, embedding settings,
+// language servers and browser to the tools' runner, when they changed and
+// nothing is using its own. Run before each request and each turn, so a change made during a turn reaches
 // the tools with the next one.
 func (c *Core) flushIndexRuntime() {
 	if c == nil || c.coreState == nil || !c.indexStale.Load() && !c.runnerStale() || !c.runMu.TryLock() {
@@ -373,6 +374,5 @@ func (c *Core) flushIndexRuntime() {
 	}
 	defer c.runMu.Unlock()
 	c.indexStale.Store(false)
-	c.toolsStale.Store(false)
 	c.pinned().applyToolsRuntime()
 }

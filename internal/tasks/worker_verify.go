@@ -190,7 +190,7 @@ func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []stri
 		root, inShadow, _ = runner.VerificationRoot(ctx)
 	}
 	if runner != nil && (!runner.TurnAt(ctx).DryRun() || inShadow) {
-		at := place{root: root, env: runner.CommandEnv()}
+		at := place{root: root, env: runner.CommandEnv(ctx)}
 		for _, pkg := range goBuildPackages(paths) {
 			record(verifyWorkerGoBuild(ctx, at, pkg, ""))
 			if opts.AffectedTests {
@@ -288,7 +288,7 @@ func verifyStagedGo(ctx context.Context, runner *tools.Runner, paths []string, o
 		return skip("skipped in dry-run: overlay: " + err.Error())
 	}
 	defer cleanup()
-	at := place{root: root, env: runner.CommandEnv()}
+	at := place{root: root, env: runner.CommandEnv(ctx)}
 	var out []WorkerVerifyCheck
 	for _, pkg := range goBuildPackages(paths) {
 		out = append(out, verifyWorkerGoBuild(ctx, at, pkg, overlay))
@@ -964,7 +964,7 @@ func (r *TaskRunner) runAcceptanceChecksUnless(ctx context.Context, checks []Acc
 		root = r.toolRunner.WorkspaceRoot()
 		dryRun = true
 	}
-	at := place{root: root, env: r.toolRunner.CommandEnv()}
+	at := place{root: root, env: r.toolRunner.CommandEnv(ctx)}
 	out := make([]WorkerVerifyCheck, 0, len(checks))
 	for _, ac := range checks {
 		cmd, allowed := strings.TrimSpace(ac.Cmd), r.child.Caps.Exec

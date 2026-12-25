@@ -113,7 +113,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	// The workflow's own turn: its stages stage there, and params.Apply
 	// decides whether what they staged is written once the last one is done:
 	// a workflow that fails leaves the project as it was.
-	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: params.Apply, AtEnd: true, Memory: memory.ConfigFrom(c.cfg.Memory)})
+	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: params.Apply, AtEnd: true, Memory: memory.ConfigFrom(c.cfg.Memory), Settings: turnSettings(c.cfg)})
 	defer turn.Close()
 	ctx = tools.WithTurn(ctx, turn)
 

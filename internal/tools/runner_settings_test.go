@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/lsp"
 	"github.com/orchestra/orchestra/internal/lsp/lsptest"
+	"github.com/orchestra/orchestra/internal/memory"
 )
 
 // zzServer is a language server for files no real one is found for. It is
@@ -83,16 +85,21 @@ func TestReconfigure_ChangesOnlyWhatDiffers(t *testing.T) {
 	if got := r.Settings(); !reflect.DeepEqual(got, s) {
 		t.Errorf("got  %+v\nwant %+v", got, s)
 	}
-	if w := r.webConfig(); w.Search.Provider != "tavily" || w.FetchTimeout != time.Second {
+	if w := r.webConfig(context.Background()); w.Search.Provider != "tavily" || w.FetchTimeout != time.Second {
 		t.Errorf("the web tools have %+v", w)
 	}
 
 	s.Browser.AllowEval = true
 	r.Reconfigure(s)
+	if r.browserTools() != browser {
+		t.Error("the browser was replaced for a rule that is asked before each call")
+	}
+	s.Browser.ViewportWidth = 777
+	r.Reconfigure(s)
 	if r.browserTools() == browser || r.languageServers() != servers {
 		t.Error("only the browser was to be replaced")
 	}
-	if !r.webConfig().AllowBrowserEval {
+	if !r.webConfig(context.Background()).AllowBrowserEval {
 		t.Error("the browser tools do not know that scripts are allowed")
 	}
 	browser = r.browserTools()
@@ -113,6 +120,52 @@ func TestReconfigure_ChangesOnlyWhatDiffers(t *testing.T) {
 	r.Reconfigure(s)
 	if r.languageServers().IsEmpty() {
 		t.Error("the servers did not come back")
+	}
+}
+
+// A turn goes by its own settings to its end, its task layers with it, and a
+// call without a turn by the runner's.
+func TestTurn_KeepsItsSettings(t *testing.T) {
+	t.Setenv("SOME_TOKEN", "x")
+	s := settingsForTest()
+	r := settingsRunner(t, s)
+	servers, browser := r.languageServers(), r.browserTools()
+	own := s
+	turn := r.NewTurn(TurnOptions{DryRun: true, Settings: &own})
+	t.Cleanup(turn.Close)
+	in := WithTurn(context.Background(), turn)
+	layer := r.ForkLayer(in)
+
+	next := RunnerSettings{LSP: zzServer("yy"), Browser: s.Browser}
+	next.Browser.AllowEval, next.Browser.ViewportWidth = true, 777
+	if !r.Adopt(next) {
+		t.Error("the servers and the browser are not said to wait")
+	}
+	has := func(ctx context.Context) bool { return slices.Contains(r.CommandEnv(ctx), "SOME_TOKEN=x") }
+	for name, ctx := range map[string]context.Context{"turn": in, "layer": WithLayer(in, layer)} {
+		if w := r.webConfig(ctx); !has(ctx) || w.Search.Provider != "brave" || w.AllowBrowserEval || !reflect.DeepEqual(r.settingsAt(ctx), s) {
+			t.Errorf("%s: %+v", name, r.settingsAt(ctx))
+		}
+	}
+	if w := r.webConfig(context.Background()); has(context.Background()) || w.Search.Provider != "" || !w.AllowBrowserEval {
+		t.Errorf("without a turn: %+v", r.Settings())
+	}
+	if got := r.Settings(); got.ExecTimeout <= 0 || !reflect.DeepEqual(got.LSP, s.LSP) || got.Browser.ViewportWidth == 777 {
+		t.Errorf("the runner's: %+v", got)
+	}
+	if r.languageServers() != servers || r.browserTools() != browser {
+		t.Error("the servers or the browser were replaced under a turn")
+	}
+
+	// A session's turn lives on: between messages it has none of its own.
+	turn.End()
+	if has(in) {
+		t.Error("the turn keeps its settings after its end")
+	}
+	// Zeros mean the runner's own values here too.
+	turn.Begin(false, "s", memory.DefaultConfig(), &RunnerSettings{})
+	if got := r.settingsAt(in); got.ExecTimeout != 30*time.Second || got.ExecOutputLimit <= 0 || got.WebFetchTimeout <= 0 {
+		t.Errorf("zeros: %+v", got)
 	}
 }
 
@@ -204,8 +257,8 @@ func TestReconfigure_WhileStatusIsRead(t *testing.T) {
 				_ = r.LSPStatus()
 				_ = r.LSPInstallProgress()
 				_ = r.BrowserEnabled()
-				_ = r.CommandEnv()
-				_ = r.webConfig()
+				_ = r.CommandEnv(context.Background())
+				_ = r.webConfig(context.Background())
 				_ = r.Settings()
 			}
 		})
@@ -215,8 +268,9 @@ func TestReconfigure_WhileStatusIsRead(t *testing.T) {
 		s := settingsForTest()
 		s.ExecTimeout = time.Duration(i+1) * time.Second
 		if i%2 == 0 {
-			s.LSP, s.Browser.AllowEval = zzServer("yy"), true
+			s.LSP, s.Browser.Headless = zzServer("yy"), false
 		}
+		r.Adopt(s)
 		r.Reconfigure(s)
 	}
 	close(stop)
@@ -239,6 +293,9 @@ func TestRunnerSettings_AreReadThroughTheMethodsOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		for n, line := range strings.Split(string(src), "\n") {
+			if strings.Contains(line, "r.Settings()") && file != "turn.go" {
+				t.Errorf("%s:%d reads the runner's settings, not the turn's", file, n+1)
+			}
 			for _, field := range []string{".lspManager", ".browserClient", ".lspAutoInstall", ".liveSettings"} {
 				if strings.Contains(line, field) {
 					t.Errorf("%s:%d reads %s", file, n+1, field)

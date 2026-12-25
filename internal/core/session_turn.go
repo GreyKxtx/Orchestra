@@ -456,7 +456,7 @@ func (t *sessionTurn) begin() (leave func(), err error) {
 	}
 	t.c = t.c.pinned()
 	t.turn = t.sess.Turn(t.c.tools)
-	t.turn.Begin(t.params.Apply, t.params.SessionID, memory.ConfigFrom(t.c.cfg.Memory))
+	t.turn.Begin(t.params.Apply, t.params.SessionID, memory.ConfigFrom(t.c.cfg.Memory), turnSettings(t.c.cfg))
 	return leave, nil
 }
 

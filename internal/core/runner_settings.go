@@ -1,7 +1,6 @@
 package core
 
 import (
-	"reflect"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -25,16 +24,24 @@ func runnerSettings(cfg *config.ProjectConfig) tools.RunnerSettings {
 	}
 }
 
-// noteRunnerSettings marks the tools' settings as changed, if the two configs
-// differ in them.
-func (c *Core) noteRunnerSettings(was, is *config.ProjectConfig) {
-	if !reflect.DeepEqual(runnerSettings(was), runnerSettings(is)) {
-		c.toolsStale.Store(true)
+// turnSettings are the ones a turn keeps to its end: of the config it is pinned
+// to.
+func turnSettings(cfg *config.ProjectConfig) *tools.RunnerSettings {
+	s := runnerSettings(cfg)
+	return &s
+}
+
+// noteRunnerSettings gives the tools' runner what a published config says of
+// it. The turns have settings of their own, so only the language servers and
+// the browser wait until none runs (toolsStale).
+func (c *Core) noteRunnerSettings(cfg *config.ProjectConfig) {
+	if c.tools != nil {
+		c.toolsStale.Store(c.tools.Adopt(runnerSettings(cfg)))
 	}
 }
 
-// runnerStale reports that the tools still work with settings from before the
-// last change: a turn is running, and the next one gets the new ones.
+// runnerStale reports that the last change of the language servers or of the
+// browser waits: turns are running, and each uses the ones there are.
 func (c *Core) runnerStale() bool {
 	return c != nil && c.coreState != nil && c.toolsStale.Load()
 }
@@ -47,4 +54,5 @@ func (c *Core) applyToolsRuntime() {
 		return
 	}
 	c.tools.Reconfigure(runnerSettings(c.cfg))
+	c.toolsStale.Store(false)
 }

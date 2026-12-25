@@ -35,7 +35,6 @@ type Config struct {
 	TimeoutMS      int
 	ViewportWidth  int
 	ViewportHeight int
-	AllowEval      bool
 	// WorkDir is the project root. The server runs there and writes its
 	// snapshots, logs and screenshots under WorkDir/.orchestra/browser.
 	WorkDir string

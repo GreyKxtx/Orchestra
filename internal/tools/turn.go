@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/tools/fs"
@@ -24,6 +25,8 @@ import (
 type Turn struct {
 	r       *Runner
 	overlay *fs.Overlay
+	// settings are the turn's own, nil when it goes by the runner's.
+	settings atomic.Pointer[RunnerSettings]
 
 	mu                     sync.RWMutex
 	dryRun                 bool
@@ -49,6 +52,9 @@ type TurnOptions struct {
 	SessionID string
 	// Memory configures that memory. The zero value keeps the runner's.
 	Memory memory.Config
+	// Settings are of the config the turn is pinned to: a change made while
+	// it runs is for the turns after it. nil goes by the runner's.
+	Settings *RunnerSettings
 }
 
 type turnKey struct{}
@@ -96,11 +102,42 @@ func newTurn(r *Runner, overlay *fs.Overlay, opts TurnOptions) *Turn {
 	cfg.Normalize()
 	overlay.SetCommitsToDisk(opts.Apply && !opts.AtEnd)
 	overlay.SetAppliesAtEnd(opts.Apply && opts.AtEnd)
-	return &Turn{
+	t := &Turn{
 		r: r, overlay: overlay,
 		dryRun: opts.DryRun, allowExecDespiteDryRun: opts.Apply,
 		sessionID: opts.SessionID, memoryCfg: cfg,
 	}
+	t.setSettings(opts.Settings)
+	return t
+}
+
+func (t *Turn) setSettings(s *RunnerSettings) {
+	if s != nil {
+		own := s.withDefaults()
+		s = &own
+	}
+	t.settings.Store(s)
+}
+
+// Settings are what the turn's tools go by. Its language servers and browser
+// are the runner's, whatever stands here of them.
+func (t *Turn) Settings() RunnerSettings {
+	if t == nil {
+		return RunnerSettings{}.withDefaults()
+	}
+	if s := t.settings.Load(); s != nil {
+		return *s
+	}
+	return t.r.Settings()
+}
+
+// settingsAt are the settings of the turn behind ctx, else the runner's. A
+// subagent and a task layer run in the context of their turn.
+func (r *Runner) settingsAt(ctx context.Context) RunnerSettings {
+	if t := TurnFrom(ctx); t != nil {
+		return t.Settings()
+	}
+	return r.Settings()
 }
 
 // TurnAt returns the turn the call behind ctx runs in: ctx's, else the
@@ -135,9 +172,9 @@ func (r *Runner) liveTurns() []*Turn {
 // Begin readies a session's turn for one message: the edits the user has not
 // settled yet are carried into it — the model works on top of them, and only
 // what it changes becomes the turn's own (fs.Overlay.CarryStaged) — and the
-// apply flag and the memory context are set for this one. End puts the flags
-// back once the message is answered.
-func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config) {
+// apply flag, the memory context and the settings (TurnOptions.Settings) are
+// set for this one. End puts the flags back once the message is answered.
+func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config, settings *RunnerSettings) {
 	if t == nil {
 		return
 	}
@@ -149,6 +186,7 @@ func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config) {
 	t.memoryCfg = cfg
 	t.deptLessonWrites = 0
 	t.mu.Unlock()
+	t.setSettings(settings)
 	t.overlay.SetCommitsToDisk(apply)
 }
 
@@ -162,6 +200,7 @@ func (t *Turn) End() {
 	t.mu.Lock()
 	t.allowExecDespiteDryRun = false
 	t.mu.Unlock()
+	t.setSettings(nil)
 	t.overlay.SetCommitsToDisk(false)
 	t.overlay.DropSettled()
 }
@@ -235,7 +274,7 @@ func (t *Turn) ExecRefused() bool {
 	if t == nil || t.r == nil {
 		return false
 	}
-	return t.previewBlocksCommands() && !t.r.Settings().ShadowExec
+	return t.previewBlocksCommands() && !t.Settings().ShadowExec
 }
 
 // CommandsInShadow reports whether this turn's commands run in a shadow of
@@ -244,7 +283,7 @@ func (t *Turn) CommandsInShadow() bool {
 	if t == nil || t.r == nil {
 		return false
 	}
-	return t.previewBlocksCommands() && t.r.Settings().ShadowExec
+	return t.previewBlocksCommands() && t.Settings().ShadowExec
 }
 
 func (t *Turn) previewBlocksCommands() bool {

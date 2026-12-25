@@ -18,11 +18,11 @@ func (r *Runner) ExecRun(ctx context.Context, req ExecRunRequest) (*ExecRunRespo
 	if err := r.execBlockedInDryRun(ctx, req.Command); err != nil {
 		return nil, err
 	}
-	req.Env = r.CommandEnv()
+	req.Env = r.CommandEnv(ctx)
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		return r.execInShadow(ctx, t, req)
 	}
-	s := r.Settings()
+	s := r.settingsAt(ctx)
 	return exec.Run(ctx, r.workspaceRoot, s.ExecTimeout, s.ExecOutputLimit, req)
 }
 
@@ -34,7 +34,7 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 	if err != nil {
 		return nil, err
 	}
-	s := r.Settings()
+	s := r.settingsAt(ctx)
 	resp, err := exec.Run(ctx, sh.Root(), s.ExecTimeout, s.ExecOutputLimit, req)
 	if _, note := sh.collect(r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
 		if resp.Stderr != "" && !strings.HasSuffix(resp.Stderr, "\n") {
@@ -65,8 +65,8 @@ func (r *Runner) shadowReady(ctx context.Context, t *Turn, command string) (*sha
 // CommandEnv is the environment of a command the model runs, and of the checks
 // on what it did: the core's own without secrets, except the ones
 // exec.env_passthrough names.
-func (r *Runner) CommandEnv() []string {
-	return execpolicy.ScrubEnv(os.Environ(), r.Settings().ExecEnvPassthrough)
+func (r *Runner) CommandEnv(ctx context.Context) []string {
+	return execpolicy.ScrubEnv(os.Environ(), r.settingsAt(ctx).ExecEnvPassthrough)
 }
 
 // execBlockedInDryRun is the one "no side effects in a dry-run preview" check
@@ -144,7 +144,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 		Args:      req.Args,
 		Workdir:   absDir,
 		TimeoutMS: req.TimeoutMS,
-		Env:       r.CommandEnv(),
+		Env:       r.CommandEnv(ctx),
 	})
 }
 

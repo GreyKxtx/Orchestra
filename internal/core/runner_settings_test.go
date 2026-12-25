@@ -177,7 +177,9 @@ func TestSettingsPinnedPerTurn(t *testing.T) {
 	}
 }
 
-func TestRunnerSettings_ReachTheNextTurnNotTheRunningOne(t *testing.T) {
+// The servers and the browser are there once for all turns. What a turn has of
+// its own is in turn_settings_test.go.
+func TestRunnerSettings_ServersReachTheNextTurnNotTheRunningOne(t *testing.T) {
 	isolateHome(t)
 	root := t.TempDir()
 	on := true
@@ -193,8 +195,8 @@ func TestRunnerSettings_ReachTheNextTurnNotTheRunningOne(t *testing.T) {
 			t.Error("the change is not said to wait")
 		}
 	})
-	if before.ExecTimeout == 77*time.Second || before.WebSearch.Provider == "brave" || len(before.LSP.Servers) != 0 {
-		t.Errorf("the running turn's tools were changed: %+v", before)
+	if len(before.LSP.Servers) != 0 {
+		t.Errorf("the running turn's servers were changed: %+v", before)
 	}
 	after := c.tools.Settings()
 	if after.ExecTimeout != 77*time.Second || after.WebSearch.Provider != "brave" || len(after.LSP.Servers) != 1 {
