@@ -342,7 +342,12 @@ export class Element {
     const event = { preventDefault() {}, target: this, ...ev, stopPropagation: () => (stopped = true), stopImmediatePropagation: () => (stopped = halted = true) };
     // The document hears it first when it asked to (capture), as in a browser.
     for (const fn of this.ownerDocument.capturing[ev.type] || []) if (!halted) fn(event);
-    for (let n = this; n && !stopped; n = n.parentNode) {
+    // The way up is fixed before anyone is told, as in a browser: a listener
+    // that takes the node off the page does not cut it short.
+    const way = [];
+    for (let n = this; n; n = n.parentNode) way.push(n);
+    for (const n of way) {
+      if (stopped) break;
       for (const fn of (n.listeners && n.listeners[ev.type]) || []) fn({ ...event, currentTarget: n });
     }
     if (!stopped) for (const fn of this.ownerDocument.listeners[ev.type] || []) fn(event);

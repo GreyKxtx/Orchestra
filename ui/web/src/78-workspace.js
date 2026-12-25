@@ -11,7 +11,6 @@
     const start = node("div", "desk-start");
     dock.append(bar, start, hostEl);
     rail.prepend(nav);
-    const options = composerOptions(node, action);
     const shellPath = node("span", "desk-shell-path");
     const tool = node("div", "desk-shell-label");
     const quality = action("activity", "", () => panel.open("map", { check: true }));
@@ -53,7 +52,7 @@
       hostEl.replaceChildren();
       delete dock.dataset.state;
       start.hidden = false;
-      options.close();
+      UI.closeIn(document.getElementById("composer"));
     }
 
     // The terminal paints on its own canvas, so it is handed the colours and
@@ -143,7 +142,6 @@
 
     function translate() {
       const btn = (icon, key, run) => action(icon, i18n(key), run, true);
-      options.translate();
       sample.title = i18n("studio.demo");
       sample.setAttribute("aria-label",sample.title);
       sample.querySelector("span").textContent = sample.title;

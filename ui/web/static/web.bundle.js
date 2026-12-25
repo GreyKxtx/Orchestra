@@ -32,21 +32,115 @@
       "mode.group.core": "Core",
       "mode.group.more": "More",
 
+      "mode.menu": "How the agent works",
+      "mp.roles_hint": "Which model does which work in Orchestra mode",
+      "access.browser.look": "Look at pages",
+      "mode.name.build": "Build",
+      "mode.name.plan": "Plan",
+      "mode.name.explore": "Explore",
+      "mode.name.ask": "Ask",
+      "mode.name.debug": "Debug",
+      "mode.name.architecture": "Architecture",
+      "mode.name.agent": "Agent",
+      "mode.name.orchestra": "Orchestra",
+      "mode.about.agent": "Decides itself how to do the task",
+      "mode.about.orchestra": "A lead hands the work out to helpers",
+      "mode.about.plan": "A plan first, code after you approve it",
+      "mode.about.ask": "Answers and changes nothing",
+      "mode.about.debug": "Looks for the cause of an error",
+      "mode.about.architecture": "Describes the design before the code",
+      "mode.about.build": "Writes code straight away",
+      "mode.about.explore": "Reads the project and changes nothing",
+      "access.ask.label": "Ask",
+      "access.auto.label": "Full access",
+      "access.menu_title": "What the agent does without you",
+      "access.confirm.title": "Turn on full access?",
+      "access.confirm.body": "The agent will run commands and save edits to disk without asking, in every chat of this window.",
+      "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
+      "access.confirm.yes": "Turn on",
+      "access.confirm.no": "Don't turn on",
+      "access.held": "This turn will finish with full access.",
+      "access.held.label": "Still full access",
+      "access.held.chat": "“{chat}” will finish with full access.",
+      "access.held.browser": "This turn will finish with the browser access it had.",
+      "access.held.browser.chat": "“{chat}” will finish with the browser access it had.",
+      "access.held.go": "Open chat",
+      "mp.no_address": "needs an address",
+      "mp.lost": "The project is not connected.",
+      "mp.unread": "Could not read the list of providers.",
+      "mp.pin_failed": "Could not pin the model: the settings did not answer.",
+      "ctx.part.system": "Agent instructions",
+      "ctx.part.tools": "Tool descriptions",
+      "ctx.part.project_doc": "Project instructions",
+      "ctx.part.memory": "Memory",
+      "ctx.part.rules": "Memory and rules",
+      "ctx.part.skills": "Skills",
+      "ctx.part.agents": "Agents",
+      "ctx.part.files": "Files read",
+      "ctx.part.commands": "Command and search output",
+      "ctx.part.web": "Web pages",
+      "ctx.part.summary": "Summary of earlier messages",
+      "ctx.part.messages": "Messages and answers",
+      "ctx.part.conversation": "Conversation",
+      "ctx.part.other": "Other",
+      "ctx.pct_full": "{n}% full",
+      "ctx.used_of": "{used} / {limit} tokens",
+      "ctx.up_to": "Up to {limit} tokens",
+      "ctx.menu_title": "What fills the context",
+      "ctx.of": "{used} of {limit}",
+      "ctx.free": "{n} tokens free.",
+      "ctx.no_window": "How much this model can hold is unknown.",
+      "ctx.is_estimate": "This is an estimate: the provider has not reported a count yet.",
+      "ctx.is_measured": "The total is the provider's count, the parts are estimated.",
+      "ctx.empty": "No count yet: it comes with the model's work in this chat.",
+      "ctx.compact": "Compact",
+      "ctx.compacting": "Compacting…",
+      "ctx.compact_hint": "Replaces the start of the chat with a short summary",
+      "ctx.compact_busy": "Available once the turn ends",
+      "ctx.compact_empty": "There is nothing to compact yet",
+      "mp.search": "Model or provider",
+      "mp.recent": "Recent",
+      "mp.pinned": "Pinned",
+      "mp.local": "On this computer",
+      "mp.lan": "On another computer",
+      "mp.cloud": "In the cloud",
+      "mp.off": "Not connected",
+      "mp.connect": "Connect",
+      "mp.no_key": "needs a key",
+      "mp.more": "Also available: {names}",
+      "mp.why.http": "error {code}",
+      "mp.why.offline": "does not answer",
+      "mp.why.refused": "did not give its list of models",
+      "mp.kept": "{name}: {reason}. These are the last known models.",
+      "mp.trouble": "{name}: {reason}.",
+      "mp.none_at": "{name}: no models.",
+      "mp.retry": "Check again",
+      "mp.checking": "Checking…",
+      "mp.gone": "no longer offered",
+      "mp.pin": "Pin {model}",
+      "mp.unpin": "Unpin {model}",
+      "mp.window": "Holds up to {n} tokens",
+      "mp.saved": "The choice is saved for this project.",
+      "mp.busy": "The running turn will finish on its own model.",
+      "mp.providers": "Providers",
+      "mp.roles": "Models by role",
+      "mp.main": "Main model",
+
       "access.section": "Access",
-      "access.ask.hint": "Shell with confirmation; edits go through Accept/Reject",
-      "access.auto.hint": "Shell, and file writes land on disk immediately (no Accept/Reject)",
-      "access.note": "Ask: edits are staged for Accept/Reject. Auto: edits are written straight to disk.",
+      "access.ask.hint": "Asks before a command; edits wait for your review",
+      "access.auto.hint": "Runs commands and saves edits to disk without asking",
+      "access.note": "Ask: edits wait for your review. Full access: edits are saved to disk at once.",
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "The agent may look at the page: its elements and a screenshot. With the Browser view open that is your page, with your session; otherwise one it starts for itself. Not available under Fast.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
       "access.browser.on": "{hint} · browser on",
-      "access.browser.drive.label": "…and act in it",
+      "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
-        "Click, type, fill forms and open other addresses in the Browser view. The view shows when the agent is doing it.",
-      "access.browser.eval.label": "…and run script in it",
+        "Clicks, types and opens other addresses. The Browser view shows when it does.",
+      "access.browser.eval.label": "Run script on the page",
       "access.browser.eval.hint":
-        "Run the agent's own JavaScript in the page, with your session. Stronger than everything else together — off unless you turn it on for this.",
+        "Runs code of its own on the page, with your session. This is stronger than all of the above.",
 
       "turn.working": "Working…",
       "turn.running_tools": "Running tools…",
@@ -114,11 +208,6 @@
       "studio.parallel": "2 parallel calls",
       "studio.running": "Running",
       "studio.agents": "Active agents: {n}",
-      "studio.options": "Agent settings",
-      "studio.mode": "Mode",
-      "studio.effort": "Reasoning",
-      "studio.access": "Permissions",
-      "studio.advanced": "Roles",
       "studio.apply": "Done",
       "studio.other": "More settings",
       "studio.monitor": "Terminal",
@@ -360,7 +449,6 @@
       "ctx.aria": "Context usage",
       "ctx.title": "Context",
       "ctx.note": "Estimate from last LLM step · conversation grows during the turn",
-      "ctx.row.conversation": "Conversation",
       "ctx.row.prompt": "Prompt context",
       "ctx.row.completion": "Completion",
       "ctx.row.reserved": "Reserved for reply",
@@ -389,7 +477,7 @@
       "perm.tool": "tool",
       "perm.install_extra": "Install the language server for this workspace, or skip.",
       "perm.taint_extra":
-        "Asked even under Auto: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
+        "Asked even with full access: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
       "perm.skip": "Skip",
       "perm.install_once": "Install once",
       "perm.install_always": "Install always",
@@ -628,7 +716,6 @@
       "studio.restricted": "Restricted mode",
       "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
       "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
-      "studio.back": "Back",
       "model.offline": "Offline",
       "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -645,7 +732,6 @@
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
       "web.file_discarded": "{path} discarded.",
-      "web.configured_endpoint": "Configured endpoint",
       "web.configured_endpoint_base": "Configured endpoint · {base}",
       "web.slash_help": [
         "Slash commands:",
@@ -1089,23 +1175,117 @@
     },
     ru: {
       "mode.group.core": "Основные",
-      "mode.group.more": "Дополнительные",
+      "mode.group.more": "Ещё",
+
+      "mode.menu": "Как работает агент",
+      "mp.roles_hint": "Какая модель что делает в режиме «Оркестр»",
+      "access.browser.look": "Смотреть страницы",
+      "mode.name.build": "Код",
+      "mode.name.plan": "План",
+      "mode.name.explore": "Изучение",
+      "mode.name.ask": "Вопрос",
+      "mode.name.debug": "Отладка",
+      "mode.name.architecture": "Архитектура",
+      "mode.name.agent": "Агент",
+      "mode.name.orchestra": "Оркестр",
+      "mode.about.agent": "Сам выбирает, как решать задачу",
+      "mode.about.orchestra": "Главный раздаёт работу помощникам",
+      "mode.about.plan": "Сначала план, код после вашего согласия",
+      "mode.about.ask": "Отвечает и ничего не меняет",
+      "mode.about.debug": "Ищет причину ошибки",
+      "mode.about.architecture": "Описывает устройство до кода",
+      "mode.about.build": "Сразу пишет код",
+      "mode.about.explore": "Изучает проект и ничего не меняет",
+      "access.ask.label": "Спрашивать",
+      "access.auto.label": "Полный доступ",
+      "access.menu_title": "Что агент делает без вас",
+      "access.confirm.title": "Включить полный доступ?",
+      "access.confirm.body": "Агент будет выполнять команды и сохранять правки на диск, не спрашивая, во всех чатах этого окна.",
+      "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
+      "access.confirm.yes": "Включить",
+      "access.confirm.no": "Не включать",
+      "access.held": "Текущий ход закончится с полным доступом.",
+      "access.held.label": "Пока полный доступ",
+      "access.held.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.browser": "Текущий ход закончится с прежним доступом к браузеру.",
+      "access.held.browser.chat": "Чат «{chat}» закончит ход с прежним доступом к браузеру.",
+      "access.held.go": "Открыть чат",
+      "mp.no_address": "нужен адрес",
+      "mp.lost": "Нет связи с проектом.",
+      "mp.unread": "Не удалось прочитать список провайдеров.",
+      "mp.pin_failed": "Не удалось закрепить модель: настройки не ответили.",
+      "ctx.part.system": "Инструкции агента",
+      "ctx.part.tools": "Описания инструментов",
+      "ctx.part.project_doc": "Инструкции проекта",
+      "ctx.part.memory": "Память",
+      "ctx.part.rules": "Память и правила",
+      "ctx.part.skills": "Навыки",
+      "ctx.part.agents": "Агенты",
+      "ctx.part.files": "Прочитанные файлы",
+      "ctx.part.commands": "Вывод команд и поиска",
+      "ctx.part.web": "Веб-страницы",
+      "ctx.part.summary": "Пересказ начала переписки",
+      "ctx.part.messages": "Сообщения и ответы",
+      "ctx.part.conversation": "Диалог",
+      "ctx.part.other": "Прочее",
+      "ctx.pct_full": "Занято {n}%",
+      "ctx.used_of": "{used} из {limit} токенов",
+      "ctx.up_to": "До {limit} токенов",
+      "ctx.menu_title": "Чем занят контекст",
+      "ctx.of": "{used} из {limit}",
+      "ctx.free": "Свободно токенов: {n}.",
+      "ctx.no_window": "Сколько вмещает эта модель, неизвестно.",
+      "ctx.is_estimate": "Это оценка: провайдер ещё не прислал точное число.",
+      "ctx.is_measured": "Общее число прислал провайдер, доли частей — оценка.",
+      "ctx.empty": "Подсчёта пока нет: он появится, когда модель поработает в этом чате.",
+      "ctx.compact": "Сжать",
+      "ctx.compacting": "Сжимаю…",
+      "ctx.compact_hint": "Заменит начало переписки кратким пересказом",
+      "ctx.compact_busy": "Можно будет, когда закончится ход",
+      "ctx.compact_empty": "Пока нечего сжимать",
+      "mp.search": "Модель или провайдер",
+      "mp.recent": "Недавние",
+      "mp.pinned": "Закреплённые",
+      "mp.local": "На этом компьютере",
+      "mp.lan": "На другом компьютере",
+      "mp.cloud": "В облаке",
+      "mp.off": "Не подключены",
+      "mp.connect": "Подключить",
+      "mp.no_key": "нужен ключ",
+      "mp.more": "Можно подключить ещё: {names}",
+      "mp.why.http": "ошибка {code}",
+      "mp.why.offline": "не отвечает",
+      "mp.why.refused": "не отдаёт список моделей",
+      "mp.kept": "{name}: {reason}. Показаны последние известные модели.",
+      "mp.trouble": "{name}: {reason}.",
+      "mp.none_at": "{name}: моделей нет.",
+      "mp.retry": "Проверить снова",
+      "mp.checking": "Проверяю…",
+      "mp.gone": "больше не предлагается",
+      "mp.pin": "Закрепить {model}",
+      "mp.unpin": "Открепить {model}",
+      "mp.window": "Вмещает до {n} токенов",
+      "mp.saved": "Выбор сохранится для этого проекта.",
+      "mp.busy": "Текущий ход закончит прежняя модель.",
+      "mp.providers": "Провайдеры",
+      "mp.roles": "Модели по ролям",
+      "mp.main": "Основная модель",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Подтверждать команды и правки",
-      "access.auto.hint": "Выполнять команды и сохранять правки без подтверждения",
-      "access.note": "Ask: правки в staging + Accept/Reject. Auto: правки пишутся на диск сразу.",
+      "access.ask.hint": "Спросит перед командой, правки подождут вашей проверки",
+      "access.auto.hint": "Выполняет команды и сохраняет правки на диск, не спрашивая",
+      "access.note": "«Спрашивать»: правки ждут вашей проверки. «Полный доступ»: правки сразу сохраняются на диск.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Агент может смотреть на страницу: её элементы и снимок. Когда открыта вкладка «Браузер» — это ваша страница с вашей сессией, иначе он поднимет свою. Не действует при Fast.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
-        "Нажимать, вводить текст, заполнять формы и открывать другие адреса во вкладке «Браузер». Вкладка показывает, когда это делает агент.",
+        "Нажимает, вводит текст и открывает другие адреса. Вкладка «Браузер» показывает, когда это происходит.",
       "access.browser.eval.label": "Выполнять JavaScript",
       "access.browser.eval.hint":
-        "Выполнять собственный JavaScript агента на странице, с вашей сессией. Сильнее всего остального вместе взятого — выключено, пока не включите отдельно.",
+        "Запускает на странице свой код, с вашей сессией. Это сильнее всего перечисленного выше.",
 
       "turn.working": "Работаю…",
       "turn.running_tools": "Выполняю инструменты…",
@@ -1173,11 +1353,6 @@
       "studio.parallel": "2 параллельных вызова",
       "studio.running": "В работе",
       "studio.agents": "Активных агентов: {n}",
-      "studio.options": "Настройки агента",
-      "studio.mode": "Режим",
-      "studio.effort": "Глубина рассуждения",
-      "studio.access": "Разрешения",
-      "studio.advanced": "Роли",
       "studio.apply": "Готово",
       "studio.other": "Другие настройки",
       "studio.monitor": "Терминал",
@@ -1421,7 +1596,6 @@
       "ctx.aria": "Заполнение контекста",
       "ctx.title": "Контекст",
       "ctx.note": "Оценка по последнему шагу модели · за ход диалог растёт",
-      "ctx.row.conversation": "Диалог",
       "ctx.row.prompt": "Контекст промпта",
       "ctx.row.completion": "Ответ",
       "ctx.row.reserved": "Зарезервировано под ответ",
@@ -1452,7 +1626,7 @@
       "perm.tool": "инструмент",
       "perm.install_extra": "Установить языковой сервер для этого проекта или пропустить.",
       "perm.taint_extra":
-        "Спрашиваем даже в режиме Auto: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
+        "Спрашиваем даже при полном доступе: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
       "perm.skip": "Пропустить",
       "perm.install_once": "Установить один раз",
       "perm.install_always": "Устанавливать всегда",
@@ -1688,7 +1862,6 @@
       "studio.restricted": "Ограниченный режим",
       "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
       "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
-      "studio.back": "Назад",
       "model.offline": "Нет связи",
       "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -1705,7 +1878,6 @@
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
       "web.file_discarded": "{path} — отклонён.",
-      "web.configured_endpoint": "Настроенный адрес",
       "web.configured_endpoint_base": "Настроенный адрес · {base}",
       "web.slash_help": [
         "Команды со слешем:",
@@ -3460,7 +3632,7 @@
       move: () => app.move(),
       /**
        * One project's settings, read from the server when first asked for.
-       * @param {string} id @returns {{ready: Promise<any>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
+       * @param {string} id @returns {{ready: Promise<any>, read: () => Promise<boolean>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
        */
       project(id) {
         let scope = projects.get(id);
@@ -4119,8 +4291,8 @@
 
   /**
    * The usage in a step_usage or context_estimate event. What is not a number is
-   * left out rather than zeroed; a breakdown row without a key or tokens is
-   * dropped.
+   * left out rather than zeroed; a breakdown row without tokens is dropped, and
+   * one without a key counts as "other", so the parts still add up.
    * @param {unknown} data @returns {StepUsagePayload | undefined}
    */
   function parseStepUsage(data) {
@@ -4131,11 +4303,11 @@
     const breakdown = (Array.isArray(d.breakdown) ? d.breakdown : [])
       .map(fieldsOf)
       .map((/** @type {any} */ b) => ({
-        key: stringOrNone(b.key) ?? "",
+        key: stringOrNone(b.key) || "other",
         label: stringOrNone(b.label) ?? "",
         tokens: finiteOrNone(b.tokens) ?? 0,
       }))
-      .filter((/** @type {any} */ b) => b.key !== "" && b.tokens > 0);
+      .filter((/** @type {any} */ b) => b.tokens > 0);
     // The window of the model that answered: the gauge's ceiling.
     const window = finiteOrNone(d.context_tokens);
     return {
@@ -5070,55 +5242,53 @@
   };
   /* host is supplied by ui/web/src/00-web-prelude.js */
 
-  /** @typedef {{ id: string; label: string; icon: string; mode: string }} ModeOpt */
+  /** @typedef {{ id: string; icon: string; mode: string }} ModeOpt */
   /* `icon` is a NAME in media/icons.js, never a character. A Unicode glyph
      is drawn by whichever font on the machine carries it, so eight modes
      picked from eight blocks arrived at eight different weights — and ⌁
      and ◫ fall out of the UI font on Windows entirely. */
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
-  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes */
+  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes.
+   * A mode is named by "mode.name.<id>" and told by "mode.about.<id>". */
   const MODES = [
-    { id: "build", label: "Build", icon: "mode-build", mode: "build" },
-    { id: "plan", label: "Plan", icon: "mode-plan", mode: "plan" },
-    { id: "explore", label: "Explore", icon: "mode-explore", mode: "explore" },
-    { id: "ask", label: "Ask", icon: "mode-ask", mode: "ask" },
-    { id: "debug", label: "Debug", icon: "mode-debug", mode: "debug" },
-    { id: "architecture", label: "Architecture", icon: "mode-architecture", mode: "architecture" },
-    { id: "agent", label: "Agent", icon: "mode-agent", mode: "agent" },
-    { id: "orchestra", label: "Orchestra", icon: "mode-orchestra", mode: "orchestra" },
+    { id: "build", icon: "mode-build", mode: "build" },
+    { id: "plan", icon: "mode-plan", mode: "plan" },
+    { id: "explore", icon: "mode-explore", mode: "explore" },
+    { id: "ask", icon: "mode-ask", mode: "ask" },
+    { id: "debug", icon: "mode-debug", mode: "debug" },
+    { id: "architecture", icon: "mode-architecture", mode: "architecture" },
+    { id: "agent", icon: "mode-agent", mode: "agent" },
+    { id: "orchestra", icon: "mode-orchestra", mode: "orchestra" },
   ];
 
-  /** @type {{ label: string; ids: string[] }[]} */
+  /** @type {{ labelKey: string; ids: string[] }[]} */
   const MODE_GROUPS = [
-    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "build", "plan"] },
-    { labelKey: "mode.group.more", ids: ["explore", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "plan", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.more", ids: ["build", "explore"] },
   ];
 
-  /** @typedef {{ id: string; label: string; hint: string; icon: string }} AccessOpt */
+  /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
   /** @type {AccessOpt[]} */
   const ACCESS_MODES = [
     {
       id: "ask",
-      label: "Ask",
+      labelKey: "access.ask.label",
       hintKey: "access.ask.hint",
       icon: "access-ask",
     },
     {
       id: "auto",
-      label: "Auto",
+      labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
-      icon: "access-auto",
+      icon: "access-full",
     },
   ];
 
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
-  // Plain adjectives, so they translate. The mode names beside them (Agent,
-  // Orchestra, Plan) and the access levels (Ask, Auto) do not: those are this
-  // product's own vocabulary, the same words the CLI flags and the docs use.
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -5257,8 +5427,9 @@
   /** @type {any[]} */
   let paletteItems = [];
   let mentionTimer = 0;
-  /** @type {{ prompt: number; completion: number; limit: number; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
-  let ctxState = { prompt: 0, completion: 0, limit: 128000, maxResponse: 4096, estimated: false, breakdown: [] };
+  /** @type {{ prompt: number; completion: number; limit: number; limitKnown: boolean; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
+  // limitKnown: the core named the model's window; otherwise limit is a guess.
+  let ctxState = { prompt: 0, completion: 0, limit: 128000, limitKnown: true, maxResponse: 4096, estimated: false, breakdown: [] };
   let ctxPopoverOpen = false;
 
   /** @type {{ ops: any[]; diff: { path?: string; before?: string; after?: string; reviewStatus?: string }[] }} */
@@ -5305,6 +5476,12 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
+  /**
+   * The turns running now, in any chat this host shows, with what each may do
+   * to its end; see turnAccess in protocol/events.ts.
+   * @type {any[]}
+   */
+  let runningTurns = [];
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.
@@ -5556,6 +5733,7 @@
       modelLabelEl.title = currentModel || i18n("model.pick_hint");
     }
     if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    composerMenus?.redraw();
   }
 
   function currentMode() {
@@ -5577,6 +5755,33 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || ACCESS_MODES[0];
   }
 
+  /** The running turns that may still do what the menu no longer allows. */
+  function heldTurns() {
+    const now = accessFlags();
+    return runningTurns.filter((t) => Object.keys(now).some((flag) => t[flag] === true && !now[flag]));
+  }
+
+  /** The turn in this chat is one of them, and runs commands without asking. */
+  function accessHeldByTurn() {
+    return accessId !== "auto" && heldTurns().some((t) => t.here && t.allowExec);
+  }
+
+  /** What such a turn still has, in words. @param {any} t */
+  function heldText(t) {
+    const what = t.allowExec && accessId !== "auto" ? "access.held" : "access.held.browser";
+    return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
+  }
+
+  /** What the access menu allows now, as a message carries it. */
+  function accessFlags() {
+    return {
+      allowExec: accessId === "auto",
+      allowBrowser: browserOn,
+      allowBrowserDrive: browserDriveOn,
+      allowBrowserEval: browserEvalOn,
+    };
+  }
+
   function initAccessMenu() {
     if (!accessMenu) {
       return;
@@ -5586,6 +5791,10 @@
     head.className = "menu-section";
     head.textContent = i18n("access.section");
     accessMenu.appendChild(head);
+    const held = document.createElement("div");
+    held.id = "access-held";
+    held.className = "access-held hidden";
+    accessMenu.appendChild(held);
     ACCESS_MODES.forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -5594,7 +5803,7 @@
       btn.title = i18n(m.hintKey);
       btn.innerHTML =
         `<span class="mi access-icon access-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>` +
-        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(m.label)}</span>` +
+        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(i18n(m.labelKey))}</span>` +
         `<span class="access-item-hint">${escapeAttr(i18n(m.hintKey))}</span></span>`;
       accessMenu.appendChild(btn);
     });
@@ -5633,19 +5842,46 @@
     }
   }
 
+  /** The turns still held, in the editor's menu: each with its Stop. @param {any[]} turns */
+  function drawHeldTurns(turns) {
+    const box = accessMenu?.querySelector(".access-held");
+    if (!box) return;
+    box.classList.toggle("hidden", !turns.length);
+    const markup = turns
+      .map(
+        (t) =>
+          `<div class="menu-hint access-held-row" data-session="${escapeAttr(t.sessionId)}"><span>${escapeHtml(heldText(t))}</span>` +
+          `<button type="button" class="access-held-stop">${escapeHtml(i18n("composer.stop"))}</button>` +
+          (t.here ? "" : `<button type="button" class="access-held-go">${escapeHtml(i18n("access.held.go"))}</button>`) +
+          "</div>"
+      )
+      .join("");
+    // Left alone when it says the same: a button replaced under a press gets no click.
+    if (heldMarkup === markup && box.firstChild) return;
+    heldMarkup = markup;
+    box.innerHTML = markup;
+  }
+  let heldMarkup = "";
+
   function syncAccessUi() {
     const m = currentAccess();
+    const turns = heldTurns();
+    const held = accessHeldByTurn();
+    // The control says what is in force, not what the next turn will have.
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
     if (accessLabel) {
-      accessLabel.textContent = m.label;
+      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
     }
+    drawHeldTurns(turns);
     const icon = document.getElementById("access-icon");
     if (icon) {
-      icon.innerHTML = orchIconMarkup(m.icon, { size: "sm" });
-      icon.className = `ico access-icon access-${m.id}`;
+      icon.innerHTML = orchIconMarkup(drawn.icon, { size: "sm" });
+      icon.className = `ico access-icon access-${drawn.id}`;
     }
     if (accessBtn) {
-      accessBtn.dataset.access = accessId;
-      accessBtn.title = i18n(m.hintKey);
+      accessBtn.dataset.access = drawn.id;
+      // "turn": the control itself says so; "mark": something else is held.
+      accessBtn.dataset.held = held ? "turn" : turns.length ? "mark" : "";
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
@@ -5662,11 +5898,14 @@
       toggle.setAttribute("aria-checked", on ? "true" : "false");
     }
     if (accessBtn) {
-      accessBtn.title = browserOn
-        ? i18n("access.browser.on", { hint: i18n(m.hintKey) })
-        : i18n(m.hintKey);
+      const said = turns.map(heldText);
+      const hint = held ? said.join(" ") : [i18n(m.hintKey), ...said].join(". ");
+      accessBtn.title = browserOn ? i18n("access.browser.on", { hint }) : hint;
+      // Read aloud also where a narrow row leaves only the icon.
+      accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    composerMenus?.redraw();
   }
 
   function statsHtml(stats) {
@@ -7090,7 +7329,7 @@
 
   /** @param {string} id */
   function modeName(id) {
-    return (MODES.find((m) => m.id === id) || { label: id }).label;
+    return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
   }
 
   /** @returns {HTMLElement | null} */
@@ -7800,6 +8039,9 @@
       busyStatusText = i18n("turn.working");
     }
     updateBusyUi();
+    // The menus are drawn again here and not in updateBusyUi, which runs for
+    // every piece of the answer.
+    syncAccessUi();
     if (todos.length) {
       renderTodos();
     }
@@ -7845,6 +8087,7 @@
     accessBtn?.classList.remove("open");
     sessionHistoryBtn?.classList.remove("open");
     modelPill?.classList.remove("open");
+    composerMenus?.close();
     hidePalette();
   }
 
@@ -9981,43 +10224,57 @@
     system: "#8b8b8b", // grey
     tools: "#a78bfa", // purple
     project_doc: "#34d399", // green
+    memory: "#2dd4bf", // teal
     rules: "#34d399", // an older core's project_doc and memory
     skills: "#fbbf24", // orange
+    agents: "#f97316", // deep orange
+    files: "#818cf8", // indigo
+    commands: "#c4b5a0", // sand
+    web: "#22d3ee", // cyan
+    summary: "#fda4af", // light pink
     messages: "#f472b6", // pink
     conversation: "#f472b6", // an older core's whole history
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
+  /** The parts the catalogue names; any other keeps the core's own label. */
+  const CTX_PARTS = ["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web",
+    "summary", "messages", "conversation"];
+
   /**
-   * Rows for the context popover. Uses the agent's per-category breakdown when
-   * available; the messages row (an older core's conversation) absorbs the
-   * difference between the real prompt total and the other categories so the
-   * numbers always add up.
+   * What the prompt is made of, adding up to its size exactly. The core counts
+   * the parts by their bytes and the provider counts tokens, so once there is a
+   * measurement the parts are shares of it.
+   * @returns {{ key: string, label: string, tokens: number }[]}
    */
-  function contextRowsData() {
+  function contextParts() {
     const used = ctxState.prompt;
-    const bd = Array.isArray(ctxState.breakdown) ? ctxState.breakdown : [];
-    const rows = [];
-    if (bd.length > 0) {
-      let fixedSum = 0;
-      let talk = null;
-      bd.forEach((c) => {
-        if (c.key === "messages" || c.key === "conversation") {
-          talk = c;
-        } else {
-          fixedSum += c.tokens;
-          rows.push({ key: c.key, label: c.label || c.key, tokens: c.tokens });
-        }
-      });
-      let tokens = talk ? talk.tokens : 0;
-      if (used > 0) {
-        tokens = Math.max(tokens, used - fixedSum);
-      }
-      rows.push({ key: "messages", label: i18n("ctx.row.conversation"), tokens: Math.max(0, tokens) });
-    } else if (used > 0) {
-      rows.push({ key: "conversation", label: i18n("ctx.row.prompt"), tokens: used });
+    const parts = (Array.isArray(ctxState.breakdown) ? ctxState.breakdown : []).filter((c) => c.tokens > 0);
+    if (used <= 0) return [];
+    if (!parts.length) return [{ key: "whole", label: i18n("ctx.row.prompt"), tokens: used }];
+    const sum = parts.reduce((n, c) => n + c.tokens, 0);
+    let seen = 0;
+    let given = 0;
+    // One row for one name: a part nobody knows and "other" are the same to a reader.
+    /** @type {Map<string, { key: string, label: string, tokens: number }>} */
+    const rows = new Map();
+    for (const c of parts) {
+      seen += c.tokens;
+      const upTo = Math.round((seen / sum) * used);
+      const tokens = upTo - given;
+      given = upTo;
+      const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
+      const row = rows.get(c.key + label);
+      if (row) row.tokens += tokens;
+      else rows.set(c.key + label, { key: c.key, label, tokens });
     }
+    return [...rows.values()];
+  }
+
+  /** Rows for the context popover: the prompt's parts and the last answer. */
+  function contextRowsData() {
+    const rows = contextParts();
     if (ctxState.completion > 0) {
       rows.push({ key: "completion", label: i18n("ctx.row.completion"), tokens: ctxState.completion });
     }
@@ -10032,12 +10289,14 @@
       contextRingFill.style.setProperty("--ctx-pct", String(pct));
     }
     if (ctxPct) {
-      ctxPct.textContent = used > 0 ? `${pct}% full` : "—";
+      ctxPct.textContent = used > 0 && ctxState.limitKnown ? i18n("ctx.pct_full", { n: pct }) : "—";
     }
     if (ctxSummary) {
       const est = ctxState.estimated ? "~" : "";
       ctxSummary.textContent =
-        used > 0 ? `${est}${formatTok(used)} / ${formatTok(limit)} tokens` : `Up to ${formatTok(limit)} tokens`;
+        used > 0
+          ? i18n("ctx.used_of", { used: est + formatTok(used), limit: formatTok(limit) })
+          : i18n("ctx.up_to", { limit: formatTok(limit) });
     }
     const rows = contextRowsData();
     if (ctxBar) {
@@ -10068,17 +10327,23 @@
         if (item.tokens <= 0 && item.key !== "reserved") return;
         const row = document.createElement("div");
         row.className = "ctx-row";
-        row.innerHTML = `<span class="ctx-swatch"></span><span class="ctx-row-label">${item.label}</span><span class="ctx-row-val">${formatTok(item.tokens)}</span>`;
+        const cell = (cls, text) => {
+          const span = document.createElement("span");
+          span.className = cls;
+          span.textContent = text;
+          row.appendChild(span);
+          return span;
+        };
         // The colour goes on through the CSSOM, never a style attribute in the
         // markup: both hosts serve this page under a CSP without
         // 'unsafe-inline', which drops one and left every swatch unpainted.
-        const swatch = row.querySelector(".ctx-swatch");
-        if (swatch) {
-          swatch.style.background = CTX_COLORS[item.key] || "#888888";
-        }
+        cell("ctx-swatch", "").style.background = CTX_COLORS[item.key] || "#888888";
+        cell("ctx-row-label", item.label);
+        cell("ctx-row-val", formatTok(item.tokens));
         ctxRows.appendChild(row);
       });
     }
+    composerMenus?.redraw();
   }
 
   function showContextPopover(show) {
@@ -11592,6 +11857,14 @@
   setView("chat");
   renderSubagents();
   scheduleTrajectoryRender();
+  /**
+   * Set by a host that draws the composer's menus itself (the web client): the
+   * buttons then open its menus, over the same state and the setters below.
+   * redraw is called whenever that state changed.
+   * @type {{ open(which: "model" | "mode" | "access" | "context" | "cost", why?: string): void, redraw(): void, close(): void } | null}
+   */
+  let composerMenus = null;
+
   function initModeMenu() {
     if (!modeMenu) {
       return;
@@ -11614,7 +11887,7 @@
         btn.dataset.id = m.id;
         btn.title = m.mode;
         btn.innerHTML =
-          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(m.label)}`;
+          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(i18n("mode.name." + m.id))}`;
         modeMenu.appendChild(btn);
       });
     });
@@ -11623,7 +11896,7 @@
   function syncModeUi() {
     const m = currentMode();
     if (modeLabel) {
-      modeLabel.textContent = m.label;
+      modeLabel.textContent = i18n("mode.name." + m.id);
     }
     const icon = document.getElementById("mode-icon");
     if (icon) {
@@ -11653,6 +11926,61 @@
       setModelLabel(currentModel);
       if (modelPill) modelPill.title = i18n("model.title");
     }
+    composerMenus?.redraw();
+  }
+
+  /** @param {string} id */
+  function chooseMode(id) {
+    if (!MODES.some((m) => m.id === id)) return;
+    modeId = id;
+    syncModeUi();
+    host.setState({ ...(host.getState() || {}), modeId });
+  }
+
+  /** @param {string} id */
+  function chooseAccess(id) {
+    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    accessId = id;
+    syncAccessUi();
+    // What waits to be sent goes out with no more than this.
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    // Mid-turn, the turn's edits stop waiting. With no turn running they are
+    // what was left for review before Auto was on.
+    if (busy) maybeAutoApplyPending();
+  }
+
+  /** @param {string} id */
+  function chooseEffort(id) {
+    if (!EFFORTS.some((e) => e.id === id)) return;
+    effortId = id;
+    syncEffortUi();
+  }
+
+  /**
+   * Each step of the browser needs the ones before it, and none of them
+   * survives the browser being off.
+   * @param {"browser" | "drive" | "eval"} step
+   */
+  function toggleBrowserStep(step) {
+    if (step === "browser") {
+      browserOn = !browserOn;
+      if (!browserOn) {
+        browserDriveOn = false;
+        browserEvalOn = false;
+      }
+    } else if (step === "drive") {
+      browserDriveOn = !browserDriveOn;
+      if (browserDriveOn) browserOn = true;
+      else browserEvalOn = false;
+    } else {
+      browserEvalOn = !browserEvalOn;
+      if (browserEvalOn) {
+        browserOn = true;
+        browserDriveOn = true;
+      }
+    }
+    syncAccessUi();
+    host.postMessage({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -11818,6 +12146,7 @@
       toggle.setAttribute("aria-checked", fastOn ? "true" : "false");
     }
     effortMenu?.querySelector(".menu-row-fast")?.classList.toggle("fast-on", fastOn);
+    composerMenus?.redraw();
   }
 
   function ensureAssistant() {
@@ -11934,10 +12263,7 @@
       mode: currentMode().mode,
       profile: effectiveProfile(),
       apply: false,
-      allowExec: accessId === "auto",
-      allowBrowser: browserOn,
-      allowBrowserDrive: browserDriveOn,
-      allowBrowserEval: browserEvalOn,
+      ...accessFlags(),
       files: files.map((f) => ({
         name: f.name,
         path: f.path,
@@ -12089,7 +12415,7 @@
     });
   }
 
-  contextBtn?.addEventListener("mouseenter", () => showContextPopover(true));
+  contextBtn?.addEventListener("mouseenter", () => composerMenus || showContextPopover(true));
   contextBtn?.addEventListener("mouseleave", () => {
     window.setTimeout(() => {
       if (!contextPopover?.matches(":hover")) showContextPopover(false);
@@ -12099,6 +12425,7 @@
   contextPopover?.addEventListener("mouseleave", () => showContextPopover(false));
   contextBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("context");
     showContextPopover(!ctxPopoverOpen);
   });
 
@@ -12184,16 +12511,18 @@
     costPopover?.classList.toggle("hidden", !show);
     costBtn?.classList.toggle("open", show);
   }
-  costBtn?.addEventListener("mouseenter", () => showCostPopover(true));
+  costBtn?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
   costBtn?.addEventListener("mouseleave", () => {
+    if (composerMenus) return;
     window.setTimeout(() => {
       if (!costPopover?.matches(":hover")) showCostPopover(false);
     }, 120);
   });
-  costPopover?.addEventListener("mouseenter", () => showCostPopover(true));
-  costPopover?.addEventListener("mouseleave", () => showCostPopover(false));
+  costPopover?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
+  costPopover?.addEventListener("mouseleave", () => composerMenus || showCostPopover(false));
   costBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("cost");
     showCostPopover(!costPopoverOpen);
   });
 
@@ -12232,6 +12561,7 @@
 
   modeBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("mode");
     const open = !modeMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -12242,6 +12572,7 @@
 
   accessBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("access");
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -12253,30 +12584,17 @@
 
   accessMenu?.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-toggle")) {
-      browserOn = !browserOn;
-      // Nothing below survives the browser being off.
-      if (!browserOn) {
-        browserDriveOn = false;
-        browserEvalOn = false;
-      }
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-drive-toggle")) {
-      browserDriveOn = !browserDriveOn;
-      if (browserDriveOn) browserOn = true;
-      else browserEvalOn = false;
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-eval-toggle")) {
-      browserEvalOn = !browserEvalOn;
-      if (browserEvalOn) {
-        browserOn = true;
-        browserDriveOn = true;
-      }
-      syncAccessUi();
+    const target = /** @type {HTMLElement} */ (e.target);
+    if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
+    if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
+    if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
+    const heldRow = /** @type {HTMLElement | null} */ (target.closest(".access-held-row"));
+    if (heldRow) {
+      const sessionId = heldRow.dataset.session || "";
+      const act = target.closest(".access-held-stop") ? "cancelTurn" : target.closest(".access-held-go") ? "openSession" : "";
+      if (!act) return;
+      closeMenus();
+      host.postMessage({ type: act, sessionId });
       return;
     }
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
@@ -12285,12 +12603,9 @@
     }
     const id = item.getAttribute("data-access");
     if (id) {
-      accessId = id;
-      syncAccessUi();
-      closeMenus();
-      // Mid-turn, the turn's edits stop waiting. With no turn running they are
-      // what was left for review before Auto was on.
-      if (busy) maybeAutoApplyPending();
+      chooseAccess(id);
+      // It stays open to say what the running turn still has.
+      if (!heldTurns().length) closeMenus();
     }
   });
 
@@ -12315,9 +12630,7 @@
     if (!id) {
       return;
     }
-    modeId = id;
-    syncModeUi();
-    host.setState({ ...(host.getState() || {}), modeId });
+    chooseMode(id);
     closeMenus();
   });
 
@@ -12326,8 +12639,7 @@
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
       if (id) {
-        effortId = id;
-        syncEffortUi();
+        chooseEffort(id);
         closeMenus();
       }
       return;
@@ -12465,6 +12777,7 @@
 
   /** Open the model menu on the providers' models, titled with why. @param {string} [why] */
   function openModelPicker(why) {
+    if (composerMenus) return composerMenus.open("model", why);
     closeMenus();
     if (modelMenuTitle) {
       modelMenuTitle.hidden = !why;
@@ -12482,6 +12795,7 @@
 
   modelPill?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("model");
     const open = !modelMenu?.classList.contains("open");
     closeMenus();
     if (open && modeId === "orchestra") {
@@ -12739,7 +13053,9 @@
         orchestraRolesInfo = {
           roles: Array.isArray(msg.roles) ? msg.roles : [],
           defaultTier: msg.defaultTier || "",
+          error: msg.error || "",
         };
+        composerMenus?.redraw();
         if (modeId === "orchestra") {
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
@@ -12927,6 +13243,10 @@
         sendQueue = Array.isArray(msg.items) ? msg.items : [];
         renderSendQueue();
         break;
+      case "turnAccess":
+        runningTurns = Array.isArray(msg.turns) ? msg.turns : [];
+        syncAccessUi();
+        break;
       case "turnStart":
         beginTurn();
         noteLeadTurn("start");
@@ -13075,6 +13395,7 @@
           // can name another one (a Lead on Claude over a local llm: model).
           if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
             ctxState.limit = u.context_tokens;
+            ctxState.limitKnown = true;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;
@@ -13117,6 +13438,7 @@
         const info = msg.info || {};
         if (typeof info.contextLimit === "number" && info.contextLimit > 0) {
           ctxState.limit = info.contextLimit;
+          ctxState.limitKnown = info.limitKnown !== false;
         }
         if (typeof info.maxResponseTokens === "number" && info.maxResponseTokens > 0) {
           ctxState.maxResponse = info.maxResponseTokens;
@@ -13480,7 +13802,7 @@
   /**
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
-   * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
+   * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
@@ -13497,6 +13819,9 @@
         // The session the running turn belongs to. The person can open another
         // chat meanwhile, so it is not always sessionId, the one on screen.
         turnSessionId: "",
+        // What that turn may do, and the mode it runs in; see noteTurnAccess.
+        turnAccess: null,
+        turnMode: "",
         workspaceRoot: "",
         // The core has given this connection its session: a turn can be sent.
         ready: false,
@@ -13509,6 +13834,8 @@
         asks: [],
         // The core's last answer about the model and its window; see pushLLMInfo.
         llm: null,
+        // The providers and their models; see modelsOf.
+        models: null,
         // Edits waiting for review, by session; see keepPending.
         pending: new Map(),
         // Counts changes to pending, so a session.get that was asked before
@@ -13580,6 +13907,7 @@
       model: String(llm.model || ""),
       provider: String(llm.provider || ""),
       contextLimit: contextLimitOf({ numCtx: Number(llm.num_ctx) || 0, contextTokens: Number(llm.context_tokens) || 0 }),
+      limitKnown: Number(llm.num_ctx) > 0 || Number(llm.context_tokens) > 0,
       maxResponseTokens: maxTokens > 0 ? maxTokens : 4096,
     };
     if (projectId === currentProjectId) {
@@ -13666,6 +13994,7 @@
       type: "contextInfo",
       info: {
         contextLimit: st.llm.contextLimit,
+        limitKnown: st.llm.limitKnown,
         maxResponseTokens: st.llm.maxResponseTokens,
         model: st.llm.model,
       },
@@ -13756,6 +14085,7 @@
       const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
       st.sessionId = started.session_id || "";
       st.ready = true;
+      composerMenus?.connected(projectId);
       const reopened = Boolean(wanted) && st.sessionId === wanted;
       // Not awaited: the pill and the gauge fill in from the core's answer
       // when it comes, and the transcript does not wait for them.
@@ -13883,6 +14213,7 @@
     const sessionId = st.sessionId;
     const paint = {};
     st.painting = paint;
+    postTurnAccess();
     const pendingSeq = st.pendingSeq;
     let view = o.view || null;
     let failure = "";
@@ -13974,7 +14305,11 @@
    * @param {string} projectId
    */
   async function activateProject(projectId) {
+    // An open menu is about the project that is leaving.
+    composerMenus?.close();
     currentProjectId = projectId;
+    // Before anything is drawn or read: which turn is this chat's has changed.
+    postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
     setActiveConn(conn);
@@ -14105,6 +14440,16 @@
     }
   }
 
+  /** @param {string} projectId @param {string} sessionId */
+  function stopTurn(projectId, sessionId) {
+    if (!turnRunsIn(projectId, sessionId)) return;
+    const st = projectState(projectId);
+    // What the person sent during the turn goes back into the composer
+    // rather than out as a turn they just stopped (62-send-queue.js).
+    st.stopRequested = true;
+    connFor(projectId)?.notify("$/cancelRequest", { id: st.inFlightTurnId });
+  }
+
   /** @param {any} msg */
   function dispatchToCore(msg) {
     switch (msg.type) {
@@ -14121,13 +14466,8 @@
 
       case "cancelTurn":
         // Stop is the button of the chat on screen: another chat's turn is
-        // stopped from that chat.
-        if (turnRunsIn(currentProjectId, current().sessionId)) {
-          // What the person sent during the turn goes back into the composer
-          // rather than out as a turn they just stopped (62-send-queue.js).
-          current().stopRequested = true;
-          wsNotify("$/cancelRequest", { id: current().inFlightTurnId });
-        }
+        // stopped from that chat, or by its name in the access menu.
+        stopTurn(msg.projectId || currentProjectId, msg.sessionId || current().sessionId);
         return;
 
       case "newSession":
@@ -14135,7 +14475,8 @@
         return;
 
       case "openSession":
-        void startSession(msg.sessionId);
+        if (msg.projectId) void openSessionRow(msg.projectId, msg.sessionId);
+        else void startSession(msg.sessionId);
         return;
 
       case "closeSession":
@@ -14307,7 +14648,7 @@
     const conn = connFor(projectId);
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
-    browserAgentSet({
+    browserAgentSet(projectId, {
       drive: msg.allowBrowser === true && msg.allowBrowserDrive === true,
       eval: msg.allowBrowser === true && msg.allowBrowserEval === true,
     });
@@ -14351,6 +14692,7 @@
     });
     st.inFlightTurnId = turn.id;
     st.turnSessionId = sessionId;
+    noteTurnAccess(projectId, msg);
     // Whether the person still looks at the chat this turn runs in. Another
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
@@ -14386,6 +14728,7 @@
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
+      postTurnAccess();
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId, sessionId);
@@ -14918,7 +15261,7 @@
         const conn = connFor(projectId);
         // The project stands for its turn: it has one at a time (sendTurn ends it).
         const turn = projectState(projectId).inFlightTurnId !== null ? projectId : undefined;
-        void browserPanelOp(String(params.op || ""), params.params || {}, turn)
+        void browserPanelOp(String(params.op || ""), params.params || {}, projectId, turn)
           .then((result) => conn.reply(msg.id, result || {}))
           .catch((err) => conn.reply(msg.id, { error: String((err && err.message) || err) }));
         return;
@@ -15040,6 +15383,7 @@
    */
   function noteSessionList(projectId, sessions) {
     sessionsByProject.set(projectId, Array.isArray(sessions) ? sessions : []);
+    postTurnAccess();
     renderProjects();
   }
 
@@ -15217,6 +15561,7 @@
           // recover, and nothing to reconnect to.
           closingOnPurpose.delete(id);
           forgetProjectState(id);
+          postTurnAccess();
           renderProjects();
           return;
         }
@@ -15232,6 +15577,7 @@
         st.inFlightTurnId = null;
         st.activeChildren.clear();
         st.turnSessionId = "";
+        postTurnAccess();
         st.asks = [];
         showAsk(id);
         forgetTurnRecords(id);
@@ -18733,6 +19079,63 @@
     // Already loaded: ask it to repaint from a fresh read.
     void pushSettingsState();
   }
+  /** Catalog keys with bundled SVG logos under media/provider-icons/. */
+  const PROVIDER_ICON_FILES = new Set([
+    "",
+    "lmstudio",
+    "ollama",
+    "vllm",
+    "openrouter",
+    "openai",
+    "anthropic",
+    "google",
+    "mistral",
+    "deepseek",
+    "xai",
+    "moonshot",
+    "groq",
+    "together",
+    "fireworks",
+    "cerebras",
+    "custom",
+  ]);
+
+  /** Logos drawn in black alone: settings.css turns them for a dark ground. */
+  const MONO_ICON_FILES = new Set([
+    "anthropic", "deepseek", "google", "lmstudio", "mistral", "ollama", "openai", "openrouter", "xai",
+  ]);
+
+  /** @param {string} key */
+  function providerIconFile(key) {
+    const k = (key || "").toLowerCase();
+    if (k === "") return "default";
+    if (PROVIDER_ICON_FILES.has(k)) return k;
+    return "";
+  }
+
+  /** @param {string} key */
+  function providerLogoHtml(key) {
+    const k = (key || "").toLowerCase();
+    const file = providerIconFile(k);
+    const base =
+      typeof window !== "undefined" && window.__ORCH_ICON_BASE
+        ? String(window.__ORCH_ICON_BASE)
+        : "";
+    if (base && file) {
+      const ver =
+        typeof window !== "undefined" && window.__ORCH_ICON_V
+          ? String(window.__ORCH_ICON_V)
+          : "";
+      const src = base.replace(/\/?$/, "/") + file + ".svg" + (ver ? "?v=" + encodeURIComponent(ver) : "");
+      const tone = MONO_ICON_FILES.has(file) ? " is-mono" : "";
+      return `<img class="prov-logo-img${tone}" src="${src}" alt="" width="22" height="22" loading="lazy" decoding="async" />`;
+    }
+    if (k) {
+      const letter = k.slice(0, 1).toUpperCase();
+      return `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="currentColor" fill-opacity="0.1"/><text x="12" y="16" text-anchor="middle" fill="currentColor" font-size="11" font-weight="600">${letter}</text></svg>`;
+    }
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5" fill="none"/><path d="M8 12h8M12 8v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+  }
   // ---- the composer's own messages ---------------------------------------
   //
   // Everything the chat input asks for that is not a turn: the model pill, the
@@ -18756,11 +19159,16 @@
   function handleComposerMessage(msg) {
     switch (msg.type) {
       case "listProviderModels":
-        void pushProviderModels();
+        void refreshModels(currentProjectId);
         return true;
 
       case "setModel":
         void applyModel(String(msg.model || ""), msg.provider);
+        return true;
+
+      case "accessChanged":
+        // The queue here reads the menu as it is; the browser view is told.
+        lowerTurnBrowser(msg);
         return true;
 
       case "listOrchestraRoles":
@@ -19028,92 +19436,282 @@
     }
   }
 
-  /* ---- the model pill --------------------------------------------------- */
+  /* ---- the models of every provider ------------------------------------- */
+  //
+  // The picker (61-model-menu.js) draws what is known here and never waits. The
+  // providers come first; each is then asked for its models on its own, so one
+  // that does not answer holds back nobody else's. What a provider said last is
+  // kept with the project's settings and shown until it answers again.
 
-  async function pushProviderModels() {
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "providerModels", providers: [], activeProvider: "", activeModel: "" });
-      return;
+  const MODELS_KEPT = "models.known";
+  /** One scope of settings holds 256 KB, the panel's own among them. */
+  const MODELS_KEPT_MAX = 100 * 1024;
+
+  /**
+   * @typedef {{ id: string, owner: string, window: number }} ModelRow
+   * @typedef {{ base: string, models: ModelRow[] }} KnownModels
+   * @typedef {{ providers: any[], active: string, known: Map<string, KnownModels>,
+   *   trouble: Map<string, string>, asking: Map<string, string>, reading: boolean, failed: "" | "lost" | "unread", absorbed: Promise<boolean> | null }} ModelCatalogue
+   * providers: what the core lists; trouble: why a provider gave no models, as
+   * troubleOf names it; asking: the address each open question went to; failed:
+   * the providers were not read, because the connection was lost or the core
+   * refused.
+   */
+
+  /** @param {string} projectId @returns {ModelCatalogue} */
+  function modelsOf(projectId) {
+    const st = projectState(projectId);
+    if (!st.models) {
+      st.models = {
+        providers: [], active: "", known: new Map(), trouble: new Map(), asking: new Map(),
+        reading: false, failed: "", absorbed: null,
+      };
     }
-    const r = (await composerRpc("runtime.list_providers", { probe: true }, i18n("web.do_list_providers"))) || {};
-    const providers = Array.isArray(r.providers) ? r.providers : [];
-    // The same filter the VS Code panel applies: a provider nobody has
-    // configured and that offers no models is noise in a picker.
-    const listed = providers
-      .filter(
-        (p) =>
-          p.configured ||
-          p.active ||
-          (p.ready && (Number(p.model_count) > 0 || (Array.isArray(p.models) ? p.models.length : 0) > 0))
-      )
-      .map((p) => ({
-        key: p.key,
-        name: p.name,
-        active: p.active,
-        ready: p.ready,
-        models: p.models,
-        models_error: p.models_error,
-        model_count: p.model_count,
-      }));
+    return st.models;
+  }
 
-    if (listed.length === 0) {
-      const fallback = await currentConfigModels();
-      if (fallback) {
-        listed.push(fallback);
-      }
+  /** @param {string} projectId */
+  function modelsChanged(projectId) {
+    if (projectId === currentProjectId) composerMenus?.redraw();
+  }
+
+  /** An address as it may be kept: no user, password or query. @param {any} base */
+  function plainAddress(base) {
+    try {
+      const url = new URL(String(base || ""));
+      return url.origin + url.pathname.replace(/\/+$/, "");
+    } catch (e) {
+      return "";
     }
-
-    toRenderer({
-      type: "providerModels",
-      activeProvider: String(r.active_provider || ""),
-      activeModel: String(r.active_model || ""),
-      providers: listed,
-    });
   }
 
   /**
-   * The models the configuration on disk can actually reach, as one entry.
-   *
-   * A project may set llm.api_base and llm.model and leave llm.provider empty
-   * — it works, and the agent answers — but then nothing in the catalogue is
-   * "configured", the core probes nothing, and the picker is left saying "no
-   * providers" while the chat is talking to a model. runtime.list_models asks
-   * the configured endpoint directly, which is the one question that has an
-   * answer here.
-   *
-   * The entry carries no key, so picking a model from it sends setModel with
-   * no provider — a plain change of llm.model, which is what the config is.
-   * @returns {Promise<any|null>}
+   * Why a provider gave no models, in a word. Its own text can hold addresses,
+   * response bodies and credentials, so only its kind is kept.
+   * @param {any} error
    */
-  async function currentConfigModels() {
-    const conn = composerConn();
-    if (!conn) {
-      return null;
+  function troubleOf(error) {
+    const text = String(error || "");
+    const http = /\bHTTP\s+([45]\d\d)\b/i.exec(text);
+    if (http) return http[1];
+    return /refused|connectex|dial tcp|timeout|deadline|no such host/i.test(text) ? "offline" : "refused";
+  }
+
+  /** @param {any} list @returns {ModelRow[]} */
+  function modelRows(list) {
+    const seen = new Set();
+    /** @type {ModelRow[]} */
+    const rows = [];
+    for (const m of Array.isArray(list) ? list : []) {
+      const id = String((m && m.id) || "");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      rows.push({ id, owner: String(m.owned_by || ""), window: Number(m.context_tokens) || 0 });
     }
+    return rows;
+  }
+
+  /** Whether the project uses this provider and could reach it. @param {any} p */
+  const modelsAskable = (p) => Boolean(p.ready && (p.configured || p.active));
+
+  /** What was kept from last time, under what has been answered since. @param {string} projectId */
+  function absorbKeptModels(projectId) {
+    const cat = modelsOf(projectId);
+    if (!cat.absorbed) cat.absorbed = readKeptModels(projectId, cat);
+    return cat.absorbed;
+  }
+
+  /**
+   * Whether the store was read. When it was not, what this origin has of it is
+   * still shown, and it is read again the next time.
+   * @param {string} projectId @param {ModelCatalogue} cat @returns {Promise<boolean>}
+   */
+  async function readKeptModels(projectId, cat) {
+    const scope = prefs.project(projectId);
+    await scope.ready;
+    const read = await scope.read();
+    if (!read) cat.absorbed = null;
+    let kept;
     try {
-      const [models, llm] = await Promise.all([
-        conn.send("runtime.list_models", {}),
-        conn.send("runtime.get_llm", {}).catch(() => ({})),
-      ]);
-      const list = Array.isArray(models && models.models) ? models.models : [];
-      if (list.length === 0) {
-        return null;
+      kept = JSON.parse(scope.get(MODELS_KEPT, "{}"));
+    } catch (e) {
+      return read;
+    }
+    for (const [key, one] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
+      if (cat.known.has(key) || !one || !Array.isArray(one.models)) continue;
+      const models = one.models.filter(Array.isArray).map((m) => ({ id: m[0], owned_by: m[1], context_tokens: m[2] }));
+      cat.known.set(key, { base: String(one.base || ""), models: modelRows(models) });
+    }
+    dropMovedModels(cat);
+    modelsChanged(projectId);
+    return read;
+  }
+
+  /** What a provider offered at another address says nothing about this one. @param {ModelCatalogue} cat */
+  function dropMovedModels(cat) {
+    for (const p of cat.providers) {
+      const known = cat.known.get(p.key);
+      if (known && known.base !== plainAddress(p.api_base)) cat.known.delete(p.key);
+    }
+  }
+
+  /** @param {string} projectId @param {ModelCatalogue} cat */
+  function keepModels(projectId, cat) {
+    /** @type {Record<string, any>} */
+    const kept = {};
+    let room = MODELS_KEPT_MAX;
+    // The short lists first: a very long one is what is left out.
+    const known = [...cat.known].filter(([key]) => key).sort((a, b) => a[1].models.length - b[1].models.length);
+    for (const [key, one] of known) {
+      const models = one.models.map((m) => [m.id, m.owner, m.window]);
+      room -= JSON.stringify(models).length + one.base.length + key.length + 24;
+      if (room < 0) break;
+      kept[key] = { base: one.base, models };
+    }
+    prefs.project(projectId).set(MODELS_KEPT, JSON.stringify(kept));
+  }
+
+  /**
+   * Ask one provider for its models.
+   * @param {string} projectId @param {string} key
+   */
+  async function askModels(projectId, key) {
+    const cat = modelsOf(projectId);
+    const entry = cat.providers.find((p) => p.key === key);
+    const conn = connFor(projectId);
+    if (!entry) return;
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
+    const base = String(entry.api_base || "");
+    if (cat.asking.get(key) === base) return;
+    cat.asking.set(key, base);
+    modelsChanged(projectId);
+    let found;
+    let error = "";
+    let lost = false;
+    try {
+      const r = await (key ? conn.send("runtime.list_providers", { probe_key: key }) : conn.send("runtime.list_models", {}));
+      found = key ? (Array.isArray(r && r.providers) ? r.providers : []).find((p) => p.key === key) : r;
+      if (!found) return;
+      error = key ? String(found.models_error || "") : "";
+    } catch (err) {
+      error = reasonOf(err);
+      lost = err.rpcCode === undefined;
+    } finally {
+      // The address was changed meanwhile: another question is on its way.
+      if (cat.asking.get(key) === base) cat.asking.delete(key);
+      modelsChanged(projectId);
+    }
+    const now = cat.providers.find((p) => p.key === key);
+    if (!now || String(now.api_base || "") !== base) return;
+    // Our own connection went: that says nothing about the provider.
+    if (lost) return modelsUnread(projectId, "lost");
+    if (cat.failed === "lost") cat.failed = "";
+    if (error) {
+      cat.trouble.set(key, troubleOf(error));
+    } else {
+      cat.trouble.delete(key);
+      cat.known.set(key, { base: plainAddress(base), models: modelRows(found.models) });
+      // The whole store is written, so what is in it is read first.
+      if (key) void absorbKeptModels(projectId).then((read) => read && keepModels(projectId, cat));
+    }
+    modelsChanged(projectId);
+  }
+
+  /** @param {string} projectId @param {"lost" | "unread"} why */
+  function modelsUnread(projectId, why) {
+    modelsOf(projectId).failed = why;
+    modelsChanged(projectId);
+  }
+
+  /** Read the providers again, and ask each for its models. @param {string} projectId */
+  async function refreshModels(projectId) {
+    if (!projectId) return;
+    const conn = connFor(projectId);
+    const cat = modelsOf(projectId);
+    void absorbKeptModels(projectId);
+    if (!conn || !conn.isOpen()) return modelsUnread(projectId, "lost");
+    if (cat.reading) return;
+    cat.reading = true;
+    modelsChanged(projectId);
+    try {
+      const r = (await conn.send("runtime.list_providers", {})) || {};
+      const providers = Array.isArray(r.providers) ? r.providers.filter((p) => p && p.key) : [];
+      const active = providers.find((p) => p.active);
+      if (!active) {
+        const own = await configuredEndpoint(conn);
+        if (own) providers.unshift(own);
       }
-      const base = String((llm && llm.api_base) || "").replace(/^https?:\/\//, "");
-      return {
-        key: "",
-        name: base
-          ? i18n("web.configured_endpoint_base", { base })
-          : i18n("web.configured_endpoint"),
-        active: true,
-        ready: true,
-        models: list,
-        model_count: list.length,
-      };
+      cat.providers = providers;
+      cat.active = String(r.active_provider || (active && active.key) || "");
+      cat.failed = "";
+      dropMovedModels(cat);
+    } catch (err) {
+      cat.failed = err.rpcCode === undefined ? "lost" : "unread";
+    } finally {
+      cat.reading = false;
+      modelsChanged(projectId);
+    }
+    if (cat.failed) return;
+    for (const p of cat.providers) if (modelsAskable(p)) void askModels(projectId, p.key);
+  }
+
+  /**
+   * The endpoint the configuration on disk names, as one provider.
+   *
+   * A project may set llm.api_base and llm.model and leave llm.provider empty:
+   * it works, but nothing in the catalogue is then active. runtime.list_models
+   * asks that endpoint directly. The entry has no key, so picking a model from
+   * it is a plain change of llm.model, which is what the config is.
+   * @param {any} conn @returns {Promise<any|null>}
+   */
+  async function configuredEndpoint(conn) {
+    let llm;
+    try {
+      llm = (await conn.send("runtime.get_llm", {})) || {};
     } catch (err) {
       return null;
     }
+    const base = plainAddress(llm.api_base);
+    if (!base) return null;
+    return {
+      key: "",
+      name: i18n("web.configured_endpoint_base", { base: base.replace(/^https?:\/\//, "") }),
+      api_base: llm.api_base,
+      active: true,
+      ready: true,
+      configured: true,
+    };
+  }
+
+  /* ---- recent and pinned ---- */
+
+  /** @typedef {[string, string]} ModelRef provider, model */
+
+  /** The same in every project: they name a provider and a model, and one this
+   * project does not have is not drawn. @param {"recent" | "pinned"} which @returns {ModelRef[]} */
+  function modelRefs(which) {
+    try {
+      const list = JSON.parse(prefs.get("models." + which, "[]"));
+      return (Array.isArray(list) ? list : []).filter((r) => Array.isArray(r) && r[0] && r[1]).map((r) => [String(r[0]), String(r[1])]);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /**
+   * Put a model at the head of a list, or take it out.
+   * @param {"recent" | "pinned"} which @param {ModelRef} ref @param {boolean} on
+   */
+  async function setModelRef(which, ref, on) {
+    if (!ref[0]) return;
+    // A whole list is written, so the server's has to be seen first.
+    if (!(await prefs.read())) {
+      if (which === "pinned") UI.toast(i18n("mp.pin_failed"));
+      return;
+    }
+    const rest = modelRefs(which).filter((r) => r[0] !== ref[0] || r[1] !== ref[1]);
+    prefs.set("models." + which, JSON.stringify((on ? [ref, ...rest] : rest).slice(0, which === "recent" ? 8 : 40)));
+    composerMenus?.redraw();
   }
 
   /** @param {string} model @param {string} [provider] */
@@ -19121,25 +19719,55 @@
     if (!model) {
       return;
     }
+    // The answer belongs to the project the pick was made in.
+    const projectId = currentProjectId;
+    const say = chatNow();
     const params = { model, persist: true };
     if (provider) {
       params.provider = provider;
     }
-    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"));
+    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"), projectId);
     if (!r) {
       return;
     }
-    toRenderer({
+    say({
       type: "systemNote",
       text: i18n(r.persisted ? "model.changed_saved" : "model.changed", { model: r.model || model }),
     });
+    if (provider) {
+      const cat = peekProjectState(projectId)?.models;
+      if (cat) cat.active = provider;
+      void setModelRef("recent", [provider, model], true);
+    }
     // The pill reads its label off the header message and the gauge its
     // ceiling off contextInfo. Both come from the core's own answer, which
     // now names the new model and the window that goes with it — without
     // this the core had saved the change and the pill still showed the old
     // name over the old window.
-    await pushLLMInfo(currentProjectId);
-    await pushProviderModels();
+    await pushLLMInfo(projectId);
+  }
+
+  /* ---- compacting ---- */
+
+  /** The chats being compacted now. @type {Set<string>} */
+  const compacting = new Set();
+
+  /** @param {string} [query] what the summary should keep */
+  async function compactChat(query) {
+    const projectId = currentProjectId;
+    const sessionId = projectState(projectId).sessionId;
+    if (compacting.has(sessionId)) return;
+    const say = chatNow();
+    compacting.add(sessionId);
+    composerMenus?.redraw();
+    const r = await composerRpc("session.compact", { session_id: sessionId, query: query || "" }, i18n("web.do_compact"), projectId);
+    compacting.delete(sessionId);
+    if (r) {
+      say({ type: "systemNote", text: i18n("web.compacted") });
+      // What the gauge showed is the history before; the next step counts anew.
+      if (sessionOnScreen(projectId, sessionId)) resetContextUsage();
+    }
+    composerMenus?.redraw();
   }
 
   /* ---- the Orchestra pill ------------------------------------------------ */
@@ -19229,18 +19857,9 @@
       case "/clear":
         await startSession(undefined);
         return;
-      case "/compact": {
-        const say = chatNow();
-        const r = await composerRpc(
-          "session.compact",
-          { session_id: projectState(currentProjectId).sessionId, query: arg || "" },
-          i18n("web.do_compact")
-        );
-        if (r) {
-          say({ type: "systemNote", text: i18n("web.compacted") });
-        }
+      case "/compact":
+        await compactChat(arg);
         return;
-      }
       // These two used to answer with a sentence about where the control is,
       // which reads as a command that does nothing. They open it instead.
       case "/sessions": {
@@ -19663,6 +20282,537 @@
         : i18n(apply ? "web.changes_applied" : "web.changes_discarded"),
     });
   }
+  // One list with the models of every provider the project can reach: found by
+  // name, by owner or by provider, the recent and the pinned ones first. It is
+  // drawn from what 60-composer.js knows and drawn again when that changes.
+  //
+  // The core says little about a model: its id, its owner and how much it holds.
+  // Nothing else is shown, and an empty place stays empty.
+  //
+  // Names of models and providers come from outside: they are only ever text.
+  function createModelPicker() {
+    const RECENT = 3;
+    /** The project the list was opened for. */
+    let subject = "";
+    const search = UI.el("input", "mp-input");
+    search.type = "text";
+    search.autocomplete = "off";
+    search.spellcheck = false;
+    const list = UI.el("div", "mp-list");
+    list.id = "mp-list";
+    list.setAttribute("role", "listbox");
+    for (const [name, value] of [["role", "combobox"], ["aria-expanded", "true"], ["aria-controls", "mp-list"], ["aria-autocomplete", "list"]]) {
+      search.setAttribute(name, value);
+    }
+    const node = UI.el("div", "mp");
+    const why = UI.el("p", "mp-why");
+    const field = UI.el("label", "mp-search");
+    field.innerHTML = orchIconMarkup("search", { size: "md" });
+    field.append(search);
+    const foot = UI.el("div", "mp-foot");
+    node.append(why, field, list, foot);
+    // A click in here is not one on the page: that closes every menu.
+    node.addEventListener("click", (e) => e.stopPropagation());
+
+    /** @type {{ close: () => void } | null} */
+    let shown = null;
+    /** Recent and pinned as they were at opening: a row does not change its
+     * place under the pointer. @type {{ recent: ModelRef[], pinned: ModelRef[] }} */
+    let first = { recent: [], pinned: [] };
+    /** The row Enter picks. */
+    let active = "";
+    /** The rows as drawn, in order. @type {any[]} */
+    let rows = [];
+
+    const refKey = (provider, id) => provider + "\n" + id;
+
+    // ---- what to show -------------------------------------------------------
+
+    /**
+     * Where a provider runs. Its address says; the core's category is asked
+     * only when there is no address, because anyone can point a "local" server
+     * at another machine.
+     * @param {any} p @returns {"local" | "lan" | "cloud"}
+     */
+    function placeOf(p) {
+      let host = "";
+      try {
+        host = new URL(p.api_base).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+      } catch (e) {
+        return p.category === "Local" ? "local" : "cloud";
+      }
+      if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\./.test(host)) return "local";
+      const near = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host.endsWith(".local") || !/[.:]/.test(host);
+      return near ? "lan" : "cloud";
+    }
+
+    /** @param {string} trouble */
+    function reasonFor(trouble) {
+      if (/^\d+$/.test(trouble)) return i18n("mp.why.http", { code: trouble });
+      return i18n("mp.why." + trouble);
+    }
+
+    /** Everything there is to draw, as flat rows with a key each. */
+    function build() {
+      const cat = modelsOf(currentProjectId);
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const hit = (...texts) => {
+        const text = texts.join(" ").toLowerCase();
+        return words.every((w) => text.includes(w));
+      };
+      const provider = projectState(currentProjectId).llm?.provider || cat.active;
+      const isNow = (p, id) => id === currentModel && p.key === provider;
+      const usable = cat.providers.filter(modelsAskable);
+      const byKey = new Map(usable.map((p) => [p.key, p]));
+      const found = new Map(usable.map((p) => [p.key, new Map((cat.known.get(p.key)?.models || []).map((m) => [m.id, m]))]));
+      const out = [];
+      const drawn = new Set();
+      if (cat.failed) {
+        out.push({ kind: "note", key: "f:", provider: null, text: i18n("mp." + cat.failed), asking: cat.reading, wait: false });
+      }
+
+      const row = (p, m, gone) => {
+        drawn.add(refKey(p.key, m.id));
+        return {
+          kind: "model", key: "m:" + refKey(p.key, m.id), provider: p, model: m, gone,
+          trouble: cat.trouble.get(p.key) || "", now: isNow(p, m.id),
+        };
+      };
+      const section = (key, items) => {
+        if (items.length) out.push({ kind: "head", key: "h:" + key, text: i18n("mp." + key) }, ...items);
+      };
+      /** A kept reference as a row; null when there is nothing to pick. */
+      const refRow = ([key, id], keepGone) => {
+        const p = byKey.get(key);
+        if (!p) return null;
+        const m = found.get(key).get(id);
+        // Its provider has answered, and it was not there.
+        const gone = !m && cat.known.has(key) && !cat.trouble.has(key);
+        if (gone && !keepGone) return null;
+        if (!hit(id, m ? m.owner : "", p.name)) return null;
+        return row(p, m || { id, owner: "", window: 0 }, gone);
+      };
+
+      const pinned = new Set(first.pinned.map(([k, id]) => refKey(k, id)));
+      const recent = first.recent.filter(([k, id]) => !pinned.has(refKey(k, id)));
+      section("recent", recent.map((r) => refRow(r, false)).filter(Boolean).slice(0, RECENT));
+      section("pinned", first.pinned.map((r) => refRow(r, true)).filter(Boolean));
+
+      for (const place of ["local", "lan", "cloud"]) {
+        const items = [];
+        for (const p of usable) {
+          if (placeOf(p) !== place) continue;
+          const models = [...found.get(p.key).values()];
+          let any = false;
+          for (const m of models) {
+            if (!hit(m.id, m.owner, p.name)) continue;
+            any = true;
+            if (!drawn.has(refKey(p.key, m.id))) items.push(row(p, m, false));
+          }
+          const trouble = cat.trouble.get(p.key);
+          const asking = cat.asking.has(p.key);
+          if (!any && words.length && !hit(p.name)) continue;
+          if (trouble) {
+            const text = i18n(models.length ? "mp.kept" : "mp.trouble", { name: p.name, reason: reasonFor(trouble) });
+            items.push({ kind: "note", key: "t:" + p.key, provider: p, text, asking, wait: false });
+          } else if (!models.length) {
+            // Not asked yet, asked now, or it answered and has none.
+            const none = cat.known.has(p.key) && !asking;
+            // Nobody is asking: the note above the list says why.
+            if (!none && !asking && cat.failed) continue;
+            const text = none ? i18n("mp.none_at", { name: p.name }) : `${p.name}: ${i18n("mp.checking")}`;
+            items.push({ kind: "note", key: "t:" + p.key, provider: p, text, asking, wait: !none });
+          }
+        }
+        section(place, items);
+      }
+
+      const off = cat.providers.filter((p) => !modelsAskable(p));
+      const connect = (p) => ({ kind: "connect", key: "c:" + p.key, provider: p });
+      const wanted = off.filter((p) => (words.length ? hit(p.name) : p.configured || p.active));
+      const rest = words.length ? [] : off.filter((p) => !wanted.includes(p));
+      const last = wanted.map(connect);
+      if (rest.length) last.push({ kind: "more", key: "x:more", text: i18n("mp.more", { names: rest.map((p) => p.name).join(", ") }) });
+      section("off", last);
+
+      if (!out.length) {
+        const text = words.length
+          ? i18n("model.no_match", { q: search.value.trim() })
+          : cat.reading || (!cat.providers.length && !cat.failed)
+            ? i18n("mp.checking")
+            : i18n("model.no_providers");
+        out.push({ kind: "empty", key: "e", text });
+      }
+      return out;
+    }
+
+    // ---- drawing ------------------------------------------------------------
+
+    /** @param {number} n */
+    function windowText(n) {
+      if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+      return n >= 1000 ? Math.round(n / 1000) + "K" : String(n);
+    }
+
+    /** @param {string} cls @param {string} text @param {() => void} run */
+    function button(cls, text, run) {
+      const b = UI.el("button", cls, text);
+      b.type = "button";
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    function make(item) {
+      if (item.kind === "head" || item.kind === "empty") {
+        const el = UI.el("div", "mp-" + item.kind);
+        el.setAttribute("role", "presentation");
+        return el;
+      }
+      if (item.kind === "note") {
+        const el = UI.el("div", "mp-note");
+        el.setAttribute("role", "presentation");
+        const again = button("mp-link", "", () => {
+          if (item.provider) void askModels(currentProjectId, item.provider.key);
+          else void refreshModels(currentProjectId);
+        });
+        el.append(UI.el("span", "mp-note-text"), again);
+        return el;
+      }
+      const el = UI.el("div", "mp-row");
+      el.id = "mp-row-" + ++made;
+      el.setAttribute("role", "option");
+      if (item.kind !== "model") {
+        el.append(UI.el("span", "mp-logo"), UI.el("span", "mp-name"), UI.el("span", "mp-off"), UI.el("span", "mp-act", i18n("mp.connect")));
+        return el;
+      }
+      const name = UI.el("span", "mp-name");
+      name.append(UI.el("span", "mp-id"), UI.el("span", "mp-check"));
+      const pin = UI.el("button", "mp-pin");
+      pin.type = "button";
+      pin.tabIndex = -1;
+      el.append(providerLogo(item.provider, "mp-logo"), name, UI.el("span", "mp-prov"), UI.el("span", "mp-side"), pin);
+      return el;
+    }
+    let made = 0;
+
+    const say = putText;
+    /** What a provider lacks, where that is known. @param {any} p */
+    const lacks = (p) => (p.needs_key && !p.api_key_set ? i18n("mp.no_key") : p.api_base ? "" : i18n("mp.no_address"));
+
+    function update(el, item) {
+      if (item.kind === "head" || item.kind === "empty") return say(el, item.text);
+      if (item.kind === "note") {
+        say(el.children[0], item.text);
+        const again = el.children[1];
+        again.hidden = item.wait;
+        again.disabled = item.asking;
+        say(again, i18n(item.asking ? "mp.checking" : "mp.retry"));
+        return;
+      }
+      if (item.kind !== "model") {
+        say(el.children[1], item.kind === "more" ? item.text : item.provider.name);
+        say(el.children[2], item.kind === "more" ? "" : lacks(item.provider));
+        el.title = item.kind === "more" ? item.text : "";
+        say(el.children[3], i18n("mp.connect"));
+        return;
+      }
+      const { model, provider } = item;
+      const [, name, prov, side, pin] = el.children;
+      el.dataset.now = String(item.now);
+      el.dataset.trouble = String(Boolean(item.trouble));
+      el.setAttribute("aria-disabled", String(Boolean(item.gone)));
+      el.title = [model.owner, model.id].filter(Boolean).join(" · ") + (model.window ? "\n" + i18n("mp.window", { n: model.window.toLocaleString() }) : "");
+      say(name.children[0], model.id);
+      if (item.now !== Boolean(name.children[1].firstChild)) {
+        name.children[1].innerHTML = item.now ? orchIconMarkup("check", { size: "sm" }) : "";
+      }
+      say(prov, provider.name);
+      say(side, item.gone ? i18n("mp.gone") : item.trouble ? reasonFor(item.trouble) : model.window ? windowText(model.window) : "");
+      const on = pins.has(refKey(provider.key, model.id));
+      pin.hidden = !provider.key;
+      if (pin.dataset.on !== String(on)) {
+        pin.dataset.on = String(on);
+        pin.innerHTML = orchIconMarkup("pin", { size: "sm" });
+      }
+      pin.setAttribute("aria-pressed", String(on));
+      pin.title = i18n(on ? "mp.unpin" : "mp.pin", { model: model.id });
+      pin.setAttribute("aria-label", pin.title);
+    }
+    let pins = new Set();
+    let due = false;
+    const FITS = 40;
+
+    /** The row the pointer is on. @type {any} */
+    let under = null;
+    list.addEventListener("pointerover", (e) => { under = e.target.closest("[data-rail-key]"); });
+    list.addEventListener("pointerleave", () => { under = null; });
+
+    const nodeOf = (key) => Array.from(list.children).find((el) => el.dataset.railKey === key);
+    const pickable = (item) => item.kind === "connect" || item.kind === "more" || (item.kind === "model" && !item.gone);
+
+    /**
+     * Draw again, and keep the row under the pointer where it is: an answer of
+     * one provider must not put another model under a finger already pressing.
+     * @param {boolean} [hold] @param {boolean} [whole] every row now, however many
+     */
+    function render(hold = true, whole = false) {
+      if (!shown) return;
+      const held = hold && (under && under.parentNode === list ? under : nodeOf(active));
+      const stood = held ? held.offsetTop - list.scrollTop : 0;
+      pins = new Set(modelRefs("pinned").map(([k, id]) => refKey(k, id)));
+      rows = build();
+      // Hundreds of new rows: what fits is painted first, the rest after it.
+      if (!whole && rows.length > FITS && list.children.length <= FITS) {
+        rows.length = FITS;
+        setTimeout(() => render(true, true), 20);
+      }
+      UI.list(list, rows, (item) => item.key, make, update);
+      if (held && held.parentNode === list && list.clientHeight) {
+        list.style.paddingTop = list.style.paddingBottom = "";
+        const want = held.offsetTop - stood;
+        // Past either end the list is lengthened, until the next search.
+        if (want < 0) list.style.paddingTop = -want + "px";
+        else if (want > list.scrollHeight - list.clientHeight) {
+          list.style.paddingBottom = want - (list.scrollHeight - list.clientHeight) + "px";
+        }
+        list.scrollTop = Math.max(want, 0);
+      }
+      if (!rows.some((r) => r.key === active && pickable(r))) {
+        active = (rows.find((r) => r.now && !search.value) || rows.find(pickable) || { key: "" }).key;
+      }
+      mark(false);
+      drawFoot();
+    }
+
+    /** Draw once more in the next frame: every provider's answer asks for it. */
+    function again() {
+      if (!shown || due) return;
+      due = true;
+      requestAnimationFrame(() => {
+        due = false;
+        render();
+      });
+    }
+
+    /** Show which row the keyboard is on. @param {boolean} reveal */
+    function mark(reveal) {
+      const before = list.querySelector(".mp-row[data-active]");
+      const el = active ? nodeOf(active) : null;
+      if (before && before !== el) {
+        before.removeAttribute("data-active");
+        before.setAttribute("aria-selected", "false");
+        const pin = before.querySelector(".mp-pin");
+        if (pin) pin.tabIndex = -1;
+      }
+      if (!el) return search.removeAttribute("aria-activedescendant");
+      el.setAttribute("data-active", "");
+      el.setAttribute("aria-selected", "true");
+      search.setAttribute("aria-activedescendant", el.id);
+      // The pin of that row is the next stop of Tab.
+      const pin = el.querySelector(".mp-pin");
+      if (pin) pin.tabIndex = 0;
+      if (reveal) el.scrollIntoView?.({ block: "nearest" });
+    }
+
+    function drawFoot() {
+      const note = [busy ? i18n("mp.busy") : "", i18n("mp.saved")].filter(Boolean).join(" ");
+      if (!foot.firstChild) {
+        foot.append(
+          effortSwitch(),
+          UI.el("p", "mp-foot-note"),
+          button("mp-link", "", () => openProviders())
+        );
+      }
+      foot.children[0].redraw();
+      say(foot.children[1], note);
+      say(foot.children[2], i18n("mp.providers"));
+    }
+
+    // ---- what the person does ------------------------------------------------
+
+    /** @param {string} [provider] the one to open at */
+    function openProviders(provider) {
+      close();
+      showRailSettings(true, "models");
+      if (provider) leadSettingsTo(provider);
+    }
+
+    /** @param {string} key */
+    function pick(key) {
+      const item = rows.find((r) => r.key === key);
+      if (!item || !pickable(item)) return;
+      // The rows are one project's; another may have come on screen since.
+      if (subject !== currentProjectId) return close();
+      if (item.kind !== "model") return openProviders(item.provider?.key);
+      close();
+      if (!item.now) void applyModel(item.model.id, item.provider.key);
+      document.getElementById("input")?.focus();
+    }
+
+    /** @param {number} by */
+    function step(by) {
+      const can = rows.filter(pickable);
+      if (!can.length) return;
+      const at = can.findIndex((r) => r.key === active);
+      const to = Math.abs(by) === 1 ? (at + by + can.length) % can.length : Math.max(0, Math.min(can.length - 1, at + by));
+      active = can[to].key;
+      mark(true);
+    }
+
+    list.addEventListener("click", (e) => {
+      const el = e.target.closest(".mp-row");
+      const item = el && rows.find((r) => r.key === el.dataset.railKey);
+      if (!item) return;
+      if (e.target.closest(".mp-pin")) {
+        const ref = /** @type {ModelRef} */ ([item.provider.key, item.model.id]);
+        void setModelRef("pinned", ref, !pins.has(refKey(...ref)));
+        return;
+      }
+      pick(item.key);
+    });
+    search.addEventListener("input", () => {
+      active = "";
+      list.style.paddingTop = list.style.paddingBottom = "";
+      list.scrollTop = 0;
+      render(false);
+    });
+    node.addEventListener("keydown", (e) => {
+      const by = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+      // The pin and the footer keep their own keys.
+      if (by && !e.altKey && !foot.contains(e.target)) {
+        e.preventDefault();
+        search.focus();
+        step(by);
+      } else if (e.key === "Enter" && e.target === search && !e.isComposing) {
+        e.preventDefault();
+        // Still held from the press that opened the list.
+        if (!e.repeat) pick(active);
+      }
+    });
+
+    function close() {
+      shown?.close();
+    }
+
+    return {
+      node,
+      isOpen: () => Boolean(shown),
+      close,
+      redraw: again,
+      /** @param {string} projectId */
+      reread(projectId) {
+        if (shown && subject === projectId) void refreshModels(projectId);
+      },
+      /** @param {any} anchor @param {string} [reason] why it opened by itself */
+      open(anchor, reason) {
+        search.value = "";
+        search.placeholder = i18n("mp.search");
+        search.setAttribute("aria-label", search.placeholder);
+        list.setAttribute("aria-label", i18n("model.menu_title"));
+        why.hidden = !reason;
+        why.textContent = reason || "";
+        list.style.paddingTop = list.style.paddingBottom = "";
+        const cat = modelsOf(currentProjectId);
+        const provider = projectState(currentProjectId).llm?.provider || cat.active;
+        const recent = modelRefs("recent");
+        // The one in use is the most recent there is.
+        if (currentModel && provider) {
+          recent.unshift([provider, currentModel]);
+          const again = recent.findIndex(([k, id], i) => i > 0 && k === provider && id === currentModel);
+          if (again > 0) recent.splice(again, 1);
+        }
+        // The rows are kept between openings; the pointer is not on one yet.
+        under = null;
+        first = { recent, pinned: modelRefs("pinned") };
+        active = "";
+        subject = currentProjectId;
+        // The button may be hidden: then it has closed before this returns.
+        let gone = false;
+        const popup = UI.popup(anchor, node, { align: "end", onClose: () => { gone = true; shown = null; } });
+        if (gone) return;
+        shown = popup;
+        list.scrollTop = 0;
+        render(false);
+        mark(true);
+        search.focus();
+        void refreshModels(currentProjectId);
+      },
+    };
+  }
+
+  /** Set only what differs: what is drawn again stays as it is under a press.
+   * @param {any} el @param {string} text */
+  function putText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  /** The settings page has said it is there. */
+  let settingsHear = false;
+  let settingsLead = "";
+
+  /**
+   * Lead the settings to one provider. A page that does not know it stays at
+   * the section, which showRailSettings has asked for.
+   * @param {string} provider its key
+   */
+  function leadSettingsTo(provider) {
+    settingsLead = provider;
+    if (!settingsHear) return;
+    postToSettings({ type: "navigate", section: "models", provider: settingsLead });
+    settingsLead = "";
+  }
+
+  window.addEventListener?.("message", (event) => {
+    if (!event.source || event.source !== settingsFrame?.contentWindow || event.origin !== window.location.origin) return;
+    if (event.data?.type !== "ready") return;
+    settingsHear = true;
+    if (settingsLead) leadSettingsTo(settingsLead);
+  });
+
+  /**
+   * A provider's logo, or its first letter where the client has none.
+   * @param {any} provider @param {string} cls
+   */
+  function providerLogo(provider, cls) {
+    const key = String((provider && provider.key) || "").toLowerCase();
+    const file = key && providerIconFile(key);
+    if (!file) {
+      const letter = UI.el("span", cls + " mp-letter", String((provider && (provider.name || provider.key)) || "?").slice(0, 1).toUpperCase());
+      letter.setAttribute("aria-hidden", "true");
+      return letter;
+    }
+    const img = UI.el("img", cls + (MONO_ICON_FILES.has(file) ? " is-mono" : ""));
+    img.alt = "";
+    img.src = "provider-icons/" + file + ".svg";
+    return img;
+  }
+
+  /** How hard the model works, as one switch: the same setting for the models'
+   * menu and the roles'. */
+  function effortSwitch() {
+    const node = UI.el("div", "mp-effort");
+    const caption = UI.el("span", "mp-effort-name");
+    const group = UI.el("div", "mp-seg");
+    group.setAttribute("role", "group");
+    node.append(caption, group);
+    for (const e of EFFORTS) {
+      const b = UI.el("button", "mp-seg-item");
+      b.type = "button";
+      b.dataset.effort = e.id;
+      b.addEventListener("click", () => chooseEffort(e.id));
+      group.append(b);
+    }
+    node.redraw = () => {
+      putText(caption, i18n("effort.head"));
+      group.setAttribute("aria-label", caption.textContent);
+      EFFORTS.forEach((e, i) => {
+        const b = group.children[i];
+        putText(b, i18n(e.labelKey));
+        b.setAttribute("aria-pressed", String(effortId === e.id));
+      });
+    };
+    return node;
+  }
   // ---- messages sent while a turn runs -------------------------------------
   //
   // Enter during a turn used to stop it: the button was Stop and a typed
@@ -19675,6 +20825,73 @@
   // the user_message event says the model got it.
 
   let sendQueueSeq = 0;
+
+  // ---- what a running turn may do ----
+
+  const ACCESS_FLAGS = ["allowExec", "allowBrowser", "allowBrowserDrive", "allowBrowserEval"];
+
+  /**
+   * A turn keeps the access and the mode of the message it was sent with. The
+   * access menu changes both for what comes next, in every chat of the window,
+   * so it has to know what still runs under the old ones.
+   * @param {string} projectId @param {any} msg
+   */
+  function noteTurnAccess(projectId, msg) {
+    const st = projectState(projectId);
+    st.turnMode = msg.mode || "";
+    st.turnAccess = { ownBrowser: browserPanelAvailable() };
+    for (const flag of ACCESS_FLAGS) {
+      st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
+    }
+    postTurnAccess();
+  }
+
+  let turnAccessSaid = "[]";
+
+  /** Tell the renderer which turns run, where, and what each may do. */
+  function postTurnAccess() {
+    const turns = [];
+    for (const [projectId, st] of perProject) {
+      if (st.inFlightTurnId === null || !st.turnAccess) continue;
+      const here = projectId === currentProjectId && st.sessionId === st.turnSessionId;
+      const chat = (sessionsByProject.get(projectId) || []).find((s) => s.id === st.turnSessionId);
+      const project = projectId === currentProjectId ? "" : known.find((p) => p.id === projectId)?.name;
+      const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
+      const turn = { projectId, sessionId: st.turnSessionId, title, here };
+      for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
+      turns.push(turn);
+    }
+    const said = JSON.stringify(turns);
+    if (said === turnAccessSaid) return;
+    turnAccessSaid = said;
+    toRenderer({ type: "turnAccess", turns });
+  }
+
+  /**
+   * A switch of the browser was turned off. This window's own browser view
+   * refuses at once what is no longer allowed; it is never given more, because
+   * a turn was sent with what it has.
+   * @param {any} now the menu's flags
+   */
+  function lowerTurnBrowser(now) {
+    browserAgentLower({ drive: now.allowBrowserDrive === true, eval: now.allowBrowserEval === true });
+    for (const st of perProject.values()) {
+      if (!st.turnAccess || !st.turnAccess.ownBrowser) continue;
+      for (const flag of ["allowBrowserDrive", "allowBrowserEval"]) {
+        if (now[flag] !== true) st.turnAccess[flag] = false;
+      }
+    }
+    postTurnAccess();
+  }
+
+  /**
+   * Whether the running turn can take this message as if it had been its own:
+   * the same mode, and no permission the message was not typed with.
+   * @param {any} st @param {any} msg
+   */
+  function turnSuits(st, msg) {
+    return st.turnMode === (msg.mode || "") && !ACCESS_FLAGS.some((flag) => st.turnAccess[flag] && msg[flag] !== true);
+  }
 
   /** @param {string} projectId */
   function sendQueueOf(projectId) {
@@ -19726,30 +20943,34 @@
       coreId: "",
       // Its turn was stopped: it goes back to the composer, not out.
       held: false,
+      // It is for a turn of its own, and so is all that was typed after it.
+      waits: false,
     };
     const queue = sendQueueOf(projectId);
+    const behind = queue.some((it) => it.waits && it.sessionId === item.sessionId);
     queue.push(item);
     postSendQueue(projectId);
-    if (!turnRunsIn(projectId, item.sessionId)) {
+    const here = turnRunsIn(projectId, item.sessionId);
+    // session.interject carries text: a message with attachments waits too.
+    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
       }
       return;
     }
-    // session.interject carries text: a message with attachments waits for a
-    // turn of its own.
-    if (item.files.length || !item.text.trim()) {
-      return;
-    }
+    if (item.waits) return;
     let res = null;
     try {
       res = await connFor(projectId).send("session.interject", { session_id: item.sessionId, content: item.text });
     } catch (err) {
-      return; // an older core: the message waits for the next turn
+      // An older core: the message waits for the next turn.
     }
-    if (!res || !res.accepted || !res.id || !queue.includes(item)) {
+    if (!res || !res.accepted || !res.id) {
+      item.waits = true;
       return;
     }
+    if (!queue.includes(item)) return;
     const id = String(res.id);
     // The model can reach its next step before this answer is read here.
     if (st.deliveredEarly.has(id)) {
@@ -19794,7 +21015,9 @@
 
   /**
    * After a turn: what it never took waits no longer. Stopped by the person,
-   * it goes back into the composer; otherwise it goes out as one next turn.
+   * it goes back into the composer; otherwise it goes out as the next turn,
+   * together with what was typed after it in the same mode. A message of
+   * another mode is a turn of its own: what was typed under Plan never builds.
    * Only the chat on screen sends: a message typed in another one keeps waiting
    * until that chat is opened again. Reports whether a next turn is coming.
    * @param {string} projectId @param {boolean} stopped
@@ -19804,6 +21027,7 @@
     const queue = sendQueueOf(projectId);
     for (const it of queue) {
       it.coreId = "";
+      it.waits = true;
       if (stopped && it.sessionId === ended) {
         it.held = true;
       }
@@ -19818,11 +21042,15 @@
     if (!mine.length) {
       return false;
     }
-    for (const it of mine) {
+    const held = mine.filter((it) => it.held);
+    const waiting = mine.filter((it) => !it.held);
+    const mode = (/** @type {any} */ it) => it.msg.mode || "";
+    const other = waiting.findIndex((it) => mode(it) !== mode(waiting[0]));
+    const items = other < 0 ? waiting : waiting.slice(0, other);
+    for (const it of [...held, ...items]) {
       queue.splice(queue.indexOf(it), 1);
     }
     postSendQueue(projectId);
-    const held = mine.filter((it) => it.held);
     if (held.length) {
       toRenderer({
         type: "restoreDraft",
@@ -19830,7 +21058,6 @@
         files: held.flatMap((it) => it.files),
       });
     }
-    const items = mine.filter((it) => !it.held);
     if (!items.length) {
       return false;
     }
@@ -19838,18 +21065,501 @@
       text: items.map((it) => it.text).filter(Boolean).join("\n\n"),
       files: items.flatMap((it) => it.files),
     });
+    // The lowest access of them all and of the present one: what was taken back
+    // is not given by an old message, nor by the first of several.
+    const now = accessFlags();
+    for (const flag of Object.keys(now)) {
+      next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
+    }
     // Once the turn that has just ended is drawn to its end (sendTurn).
     void Promise.resolve().then(() => {
       const st = projectState(projectId);
       if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
         void sendTurn(next);
       } else {
-        queue.push(...items);
+        queue.unshift(...items);
         postSendQueue(projectId);
       }
     });
     return true;
   }
+  // The message field's controls: what stands where in its bottom row, and the
+  // menus they open. State and its setters belong to the shared renderer
+  // (chat-src/06-composer.js): a menu reads them when it is drawn and keeps
+  // nothing of its own, so it cannot disagree with what the next turn sends.
+  composerMenus = (() => {
+    const left = document.getElementById("toolbar-left");
+    const right = document.getElementById("toolbar-right");
+    if (!left?.append || !left.contains || !right || !modelPill || !contextBtn) return null;
+
+    // ---- the bottom row -------------------------------------------------------
+
+    // The page's markup is the editor's, where these stand differently.
+    left.append(...[attachBtn, modeBtn, accessBtn].filter(Boolean));
+    right.append(...[document.getElementById("cost-wrap"), document.getElementById("context-wrap"), modelPill, sendBtn].filter(Boolean));
+    // Effort is a switch in the models' menu, roles a view of their own.
+    for (const gone of [effortBtn, orchConfigBtn]) gone?.classList.add("cp-moved");
+    const percent = UI.el("span", "cp-pct");
+    contextBtn.append(percent);
+    const pillLogo = UI.el("span", "cp-logo");
+    modelPill.prepend(pillLogo);
+    const pillEffort = UI.el("span", "cp-effort");
+    modelPill.insertBefore(pillEffort, modelPill.querySelector(".chev"));
+    let logoOf = null;
+
+    function drawRow() {
+      const known = ctxState.prompt > 0 && ctxState.limitKnown;
+      const share = Math.min(100, Math.round((ctxState.prompt / Math.max(1, ctxState.limit)) * 100));
+      putText(percent, known ? share + "%" : "");
+      contextBtn.title = known ? i18n("ctx.pct_full", { n: share }) : i18n("ctx.title");
+      contextBtn.dataset.full = String(known && share >= 85);
+      // Read aloud also where a narrow row leaves only the icon.
+      modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
+      contextBtn.setAttribute("aria-label", contextBtn.title);
+      const llm = peekProjectState(currentProjectId)?.llm;
+      const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
+      if (key !== logoOf) {
+        logoOf = key;
+        pillLogo.replaceChildren(...(key ? [providerLogo({ key }, "cp-logo-img")] : []));
+      }
+      const effort = EFFORTS.find((e) => e.id === effortId);
+      putText(pillEffort, effort && effort.id !== "medium" ? i18n(effort.labelKey) : "");
+      modelPill.title = [modelLabelEl?.title || "", effort ? `${i18n("effort.head")}: ${i18n(effort.labelKey)}` : ""].filter(Boolean).join("\n");
+    }
+
+    // ---- one popup at a time --------------------------------------------------
+
+    const picker = createModelPicker();
+    /** @type {{ which: string, close: () => void, draw: () => void } | null} */
+    let shown = null;
+
+    const button = (cls, text) => {
+      const b = UI.el("button", cls, text);
+      b.type = "button";
+      return b;
+    };
+
+    // A click in a menu is not one on the page: that closes every menu.
+    const keepClick = (e) => e.stopPropagation();
+    // Enter still held from the press that opened the menu takes no line of it.
+    const dropHeld = (e) => {
+      if (e.key === "Enter" && e.repeat) e.preventDefault();
+    };
+
+    /**
+     * @param {string} which @param {any} anchor @param {any} node @param {() => void} draw
+     * @param {{ align?: "start" | "end", onClose?: () => void }} [opts]
+     */
+    function show(which, anchor, node, draw, opts = {}) {
+      node.addEventListener("click", keepClick);
+      node.addEventListener("keydown", dropHeld);
+      draw();
+      let gone = false;
+      const popup = UI.popup(anchor, node, {
+        align: opts.align,
+        onClose: () => {
+          gone = true;
+          if (shown?.which === which) shown = null;
+          opts.onClose?.();
+        },
+      });
+      // The button may be hidden: then it has closed before this line.
+      if (!gone) shown = { which, close: popup.close, draw };
+    }
+
+    /** Arrows go over what can be pressed. @param {any} node */
+    function arrows(node) {
+      node.addEventListener("keydown", (e) => {
+        const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (!by && e.key !== "Home" && e.key !== "End") return;
+        const all = walkButtons(node);
+        if (!all.length) return;
+        e.preventDefault();
+        const at = all.indexOf(document.activeElement);
+        const to = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (at + by + all.length) % all.length;
+        all[to].focus();
+      });
+    }
+    const walkButtons = (node) => Array.from(node.querySelectorAll("button")).filter((b) => !b.disabled);
+
+    /**
+     * One line of a menu, by its key. With a role it is a button: an icon, a
+     * name, what it means, and a tick or a switch. Without one it is text of a
+     * class, with buttons in it when there are any.
+     * @typedef {{ key: string, cls?: string, text?: string, buttons?: { key: string, cls: string, text: string, run: () => void }[],
+     *   role?: string, icon?: string, about?: string, on?: boolean, run?: () => void }} Line
+     */
+
+    /** What each button does now. @type {WeakMap<any, () => void>} */
+    const does = new WeakMap();
+
+    /** @param {string} cls @param {string} key */
+    function acting(cls, key) {
+      const b = button(cls);
+      b.dataset.key = key;
+      b.addEventListener("click", () => does.get(b)?.());
+      return b;
+    }
+
+    /** @param {Line} o */
+    function makeLine(o) {
+      if (!o.role) {
+        const node = UI.el("div", o.cls);
+        if (o.buttons) node.append(UI.el("span", "cp-line-text"), ...o.buttons.map((x) => acting(x.cls, x.key)));
+        return node;
+      }
+      const b = acting("cp-item", o.key);
+      b.setAttribute("role", o.role);
+      const icon = UI.el("span", "cp-ico");
+      if (o.icon) icon.innerHTML = orchIconMarkup(o.icon, { size: "md" });
+      const text = UI.el("span", "cp-text");
+      text.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      const end = UI.el("span", o.role === "menuitemcheckbox" ? "cp-switch" : "cp-tick");
+      if (o.role === "menuitem") end.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
+      b.append(icon, text, end);
+      return b;
+    }
+
+    /** @param {any} node @param {Line} o */
+    function updateLine(node, o) {
+      if (!o.role) {
+        putText(o.buttons ? node.children[0] : node, o.text || "");
+        (o.buttons || []).forEach((x, i) => {
+          putText(node.children[i + 1], x.text);
+          does.set(node.children[i + 1], x.run);
+        });
+        return;
+      }
+      does.set(node, o.run);
+      const [, text, end] = node.children;
+      putText(text.children[0], o.text);
+      putText(text.children[1], o.about || "");
+      if (o.on === undefined) return;
+      const on = String(o.on);
+      if (node.getAttribute("aria-checked") === on) return;
+      node.setAttribute("aria-checked", on);
+      if (o.role === "menuitemradio") end.innerHTML = o.on ? orchIconMarkup("check", { size: "md" }) : "";
+    }
+
+    /**
+     * Draw a menu's lines. A line that stays is the same node: the answer
+     * streams under an open menu, and a button replaced between the press and
+     * the release gets no click.
+     * @param {any} node @param {Line[]} lines
+     */
+    function fill(node, lines) {
+      const held = node.contains(document.activeElement);
+      UI.list(node, lines, (o) => o.key, makeLine, updateLine);
+      // The line the focus was on is gone.
+      if (held && !node.contains(document.activeElement)) walkButtons(node)[0]?.focus();
+    }
+
+    /** @param {string} key @param {string} text @returns {Line} */
+    const heading = (key, text) => ({ key: "head-" + key, cls: "cp-head", text });
+    /** @param {string} key @returns {Line} */
+    const rule = (key) => ({ key: "rule-" + key, cls: "cp-rule" });
+
+    // ---- modes ------------------------------------------------------------------
+
+    function openModes() {
+      const node = UI.el("div", "cp-menu cp-modes");
+      node.setAttribute("role", "menu");
+      node.setAttribute("aria-label", i18n("mode.menu"));
+      arrows(node);
+      const extra = MODE_GROUPS[1].ids;
+      let more = extra.includes(modeId);
+      /** @param {string} id @returns {Line} */
+      const line = (id) => ({
+        key: id, icon: MODES.find((m) => m.id === id).icon, text: i18n("mode.name." + id), about: i18n("mode.about." + id), on: modeId === id, role: "menuitemradio",
+        run: () => {
+          shown?.close();
+          chooseMode(id);
+        },
+      });
+      const draw = () => {
+        const lines = [heading("modes", i18n("mode.menu")), ...MODE_GROUPS[0].ids.map(line), rule("more")];
+        if (more) lines.push(heading("more", i18n("mode.group.more")), ...extra.map(line));
+        else {
+          lines.push({
+            key: "more", icon: "dots", text: i18n("mode.group.more"), about: extra.map((id) => i18n("mode.name." + id)).join(", "), role: "menuitem",
+            run: () => {
+              more = true;
+              draw();
+              walkButtons(node).find((b) => b.dataset.key === extra[0])?.focus();
+            },
+          });
+        }
+        lines.push(rule("roles"), {
+          key: "roles", icon: "sliders", text: i18n("mp.roles"), about: i18n("mp.roles_hint"), role: "menuitem",
+          run: () => openRoles(),
+        });
+        fill(node, lines);
+      };
+      show("mode", modeBtn, node, draw);
+      walkButtons(node).find((b) => b.dataset.key === modeId)?.focus();
+    }
+
+    // ---- access -----------------------------------------------------------------
+
+    function openAccess() {
+      const node = UI.el("div", "cp-menu cp-access");
+      node.setAttribute("aria-label", i18n("access.menu_title"));
+      arrows(node);
+      let asking = false;
+      const settle = () => {
+        shown?.close();
+        accessBtn?.focus();
+      };
+      const drawQuestion = () => {
+        node.setAttribute("role", "alertdialog");
+        fill(node, [
+          { key: "title", cls: "cp-title", text: i18n("access.confirm.title") },
+          { key: "body", cls: "cp-say", text: i18n("access.confirm.body") },
+          { key: "taint", cls: "cp-say", text: i18n("access.confirm.taint") },
+          {
+            key: "answer", cls: "cp-btns",
+            buttons: [
+              { key: "no", cls: "cp-btn", text: i18n("access.confirm.no"), run: settle },
+              {
+                key: "yes", cls: "cp-btn cp-btn-warn", text: i18n("access.confirm.yes"),
+                run: () => {
+                  host.setState({ ...(host.getState() || {}), fullAccessOk: true });
+                  settle();
+                  chooseAccess("auto");
+                },
+              },
+            ],
+          },
+        ]);
+      };
+      const steps = [
+        ["browser", "access.browser", () => browserOn],
+        ["drive", "access.browser.drive", () => browserDriveOn],
+        ["eval", "access.browser.eval", () => browserEvalOn],
+      ];
+      const draw = () => {
+        if (asking) return drawQuestion();
+        node.setAttribute("role", "menu");
+        fill(node, [
+          ...heldTurns().map((t) => {
+            const at = { projectId: t.projectId, sessionId: t.sessionId };
+            const stop = { key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn", ...at }) };
+            const go = {
+              key: "go", cls: "cp-btn", text: i18n("access.held.go"),
+              run: () => {
+                shown?.close();
+                host.postMessage({ type: "openSession", ...at });
+              },
+            };
+            return { key: `held:${t.here}:${t.projectId}:${t.sessionId}`, cls: "cp-held", text: heldText(t), buttons: t.here ? [stop] : [go, stop] };
+          }),
+          heading("access", i18n("access.menu_title")),
+          ...ACCESS_MODES.map((m) => ({
+            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
+            run: () => {
+              // Asked once for a window: it holds for every chat in it.
+              if (m.id === "auto" && accessId !== "auto" && !host.getState()?.fullAccessOk) {
+                asking = true;
+                draw();
+                walkButtons(node)[0].focus();
+                return;
+              }
+              chooseAccess(m.id);
+              // It stays to say what a running turn still has.
+              if (!heldTurns().length) settle();
+            },
+          })),
+          rule("browser"),
+          heading("browser", i18n("access.browser.label")),
+          ...steps.map(([step, key, on]) => ({
+            key: step, icon: step === "browser" ? "access-browser" : "", text: i18n(key + (step === "browser" ? ".look" : ".label")),
+            about: i18n(key + ".hint"), on: on(), role: "menuitemcheckbox", run: () => toggleBrowserStep(step),
+          })),
+        ]);
+      };
+      show("access", accessBtn, node, draw);
+      walkButtons(node).find((b) => b.dataset.key === accessId)?.focus();
+    }
+
+    // ---- roles, in Orchestra mode -----------------------------------------------
+
+    function openRoles() {
+      const node = UI.el("div", "cp-menu cp-roles");
+      node.setAttribute("role", "dialog");
+      node.setAttribute("aria-label", i18n("mp.roles"));
+      const rows = UI.el("div", "cp-role-list");
+      const effort = effortSwitch();
+      const main = button("mp-link");
+      const setup = button("mp-link");
+      main.addEventListener("click", () => {
+        shown?.close();
+        picker.open(modelPill);
+      });
+      setup.addEventListener("click", () => {
+        shown?.close();
+        host.postMessage({ type: "openOrchestraSettings" });
+      });
+      const foot = UI.el("div", "mp-foot");
+      foot.append(effort, main, setup);
+      const title = UI.el("div", "cp-head");
+      node.append(title, rows, foot);
+      const draw = () => {
+        putText(title, i18n("mp.roles"));
+        putText(main, i18n("mp.main"));
+        putText(setup, i18n("orch.configure"));
+        effort.redraw();
+        const info = orchestraRolesInfo;
+        const known = info && !info.error ? info.roles : [];
+        const lines = known.length
+          ? known.map((r) => ({
+              key: "role:" + r.key, name: orchRoleName(r) + (r.tier ? ` · ${r.tier}` : ""), models: orchRoleModels(r).join(", ") || i18n("orch.not_set"),
+            }))
+          : [{ key: "say", name: (info && info.error) || i18n(info ? "orch.not_set" : "orch.loading_map"), models: "" }];
+        UI.list(rows, lines, (o) => o.key, (o) => {
+          if (o.key === "say") return UI.el("p", "cp-say");
+          const row = UI.el("div", "cp-role");
+          row.append(UI.el("span", "cp-role-name"), UI.el("span", "cp-role-models"));
+          return row;
+        }, (row, o) => {
+          putText(row.children[0] || row, o.name);
+          if (!row.children[1]) return;
+          putText(row.children[1], o.models);
+          row.children[1].title = o.models;
+        });
+      };
+      show("roles", modelPill, node, draw, { align: "end" });
+      main.focus();
+      host.postMessage({ type: "listOrchestraRoles" });
+    }
+
+    // ---- context ------------------------------------------------------------------
+
+    /** Why compacting has to wait, or "". */
+    function noCompact() {
+      if (busy) return i18n("ctx.compact_busy");
+      if (!document.getElementById("messages")?.querySelector(".msg") && ctxState.prompt <= 0) return i18n("ctx.compact_empty");
+      return "";
+    }
+
+    function openContext() {
+      const node = UI.el("div", "cp-menu cp-context");
+      node.setAttribute("role", "dialog");
+      node.setAttribute("aria-label", i18n("ctx.menu_title"));
+      const head = UI.el("div", "cp-ctx-head");
+      const bar = UI.el("div", "cp-ctx-bar");
+      const note = UI.el("p", "cp-say");
+      const rows = UI.el("div", "cp-ctx-rows");
+      const act = button("cp-item cp-compact");
+      act.addEventListener("click", () => {
+        if (act.getAttribute("aria-disabled") !== "true") void compactChat();
+      });
+      const used = UI.el("span", "cp-num");
+      head.append(UI.el("span", "cp-title"), used);
+      const icon = UI.el("span", "cp-ico");
+      icon.innerHTML = orchIconMarkup("collapse", { size: "md" });
+      const actText = UI.el("span", "cp-text");
+      actText.append(UI.el("span", "cp-name"), UI.el("span", "cp-about"));
+      act.append(icon, actText);
+      node.append(head, bar, note, rows, act);
+      /** Light up a part in the bar and in the list at once. */
+      const light = (key) => {
+        for (const el of [...bar.children, ...rows.children]) el.dataset.lit = String(Boolean(key) && el.dataset.part === key);
+      };
+      for (const area of [bar, rows]) {
+        area.addEventListener("pointerover", (e) => light(e.target.closest("[data-part]")?.dataset.part || ""));
+        area.addEventListener("pointerleave", () => light(""));
+      }
+      const count = (n) => Math.round(n).toLocaleString(currentUiLang());
+      const draw = () => {
+        const { prompt, limit, limitKnown, estimated } = ctxState;
+        const parts = contextParts().sort((a, b) => b.tokens - a.tokens);
+        const total = (estimated ? "~" : "") + count(prompt);
+        putText(head.children[0], i18n("ctx.menu_title"));
+        putText(used, prompt > 0 ? (limitKnown ? i18n("ctx.of", { used: total, limit: count(limit) }) : total) : "");
+        bar.hidden = prompt <= 0;
+        // Without a window the bar is the prompt alone, by its parts.
+        const whole = limitKnown ? Math.max(limit, prompt) : prompt;
+        UI.list(bar, parts, (p) => p.key + p.label, () => UI.el("span", "cp-ctx-seg"), (el, p) => {
+          el.dataset.part = p.key + p.label;
+          el.style.setProperty("--cp-share", (p.tokens / Math.max(1, whole)) * 100 + "%");
+        });
+        putText(
+          note,
+          prompt <= 0
+            ? i18n("ctx.empty")
+            : [limitKnown ? i18n("ctx.free", { n: count(Math.max(0, limit - prompt)) }) : i18n("ctx.no_window"), i18n(estimated ? "ctx.is_estimate" : "ctx.is_measured")].join(" ")
+        );
+        const top = parts.length ? parts[0].tokens : 1;
+        UI.list(rows, parts, (p) => p.key + p.label, () => {
+          const row = UI.el("div", "cp-ctx-row");
+          row.append(UI.el("span", "cp-ctx-name"), UI.el("span", "cp-ctx-line"), UI.el("span", "cp-num"));
+          return row;
+        }, (row, p) => {
+          row.dataset.part = p.key + p.label;
+          putText(row.children[0], p.label);
+          row.children[1].style.setProperty("--cp-share", (p.tokens / Math.max(1, top)) * 100 + "%");
+          putText(row.children[2], count(p.tokens));
+        });
+        const running = compacting.has(projectState(currentProjectId).sessionId);
+        const reason = running ? "" : noCompact();
+        // Kept in the tab order: why it cannot be pressed is read there.
+        act.setAttribute("aria-disabled", String(running || Boolean(reason)));
+        putText(actText.children[0], i18n(running ? "ctx.compacting" : "ctx.compact"));
+        putText(actText.children[1], reason || i18n("ctx.compact_hint"));
+      };
+      show("context", contextBtn, node, draw, { align: "end" });
+      act.focus({ preventScroll: true });
+    }
+
+    // ---- spend --------------------------------------------------------------------
+
+    function openCost() {
+      if (!costBtn || !costPopover) return;
+      // The renderer fills this node by its id, so it is lent and put back.
+      const home = costPopover.parentNode;
+      costPopover.classList.remove("hidden");
+      show("cost", costBtn, costPopover, () => {}, {
+        align: "end",
+        onClose: () => {
+          costPopover.classList.add("hidden");
+          home.append(costPopover);
+        },
+      });
+    }
+
+    // ---- the seam --------------------------------------------------------------------
+
+    const menus = {
+      /** @param {string} which @param {string} [why] */
+      open(which, why) {
+        const again = which === "model" ? picker.isOpen() || shown?.which === "roles" : shown?.which === which;
+        closeMenus();
+        if (again && !why) return;
+        if (which === "mode") openModes();
+        else if (which === "access") openAccess();
+        else if (which === "context") openContext();
+        else if (which === "cost") openCost();
+        // A turn that waits for a model needs the models, whatever the mode.
+        else if (modeId === "orchestra" && !why) openRoles();
+        else picker.open(modelPill, why);
+      },
+      redraw() {
+        drawRow();
+        picker.redraw();
+        shown?.draw();
+      },
+      close() {
+        picker.close();
+        shown?.close();
+      },
+      /** @param {string} projectId its connection is back */
+      connected(projectId) {
+        picker.reread(projectId);
+      },
+    };
+    drawRow();
+    return menus;
+  })();
   // ---- the Browser view -----------------------------------------------------
   //
   // A fourth segment beside Chat, Trajectory and Graph: a real browser, and an
@@ -20031,8 +21741,8 @@
   globalThis.__orchBrowserStore = { save: saveBrowserLink };
   // The agent's side of the panel, so it can be exercised in a real window
   // without a model in the loop.
-  globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params);
-  globalThis.__orchBrowserAgentSet = (may) => browserAgentSet(may);
+  globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params, currentProjectId);
+  globalThis.__orchBrowserAgentSet = (may) => browserAgentSet(currentProjectId, may);
 
   /**
    * The width the dock takes when asked for `want` out of `room`: its own
@@ -20348,7 +22058,6 @@
       if (el && !el.hidden && el.getBoundingClientRect) out.push(el.getBoundingClientRect());
     };
     add(browserSuggestEl);
-    add(document.querySelector?.(".studio-options:popover-open"));
     for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
     for (const p of browserPopups) add(p);
     return out;
@@ -20604,18 +22313,29 @@
     return { image: String(data) };
   }
 
-  /** What this turn's sender allowed. Read is implied by having a panel. */
-  let browserAgentMay = { drive: false, eval: false };
+  /**
+   * What the sender of each project's turn allowed: several projects run turns
+   * at once over one view. Read is implied by having a panel.
+   * @type {Map<string, {drive: boolean, eval: boolean}>}
+   */
+  const browserAgentMay = new Map();
 
   /**
    * Remember what the turn being sent was allowed to do, so this side can
    * refuse an op above it. The core checks the same thing; this is the half
    * that cannot be talked out of it, because it is the half that owns the
    * browser.
-   * @param {{drive?: boolean, eval?: boolean}} may
+   * @param {string} projectId @param {{drive?: boolean, eval?: boolean}} may
    */
-  function browserAgentSet(may) {
-    browserAgentMay = { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) };
+  function browserAgentSet(projectId, may) {
+    browserAgentMay.set(projectId, { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) });
+  }
+
+  /** Take back what is no longer allowed, from every turn; nothing is given by it. @param {{drive: boolean, eval: boolean}} may */
+  function browserAgentLower(may) {
+    for (const [projectId, had] of browserAgentMay) {
+      browserAgentSet(projectId, { drive: had.drive && may.drive, eval: had.eval && may.eval });
+    }
   }
 
   /** Say in the toolbar what is being done to the page, and by whom. */
@@ -20835,21 +22555,22 @@
 
   /**
    * One op from the core.
-   * @param {string} op @param {any} params
+   * @param {string} op @param {any} params @param {string} projectId whose turn asks
    * @param {any} [turn] the turn that asks, which browserTurnOver() will name;
    *   without one the page is in use for this op alone
    */
-  async function browserPanelOp(op, params, turn) {
+  async function browserPanelOp(op, params, projectId, turn) {
+    const may = browserAgentMay.get(projectId);
     // What the turn was granted comes first, before whether there is a panel:
     // a permission is a property of the turn and does not change under it,
     // while a view can be opened mid-turn — and answering "open the view"
     // to an op that would still be refused afterwards sends the model after
     // the wrong thing. The core checks the same; this is the half that owns
     // the browser, and so the half that cannot be talked out of it.
-    if (op === "eval" && !browserAgentMay.eval) {
+    if (op === "eval" && !may?.eval) {
       return { error: "this turn may not run script in the browser panel" };
     }
-    if (BROWSER_DRIVE_OPS.has(op) && !browserAgentMay.drive) {
+    if (BROWSER_DRIVE_OPS.has(op) && !may?.drive) {
       return { error: "this turn may look at the browser panel but not act in it" };
     }
     // Navigating is how a first page arrives, so it needs the view, not a
@@ -23546,94 +25267,6 @@
     });
   }
   bindActivityStrip();
-  // Keep the existing controls and their command/permission handlers. The
-  // popover only arranges them and never owns a second copy of their state.
-  function composerOptions(node, action) {
-    const panel = node("div", "studio-options");
-    if (!panel.showPopover) return { close() {}, translate() {} };
-    panel.popover = "auto";
-    panel.setAttribute("role", "group");
-    const button = action("sliders", "", () => closeMenus());
-    button.classList.add("studio-options-trigger");
-    button.popoverTargetElement = panel;
-    const summary = node("span", "");
-    button.append(summary);
-    let parentControl;
-    function goBack(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeMenus();
-      parentControl?.focus();
-    }
-    const back = action("arrow-left", "", goBack, true);
-    back.classList.add("studio-back");
-    panel.append(back);
-    panel.addEventListener("keydown", e => {
-      const open = panel.querySelector(".menu.open");
-      if (e.key === "Escape" && open) goBack(e);
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const buttons = [...(open || panel).querySelectorAll("button")].filter(b => b.offsetHeight && !b.disabled);
-      if (!buttons.length) return;
-      e.preventDefault();
-      const index = buttons.indexOf(document.activeElement);
-      const next = index + (e.key === "ArrowDown" ? 1 : -1);
-      buttons[(next + buttons.length) % buttons.length].focus();
-    });
-    const rows = [];
-    for (const [id, key] of [["mode","studio.mode"],["effort","studio.effort"],["access","studio.access"],["orch-config","studio.advanced"]]) {
-      const control = document.getElementById(id + "-btn");
-      const menu = document.getElementById(id + "-menu");
-      const row = node("div","studio-control");
-      const label = node("span","studio-key");
-      control.prepend(label);
-      row.append(control);
-      if (menu) {
-        row.append(menu);
-        control.addEventListener("click", () => {
-          parentControl = control;
-          back.querySelector("span").textContent = i18n(key);
-          panel.scrollTop = 0;
-          menu.scrollTop = 0;
-          back.focus({preventScroll:true});
-        });
-        menu.addEventListener("click", () => {
-          if (!menu.classList.contains("open")) control.focus({preventScroll:true});
-        });
-      } else control.addEventListener("click", () => panel.hidePopover());
-      rows.push({label,key});
-      panel.append(row);
-    }
-    document.body.append(panel);
-    document.getElementById("toolbar-left").prepend(button);
-    // Dismiss only our submenu. A click outside may already have opened the model picker.
-    panel.onbeforetoggle = e => {
-      if (e.newState === "closed" && panel.querySelector(".menu.open")) closeMenus();
-    };
-    panel.ontoggle = e => {
-      const open = e.newState === "open";
-      button.setAttribute("aria-expanded", String(open));
-      if (browserViewActive()) placeBrowser();
-    };
-    const update = () => {
-      const values = ["mode","effort","access"].map(id => document.getElementById(id + "-label").textContent);
-      summary.textContent = values[0];
-      button.dataset.auto = String(document.getElementById("access-btn").dataset.access === "auto");
-      if (button.dataset.auto === "true") summary.textContent += " · " + values[2];
-      button.title = i18n("studio.options") + " · " + values.join(" / ");
-      button.setAttribute("aria-label",button.title);
-    };
-    new MutationObserver(update).observe(panel,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["data-access"]});
-    return {
-      translate() {
-        back.title = i18n("studio.back");
-        back.setAttribute("aria-label", back.title);
-        panel.setAttribute("aria-label",i18n("studio.options"));
-        for (const row of rows) row.label.textContent = i18n(row.key);
-        update();
-      },
-      close() { if (panel.matches(":popover-open")) panel.hidePopover(); }
-    };
-  }
   // The terminal belongs to the current browser session, never to the model.
   function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
@@ -23647,7 +25280,6 @@
     const start = node("div", "desk-start");
     dock.append(bar, start, hostEl);
     rail.prepend(nav);
-    const options = composerOptions(node, action);
     const shellPath = node("span", "desk-shell-path");
     const tool = node("div", "desk-shell-label");
     const quality = action("activity", "", () => panel.open("map", { check: true }));
@@ -23689,7 +25321,7 @@
       hostEl.replaceChildren();
       delete dock.dataset.state;
       start.hidden = false;
-      options.close();
+      UI.closeIn(document.getElementById("composer"));
     }
 
     // The terminal paints on its own canvas, so it is handed the colours and
@@ -23779,7 +25411,6 @@
 
     function translate() {
       const btn = (icon, key, run) => action(icon, i18n(key), run, true);
-      options.translate();
       sample.title = i18n("studio.demo");
       sample.setAttribute("aria-label",sample.title);
       sample.querySelector("span").textContent = sample.title;

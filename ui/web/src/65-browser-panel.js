@@ -179,8 +179,8 @@
   globalThis.__orchBrowserStore = { save: saveBrowserLink };
   // The agent's side of the panel, so it can be exercised in a real window
   // without a model in the loop.
-  globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params);
-  globalThis.__orchBrowserAgentSet = (may) => browserAgentSet(may);
+  globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params, currentProjectId);
+  globalThis.__orchBrowserAgentSet = (may) => browserAgentSet(currentProjectId, may);
 
   /**
    * The width the dock takes when asked for `want` out of `room`: its own
@@ -496,7 +496,6 @@
       if (el && !el.hidden && el.getBoundingClientRect) out.push(el.getBoundingClientRect());
     };
     add(browserSuggestEl);
-    add(document.querySelector?.(".studio-options:popover-open"));
     for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
     for (const p of browserPopups) add(p);
     return out;
@@ -752,18 +751,29 @@
     return { image: String(data) };
   }
 
-  /** What this turn's sender allowed. Read is implied by having a panel. */
-  let browserAgentMay = { drive: false, eval: false };
+  /**
+   * What the sender of each project's turn allowed: several projects run turns
+   * at once over one view. Read is implied by having a panel.
+   * @type {Map<string, {drive: boolean, eval: boolean}>}
+   */
+  const browserAgentMay = new Map();
 
   /**
    * Remember what the turn being sent was allowed to do, so this side can
    * refuse an op above it. The core checks the same thing; this is the half
    * that cannot be talked out of it, because it is the half that owns the
    * browser.
-   * @param {{drive?: boolean, eval?: boolean}} may
+   * @param {string} projectId @param {{drive?: boolean, eval?: boolean}} may
    */
-  function browserAgentSet(may) {
-    browserAgentMay = { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) };
+  function browserAgentSet(projectId, may) {
+    browserAgentMay.set(projectId, { drive: Boolean(may && may.drive), eval: Boolean(may && may.eval) });
+  }
+
+  /** Take back what is no longer allowed, from every turn; nothing is given by it. @param {{drive: boolean, eval: boolean}} may */
+  function browserAgentLower(may) {
+    for (const [projectId, had] of browserAgentMay) {
+      browserAgentSet(projectId, { drive: had.drive && may.drive, eval: had.eval && may.eval });
+    }
   }
 
   /** Say in the toolbar what is being done to the page, and by whom. */
@@ -983,21 +993,22 @@
 
   /**
    * One op from the core.
-   * @param {string} op @param {any} params
+   * @param {string} op @param {any} params @param {string} projectId whose turn asks
    * @param {any} [turn] the turn that asks, which browserTurnOver() will name;
    *   without one the page is in use for this op alone
    */
-  async function browserPanelOp(op, params, turn) {
+  async function browserPanelOp(op, params, projectId, turn) {
+    const may = browserAgentMay.get(projectId);
     // What the turn was granted comes first, before whether there is a panel:
     // a permission is a property of the turn and does not change under it,
     // while a view can be opened mid-turn — and answering "open the view"
     // to an op that would still be refused afterwards sends the model after
     // the wrong thing. The core checks the same; this is the half that owns
     // the browser, and so the half that cannot be talked out of it.
-    if (op === "eval" && !browserAgentMay.eval) {
+    if (op === "eval" && !may?.eval) {
       return { error: "this turn may not run script in the browser panel" };
     }
-    if (BROWSER_DRIVE_OPS.has(op) && !browserAgentMay.drive) {
+    if (BROWSER_DRIVE_OPS.has(op) && !may?.drive) {
       return { error: "this turn may look at the browser panel but not act in it" };
     }
     // Navigating is how a first page arrives, so it needs the view, not a

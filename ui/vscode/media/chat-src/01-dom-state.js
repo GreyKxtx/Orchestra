@@ -1,54 +1,52 @@
   const host = acquireVsCodeApi();
 
-  /** @typedef {{ id: string; label: string; icon: string; mode: string }} ModeOpt */
+  /** @typedef {{ id: string; icon: string; mode: string }} ModeOpt */
   /* `icon` is a NAME in media/icons.js, never a character. A Unicode glyph
      is drawn by whichever font on the machine carries it, so eight modes
      picked from eight blocks arrived at eight different weights — and ⌁
      and ◫ fall out of the UI font on Windows entirely. */
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
-  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes */
+  /** @type {ModeOpt[]} — must match TUI `agentModes` / docs/modes.md top-level modes.
+   * A mode is named by "mode.name.<id>" and told by "mode.about.<id>". */
   const MODES = [
-    { id: "build", label: "Build", icon: "mode-build", mode: "build" },
-    { id: "plan", label: "Plan", icon: "mode-plan", mode: "plan" },
-    { id: "explore", label: "Explore", icon: "mode-explore", mode: "explore" },
-    { id: "ask", label: "Ask", icon: "mode-ask", mode: "ask" },
-    { id: "debug", label: "Debug", icon: "mode-debug", mode: "debug" },
-    { id: "architecture", label: "Architecture", icon: "mode-architecture", mode: "architecture" },
-    { id: "agent", label: "Agent", icon: "mode-agent", mode: "agent" },
-    { id: "orchestra", label: "Orchestra", icon: "mode-orchestra", mode: "orchestra" },
+    { id: "build", icon: "mode-build", mode: "build" },
+    { id: "plan", icon: "mode-plan", mode: "plan" },
+    { id: "explore", icon: "mode-explore", mode: "explore" },
+    { id: "ask", icon: "mode-ask", mode: "ask" },
+    { id: "debug", icon: "mode-debug", mode: "debug" },
+    { id: "architecture", icon: "mode-architecture", mode: "architecture" },
+    { id: "agent", icon: "mode-agent", mode: "agent" },
+    { id: "orchestra", icon: "mode-orchestra", mode: "orchestra" },
   ];
 
-  /** @type {{ label: string; ids: string[] }[]} */
+  /** @type {{ labelKey: string; ids: string[] }[]} */
   const MODE_GROUPS = [
-    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "build", "plan"] },
-    { labelKey: "mode.group.more", ids: ["explore", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.core", ids: ["agent", "orchestra", "plan", "ask", "debug", "architecture"] },
+    { labelKey: "mode.group.more", ids: ["build", "explore"] },
   ];
 
-  /** @typedef {{ id: string; label: string; hint: string; icon: string }} AccessOpt */
+  /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
   /** @type {AccessOpt[]} */
   const ACCESS_MODES = [
     {
       id: "ask",
-      label: "Ask",
+      labelKey: "access.ask.label",
       hintKey: "access.ask.hint",
       icon: "access-ask",
     },
     {
       id: "auto",
-      label: "Auto",
+      labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
-      icon: "access-auto",
+      icon: "access-full",
     },
   ];
 
   /** @typedef {{ id: string; label: string; profile: string }} EffortOpt */
 
   /** @type {EffortOpt[]} */
-  // Plain adjectives, so they translate. The mode names beside them (Agent,
-  // Orchestra, Plan) and the access levels (Ask, Auto) do not: those are this
-  // product's own vocabulary, the same words the CLI flags and the docs use.
   const EFFORTS = [
     { id: "low", labelKey: "effort.low", profile: "fast" },
     { id: "medium", labelKey: "effort.medium", profile: "" },
@@ -187,8 +185,9 @@
   /** @type {any[]} */
   let paletteItems = [];
   let mentionTimer = 0;
-  /** @type {{ prompt: number; completion: number; limit: number; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
-  let ctxState = { prompt: 0, completion: 0, limit: 128000, maxResponse: 4096, estimated: false, breakdown: [] };
+  /** @type {{ prompt: number; completion: number; limit: number; limitKnown: boolean; maxResponse: number; estimated: boolean; breakdown: { key: string; label: string; tokens: number }[] }} */
+  // limitKnown: the core named the model's window; otherwise limit is a guess.
+  let ctxState = { prompt: 0, completion: 0, limit: 128000, limitKnown: true, maxResponse: 4096, estimated: false, breakdown: [] };
   let ctxPopoverOpen = false;
 
   /** @type {{ ops: any[]; diff: { path?: string; before?: string; after?: string; reviewStatus?: string }[] }} */
@@ -235,6 +234,12 @@
     typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
       ? saved.accessId
       : "ask";
+  /**
+   * The turns running now, in any chat this host shows, with what each may do
+   * to its end; see turnAccess in protocol/events.ts.
+   * @type {any[]}
+   */
+  let runningTurns = [];
   // Browser tools for the turn (allow_browser). Off until the user turns it on.
   let browserOn = saved.browserOn === true;
   // Acting in the page, and running script in it: each asked for on its own.
