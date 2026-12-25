@@ -297,9 +297,12 @@ func (l language) fallback(after, before string) []int {
 			return nil
 		}
 	}
-	m := form.FindStringSubmatchIndex(after)
+	var m []int
+	if form != reFallback || strings.IndexByte(after, '|') >= 0 || strings.IndexByte(after, '?') >= 0 { // most names have no such sign behind them
+		m = form.FindStringSubmatchIndex(after)
+	}
 	if m == nil {
-		if l.syntax == code && reFetch.MatchString(before) {
+		if l.syntax == code && len(after) > 1 && after[1] == ')' && reFetch.MatchString(before) {
 			return reBlockValue.FindStringSubmatchIndex(after)
 		}
 		return nil
