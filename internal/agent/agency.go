@@ -123,8 +123,29 @@ type InboxMessage struct {
 	Message  string `json:"message"`
 	Artifact string `json:"artifact,omitempty"`
 	At       string `json:"at"`
-	// Tainted: the sender had read untrusted text (taint.go).
-	Tainted string `json:"tainted,omitempty"`
+	// Tainted: the sender had read untrusted text (taint.go). Always written: a
+	// note without it is not the runtime's (UnmarshalJSON).
+	Tainted string `json:"tainted"`
+}
+
+// UnmarshalJSON reads a note back from an inbox file. The file is in the
+// project, and anybody may have put a note there: one that does not say what its
+// sender had read counts as untrusted.
+func (m *InboxMessage) UnmarshalJSON(raw []byte) error {
+	type plain InboxMessage
+	var note struct {
+		plain
+		Tainted *TaintSource `json:"tainted"`
+	}
+	if err := json.Unmarshal(raw, &note); err != nil {
+		return err
+	}
+	*m = InboxMessage(note.plain)
+	m.Tainted = string(UnreadableTaint)
+	if note.Tainted != nil { // null leaves it nil too
+		m.Tainted = string(*note.Tainted)
+	}
+	return nil
 }
 
 // InboxOriginRuntime marks a note the runtime wrote, not an agent.
@@ -325,7 +346,7 @@ func (a *Agent) drainAgencyInbox(history []llm.Message) []llm.Message {
 	// A note from an agent that read untrusted text may carry it.
 	for _, m := range msgs[:len(msgs)-len(rest)] {
 		if m.Tainted != "" {
-			a.markTainted("a note from " + m.From + " (read " + m.Tainted + ")")
+			a.markTainted(m.source())
 			break
 		}
 	}
@@ -333,6 +354,11 @@ func (a *Agent) drainAgencyInbox(history []llm.Message) []llm.Message {
 	// the inbox, and cutting them used to lose them for good.
 	a.inboxCarry = rest
 	return append(history, llm.Message{Role: llm.RoleUser, Content: text})
+}
+
+// source names a tainted note as untrusted text.
+func (m InboxMessage) source() string {
+	return CleanSource("a note from " + m.From + " (read " + m.Tainted + ")")
 }
 
 // FitAgentMessages renders as many notes as fit in maxBytes and returns the
@@ -361,7 +387,11 @@ func FitAgentMessages(msgs []InboxMessage, maxBytes int) (string, []InboxMessage
 			head += " · artifact " + escapeAgentText(m.Artifact)
 		}
 		head += "] "
-		entry := head + escapeAgentText(strings.TrimSpace(m.Message)) + "\n"
+		text := escapeAgentText(strings.TrimSpace(m.Message))
+		if m.Tainted != "" {
+			text = spotlight(escapeAgentText(m.source()), text)
+		}
+		entry := head + text + "\n"
 		if maxBytes > 0 && b.Len()+len(entry) > maxBytes && i > 0 {
 			rest = msgs[i:]
 			fmt.Fprintf(&b, "…(%d more notes did not fit here; they follow on your next step)\n", len(rest))

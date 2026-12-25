@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
@@ -78,6 +79,8 @@ func (a *Agent) computeToolDefs() []llm.ToolDef {
 	if !a.opts.IsChild {
 		base = withoutTool(base, "task_result")
 	}
+	consent := a.opts.consent()
+	base = slices.DeleteFunc(slices.Clone(base), func(d llm.ToolDef) bool { return consent.notForAChild(d.Function.Name) })
 	// Every top-level mode can ask the user to become another (mode_switch.go).
 	if a.offersModeSwitch() {
 		base = append(base, tools.ToolModeSwitchFrom(string(a.currentMode())))

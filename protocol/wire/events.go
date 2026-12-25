@@ -366,6 +366,11 @@ type PermissionRequest struct {
 	// on its own — and from a core before ProtocolVersion 27.
 	SessionID string `json:"session_id,omitempty"`
 	TurnID    string `json:"turn_id,omitempty"`
+	// Agent and TaskID name the subagent, skill or stage that asks, TaskID as
+	// its child_started event does. Reason says it too. Absent when the turn's
+	// own agent asks. (ProtocolVersion 29.)
+	Agent  string `json:"agent,omitempty"`
+	TaskID string `json:"task_id,omitempty"`
 }
 
 // PermissionDecision answers permission/request. Always asks the core to

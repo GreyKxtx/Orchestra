@@ -32,6 +32,16 @@ func ParseAccess(s string) (Access, error) {
 	return "", fmt.Errorf("unknown access %q (want %s, %s or %s)", s, AccessAsk, AccessAuto, AccessFull)
 }
 
+// Stricter is the level of the two that does less by itself. An empty one is no
+// level and gives way to the other.
+func Stricter(a, b Access) Access {
+	strictness := map[Access]int{AccessFull: 1, AccessAuto: 2, AccessAsk: 3}
+	if strictness[b] > strictness[a] {
+		return b
+	}
+	return a
+}
+
 // Acts reports whether edits and commands happen without waiting for the
 // person.
 func (a Access) Acts() bool { return a == AccessAuto || a == AccessFull }

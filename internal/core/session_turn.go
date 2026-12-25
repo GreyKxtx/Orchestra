@@ -232,16 +232,12 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 		return protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
 	c := t.c
-	if err := t.resume(c, t.params.Resume, t.params.SessionID, t.params.PatchPath); err != nil {
+	if err := t.resume(c, t.params.Resume, t.params.SessionID); err != nil {
 		return err
 	}
 	if t.resumed != nil {
 		t.params = t.recorded.applyToSession(t.params)
-		// What began as a preview stays one: the level of a resume does not
-		// apply edits the person was to look at first.
-		if access != "" && !t.recorded.Apply {
-			access = permission.AccessAsk
-		}
+		access = t.recorded.resumedLevel(access)
 	}
 	t.access = access
 	p := &t.params
@@ -448,6 +444,10 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 	t.ck.setMode(launch.EffectiveMode)
 	t.record.setAgent(firstNonEmpty(t.params.Mode, launch.EffectiveMode), firstNonEmpty(launch.Opts.ModelLabel, t.c.cfg.LLM.Model))
 	t.ck.setTasks(launch.TaskRunner)
+	launch.Opts.OnTaint = t.ck.readUntrusted
+	if t.access != "" {
+		launch.Opts.Tainted = string(t.recorded.Tainted)
+	}
 	if t.resumed != nil {
 		// The session keeps its staged edits as pending ones, and between the
 		// crash and the resume the user may have accepted or discarded some, or
@@ -459,7 +459,10 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 			t.c.keepPending(t.sess)
 		}
 		t.turn.Overlay().OwnStaged(stagedFromCheckpoint(t.resumed.Staged))
-		t.history = resumeHistory(t.ctx, t.resumed, len(t.turn.PendingOps()), launch.TaskRunner)
+		// The tasks it starts again are this turn's: they write into its
+		// overlay and ask its client.
+		ctx := launch.RunContext(tools.WithTurn(t.ctx, t.turn))
+		t.history = resumeHistory(ctx, t.resumed, len(t.turn.PendingOps()), launch.TaskRunner)
 	}
 	t.listen()
 	return nil
@@ -487,9 +490,10 @@ func (t *sessionTurn) newCheckpoint() {
 	p := t.params
 	t.ck = newTurnCheckpoint(t.c.workspaceRoot, t.id, resumableParams{
 		Query: t.query, Mode: p.Mode, Profile: p.Profile,
-		Apply: p.Apply, Backup: p.Backup, ApplyOutput: p.ApplyOutput, PatchPath: p.PatchPath,
+		Apply: t.startedWithApply(p.Apply), Backup: p.Backup, ApplyOutput: p.ApplyOutput,
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
-		SessionID: p.SessionID, TurnStart: t.startsAt, UIText: p.Content,
+		SessionID: p.SessionID, Access: recordedLevel(t.access), TurnStart: t.startsAt, UIText: p.Content,
+		Tainted: t.recorded.Tainted,
 	}, t.turn)
 	t.ck.beforeSave = func() bool { return t.c.keepPending(t.sess) }
 	if t.resumed != nil {
@@ -687,10 +691,9 @@ func (p resumableParams) applyToSession(req SessionMessageParams) SessionMessage
 	req.Content = p.UIText
 	req.Mode = p.Mode
 	req.Profile = p.Profile
-	req.Apply = p.Apply
-	req.Backup = p.Backup
+	req.Apply = req.Apply && p.Apply
+	req.Backup = req.Backup || p.Backup
 	req.ApplyOutput = p.ApplyOutput
-	req.PatchPath = p.PatchPath
 	req.MaxSteps = p.MaxSteps
 	req.MaxInvalidRetries = p.MaxInvalidRetries
 	req.MaxPromptBytes = p.MaxPromptBytes

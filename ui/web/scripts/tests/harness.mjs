@@ -63,7 +63,9 @@ export function loadBundle(opts = {}) {
     send(data) {
       sent.push({ url: this.url, ...JSON.parse(data) });
     }
-    close() {}
+    close() {
+      this.closed = true;
+    }
     emit(type, ev) {
       if (type === "open") this.readyState = 1;
       if (type === "close") this.readyState = 3;
@@ -379,6 +381,10 @@ export function loadBundle(opts = {}) {
     sent,
     inbound,
     body: sandbox.document.body,
+    /** The window has its new width and has not told of it yet. */
+    resizedUntold: (innerWidth) => {
+      sandbox.innerWidth = innerWidth;
+    },
     /** The window changes its size. */
     resizeWindow: (innerWidth) => {
       if (innerWidth) sandbox.innerWidth = innerWidth;

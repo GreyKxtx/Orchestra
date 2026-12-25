@@ -388,16 +388,16 @@ func (r *TaskRunner) withheldTools(t spawnTarget, given []llm.ToolDef) []string 
 // childToolsForTarget is the tool surface of a child: its role's list (or the
 // custom agent's own list), never the repo-mutating git tools, always
 // task_result, and the spawn tools only when the agency lets it delegate.
-func (r *TaskRunner) childToolsForTarget(t spawnTarget, childScope agentScope) []llm.ToolDef {
+func (r *TaskRunner) childToolsForTarget(t spawnTarget, childScope agentScope, caps tools.Capabilities) []llm.ToolDef {
 	var defs []llm.ToolDef
 	if t.profile != nil && t.profile.Tools != nil {
-		resolved, err := tools.ResolveToolNamesWithPolicy(t.profile.Tools, r.child.Caps)
+		resolved, err := tools.ResolveToolNamesWithPolicy(t.profile.Tools, caps)
 		if err == nil {
 			defs = resolved
 		}
 	}
 	if defs == nil {
-		defs = childToolsForSubagent(t.role, r.child.Caps)
+		defs = childToolsForSubagent(t.role, caps)
 	}
 	defs = withoutDelegationTools(tools.StripRepoMutatingTools(defs))
 	if len(r.agencyInfo(childScope).Delegates) > 0 {

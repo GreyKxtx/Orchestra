@@ -233,7 +233,13 @@ func TestResume_AfterACrashTheTurnGoesOnFromTheSameGraph(t *testing.T) {
 func TestResume_ConsentComesFromTheRequest(t *testing.T) {
 	p := resumableParams{Query: "q", Mode: "build", Apply: true}
 	got := p.applyTo(AgentRunParams{Query: "other", AllowExec: false, AllowWeb: true, Attachments: []MessageAttachment{{Path: "x.png"}}})
-	if got.Query != "q" || got.Mode != "build" || !got.Apply || got.AllowExec || !got.AllowWeb || got.Attachments != nil {
+	if got.Apply || !p.applyTo(AgentRunParams{Apply: true}).Apply || (resumableParams{}).applyTo(AgentRunParams{Apply: true}).Apply {
+		t.Fatal("edits are written when the run and the request both say so")
+	}
+	if !p.applyTo(AgentRunParams{Backup: true}).Backup {
+		t.Fatal("the record took away the backup the request asked for")
+	}
+	if got.Query != "q" || got.Mode != "build" || got.AllowExec || !got.AllowWeb || got.Attachments != nil {
 		t.Fatalf("applyTo: %+v", got)
 	}
 }

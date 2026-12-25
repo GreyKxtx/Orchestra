@@ -11,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/agent/format"
 	"github.com/orchestra/orchestra/internal/attachments"
 	"github.com/orchestra/orchestra/internal/permission"
+	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -125,16 +126,31 @@ func (a *Agent) keepShot(out []byte) []wire.EventAttachment {
 	return []wire.EventAttachment{{Path: rel, MIME: mime}}
 }
 
+// clockedAsker is the asker with the clock of the work that asks stopped.
+type clockedAsker struct{ tools.QuestionAsker }
+
+func (a clockedAsker) Ask(ctx context.Context, questions []tools.QuestionItem) ([]string, error) {
+	defer permission.Asking(ctx)()
+	return a.QuestionAsker.Ask(ctx, questions)
+}
+
 // consentClock counts the time a running tool spends waiting for the person,
-// whom it can ask by itself: a language server to install.
+// whom it can ask by itself: a language server to install. Such a question can
+// come under a context of its own, and is still the call's: it stops the clock
+// of the call's agent, and goes when the call does.
 type consentClock struct {
 	permission.Requester
+	call   context.Context
 	waited atomic.Int64
 }
 
 func (c *consentClock) RequestPermission(ctx context.Context, req permission.Request) (permission.Response, error) {
 	start := time.Now()
 	defer func() { c.waited.Add(int64(time.Since(start))) }()
+	defer permission.Asking(c.call)()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(c.call, cancel)()
 	return c.Requester.RequestPermission(ctx, req)
 }
 
@@ -142,7 +158,7 @@ func (c *consentClock) RequestPermission(ctx context.Context, req permission.Req
 func timed(ctx context.Context, call func(context.Context) ([]byte, error)) ([]byte, time.Duration, error) {
 	var clock *consentClock
 	if r := permission.RequesterFrom(ctx); r != nil {
-		clock = &consentClock{Requester: r}
+		clock = &consentClock{Requester: r, call: ctx}
 		ctx = permission.WithRequester(ctx, clock)
 	}
 	ctx, unmeasured := permission.WithWaitMark(ctx)

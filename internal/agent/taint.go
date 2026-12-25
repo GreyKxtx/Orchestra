@@ -3,9 +3,12 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/toolspec"
@@ -30,6 +33,113 @@ import (
 //
 // Taint travels up: a child that read untrusted text taints its result
 // (SubtaskResult.Tainted), and its parent reads that result as untrusted too.
+//
+// At an access level it travels down as well: what an agent asks another one to
+// do, it may be asking for the page. A task, a message's recipient, a relayed
+// WorkOrder and a skill start with the taint of the agent that started them
+// (SpawnerTaint).
+
+// TaintSource names the untrusted text somebody read, "" for none, in a record
+// that is read back from a file. One that cannot be read is a source all the
+// same: the record then asks for more questions, not fewer.
+type TaintSource string
+
+// UnreadableTaint is the source where a record does not say it.
+const UnreadableTaint TaintSource = "a record that does not say what was read"
+
+// MarkedTaint is the source of a history that has marked text and no record of
+// what it is. Not what the mark says: that is the history's word, and it would
+// stand in a question to the person.
+const MarkedTaint TaintSource = "marked text in the turn's earlier history"
+
+// sourceMaxRunes bounds a source where it is shown: enough for a page read three
+// agents down.
+const sourceMaxRunes = 160
+
+// CleanSource is a source as the person and the model are shown it: one line,
+// bounded, with nothing that moves the text around it. Its name can come from a
+// file of the project, a server or a model.
+func CleanSource(source string) string {
+	if source == "" {
+		return ""
+	}
+	var b strings.Builder
+	n, space := 0, false
+	for _, r := range source {
+		if !unicode.IsGraphic(r) || unicode.IsSpace(r) || r == utf8.RuneError {
+			space = n > 0
+			continue
+		}
+		if space {
+			b.WriteByte(' ')
+			n++
+			space = false
+		}
+		// A mark is not opened or closed by the name in it.
+		switch r {
+		case '<':
+			r = '‹'
+		case '>':
+			r = '›'
+		}
+		if n >= sourceMaxRunes {
+			b.WriteString("…")
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	if n == 0 {
+		return string(UnreadableTaint)
+	}
+	return b.String()
+}
+
+func (s *TaintSource) UnmarshalJSON(raw []byte) error {
+	var source string
+	if string(raw) == "null" || json.Unmarshal(raw, &source) != nil {
+		source = string(UnreadableTaint)
+	}
+	*s = TaintSource(CleanSource(source))
+	return nil
+}
+
+// taintHandoff is what the context of a call that starts another agent carries:
+// what its caller has read, and where to say what the new one read.
+type taintHandoff struct {
+	source string
+	mu     sync.Mutex
+	read   string
+}
+
+type taintHandoffKey struct{}
+
+// SpawnerTaint is the untrusted source the agent behind ctx had read when it
+// made the call that starts another agent, or "".
+func SpawnerTaint(ctx context.Context) string {
+	if h, ok := ctx.Value(taintHandoffKey{}).(*taintHandoff); ok {
+		return h.source
+	}
+	return ""
+}
+
+// ReportTaint tells the agent behind ctx that the one it called read untrusted
+// text from source, for a call whose answer has no place to say so.
+func ReportTaint(ctx context.Context, source string) {
+	if h, ok := ctx.Value(taintHandoffKey{}).(*taintHandoff); ok {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.read == "" {
+			h.read = source
+		}
+	}
+}
+
+func (h *taintHandoff) reported() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.read
+}
 
 // taintState is the agent's taint: the first untrusted source it read.
 type taintState struct {
@@ -40,6 +150,7 @@ type taintState struct {
 // markTainted records that untrusted text from source entered this agent's
 // history. The first source is the one reported.
 func (a *Agent) markTainted(source string) {
+	source = CleanSource(source)
 	a.taint.mu.Lock()
 	first := a.taint.source == ""
 	if first {
@@ -112,7 +223,49 @@ func Spotlight(source, content string) string { return spotlight(source, content
 // marker: an </untrusted in it is defused.
 func spotlight(source, content string) string {
 	content = strings.ReplaceAll(content, "</untrusted", "<\\/untrusted")
-	return "<untrusted source=\"" + strings.ReplaceAll(source, "\"", "'") + "\">\n" + content + "\n</untrusted>"
+	return untrustedMark + strings.ReplaceAll(CleanSource(source), "\"", "'") + "\">\n" + content + "\n</untrusted>"
+}
+
+const untrustedMark = "<untrusted source=\""
+
+// MarkedSource is MarkedTaint for a history with text marked as untrusted, else
+// "".
+func MarkedSource(history []llm.Message) TaintSource {
+	for _, m := range history {
+		texts := []string{m.Content}
+		for _, p := range m.Parts {
+			texts = append(texts, p.Text)
+		}
+		for _, text := range texts {
+			if strings.Contains(text, untrustedMark) {
+				return MarkedTaint
+			}
+		}
+	}
+	return ""
+}
+
+// takeIn readies text the runtime puts into this agent's history: text from an
+// untrusted source taints the agent and is marked, any other is as it was.
+func (a *Agent) takeIn(source, content string) string {
+	if source == "" {
+		return content
+	}
+	a.markTainted(source)
+	return spotlight(source, content)
+}
+
+// toolErrorContent is a failed call's answer. An error in a third party's words
+// is as untrusted as that tool's results.
+func (a *Agent) toolErrorContent(name string, input json.RawMessage, err error) string {
+	var foreign *toolspec.ForeignError
+	if !errors.As(err, &foreign) {
+		return formatToolErrorJSON(name, input, err)
+	}
+	if error(foreign) == err {
+		err = foreign.Err // its code and details are the model's to see
+	}
+	return a.takeIn(name, formatToolErrorJSON(name, input, err))
 }
 
 // untrustedNotice goes into the system prompt of an agent that can read

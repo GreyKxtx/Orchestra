@@ -98,7 +98,7 @@ func WebFetch(ctx context.Context, cfg Config, req WebFetchRequest) (*WebFetchRe
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, resp.Status)
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, http.StatusText(resp.StatusCode)) // resp.Status is the server's text
 	}
 
 	// Read body up to maxBytes+1 to detect truncation.

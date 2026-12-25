@@ -67,6 +67,9 @@ func wouldRun(name string) bool {
 }
 
 func (a *Agent) notOffered(name string) error {
+	if a.opts.consent().notForAChild(name) {
+		return fmt.Errorf("%s is not a subagent's to call: it sends data outside. Go on without it and say in your answer what is left to send", name)
+	}
 	if slices.Contains(a.opts.WithheldTools, name) {
 		return fmt.Errorf("%s was left off your tool list: %s, and this run does not have it. Go on without it and tell the user", name, a.opts.consent().Missing([]string{name}))
 	}

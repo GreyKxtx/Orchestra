@@ -138,9 +138,31 @@ body.vscode-high-contrast {
   --syn-key: #8fb4ee;
   --syn-cm: #8d9a86;
   --syn-cyan: #7fc4cf;
-  --term-black: #222327; /* the terminal's black: its own ground, as black is */
-  --term-black-text: #a3a5ac; /* black printed on that ground */
-  --term-on-black: #ededee; /* white and plain text on black */
+  /* The terminal's sixteen colours, its own: a program names them as ink and
+     as ground, so they are not the roles above. After them, what is printed
+     where a colour of theirs would not read (css/panel.css of the web). */
+  --term-black: #222327;
+  --term-red: #eb7267;
+  --term-green: #55b98f;
+  --term-yellow: #d9ab58;
+  --term-blue: #7fa7e8;
+  --term-magenta: #c58ad0;
+  --term-cyan: #6cbccb;
+  --term-white: #d3d5d9;
+  --term-bright-black: #989ba3;
+  --term-bright-red: #ff8f85;
+  --term-bright-green: #72d6a9;
+  --term-bright-yellow: #efc675;
+  --term-bright-blue: #9cc0ff;
+  --term-bright-magenta: #dfa6ea;
+  --term-bright-cyan: #8ad8e6;
+  --term-bright-white: #ffffff;
+  --term-black-text: #a3a5ac;
+  --term-white-text: #d3d5d9;
+  --term-bright-white-text: #ffffff;
+  --term-on-black: #ededee;
+  --term-on-colour: #222327;
+  --term-on-white: #222327;
 }
 
 /* ---- light --------------------------------------------------------------- */
@@ -185,9 +207,28 @@ body.vscode-high-contrast {
     --syn-key: #2b57a5;
     --syn-cm: #5f6d58;
     --syn-cyan: #1f6470;
-    --term-black: #191a1a;
-    --term-black-text: #191a1a;
+    --term-black: #000000;
+    --term-red: #be544a;
+    --term-green: #398358;
+    --term-yellow: #94700a;
+    --term-blue: #3875c7;
+    --term-magenta: #a359ae;
+    --term-cyan: #22818b;
+    --term-white: #e4e6e5;
+    --term-bright-black: #737679;
+    --term-bright-red: #d73c2f;
+    --term-bright-green: #16883b;
+    --term-bright-yellow: #9a6e00;
+    --term-bright-blue: #2672e1;
+    --term-bright-magenta: #ba3ec4;
+    --term-bright-cyan: #038290;
+    --term-bright-white: #f4f5f5;
+    --term-black-text: #000000;
+    --term-white-text: #5f6161;
+    --term-bright-white-text: #424444;
     --term-on-black: #ffffff;
+    --term-on-colour: #ffffff;
+    --term-on-white: #191a1a;
   }
 }
 
@@ -232,9 +273,28 @@ body.vscode-high-contrast-light {
   --syn-key: #2b57a5;
   --syn-cm: #5f6d58;
   --syn-cyan: #1f6470;
-  --term-black: #191a1a;
-  --term-black-text: #191a1a;
+  --term-black: #000000;
+  --term-red: #be544a;
+  --term-green: #398358;
+  --term-yellow: #94700a;
+  --term-blue: #3875c7;
+  --term-magenta: #a359ae;
+  --term-cyan: #22818b;
+  --term-white: #e4e6e5;
+  --term-bright-black: #737679;
+  --term-bright-red: #d73c2f;
+  --term-bright-green: #16883b;
+  --term-bright-yellow: #9a6e00;
+  --term-bright-blue: #2672e1;
+  --term-bright-magenta: #ba3ec4;
+  --term-bright-cyan: #038290;
+  --term-bright-white: #f4f5f5;
+  --term-black-text: #000000;
+  --term-white-text: #5f6161;
+  --term-bright-white-text: #424444;
   --term-on-black: #ffffff;
+  --term-on-colour: #ffffff;
+  --term-on-white: #191a1a;
 }
 
 /* ---- what the browser draws ---------------------------------------------- */

@@ -27,7 +27,7 @@ func (r *Runner) InvokeStage(ctx context.Context, call workflow.StageCall) (*wor
 	if s == nil {
 		return nil, fmt.Errorf("unknown skill %q", call.Skill)
 	}
-	child := childCall{kind: "stage:" + s.Name, task: call.Query, maxSteps: call.MaxSteps}
+	child := childCall{kind: "stage:" + s.Name, task: call.Query, maxSteps: call.MaxSteps, tainted: r.stagesRead(""), onTaint: func(source string) { r.stagesRead(source) }}
 	if sink := r.c.OnStageEvent; sink != nil {
 		child.onEvent = func(ev agent.AgentEvent) { sink(call.StageID, ev) }
 	}
@@ -37,6 +37,17 @@ func (r *Runner) InvokeStage(ctx context.Context, call workflow.StageCall) (*wor
 		o.Removed = r.c.Runner.RemovedPaths(ctx)
 	}
 	return o, err
+}
+
+// stagesRead notes what a stage read, if anything, and returns the first source
+// the run's stages have read so far.
+func (r *Runner) stagesRead(source string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.read == "" {
+		r.read = source
+	}
+	return r.read
 }
 
 func stageOutcome(out *app.ChildOutcome) *workflow.StageOutcome {

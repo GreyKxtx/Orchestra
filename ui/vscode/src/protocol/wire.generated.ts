@@ -80,6 +80,7 @@ export type Method = (typeof METHODS)[number];
 
 /** Every notification the core sends. */
 export const NOTIFICATIONS = [
+  "$/cancelRequest",
   "agent/event",
   "exec/output_chunk",
   "workflow/stage_done",
@@ -499,6 +500,13 @@ export interface PermissionRequest {
    */
   session_id?: string;
   turn_id?: string;
+  /**
+   * Agent and TaskID name the subagent, skill or stage that asks, TaskID as
+   * its child_started event does. Reason says it too. Absent when the turn's
+   * own agent asks. (ProtocolVersion 29.)
+   */
+  agent?: string;
+  task_id?: string;
 }
 
 /**

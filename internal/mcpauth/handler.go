@@ -2,12 +2,16 @@ package mcpauth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"golang.org/x/oauth2"
 )
+
+// ErrNotAuthenticated is an answer that asks for a sign-in only the user can do.
+var ErrNotAuthenticated = errors.New("not authenticated")
 
 // oauthHandlerAdapter implements auth.OAuthHandler for non-interactive use:
 // TokenSource replays a stored (and silently refreshed) token; Authorize
@@ -27,7 +31,7 @@ func (h *oauthHandlerAdapter) TokenSource(context.Context) (oauth2.TokenSource, 
 }
 
 func (h *oauthHandlerAdapter) Authorize(context.Context, *http.Request, *http.Response) error {
-	return fmt.Errorf("mcp server %q: not authenticated, run: orchestra mcp login %s", h.serverName, h.serverName)
+	return fmt.Errorf("mcp server %q: %w, run: orchestra mcp login %s", h.serverName, ErrNotAuthenticated, h.serverName)
 }
 
 // NewOAuthHandler builds the auth.OAuthHandler internal/mcp wires into

@@ -106,6 +106,9 @@ type SubtaskSpawnRequest struct {
 	// (plan, architecture and ask at the top level): the runner refuses a
 	// child whose role can, whatever subagent_type or task_type routed to it.
 	ReadOnlyChildren bool
+	// Tainted is the untrusted source the spawner had read (taint.go). The
+	// runner fills it in; a checkpoint keeps it with the rest of the request.
+	Tainted TaintSource `json:",omitempty"`
 }
 
 // SkillSpec is a thin summary of a discovered skill, used for system-prompt
@@ -134,7 +137,7 @@ type SubtaskResult struct {
 	Error  string `json:"error,omitempty"`
 	// Tainted names the untrusted source the child read, if it read one:
 	// its result is then untrusted for the parent too (taint.go).
-	Tainted string `json:"tainted,omitempty"`
+	Tainted TaintSource `json:"tainted,omitempty"`
 }
 
 // Mode is the agent's execution-policy selector. M6 in architecture
@@ -809,6 +812,11 @@ func New(llmClient llm.Client, v *schema.Validator, toolRunner *tools.Runner, op
 		return nil, fmt.Errorf("tools runner is nil")
 	}
 	ApplyDefaults(&opts)
+	// Whatever this agent asks the person, a time limit it runs under waits.
+	opts.PermissionRequester = permission.StopsClock(opts.PermissionRequester)
+	if opts.QuestionAsker != nil {
+		opts.QuestionAsker = clockedAsker{opts.QuestionAsker}
+	}
 	ap, _ := llmClient.(ActiveProviderReporter)
 	return &Agent{
 		llm:                  llmClient,
@@ -819,6 +827,6 @@ func New(llmClient llm.Client, v *schema.Validator, toolRunner *tools.Runner, op
 		baseLogger:           opts.AgentLogger,
 		justSwitchedFromPlan: opts.JustSwitchedFromPlan,
 		diags:                guard.NewDiagTracker(),
-		taint:                taintState{source: opts.Tainted},
+		taint:                taintState{source: CleanSource(opts.Tainted)},
 	}, nil
 }

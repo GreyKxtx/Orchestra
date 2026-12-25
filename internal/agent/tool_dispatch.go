@@ -208,10 +208,15 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 	}
 
 	moved := a.beforeDiskMove(name, tc.Input)
+	started := time.Now()
 	out, took, err := timed(callCtx, func(ctx context.Context) ([]byte, error) {
 		return a.tools.Call(ctx, name, tc.Input)
 	})
 	dur := took.Milliseconds()
+	if took == noDuration {
+		// The event leaves the time out; the log says how long the call was open.
+		dur = time.Since(started).Milliseconds()
+	}
 	if err == nil {
 		a.afterDiskMove(moved)
 	}
@@ -227,7 +232,7 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 		if a.opts.AgentLogger != nil {
 			a.opts.AgentLogger.LogToolResult(name, 0, dur, err.Error(), "")
 		}
-		toolResult := formatToolErrorJSON(name, tc.Input, err)
+		toolResult := a.toolErrorContent(name, tc.Input, err)
 		*history = append(*history, llm.Message{
 			Role:       llm.RoleTool,
 			ToolCallID: toolCallID,

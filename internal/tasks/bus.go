@@ -260,6 +260,7 @@ func (b *artifactBus) askThroughBarrier(ctx context.Context, p post) (*agent.Age
 		Origin:     agent.InboxOriginRuntime,
 		Message:    fmt.Sprintf("%s asked the user: %s — answer: %s (recorded in %s)", p.from.address, p.message, answer, decisions.FileRel),
 		At:         time.Now().UTC().Format(time.RFC3339),
+		Tainted:    p.tainted, // it quotes the sender
 	})
 	return &agent.AgentPostReceipt{To: "user", Delivered: "answered", Answer: answer, Note: "recorded in " + decisions.FileRel}, true
 }

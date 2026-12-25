@@ -282,7 +282,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 				if a.opts.AgentLogger != nil {
 					a.opts.AgentLogger.LogToolResult(call.Name, 0, time.Since(started).Milliseconds(), err.Error(), "")
 				}
-				results[idx] = formatToolErrorJSON(call.Name, call.Input, err)
+				results[idx] = a.toolErrorContent(call.Name, call.Input, err)
 				a.reportCallEnd(reports[idx], nil, err)
 			}
 		}(i, tc)

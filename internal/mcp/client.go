@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/subproc"
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 const mcpProtocolVersion = "2025-06-18"
@@ -318,7 +319,7 @@ func (c *Client) CallRich(ctx context.Context, toolName string, arguments json.R
 		return "", nil, err
 	}
 	if isError {
-		return "", nil, fmt.Errorf("mcp tool error: %s", text)
+		return "", nil, &toolspec.ForeignError{Err: fmt.Errorf("mcp tool error: %s", text)}
 	}
 	return text, images, nil
 }
@@ -407,7 +408,7 @@ func (c *Client) call(ctx context.Context, method string, params any) (json.RawM
 	select {
 	case resp := <-ch:
 		if resp.Error != nil {
-			return nil, fmt.Errorf("mcp rpc error %d: %s", resp.Error.Code, resp.Error.Message)
+			return nil, &toolspec.ForeignError{Err: fmt.Errorf("mcp rpc error %d: %s", resp.Error.Code, resp.Error.Message)}
 		}
 		return resp.Result, nil
 	case <-ctx.Done():

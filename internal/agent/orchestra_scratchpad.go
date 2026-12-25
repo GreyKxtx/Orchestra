@@ -268,8 +268,12 @@ func CompactWorkerResultForLead(raw string, maxBytes int) string {
 	if br := workerField(m, "blocked_reason"); br != "" {
 		line += " blocked_reason=" + br
 	}
-	if failed := failedWorkerChecks(m); len(failed) > 0 {
+	failed, notRun := workerChecks(m)
+	if len(failed) > 0 {
 		line += " failed=[" + strings.Join(failed, ", ") + "]"
+	}
+	if len(notRun) > 0 {
+		line += " not_run=[" + strings.Join(notRun, ", ") + "]"
 	}
 	if tier := workerField(m, "escalated_to_tier"); tier != "" {
 		line += " escalated_to=" + tier
@@ -300,34 +304,35 @@ func workerField(m map[string]any, key string) string {
 	return ""
 }
 
-// failedWorkerChecks names the verification checks that failed.
-func failedWorkerChecks(m map[string]any) []string {
+// workerChecks names the verification checks that failed, and those that did
+// not run because the user did not approve them.
+func workerChecks(m map[string]any) (failed, notRun []string) {
 	v, ok := m["verification"].(map[string]any)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	checks, _ := v["checks"].([]any)
-	var out []string
 	for _, c := range checks {
 		cm, ok := c.(map[string]any)
 		if !ok {
-			continue
-		}
-		if okv, _ := cm["ok"].(bool); okv {
-			continue
-		}
-		if skip, _ := cm["skip"].(bool); skip {
 			continue
 		}
 		name, _ := cm["name"].(string)
 		if p, _ := cm["path"].(string); p != "" {
 			name += "(" + p + ")"
 		}
-		if name != "" {
-			out = append(out, name)
+		passed, _ := cm["ok"].(bool)
+		skipped, _ := cm["skip"].(bool)
+		unapproved, _ := cm["not_approved"].(bool)
+		switch {
+		case name == "":
+		case unapproved:
+			notRun = append(notRun, name)
+		case !passed && !skipped:
+			failed = append(failed, name)
 		}
 	}
-	return out
+	return failed, notRun
 }
 
 // clipWithMarker cuts s to max bytes on a rune boundary, and when it cuts,

@@ -8,6 +8,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/decisions"
 	"github.com/orchestra/orchestra/internal/orchestrastate"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/playbooks"
 	"github.com/orchestra/orchestra/internal/tools"
 )
@@ -154,6 +155,8 @@ var errBarrierUnavailable = errors.New("question barrier: the session state is u
 // asked, answers are empty). An asker that fails is an error: the
 // questions stay open.
 func (r *TaskRunner) askUser(ctx context.Context, root string, qs []OpenQuestion) (answers []string, askIdx []int, exhausted bool, err error) {
+	// Behind another's round it is the person who is waited for as well.
+	defer permission.Asking(ctx)()
 	r.barrierMu.Lock()
 	defer r.barrierMu.Unlock()
 	st, found, err := orchestrastate.Load(root)

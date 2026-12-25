@@ -76,7 +76,8 @@ const (
 	MethodLessonRuleRespond = "lesson.rule_respond"
 
 	// MethodCancelRequest is answered by the transport (protocol/jsonrpc),
-	// not by the core's handler: it cancels the request whose id it names.
+	// not by the core's handler: it cancels the request whose id it names. The
+	// core sends it too, about a request of its own (CancelRequest).
 	MethodCancelRequest = "$/cancelRequest"
 )
 
@@ -120,7 +121,7 @@ var methods = []string{
 }
 
 var notifications = []string{
-	NotifyAgentEvent, NotifyExecOutputChunk, NotifyWorkflowStageStart, NotifyWorkflowStageDone,
+	NotifyAgentEvent, NotifyExecOutputChunk, NotifyWorkflowStageStart, NotifyWorkflowStageDone, MethodCancelRequest,
 }
 
 var requests = []string{

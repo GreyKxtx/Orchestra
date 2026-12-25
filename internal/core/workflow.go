@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/workflow"
 	"github.com/orchestra/orchestra/internal/workflow/catalog"
@@ -50,6 +51,9 @@ type WorkflowRunParams struct {
 	AllowExec    bool   `json:"allow_exec,omitempty"`
 	AllowWeb     bool   `json:"allow_web,omitempty"`
 	AllowBrowser bool   `json:"allow_browser,omitempty"`
+	// Access is the level every stage runs at, as in session.message; it takes
+	// the place of apply, allow_exec and allow_web. (ProtocolVersion 29.)
+	Access string `json:"access,omitempty"`
 
 	// OnEvent receives streaming events. Set programmatically by the RPC
 	// handler; not serialised. Events:
@@ -73,6 +77,13 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	if strings.TrimSpace(params.Arguments) == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "workflow arguments are empty", nil)
 	}
+	access, err := permission.ParseAccess(params.Access)
+	if err != nil {
+		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+	}
+	if access != "" {
+		params.Apply = access.Acts()
+	}
 	leave, err := c.enterTurn(ctx)
 	if err != nil {
 		return nil, err
@@ -93,6 +104,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 		AllowExec:           params.AllowExec,
 		AllowWeb:            params.AllowWeb,
 		AllowBrowser:        params.AllowBrowser,
+		Access:              access,
 		PermissionRequester: params.PermissionRequester,
 		OnEvent:             params.OnEvent,
 		Usage:               spent,

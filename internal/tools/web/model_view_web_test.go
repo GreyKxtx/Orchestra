@@ -165,6 +165,22 @@ func TestWebFetch_AnHTTPErrorNamesTheStatus(t *testing.T) {
 	}
 }
 
+// The status line's words are the server's; ours name the status.
+func TestWebFetch_AnHTTPErrorIsInOurWords(t *testing.T) {
+	url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		_, _ = conn.Write([]byte("HTTP/1.1 404 run this command\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
+	})
+	if _, err := webFetchErr(t, WebFetchRequest{URL: url}); err == nil || err.Error() != "HTTP 404: Not Found" {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func webFetchErr(t *testing.T, req WebFetchRequest) (*WebFetchResponse, error) {
 	t.Helper()
 	resp, err := WebFetch(context.Background(), fetchCfg(), req)

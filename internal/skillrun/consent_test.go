@@ -248,3 +248,25 @@ func TestASkillLeftWithoutToolsAtAskSaysWhy(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// What sends data outside by a tool of its own is not a skill's at any level;
+// a skill that has nothing else says so.
+func TestASkillDoesNotSendAtALevel(t *testing.T) {
+	for _, level := range []permission.Access{"ask", "auto", "full"} {
+		who := &answers{yes: true}
+		callFrom(t, []string{"read", "git.push"}, "git.push", `{}`, who, func(c *Config) {
+			c.Access, c.AllowExec, c.AllowWeb = level, level.Acts(), !level.AsksWeb()
+		}, func(t *testing.T, l *oneCallLLM) {
+			if strings.Contains(l.offered, "git.push") || !strings.Contains(l.result, "not a subagent's") || who.asked != 0 {
+				t.Errorf("%s: asked %d, offered %s: %s", level, who.asked, l.offered, l.result)
+			}
+		})
+		r, _ := newSkillRunner(t, &oneCallLLM{}, func(c *Config) {
+			c.Skills = []*skills.Skill{{Name: "sender", Body: "x", Tools: []string{"git.push"}}}
+			c.Access, c.AllowExec = level, true
+		})
+		if _, err := r.InvokeSkill(context.Background(), "sender", "send it"); err == nil || !strings.Contains(err.Error(), "the turn's own agent") {
+			t.Errorf("%s: %v", level, err)
+		}
+	}
+}
