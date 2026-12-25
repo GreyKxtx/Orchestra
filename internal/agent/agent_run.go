@@ -379,10 +379,13 @@ func (l *turnLoop) compact(history []llm.Message) ([]llm.Message, error) {
 }
 
 // truncate drops history down to MaxPromptBytes where no summary can help.
+// pre_compact hears of it first. (After a summary that failed, compactHistory
+// has told the hook already, and compact does not come here.)
 func (l *turnLoop) truncate(history []llm.Message) []llm.Message {
 	a := l.a
 	out := a.truncateHistory(history, a.opts.MaxPromptBytes)
 	if historyBytes(out) < historyBytes(history) {
+		a.firePreCompactHook(l.ctx, history)
 		l.historyRewritten = true
 		a.emitPromptContextEstimate(l.steps, out)
 	}
