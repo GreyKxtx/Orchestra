@@ -163,15 +163,18 @@ test("a helper's end does not end the turn; a command that exits with a code has
   assert.equal(tl.steps[0].ok, false);
 });
 
-test("a command is said with its arguments, by the log and by the trace alike", () => {
+test("a command is said as the feed says it: by its description, and without its arguments", () => {
   const events = [
     ev(0, "tool_call_start", call("c1", "bash")),
-    ev(10, "tool_call_delta", call("c1", "bash", { args_delta: '{"command":"go","args":["vet","./..."]}' })),
+    ev(10, "tool_call_delta", call("c1", "bash", { args_delta: '{"command":"curl","args":["-H","token"]}' })),
     ev(20, "tool_call_ready", call("c1", "bash", target("run"))),
+    ev(30, "tool_call_start", call("c2", "bash")),
+    ev(40, "tool_call_delta", call("c2", "bash", { args_delta: '{"command":"go vet ./...","description":"Check the code"}' })),
+    ev(50, "tool_call_ready", call("c2", "bash", target("run"))),
   ];
   const trace = turnTrace();
   for (const e of events) trace.add(e, e.time_ms);
-  assert.deepEqual([line(events).steps[0].what, line(trace.events).steps[0].what], ["go vet ./...", "go vet ./..."]);
+  for (const list of [events, trace.events]) assert.deepEqual(line(list).steps.map((s) => s.what), ["curl", "Check the code"]);
 });
 
 test("an old record without targets says that it names no places", () => {

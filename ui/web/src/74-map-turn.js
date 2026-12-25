@@ -48,16 +48,16 @@
 
   /**
    * Where everyone is at a moment: the last call each has begun, whether it still
-   * goes on, and the places it has been to, the last first.
-   * @param {ReturnType<typeof turnTimeline>} tl @param {number} t
+   * goes on, and the places of the map it has been to, the last first.
+   * @param {ReturnType<typeof turnTimeline>} tl @param {number} t @param {(path: string) => boolean} onMap
    */
-  function turnAtMoment(tl, t) {
+  function turnAtMoment(tl, t, onMap) {
     const last = new Map();
     for (const s of tl.steps) {
       if (s.t > t) break;
       const one = last.get(s.agent) || { step: null, places: [] };
       one.step = s;
-      if (s.path && s.path !== ".") {
+      if (s.path && s.path !== "." && onMap(s.path)) {
         one.places = [s.path, ...one.places.filter((p, i) => i || p !== s.path)].slice(0, 4);
       }
       last.set(s.agent, one);
@@ -192,12 +192,12 @@
     function moment() {
       const tl = timeline();
       const t = head === null ? Infinity : head;
-      return { tl, t, now: head === null && running(), who: turnAtMoment(tl, t) };
+      return { tl, t, now: head === null && running(), who: turnAtMoment(tl, t, onMap) };
     }
 
     /** The one to look for: who works now, the last to have begun. */
     function leading(who) {
-      const placed = who.filter((x) => x.places.length && onMap(x.places[0]));
+      const placed = who.filter((x) => x.places.length);
       const on = placed.filter((x) => x.on);
       return (on.length ? on : placed.filter((x) => !x.over).length ? placed.filter((x) => !x.over) : placed).sort((a, b) => b.step.t - a.step.t)[0] || null;
     }
@@ -264,14 +264,18 @@
         edit: [...edited],
       });
       const called = names(tl);
-      view.crew(who.filter((x) => x.places.length && onMap(x.places[0])).map((x) => {
+      view.crew(who.filter((x) => x.places.length).map((x) => {
         const { verb, what } = sayOne(x, now);
-        const failed = x.step && !x.on && !x.over && x.step.ok === false;
-        const kind = x.over ? "past" : failed ? "bad" : x.on && ["edit", "create", "delete"].includes(x.step.action) ? "edit" : "";
+        // A command works on no place. Any other step that is not here is at one
+        // the map has not, or has not said yet where: here is only who.
+        const here = !x.step || ["run", "other"].includes(x.step.action) || x.step.path === x.places[0];
+        const failed = here && x.step && !x.on && !x.over && x.step.ok === false;
+        const kind = x.over ? "past" : failed ? "bad" : here && x.on && ["edit", "create", "delete"].includes(x.step.action) ? "edit" : "";
+        const said = here || !x.on;
         return {
-          id: x.agent.id || "main", path: x.places[0], trail: x.places.slice(1).filter(onMap), kind,
-          who: called.get(x.agent.id) + " · " + (failed ? i18n("mt.step_failed") : verb),
-          what: clipText(x.on && x.step.path ? MapModel.lastOf(x.step.path) : what, BOXED),
+          id: x.agent.id || "main", path: x.places[0], trail: x.places.slice(1), kind,
+          who: called.get(x.agent.id) + (said ? " · " + (failed ? i18n("mt.step_failed") : verb) : ""),
+          what: !said ? "" : clipText(x.on && x.step.path ? MapModel.lastOf(x.step.path) : what, BOXED),
         };
       }).sort((a, b) => Number(a.kind === "past") - Number(b.kind === "past")));
     }
@@ -592,7 +596,7 @@
     /** The agent's own place at the moment that is shown. */
     function toPlaceOf(id) {
       const x = moment().who.find((w) => w.agent.id === id);
-      const path = x?.places.find(onMap);
+      const path = x?.places[0];
       if (path) o.go(path);
     }
 

@@ -246,6 +246,35 @@ test("a map that was moved stays until the button is pressed, another turn or no
   await m.finish(recorded(LOG));
 });
 
+test("an edit that is still being written is not shown at the place before it", async () => {
+  const m = await openTurn();
+  await m.ask();
+  await m.live({ type: "tool_call_ready", ...call("a", "read", target("read", "internal/core/core.go")) }, { type: "tool_call_completed", ...call("a", "read", target("read", "internal/core/core.go")) });
+  await m.live({ type: "tool_call_start", ...call("b", "edit") });
+  assert.match(m.words(), /edits/, "what it does is known");
+  assert.equal(m.rings(), 1);
+  assert.equal(m.svg.querySelectorAll(".map-crew-edit").length, 0, "where is not");
+  assert.deepEqual(m.boxes(), ["Agent"]);
+  await m.live({ type: "tool_call_ready", ...call("b", "edit", target("edit", "internal/tools/read.go")) });
+  assert.ok(m.svg.querySelector(".map-crew-edit"));
+  assert.deepEqual(m.boxes(), ["Agent · editsread.go"]);
+  await m.finish(recorded(LOG));
+});
+
+test("the way back stays while the agent works on a file the map has not", async () => {
+  const m = await openTurn();
+  await m.ask();
+  await m.live({ type: "tool_call_ready", ...call("a", "read", target("read", "internal/core/core.go")) }, { type: "tool_call_completed", ...call("a", "read", target("read", "internal/core/core.go")) });
+  m.node("internal/tools").click();
+  await m.live({ type: "tool_call_ready", ...call("b", "write", target("create", "internal/core/new.go")) });
+  const there = Boolean(m.back());
+  m.back()?.click();
+  assert.ok(there);
+  assert.equal(m.crumbs().length, 1);
+  assert.equal(m.rings(), 1);
+  await m.finish(recorded(LOG));
+});
+
 test("a place is marked where it is seen, and in words where it is not", async () => {
   const m = await openTurn();
   await m.ask();
@@ -257,7 +286,8 @@ test("a place is marked where it is seen, and in words where it is not", async (
   assert.equal(m.rings(), 1, "a folder that is drawn");
   await at("internal/core/none.go", "create");
   assert.match(m.words(), /creates internal\/core\/none\.go \(not on the map\)/);
-  assert.equal(m.rings(), 0, "not drawn wrong");
+  assert.equal(m.rings(), 1, "the last place there is stays");
+  assert.deepEqual(m.boxes(), ["Agent"], "and says nothing of a file that is not there");
   await at(".", "search");
   assert.match(m.words(), /searches Project root/);
   await at("internal/core/core.go");

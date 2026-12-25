@@ -25,12 +25,15 @@
   const TURN_WORDS = 160;
   const TURN_ACTIONS = ["read", "edit", "create", "delete", "run", "search"];
 
-  /** What a call was asked: the command, or what it looks for. One line, cut short. */
+  /**
+   * What a call was asked: a command as the feed says it (toolRowParts), or what
+   * it looks for. One line, cut short. A command's arguments may hold a secret,
+   * and the feed does not show them.
+   */
   function turnAsked(argsRaw) {
     const args = parseToolArgs(argsRaw) || {};
-    const said = [args.command, args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
-    const more = said === args.command && Array.isArray(args.args) ? args.args.filter((x) => typeof x === "string") : [];
-    return clipText([said, ...more].join(" ").replace(/\s+/g, " ").trim(), TURN_WORDS);
+    const said = [args.command && args.description, args.command, args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
+    return clipText(said.replace(/\s+/g, " ").trim(), TURN_WORDS);
   }
 
   /** What a tool does, when the core does not say where it worked. */
