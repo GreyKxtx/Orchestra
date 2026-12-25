@@ -381,6 +381,10 @@
       "subagents.tok.out": "out",
       "subagents.tok.short": "{n} tok",
       "subagents.waiting": "{n} waiting",
+      "subagents.waits_for": "waits for: {who}",
+      "subagents.wait.depends": "It starts once what it builds on is ready.",
+      "subagents.wait.files": "They change the same files: one after another.",
+      "subagents.wait.slot": "As many subagents as the settings allow are working already.",
       "subagents.layout": "Graph layout",
       "subagents.layout.rays": "Rays",
       "subagents.layout.tree": "Tree",
@@ -2136,6 +2140,10 @@
       "subagents.tok.out": "выход",
       "subagents.tok.short": "{n} ток.",
       "subagents.waiting": "ждут: {n}",
+      "subagents.waits_for": "ждёт: {who}",
+      "subagents.wait.depends": "Начнёт, когда будет готово то, на что он опирается.",
+      "subagents.wait.files": "Меняют одни и те же файлы, поэтому работают по очереди.",
+      "subagents.wait.slot": "Уже работает столько помощников, сколько разрешено в настройках.",
       "subagents.layout": "Раскладка графа",
       "subagents.layout.rays": "Лучи",
       "subagents.layout.tree": "Дерево",
@@ -5894,16 +5902,17 @@
     Object.assign(prev, fields);
     subagentByTask.set(taskId, prev);
     let idx = subagents.findIndex((s) => s.taskId === taskId);
-    if (idx < 0 && prev.parentToolCallId) {
+    if (idx < 0 && prev.parentToolCallId && !prev.parentTaskId) {
       // Upgrade the generic tool-call row (created on task/task_spawn start)
-      // in place instead of appending a duplicate.
+      // in place instead of appending a duplicate. Only the turn's own calls
+      // have such rows: a Lead's call may have the same id.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
       // One that has not started is known by what its call asked for.
       const call = subagents[idx];
       if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
-      id: prev.parentToolCallId || taskId,
+      id: (!prev.parentTaskId && prev.parentToolCallId) || taskId,
       taskId,
       type: prev.type,
       label: prev.label,
@@ -5930,6 +5939,10 @@
     if (idx >= 0) subagents[idx] = row;
     else subagents.push(row);
     feedHelper(row);
+    // Those that wait for it name it, and they may have been heard of first.
+    for (const n of subagentByTask.values()) {
+      if (n.status === "waiting" && n.waitingFor?.includes(taskId)) feedHelper(n);
+    }
     renderSubagents();
   }
 
@@ -5979,24 +5992,34 @@
     return host;
   }
 
+  /**
+   * Where a subagent stands: the call and the subagent that started it, the
+   * turn, its role. Only what the event says: a later one may say less.
+   */
+  function subagentPlace(msg) {
+    const turn = msg.turnId || subagentByTask.get(msg.taskId)?.turn || (msg.quiet ? "" : feedTurn);
+    const place = { parentToolCallId: msg.parentToolCallId, turn, parentTaskId: msg.parentTaskId, depth: msg.depth, type: msg.subagentType };
+    return Object.fromEntries(Object.entries(place).filter(([, v]) => v));
+  }
+
+  /** What a subagent was asked for, whole and in a few words. */
+  function subagentAsked(msg) {
+    const goal = humanizeTaskLabel(msg.content || "");
+    return { goal, label: goal.length > 48 ? goal.slice(0, 45) + "…" : goal || msg.taskId };
+  }
+
   function handleChildLifecycle(msg) {
     const taskId = msg.taskId || "";
     if (!taskId) return;
     if (msg.phase === "started") {
-      const label = humanizeTaskLabel(msg.content || "");
       upsertSubagentTask(taskId, {
-        parentToolCallId: msg.parentToolCallId,
-        turn: msg.turnId || (msg.quiet ? "" : feedTurn),
-        parentTaskId: msg.parentTaskId || "",
-        depth: Number(msg.depth) || 0,
-        type: msg.subagentType || "agent",
+        ...subagentPlace(msg),
+        ...subagentAsked(msg),
         tier: msg.tier || "",
         model: msg.model || "",
         agent: msg.agent || "",
         waitingFor: [],
         waitReason: "",
-        label: label.length > 48 ? label.slice(0, 45) + "…" : label || taskId,
-        goal: label,
         startedAt: msg.at || Date.now(),
         endedAt: 0,
         status: "running",
@@ -6005,29 +6028,26 @@
       // A chat rebuilt from its log already has its blocks; no panel of its own.
       if (!msg.quiet) ensureSubagentToolsHost(taskId, msg.parentToolCallId);
     } else if (msg.phase === "queued") {
-      // Held back until the tasks whose files it overlaps are through.
-      const patch = {
+      // Held back: by a task it builds on or whose files it overlaps, or for
+      // want of a slot.
+      upsertSubagentTask(taskId, {
+        ...subagentPlace(msg),
+        ...(msg.content ? subagentAsked(msg) : {}),
+        ...(msg.agent ? { agent: msg.agent } : {}),
         status: "waiting",
         waitingFor: Array.isArray(msg.waitingFor) ? msg.waitingFor.map(String) : [],
         waitReason: String(msg.reason || ""),
-      };
-      if (msg.parentToolCallId) patch.parentToolCallId = msg.parentToolCallId;
-      upsertSubagentTask(taskId, patch);
+      });
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
       // ended well did not: "timeout", "cancelled" and whatever comes later.
       // The person's stop is neither, and its reason is known: only the text
       // tells it, since an older core called it a timeout.
       const ended = msg.status === "done" || msg.status === "incomplete";
-      const halted = !ended && /(^|: )context canceled$/.test(String(msg.error || ""));
+      // Under the reason stands what the subagent had done by then.
+      const halted = !ended && /^([^\n]*: )?context canceled(\n|$)/.test(String(msg.error || ""));
       const st = halted ? "stopped" : ended ? msg.status : "error";
-      const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
-      // Held back until its end, it was not told of before.
-      const known = subagentByTask.get(taskId);
-      if (!known?.parentToolCallId && msg.parentToolCallId) {
-        patch.parentToolCallId = msg.parentToolCallId;
-        patch.turn = known?.turn || msg.turnId || (msg.quiet ? "" : feedTurn);
-      }
+      const patch = { ...subagentPlace(msg), status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
       if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
@@ -6529,6 +6549,18 @@
     return [...(messagesEl?.querySelectorAll(".st-helper") || [])].find((h) => h.dataset.taskId === taskId) || null;
   }
 
+  /** A subagent as another one names it: its role and what it was asked for. */
+  function subagentNamed(id) {
+    const node = subagentByTask.get(id);
+    return [subagentRoleName(node?.type || "agent"), !node || node.label === id ? "" : node.label].filter(Boolean).join(" · ");
+  }
+
+  /** Whom one that is held back still waits for: the first, and how many more. */
+  function subagentsAhead(node) {
+    const ids = (node.waitingFor || []).filter((id) => subagentByTask.has(id) && !subagentByTask.get(id).endedAt);
+    return ids.length ? subagentNamed(ids[0]) + (ids.length > 1 ? " +" + (ids.length - 1) : "") : "";
+  }
+
   /** A subagent is told of beside the call that started it, by its task. */
   function feedHelper(node) {
     let line = feedLine(node.taskId);
@@ -6558,7 +6590,8 @@
     };
     say("st-who", subagentRoleName(node.type || "agent"));
     say("st-what", node.label || node.taskId);
-    say("st-state", i18n("subagents.status." + status));
+    const ahead = status === "waiting" ? subagentsAhead(node) : "";
+    say("st-state", ahead ? i18n("subagents.waits_for", { who: ahead }) : i18n("subagents.status." + status));
     line.classList.toggle("st-alive", status === "running" || status === "waiting");
     line.classList.toggle("st-bad", status === "error" || status === "incomplete");
     feedKeep(block);
@@ -8727,8 +8760,7 @@
     }
     if (!subagents.length) return html;
     html +=
-      `<span class="sa-head-gap"></span>` +
-      `<span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
+      `<span class="sa-tools"><span class="sa-seg" role="group" aria-label="${escapeAttr(i18n("subagents.layout"))}">` +
       SA_LAYOUTS.map(
         (l) => `<button type="button" data-layout="${l}" aria-pressed="${saView.layout === l ? "true" : "false"}">${escapeAttr(i18n("subagents.layout." + l))}</button>`
       ).join("") +
@@ -8737,7 +8769,7 @@
       const on = Boolean(saView.replay);
       html += `<button type="button" class="sa-replay${on ? " on" : ""}" data-act="replay">${orchIconMarkup(on ? "stop" : "play", { size: 14 })}${escapeAttr(i18n(on ? "subagents.replay_stop" : "subagents.replay"))}</button>`;
     }
-    return html;
+    return html + `</span>`;
   }
 
   /** The head's buttons, bound once: its markup is drawn again on every change. */
@@ -9196,10 +9228,10 @@
                     .map((id) => {
                       const w = tree.byKey.get(id);
                       const r = w ? subagentRole(w.type) : "agent";
-                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(w ? subagentRoleName(w.type) : id)}</button>`;
+                      return `<button type="button" class="sa-chip role-${r} status-${escapeAttr((w && w.status) || "done")}" data-go="${escapeAttr(id)}">${orchIconMarkup(SA_ROLE_ICON[r] || "tool", { size: 13 })}${escapeAttr(subagentNamed(id))}</button>`;
                     })
                     .join("")}</div>`
-                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(sa.waitReason)}</p>` : "")
+                : "") + (sa.waitReason ? `<p class="sa-note">${escapeAttr(saWaitReason(sa.waitReason))}</p>` : "")
             )
           : "";
       const files = Array.isArray(live.files) ? live.files : [];
@@ -9476,7 +9508,7 @@
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
     // One that was held back until its end has no start.
-    if (!agentEvents.some((e) => e.data.type === "child_started" || e.data.type === "child_done")) return;
+    if (!agentEvents.some((e) => /^child_(queued|started|done)$/.test(e.data.type))) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -9501,18 +9533,21 @@
           if (d.type === "done") lead.endedAt = at;
           if (d.type === "tool_call_start") lead.calls++;
         }
+        const where = {
+          quiet: true,
+          at,
+          taskId: d.task_id,
+          parentToolCallId: d.parent_tool_call_id,
+          turnId: d.turn_id,
+          parentTaskId: d.parent_task_id,
+          depth: d.depth,
+          subagentType: d.subagent_type,
+        };
         switch (d.type) {
           case "child_started":
             handleChildLifecycle({
+              ...where,
               phase: "started",
-              quiet: true,
-              at,
-              taskId: d.task_id,
-              parentToolCallId: d.parent_tool_call_id,
-              turnId: d.turn_id,
-              parentTaskId: d.parent_task_id,
-              depth: d.depth,
-              subagentType: d.subagent_type,
               tier: d.tier,
               model: d.model,
               agent: d.agent,
@@ -9520,10 +9555,10 @@
             });
             break;
           case "child_queued":
-            handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
+            handleChildLifecycle({ ...where, phase: "queued", agent: d.agent, content: d.content, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, parentToolCallId: d.parent_tool_call_id, turnId: d.turn_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ ...where, phase: "done", status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
@@ -9665,6 +9700,12 @@
     if (subagentsCountEl) subagentsCountEl.textContent = n ? String(n) : "";
     if (viewHost) viewHost.agents(n, running);
     else if (!n && viewUp("subagents")) setView("chat");
+  }
+
+  /** Why a subagent is held back: the core's reason in the page's words, or as it came. */
+  function saWaitReason(reason) {
+    const known = [[/^depends_on\b/, "depends"], [/^overlapping target_files\b/, "files"], [/\bagency\.max_parallel\b/, "slot"]].find(([re]) => re.test(reason));
+    return known ? i18n("subagents.wait." + known[1]) : reason;
   }
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
