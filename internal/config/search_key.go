@@ -179,6 +179,11 @@ func (c *ProjectConfig) keepSearchKey(l configLayers) {
 	if u.unnamed() {
 		c.searchUnnamedIn = u.file
 	}
+	// The project's own leaves its file with a change of the service, the
+	// person's stays where it is.
+	if u.text != "" && u.given != "" && !u.ownVariable() && (u.file != "" || u.neverSent()) {
+		c.searchHeldFor, c.searchHeldIn = strings.TrimSpace(u.given), cmp.Or(u.file, ".orchestra.yml")
+	}
 	if u.neverSent() {
 		c.searchLeftOut = ofAnotherSearch(u.text, u.provider)
 		c.Web.Search.APIKey = ""
@@ -219,6 +224,9 @@ func (c *ProjectConfig) searchWarning() string {
 		}
 		return fmt.Sprintf("web.search.api_key in %s does not say which service it is for, so it is not sent to %q, which is the project's choice. Add the service that gave you the key beside it, under web.search in %s: %s.",
 			c.searchUnnamedIn, service, c.searchUnnamedIn, strings.Join(lines, " or "))
+	case c.searchHeldFor != "" && searchChanged(c.searchHeldFor, service):
+		return fmt.Sprintf("web.search.api_key in %s is for %q, and web.search.provider is %q: the key is not sent there. Give the key of this one, or choose the service it is for.",
+			c.searchHeldIn, c.searchHeldFor, service)
 	}
 	return ""
 }
@@ -229,8 +237,11 @@ type oldSearchKey struct{ name, value, note string }
 
 // keepOldSearchKey says where the key goes that existing, the project's file,
 // has for a service that data, the file after the save, has no more: to that
-// service's variable, so that going back finds it. Nothing is written here. One
-// that comes from the environment is nobody's to write down.
+// service's variable, so that going back finds it. Nothing is written here.
+//
+// Only a key that is spelled out there. What a reference reads may be any
+// secret of the person's, of the repository's choice, and a copy under the
+// service's own name would need no trust any more.
 func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err error) {
 	was, err := decodeYAMLMap(existing)
 	if err != nil {
@@ -250,27 +261,17 @@ func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err
 		!searchChanged(u.given, searchProvider(global, now)) {
 		return old, nil
 	}
-	file := readEnvFile(filepath.Join(filepath.Dir(path), EnvFileName))
-	value, elsewhere := u.text, ""
 	if strings.Contains(u.text, "${") {
-		value = envRefPattern.ReplaceAllStringFunc(u.text, func(m string) string {
-			ref := EnvRefName(m)
-			if v, set := os.LookupEnv(ref); file[ref] == "" || set && v != file[ref] {
-				elsewhere = ref
-			}
-			return file[ref]
-		})
+		return oldSearchKey{note: fmt.Sprintf("%s was read from %s for %s. That reference is out of %s now, and its value was not stored: to go back to %s, set it again.",
+			searchKeyField, referencedNames(u.text), u.given, filepath.Base(path), u.given)}, nil
 	}
-	if elsewhere != "" {
-		return oldSearchKey{note: fmt.Sprintf("%s was read from %s for %s, and that is not in %s: nothing was stored. To go back to %s, set the reference again.",
-			searchKeyField, elsewhere, u.given, EnvFileName, u.given)}, nil
-	}
+	file, value := readEnvFile(filepath.Join(filepath.Dir(path), EnvFileName)), strings.TrimSpace(u.text)
 	held, set := os.LookupEnv(name)
 	if held = strings.TrimSpace(held); !set {
 		held = strings.TrimSpace(file[name])
 	}
 	// The value alone in the environment is not in the file, so it is stored.
-	if value = strings.TrimSpace(value); held != "" && held != value || set && held == "" || file[name] != "" && strings.TrimSpace(file[name]) != value {
+	if held != "" && held != value || set && held == "" || file[name] != "" && strings.TrimSpace(file[name]) != value {
 		return old, fmt.Errorf("config not saved: %s has a key of %s that would be lost, and %s holds another one already: keep the right one of the two under that name and take the other out first",
 			filepath.Base(path), u.given, name)
 	}
@@ -278,6 +279,45 @@ func keepOldSearchKey(path string, existing, data []byte) (old oldSearchKey, err
 		return old, nil
 	}
 	return oldSearchKey{name: name, value: value}, nil
+}
+
+// referencedNames are the variables a text reads.
+func referencedNames(text string) string {
+	var names []string
+	for _, m := range envRefPattern.FindAllStringSubmatch(text, -1) {
+		names = append(names, m[1])
+	}
+	return strings.Join(names, ", ")
+}
+
+// searchOverruled refuses a change of the search service or its key that one of
+// the person's own files would undo: the overlay is over the project's file,
+// and the user's config shows where the project's file says nothing. The
+// project's file would else get a key beside a service it is not for. disk is
+// that file as it is.
+func searchOverruled(was, next WebSearchConfig, disk, local, global map[string]any) error {
+	service := searchChanged(was.Provider, next.Provider)
+	if !service && was.APIKey == next.APIKey {
+		return nil
+	}
+	refuse := func(name, file, how string) error {
+		return fmt.Errorf("config not saved: %s.%s is set in %s, which %s: change it there", searchBlock, name, file, how)
+	}
+	over := blockMap(local, searchPath)
+	if _, there := over["provider"]; there && (searchChanged(searchProvider(local), next.Provider) || searchChanged(searchProvider(disk), next.Provider)) {
+		return refuse("provider", LocalOverlayName, "wins over the project's file")
+	}
+	if _, there := over["api_key"]; there {
+		return refuse("api_key", LocalOverlayName, "wins over the project's file")
+	}
+	if service && strings.TrimSpace(next.Provider) == "" && searchProvider(global) != "" {
+		return refuse("provider", usersFile, "is used where the project's file has none")
+	}
+	if u := (configLayers{global: global}).searchUse(); !service && strings.TrimSpace(next.APIKey) == "" && u.text != "" &&
+		(u.text == "${"+SearchVariable(next.Provider)+"}" || !searchChanged(u.given, next.Provider)) {
+		return refuse("api_key", usersFile, "is used where the project's file has none")
+	}
+	return nil
 }
 
 // SaveNotes is what the last save has to tell the person beside its success.

@@ -308,6 +308,20 @@ func planWhole(path string, existing []byte, blank bool, cfg *ProjectConfig) ([]
 	if err != nil {
 		return nil, fmt.Errorf("config not saved: %w", err)
 	}
+	// Only a key: a config built in code need not say anything of the search.
+	if cfg.Web.Search.APIKey != "" {
+		disk, err := decodeYAMLMap(existing)
+		if err != nil {
+			return nil, err
+		}
+		local, err := readLocalOverlay(path)
+		if err != nil {
+			return nil, err
+		}
+		if err := searchOverruled(onDisk.Web.Search, cfg.Web.Search, disk, local, nil); err != nil {
+			return nil, err
+		}
+	}
 	base, err := renderForSave(path, onDisk)
 	if err != nil {
 		return nil, err
@@ -422,6 +436,9 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 	// What .orchestra.local.yml sets it owns: it would win over the file.
 	local, err := readLocalOverlay(path)
 	if err != nil {
+		return nil, err
+	}
+	if err := searchOverruled(was.search, next.search, disk, local, global); err != nil {
 		return nil, err
 	}
 	if name := cmp.Or(ownedChange(base, want, local, want, nil), leftBehind(was, next, local)); name == "llm.api_key" && was.provider != next.provider && was.provider != "" {

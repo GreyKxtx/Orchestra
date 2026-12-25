@@ -625,6 +625,9 @@ type ProjectConfig struct {
 	// searchUnnamedIn is the person's own file with a search key for no
 	// service they named; searchNote what the last save says of the old one.
 	searchUnnamedIn, searchNote string
+	// searchHeldFor is the service a search key in the file searchHeldIn was
+	// given for, which need not be the one in use.
+	searchHeldFor, searchHeldIn string
 	// addedDenies are the exec.deny entries Load took from the layers the
 	// project's list would have replaced (keepDenies); not the project's, so
 	// Save leaves them out.
