@@ -183,35 +183,25 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 
 // newToolsRunner is the runner every session's turns share.
 func newToolsRunner(cfg *config.ProjectConfig, opts Options) (*tools.Runner, error) {
-	return tools.NewRunner(cfg.ProjectRoot, tools.RunnerOptions{
-		ExcludeDirs: cfg.ExcludeDirs,
-		// The core lives as long as the client: the code graph follows the
-		// tree with file notifications instead of walking it per request.
-		WatchCKG:           true,
-		ExecTimeout:        time.Duration(cfg.Exec.TimeoutS) * time.Second,
-		ExecOutputLimit:    cfg.Exec.OutputLimitKB * 1024,
-		ExecEnvPassthrough: cfg.Exec.EnvPassthrough,
-		ArchLayers:         cfg.Architecture.Layers,
-		WebFetchTimeout:    time.Duration(cfg.Web.FetchTimeoutS) * time.Second,
-		WebMaxContentBytes: cfg.Web.MaxContentBytes,
-		WebSearch:          cfg.Web.Search,
-		LSP:                cfg.LSP,
-		Embed:              cfg.ResolvedEmbed(),
-		// One Runner serves every session, so the browser client is here for
-		// the runs given allow_browser (skill.invoke, workflow.run) and each
-		// agent refuses browser tools in a run without it. The server starts
-		// on the first browser call, not here; tool.call refuses browser tools.
-		Browser:      cfg.Browser,
-		AllowBrowser: true,
-		// JSON-RPC core makes a hard "no side effects in dry-run" promise to
-		// remote clients (TUI / IDE / web). Block bash bypassing the staging
-		// overlay. `orchestra apply` sets ExecInDryRun so bash inspection
-		// (git status, go test) keeps working in a preview at the terminal.
-		BlockExecInDryRun: !opts.ExecInDryRun,
-		// Where commands would be refused, they run in a shadow of the
-		// workspace with the turn's staged edits instead (exec.shadow).
-		ShadowExec: cfg.Exec.ShadowEnabled(),
-	})
+	o := runnerSettings(cfg).Options()
+	o.ExcludeDirs = cfg.ExcludeDirs
+	// The core lives as long as the client: the code graph follows the
+	// tree with file notifications instead of walking it per request.
+	o.WatchCKG = true
+	o.Embed = cfg.ResolvedEmbed()
+	// One Runner serves every session, so the browser client is here for
+	// the runs given allow_browser (skill.invoke, workflow.run) and each
+	// agent refuses browser tools in a run without it. The server starts
+	// on the first browser call, not here; tool.call refuses browser tools.
+	o.AllowBrowser = true
+	// JSON-RPC core makes a hard "no side effects in dry-run" promise to
+	// remote clients (TUI / IDE / web). Block bash bypassing the staging
+	// overlay. `orchestra apply` sets ExecInDryRun so bash inspection
+	// (git status, go test) keeps working in a preview at the terminal.
+	// Where commands would be refused, they run in a shadow of the
+	// workspace with the turn's staged edits instead (exec.shadow).
+	o.BlockExecInDryRun = !opts.ExecInDryRun
+	return tools.NewRunner(cfg.ProjectRoot, o)
 }
 
 // newTelemetry is the trace exporter the project asked for, nil when it asked

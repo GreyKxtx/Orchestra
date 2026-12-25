@@ -68,6 +68,8 @@ type coreState struct {
 	// while turns were reading the runner's; flushIndexRuntime hands them
 	// over when none is.
 	indexStale atomic.Bool
+	// toolsStale says the same of the runner's other settings (runnerSettings).
+	toolsStale atomic.Bool
 
 	// warm tracks the background LSP warmups: Close cancels them and waits,
 	// so none is still reading the runner — or os.Stderr — after it.
@@ -358,17 +360,19 @@ func (e *configEdit) publish() {
 	if !reflect.DeepEqual(e.was.cfg.ExcludeDirs, e.cfg.ExcludeDirs) || !reflect.DeepEqual(e.was.cfg.ResolvedEmbed(), e.cfg.ResolvedEmbed()) {
 		c.indexStale.Store(true)
 	}
+	c.noteRunnerSettings(e.was.cfg, e.cfg)
 }
 
-// flushIndexRuntime hands the published exclude dirs and embedding settings
-// to the tools' runner, when they changed and nothing is reading its own. Run
+// flushIndexRuntime hands the published exclude dirs, embedding settings and
+// runnerSettings to the tools' runner, when they changed and nothing is reading its own. Run
 // before each request and each turn, so a change made during a turn reaches
 // the tools with the next one.
 func (c *Core) flushIndexRuntime() {
-	if c == nil || c.coreState == nil || !c.indexStale.Load() || !c.runMu.TryLock() {
+	if c == nil || c.coreState == nil || !c.indexStale.Load() && !c.runnerStale() || !c.runMu.TryLock() {
 		return
 	}
 	defer c.runMu.Unlock()
 	c.indexStale.Store(false)
-	c.pinned().applyEmbedRuntime()
+	c.toolsStale.Store(false)
+	c.pinned().applyToolsRuntime()
 }

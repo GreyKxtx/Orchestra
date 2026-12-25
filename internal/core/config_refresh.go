@@ -81,6 +81,6 @@ func (c *Core) RefreshConfigIfChanged() {
 		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
 	}
 	c.publishSamplingTarget()
-	// Push refreshed exclude dirs + embed credentials into the tools runner.
-	c.applyEmbedRuntime()
+	// The tools' runner keeps settings of its own.
+	c.applyToolsRuntime()
 }
