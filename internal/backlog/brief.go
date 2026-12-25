@@ -38,10 +38,12 @@ const (
 func ListBrief(rows []Row, mine string) string { return listBrief(rows, mine, ListTokens*letters) }
 
 func listBrief(rows []Row, mine string, room int) string {
-	inbox, outside := 0, 0
+	inbox, outside, broken := 0, 0, 0
 	var open []Row
 	for _, r := range rows {
 		switch {
+		case damaged(r) && r.State != StateDone:
+			broken++
 		case r.State == StateInbox:
 			inbox++
 		case r.State != StateTodo:
@@ -68,6 +70,9 @@ func listBrief(rows []Row, mine string, room int) string {
 	}
 	if outside > 0 {
 		tail = append(tail, fmt.Sprintf("Titles not shown, written by a turn that had read outside text: %d", outside))
+	}
+	if broken > 0 {
+		tail = append(tail, fmt.Sprintf("Not shown, their files are damaged: %d", broken))
 	}
 	with := func(n int) string {
 		var out []string
@@ -97,6 +102,10 @@ func listBrief(rows []Row, mine string, room int) string {
 	return with(n)
 }
 
+// damaged: the header cannot be trusted to say who wrote the text, or a merge has
+// mixed two texts. A file with the wrong name alone (BrokenID) is read as any.
+func damaged(r Row) bool { return r.Broken != "" && r.Broken != BrokenID }
+
 func headOf(r Row, mark string) string {
 	state := "?" // the header of a broken file may say anything
 	if validState(r.State) {
@@ -121,12 +130,15 @@ func cardBrief(r Row, room int) string {
 	if r.From == FromAgentOutside {
 		return begin + id + ", created by a turn that had read outside text, which is why nothing of it is shown. To read it: " + read
 	}
+	if damaged(r) {
+		return begin + id + ". Its file is damaged and is for reading only until the user repairs it, which is why nothing of it is shown. To read it: " + read
+	}
 	head := []string{begin + headOf(r, "")}
 	if r.ChangedOutside {
 		head = append(head, "Its file changed outside Orchestra and the user has not looked at it since.")
 	}
 	if r.Broken != "" {
-		head = append(head, "Its file is damaged and is for reading only until the user repairs it.")
+		head = append(head, "Its file has not the name it should have and is for reading only until the user renames it.")
 	}
 	var log []string
 	outside := 0
@@ -260,25 +272,32 @@ func described(text string) string {
 func harmless(s string) string { return noTags(oneLine(visible(s))) }
 
 // visible leaves out what a person looking at the task would not see and the
-// model would read, and makes ordinary line breaks of the other kinds.
+// model would read, and makes ordinary line breaks of the other kinds. What
+// joins letters and emoji or chooses their form stays behind such a sign, one of
+// each: a run of them can spell a text.
 func visible(s string) string {
+	var last rune
 	return strings.Map(func(r rune) rune {
+		form := r >= '\uFE00' && r <= '\uFE0F'
+		lastForm := last >= '\uFE00' && last <= '\uFE0F'
+		joiner := r == '\u200C' || r == '\u200D'
+		lastJoiner := last == '\u200C' || last == '\u200D'
 		switch {
 		case r == '\u2028' || r == '\u2029':
-			return '\n'
-		case r == '\u200C' || r == '\u200D': // letters of some languages, and emoji, are joined with them
-			return r
-		case unicode.Is(unicode.Cf, r), r >= '\U000E0000' && r <= '\U000E0FFF':
+			r = '\n'
+		case joiner && last >= utf8.RuneSelf && !lastJoiner, form && last >= utf8.RuneSelf && !lastJoiner && !lastForm:
+		case unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point):
 			return -1
 		}
+		last = r
 		return r
 	}, s)
 }
 
 // tagRe finds the tags a request is put together of (</project_backlog>,
-// <user_query>, <untrusted>) and the signs of a model's own template. Other
+// <user_query>, <untrusted>) and the usual ones of a model's own template. Other
 // tags, <div>, are left as they are.
-var tagRe = regexp.MustCompile(`(?i)<(\s*/?\s*(?:[a-z]+[_-][a-z_-]*|untrusted|system|user|assistant)\b|\|)`)
+var tagRe = regexp.MustCompile(`(?i)<(\s*/?\s*(?:[a-z]+[_-][a-z_-]*|untrusted|system|user|assistant|think|tools?|dept)\b|\|)`)
 
 func noTags(s string) string { return tagRe.ReplaceAllString(s, `<\$1`) }
 
