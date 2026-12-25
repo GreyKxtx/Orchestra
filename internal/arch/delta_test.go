@@ -173,6 +173,26 @@ func TestCompareWithin_AFileNotLookedAtStaysAsItWas(t *testing.T) {
 	expect(t, "statuses", statuses(now), []string{StatusKnown, StatusNew})
 }
 
+// A finding rests on every file it has a place in: a call here and the
+// declaration there. While one of them is unseen it is neither gone nor new.
+func TestCompareWithin_AFindingOfTwoFilesIsGoneWhenBothWereSeen(t *testing.T) {
+	two := func(id string, files ...string) Finding {
+		f := Finding{ID: id, Kind: "swallowed", Sub: "errors.swallowed"}
+		for i, file := range files {
+			f.Places = append(f.Places, Place{File: file, Line: i + 1})
+		}
+		return f
+	}
+	was := BaselineOf([]Finding{two("a and b", "a.go", "b.go"), two("a and c", "a.go", "c.go"), two("a", "a.go", "a.go")}, Baseline{})
+	was.Checks = map[string]int{"errors.swallowed": 1}
+	now := []Finding{two("new, a and b", "a.go", "b.go"), two("new, a and c", "a.go", "c.go")}
+	c := CompareWithin(now, was, Ran{Revs: was.Checks, Unseen: map[string][]string{"errors.swallowed": {"b.go"}}})
+	expect(t, "gone", knownIDs(c.Gone), []string{"a and c", "a"})
+	expect(t, "statuses", statuses(now), []string{StatusKnown, StatusNew})
+	c = CompareWithin(nil, was, Ran{Revs: was.Checks})
+	expect(t, "gone, both seen", knownIDs(c.Gone), []string{"a and b", "a and c", "a"})
+}
+
 // A finding kept back for want of a file is not mended, though its own file
 // was seen.
 func TestCompareWithin_AHeldFindingIsNotGone(t *testing.T) {
@@ -201,11 +221,17 @@ func TestCompareWithin_WhatARaisedCheckDropsIsNotGone(t *testing.T) {
 	expect(t, "rechecked of an old baseline", knownIDs(c.Rechecked), []string{"u"})
 }
 
-func TestBaselineOf_RemembersTheFileAndSharesNothing(t *testing.T) {
+func TestBaselineOf_RemembersTheFilesAndSharesNothing(t *testing.T) {
 	was := Baseline{Checks: map[string]int{"tests.empty": 1}}
-	b := BaselineOf([]Finding{{ID: "x", Places: []Place{{File: "a.go", Line: 3}, {File: "b.go"}}}}, was)
-	if b.Findings[0].File != "a.go" {
-		t.Errorf("file %q", b.Findings[0].File)
+	b := BaselineOf([]Finding{
+		{ID: "x", Places: []Place{{File: "b.go", Line: 3}, {File: "a.go"}, {}, {File: "b.go", Line: 9}}},
+		{ID: "nowhere", Places: []Place{{}}},
+	}, was)
+	expect(t, "files", b.Findings[0].Files, []string{"b.go", "a.go"})
+	expect(t, "files of what is in none", b.Findings[1].Files, nil)
+	data, err := json.Marshal(b.Findings)
+	if want := `[{"id":"x","kind":"","files":["b.go","a.go"]},{"id":"nowhere","kind":""}]`; err != nil || string(data) != want {
+		t.Errorf("%s, %v\nwant %s", data, err, want)
 	}
 	b.Checks["tests.empty"] = 2
 	if was.Checks["tests.empty"] != 1 {

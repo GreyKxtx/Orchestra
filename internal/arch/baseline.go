@@ -1,6 +1,9 @@
 package arch
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 // Statuses of a finding against the baseline.
 const (
@@ -18,8 +21,11 @@ type Known struct {
 	Accepted string   `json:"accepted,omitempty"`
 
 	Sub string `json:"sub,omitempty"`
-	// File is where it was, by its first place. A baseline of before there was
-	// one has none.
+	// Files are the files of all its places, the first one's first: what it
+	// rests on. It is not gone before every one of them was looked at.
+	Files []string `json:"files,omitempty"`
+	// File is the first of them alone, in a baseline of before there were
+	// Files. It is read and no longer written.
 	File      string `json:"file,omitempty"`
 	Confirmed bool   `json:"confirmed,omitempty"`
 }
@@ -42,7 +48,7 @@ func BaselineOf(findings []Finding, was Baseline) Baseline {
 	b := Baseline{Findings: make([]Known, 0, len(findings)), Checks: maps.Clone(was.Checks)}
 	for _, f := range findings {
 		k := Known{ID: f.ID, Kind: f.Kind, Subject: f.Subject, Sub: f.Sub, Accepted: had[f.ID].Accepted, Confirmed: had[f.ID].Confirmed}
-		k.File = f.file()
+		k.Files = f.files()
 		if f.Kind == KindCycle {
 			k.Units = f.Units
 		}
@@ -102,7 +108,7 @@ type Compared struct {
 // check that did not run, or did not see the file, says nothing of is in
 // neither list of the result: it stays as it was. What the baseline was never
 // checked for, or by another revision, is not new: it was there and nobody had
-// looked. Nor is what turns up in a file that was seen in part.
+// looked. Nor is what rests on a file that was seen in part.
 func CompareWithin(now []Finding, was Baseline, ran Ran) (c Compared) {
 	missed := Compare(now, was)
 	checked := was.Checks
@@ -122,6 +128,9 @@ func CompareWithin(now []Finding, was Baseline, ran Ran) (c Compared) {
 			unseen[[2]string{sub, f}] = true
 		}
 	}
+	hidden := func(sub string, files []string) bool {
+		return slices.ContainsFunc(files, func(f string) bool { return unseen[[2]string{sub, f}] })
+	}
 	held := map[string]bool{}
 	for _, id := range ran.Held {
 		held[id] = true
@@ -130,7 +139,7 @@ func CompareWithin(now []Finding, was Baseline, ran Ran) (c Compared) {
 		sub := subOf(k.Sub, k.Kind)
 		_, checkedNow := ran.Revs[sub]
 		switch {
-		case !checkedNow || held[k.ID] || k.File != "" && unseen[[2]string{sub, k.File}]:
+		case !checkedNow || held[k.ID] || hidden(sub, k.files()):
 		case same(sub):
 			c.Gone = append(c.Gone, k)
 		default:
@@ -139,19 +148,32 @@ func CompareWithin(now []Finding, was Baseline, ran Ran) (c Compared) {
 	}
 	for i := range now {
 		sub := subOf(now[i].Sub, now[i].Kind)
-		if now[i].Status == StatusNew && (!same(sub) || unseen[[2]string{sub, now[i].file()}]) {
+		if now[i].Status == StatusNew && (!same(sub) || hidden(sub, now[i].files())) {
 			now[i].Status = StatusKnown
 		}
 	}
 	return c
 }
 
-// file is where the finding is, "" for one that is in no file.
-func (f Finding) file() string {
-	if len(f.Places) == 0 {
-		return ""
+// files are the files the finding rests on, each once, none for one that is
+// in no file.
+func (f Finding) files() []string {
+	var out []string
+	had := map[string]bool{"": true}
+	for _, p := range f.Places {
+		if !had[p.File] {
+			had[p.File] = true
+			out = append(out, p.File)
+		}
 	}
-	return f.Places[0].File
+	return out
+}
+
+func (k Known) files() []string {
+	if len(k.Files) == 0 && k.File != "" {
+		return []string{k.File}
+	}
+	return k.Files
 }
 
 func subOf(sub, kind string) string {
