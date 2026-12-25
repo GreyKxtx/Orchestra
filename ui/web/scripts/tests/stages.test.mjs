@@ -183,7 +183,7 @@ test("a question says which helper asks it", async () => {
 });
 
 test("a question that waits for an answer is not said to run", async () => {
-  for (const [tool, kind] of [["question", ""], ["plan_exit", "plan"]]) {
+  for (const [tool, kind] of [["question", ""], ["plan_exit", "plan"], ["mode_switch", ""]]) {
     const c = await page();
     await c.turn();
     c.b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: tool, step: 1 }));
@@ -224,6 +224,34 @@ test("a command that waits for a yes is not said to run", async () => {
   c.press(c.button("Allow once"));
   await settled();
   assert.equal(word(), "running");
+});
+
+test("of two commands the one that is asked about waits", async () => {
+  const c = await page();
+  await c.turn();
+  ["one", "two"].forEach((word, i) => {
+    c.b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t" + i, tool_call_index: i, tool_call_name: "bash", step: 1 }));
+    c.b.deliver(agentEvent("s-1", { type: "tool_call_delta", tool_call_id: "t" + i, tool_call_index: i, args_delta: JSON.stringify({ command: "echo", args: [word] }) }));
+  });
+  await settled();
+  const words = () => c.b.elementById("messages").querySelectorAll(".tool-block").map((row) => row.querySelector(".tool-sub")?.textContent).filter(Boolean);
+  assert.deepEqual(words(), ["running", "running"]);
+  c.ask("p-1", { tool: "bash", kind: "exec", description: "echo one" });
+  await settled();
+  assert.deepEqual(words(), ["waits for your yes", "running"]);
+  c.read();
+  c.press(c.button("Allow once"));
+  await settled();
+  c.ask("p-2", { tool: "bash", kind: "exec", description: "echo two" });
+  await settled();
+  assert.deepEqual(words(), ["running", "waits for your yes"]);
+  c.read();
+  c.press(c.button("Allow once"));
+  await settled();
+  // Words that fit no row: the calls of a step run in their order.
+  c.ask("p-3", { tool: "bash", kind: "exec", description: "something else" });
+  await settled();
+  assert.deepEqual(words(), ["waits for your yes", "running"]);
 });
 
 test("a question leaves the focus in the field the person types in", async () => {

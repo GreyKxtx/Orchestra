@@ -7605,13 +7605,21 @@
     }
   }
 
-  /** The turn's own call that waits for the person: it does not run. */
+  /**
+   * The turn's own call that waits for the person: it does not run. The
+   * request does not name the call: of several it is the one whose words are
+   * asked about, else the first, as the calls of a step run in their order.
+   */
   function callThatWaits() {
-    const asker = askState?.kind === "permission" ? askState.request : askState?.asker;
+    const permission = askState?.kind === "permission" ? askState.request : null;
+    const asker = permission || askState?.asker;
     if (!askState || asker?.agent || asker?.task_id) return null;
-    const tool = askState.kind === "permission" ? asker?.tool : askState.kind === "plan" ? "plan_exit" : "question";
-    const name = toolDisplayName(tool || "");
-    return Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running") && b.querySelector(".tr-name")?.textContent === name).pop() || null;
+    const running = Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running"));
+    if (!permission) return running.find((b) => isAskTool(b.dataset.tool)) || null;
+    const name = toolDisplayName(permission.tool || "");
+    const plain = (text) => String(text || "").replace(/["'\\]/g, "");
+    const rows = running.filter((b) => b.querySelector(".tr-name")?.textContent === name);
+    return rows.find((b) => plain(b.querySelector(".tool-head")?.title) === plain(permission.description)) || rows[0] || null;
   }
 
   /** What the person is to give it. */
