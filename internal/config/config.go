@@ -555,6 +555,9 @@ type ArchitectureConfig struct {
 	// Layers are path prefixes from the top down: a layer may import those
 	// below it and none above.
 	Layers []string `yaml:"layers,omitempty"`
+	// Deny are the links between folders that must not be. Every layer's are in
+	// effect together: a list takes none of another file's away.
+	Deny []BoundaryRule `yaml:"deny,omitempty"`
 }
 
 // ProjectConfig represents the Orchestra configuration
@@ -623,6 +626,10 @@ type ProjectConfig struct {
 	// project's list would have replaced (keepDenies); not the project's, so
 	// Save leaves them out.
 	addedDenies map[string]bool
+	// addedBoundaries are the architecture.deny entries of the other layers,
+	// for the same reason; boundaryFaults is what is wrong with the files'.
+	addedBoundaries []BoundaryRule
+	boundaryFaults  []error
 	// ownEndpoint names the blocks ("embed", "providers.<name>") that take no
 	// credential configured for another address (credential_scope.go).
 	ownEndpoint map[string]bool
@@ -1082,6 +1089,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	if err := cfg.keepDenies(layers); err != nil {
 		return nil, err
 	}
+	cfg.keepBoundaries(layers)
 
 	cfg.unnamed = layers.unnamedLLM()
 	cfg.applyDefaults()
@@ -1554,6 +1562,7 @@ func (c *ProjectConfig) faults() []error {
 
 	out = append(out, c.validateAgents()...)
 	out = append(out, c.validateOrchestra()...)
+	out = append(out, c.validateArchitecture()...)
 	if err := c.validateAgency(); err != nil {
 		out = append(out, err)
 	}

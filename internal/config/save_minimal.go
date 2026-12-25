@@ -395,6 +395,7 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	deletePath(local, boundariesPath) // it wins over nothing: they are united
 	if name := cmp.Or(ownedChange(base, want, local, want, nil), leftBehind(was, next, local)); name == "llm.api_key" && was.provider != next.provider && was.provider != "" {
 		return nil, fmt.Errorf("config not saved: %s in %s is the key of %s and would go to %s from now on: remove that line, or move it to providers.%s.api_key in the same file",
 			name, LocalOverlayName, was.provider, next.provider, was.provider)

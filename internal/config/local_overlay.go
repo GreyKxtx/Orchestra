@@ -122,6 +122,7 @@ func maskLocalOverlay(configPath string, data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	deletePath(over, boundariesPath) // the project's own stand beside it
 	if len(over) == 0 {
 		return data, nil
 	}

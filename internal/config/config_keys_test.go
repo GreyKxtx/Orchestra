@@ -90,6 +90,9 @@ var guardedKeys = map[string]string{
 	"project_root":              "outside the project it is refused until trusted (outsideRoot)",
 	"exclude_dirs":              "only hides files from the tools",
 	"architecture.layers":       "only says what orchestra check reports",
+	"architecture.deny.from":    "a boundary only forbids; keepBoundaries unites it with the user's, so none is taken away",
+	"architecture.deny.to":      "part of its boundary",
+	"architecture.deny.why":     "part of its boundary, and data: one line, shown as somebody's words",
 	"context_limit_kb":          "a size",
 }
 

@@ -76,6 +76,7 @@ func mergeGlobalConfig(global map[string]any, projectData []byte) ([]byte, error
 	// Lists that forbid are united, not replaced: keepDenies adds them.
 	deletePath(base, execDenyPath)
 	deletePath(base, permissionRulesPath)
+	deletePath(base, boundariesPath)
 	var over map[string]any
 	if err := yaml.Unmarshal(projectData, &over); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
@@ -102,6 +103,7 @@ func maskGlobalConfig(configPath string, data []byte, keepChanged bool) ([]byte,
 	if err != nil {
 		return nil, err
 	}
+	deletePath(over, boundariesPath) // the project's own stand beside it
 	if len(over) == 0 {
 		return data, nil
 	}
