@@ -28,12 +28,14 @@ type schemaState struct {
 
 	session
 
-	whyAt   *Place           // see Table.WhyAt
-	keeps   bool             // what is done to a table that is not there is kept in missed
-	missed  []laterStatement // see left
-	dropped []gone
-	made    map[string]bool // folded names of all the tables there ever were, while keeps
-	marks   map[string]bool // folded names of those that are touched, when it is not nil
+	whyAt    *Place           // see Table.WhyAt
+	keeps    bool             // what is done to a table that is not there is kept in missed
+	missed   []laterStatement // see left
+	dropped  []gone
+	made     map[string]bool            // folded names of all the tables there ever were, while keeps
+	marks    map[string]bool            // folded names of those that are touched, when it is not nil
+	anyTable bool                       // a statement may change any table: its name is not known
+	loosely  map[string]map[string]bool // fields added to a base in an order nobody knows, by table; all folded
 
 	// What the lists above hold, kept beside them and made again when it is nil.
 	byName  map[string]int   // tables by folded name
@@ -776,6 +778,7 @@ func (s *schemaState) move(t *Table, d columnDef) {
 
 // partial says that tables may be missing from the schema. The first reason stays.
 func (s *schemaState) partial(why string) {
+	s.anyTable = s.anyTable || why == WhyDynamicDDL
 	if s.whole {
 		s.whole, s.why = false, why
 	}

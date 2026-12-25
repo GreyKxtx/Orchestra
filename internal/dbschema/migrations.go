@@ -281,8 +281,11 @@ func (f *migrationFolder) read(dialect string, base *source) *source {
 		for _, up := range m.up {
 			s.run(m.sql[up[0]:up[1]], placesIn(m.path, lines, up[0]))
 		}
-		if s.why == WhyDynamicDDL && out.left.any == nil {
+		if s.anyTable && out.left.any == nil {
 			out.left.any = &Place{File: m.path, Line: 1}
+			if s.why == WhyDynamicDDL {
+				s.whyAt = out.left.any
+			}
 		}
 		if m.guessed {
 			at := Place{File: m.path, Line: 1}

@@ -362,29 +362,43 @@ func (l *lookup) compare(s *source) {
 			if hasMore(l.dbs[at.db].Dialect, t, at.table) {
 				at.table.partialAt(why, &t.At)
 			}
-			if !t.Whole && s.pkg != nil { // what a dump does not say the migrations may
+			// What cannot be read in a dump may still be read in the migrations.
+			if !t.Whole && (s.pkg != nil || t.Why == WhyUnplaced || t.Why == WhyDynamicDDL) {
 				at.table.doubtedBy(t)
 			}
 		}
 	}
 }
 
-// place says of the tables a source changes and does not make that they are
-// changed there; when that runs is not known. What a source without tables of
-// its own does to one it does not name may be about any.
-func (l *lookup) place(left elsewhere, owner int) {
-	if left.any != nil && (owner < 0 || len(l.dbs[owner].Tables) == 0) {
-		told := false
-		for i := range l.dbs {
-			if i != owner && len(l.dbs[i].Tables) > 0 {
-				l.dbs[i].partialAt(WhyDynamicDDL, left.any)
-				told = true
-			}
-		}
-		if owner >= 0 && told { // it has nothing else to say
-			l.dbs[owner].Whole, l.dbs[owner].Why = true, ""
+// anyOf says of the databases a source may be about that it changes a table it
+// does not name: its own, if it describes one, or the one it is a copy of. When
+// it describes none it may be any.
+func (l *lookup) anyOf(s *source) {
+	at, owner := s.left.any, s.owner
+	switch {
+	case at == nil:
+		return
+	case owner >= 0 && s.copy && s.pkg == nil:
+		l.dbs[owner].partialAt(WhyDynamicDDL, at)
+		return
+	case owner >= 0 && !s.copy && len(l.dbs[owner].Tables) > 0:
+		return // it says so itself
+	}
+	told := false
+	for i := range l.dbs {
+		if (i != owner || s.copy) && len(l.dbs[i].Tables) > 0 {
+			l.dbs[i].partialAt(WhyDynamicDDL, at)
+			told = true
 		}
 	}
+	if owner >= 0 && !s.copy && told { // it has nothing else to say
+		l.dbs[owner].Whole, l.dbs[owner].Why, l.dbs[owner].WhyAt = true, "", nil
+	}
+}
+
+// place says of the tables a source changes and does not make that they are
+// changed there; when that runs is not known.
+func (l *lookup) place(left elsewhere, owner int) {
 	for i := range left.changed {
 		c := &left.changed[i]
 		if l.p.err != nil {
@@ -438,8 +452,7 @@ func (l *lookup) links() {
 }
 
 // handOver gives the places a person has to look at to the databases a package
-// is about, which are described elsewhere. One that changes a table nobody can
-// name may change any.
+// is about, which are described elsewhere.
 func (l *lookup) handOver(pkg *goPackage) {
 	for _, h := range slices.Concat(pkg.schema.hand, pkg.schema.others.hand) {
 		if h.Table != "" {
@@ -450,11 +463,6 @@ func (l *lookup) handOver(pkg *goPackage) {
 		}
 		for i := range l.dbs {
 			l.dbs[i].ByHand = append(l.dbs[i].ByHand, h)
-		}
-	}
-	if pkg.schema.anyTable {
-		for i := range l.dbs {
-			l.dbs[i].partial(WhyDynamicDDL)
 		}
 	}
 }

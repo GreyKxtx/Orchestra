@@ -68,10 +68,16 @@ func (s *schemaState) alterTable(c *cursor) {
 // action takes in one action of ALTER TABLE.
 func (s *schemaState) action(t *Table, c *cursor) {
 	s.touch(t.Name)
+	at := placeOf(c.toks, s.at)
+	if own := s.loosely[s.fold(t.Name)]; len(own) > 0 && !c.see("ADD") && slices.ContainsFunc(c.toks, func(tok token) bool {
+		return isName(tok) && own[s.fold(nameOf(s.dialect, tok))]
+	}) {
+		t.partialAt(WhyUnplaced, &at)
+	}
 	switch {
 	case s.loose && !c.see("ADD") && (!c.peek().in(harmlessActions) || c.see("SET", "SCHEMA")):
 		// It may run before what the other texts do, or after.
-		t.partial(WhyUnknownStatement)
+		t.partialAt(WhyUnplaced, &at)
 		if c.take("RENAME", "TO") || c.take("RENAME", "AS") {
 			s.mayBecome(c)
 		}
@@ -265,7 +271,8 @@ func (s *schemaState) redefine(t *Table, old string, d columnDef) {
 func (s *schemaState) mayBecome(c *cursor) {
 	if to, ok := s.name(c); ok {
 		if other := s.table(to.text); other != nil {
-			other.partial(WhyUnknownStatement)
+			at := s.at(to.start, to.end)
+			other.partialAt(WhyUnplaced, &at)
 		}
 	}
 }
@@ -785,7 +792,8 @@ func (s *schemaState) renameStatement(c *cursor) {
 		return
 	}
 	if t := s.table(old.text); s.loose && t != nil {
-		t.partial(WhyUnknownStatement)
+		at := s.at(old.start, old.end)
+		t.partialAt(WhyUnplaced, &at)
 		s.mayBecome(c)
 		return
 	}

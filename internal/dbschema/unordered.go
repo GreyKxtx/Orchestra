@@ -1,6 +1,7 @@
 package dbschema
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -32,8 +33,7 @@ type unordered struct {
 	later  []laterStatement
 	listed map[Place]bool // the lists that are taken in
 	left   elsewhere
-
-	anyTable bool // one that is changed has a name nobody can tell
+	any    *Place // the first statement about a table whose name is not known
 }
 
 // laterStatement is one about a table that another text makes.
@@ -45,6 +45,22 @@ type laterStatement struct {
 	at      func(start, end int) Place
 	target  sqlName
 	doubt   bool // a part of it is not known
+}
+
+// fields is the folded names of the fields of a table.
+func (s *schemaState) fields(t *Table) map[string]bool {
+	names := make(map[string]bool, len(t.Columns))
+	for i := range s.steps(len(t.Columns)) {
+		names[s.fold(t.Columns[i].Name)] = true
+	}
+	return names
+}
+
+// mayBeAny keeps where the first statement stands that may change any table.
+func (u *unordered) mayBeAny(s *schemaState, at Place) {
+	if s.anyTable && u.any == nil {
+		u.any = &at
+	}
 }
 
 func (l *laterStatement) place() Place {
@@ -62,6 +78,10 @@ func readUnordered(dialect string, texts []ddlText) *unordered {
 	u.forgetNames()
 	u.loose, u.others.loose = true, true
 	u.asides = nil
+	made := map[string]map[string]bool{}
+	for i := range u.tables {
+		made[u.fold(u.tables[i].Name)] = u.fields(&u.tables[i])
+	}
 	for _, l := range u.later {
 		u.change(l)
 	}
@@ -74,7 +94,17 @@ func readUnordered(dialect string, texts []ddlText) *unordered {
 			}
 		}
 	}
+	u.loosely = map[string]map[string]bool{}
+	for i := range u.tables {
+		key, all := u.fold(u.tables[i].Name), u.fields(&u.tables[i])
+		maps.DeleteFunc(all, func(name string, _ bool) bool { return made[key][name] })
+		u.loosely[key] = all
+	}
 	u.left = u.schemaState.left()
+	u.left.any = u.any
+	if u.why == WhyDynamicDDL && u.whyAt == nil {
+		u.whyAt = u.any
+	}
 	for _, t := range u.others.tables {
 		u.left.changed = append(u.left.changed, changed{Table: t})
 	}
@@ -93,6 +123,9 @@ func (u *unordered) text(text ddlText) {
 			break
 		}
 		u.statement(own, stmt, text)
+		if own.anyTable && u.any == nil {
+			u.mayBeAny(own, placeOf(stmt, text.at))
+		}
 	}
 	if text.ends {
 		own.endFile()
@@ -231,7 +264,10 @@ func (u *unordered) nameless(c *cursor, verb string, text ddlText, dynamic func(
 	}
 	dynamic("")
 	u.partial(WhyDynamicDDL)
-	u.anyTable = u.anyTable || verb != "CREATE"
+	if at := placeOf(c.toks, text.at); verb != "CREATE" && u.any == nil {
+		u.any = &at
+	}
+	u.anyTable = u.any != nil // a table that is made is none of those there are
 }
 
 // addsUnknown reports whether an action of ALTER TABLE adds a field, and only
@@ -350,6 +386,7 @@ func (u *unordered) change(l laterStatement) {
 	} else if len(l.toks) > 0 {
 		s.apply(l.toks, l.at)
 	}
+	u.mayBeAny(s, l.place())
 	if t := s.table(name); l.target.plain != "" && t != nil {
 		if l.doubt {
 			t.partial(WhyDynamicDDL)

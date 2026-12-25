@@ -41,6 +41,7 @@ func TestRead_EveryChangeIsAppliedOrTold(t *testing.T) {
 	const a = "CREATE TABLE a (id INT, x INT);"
 	const add = "ALTER TABLE a ADD COLUMN y INT;"
 	inGo := func(sql string) string { return goFileOf("const q = ~" + sql + "~") }
+	const any = "DO $$ DECLARE t text; BEGIN EXECUTE 'ALTER TABLE ' || t || ' ADD y INT'; END $$;"
 	for name, c := range map[string]struct {
 		f    files
 		want string
@@ -83,7 +84,20 @@ func TestRead_EveryChangeIsAppliedOrTold(t *testing.T) {
 		"a block about what is not there":    {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~DO $$ BEGIN IF true THEN ALTER TABLE b ADD y INT; END IF; END $$~")}, "s: a(id, x)? unknown_table s/s.go"},
 		"a step for undo that only drops":    {files{"m/1_a.sql": a + "CREATE TABLE b (id INT);", "m/2_drop_undo.sql": "DROP TABLE b;"}, "m: a(id, x)? unplaced m/2_drop_undo.sql"},
 
-		"any table, and there is none": {files{"v/1.sql": "DO $$ DECLARE t text; BEGIN EXECUTE 'ALTER TABLE ' || t || ' ADD y INT'; END $$;"}, "v: ? dynamic_ddl"},
+		"any table, and there is none":  {files{"v/1.sql": "DO $$ DECLARE t text; BEGIN EXECUTE 'ALTER TABLE ' || t || ' ADD y INT'; END $$;"}, "v: ? dynamic_ddl v/1.sql"},
+		"any table, by Go":              {files{"m/1.sql": a, "s/s.go": inGo(any)}, "m: a(id, x)? dynamic_ddl s/s.go"},
+		"any table, by Go with its own": {files{"m/1.sql": a, "s/s.go": goFileOf("const c = ~CREATE TABLE c (id INT)~\nconst d = ~" + any + "~")}, "m: a(id, x) | s: c(id)? dynamic_ddl s/s.go"},
+		"any table, beside a dump":      {files{"m/1.sql": a, "s/a.sql": a, "s/fix.sql": any}, "m: a(id, x)? dynamic_ddl s/fix.sql"},
+
+		"a field dropped beside a dump": {files{"m/1.sql": a, "s/a.sql": a, "s/fix.sql": "ALTER TABLE a DROP COLUMN x;"}, "m: a(id, x)? unplaced s/fix.sql"},
+		"a table renamed beside a dump": {files{"m/1.sql": a, "s/a.sql": a, "s/fix.sql": "ALTER TABLE a RENAME TO b;"}, "m: a(id, x)? unplaced s/fix.sql"},
+		"a field dropped in one folder": {files{"s/a.sql": a, "s/fix.sql": "ALTER TABLE a DROP COLUMN x;"}, "s: a(id, x)? unplaced s/fix.sql"},
+		"a table renamed in one folder": {files{"s/a.sql": a + "CREATE TABLE b (id INT);", "s/fix.sql": "RENAME TABLE a TO b;"}, "s: a(id, x)? unplaced s/fix.sql; b(id)? unplaced s/fix.sql"},
+
+		// Of a base itself nobody knows when its own changes run.
+		"a step drops what the base adds":   {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~ALTER TABLE a ADD z INT~"), "m/1.sql": "ALTER TABLE a ADD w INT; ALTER TABLE a DROP COLUMN z;"}, "m: a(id, x, w)? unplaced m/1.sql"},
+		"a step renames what the base adds": {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~ALTER TABLE a ADD z INT~"), "m/1.sql": "ALTER TABLE a RENAME COLUMN z TO v;"}, "m: a(id, x, v)? unplaced m/1.sql"},
+		"a step beside what the base adds":  {files{"s/s.go": goFileOf("const c = ~" + a + "~\nconst d = ~ALTER TABLE a ADD z INT~"), "m/1.sql": "ALTER TABLE a ADD w INT; ALTER TABLE a DROP COLUMN x;"}, "m: a(id, z, w)"},
 
 		// A dump says more than the migrations.
 		"a dump with a table more": {files{"m/1.sql": a + "CREATE TABLE b (id INT);", "schema.sql": a + "CREATE TABLE b (id INT);CREATE TABLE c (id INT);"}, "m: a(id, x); b(id)? dump_has_more schema.sql"},
@@ -165,6 +179,41 @@ func TestReader_ConstantOfAnotherFile(t *testing.T) {
 		after := read()
 		if len(after.Queries[0].Missing) != 0 || after.Version == before.Version {
 			t.Errorf("%s: missing %+v; the version was %s and is %s", name, after.Queries[0].Missing, before.Version, after.Version)
+		}
+	}
+}
+
+// What the other files of the package say of a schema in Go reaches the
+// migrations that go on from it.
+func TestReader_BaseInGoChangesWithItsPackage(t *testing.T) {
+	const a = "CREATE TABLE a (id INT, x INT)"
+	down := goFileOf("const c = ~" + a + "~\nfunc downCount(q func(string)) { q(~ALTER TABLE a ADD z INT~) }")
+	up := goFileOf("func upCount() {}\nfunc x(q func(string)) { q(~SELECT 1 FROM a~) }")
+	f := files{"m/001.sql": "ALTER TABLE a ADD y INT;", "s/s.go": goFileOf("const c = ~" + a + "~"), "s/b.go": "package store\n"}
+	r := NewReader()
+	for i, step := range []struct {
+		change files
+		want   string
+	}{
+		{nil, "m: a(id, x, y)"},
+		{files{"s/b.go": "package store\n\nfunc {"}, "m: a(id, x, y)? unreadable"},
+		{files{"s/b.go": "package store\n"}, "m: a(id, x, y)"},
+		{files{"s/s.go": down, "s/b.go": strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1)}, "m: a(id, x, y)"},
+		{files{"s/b.go": strings.Replace(strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1), "upCount", "other", 1)}, "m: a(id, x, z, y)? unplaced s/s.go"},
+		{files{"s/b.go": strings.Replace(up, "{}", "{ q(`DROP TABLE t`) }", 1)}, "m: a(id, x, y)"},
+	} {
+		for path, src := range step.change {
+			f[path] = src
+		}
+		dbs, err := r.Read(context.Background(), f.input())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := told(dbs); got != step.want {
+			t.Errorf("step %d:\n got %s\nwant %s", i, got, step.want)
+		}
+		if fresh := told(readAll(t, f.input())); fresh != step.want {
+			t.Errorf("step %d, a new reader:\n got %s\nwant %s", i, fresh, step.want)
 		}
 	}
 }

@@ -331,16 +331,16 @@ func TestRead_DropInAnotherStringDoesNotDelete(t *testing.T) {
 			"const a = ~CREATE TABLE new_users (id INTEGER PRIMARY KEY, nick TEXT); DROP TABLE users; ALTER TABLE new_users RENAME TO users;~",
 			"users(id, nick)"},
 		"renamed in another": {
-			"const a = ~" + usersUp + "~\nconst b = ~ALTER TABLE users RENAME COLUMN name TO nick~", "users(id, name)? unknown_statement"},
+			"const a = ~" + usersUp + "~\nconst b = ~ALTER TABLE users RENAME COLUMN name TO nick~", "users(id, name)? unplaced"},
 		"a field dropped in another": {
-			"const a = ~" + usersUp + "~\nconst b = ~ALTER TABLE users DROP COLUMN name~", "users(id, name)? unknown_statement"},
+			"const a = ~" + usersUp + "~\nconst b = ~ALTER TABLE users DROP COLUMN name~", "users(id, name)? unplaced"},
 		"changed before it is made": {
 			"const a = ~ALTER TABLE users ADD COLUMN age INT~\nconst b = ~" + usersUp + "~\nconst c = ~CREATE INDEX x ON users (age)~", "users(id, name, age)"},
 		"made twice in one way":  {"const a = ~" + usersUp + "~\nconst b = ~" + usersUp + "~", "users(id, name)"},
 		"made twice in two ways": {"const a = ~" + usersUp + "~\nconst b = ~CREATE TABLE users (id TEXT)~", "users(id, name)? defined_twice"},
 		"another takes its name": {
 			"const a = ~" + usersUp + "~\nconst b = ~CREATE TABLE n (id INTEGER PRIMARY KEY)~\nconst c = ~ALTER TABLE n RENAME TO users~",
-			"n(id)? unknown_statement; users(id, name)? unknown_statement"},
+			"n(id)? unplaced; users(id, name)? unplaced"},
 	} {
 		db := readOne(t, files{"store/a.go": goFileOf(c.body)})
 		if got := tablesIn(db); got != c.want || !db.Whole {

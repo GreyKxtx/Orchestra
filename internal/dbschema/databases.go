@@ -66,19 +66,18 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 	}
 	for _, s := range slices.Concat(steps, dumps, made) {
 		l.place(s.left, s.owner)
+		l.anyOf(s)
 	}
 	for _, f := range queries {
 		if f.changes && !p.stopped() {
 			dialect := cmp.Or(f.dialect, p.dialect)
 			change := p.schema(hashOf("change", f.path, dialect, f.hash, strconv.FormatBool(f.doubt)), func() *source {
 				u := readUnordered(dialect, []ddlText{f.text(dialect)})
-				s := &source{left: u.left}
-				if u.why == WhyDynamicDDL {
-					s.left.any = &Place{File: f.path, Line: 1}
-				}
-				return s
+				return &source{left: u.left}
 			})
+			change.owner = -1
 			l.place(change.left, -1)
+			l.anyOf(change)
 		}
 	}
 	for _, s := range inGo {

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -336,5 +337,14 @@ func (pkg *goPackage) sources() (places []Place, version string) {
 			}
 		}
 	}
+	// What the names of the others make of its texts, and whether all were read.
+	for _, f := range pkg.files {
+		for i := range f.sees {
+			if use := f.sees[i]; use.changes {
+				h.add(strconv.FormatBool(use.use()), strconv.FormatBool(use.doubt))
+			}
+		}
+	}
+	h.add(pkg.lost)
 	return places, h.sum()
 }
