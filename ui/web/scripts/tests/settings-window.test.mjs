@@ -706,13 +706,8 @@ test("trust from the settings page is the core's workspace.trust", async () => {
 
 // ---- the editor's panel over the same host code -----------------------------
 
-test("the editor's panel saves auto-explore as the config states it", async () => {
-  const { coreSettings } = createRequire(import.meta.url)("../../../vscode/src/shared/coreSettings.js");
-  // index.status as the core words it, with the setting switched off.
-  const core = coreSettings(async () => ({ embed: { model: "m", semantic_auto_explore: false }, limits: {}, graph: {} }));
-  const index = await core.getIndexStatus();
-  assert.equal(index.embed.semantic_auto_explore, false);
-
+/** The editor's own settings panel, over a page of its own. */
+function editorPanel() {
   const vscode = path.join(root, "..", "vscode", "media");
   const document = miniDocument();
   document.parseInto(document.body, fs.readFileSync(path.join(vscode, "settings-body.html"), "utf8"));
@@ -734,11 +729,62 @@ test("the editor's panel saves auto-explore as the config states it", async () =
   page.window = page;
   vm.createContext(page);
   vm.runInContext(fs.readFileSync(path.join(vscode, "settings.bundle.js"), "utf8"), page);
-  listeners.forEach((f) => f({ data: plain({ type: "state", index }) }));
+  const give = (msg) => listeners.forEach((f) => f({ data: plain(msg) }));
+  return { document, posted, give };
+}
+
+test("the editor's panel saves auto-explore as the config states it", async () => {
+  const { coreSettings } = createRequire(import.meta.url)("../../../vscode/src/shared/coreSettings.js");
+  // index.status as the core words it, with the setting switched off.
+  const core = coreSettings(async () => ({ embed: { model: "m", semantic_auto_explore: false }, limits: {}, graph: {} }));
+  const index = await core.getIndexStatus();
+  assert.equal(index.embed.semantic_auto_explore, false);
+
+  const { document, posted, give } = editorPanel();
+  give({ type: "state", index });
   document.getElementById("saveIndex").click();
   const sent = posted.find((m) => m.type === "saveIndex");
   assert.ok(sent, "the panel posted no save");
   assert.equal(sent.semanticAutoExplore, false);
+});
+
+const PANEL_ENV = {
+  PEM: "-----BEGIN KEY-----\nSECRETBODY\n-----END KEY-----",
+  CRLF: "one\r\ntwo\r\n",
+  SPACED: "  a b  ",
+  QUOTED: '"as quoted"',
+  WRAPPED: JSON.stringify("x\ny"),
+  EQUALS: "k=v==",
+  EMPTY: "",
+};
+
+/** The panel with one server open in its form. */
+function panelWithServer(env) {
+  const panel = editorPanel();
+  const { document, posted, give } = panel;
+  give({ type: "state", mcp: { servers: [{ name: "gh", command: ["npx"], env, status: "running", tools: ["t"] }] } });
+  document.body.querySelector(".mcp-installed-row-main").click();
+  const area = document.getElementById("mcpEnv");
+  const sent = (button, type) => {
+    posted.length = 0;
+    document.getElementById(button).click();
+    return posted.find((m) => m.type === type)?.env;
+  };
+  return { ...panel, area, save: () => sent("saveMCP", "upsertMCP"), check: () => sent("reloadMCP", "testMCP") };
+}
+
+test("the editor's panel sends back the variables nobody touched, byte for byte", () => {
+  const w = panelWithServer(PANEL_ENV);
+  assert.deepEqual(w.save(), PANEL_ENV);
+  assert.deepEqual(w.check(), PANEL_ENV);
+});
+
+test("the editor's panel keeps a value of several lines while another is edited", () => {
+  const w = panelWithServer(PANEL_ENV);
+  // A line each, so a value of several lines is whole in the editor.
+  assert.equal(w.area.value.split("\n").length, Object.keys(PANEL_ENV).length);
+  w.area.value = w.area.value.replace("EQUALS=k=v==", "EQUALS=changed") + '\nNEW="foo"\n# a note\n\n SPACE = y ';
+  assert.deepEqual(w.save(), { ...PANEL_ENV, EQUALS: "changed", NEW: '"foo"', SPACE: "y" });
 });
 
 test("a server's variables are covered until asked for, and saved exactly as they are", () => {
